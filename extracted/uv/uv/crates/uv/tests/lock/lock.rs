@@ -2537,6 +2537,49 @@ async fn lock_sdist_url_locked_build_dependency_hash_mismatch() -> Result<()> {
     Ok(())
 }
 
+/// A frozen install must use the declared digest, even if a different wheel was on disk at lock time.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_wheel_file_url_hash() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let wheel = context
+        .workspace_root
+        .join("test/links/ok-1.0.0-py3-none-any.whl");
+    let url = SafeUrl::from_file_path(&wheel)
+        .map_err(|()| anyhow!("wheel path is not a valid file URL"))?;
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(&formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["ok @ {url}#sha256=0000000000000000000000000000000000000000000000000000000000000000"]
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+    uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to read `ok @ file://[WORKSPACE]/test/links/ok-1.0.0-py3-none-any.whl`
+      cause: Hash mismatch for `ok @ file://[WORKSPACE]/test/links/ok-1.0.0-py3-none-any.whl`
+
+             Expected:
+               sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+             Computed:
+               sha256:79f0b33e6ce1e09eaa1784c8eee275dfe84d215d9c65c652f07c18e85fdaac5f
+
+    hint: `ok` (v1.0.0) was included because `project` (v0.1.0) depends on `ok`
+    ");
+    Ok(())
+}
+
 /// Relocking retains a local wheel's hash for installation unless explicitly upgraded.
 #[cfg(feature = "test-universal")]
 #[test]
@@ -3528,6 +3571,60 @@ async fn lock_source_archive_url_equivalent_subdirectory_locked_hash_mismatch() 
     );
     assert_eq!(context.read("uv.lock"), locked);
 
+    Ok(())
+}
+
+/// The first lock must check the URL hash before importing the archive's build backend.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_sdist_file_url_hash() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let archive = context.temp_dir.child("demo_pkg-1.0.0.tar.gz");
+    let sentinel = context.temp_dir.child("backend-executed");
+    let bytes = generate_source_archive(
+        &"demo-pkg".parse()?,
+        &"1.0.0".parse()?,
+        "",
+        Some(sentinel.path()),
+    )?;
+    archive.write_binary(&bytes)?;
+    let url = SafeUrl::from_file_path(archive.path())
+        .map_err(|()| anyhow!("source archive path is not a valid file URL"))?;
+    let digest = hex::encode(Sha256::digest(&bytes));
+    let wrong = "0".repeat(64);
+    let context = context.with_filter((digest.clone(), "[HASH]"));
+    let pyproject = context.temp_dir.child("pyproject.toml");
+    let manifest = formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["demo-pkg @ {url}#sha256={wrong}"]
+    "#};
+    pyproject.write_str(&manifest)?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to build `demo-pkg @ file://[TEMP_DIR]/demo_pkg-1.0.0.tar.gz#sha256=0000000000000000000000000000000000000000000000000000000000000000`
+      cause: Hash mismatch for `demo-pkg @ file://[TEMP_DIR]/demo_pkg-1.0.0.tar.gz#sha256=0000000000000000000000000000000000000000000000000000000000000000`
+
+             Expected:
+               sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+             Computed:
+               sha256:[HASH]
+    ");
+    assert!(!sentinel.exists());
+    assert!(!context.temp_dir.child("uv.lock").exists());
+
+    pyproject.write_str(&manifest.replace(&wrong, &digest))?;
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+    assert!(sentinel.exists());
     Ok(())
 }
 
@@ -34356,7 +34453,8 @@ async fn lock_keyring_credentials_always_authenticate_unsupported_mode() -> Resu
         .env(EnvVars::PATH, venv_bin_path(&keyring_context.venv)), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    warning: Attempted to fetch credentials using the `keyring` command, but it does not support `--mode creds`; upgrade to `keyring>=v25.2.1` or provide a username
+    warning: Attempted to fetch credentials using the `keyring` command, but it does not support `--mode creds`
+      hint: Upgrade to `keyring>=v25.2.1` or provide a username
     error: Failed to fetch: http://[LOCALHOST]/basic-auth/simple/iniconfig/
       cause: Missing credentials for: http://[LOCALHOST]/basic-auth/simple/iniconfig/
     ");
@@ -35720,6 +35818,120 @@ fn lock_multiple_index_with_absent_group() -> Result<()> {
     error: Failed to build `project @ file://[TEMP_DIR]/`
       cause: Source entry for `jinja2` only applies to dependency group `cu118`, but `jinja2` was not found under the `dependency-groups` section for that group. When a group is present on a source (e.g., `group = "cu118"`), the relevant package must be included in the `dependency-groups` section for that extra (e.g., `dependency-groups = { "cu118" = ["jinja2"] }`).
     "#);
+
+    Ok(())
+}
+
+/// The base dependency can select an index before uv processes the group. The group's
+/// Linux pin must still leave the base dependency on the default index elsewhere.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_metadata_free_group_index_platform() -> Result<()> {
+    let default = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0"]"#)?;
+    let cpu = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0+cpu"]"#)?;
+    let context = uv_test::test_context!("3.13")
+        .with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url())
+        .with_env(EnvVars::UV_PREVIEW_FEATURES, "lock-without-metadata");
+
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(&formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.13"
+        dependencies = ["torch"]
+
+        [dependency-groups]
+        cpu = ["torch"]
+
+        [tool.uv.sources]
+        torch = {{ index = "cpu", group = "cpu", marker = "sys_platform == 'linux'" }}
+
+        [[tool.uv.index]]
+        name = "cpu"
+        url = "{}"
+        explicit = true
+    "#, cpu.index_url()})?;
+
+    context.lock().assert().success();
+
+    uv_snapshot!(context.filters(), context.lock()
+        .args(["--check", "--offline", "--no-cache"]), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 3 packages in [TIME]
+    ");
+
+    uv_snapshot!(context.filters(), context.export().args([
+        "--frozen", "--group", "cpu", "--no-header", "--no-hashes", "--no-annotate"
+    ]), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    torch==1.0.0 ; sys_platform != 'linux'
+    torch==1.0.0+cpu ; sys_platform == 'linux'
+    ");
+
+    Ok(())
+}
+
+/// A workspace with only dependency groups has no members. The Linux pin from
+/// a local dependency must still leave the group's macOS request on the default index.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_metadata_free_index_without_workspace_members() -> Result<()> {
+    let default = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0"]"#)?;
+    let cpu = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0+cpu"]"#)?;
+    let context = uv_test::test_context!("3.13")
+        .with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url())
+        .with_env(EnvVars::UV_PREVIEW_FEATURES, "lock-without-metadata");
+
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [dependency-groups]
+        dev = ["torch", "child"]
+
+        [tool.uv.sources]
+        child = { path = "child" }
+        "#})?;
+    context
+        .temp_dir
+        .child("child/pyproject.toml")
+        .write_str(&formatdoc! {r#"
+        [project]
+        name = "child"
+        version = "1.0.0"
+        requires-python = ">=3.13"
+        dependencies = ["torch; sys_platform == 'linux'"]
+
+        [tool.uv.sources]
+        torch = {{ index = "cpu" }}
+
+        [[tool.uv.index]]
+        name = "cpu"
+        url = "{}"
+        explicit = true
+        "#, cpu.index_url()})?;
+
+    context.lock().assert().success();
+
+    uv_snapshot!(context.filters(), context.sync()
+        .arg("--frozen")
+        .arg("--no-install-package")
+        .arg("child")
+        .arg("--python-platform")
+        .arg("aarch64-apple-darwin")
+        .arg("--dry-run"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Would use project environment at: .venv
+    Would download 1 package
+    Would install 1 package
+     + torch==1.0.0
+    ");
 
     Ok(())
 }

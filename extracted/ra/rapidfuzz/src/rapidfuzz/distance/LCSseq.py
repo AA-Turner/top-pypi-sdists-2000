@@ -6,7 +6,7 @@ from __future__ import annotations
 import contextlib
 import os
 
-from rapidfuzz._feature_detector import AVX2, SSE2, supports
+from rapidfuzz._feature_detector import X86_64_V3, supports
 
 __all__ = [
     "distance",
@@ -18,24 +18,11 @@ __all__ = [
 ]
 
 _impl = os.environ.get("RAPIDFUZZ_IMPLEMENTATION")
-if _impl == "cpp":
+if _impl == "cpp":  # pragma: no cover
     _imported = False
-    if supports(AVX2):
+    if supports(X86_64_V3):
         with contextlib.suppress(ImportError):
-            from rapidfuzz.distance.metrics_cpp_avx2 import (  # pyright: ignore[reportMissingImports]
-                lcs_seq_distance as distance,
-                lcs_seq_editops as editops,
-                lcs_seq_normalized_distance as normalized_distance,
-                lcs_seq_normalized_similarity as normalized_similarity,
-                lcs_seq_opcodes as opcodes,
-                lcs_seq_similarity as similarity,
-            )
-
-            _imported = True
-
-    if not _imported and supports(SSE2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.distance.metrics_cpp_sse2 import (  # pyright: ignore[reportMissingImports]
+            from rapidfuzz.distance.metrics_cpp_x86_64_v3 import (  # pyright: ignore[reportMissingImports]
                 lcs_seq_distance as distance,
                 lcs_seq_editops as editops,
                 lcs_seq_normalized_distance as normalized_distance,
@@ -55,7 +42,7 @@ if _impl == "cpp":
             lcs_seq_opcodes as opcodes,
             lcs_seq_similarity as similarity,
         )
-elif _impl == "python":
+elif _impl == "python":  # pragma: no cover
     from rapidfuzz.distance.metrics_py import (
         lcs_seq_distance as distance,
         lcs_seq_editops as editops,
@@ -66,22 +53,9 @@ elif _impl == "python":
     )
 else:
     _imported = False
-    if supports(AVX2):
+    if supports(X86_64_V3):
         with contextlib.suppress(ImportError):
-            from rapidfuzz.distance.metrics_cpp_avx2 import (  # pyright: ignore[reportMissingImports]
-                lcs_seq_distance as distance,
-                lcs_seq_editops as editops,
-                lcs_seq_normalized_distance as normalized_distance,
-                lcs_seq_normalized_similarity as normalized_similarity,
-                lcs_seq_opcodes as opcodes,
-                lcs_seq_similarity as similarity,
-            )
-
-            _imported = True
-
-    if not _imported and supports(SSE2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.distance.metrics_cpp_sse2 import (  # pyright: ignore[reportMissingImports]
+            from rapidfuzz.distance.metrics_cpp_x86_64_v3 import (  # pyright: ignore[reportMissingImports]
                 lcs_seq_distance as distance,
                 lcs_seq_editops as editops,
                 lcs_seq_normalized_distance as normalized_distance,
@@ -105,7 +79,7 @@ else:
 
             _imported = True
 
-    if not _imported:
+    if not _imported:  # pragma: no cover
         from rapidfuzz.distance.metrics_py import (
             lcs_seq_distance as distance,
             lcs_seq_editops as editops,

@@ -5,7 +5,7 @@ import synchronicity.combined_types
 import typing
 import typing_extensions
 
-def _read_spec_environ() -> dict[str, str]: ...
+def _read_spec_environ() -> typing.Optional[dict[str, str]]: ...
 
 class UserException(Exception):
     """Used to shut down the task gracefully."""

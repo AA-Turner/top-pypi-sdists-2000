@@ -2,7 +2,14 @@
 # Copyright (C) 2022 Max Bachmann
 from __future__ import annotations
 
-from rapidfuzz._common_py import common_affix, conv_sequences
+import math
+
+from rapidfuzz._common_py import (
+    common_affix,
+    conv_sequences,
+    validate_int_score_cutoff,
+    validate_score_cutoff,
+)
 from rapidfuzz._utils import is_none, setupPandas
 from rapidfuzz.distance._initialize_py import Editop, Editops
 
@@ -37,14 +44,19 @@ def similarity(
     similarity : int
         similarity between s1 and s2
     """
+    score_cutoff = validate_int_score_cutoff(score_cutoff, 0, math.inf)
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
+    s1, s2 = conv_sequences(s1, s2)
+    return _similarity(s1, s2, score_cutoff=score_cutoff)
+
+
+def _similarity(s1, s2, *, score_cutoff=None):
     if len(s1) == 0:
         return 0
 
-    s1, s2 = conv_sequences(s1, s2)
     S = (1 << len(s1)) - 1
     block = {}
     block_get = block.get
@@ -52,28 +64,6 @@ def similarity(
     for ch1 in s1:
         block[ch1] = block_get(ch1, 0) | x
         x <<= 1
-
-    for ch2 in s2:
-        Matches = block_get(ch2, 0)
-        u = S & Matches
-        S = (S + u) | (S - u)
-
-    # calculate the equivalent of popcount(~S) in C. This breaks for len(s1) == 0
-    res = bin(S)[-len(s1) :].count("0")
-    return res if (score_cutoff is None or res >= score_cutoff) else 0
-
-
-def _block_similarity(
-    block,
-    s1,
-    s2,
-    score_cutoff=None,
-):
-    if not s1:
-        return 0
-
-    S = (1 << len(s1)) - 1
-    block_get = block.get
 
     for ch2 in s2:
         Matches = block_get(ch2, 0)
@@ -132,13 +122,18 @@ def distance(
     2
 
     """
+    score_cutoff = validate_int_score_cutoff(score_cutoff, 0, math.inf)
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
     s1, s2 = conv_sequences(s1, s2)
+    return _distance(s1, s2, score_cutoff=score_cutoff)
+
+
+def _distance(s1, s2, *, score_cutoff=None):
     maximum = max(len(s1), len(s2))
-    sim = similarity(s1, s2)
+    sim = _similarity(s1, s2)
     dist = maximum - sim
     return dist if (score_cutoff is None or dist <= score_cutoff) else score_cutoff + 1
 
@@ -178,13 +173,19 @@ def normalized_distance(
     if is_none(s1) or is_none(s2):
         return 1.0
 
+    validate_score_cutoff(score_cutoff, 1.0, 0.0)
+
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
     s1, s2 = conv_sequences(s1, s2)
+    return _normalized_distance(s1, s2, score_cutoff=score_cutoff)
+
+
+def _normalized_distance(s1, s2, *, score_cutoff=None):
     maximum = max(len(s1), len(s2))
-    dist = distance(s1, s2)
+    dist = _distance(s1, s2)
     norm_dist = dist / maximum if maximum else 0.0
     return norm_dist if (score_cutoff is None or norm_dist <= score_cutoff) else 1.0
 
@@ -237,11 +238,13 @@ def normalized_similarity(
     When a different processor is used s1 and s2 do not have to be strings
 
     >>> LCSseq.normalized_similarity(["lewenstein"], ["levenshtein"], processor=lambda s: s[0])
-    0.81818181818181
+    0.8181818181818181
     """
     setupPandas()
     if is_none(s1) or is_none(s2):
         return 0.0
+
+    validate_score_cutoff(score_cutoff, 0.0, 1.0)
 
     if processor is not None:
         s1 = processor(s1)
@@ -299,24 +302,14 @@ def editops(
     editops : Editops
         edit operations required to turn s1 into s2
 
-    Notes
-    -----
-    The alignment is calculated using an algorithm of Heikki Hyyrö, which is
-    described in [6]_. It has a time complexity and memory usage of ``O([N/64] * M)``.
-
-    References
-    ----------
-    .. [6] Hyyrö, Heikki. "A Note on Bit-Parallel Alignment Computation."
-           Stringology (2004).
-
     Examples
     --------
     >>> from rapidfuzz.distance import LCSseq
     >>> for tag, src_pos, dest_pos in LCSseq.editops("qabxcd", "abycdf"):
     ...    print(("%7s s1[%d] s2[%d]" % (tag, src_pos, dest_pos)))
      delete s1[0] s2[0]
-     delete s1[3] s2[2]
-     insert s1[4] s2[2]
+     insert s1[3] s2[2]
+     delete s1[3] s2[3]
      insert s1[6] s2[5]
     """
     if processor is not None:
@@ -395,16 +388,6 @@ def opcodes(
     opcodes : Opcodes
         edit operations required to turn s1 into s2
 
-    Notes
-    -----
-    The alignment is calculated using an algorithm of Heikki Hyyrö, which is
-    described in [7]_. It has a time complexity and memory usage of ``O([N/64] * M)``.
-
-    References
-    ----------
-    .. [7] Hyyrö, Heikki. "A Note on Bit-Parallel Alignment Computation."
-           Stringology (2004).
-
     Examples
     --------
     >>> from rapidfuzz.distance import LCSseq
@@ -416,8 +399,8 @@ def opcodes(
     ...           (tag, i1, i2, a[i1:i2], j1, j2, b[j1:j2])))
      delete a[0:1] (q) b[0:0] ()
       equal a[1:3] (ab) b[0:2] (ab)
-     delete a[3:4] (x) b[2:2] ()
-     insert a[4:4] () b[2:3] (y)
+     insert a[3:3] () b[2:3] (y)
+     delete a[3:4] (x) b[3:3] ()
       equal a[4:6] (cd) b[3:5] (cd)
      insert a[6:6] () b[5:6] (f)
     """

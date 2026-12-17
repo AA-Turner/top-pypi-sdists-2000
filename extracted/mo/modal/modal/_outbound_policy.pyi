@@ -142,9 +142,12 @@ class _OutboundRoute:
                 `"*"` matches all domains.
             header_replacements: Headers to set on matching requests, in public
                 beta. Each entry is a dict with a `headers` key (header name ->
-                value template) and an optional `secret` key: a named Secret
-                (e.g. from `Secret.from_name`) whose keys the header values may
-                reference.
+                value template) and an optional `secret` key: a Secret whose
+                keys the header values may reference. A named Secret (e.g. from
+                `Secret.from_name`) is looked up when the policy is applied. The
+                values of a Secret from `Secret.from_dict` are sent with the
+                policy and aren't stored. Persistent Sandboxes and Sandboxes
+                with a GPU or PTY don't support them.
                 Each header is set on every matching request, so the request
                 has exactly one header with that name and the given value.
                 Copies the request already has are removed, whatever their
@@ -202,6 +205,9 @@ class _OutboundPolicy:
     everything no earlier route matched and either lets it through or, with
     `.block()`, blocks it.
 
+    A policy ending in `.block()` will filter DNS: Requests get NXDOMAIN unless
+    a `tls` or `https` route matches the name.
+
     Examples:
         ```python
         import modal
@@ -250,12 +256,24 @@ class _OutboundPolicy:
         """Check the policy, raising `InvalidError` on the first violation found."""
         ...
 
-    def _secrets(self) -> list[modal.secret._Secret]:
+    def _referenced_secrets(self) -> list[modal.secret._Secret]:
         """Deduplicated list of secrets referenced by header replacements."""
         ...
 
+    def _secrets(self) -> list[modal.secret._Secret]:
+        """Named secrets referenced by header replacements, which must be hydrated before `_to_proto`."""
+        ...
+
+    def _ephemeral_secret_refs(self) -> dict[modal.secret._Secret, str]:
+        """A ref for each `Secret.from_dict` Secret, whose values are sent with the policy."""
+        ...
+
+    def _ephemeral_secrets(self) -> dict[str, modal_proto.api_pb2.StringMap]:
+        """Values of the policy's `Secret.from_dict` Secrets, keyed by ref."""
+        ...
+
     def _to_proto(self) -> modal_proto.api_pb2.OutboundPolicy:
-        """Convert to the wire format. Referenced secrets must be hydrated first."""
+        """Convert to the wire format. Named secrets must be hydrated first."""
         ...
 
 def _validate_outbound_policy_compatibility(
@@ -354,9 +372,12 @@ class OutboundRoute:
                 `"*"` matches all domains.
             header_replacements: Headers to set on matching requests, in public
                 beta. Each entry is a dict with a `headers` key (header name ->
-                value template) and an optional `secret` key: a named Secret
-                (e.g. from `Secret.from_name`) whose keys the header values may
-                reference.
+                value template) and an optional `secret` key: a Secret whose
+                keys the header values may reference. A named Secret (e.g. from
+                `Secret.from_name`) is looked up when the policy is applied. The
+                values of a Secret from `Secret.from_dict` are sent with the
+                policy and aren't stored. Persistent Sandboxes and Sandboxes
+                with a GPU or PTY don't support them.
                 Each header is set on every matching request, so the request
                 has exactly one header with that name and the given value.
                 Copies the request already has are removed, whatever their
@@ -414,6 +435,9 @@ class OutboundPolicy:
     everything no earlier route matched and either lets it through or, with
     `.block()`, blocks it.
 
+    A policy ending in `.block()` will filter DNS: Requests get NXDOMAIN unless
+    a `tls` or `https` route matches the name.
+
     Examples:
         ```python
         import modal
@@ -462,10 +486,22 @@ class OutboundPolicy:
         """Check the policy, raising `InvalidError` on the first violation found."""
         ...
 
-    def _secrets(self) -> list[modal.secret.Secret]:
+    def _referenced_secrets(self) -> list[modal.secret.Secret]:
         """Deduplicated list of secrets referenced by header replacements."""
         ...
 
+    def _secrets(self) -> list[modal.secret.Secret]:
+        """Named secrets referenced by header replacements, which must be hydrated before `_to_proto`."""
+        ...
+
+    def _ephemeral_secret_refs(self) -> dict[modal.secret.Secret, str]:
+        """A ref for each `Secret.from_dict` Secret, whose values are sent with the policy."""
+        ...
+
+    def _ephemeral_secrets(self) -> dict[str, modal_proto.api_pb2.StringMap]:
+        """Values of the policy's `Secret.from_dict` Secrets, keyed by ref."""
+        ...
+
     def _to_proto(self) -> modal_proto.api_pb2.OutboundPolicy:
-        """Convert to the wire format. Referenced secrets must be hydrated first."""
+        """Convert to the wire format. Named secrets must be hydrated first."""
         ...

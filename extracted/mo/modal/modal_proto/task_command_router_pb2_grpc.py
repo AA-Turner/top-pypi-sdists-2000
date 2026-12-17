@@ -110,6 +110,11 @@ class TaskCommandRouterStub(object):
                 request_serializer=modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyResponse.FromString,
                 )
+        self.TaskSnapshot = channel.unary_unary(
+                '/modal.task_command_router.TaskCommandRouter/TaskSnapshot',
+                request_serializer=modal__proto_dot_task__command__router__pb2.TaskSnapshotRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_task__command__router__pb2.TaskSnapshotResponse.FromString,
+                )
         self.TaskSnapshotDirectory = channel.unary_unary(
                 '/modal.task_command_router.TaskCommandRouter/TaskSnapshotDirectory',
                 request_serializer=modal__proto_dot_task__command__router__pb2.TaskSnapshotDirectoryRequest.SerializeToString,
@@ -270,6 +275,15 @@ class TaskCommandRouterServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def TaskSnapshot(self, request, context):
+        """Start a snapshot of the task and return its ID without waiting for it to
+        be taken or uploaded. The parts of the spec are snapshotted one after
+        another. SnapshotWait reports when the snapshot is durable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def TaskSnapshotDirectory(self, request, context):
         """Snapshot a directory with a mounted image, including any local changes, into a new image.
         """
@@ -398,6 +412,11 @@ def add_TaskCommandRouterServicer_to_server(servicer, server):
                     servicer.TaskSetOutboundPolicy,
                     request_deserializer=modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyRequest.FromString,
                     response_serializer=modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyResponse.SerializeToString,
+            ),
+            'TaskSnapshot': grpc.unary_unary_rpc_method_handler(
+                    servicer.TaskSnapshot,
+                    request_deserializer=modal__proto_dot_task__command__router__pb2.TaskSnapshotRequest.FromString,
+                    response_serializer=modal__proto_dot_task__command__router__pb2.TaskSnapshotResponse.SerializeToString,
             ),
             'TaskSnapshotDirectory': grpc.unary_unary_rpc_method_handler(
                     servicer.TaskSnapshotDirectory,
@@ -749,6 +768,23 @@ class TaskCommandRouter(object):
         return grpc.experimental.unary_unary(request, target, '/modal.task_command_router.TaskCommandRouter/TaskSetOutboundPolicy',
             modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyRequest.SerializeToString,
             modal__proto_dot_task__command__router__pb2.TaskSetExperimentalOutboundPolicyResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def TaskSnapshot(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.task_command_router.TaskCommandRouter/TaskSnapshot',
+            modal__proto_dot_task__command__router__pb2.TaskSnapshotRequest.SerializeToString,
+            modal__proto_dot_task__command__router__pb2.TaskSnapshotResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 

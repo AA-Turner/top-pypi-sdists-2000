@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: datamodel-code-generator
-Version: 0.112.0
+Version: 0.113.0
 Summary: Datamodel Code Generator
 Project-URL: Homepage, https://github.com/datamodel-code-generator/datamodel-code-generator
 Project-URL: Source, https://github.com/datamodel-code-generator/datamodel-code-generator
@@ -129,6 +129,7 @@ in another Python file to a different output type.
 - 🌐 Generates a typed **HTTPX2 client** (`--generate-client httpx2`, from OpenAPI and AsyncAPI) or a **FastAPI server** (`--generate-server fastapi`, from OpenAPI) together with the models (experimental)
 - 🤖 Turns the generated client into tools an agent searches, reads the schemas of, and calls, with an MCP server over them (`--client-tools functions` or `mcp`, experimental)
 - 📝 Writes the recommended options into `pyproject.toml` (`--recommend-options --write-pyproject-config`, experimental)
+- 🔎 Looks up its own options by flag or words, with their relations, dated presets and recommender decision (`--search-options`, experimental)
 - 🔗 Handles complex schemas: `$ref`, `allOf`, `oneOf`, `anyOf`, enums, and nested types
 - ✅ Produces type-safe, validated code ready for your IDE and type checker
 
@@ -220,11 +221,11 @@ datamodel-codegen \
   --input schema.json \
   --input-file-type jsonschema \
   --output-model-type pydantic_v2.BaseModel \
-  --preset standard-py312-20261208 \
+  --preset standard-py312-20261216 \
   --output model.py
 ```
 
-This quick start uses `standard-py312-20261208` as the modern Python 3.12 baseline.
+This quick start uses `standard-py312-20261216` as the modern Python 3.12 baseline.
 Preset names include the target Python version: `py312` means Python 3.12.
 
 See [CLI Reference](https://datamodel-code-generator.koxudaxi.dev/cli-reference/) for all options. See [Presets](https://datamodel-code-generator.koxudaxi.dev/presets/),
@@ -232,7 +233,7 @@ See [CLI Reference](https://datamodel-code-generator.koxudaxi.dev/cli-reference/
 [`--output-model-type`](https://datamodel-code-generator.koxudaxi.dev/cli-reference/model-customization/#output-model-type) for this command.
 
 For more schema-aware output that preserves schema-authored names, reuses models, and embeds generated
-documentation, use [`practical-py312-20261208`](https://datamodel-code-generator.koxudaxi.dev/presets/#practical-py312-20261208).
+documentation, use [`practical-py312-20261216`](https://datamodel-code-generator.koxudaxi.dev/presets/#practical-py312-20261216).
 
 **Not sure which options fit your schema?** Add `--recommend-options` to the command above (experimental). It
 analyses the schema and prints the options to add on top of the latest preset with the reason for each, and a ready
@@ -460,7 +461,7 @@ datamodel-codegen \
   --input-file-type openapi \
   --openapi-scopes schemas api \
   --output-model-type pydantic_v2.BaseModel \
-  --preset standard-py312-20261208 \
+  --preset standard-py312-20261216 \
   --output app/models.py \
   --generate-server fastapi \
   --server-output app/server \
@@ -473,7 +474,7 @@ datamodel-codegen \
   --input-file-type openapi \
   --openapi-scopes schemas api \
   --output-model-type pydantic_v2.BaseModel \
-  --preset standard-py312-20261208 \
+  --preset standard-py312-20261216 \
   --output app/models.py \
   --generate-client httpx2 \
   --client-output app/client \

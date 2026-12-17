@@ -1,97 +1,87 @@
 from __future__ import annotations
 
+import random
 import sys
 from array import array
+from math import nextafter
 
 import pytest
 
 from rapidfuzz import fuzz_cpp, fuzz_py, utils_cpp, utils_py
+from rapidfuzz._feature_detector import X86_64_V3, supports
 from rapidfuzz.distance import ScoreAlignment
 
-from .common import symmetric_scorer_tester
+from .common import requires_double_precision, symmetric_scorer_tester
+
+# every implementation, the first one is the pure Python reference
+fuzz_modules = [fuzz_py, fuzz_cpp]
+try:
+    if supports(X86_64_V3):
+        from rapidfuzz import fuzz_cpp_x86_64_v3
+
+        fuzz_modules.append(fuzz_cpp_x86_64_v3)
+except ImportError:
+    pass
+
+
+def _compare_all(name, *args, **kwargs):
+    results = [symmetric_scorer_tester(getattr(mod, name), *args, **kwargs) for mod in fuzz_modules]
+    for res in results[1:]:
+        assert pytest.approx(res) == results[0]
+    return results[0]
 
 
 class fuzz:
     @staticmethod
     def ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("ratio", *args, **kwargs)
 
     @staticmethod
     def partial_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.partial_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.partial_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("partial_ratio", *args, **kwargs)
 
     @staticmethod
     def partial_ratio_alignment(*args, **kwargs):
-        dist1 = fuzz_cpp.partial_ratio_alignment(*args, **kwargs)
-        dist2 = fuzz_py.partial_ratio_alignment(*args, **kwargs)
-        if dist1 is None or dist2 is None:
-            assert dist1 == dist2
-        else:
-            assert pytest.approx(dist1[0]) == dist2[0]
-            assert list(dist1)[1:] == list(dist2)[1:]
-        return dist1
+        results = [mod.partial_ratio_alignment(*args, **kwargs) for mod in fuzz_modules]
+        for res in results[1:]:
+            if res is None or results[0] is None:
+                assert res == results[0]
+            else:
+                assert pytest.approx(res[0]) == results[0][0]
+                assert list(res)[1:] == list(results[0])[1:]
+        return results[0]
 
     @staticmethod
     def token_sort_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.token_sort_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.token_sort_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("token_sort_ratio", *args, **kwargs)
 
     @staticmethod
     def token_set_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.token_set_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.token_set_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("token_set_ratio", *args, **kwargs)
 
     @staticmethod
     def token_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.token_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.token_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("token_ratio", *args, **kwargs)
 
     @staticmethod
     def partial_token_sort_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.partial_token_sort_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.partial_token_sort_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("partial_token_sort_ratio", *args, **kwargs)
 
     @staticmethod
     def partial_token_set_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.partial_token_set_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.partial_token_set_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("partial_token_set_ratio", *args, **kwargs)
 
     @staticmethod
     def partial_token_ratio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.partial_token_ratio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.partial_token_ratio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("partial_token_ratio", *args, **kwargs)
 
     @staticmethod
     def WRatio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.WRatio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.WRatio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("WRatio", *args, **kwargs)
 
     @staticmethod
     def QRatio(*args, **kwargs):
-        dist1 = symmetric_scorer_tester(fuzz_cpp.QRatio, *args, **kwargs)
-        dist2 = symmetric_scorer_tester(fuzz_py.QRatio, *args, **kwargs)
-        assert pytest.approx(dist1) == dist2
-        return dist1
+        return _compare_all("QRatio", *args, **kwargs)
 
 
 scorers = [
@@ -113,8 +103,85 @@ def test_no_processor():
     assert fuzz.ratio("new york mets", "new YORK mets") != 100
 
 
+SCORERS = [
+    "ratio",
+    "partial_ratio",
+    "token_sort_ratio",
+    "token_set_ratio",
+    "partial_token_sort_ratio",
+    "partial_token_set_ratio",
+    "token_ratio",
+    "partial_token_ratio",
+    "WRatio",
+    "QRatio",
+]
+
+
+@requires_double_precision
+@pytest.mark.parametrize("module", fuzz_modules)
+@pytest.mark.parametrize("scorer", SCORERS)
+def test_scorer_at_exact_score_cutoff(module, scorer):
+    func = getattr(module, scorer)
+    rng = random.Random(42)
+    pairs = [("voice", "voices!"), ("cat", "category")]
+    for _ in range(300):
+        s1 = "".join(rng.choice("abc ") for _ in range(rng.randint(1, 14)))
+        s2 = "".join(rng.choice("abc ") for _ in range(rng.randint(1, 30)))
+        pairs.append((s1, s2))
+
+    for s1, s2 in pairs:
+        score = func(s1, s2)
+        if 0 < score < 100:
+            assert func(s1, s2, score_cutoff=score) == score
+            assert func(s1, s2, score_cutoff=nextafter(score, 100)) == 0
+
+
 def test_partial_ratio():
     assert fuzz.partial_ratio("new york mets", "the wonderful new york mets") == 100
+
+
+@pytest.mark.parametrize("token", [-1, 0x110000])
+def test_token_hashes_outside_unicode(token):
+    # An EM SPACE still separates tokens, but the hash itself must be preserved.
+    left = [token, 0x2003, 65]
+    right = [65, 0x2003, token]
+    assert fuzz.token_sort_ratio(left, right) == 100
+    assert fuzz.token_set_ratio(left, [65]) == 100
+    assert fuzz.token_sort_ratio(left, [65]) == 50
+    assert fuzz.token_sort_ratio(left, [66, 0x2003, 65]) == pytest.approx(200 / 3)
+
+
+def test_token_hashes_are_not_rehashed():
+    # Rehashing the unsigned representation of -1 would conflate these tokens.
+    assert fuzz.token_sort_ratio([-1], [hash((1 << 64) - 1)]) == 0
+
+
+def test_token_float_array():
+    assert fuzz.token_sort_ratio(array("d", [1.5, 32, 2.5]), array("d", [2.5, 32, 1.5])) == 100
+
+
+@pytest.mark.parametrize(
+    "scorer",
+    [
+        fuzz.token_sort_ratio,
+        fuzz.token_set_ratio,
+        fuzz.token_ratio,
+        fuzz.partial_token_sort_ratio,
+        fuzz.partial_token_set_ratio,
+        fuzz.partial_token_ratio,
+    ],
+)
+@pytest.mark.parametrize("other", ["apple red juice", list(b"apple red juice")])
+def test_mixed_byte_tokens(scorer, other):
+    assert scorer(b"red apple", other) == scorer(b"red apple", b"apple red juice")
+
+
+@pytest.mark.parametrize("typecode", ["f", "d"])
+def test_float_array_is_hashed(typecode):
+    # float arrays are hashed like list elements, so both must compare equal
+    values = [1.5, 2.5, 3.5]
+    assert fuzz.ratio(array(typecode, values), values) == 100
+    assert fuzz.ratio(array(typecode, values), array(typecode, [1.5, 2.5, 4.5])) == pytest.approx(200 / 3)
 
 
 def test_token_sort_ratio():
@@ -196,6 +263,53 @@ def test_issue138():
     assert pytest.approx(fuzz.partial_ratio(str1, str2)) == 99.22481
 
 
+@pytest.mark.parametrize("impl", fuzz_modules)
+@pytest.mark.parametrize(("left", "right"), [("abc", "xabcx"), ("abc", "abc"), ("xabcx", "abc"), ("abc", "xyz")])
+def test_partial_ratio_alignment_score_is_float(impl, left, right):
+    """the score is always a float, also for exact matches"""
+    assert isinstance(impl.partial_ratio_alignment(left, right).score, float)
+
+
+@pytest.mark.parametrize("impl", fuzz_modules)
+def test_partial_ratio_at_exact_score_cutoff(impl):
+    left, right = "aaaaba", "aab aaa bab"
+    alignment = impl.partial_ratio_alignment(left, right)
+    assert 0 < alignment.score < 100
+    assert impl.partial_ratio_alignment(left, right, score_cutoff=alignment.score) == alignment
+    assert impl.partial_ratio(left, right, score_cutoff=alignment.score) == alignment.score
+
+
+@pytest.mark.parametrize(
+    ("s1", "s2"),
+    [
+        # tie between prefixes
+        ("aabbbbab", "aaabaaba"),
+        ("abaaabab", "abbbbaba"),
+        # tie between windows
+        ("aa", "babb"),
+        ("aa", "babc"),
+        ("a", "bababa"),
+        ("a", "bababb"),
+        # tie between suffixes
+        ("aaacaa", "cabbcaa"),
+        ("aabaaa", "babbaba"),
+        # tie between candidates of equal length
+        ("ab", "aa"),
+        ("ab", "ba"),
+        # no common characters
+        ("b", "aaa"),
+        ("a", "bb"),
+    ],
+)
+def test_partial_ratio_alignment_ties(s1, s2):
+    """
+    When multiple alignments have the same score, the C++ and Python implementations
+    have to return the same one. The fuzz wrapper above checks this.
+    """
+    fuzz.partial_ratio_alignment(s1, s2)
+    fuzz.partial_ratio_alignment(s2, s1)
+
+
 def test_partial_ratio_alignment():
     a = "a certain string"
     s = "certain"
@@ -226,7 +340,7 @@ def test_wratio_score_cutoff():
     assert fuzz.WRatio("b", " b daadabbb", score_cutoff=61) == 0.0
 
 
-@pytest.mark.parametrize("impl", [fuzz_cpp, fuzz_py])
+@pytest.mark.parametrize("impl", fuzz_modules)
 @pytest.mark.parametrize(
     "scorer_name",
     [
@@ -250,6 +364,16 @@ def test_score_cutoff_above_100(impl, scorer_name):
     assert scorer("abcd", "abcd") == 100.0
     assert scorer("abcd", "abcd", score_cutoff=100) == 100.0
     assert scorer("abcd", "abcd", score_cutoff=100.1) == 0.0
+    # two empty strings take an early exit, which must respect the cutoff as well
+    assert scorer("", "", score_cutoff=100.1) == 0.0
+
+
+def test_partial_ratio_alignment_score_cutoff_above_100():
+    """
+    a score_cutoff above 100 can never be reached, not even by two empty strings
+    """
+    assert fuzz.partial_ratio_alignment("abcd", "abcd", score_cutoff=100.1) is None
+    assert fuzz.partial_ratio_alignment("", "", score_cutoff=100.1) is None
 
 
 def test_issue231():

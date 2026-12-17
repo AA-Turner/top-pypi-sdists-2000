@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pandera
-Version: 0.36.0
+Version: 0.37.0
 Summary: A light-weight and flexible data validation and testing tool for statistical data objects.
 Author-email: Niels Bantilan <niels.bantilan@gmail.com>
 License: MIT License
@@ -58,12 +58,15 @@ Requires-Dist: numpy>=1.24.4; extra == "pandas"
 Requires-Dist: pandas>=2.1.1; extra == "pandas"
 Provides-Extra: strategies
 Requires-Dist: hypothesis>=6.92.7; extra == "strategies"
+Provides-Extra: strategy-faker
+Requires-Dist: faker>=25; extra == "strategy-faker"
 Provides-Extra: hypotheses
 Requires-Dist: scipy; extra == "hypotheses"
 Provides-Extra: io
 Requires-Dist: pyyaml>=5.1; extra == "io"
 Provides-Extra: frictionless
 Requires-Dist: frictionless<=4.40.8; extra == "frictionless"
+Requires-Dist: petl<1.8.2; extra == "frictionless"
 Provides-Extra: mypy
 Requires-Dist: pandas-stubs; extra == "mypy"
 Requires-Dist: scipy-stubs; python_version >= "3.10" and extra == "mypy"
@@ -115,9 +118,11 @@ Requires-Dist: rich; extra == "all"
 Requires-Dist: hypothesis>=6.92.7; extra == "all"
 Requires-Dist: scipy; extra == "all"
 Requires-Dist: scipy-stubs; python_version >= "3.10" and extra == "all"
+Requires-Dist: faker>=25; extra == "all"
 Requires-Dist: pyyaml>=5.1; extra == "all"
 Requires-Dist: black; extra == "all"
 Requires-Dist: frictionless<=4.40.8; extra == "all"
+Requires-Dist: petl<1.8.2; extra == "all"
 Requires-Dist: pyspark[connect]>=3.2.0; extra == "all"
 Requires-Dist: modin; extra == "all"
 Requires-Dist: ray; extra == "all"
@@ -137,6 +142,14 @@ Requires-Dist: pyarrow>=13; extra == "all"
 Requires-Dist: narwhals-datafusion>=0.1.5; extra == "all"
 Requires-Dist: torch; extra == "all"
 Requires-Dist: tensordict; extra == "all"
+Provides-Extra: docs-mkdocs
+Requires-Dist: mkdocs-material; extra == "docs-mkdocs"
+Requires-Dist: mkdocstrings[python]; extra == "docs-mkdocs"
+Requires-Dist: mkdocs-gen-files; extra == "docs-mkdocs"
+Requires-Dist: mkdocs-redirects; extra == "docs-mkdocs"
+Requires-Dist: pymdown-extensions; extra == "docs-mkdocs"
+Requires-Dist: mdx-truly-sane-lists; extra == "docs-mkdocs"
+Requires-Dist: duckdb; extra == "docs-mkdocs"
 Dynamic: license-file
 
 <br>
@@ -293,29 +306,6 @@ with decisions.provider(decisions.MockProvider(seed=7)):
 
 See the [decision parsing tutorial](https://pandera.readthedocs.io/en/stable/decision_parsing_tutorial.html)
 to get started.
-
-
-> [!WARNING]
-> Pandera `v0.24.0` introduces the `pandera.pandas` module, which is now the
-> (highly) recommended way of defining `DataFrameSchema`s and `DataFrameModel`s
-> for `pandas` data structures like `DataFrame`s. Defining a dataframe schema from
-> the top-level `pandera` module will produce a `FutureWarning`:
->
-> ```python
-> import pandera as pa
->
-> schema = pa.DataFrameSchema({"col": pa.Column(str)})
-> ```
->
-> Update your import to:
->
-> ```python
-> import pandera.pandas as pa
-> ```
->
-> And all of the rest of your pandera code should work. Using the top-level
-> `pandera` module to access `DataFrameSchema` and the other pandera classes
-> or functions will be deprecated in version `0.29.0`
 
 
 ## Next steps

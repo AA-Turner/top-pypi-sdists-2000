@@ -5,6 +5,7 @@ from array import array
 
 import pytest
 
+from tests.common import requires_double_precision
 from tests.distance.common import all_scorer_modules
 
 
@@ -135,6 +136,7 @@ def test_custom_hashable(scorer):
     )
 
 
+@requires_double_precision
 @pytest.mark.parametrize("scorer", all_scorer_modules)
 def test_score_cutoff_equal_to_score(scorer):
     """

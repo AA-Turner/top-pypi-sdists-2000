@@ -180,6 +180,7 @@ def _baseline_generate(
     merge_shared_variant_tags: bool = False,
     use_unmapped_variant_tag_values: bool = False,
     read_mapping_keys_by_schema_tag_type: bool = False,
+    use_mapped_variants_beside_subtypes: bool = False,
     use_root_types_for_mixed_union_map_keys: bool = False,
     rename_redeclared_fields_hiding_types: bool = False,
     rename_fields_hiding_types_from_type_checkers: bool = False,
@@ -241,6 +242,7 @@ def _baseline_generate(
     openapi_scopes: list[OpenAPIScope] | None = None,
     include_path_parameters: bool = False,
     openapi_include_paths: list[str] | None = None,
+    openapi_include_schemas: list[str] | None = None,
     openapi_include_info_version: bool = False,
     openapi_as_definitions: Sequence[OpenAPIAsDefinitions] = (),
     graphql_scopes: list[GraphQLScope] | None = None,
@@ -429,7 +431,7 @@ def _baseline_generate_runtime_signature(
 
 
 def _baseline_parser_parse_runtime_signature(
-    self,  # ruff: ignore[missing-type-function-argument]
+    self,  # ruff: ignore[unannotated-parameter]
     with_import: bool | None = True,
     format_: bool | None = True,
     settings_path: Path | None = None,
@@ -443,7 +445,7 @@ def _baseline_parser_parse_runtime_signature(
 
 
 def _baseline_process_single_module_runtime_signature(
-    self,  # ruff: ignore[missing-type-function-argument]
+    self,  # ruff: ignore[unannotated-parameter]
     module_: ModulePath,
     models: list[DataModel],
     results: dict[ModulePath, Result],
@@ -457,7 +459,7 @@ def _baseline_process_single_module_runtime_signature(
 
 
 def _baseline_openapi_parser_parse_runtime_signature(
-    self,  # ruff: ignore[missing-type-function-argument]
+    self,  # ruff: ignore[unannotated-parameter]
     *args: Any,
     **kwargs: Any,
 ) -> str | dict[tuple[str, ...], Result]:
@@ -633,6 +635,7 @@ class _BaselineParser:
         merge_shared_variant_tags: bool = False,
         use_unmapped_variant_tag_values: bool = False,
         read_mapping_keys_by_schema_tag_type: bool = False,
+        use_mapped_variants_beside_subtypes: bool = False,
         use_root_types_for_mixed_union_map_keys: bool = False,
         rename_redeclared_fields_hiding_types: bool = False,
         rename_fields_hiding_types_from_type_checkers: bool = False,

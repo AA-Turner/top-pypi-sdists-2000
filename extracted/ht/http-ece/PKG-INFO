@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: http_ece
-Version: 1.2.2
+Version: 1.2.3
 Summary: Encrypted Content Encoding for HTTP
 Author-email: Martin Thomson <martin.thomson@gmail.com>
 License-Expression: MIT

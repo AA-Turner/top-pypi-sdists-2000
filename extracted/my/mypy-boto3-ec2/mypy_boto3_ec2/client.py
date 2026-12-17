@@ -1662,6 +1662,8 @@ from .type_defs import (
     ModifyReservedInstancesResultTypeDef,
     ModifyRouteServerRequestTypeDef,
     ModifyRouteServerResultTypeDef,
+    ModifySecurityGroupAttributeRequestTypeDef,
+    ModifySecurityGroupAttributeResultTypeDef,
     ModifySecurityGroupRulesRequestTypeDef,
     ModifySecurityGroupRulesResultTypeDef,
     ModifySnapshotAttributeRequestTypeDef,
@@ -1827,6 +1829,8 @@ from .type_defs import (
     ResetImageAttributeRequestTypeDef,
     ResetInstanceAttributeRequestTypeDef,
     ResetNetworkInterfaceAttributeRequestTypeDef,
+    ResetSecurityGroupAttributeRequestTypeDef,
+    ResetSecurityGroupAttributeResultTypeDef,
     ResetSnapshotAttributeRequestTypeDef,
     RestoreAddressToClassicRequestTypeDef,
     RestoreAddressToClassicResultTypeDef,
@@ -9657,6 +9661,16 @@ class EC2Client(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#modify_route_server)
         """
 
+    def modify_security_group_attribute(
+        self, **kwargs: Unpack[ModifySecurityGroupAttributeRequestTypeDef]
+    ) -> ModifySecurityGroupAttributeResultTypeDef:
+        """
+        Modifies an attribute of the specified security group.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/modify_security_group_attribute.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#modify_security_group_attribute)
+        """
+
     def modify_security_group_rules(
         self, **kwargs: Unpack[ModifySecurityGroupRulesRequestTypeDef]
     ) -> ModifySecurityGroupRulesResultTypeDef:
@@ -10557,6 +10571,16 @@ class EC2Client(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/reset_network_interface_attribute.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#reset_network_interface_attribute)
+        """
+
+    def reset_security_group_attribute(
+        self, **kwargs: Unpack[ResetSecurityGroupAttributeRequestTypeDef]
+    ) -> ResetSecurityGroupAttributeResultTypeDef:
+        """
+        Resets an attribute of the specified security group to its default value.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/ec2/client/reset_security_group_attribute.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_ec2/client/#reset_security_group_attribute)
         """
 
     def reset_snapshot_attribute(

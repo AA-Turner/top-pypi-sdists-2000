@@ -117,6 +117,7 @@ from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
     LEGACY_BLACK_SKIP,
     MSGSPEC_LEGACY_BLACK_SKIP,
+    OPEN_API_DATA_PATH,
     TARGET_PYDANTIC_VERSION_CASES,
     TIMESTAMP,
     _assert_model_json_invalid,
@@ -3645,7 +3646,11 @@ def test_main_jsonschema_field_type_collision_dataclass(
 
 
 def test_main_jsonschema_field_type_collision_dataclass_class_var(output_file: Path) -> None:
-    """Keep the default of a ``ClassVar`` named like a type of its class, as ``dataclasses`` takes no factory for it."""
+    """Keep the default of a ``ClassVar`` named like a type of its class, as ``dataclasses`` takes no factory for it.
+
+    Pydantic reads ``Bar`` in ``list[Bar]`` as the ``ClassVar`` named ``Bar`` that the class body binds, so these
+    classes do not build with Pydantic.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "same_name_reference_fields" / "class_var.json",
         output_path=output_file,
@@ -8242,6 +8247,7 @@ def test_main_strict_types_date_time_root_model_regex_engine(output_file: Path) 
 )
 def test_main_strict_types_date_time_kept(output_file: Path, extra_args: list[str]) -> None:
     """Test strict date and time types leave pendulum types and the outputs without strict types as they are."""
+    # pendulum is not installed in the test environment, so the pendulum output does not import.
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "strict_types_date_time.json",
         output_path=output_file,
@@ -8609,6 +8615,7 @@ def test_main_strict_types_default_left_to_pydantic(
     bytes as base64), a bool for bytes, text for an object and a Decimal whose import an override redirects keep the
     value as written. A payload that gives the field still validates.
     """
+    # decimal_compat is a module this test names but does not ship.
     monkeypatch.syspath_prepend(str(DATA_PATH / "python"))
     _run_jsonschema_dict(
         {
@@ -11090,7 +11097,11 @@ def test_main_type_overrides_builtin_annotations_for_models(
 
 
 def test_main_type_overrides_unknown_bare_name_is_imported(output_file: Path) -> None:
-    """Keep a bare name that no builtin and no standard-library type of the registry has as a module to import."""
+    """Keep a bare name that no builtin and no standard-library type of the registry has as a module to import.
+
+    The override names the module ``json`` rather than a type, so Pydantic cannot build the class: ``json | None``
+    raises ``TypeError``.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "type_overrides_literals.json",
         output_path=output_file,
@@ -11953,7 +11964,8 @@ def test_main_literal_constraints(output_file: Path, extra_args: list[str]) -> N
     unsatisfiable warning, also when its field writes the keyword, and so does an enum whose const fails them. A field
     that writes the keyword beside the ``Literal`` keeps its values and the keyword, and msgspec, which checks no
     keyword on a ``Literal``, warns about none. Enums and models the check narrows to the same values stay apart as
-    written.
+    written. msgspec cannot decode the enums whose values are neither all str nor all int, as the generator warns, so
+    the msgspec case checks no payloads.
     """
     name = "literal_constraints"
     with warnings.catch_warnings(record=True) as recorded_warnings:
@@ -20361,6 +20373,9 @@ def test_main_jsonschema_prefix_items_unique_items(output_model: str, extra_args
     positions, a closed or explicitly fixed tuple keeps its positions and the warning names it, with its default and
     the lists at its positions unchanged. Schema validators check uniqueness on the tuple at runtime, so they need no
     warning. Without --use-tuple-for-closed-arrays the output and the warnings are those of 0.86.0.
+
+    Under ``--use-unique-items-as-set`` the closed array becomes a set of ``list[int] | str``, and a set cannot hold a
+    list, so a payload with its list item raises ``TypeError``.
     """
     with warnings.catch_warnings(record=True) as recorded_warnings:
         warnings.simplefilter("always")
@@ -20691,6 +20706,18 @@ def test_allof_inherited_required_use_default(output_file: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("output_model_type", ["dataclasses.dataclass", "pydantic_v2.dataclass"])
+def test_allof_required_override_of_inherited_init_excluded_default(output_file: Path, output_model_type: str) -> None:
+    """A child that requires an inherited ``init: false`` property with a default takes it in its constructor."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "allof_inherited_required_init_excluded.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=["--output-model-type", output_model_type, "--field-extra-keys", "init", "--formatters", "builtin"],
+        force_exec_validation=True,
+    )
+
+
 def test_force_optional_required(output_file: Path) -> None:
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "force_optional_required.json",
@@ -20985,7 +21012,11 @@ def test_main_msgspec_discriminator_wire_name(output_file: Path, extra_args: lis
     ids=["pydantic-v2", "msgspec", "msgspec-tagged-unions"],
 )
 def test_main_discriminator_tag_value_kinds(output_file: Path, extra_args: list[str]) -> None:
-    """Leave a union undiscriminated when a variant's tag is a value no Literal of the output holds (#5053)."""
+    """Leave a union undiscriminated when a variant's tag is a value no Literal of the output holds (#5053).
+
+    msgspec tags a Struct only by a str or an int, so ``v`` (float tags) and ``w`` (boolean tags) stay plain unions that
+    msgspec refuses, with the warning.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "discriminator_tag_value_kinds.json",
         output_path=output_file,
@@ -22520,6 +22551,25 @@ def test_main_jsonschema_type_alias_chain_model_default_object_ref(output_file: 
         output_path=output_file,
         input_file_type=None,
         extra_args=[
+            "--use-type-alias",
+            "--target-python-version",
+            "3.12",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+        ],
+    )
+
+
+def test_main_jsonschema_type_alias_reused_default(output_file: Path) -> None:
+    """Read a default through the alias ``--reuse-model`` makes of a duplicate, at the head and mid-chain."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "type_alias_reused_default.json",
+        output_path=output_file,
+        input_file_type=None,
+        extra_args=[
+            "--formatters",
+            "builtin",
+            "--reuse-model",
             "--use-type-alias",
             "--target-python-version",
             "3.12",
@@ -24550,18 +24600,43 @@ def test_main_jsonschema_serialization_aliases_invalid(output_file: Path, capsys
     )
 
 
-def test_main_jsonschema_discriminator_multiple_aliases_pydantic_v2(output_file: Path) -> None:
-    """Test discriminator with multiple aliases using AliasChoices for Pydantic v2."""
+_MESSAGES = JSON_SCHEMA_DATA_PATH / "discriminator_multiple_aliases.json"
+_MESSAGE_LIST = JSON_SCHEMA_DATA_PATH / "discriminator_multiple_aliases_list_items.json"
+_MESSAGE_ALIASES = ("--aliases", str(ALIASES_DATA_PATH / "discriminator_multiple_aliases.json"))
+_BASE_MODEL = ("--output-model-type", "pydantic_v2.BaseModel")
+
+
+@pytest.mark.parametrize(
+    ("input_path", "extra_args"),
+    [
+        (_MESSAGES, [*_MESSAGE_ALIASES, *_BASE_MODEL]),
+        (_MESSAGES, [*_MESSAGE_ALIASES, "--output-model-type", "pydantic_v2.dataclass"]),
+        (
+            _MESSAGES,
+            ["--aliases", str(ALIASES_DATA_PATH / "discriminator_multiple_aliases_one.json"), *_BASE_MODEL],
+        ),
+        (OPEN_API_DATA_PATH / "discriminator_multiple_aliases_allof.yaml", [*_MESSAGE_ALIASES, *_BASE_MODEL]),
+        (_MESSAGE_LIST, [*_MESSAGE_ALIASES, *_BASE_MODEL]),
+        (_MESSAGE_LIST, [*_MESSAGE_ALIASES, *_BASE_MODEL, "--collapse-root-models"]),
+    ],
+    ids=[
+        "base_model",
+        "dataclass",
+        "one_alias_in_list",
+        "openapi_allof",
+        "root_model_list_items",
+        "collapsed_list_items",
+    ],
+)
+def test_main_jsonschema_discriminator_multiple_aliases_pydantic_v2(
+    output_file: Path, input_path: Path, extra_args: list[str]
+) -> None:
+    """Write a union without discriminator= when its tag field takes several aliases, which Pydantic refuses."""
     run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "discriminator_multiple_aliases.json",
+        input_path=input_path,
         output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--aliases",
-            str(ALIASES_DATA_PATH / "discriminator_multiple_aliases.json"),
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-        ],
+        input_file_type="openapi" if input_path.suffix == ".yaml" else "jsonschema",
+        extra_args=extra_args,
     )
 
 
@@ -27638,7 +27713,11 @@ def test_main_builtin_field_names_container_types_no_use_standard_collections(ou
     ],
 )
 def test_main_builtin_field_names_target_python_version(output_file: Path, target_python_version: str) -> None:
-    """Test builtin field renaming follows target Python version instead of runtime builtins."""
+    """Test builtin field renaming follows target Python version instead of runtime builtins.
+
+    The input names builtins that are no type or that the 3.10 target lacks, so this output does not build and code
+    validation is skipped.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "builtin_field_names_target_python_version.json",
         output_path=output_file,
@@ -27661,7 +27740,11 @@ def test_main_builtin_field_names_target_python_version(output_file: Path, targe
     ],
 )
 def test_main_builtin_field_names_python_315_builtins(output_file: Path, target_python_version: str) -> None:
-    """Rename fields named like Python 3.15 builtins only for targets that have them."""
+    """Rename fields named like Python 3.15 builtins only for targets that have them.
+
+    On a 3.14 target a field named like a Python 3.15 builtin shadows the name its annotation uses, so this output does
+    not build and code validation is skipped.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "builtin_field_names_python_315_builtins.json",
         output_path=output_file,
@@ -27887,6 +27970,7 @@ def test_main_names_the_target_python_binds_are_written(tmp_path: Path, output_f
 
     Python 3.12 binds the names, so every Python that generates for it writes them.
     """
+    # mypkg is a module this test names but does not ship.
     input_file = tmp_path / "names.json"
     input_file.write_text(
         json.dumps({
@@ -27943,6 +28027,7 @@ def test_main_paths_the_target_python_binds_are_written_whatever_python_runs(tmp
     The parser and the tokenizer of a Python older than 3.14 do not read the names, which are read by the target's
     identifier characters instead, so every Python that generates for 3.14 writes them.
     """
+    # mypkg is a module this test names but does not ship.
     input_file = tmp_path / "names.json"
     input_file.write_text(json.dumps(_NAMES_SCHEMA), encoding="utf-8")
     run_main_and_assert(
@@ -27988,6 +28073,7 @@ def test_main_text_holding_a_newer_letter_is_written_alike_whatever_python_runs(
     where it is long) and the ``deprecated`` decorator a class decorator names, which the schema's ``deprecated`` does
     not repeat, read the newest target's tables instead.
     """
+    # mypkg is a module this test names but does not ship.
     input_file = tmp_path / "text.json"
     input_file.write_text(
         json.dumps({
@@ -28053,6 +28139,7 @@ def test_main_literal_member_of_a_schema_class_named_like_a_module(tmp_path: Pat
     The first name ``calendar`` also names a standard-library module, which a ``Literal`` value names only where the
     schema imports no class by that name: up to 0.88.0 the value imported ``MONDAY`` from the module ``calendar``.
     """
+    # mypkg is a module this test names but does not ship.
     input_file = tmp_path / "calendar.json"
     input_file.write_text(
         json.dumps({
@@ -28107,7 +28194,9 @@ def test_main_template_data_names_follow_target(
     """Write a template-data name only where the target Python binds it, also on a model without fields.
 
     Python 3.12 binds the names; for Python 3.11 an option key is left out and a type name is written as a string.
+    msgspec takes no such option, so the Python 3.12 struct output does not build.
     """
+    # mypkg is a module this test names but does not ship.
     input_file = tmp_path / "names.json"
     input_file.write_text(json.dumps(schema), encoding="utf-8")
     run_main_and_assert(
@@ -28818,7 +28907,11 @@ def test_main_jsonschema_schema_id(
 
 
 def test_generate_refreshes_custom_template_directory_between_calls(tmp_path: Path) -> None:
-    """A custom template directory created after generate() starts being used on the next call."""
+    """A custom template directory created after generate() starts being used on the next call.
+
+    The v1 template writes plain class attributes as revision markers, which Pydantic refuses, so that output does
+    not build.
+    """
     custom_template_dir = tmp_path / "templates"
     output_file = tmp_path / "output.py"
     generate_kwargs = {
@@ -30671,7 +30764,11 @@ def test_x_python_type_builtins_for_target_315(output_file: Path) -> None:
 def test_main_constraints_on_target_builtin_names(
     output_file: Path, extra_args: list[str], target_python_version: str
 ) -> None:
-    """Keep the constraints of a bare name the target has no builtin for, as of any user-defined type."""
+    """Keep the constraints of a bare name the target has no builtin for, as of any user-defined type.
+
+    A bare name the target has no builtin for stays undefined in the output, so it does not build and code validation is
+    skipped.
+    """
     name = "constraints_on_target_builtin_names"
     with warnings.catch_warnings(record=True) as recorded_warnings:
         warnings.simplefilter("always")
@@ -30743,7 +30840,10 @@ def test_x_python_type_target_backports(
 
 
 def test_x_python_type_nested_unknown_type(output_file: Path) -> None:
-    """Test x-python-type with nested types not in PYTHON_TYPE_IMPORTS (e.g., MyCustomType)."""
+    """Test x-python-type with nested types not in PYTHON_TYPE_IMPORTS (e.g., MyCustomType).
+
+    ``MyCustomType`` is defined nowhere, so the output does not build.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "x_python_type_nested_unknown_type.json",
         output_path=output_file,
@@ -33426,7 +33526,11 @@ def test_main_allof_inheritance_cycle_with_output_options(
 
 
 def test_main_allof_inheritance_cycle_custom_class_template(output_file: Path) -> None:
-    """Leave class bases to a custom class template that does not emit them."""
+    """Leave class bases to a custom class template that does not emit them.
+
+    The allOf cycle of ``A`` and ``B`` leaves ``Model`` an alias of the quoted name ``A``, which msgspec does not
+    decode.
+    """
     run_main_and_assert(
         input_path=ALLOF_INHERITANCE_ERRORS_PATH / "cycle.json",
         output_path=output_file,
@@ -36942,7 +37046,11 @@ def test_main_dataclass_nested_mapping_default_constructor_shapes(
 
 @pytest.mark.timeout(30)
 def test_main_dataclass_nested_mapping_default_chain(output_file: Path) -> None:
-    """Decide mapping-default recursion once per model, so a 30-level `default: {}` chain generates quickly."""
+    """Decide mapping-default recursion once per model, so a 30-level `default: {}` chain generates quickly.
+
+    Each level's default builds two of the next level, so the default of ``M0`` makes 2**30 instances and validating
+    values of it does not end.
+    """
     run_main_and_assert(
         input_path=JSON_SCHEMA_DATA_PATH / "dataclass_nested_mapping_default_chain.json",
         output_path=output_file,
@@ -37933,7 +38041,10 @@ def test_msgspec_inheritance_reject_conflicting_layouts(
     "case", [case for case in MSGSPEC_INHERITANCE_CASES if not case.get("error")], ids=itemgetter("name")
 )
 def test_msgspec_inheritance_preserve_compatible_layouts(output_file: Path, entrypoint: str, case: dict) -> None:
-    """Preserve generated bytes, inherited slots, base order, MRO, and real decoding."""
+    """Preserve generated bytes, inherited slots, base order, MRO, and real decoding.
+
+    A case that names ``warns`` writes a union msgspec cannot decode, and the test checks that warning.
+    """
     import msgspec
 
     options = case["options"].copy()
@@ -39790,6 +39901,9 @@ def test_field_name_bindings_of_dataclass_bases(
     ``Field()`` named like the class its subclass loads, which the subclass's module defines after it: the module binds
     the alias after that class too. The dataclasses of ``_REJECTED_SAMPLES`` reject the payload there as their schemas
     do.
+
+    The base types ``home`` as an object and ``Invoice`` as an array, which no value satisfies, so an object for
+    ``home`` meets the array's ``min_length`` and raises ``TypeError``.
     """
     run_main_and_assert(
         input_path=_DATACLASS_BASES_PATH / case,
@@ -41632,7 +41746,11 @@ def test_explicit_set_parser_extension(tmp_path: Path, implementation: str, conv
 @pytest.mark.parametrize("entrypoint", ["cli", "api"])
 @pytest.mark.parametrize("backend", ["dataclasses.dataclass", "typing.TypedDict", "msgspec.Struct"])
 def test_explicit_non_pydantic_set_imports(tmp_path: Path, entrypoint: str, backend: str) -> None:
-    """Preserve non-Pydantic explicit set output through both entrypoints."""
+    """Preserve non-Pydantic explicit set output through both entrypoints.
+
+    msgspec Structs are not hashable, so the ``set[Item]`` of this output holds no item and a non-empty array raises
+    ``TypeError``.
+    """
     source = JSON_SCHEMA_DATA_PATH / "explicit_frozen_sets/integer.json"
     output = tmp_path / "model.py"
     if entrypoint == "cli":
@@ -44917,4 +45035,27 @@ def test_main_jsonschema_singular_words_kept_by_inflect_7_6(output_file: Path, e
             "--formatters",
             "builtin",
         ],
+    )
+
+
+@pytest.mark.parametrize(
+    "shape",
+    ["object_in_object", "list_of_objects_in_object", "sibling_objects"],
+)
+def test_main_jsonschema_nested_object_default_runtime_imports(shape: str, output_file: Path) -> None:
+    """Import the module of an object default holding objects, with a date-time at the bottom (#8084)."""
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"nested_object_default_runtime_imports_{shape}.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--strict-types",
+            "datetime",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ],
+        force_exec_validation=True,
     )

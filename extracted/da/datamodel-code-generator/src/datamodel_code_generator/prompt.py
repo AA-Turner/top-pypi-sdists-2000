@@ -33,6 +33,7 @@ from datamodel_code_generator.cli_options import (
     OptionCategory,
     _actions_by_dest,
     _canonical_option_key,
+    _option_actions,
     _option_arguments,
 )
 from datamodel_code_generator.prompt_data import OPTION_DESCRIPTIONS
@@ -137,6 +138,10 @@ PROMPT_GUIDANCE_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             "- `--use-annotated` also enables `--field-constraints`; prefer it for constrained Pydantic v2 fields.",
             "- `--openapi-include-paths` only has an effect when `--openapi-scopes paths` is included.",
+            (
+                "- `--openapi-include-schemas` only has an effect when `--openapi-scopes schemas` (the default) or "
+                "`api` is included."
+            ),
             (
                 "- `--strict-types` requires one or more values: `str`, `int`, `float`, `bool`, `bytes`, `datetime`, "
                 "`date`, or `time`."
@@ -351,7 +356,7 @@ def _option_metadata(action: Action) -> OptionMetadataPayload:
 
 
 def _all_options_metadata(parser: ArgumentParser) -> list[OptionMetadataPayload]:
-    options = [_option_metadata(action) for action in parser._actions if action.option_strings]  # noqa: SLF001
+    options = [_option_metadata(action) for action in _option_actions(parser)]
     return sorted(options, key=lambda option: (option.category, option.name))
 
 

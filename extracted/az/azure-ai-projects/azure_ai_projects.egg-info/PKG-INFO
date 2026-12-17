@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: azure-ai-projects
-Version: 2.12.0
-Summary: Microsoft Corporation Azure Ai Projects Client Library for Python
+Version: 2.12.1
+Summary: Microsoft Corporation Azure AI Projects Client Library for Python
 Author-email: Microsoft Corporation <azpysdkhelp@microsoft.com>
 License-Expression: MIT
 Project-URL: repository, https://aka.ms/azsdk/azure-ai-projects-v2/python/code
@@ -68,7 +68,7 @@ resources in your [Microsoft Foundry](https://ai.azure.com/) Project. Use it to:
 * **Upload documents and create Datasets** to reference them using `.datasets` operations.
 * **Create and enumerate Search Indexes** using `.indexes` operations.
 * **Explore additional evaluation tools (some in preview)** to assess the performance of your generative AI application, using `.evaluation_rules`,
-`.beta.evaluation_taxonomies`, `.beta.evaluators`, `.beta.insights`, and `.beta.schedules` operations. Creating custom code-based, prompt-based, or endpoint-based evaluators with `.evaluators.create_version` is in preview and needs the `headers={"Foundry-Features": "Evaluations=V1Preview"}` argument. See [Custom evaluators](https://learn.microsoft.com/azure/foundry/concepts/evaluation-evaluators/custom-evaluators) for service requirements and setup.
+`.beta.evaluation_taxonomies`, `.beta.evaluators`, `.beta.insights`, and `.beta.schedules` operations. Creating custom code-based evaluators with `.evaluators.create_version` is in preview and needs the `headers={"Foundry-Features": "Evaluations=V1Preview"}` argument. See [Custom evaluators](https://learn.microsoft.com/azure/foundry/concepts/evaluation-evaluators/custom-evaluators) for service requirements and setup.
 * **Manage memory stores (preview)** for Agent conversations, using `.beta.memory_stores` operations.
 * **Register and manage local AI model weights (preview)** using `.beta.models` operations.
 * **Run Red Team scans (preview)** to identify risks associated with your generative AI application, using `.beta.red_teams` operations.
@@ -480,6 +480,12 @@ This project has adopted the [Microsoft Open Source Code of Conduct][code_of_con
 [azure_sub]: https://azure.microsoft.com/free/
 
 # Release History
+
+## 2.12.1 (2026-12-16)
+
+### Bugs Fixed
+
+* Fixed a security issue in the voice agent WebSocket clients.
 
 ## 2.12.0 (2026-12-11)
 

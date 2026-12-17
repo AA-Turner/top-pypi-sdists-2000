@@ -1,12 +1,13 @@
 import abc
 import configparser
 import tomllib
+from pathlib import Path
 from typing import Any
 
 from importlinter.application import file_finding
 from importlinter.application.app_config import settings
 from importlinter.application.ports import user_options as ports
-from importlinter.application.user_options import UserOptions
+from importlinter.application.user_options import InvalidUserOptions, UserOptions
 
 
 class AbstractUserOptionReader(ports.UserOptionReader):
@@ -24,7 +25,12 @@ class AbstractUserOptionReader(ports.UserOptionReader):
                 return None
 
         for config_filename in config_filenames:
-            options = self._read_config_filename(config_filename)
+            try:
+                options = self._read_config_filename(config_filename)
+            except UnicodeDecodeError as e:
+                raise InvalidUserOptions(
+                    f"Could not decode configuration file '{config_filename}' as UTF-8: {e.reason}."
+                ) from e
             if options:
                 return options
 
@@ -45,7 +51,7 @@ class IniFileUserOptionReader(AbstractUserOptionReader):
 
     def _read_config_filename(self, config_filename: str) -> UserOptions | None:
         config = configparser.ConfigParser()
-        file_contents = settings.FILE_SYSTEM.read(config_filename)
+        file_contents = settings.FILE_SYSTEM.read(config_filename, encoding="utf-8")
         config.read_string(file_contents)
         if self.section_name in config.sections():
             return self._build_from_config(config)
@@ -77,25 +83,45 @@ class TomlFileUserOptionReader(AbstractUserOptionReader):
     Reader that looks for and parses the contents of TOML files.
     """
 
-    section_name = "importlinter"
-    potential_config_filenames = ["pyproject.toml"]
+    potential_config_filenames = [
+        "pyproject.toml",
+        "importlinter.toml",
+    ]
 
     def _read_config_filename(self, config_filename: str) -> UserOptions | None:
         file_contents = settings.FILE_SYSTEM.read(config_filename, encoding="utf-8")
         data = tomllib.loads(file_contents)
 
-        tool_data = data.get("tool", {})
-        session_options = tool_data.get("importlinter", {})
+        session_options = self._extract_session_options(config_filename, data)
         if not session_options:
             return None
 
         contracts = session_options.pop("contracts", [])
+        if not isinstance(contracts, list) or not all(isinstance(c, dict) for c in contracts):
+            raise InvalidUserOptions(
+                f"Invalid 'contracts' in '{config_filename}': expected an array of tables, "
+                "e.g. '[[tool.importlinter.contracts]]' (or '[[contracts]]' in a flat TOML config)."
+            )
 
         self._normalize_booleans(session_options)
         for contract in contracts:
             self._normalize_booleans(contract)
 
         return UserOptions(session_options=session_options, contracts_options=contracts)
+
+    @staticmethod
+    def _extract_session_options(config_filename: str, data: dict[str, Any]) -> dict[str, Any]:
+        tool_data = data.get("tool", {})
+        if isinstance(tool_data, dict) and "importlinter" in tool_data:
+            importlinter_data = tool_data["importlinter"]
+            return importlinter_data if isinstance(importlinter_data, dict) else {}
+        if Path(config_filename).name == "pyproject.toml":
+            return {}
+        # Treat the file as flat config only if it looks like Import Linter configuration, so
+        # that unrelated TOML files get the usual "Could not read any configuration" error.
+        if "root_package" in data or "root_packages" in data:
+            return data
+        return {}
 
     def _normalize_booleans(self, data: dict) -> None:
         for key, value in data.items():

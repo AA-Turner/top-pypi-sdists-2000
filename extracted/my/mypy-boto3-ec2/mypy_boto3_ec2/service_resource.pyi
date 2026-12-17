@@ -228,6 +228,7 @@ from .type_defs import (
     Ipv4PrefixSpecificationTypeDef,
     Ipv6PrefixSpecificationTypeDef,
     LicenseConfigurationTypeDef,
+    MaxRulesUpdateTypeDef,
     ModifyImageAttributeRequestImageModifyAttributeTypeDef,
     ModifyInstanceAttributeRequestInstanceModifyAttributeTypeDef,
     ModifyNetworkInterfaceAttributeRequestNetworkInterfaceModifyAttributeTypeDef,
@@ -4077,6 +4078,8 @@ class SecurityGroup(ServiceResource):
     tags: list[TagTypeDef]
     vpc_id: str
     security_group_arn: str
+    max_rules: int
+    max_rules_update: MaxRulesUpdateTypeDef
     owner_id: str
     group_name: str
     description: str

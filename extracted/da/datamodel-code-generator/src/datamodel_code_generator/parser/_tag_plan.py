@@ -69,6 +69,7 @@ from datamodel_code_generator._records import mutable_record, record
 from datamodel_code_generator._reference_graph import EdgeKind
 from datamodel_code_generator._regex_syntax import schema_pattern_finds
 from datamodel_code_generator._shared_types import Error
+from datamodel_code_generator.model import _field_imports
 from datamodel_code_generator.model._decisions.enum_kind import values_no_literal_holds
 from datamodel_code_generator.model._decisions.tag_value import (
     SCALAR_TAG_TYPES,
@@ -112,7 +113,7 @@ from datamodel_code_generator.parser._passes._shared import (
     enum_member_literal_values,
     union_structs,
 )
-from datamodel_code_generator.parser._passes.render_prep import validates_structured_default
+from datamodel_code_generator.parser._passes.defaults import validates_structured_default
 from datamodel_code_generator.python_literal import stable_repr
 from datamodel_code_generator.reference import Reference, _is_special_path
 from datamodel_code_generator.types import ANY, NONE
@@ -230,6 +231,7 @@ ValidityMode: TypeAlias = Literal["source-name", "python-or-original-name"]
 
 SiteStatus: TypeAlias = Literal[
     "tagged",
+    "dropped-alias-choices",
     "dropped-any",
     "dropped-invalid",
     "dropped-listed-untagged",
@@ -240,6 +242,7 @@ SiteStatus: TypeAlias = Literal[
 ]
 """Whether a union keeps its discriminator, else why it is dropped.
 
+* ``dropped-alias-choices``: the tag field a choice's class has takes several validation aliases, refused by Pydantic.
 * ``dropped-any``: a variant admits any value.
 * ``dropped-invalid``: a variant is no model that takes a tag, has no tag the backend reads as one, or shares a tag.
 * ``dropped-listed-untagged``: a variant the union lists has no tag Pydantic reads in the field its class has: the field
@@ -1771,7 +1774,8 @@ def _variant_carries_tag(
     if not data_type.reference:
         return data_type.type == NONE
     return isinstance(source := data_type.reference.source, DataModel) and any(
-        _is_tag_type(tag_field.data_type, root_model_tags=root_model_tags) and not tag_field._admits_none()
+        _is_tag_type(tag_field.data_type, root_model_tags=root_model_tags)
+        and not _field_imports.field_admits_none(tag_field)
         for tag_field in islice(
             _class_tag_field(source, field_name)
             if order == "collected"
@@ -1851,10 +1855,19 @@ def _settle_choices(
     be a root model, or a type alias, whose root has a default, however deep the root models it names reach: the
     default makes the schema of the root a ``default`` schema, which no tagged union holds. No two choices may hold one
     tag in the tag fields that were written (``_shares_written_tag``): the check before the writes
-    (:func:`site_validity`) reads the tags by its own names, which need not be those the classes end up with.
+    (:func:`site_validity`) reads the tags by its own names, which need not be those the classes end up with. No
+    choice's tag field may take several validation aliases: Pydantic refuses them on a discriminator.
     """
     if any(map(_root_writes_default, wrappers)):
         return "dropped-root-default"
+    variants = list(variants)
+    if any(
+        isinstance(source := data_type.reference.source, DataModel)
+        and any(field_.validation_aliases for field_ in _class_tag_field(source, field_name))
+        for data_type, _, _ in variants
+        if data_type.reference
+    ):
+        return "dropped-alias-choices"
     return "dropped-shared-tag" if _shares_written_tag(variants, field_name) else "tagged"
 
 

@@ -6,7 +6,8 @@
 //!
 //! Fast iterable JSON parser.
 //!
-//! Documentation is available at [docs.rs/jiter](https://docs.rs/jiter).
+//! Documentation is available at [pydantic.dev/docs/jiter](https://pydantic.dev/docs/jiter/), with the API reference
+//! also at [docs.rs/jiter](https://docs.rs/jiter).
 //!
 //! jiter has three interfaces:
 //! * [`JsonValue`] an enum representing JSON data
@@ -38,16 +39,33 @@
 //!
 //! ```text
 //! Object(
-//!     {
-//!         "name": Str("John Doe"),
-//!         "age": Int(43),
-//!         "phones": Array(
-//!             [
-//!                 Str("+44 1234567"),
-//!                 Str("+44 2345678"),
-//!             ],
+//!     [
+//!         (
+//!             "name",
+//!             Str(
+//!                 "John Doe",
+//!             ),
 //!         ),
-//!     },
+//!         (
+//!             "age",
+//!             Int(
+//!                 43,
+//!             ),
+//!         ),
+//!         (
+//!             "phones",
+//!             Array(
+//!                 [
+//!                     Str(
+//!                         "+44 1234567",
+//!                     ),
+//!                     Str(
+//!                         "+44 2345678",
+//!                     ),
+//!                 ],
+//!             ),
+//!         ),
+//!     ],
 //! )
 //! ```
 //!
@@ -85,6 +103,47 @@
 //! assert_eq!(jiter.next_key().unwrap(), None);
 //! // and we check there's nothing else in the input
 //! jiter.finish().unwrap();
+//! ```
+//!
+//! ## Serialization
+//!
+//! [`JsonValue::to_json`] writes a value back as compact JSON, and [`JsonWriter`] writes JSON one
+//! value at a time:
+//!
+//! ```rust
+//! use jiter::JsonWriter;
+//!
+//! let mut json = Vec::new();
+//! let mut writer = JsonWriter::new(&mut json);
+//! writer.start_object();
+//! writer.write_key("name");
+//! writer.write_str("John Doe");
+//! writer.write_key("age");
+//! writer.write_u64(43);
+//! writer.end_object();
+//! writer.finish();
+//! assert_eq!(json, br#"{"name":"John Doe","age":43}"#);
+//! ```
+//!
+//! With the `serde` feature, `jiter::serde::to_vec` and `jiter::serde::to_string` serialize any type
+//! which implements `Serialize`, with the same output as `serde_json`. That does not hold for two
+//! of `serde_json`'s own types, `RawValue` and, under its `arbitrary_precision` feature, `Number`.
+//!
+//! [`JsonValue::to_json_pretty`], [`JsonWriter::pretty`] and `jiter::serde::to_vec_pretty` write
+//! indented JSON instead:
+//!
+//! ```rust
+//! use jiter::JsonValue;
+//!
+//! let value = JsonValue::parse(br#"{"name":"John Doe","phones":["+44 1234567"]}"#, false).unwrap();
+//! let json = String::from_utf8(value.to_json_pretty(2)).unwrap();
+//! let expected = r#"{
+//!   "name": "John Doe",
+//!   "phones": [
+//!     "+44 1234567"
+//!   ]
+//! }"#;
+//! assert_eq!(json, expected);
 //! ```
 //!
 //! ## Benchmarks
@@ -163,12 +222,14 @@ pub mod serde;
 mod simd;
 mod string_decoder;
 mod value;
+mod writer;
 
 pub use errors::{JiterError, JiterErrorType, JsonError, JsonErrorType, JsonResult, JsonType, LinePosition};
 pub use jiter::{Jiter, JiterResult};
 pub use number_decoder::{NumberAny, NumberFloat, NumberInt};
 pub use parse::Peek;
 pub use value::{JsonArray, JsonObject, JsonValue, JsonValueScratch};
+pub use writer::{CompactFormat, JsonBuffer, JsonFormat, JsonWriter, PrettyFormat};
 
 #[cfg(feature = "python")]
 pub use py_lossless_float::{FloatMode, LosslessFloat};
@@ -201,4 +262,29 @@ impl PartialMode {
     pub fn allow_trailing_str(self) -> bool {
         matches!(self, Self::TrailingStrings)
     }
+}
+
+/// The Rust examples in `docs/`, compiled and run as doctests.
+#[cfg(doctest)]
+mod docs {
+    macro_rules! doc_page {
+        ($name:ident, $path:literal) => {
+            #[doc = include_str!(concat!("../../../docs/", $path))]
+            struct $name;
+        };
+    }
+
+    doc_page!(Index, "index.md");
+    doc_page!(Quickstart, "rust/index.md");
+    #[cfg(feature = "num-bigint")]
+    doc_page!(JsonValueGuide, "rust/json-value.md");
+    doc_page!(JiterGuide, "rust/iterator.md");
+    doc_page!(Writing, "rust/writing.md");
+    doc_page!(Errors, "rust/errors.md");
+    #[cfg(feature = "serde")]
+    doc_page!(Examples, "rust/examples.md");
+    #[cfg(feature = "serde")]
+    doc_page!(Serde, "rust/serde.md");
+    #[cfg(feature = "python")]
+    doc_page!(Python, "rust/python.md");
 }

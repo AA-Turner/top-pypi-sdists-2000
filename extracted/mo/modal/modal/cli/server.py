@@ -33,6 +33,7 @@ from modal.client import _Client
 from modal.cloud_bucket_mount import _CloudBucketMount
 from modal.exception import InvalidError, LogsFetchError, NotFoundError
 from modal.output import OutputManager
+from modal.proxy import _Proxy
 from modal.runner import _deploy_app
 from modal.secret import _Secret
 from modal.types import ServerAutoscalerSettings
@@ -83,6 +84,7 @@ def _server_request_status_cell(status: int, no_color: bool = False) -> Text:
 
 # Deploying from an image declares exactly one Server per App, so it always gets this name.
 _SERVER_NAME = "Server"
+_DEFAULT_ROUTING_REGION = "us-east"
 
 
 async def _resolve_image(
@@ -343,6 +345,21 @@ async def _resolve_volumes(
     help="Mount a Modal Volume at an absolute path in the container, creating it if needed. Repeatable.",
 )
 @click.option(
+    "--proxy",
+    "proxy_name",
+    default=None,
+    help=(
+        "Name of a Modal Proxy to route the container's outbound traffic through, giving it a static IP address. "
+        "The Proxy must already exist in the environment."
+    ),
+)
+@click.option(
+    "--nonpreemptible",
+    is_flag=True,
+    default=False,
+    help="Run containers on nonpreemptible instances. Only available for CPU-only Servers, not with `--gpu`.",
+)
+@click.option(
     "--cpu",
     default=None,
     type=_RequestLimit(click.FloatRange(min=0, min_open=True)),
@@ -370,11 +387,19 @@ async def _resolve_volumes(
     ),
 )
 @click.option(
-    "--region",
+    "--routing-region",
     "routing_region",
-    default="us-east",
-    show_default=True,
-    help="Region where Server requests enter Modal before reaching a container.",
+    default=None,
+    help=(
+        f"Region where Server requests enter Modal before reaching a container.  [default: {_DEFAULT_ROUTING_REGION}]"
+    ),
+)
+@click.option("--region", "region", default=None, hidden=True, help="Alias of --routing-region.")
+@click.option(
+    "--compute-region",
+    "compute_regions",
+    multiple=True,
+    help="Region where containers can run, e.g. us-east. Repeatable. By default, containers can run in any region.",
 )
 @click.option(
     "--unauthenticated",
@@ -431,7 +456,10 @@ async def _resolve_volumes(
     "--scaleup-window", default=None, type=int, help="Seconds of sustained demand before scaling up containers."
 )
 @click.option(
-    "--scaledown-window", default=None, type=int, help="Maximum seconds idle containers wait before scaling down."
+    "--scaledown-window",
+    default=None,
+    type=int,
+    help="Seconds of recent demand considered when deciding whether to scale down containers.",
 )
 @click.option(
     "--startup-timeout",
@@ -465,7 +493,9 @@ async def deploy(
     force_build: bool = False,
     entrypoint: str | None = None,
     cmd: str | None = None,
-    routing_region: str = "us-east",
+    routing_region: str | None = None,
+    region: str | None = None,
+    compute_regions: tuple[str, ...] = (),
     startup_timeout: int = 30,
     exit_grace_period: int = 0,
     unauthenticated: bool = False,
@@ -477,6 +507,8 @@ async def deploy(
     secret_env_keys: str | None = None,
     env_vars: tuple[str, ...] = (),
     volume_specs: tuple[str, ...] = (),
+    proxy_name: str | None = None,
+    nonpreemptible: bool = False,
     target_concurrency: float | None = None,
     max_concurrency: int | None = None,
     min_containers: int | None = None,
@@ -560,6 +592,11 @@ async def deploy(
     env_secret = _secret_from_env(secret_env_keys, "--secret-from-env")
     if app_name is not None and not is_valid_object_name(app_name):
         raise click.BadParameter(f"'{app_name}' is not a valid App name.", param_hint="--app-name")
+    if proxy_name == "":
+        raise click.BadParameter("must be the name of a Modal Proxy", param_hint="--proxy")
+    if routing_region is not None and region is not None:
+        raise UsageError("--region is an alias of --routing-region; pass only --routing-region.")
+    routing_region = routing_region or region or _DEFAULT_ROUTING_REGION
     if registry_secret_name and registry_secret_env_keys:
         raise UsageError("--registry-secret and --registry-secret-from-env cannot be used together.")
     if registry_secret_name:
@@ -580,6 +617,7 @@ async def deploy(
     if env_secret:
         secrets.append(env_secret)
     volumes, missing_volumes = await _resolve_volumes(volume_names, env)
+    proxy = _Proxy.from_name(proxy_name, environment_name=env) if proxy_name is not None else None
 
     client = await _Client.from_env()
     existing = await client._stub.AppGetByDeploymentName(
@@ -599,6 +637,7 @@ async def deploy(
         name=_SERVER_NAME,
         port=port,
         routing_region=routing_region,
+        compute_region=list(compute_regions) or None,
         startup_timeout=startup_timeout,
         exit_grace_period=exit_grace_period,
         unauthenticated=unauthenticated,
@@ -609,6 +648,8 @@ async def deploy(
         secrets=secrets,
         env=parsed_env_vars,
         volumes=volumes,
+        proxy=proxy,
+        nonpreemptible=nonpreemptible,
         target_concurrency=target_concurrency,
         max_concurrency=max_concurrency,
         min_containers=min_containers,
@@ -1822,7 +1863,7 @@ async def autoscaler_info(server_identifier: str, json: bool = False, env: str |
     "--scaledown-window",
     "scaledown_window",
     default=None,
-    help="Maximum duration (in seconds) idle containers wait before scaling down.",
+    help="Seconds of recent demand considered when deciding whether to scale down containers.",
 )
 @click.option(
     "--scaleup-window",

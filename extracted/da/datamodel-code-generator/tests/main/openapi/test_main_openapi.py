@@ -333,7 +333,11 @@ def test_main_openapi_discriminator_plain_enum_use_enum_values(
     ids=["pydantic-v2", "msgspec"],
 )
 def test_main_openapi_discriminator_float_enum_use_enum_values(output_file: Path, extra_args: list[str]) -> None:
-    """Keep the discriminator of float enum members, which an enum member holds where a Literal holds no float."""
+    """Keep the discriminator of float enum members, which an enum member holds where a Literal holds no float.
+
+    msgspec decodes no enum of float values, so the msgspec output keeps ``VersionEnum``, ``Version`` and the union
+    ``Request`` that msgspec refuses; the generator warns about them, and the test turns the warnings off.
+    """
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "discriminator_enum_float_values.yaml",
         output_path=output_file,
@@ -2096,6 +2100,8 @@ def test_main_openapi_allof_with_anyof_ref_inferred_tags(extra_args: list[str], 
     The inferred discriminator was written into the schema object the ``$ref`` names, which every reader of the
     target shares, so the schema graph check of the suite failed (#7249); the output stays the same. msgspec warns
     that it cannot decode the untagged union of ``ItemPostRequest``, as it did before.
+
+    It cannot decode the untagged union ``Item`` of ``TextItem`` and ``NumberItem`` either.
     """
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "allof_with_anyof_ref.yaml",
@@ -2178,6 +2184,98 @@ def test_main_modular_reuse_model(output_dir: Path) -> None:
             output_path=output_dir,
             extra_args=["--reuse-model"],
         )
+
+
+_ORDER_OF_CUSTOMER = {"trackingNumber": "t", "customer": {"name": "A", "lastOrder": {"id": "o"}}}
+
+
+@pytest.mark.allow_direct_assert("whether the merged module's classes are complete after import is the fact under test")
+@pytest.mark.parametrize(
+    ("input_name", "args", "module", "model", "data"),
+    [
+        pytest.param(
+            "circular_imports_forward_class_first.yaml", (), "shipping", "Order", _ORDER_OF_CUSTOMER, id="issue"
+        ),
+        pytest.param(
+            "circular_imports_forward_class_inherited.yaml", (), "shipping", "Order", _ORDER_OF_CUSTOMER, id="inherit"
+        ),
+        pytest.param(
+            "circular_imports_forward_class_through_root.yaml",
+            ("--use-type-alias",),
+            "shipping",
+            "Order",
+            {"trackingNumber": "t", "customer": {"name": "A", "orders": [{"id": "o"}]}},
+            id="root",
+        ),
+        pytest.param(
+            "circular_imports_type_statement_cycle.yaml",
+            ("--use-type-alias", "--target-python-version", "3.14"),
+            "z",
+            "Node",
+            {"w": "w", "nodes": {"k": {"rank": {"j": {}}}}},
+            id="node",
+            marks=needs("native-deferred-annotations"),
+        ),
+    ],
+)
+def test_internal_cycle_rebuilds_forward_class(
+    output_dir: Path, input_name: str, args: tuple[str, ...], module: str, model: str, data: dict[str, object]
+) -> None:
+    """The merged module of a cycle rebuilds each class that names a class it defines later (#7948).
+
+    The cycle ``orders.Order`` <-> ``customers.Customer`` goes into ``_internal``, which writes ``Customer`` before
+    ``Order``. ``Customer`` stayed incomplete, and ``shipping.Order``, which uses it, resolved its ``lastOrder`` to
+    itself: the payload failed for a missing ``trackingNumber``. The same held for a subclass of ``Customer`` (an
+    ``allOf``) and for ``Order`` named through a root model. The ``node`` case, with ``type`` statements, pins that
+    ``b.Node``, whose ``rank`` names the alias ``Rank`` of its own value, is complete too; it does not fail by value.
+    """
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / input_name,
+        output_path=output_dir,
+        input_file_type="openapi",
+        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp", *args],
+        force_exec_validation=True,
+        runtime_validation_module=module,
+        runtime_validation_model_name=model,
+        runtime_validation_data=data,
+    )
+    with _generated_package_module(output_dir, "_internal") as internal:
+        assert [
+            name
+            for name, value in vars(internal).items()
+            if isinstance(value, type)
+            and issubclass(value, pydantic.BaseModel)
+            and value.__module__ == internal.__name__
+            and not value.__pydantic_complete__
+        ] == []
+
+
+@pytest.mark.allow_direct_assert("the user's class that captures the reference is the fact under test")
+def test_single_module_rebuilds_forward_class(output_file: Path) -> None:
+    """A class that names a class written after it is rebuilt in a single module too (#7948).
+
+    Pydantic completes ``Customer`` on first use from the namespace of the class that uses it, so a class of the
+    user's code named ``Order`` took the place of the generated ``Order``.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "circular_imports_forward_class_single_module.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp", "--keep-model-order"],
+    )
+    spec = importlib.util.spec_from_file_location("single_module_forward_class", output_file)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Order(pydantic.BaseModel):
+        tracking: str
+        customer: module.Customer
+
+    order = Order.model_validate({"tracking": "t", "customer": {"name": "A", "lastOrder": {"id": "o"}}})
+    assert order.customer.lastOrder is not None
+    assert order.customer.lastOrder.id == "o"
 
 
 def test_main_modular_allof_inheritance_mro_conflict(output_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -13150,6 +13248,10 @@ def test_main_openapi_read_only_write_only_variant_graph_default(output_file: Pa
 
     The temporary parse behind the 0.86.0 facts takes the name of the inline ``child`` model, so the variants of the
     two inline leaves are numbered ``Child1`` and ``Child2``.
+
+    msgspec output writes the anyOf of ``InlineObjectUnion`` as an untagged union of
+    ``ApiInlineObjectUnionRequestModel1`` and ``ApiInlineObjectUnionModel``, which msgspec cannot decode, as no branch
+    requires a tag value.
     """
     with warnings.catch_warnings(record=True):
         warnings.simplefilter("always")
@@ -14832,7 +14934,9 @@ def test_main_openapi_use_default_with_default_values_parameters(output_file: Pa
     options=["--openapi-include-paths"],
     option_description="""Filter OpenAPI paths to include in model generation.
 
-The `--openapi-include-paths` flag allows filtering which paths are processed.""",
+The `--openapi-include-paths` flag allows filtering which paths are processed. It filters the paths of the `paths` and
+`api` scopes. A pattern is matched with `*` and `?`, with or without its leading slash, and letter case counts on every
+OS.""",
     input_schema="openapi/body_and_parameters.yaml",
     cli_args=["--openapi-scopes", "paths", "schemas", "--openapi-include-paths", "/pets*"],
     golden_output="openapi/main_openapi/include_paths.py",
@@ -14840,7 +14944,9 @@ The `--openapi-include-paths` flag allows filtering which paths are processed.""
 def test_main_openapi_include_paths(output_file: Path) -> None:
     """Filter OpenAPI paths to include in model generation.
 
-    The `--openapi-include-paths` flag allows filtering which paths are processed.
+    The `--openapi-include-paths` flag allows filtering which paths are processed. It filters the paths of the `paths`
+    and `api` scopes. A pattern is matched with `*` and `?`, with or without its leading slash, and letter case counts
+    on every OS.
     """
     run_main_and_assert(
         input_path=OPEN_API_DATA_PATH / "body_and_parameters.yaml",
@@ -14868,6 +14974,184 @@ def test_main_openapi_include_paths_match_case_and_slash_on_every_os(output_file
         output_path=output_file,
         input_file_type="openapi",
         extra_args=["--openapi-scopes", "paths", "schemas", "--openapi-include-paths", pattern, "--disable-timestamp"],
+    )
+
+
+INCLUDE_SCHEMAS_INPUT = OPEN_API_DATA_PATH / "include_schemas" / "api.yaml"
+
+
+@pytest.mark.cli_doc(
+    options=["--openapi-include-schemas"],
+    option_description="""Filter OpenAPI component schemas to include in model generation.
+
+The `--openapi-include-schemas` flag keeps only the component schemas whose names match, with the schemas they
+reference and the schemas their `discriminator.mapping` names. A name is the key under `components/schemas`, matched
+with `*` and `?`; letter case counts on every OS. An `allOf` subtype that no selected mapping names is not selected:
+name it too (`'Animal' 'Dog'`, or `'Pet*'`).
+
+The option filters the `schemas` scope (the default) and the `api` scope; the other scopes still generate the schemas
+they reference. `--openapi-scopes schemas paths` adds the schemas of the operations, which `--openapi-include-paths`
+filters. The `api` scope walks every parameter, request body, response, header, path item and callback under
+`components` whatever the option selects, so the schemas these reference are generated too, and the paths, which
+`--openapi-include-paths` filters. With `--openapi-scopes paths` alone the option has no effect, and a warning says
+so.""",
+    input_schema="openapi/include_schemas/api.yaml",
+    cli_args=[
+        "--openapi-scopes",
+        "schemas",
+        "paths",
+        "--openapi-include-paths",
+        "*/some_path",
+        "--openapi-include-schemas",
+        "AdditionalSchemaNotInPath",
+    ],
+    golden_output="openapi/main_openapi/include_schemas.py",
+)
+def test_main_openapi_include_schemas(output_file: Path) -> None:
+    """Filter OpenAPI component schemas to include in model generation.
+
+    The `--openapi-include-schemas` flag keeps only the component schemas whose names match, with the schemas they
+    reference and the schemas their `discriminator.mapping` names. A name is the key under `components/schemas`, matched
+    with `*` and `?`; letter case counts on every OS. An `allOf` subtype that no selected mapping names is not selected:
+    name it too (`'Animal' 'Dog'`, or `'Pet*'`).
+
+    The option filters the `schemas` scope (the default) and the `api` scope; the other scopes still generate the
+    schemas they reference. `--openapi-scopes schemas paths` adds the schemas of the operations, which
+    `--openapi-include-paths` filters. The `api` scope walks every parameter, request body, response, header, path item
+    and callback under `components` whatever the option selects, so the schemas these reference are generated too, and
+    the paths, which `--openapi-include-paths` filters. With `--openapi-scopes paths` alone the option has no effect,
+    and a warning says so. Beside `--openapi-include-paths` it adds schemas that no selected path uses, such as webhook
+    payloads, without generating every component schema. The schemas of a document another file references are all
+    generated, as with `--openapi-include-paths`.
+    """
+    run_main_and_assert(
+        input_path=INCLUDE_SCHEMAS_INPUT,
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=[
+            "--openapi-scopes",
+            "schemas",
+            "paths",
+            "--openapi-include-paths",
+            "*/some_path",
+            "--openapi-include-schemas",
+            "AdditionalSchemaNotInPath",
+        ],
+    )
+
+
+def test_main_openapi_include_schemas_from_pyproject(output_file: Path, tmp_path: Path) -> None:
+    """Read ``openapi-include-schemas`` from pyproject.toml as the command line option."""
+    with chdir(tmp_path):
+        run_main_and_assert(
+            input_path=INCLUDE_SCHEMAS_INPUT,
+            output_path=output_file,
+            input_file_type="openapi",
+            copy_files=[(DATA_PATH / "config" / "pyproject_openapi_include_schemas.toml", tmp_path / "pyproject.toml")],
+        )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["--openapi-include-schemas", "AdditionalSchemaNotInPath"], id="alone"),
+        pytest.param(["--openapi-include-schemas", "*NotInPath"], id="glob"),
+        pytest.param(["--openapi-include-schemas", "Pet", "Dep*"], id="two-patterns"),
+        pytest.param(
+            [
+                "--openapi-scopes",
+                "schemas",
+                "paths",
+                "--openapi-include-paths",
+                "*/some_path",
+                "--openapi-include-schemas",
+                "additionalschemanotinpath",
+            ],
+            id="case",
+        ),
+        pytest.param(
+            ["--openapi-scopes", "schemas", "paths", "--openapi-include-schemas", "AdditionalSchemaNotInPath"],
+            id="schemas-paths",
+        ),
+        pytest.param(
+            ["--openapi-scopes", "schemas", "api", "--openapi-include-schemas", "AdditionalSchemaNotInPath"],
+            id="api-scope",
+        ),
+        pytest.param(["--openapi-include-schemas", "Animal"], id="discriminator-parent"),
+    ],
+)
+def test_main_openapi_include_schemas_selects(output_file: Path, args: list[str]) -> None:
+    """Generate the component schemas ``--openapi-include-schemas`` selects and what they reference, by their keys.
+
+    Under the default scopes only those schemas are generated; beside the paths or api scope the operations' schemas
+    too. Letter case counts on every OS, and a discriminator parent brings the subtype its ``mapping`` names.
+    """
+    run_main_and_assert(
+        input_path=INCLUDE_SCHEMAS_INPUT,
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=[*args, "--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp"],
+        force_exec_validation=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["--openapi-include-schemas", "Pet"], id="mapping"),
+        pytest.param(["--openapi-include-schemas", "Owner"], id="property"),
+        pytest.param(["--openapi-scopes", "schemas", "api", "--openapi-include-schemas", "Pet"], id="api-scope"),
+        pytest.param(
+            [
+                "--openapi-scopes",
+                "schemas",
+                "paths",
+                "--openapi-include-paths",
+                "/pets",
+                "--openapi-include-schemas",
+                "Store",
+            ],
+            id="include-paths",
+        ),
+    ],
+)
+def test_main_openapi_include_schemas_selects_discriminator_mapping(output_file: Path, args: list[str]) -> None:
+    """Generate the schemas the ``discriminator.mapping`` of a selected schema names, as a reference to it does.
+
+    A mapping value is a reference, a schema name or a schema of another document; the ``allOf`` subtype it does not
+    name (``Hamster``) is not selected. A schema reached through a property, an operation or the api scope gets the
+    union of its ``allOf`` subtypes, as without the option.
+    """
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "include_schemas" / "discriminator.yaml",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=[*args, "--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp"],
+        force_exec_validation=True,
+    )
+
+
+def test_main_openapi_include_schemas_selects_with_an_external_document(output_file: Path) -> None:
+    """Generate every schema of a document a selected schema references, as ``--openapi-include-paths`` does."""
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "include_schemas" / "external.yaml",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=["--openapi-include-schemas", "Wanted", "--output-model-type", "pydantic_v2.BaseModel"],
+        force_exec_validation=True,
+    )
+
+
+def test_main_openapi_include_schemas_selects_nothing(capsys: pytest.CaptureFixture, output_file: Path) -> None:
+    """End with "Models not found" when ``--openapi-include-schemas`` selects no schema, as include-paths does."""
+    run_main_and_assert(
+        input_path=INCLUDE_SCHEMAS_INPUT,
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=["--openapi-include-schemas", "NoSuch"],
+        expected_exit=Exit.ERROR,
+        capsys=capsys,
+        expected_stderr_contains="Models not found in the input data",
     )
 
 
@@ -14927,8 +15211,12 @@ def test_main_openapi_paths_parameters_object_is_a_path_item(output_file: Path) 
     )
 
 
-def test_main_openapi_include_paths_warning_without_paths_scope() -> None:
-    """Warn when --openapi-include-paths used without paths scope."""
+@pytest.mark.parametrize(
+    ("scope", "other_scope", "pattern"),
+    [pytest.param("paths", "schemas", "/pets*", id="paths"), pytest.param("schemas", "paths", "Pet", id="schemas")],
+)
+def test_main_openapi_include_option_warning_without_its_scope(scope: str, other_scope: str, pattern: str) -> None:
+    """Warn when ``--openapi-include-paths`` or ``--openapi-include-schemas`` is used without its scope."""
     import warnings
 
     from datamodel_code_generator.__main__ import main
@@ -14941,11 +15229,11 @@ def test_main_openapi_include_paths_warning_without_paths_scope() -> None:
             "--input-file-type",
             "openapi",
             "--openapi-scopes",
-            "schemas",
-            "--openapi-include-paths",
-            "/pets*",
+            other_scope,
+            f"--openapi-include-{scope}",
+            pattern,
         ])
-        assert_warnings_contain(w, "--openapi-include-paths has no effect without --openapi-scopes paths")
+        assert_warnings_contain(w, f"--openapi-include-{scope} has no effect without --openapi-scopes {scope} or api")
 
 
 def test_main_openapi_deprecated_field(output_file: Path) -> None:
@@ -18948,6 +19236,25 @@ def test_main_openapi_bool_before_float_nullable_nested(options: tuple[str, ...]
             *options,
             "--target-python-version",
             "3.11",
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ],
+        force_exec_validation=True,
+    )
+
+
+def test_main_openapi_nested_object_default_runtime_imports(output_file: Path) -> None:
+    """Import the module of an object default two objects deep with a date-time at the bottom (#8084)."""
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "nested_object_default_runtime_imports.yaml",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=[
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--strict-types",
+            "datetime",
             "--formatters",
             "builtin",
             "--disable-timestamp",

@@ -2,7 +2,13 @@
 # Copyright (C) 2022 Max Bachmann
 from __future__ import annotations
 
-from rapidfuzz._common_py import conv_sequences
+import math
+
+from rapidfuzz._common_py import (
+    conv_sequences,
+    validate_int_score_cutoff,
+    validate_score_cutoff,
+)
 from rapidfuzz._utils import is_none, setupPandas
 
 
@@ -36,13 +42,18 @@ def distance(
     distance : int
         distance between s1 and s2
     """
+    score_cutoff = validate_int_score_cutoff(score_cutoff, 0, math.inf)
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
     s1, s2 = conv_sequences(s1, s2)
+    return _distance(s1, s2, score_cutoff=score_cutoff)
+
+
+def _distance(s1, s2, *, score_cutoff=None):
     maximum = max(len(s1), len(s2))
-    sim = similarity(s1, s2)
+    sim = _similarity(s1, s2)
     dist = maximum - sim
 
     return dist if (score_cutoff is None or dist <= score_cutoff) else score_cutoff + 1
@@ -80,13 +91,18 @@ def similarity(
     distance : int
         distance between s1 and s2
     """
+    score_cutoff = validate_int_score_cutoff(score_cutoff, 0, math.inf)
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
     s1, s2 = conv_sequences(s1, s2)
+    return _similarity(s1, s2, score_cutoff=score_cutoff)
+
+
+def _similarity(s1, s2, *, score_cutoff=None):
     sim = 0
-    for ch1, ch2 in zip(s1, s2):
+    for ch1, ch2 in zip(s1, s2, strict=False):
         if ch1 != ch2:
             break
         sim += 1
@@ -129,13 +145,19 @@ def normalized_distance(
     if is_none(s1) or is_none(s2):
         return 1.0
 
+    validate_score_cutoff(score_cutoff, 1.0, 0.0)
+
     if processor is not None:
         s1 = processor(s1)
         s2 = processor(s2)
 
     s1, s2 = conv_sequences(s1, s2)
+    return _normalized_distance(s1, s2, score_cutoff=score_cutoff)
+
+
+def _normalized_distance(s1, s2, *, score_cutoff=None):
     maximum = max(len(s1), len(s2))
-    dist = distance(s1, s2)
+    dist = _distance(s1, s2)
     norm_dist = dist / maximum if maximum else 0.0
 
     return norm_dist if (score_cutoff is None or norm_dist <= score_cutoff) else 1.0
@@ -175,6 +197,8 @@ def normalized_similarity(
     setupPandas()
     if is_none(s1) or is_none(s2):
         return 0.0
+
+    validate_score_cutoff(score_cutoff, 0.0, 1.0)
 
     if processor is not None:
         s1 = processor(s1)

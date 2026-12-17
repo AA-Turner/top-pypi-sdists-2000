@@ -1,9 +1,24 @@
 from __future__ import annotations
 
+import os
+import random
+
 import pytest
 
 from rapidfuzz import fuzz, process_cpp, process_py
-from rapidfuzz.distance import DamerauLevenshtein, Levenshtein, Levenshtein_py
+from rapidfuzz.distance import (
+    OSA,
+    DamerauLevenshtein,
+    Hamming,
+    Indel,
+    Jaro,
+    JaroWinkler,
+    LCSseq,
+    Levenshtein,
+    Levenshtein_py,
+    Postfix,
+    Prefix,
+)
 from rapidfuzz.utils import default_process
 
 
@@ -23,7 +38,7 @@ class process:
         res1 = process_cpp.extract_iter(*args, **kwargs)
         res2 = process_py.extract_iter(*args, **kwargs)
 
-        for elem1, elem2 in zip(res1, res2):
+        for elem1, elem2 in zip(res1, res2, strict=True):
             assert elem1 == elem2
             yield elem1
 
@@ -541,6 +556,20 @@ def test_extract_limits():
     bests = process.extract("test", ["te", "test"], limit=None, scorer=Levenshtein.distance)
     assert bests == [("test", 0, 1), ("te", 2, 0)]
 
+    assert process.extract("test", ["te", "test"], limit=0) == []
+
+
+@pytest.mark.parametrize("limit", [-1, -5])
+def test_extract_negative_limit(limit):
+    """
+    a negative limit is invalid and should raise the same error in both backends
+    """
+    for impl in (process_cpp, process_py):
+        with pytest.raises(ValueError, match="limit must be"):
+            impl.extract("test", ["te", "test"], limit=limit)
+        with pytest.raises(ValueError, match="limit must be"):
+            impl.extract("test", {"a": "te", "b": "test"}, limit=limit)
+
 
 def test_empty_strings():
     choices = [
@@ -674,6 +703,19 @@ def test_wrapped_function(scorer):
         assert process.cpdist(["test"], [pd.NA], scorer=scorer)[0] == 100
 
 
+def test_cdist_wrapped_scorer_not_symmetric():
+    from functools import wraps
+
+    np = pytest.importorskip("numpy")
+
+    @wraps(fuzz.ratio)
+    def prefix_ratio(query, choice, **kwargs):
+        return fuzz.ratio(query, choice[: len(query)], **kwargs)
+
+    strings = ["ab", "abcdef"]
+    assert np.array_equal(process.cdist(strings, strings, scorer=prefix_ratio), [[100, 100], [50, 100]])
+
+
 def test_cdist_not_symmetric():
     np = pytest.importorskip("numpy")
     strings = ["test", "test2"]
@@ -682,6 +724,140 @@ def test_cdist_not_symmetric():
         process.cdist(strings, strings, scorer=Levenshtein.distance, scorer_kwargs={"weights": (1, 2, 1)}),
         expected_res,
     )
+
+
+@pytest.mark.parametrize("processor", [None, default_process])
+@pytest.mark.parametrize("workers", [1, -1])
+def test_cdist_none_queries(processor, workers):
+    """
+    rows of None queries have to be filled with the worst score. These rows used to contain
+    uninitialized memory for scorers supporting SIMD, so check this repeatedly to make it likely
+    that dirty memory is reused
+    """
+    np = pytest.importorskip("numpy")
+    queries = ["abc", None, float("nan"), "x y", "abd"] * 20
+    choices = ["abc", "abd", None, "xy"]
+    expected = np.array(
+        [[0 if q is None or c is None or q != q else fuzz.ratio(q, c) for c in choices] for q in queries],
+        dtype=np.float32,
+    )
+    for _ in range(20):
+        res = process_cpp.cdist(queries, choices, scorer=fuzz.ratio, processor=processor, workers=workers)
+        assert np.array_equal(res, expected)
+
+
+@pytest.mark.parametrize("scorer", [fuzz.ratio, fuzz.WRatio, Levenshtein.normalized_similarity])
+@pytest.mark.parametrize("workers", [1, -1])
+def test_cdist_self_compare(scorer, workers):
+    """
+    comparing a list with itself only computes the upper triangle. None has to be the worst score
+    there as well (it used to be compared like an empty string)
+    """
+    pytest.importorskip("numpy")
+
+    rng = random.Random(0)
+    # different lengths, so the strings end up in different simd blocks
+    strings = ["".join(rng.choices("abcd ", k=rng.randint(0, 80))) for _ in range(300)]
+    strings[::17] = [None] * len(strings[::17])
+    strings[5] = ""
+    # the process.cdist test wrapper also checks the result against process_py.cdist
+    res = process.cdist(strings, strings, scorer=scorer, workers=workers)
+    assert (res == res.T).all()
+    assert res[0, 5] == res[5, 0] == 0
+
+
+@pytest.mark.parametrize(
+    "scorer",
+    [
+        Levenshtein.distance,
+        Levenshtein.similarity,
+        Levenshtein.normalized_distance,
+        Levenshtein.normalized_similarity,
+    ],
+)
+@pytest.mark.parametrize("alphabet", ["ACGT", "abcdefghijklmnopqrstuvwxyz", "".join(chr(0x100 + i) for i in range(40))])
+@pytest.mark.parametrize("workers", [1, 4])
+def test_cdist_levenshtein_long_strings(scorer, alphabet, workers):
+    """
+    strings longer than 64 characters use the long simd implementation. Mixes lengths around the 64
+    character limit, counts which do not fill whole vectors and strings of very different length
+    """
+    pytest.importorskip("numpy")
+
+    rng = random.Random(1)
+    base = "".join(rng.choices(alphabet, k=400))
+
+    def mutate(length):
+        chars = list(base[:length])
+        for _ in range(length // 10):
+            chars[rng.randrange(length)] = rng.choice(alphabet)
+        return "".join(chars)
+
+    queries = [mutate(rng.choice([30, 64, 65, 66, 100, 128, 129, 200, 399])) for _ in range(45)]
+    queries[7] = ""
+    choices = [mutate(rng.randint(60, 400)) for _ in range(9)] + [""]
+    # None is only supported by the normalized scorers
+    if scorer in (Levenshtein.normalized_distance, Levenshtein.normalized_similarity):
+        queries[3] = None
+        choices.append(None)
+
+    # the process.cdist test wrapper also checks the result against process_py.cdist
+    process.cdist(queries, choices, scorer=scorer, workers=workers, dtype="float64")
+    process.cdist(queries, queries, scorer=scorer, workers=workers, dtype="float64")
+    # a single long string, and fewer strings than fit into a vector
+    for count in (1, 2, 3, 5):
+        process.cdist(queries[10 : 10 + count], choices, scorer=scorer, workers=workers, dtype="float64")
+
+
+@pytest.mark.parametrize(
+    ("scorer", "dtype"),
+    [(fuzz.ratio, None), (fuzz.ratio, "uint8"), (Levenshtein.distance, None), (fuzz.WRatio, None)],
+)
+@pytest.mark.parametrize("workers", [1, 8])
+def test_cdist_self_compare_large(scorer, dtype, workers):
+    """
+    large enough to split the columns between workers and to complete the symmetric matrix on
+    multiple threads. A copy of the list is compared using the full matrix, so it can be used as
+    reference for the triangle path
+    """
+    pytest.importorskip("numpy")
+
+    rng = random.Random(1)
+    # mostly short strings, so there are only a few blocks
+    strings = ["".join(rng.choices("abcd ", k=rng.randint(0, 40))) for _ in range(1500)]
+    strings[3::197] = ["".join(rng.choices("abcd ", k=100)) for _ in strings[3::197]]
+    # distances do not support None
+    strings[::89] = [None if scorer != Levenshtein.distance else ""] * len(strings[::89])
+
+    res = process_cpp.cdist(strings, strings, scorer=scorer, dtype=dtype, workers=workers)
+    expected = process_cpp.cdist(strings, list(strings), scorer=scorer, dtype=dtype, workers=workers)
+    assert res.dtype == expected.dtype
+    assert (res == expected).all()
+
+
+@pytest.mark.parametrize("workers", [1, -1])
+def test_cdist_default_process_parallel(workers):
+    """
+    with default_process strings are preprocessed without the GIL in parallel, while all other
+    elements go through the Python C-API. Both have to give the same result as calling
+    default_process manually
+    """
+    np = pytest.importorskip("numpy")
+    base = ["Hello World!", "  İstanbul  ", "ΣΑΣ σ", "", "  ", "ẞtraße", "a,b.c"]  # noqa: RUF001
+    # large enough to use multiple threads for the preprocessing
+    queries = [base[i % len(base)] + str(i) for i in range(10000)]
+    queries[::7] = [x.encode() for x in base * (len(queries[::7]) // len(base) + 1)][: len(queries[::7])]
+    queries[3::11] = [None] * len(queries[3::11])
+    choices = ["hello world", "istanbul", "σας σ", b"strasse"]  # noqa: RUF001
+
+    res = process_cpp.cdist(queries, choices, scorer=fuzz.ratio, processor=default_process, workers=workers)
+    expected = process_cpp.cdist(
+        [x if x is None else default_process(x) for x in queries],
+        [default_process(x) for x in choices],
+        scorer=fuzz.ratio,
+        workers=workers,
+    )
+    assert np.array_equal(res, expected)
 
 
 def test_cpdist_not_same_length():
@@ -788,6 +964,245 @@ def test_cpdist_integral_dtype_rounding():
     assert round(float_result) == int_result
 
 
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist])
+@pytest.mark.parametrize("score_multiplier", [1, 5, -1, -5])
+def test_matrix_integral_dtype_half_rounding(func, score_multiplier):
+    np = pytest.importorskip("numpy")
+    result = func(
+        ["ab"],
+        ["ac"],
+        scorer=Levenshtein.normalized_similarity,
+        score_multiplier=score_multiplier,
+        dtype=np.int32,
+    )
+    expected = {1: 1, 5: 3, -1: -1, -5: -3}[score_multiplier]
+    assert result.item() == expected
+
+
+@pytest.mark.parametrize(("score_multiplier", "expected"), [(1, [[1, 1], [1, 1]]), (0.5, [[1, 0], [0, 1]])])
+def test_cdist_symmetric_integral_dtype_half_rounding(score_multiplier, expected):
+    np = pytest.importorskip("numpy")
+    strings = ["ab", "ac"]
+    result = process.cdist(
+        strings,
+        strings,
+        scorer=Levenshtein.normalized_similarity,
+        score_multiplier=score_multiplier,
+        dtype=np.uint8,
+    )
+    assert np.array_equal(result, expected)
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist])
+@pytest.mark.parametrize("scalar_type", ["float32", "float64", "Decimal", "Fraction"])
+@pytest.mark.parametrize("score", [0.5, 2.5, 0.49, 0.51])
+def test_matrix_custom_scorer_integral_dtype_rounding(func, scalar_type, score):
+    from decimal import Decimal
+    from fractions import Fraction
+
+    np = pytest.importorskip("numpy")
+    scalar = {"float32": np.float32, "float64": np.float64, "Decimal": Decimal, "Fraction": Fraction}[scalar_type]
+
+    def scorer(*args, **kwargs):
+        return scalar(score)
+
+    result = func(["ab"], ["ac"], scorer=scorer, dtype=np.uint8)
+    expected = {0.5: 1, 2.5: 3, 0.49: 0, 0.51: 1}[score]
+    assert result.item() == expected
+
+
+@pytest.mark.parametrize("func", [process_py.cdist, process_py.cpdist])
+def test_python_matrix_integral_scorer_precision(func):
+    """integer results of scorers with scorer flags are computed as int64, so no precision is lost"""
+    np = pytest.importorskip("numpy")
+    multiplier = 2**53 + 1
+
+    result = func(["ab"], ["cd"], scorer=Levenshtein.distance, dtype=np.int64, score_multiplier=multiplier)
+    assert result.item() == 2 * multiplier
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist])
+@pytest.mark.parametrize(("score", "expected"), [("2.5", 3), ("-2.5", -3)])
+def test_matrix_decimal_scorer_float_operation_trap(func, score, expected):
+    from decimal import Decimal, FloatOperation, localcontext
+
+    np = pytest.importorskip("numpy")
+
+    def scorer(*args, **kwargs):
+        return Decimal(score)
+
+    with localcontext() as context:
+        context.traps[FloatOperation] = True
+        result = func(["ab"], ["ac"], scorer=scorer, dtype=np.int32)
+
+    assert result.item() == expected
+
+
+@pytest.mark.parametrize("func", [process_py.cdist, process_py.cpdist])
+@pytest.mark.parametrize(
+    ("score", "error"), [(float("inf"), OverflowError), (float("-inf"), OverflowError), (float("nan"), ValueError)]
+)
+def test_python_matrix_nonfinite_integral_scorer(func, score, error):
+    np = pytest.importorskip("numpy")
+
+    def scorer(*args, **kwargs):
+        return score
+
+    with pytest.raises(error):
+        func(["ab"], ["ac"], scorer=scorer, dtype=np.int32)
+
+
+def _matcher_all(queries, choices, **kwargs):
+    import numpy as np
+
+    scorer = kwargs.pop("scorer")
+    res1 = process_cpp.Matcher(choices, scorer=scorer).all(queries, **kwargs)
+    res2 = process_py.Matcher(choices, scorer=scorer).all(queries, **kwargs)
+    assert res1.dtype == res2.dtype
+    assert np.array_equal(res1, res2)
+    return res1
+
+
+def _constant_scorer(score):
+    def scorer(*args, **kwargs):
+        return score
+
+    return scorer
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(("scalar", "dtype", "multiplier"), [("int8", "int32", 2), ("uint8", "float64", 3)])
+def test_matrix_narrow_scorer_multiplier(func, scalar, dtype, multiplier):
+    np = pytest.importorskip("numpy")
+    scorer = _constant_scorer(np.dtype(scalar).type(100))
+    result = func(["a"], ["a"], scorer=scorer, dtype=dtype, score_multiplier=multiplier)
+    assert result.item() == 100 * multiplier
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(
+    ("scalar", "score", "dtype", "multiplier", "expected"),
+    [
+        ("float16", 0.1, "uint8", 255, 25),
+        ("float32", 0.145, "uint8", 100, 14),
+        ("float16", 100, "float64", 1000, 100000),
+        ("float16", 100, "int32", 1000, 100000),
+        ("float16", 1, "float64", 1e20, 1e20),
+    ],
+)
+def test_matrix_narrow_float_scorer_multiplier(func, scalar, score, dtype, multiplier, expected):
+    np = pytest.importorskip("numpy")
+    scorer = _constant_scorer(np.dtype(scalar).type(score))
+    result = func(["a"], ["a"], scorer=scorer, dtype=dtype, score_multiplier=multiplier)
+    assert result.item() == expected
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(
+    ("scalar", "score", "other_scalar", "other_score", "dtype", "multiplier", "expected"),
+    [
+        ("float16", 1, "float64", 2, "float64", 1e20, [1e20, 2e20]),
+        ("float32", 0.145, "float64", 1e16, "int64", 100, [14, 10**18]),
+        ("float16", 100, "int64", 2**57, "float64", 1000, [100000, 2**57 * 1000]),
+    ],
+)
+def test_matrix_narrow_float_scorer_mixed_rows(
+    func, scalar, score, other_scalar, other_score, dtype, multiplier, expected
+):
+    np = pytest.importorskip("numpy")
+    other = other_score if other_scalar is None else np.dtype(other_scalar).type(other_score)
+    scores = [np.dtype(scalar).type(score), other]
+
+    def scorer(_query, choice, **kwargs):
+        return scores[int(choice)]
+
+    result = func(["a", "b"], ["0", "1"], scorer=scorer, dtype=dtype, score_multiplier=multiplier)
+    assert np.array_equal(result, np.broadcast_to(expected, result.shape))
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(
+    ("scorer", "dtype", "score_multiplier", "expected"),
+    [
+        # fuzz.ratio("abc", "abc") == 100
+        (fuzz.ratio, "int8", 2.55, -1),
+        (fuzz.ratio, "uint8", 3, 44),
+        (fuzz.ratio, "uint8", -1, 156),
+        (fuzz.ratio, "uint64", -1, 2**64 - 100),
+        (Levenshtein.normalized_similarity, "int8", -255, 1),
+        (_constant_scorer(300), "uint8", 1, 44),
+        (_constant_scorer(300.5), "int8", 1, 45),
+    ],
+)
+def test_matrix_integral_dtype_wraps_like_cpp(func, scorer, dtype, score_multiplier, expected):
+    """
+    Scores out of the range of an integer dtype wrap around like a C cast in the C++ implementation,
+    for scorers with and without the RapidFuzz C-API
+    """
+    np = pytest.importorskip("numpy")
+    result = func(["abc"], ["abc"], scorer=scorer, dtype=np.dtype(dtype), score_multiplier=score_multiplier)
+    assert result.dtype == np.dtype(dtype)
+    assert result.item() == expected
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(
+    ("scorer", "score_multiplier", "expected"),
+    [
+        # Levenshtein.distance("abcd", "x") == 4 has the result type size_t
+        (Levenshtein.distance, 2.55, 8),
+        (Levenshtein.distance, 2.99, 8),
+        (Levenshtein.distance, -0.5, 0),
+        (Levenshtein.distance, True, 4),
+        (Levenshtein_py.distance, 2.55, 8),
+        # Levenshtein.normalized_distance("abcd", "x") == 1.0 has the result type double
+        (Levenshtein.normalized_distance, 2.55, 2.55),
+    ],
+)
+def test_matrix_multiplier_converted_to_result_type(func, scorer, score_multiplier, expected):
+    """
+    score_multiplier has the result type of the scorer. Multipliers of another type are converted to it
+    like in the C++ implementation, so float multipliers are truncated for scorers with integer results
+    """
+    np = pytest.importorskip("numpy")
+    result = func(["abcd"], ["x"], scorer=scorer, dtype=np.float64, score_multiplier=score_multiplier)
+    assert result.item() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("method", ["cdist", "cpdist", "Matcher.all"])
+@pytest.mark.parametrize("score_multiplier", [-1, 2**64])
+def test_matrix_multiplier_out_of_range_for_result_type(module, method, score_multiplier):
+    """the multiplier has to fit into size_t for Levenshtein.distance, like in the C++ implementation"""
+    pytest.importorskip("numpy")
+    kwargs = {"scorer": Levenshtein.distance, "score_multiplier": score_multiplier}
+    if method == "Matcher.all":
+        call = module.Matcher(["x"], scorer=kwargs.pop("scorer")).all
+        args = (["abcd"],)
+    else:
+        call = getattr(module, method)
+        args = (["abcd"], ["x"])
+    with pytest.raises(OverflowError):
+        call(*args, **kwargs)
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("scorer", [fuzz.ratio, _constant_scorer(50)])
+@pytest.mark.parametrize("dtype", ["bool", "float16", "longdouble", "complex64", "object", "S"])
+def test_matrix_unsupported_dtype(module, scorer, dtype):
+    """unsupported dtypes are rejected for scorers with and without the RapidFuzz C-API"""
+    np = pytest.importorskip("numpy")
+    dtype = np.dtype(dtype)
+    if dtype == np.dtype("float64"):
+        pytest.skip("longdouble is an alias of float64 on this platform (e.g. MSVC)")
+    with pytest.raises(TypeError, match="unsupported dtype"):
+        module.cdist(["a"], ["b"], scorer=scorer, dtype=dtype)
+    with pytest.raises(TypeError, match="unsupported dtype"):
+        module.cpdist(["a"], ["b"], scorer=scorer, dtype=dtype)
+    with pytest.raises(TypeError, match="unsupported dtype"):
+        module.Matcher(["b"], scorer=scorer).all(["a"], dtype=dtype)
+
+
 class _FalseBoolProcessor:
     def __call__(self, value):
         return value.lower()
@@ -841,7 +1256,7 @@ def test_cdist_symmetric_processor_truth_value(module, processor_type):
 
 @pytest.mark.parametrize("module", [process_py, process_cpp])
 @pytest.mark.parametrize("method", ["cdist", "cpdist"])
-@pytest.mark.parametrize("processor", [None, False, str.lower])
+@pytest.mark.parametrize("processor", [None, str.lower])
 @pytest.mark.parametrize("custom_scorer", [False, True])
 def test_pairwise_processor_compatibility(module, method, processor, custom_scorer):
     pytest.importorskip("numpy")
@@ -851,3 +1266,994 @@ def test_pairwise_processor_compatibility(module, method, processor, custom_scor
 
     result = getattr(module, method)(["A"], ["a"], processor=processor, scorer=scorer if custom_scorer else fuzz.ratio)
     assert result.item() == (100 if processor is str.lower else 0)
+
+
+@pytest.mark.parametrize("module", [process_py, process_cpp])
+@pytest.mark.parametrize("processor_type", [_FalseBoolProcessor, _EmptyProcessor, _NoTruthTestProcessor])
+@pytest.mark.parametrize("mapping", [False, True])
+def test_extract_processor_truth_value(module, processor_type, mapping):
+    choices = {"x": "A", "y": "b"} if mapping else ["A", "b"]
+    result = module.extract("a", choices, scorer=fuzz.ratio, processor=processor_type())
+    assert result[0][:2] == ("A", 100)
+
+
+@pytest.mark.parametrize("processor", [None, str.lower])
+@pytest.mark.parametrize("mapping", [False, True])
+def test_extract_processor_compatibility(processor, mapping):
+    choices = {"x": "A", "y": "b"} if mapping else ["A", "b"]
+    result = process_cpp.extract("a", choices, scorer=fuzz.ratio, processor=processor)
+    assert result[0][:2] == ("A", 100 if processor is str.lower else 0)
+
+
+def _ratio_without_capi(s1, s2, **kwargs):
+    return fuzz.ratio(s1, s2, **kwargs)
+
+
+def _random_strings(rng, count, max_len):
+    return ["".join(rng.choices("abcD ,.", k=rng.randint(0, max_len))) for _ in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("scorer", "scorer_kwargs"),
+    [
+        (fuzz.ratio, None),
+        (fuzz.WRatio, None),
+        (Levenshtein.normalized_similarity, None),
+        (Levenshtein.distance, None),
+        # not symmetric, so comparing the choices with themselves computes the full matrix
+        (Levenshtein.distance, {"weights": (1, 2, 1)}),
+        # scorer without C-API support
+        (_ratio_without_capi, None),
+    ],
+)
+@pytest.mark.parametrize("processor", [None, default_process])
+@pytest.mark.parametrize("workers", [1, -1])
+def test_matcher_all(scorer, scorer_kwargs, processor, workers):
+    """
+    Matcher.all has to give the same result as cdist, including when the object is reused
+    and when the choices are compared with themselves
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(2)
+    choices = _random_strings(rng, 150, 70)
+    queries = _random_strings(rng, 40, 70)
+    if scorer not in {Levenshtein.distance}:
+        choices[::13] = [None] * len(choices[::13])
+        queries[1::7] = [None] * len(queries[1::7])
+
+    kwargs = {"scorer": scorer, "processor": processor, "scorer_kwargs": scorer_kwargs}
+    results = []
+    for impl in (process_cpp, process_py):
+        matcher = impl.Matcher(choices, scorer, processor=processor, scorer_kwargs=scorer_kwargs)
+        assert len(matcher) == len(choices)
+
+        res = matcher.all(queries, workers=workers)
+        assert np.array_equal(res, impl.cdist(queries, choices, workers=workers, **kwargs))
+        # the preprocessed choices are reused
+        assert np.array_equal(
+            matcher.all(queries[:5], workers=workers), impl.cdist(queries[:5], choices, workers=workers, **kwargs)
+        )
+        res_self = matcher.all(workers=workers)
+        assert np.array_equal(res_self, impl.cdist(choices, choices, workers=workers, **kwargs))
+        results.append((res, res_self))
+
+    assert np.array_equal(results[0][0], results[1][0])
+    assert np.array_equal(results[0][1], results[1][1])
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_all_arguments(impl):
+    """
+    score_cutoff, score_multiplier and dtype are applied the same way as in cdist
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(3)
+    choices = _random_strings(rng, 60, 20)
+    queries = _random_strings(rng, 20, 20)
+
+    for scorer, args in [
+        (Levenshtein.distance, {"score_cutoff": 5, "dtype": np.int8}),
+        (fuzz.ratio, {"score_cutoff": 50, "score_multiplier": 2, "dtype": np.uint8}),
+        (fuzz.ratio, {"score_hint": 80, "dtype": np.float64}),
+    ]:
+        matcher = impl.Matcher(choices, scorer=scorer)
+        res = matcher.all(queries, **args)
+        expected = impl.cdist(queries, choices, scorer=scorer, **args)
+        assert res.dtype == expected.dtype
+        assert np.array_equal(res, expected)
+
+        res = matcher.all(**args)
+        expected = impl.cdist(choices, choices, scorer=scorer, **args)
+        assert res.dtype == expected.dtype
+        assert np.array_equal(res, expected)
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_mapping(impl):
+    """
+    for mappings the values are compared, like in extract
+    """
+    np = pytest.importorskip("numpy")
+    choices = {"a": "apple", "b": "banana", "c": None}
+    expected = impl.cdist(["appel", "banan"], list(choices.values()))
+    assert np.array_equal(impl.Matcher(choices, fuzz.ratio).all(["appel", "banan"]), expected)
+
+    pd = pytest.importorskip("pandas")
+    series = pd.Series(["apple", "banana", None], index=[10, 20, 30])
+    assert np.array_equal(impl.Matcher(series, fuzz.ratio).all(["appel", "banan"]), expected)
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_empty(impl):
+    pytest.importorskip("numpy")
+    assert impl.Matcher([], fuzz.ratio).all(["a", "b"]).shape == (2, 0)
+    assert impl.Matcher([], fuzz.ratio).all().shape == (0, 0)
+    assert impl.Matcher(["a", "b"], fuzz.ratio).all([]).shape == (0, 2)
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_requires_scorer(impl):
+    """
+    there is no default scorer, since cdist and extract use different defaults
+    """
+    with pytest.raises(TypeError):
+        impl.Matcher(["a", "b"])
+    assert len(impl.Matcher(["a", "b"], fuzz.ratio)) == 2
+
+
+def _topk_reference(np, queries, choices, scorer, k, score_cutoff=None, exclude_self=False, scorer_kwargs=None):
+    """top k computed from the full cdist matrix"""
+    k = min(k, len(choices))
+    matrix = process_cpp.cdist(queries, choices, scorer=scorer, dtype=np.float64, scorer_kwargs=scorer_kwargs)
+    worst_score, optimal_score = process_py._get_scorer_flags_py(scorer, scorer_kwargs or {})
+    higher_is_better = optimal_score > worst_score
+    cutoff = worst_score if score_cutoff is None else score_cutoff
+
+    # distances without an upper bound are padded with the maximum of the dtype
+    padding = np.iinfo(np.uint64).max if worst_score == 2**63 - 1 else worst_score
+    indices = []
+    scores = []
+    for i, query in enumerate(queries):
+        row = []
+        if query is not None:
+            for j, choice in enumerate(choices):
+                if choice is None or (exclude_self and i == j):
+                    continue
+                score = matrix[i, j]
+                if (score >= cutoff) if higher_is_better else (score <= cutoff):
+                    row.append((-score if higher_is_better else score, j))
+        row.sort()
+        row = row[:k]
+        indices.append([j for _, j in row] + [-1] * (k - len(row)))
+        scores.append([abs(s) if higher_is_better else s for s, _ in row] + [padding] * (k - len(row)))
+    return indices, scores
+
+
+@pytest.mark.parametrize(
+    "scorer",
+    [fuzz.ratio, fuzz.WRatio, Levenshtein.distance, Levenshtein.normalized_similarity, Levenshtein.similarity],
+)
+@pytest.mark.parametrize("k", [1, 3, 500])
+@pytest.mark.parametrize("workers", [1, -1])
+def test_matcher_topk(scorer, k, workers):
+    """
+    topk has to return the k best matches ordered by score and then by index in both implementations
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(4)
+    # few distinct strings, so there are many matches with the same score
+    pool = _random_strings(rng, 40, 12)
+    choices = [rng.choice(pool) for _ in range(300)]
+    queries = [rng.choice(pool) for _ in range(30)]
+    if scorer not in {Levenshtein.distance, Levenshtein.similarity}:
+        choices[::11] = [None] * len(choices[::11])
+        queries[2::9] = [None] * len(queries[2::9])
+
+    exp_indices, exp_scores = _topk_reference(np, queries, choices, scorer, k)
+    for impl in (process_cpp, process_py):
+        res = impl.Matcher(choices, scorer).topk(queries, k, workers=workers)
+        assert res.indices.shape == res.scores.shape == (len(queries), min(k, len(choices)))
+        assert res.indices.tolist() == exp_indices
+        assert np.array_equal(res.scores, np.array(exp_scores, dtype=res.scores.dtype))
+        assert res.indices.dtype == np.int64
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_topk_score_cutoff_and_self(impl):
+    np = pytest.importorskip("numpy")
+    rng = random.Random(5)
+    pool = _random_strings(rng, 20, 10)
+    choices = [rng.choice(pool) for _ in range(200)]
+    choices[7] = None
+
+    for scorer, cutoff in [(fuzz.ratio, 70), (Levenshtein.distance, 2)]:
+        strings = choices if scorer is fuzz.ratio else [x or "" for x in choices]
+        matcher = impl.Matcher(strings, scorer)
+        for exclude_self in (False, True):
+            exp_indices, exp_scores = _topk_reference(
+                np, strings, strings, scorer, 4, score_cutoff=cutoff, exclude_self=exclude_self
+            )
+            res = matcher.topk(k=4, score_cutoff=cutoff, exclude_self=exclude_self)
+            assert res.indices.tolist() == exp_indices
+            assert np.array_equal(res.scores, np.array(exp_scores, dtype=res.scores.dtype))
+
+    with pytest.raises(ValueError, match="exclude_self"):
+        impl.Matcher(choices, fuzz.ratio).topk(["a"], exclude_self=True)
+    with pytest.raises(ValueError, match="k must be"):
+        impl.Matcher(choices, fuzz.ratio).topk(["a"], k=-1)
+
+
+@pytest.mark.parametrize("k", [1, 5])
+@pytest.mark.parametrize("workers", [1, 8])
+def test_matcher_topk_split_columns(k, workers):
+    """
+    few queries with many choices split the columns of a row between multiple tiles, which share their
+    cutoffs and are merged afterwards. Many equal scores check that ties are still ordered by index
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(6)
+    pool = _random_strings(rng, 50, 15)
+    choices = [rng.choice(pool) for _ in range(20000)]
+    queries = [rng.choice(pool) for _ in range(3)] + ["zzzzzzzz"]
+
+    for scorer in (fuzz.ratio, Levenshtein.distance):
+        exp_indices, exp_scores = _topk_reference(np, queries, choices, scorer, k)
+        res = process_cpp.Matcher(choices, scorer).topk(queries, k, workers=workers)
+        assert res.indices.tolist() == exp_indices
+        assert np.array_equal(res.scores, np.array(exp_scores, dtype=res.scores.dtype))
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_topk_edge_cases(impl):
+    np = pytest.importorskip("numpy")
+    res = impl.Matcher(["a", "b"], fuzz.ratio).topk(["a"], k=0)
+    assert res.indices.shape == res.scores.shape == (1, 0)
+
+    res = impl.Matcher([], fuzz.ratio).topk(["a", None], k=2)
+    assert res.indices.shape == res.scores.shape == (2, 0)
+    assert res.scores.dtype == np.float64
+
+    # there can not be more matches than choices, so k is limited to len(choices)
+    res = impl.Matcher(["a", "b", None], fuzz.ratio).topk(["a", None], k=10**12)
+    assert res.indices.tolist() == [[0, 1, -1], [-1, -1, -1]]
+    assert res.scores.tolist() == [[100, 0, 0], [0, 0, 0]]
+
+    res = impl.Matcher(["a", "b"], Levenshtein.distance).topk([], k=2)
+    assert res.indices.shape == (0, 2)
+    assert res.scores.dtype == np.uint64
+
+    res = impl.Matcher(["a", "bcd"], Levenshtein.distance).topk(["a"], k=2, score_cutoff=1)
+    assert res.indices.tolist() == [[0, -1]]
+    assert res.scores.tolist() == [[0, np.iinfo(np.uint64).max]]
+    assert impl.Matcher(["a"], Levenshtein.similarity).topk(["b"], k=1).scores.dtype == np.uint64
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+@pytest.mark.parametrize("processor", [None, default_process, str.upper])
+def test_matcher_choices_and_keys(impl, processor):
+    """
+    choices and keys map the indices of topk back to the original choices, independent of the processor
+    """
+    pytest.importorskip("numpy")
+    matcher = impl.Matcher(["Apple", "Banana"], fuzz.ratio, processor=processor)
+    assert matcher.choices == ("Apple", "Banana")
+    assert matcher.keys is None
+
+    matcher = impl.Matcher({"x": "Apple", "y": "Banana"}, fuzz.ratio, processor=processor)
+    assert matcher.choices == ("Apple", "Banana")
+    assert matcher.keys == ("x", "y")
+    res = matcher.topk(["banan"])
+    assert matcher.choices[res.indices[0, 0]] == "Banana"
+    assert matcher.keys[res.indices[0, 0]] == "y"
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+@pytest.mark.parametrize("queries", [None, ["apples", "bananas"]])
+def test_matcher_topk_zero_skips_scoring(impl, queries):
+    np = pytest.importorskip("numpy")
+
+    def scorer(*_args, **_kwargs):
+        pytest.fail("topk should not score matches when k is zero")
+
+    matcher = impl.Matcher(["apple", "banana"], scorer)
+    result = matcher.topk(queries, k=0)
+    assert result.indices.shape == result.scores.shape == (2, 0)
+    assert result.indices.dtype == np.int64
+    assert result.scores.dtype == np.float64
+
+
+def test_matcher_topk_python_scorer():
+    """scorers without the C-API use the pure Python implementation"""
+    np = pytest.importorskip("numpy")
+    choices = ["apple", "apply", None, "banana"]
+    res = process_cpp.Matcher(choices, _ratio_without_capi).topk(["appel", "banan"], k=2)
+    exp = process_py.Matcher(choices, fuzz.ratio).topk(["appel", "banan"], k=2)
+    assert res.indices.tolist() == exp.indices.tolist()
+    assert np.array_equal(res.scores, exp.scores)
+
+
+def _cdist_in_child(expected):
+    import sys
+
+    import numpy as np
+
+    res = process_cpp.cdist(["abc", "abd", "xyz"] * 300, ["abc", "xyz"] * 300, workers=4)
+    # report via exit code, since multiprocessing queues need to start a thread, which can be restricted
+    sys.exit(0 if int(np.asarray(res).sum()) == expected else 2)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="requires fork")
+def test_shared_pool_after_fork():
+    """
+    a forked child inherits the shared thread pool without its threads and has to create a new one
+    instead of hanging
+    """
+    import multiprocessing
+    import threading
+    import warnings
+
+    np = pytest.importorskip("numpy")
+    queries = ["abc", "abd", "xyz"] * 300
+    choices = ["abc", "xyz"] * 300
+    # create the pool in the parent
+    expected = int(np.asarray(process_cpp.cdist(queries, choices, workers=4)).sum())
+
+    ctx = multiprocessing.get_context("fork")
+    child = ctx.Process(target=_cdist_in_child, args=(expected,))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        child.start()
+    # the idle pool is shut down before the fork, so the process is not multi-threaded because of it
+    if threading.active_count() == 1:
+        assert not [w for w in caught if "multi-threaded" in str(w.message)]
+    child.join(timeout=60)
+    if child.is_alive():
+        child.kill()
+        pytest.fail("cdist hangs in a forked child")
+    assert child.exitcode == 0
+
+
+def test_shared_pool_concurrent_calls():
+    """multiple Python threads share the thread pool, which must not mix up their work"""
+    import threading
+
+    np = pytest.importorskip("numpy")
+    rng = random.Random(8)
+    choices = _random_strings(rng, 3000, 20)
+    queries = [_random_strings(rng, 50, 20) for _ in range(8)]
+    matcher = process_cpp.Matcher(choices, fuzz.ratio)
+    expected = [(matcher.all(q), matcher.topk(q, 3).indices) for q in queries]
+
+    results = [None] * len(queries)
+    errors = []
+
+    def run(i):
+        try:
+            for _ in range(5):
+                res = (matcher.all(queries[i], workers=4), matcher.topk(queries[i], 3, workers=4).indices)
+                assert np.array_equal(res[0], expected[i][0])
+                assert np.array_equal(res[1], expected[i][1])
+            results[i] = True
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(len(queries))]
+    started = []
+    try:
+        for t in threads:
+            t.start()
+            started.append(t)
+    except RuntimeError:
+        # the environment limits the number of threads
+        for t in started:
+            t.join()
+        pytest.skip("can not start enough Python threads")
+    for t in started:
+        t.join()
+    assert not errors
+    assert all(results)
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+@pytest.mark.parametrize("scorer", [fuzz.ratio, Levenshtein.distance, JaroWinkler.similarity, Hamming.distance])
+@pytest.mark.parametrize("key", ["processor", "score_cutoff", "score_hint"])
+def test_scorer_kwargs_reject_reserved_keys(impl, scorer, key):
+    """keys that are handled by the process functions themselves can not be passed as scorer_kwargs"""
+    kwargs = {key: None}
+    with pytest.raises(TypeError, match="unexpected keyword arguments"):
+        impl.extractOne("abc", ["abd"], scorer=scorer, scorer_kwargs=kwargs)
+    with pytest.raises(TypeError, match="unexpected keyword arguments"):
+        impl.extract("abc", ["abd"], scorer=scorer, scorer_kwargs=kwargs)
+    with pytest.raises(TypeError, match="unexpected keyword arguments"):
+        list(impl.extract_iter("abc", ["abd"], scorer=scorer, scorer_kwargs=kwargs))
+    with pytest.raises(TypeError, match="unexpected keyword arguments"):
+        impl.Matcher(["abd"], scorer, scorer_kwargs=kwargs)
+
+
+def test_custom_scorer_accepts_any_kwargs():
+    def scorer(s1, s2, *, processor=None, score_cutoff=None, **kwargs):  # noqa: ARG001
+        return 100 if processor is None else 50
+
+    kwargs = {"processor": str.lower}
+    assert process_py.extractOne("abc", ["abd"], scorer=scorer, scorer_kwargs=kwargs)[1] == 50
+
+
+@pytest.mark.parametrize("workers", [1, 2, 4])
+def test_scorer_exception_in_workers(workers):
+    """exceptions raised by the scorer keep their type and message, no matter which thread hits them"""
+    pytest.importorskip("numpy")
+    choices = ["abc"] * 5000 + ["ab"] + ["abc"] * 5000
+    kwargs = {"scorer": Hamming.distance, "scorer_kwargs": {"pad": False}, "workers": workers}
+    # which thread processes the invalid element is not deterministic
+    for _ in range(20):
+        with pytest.raises(ValueError, match="Sequences are not the same length"):
+            process_cpp.extract("abc", choices, limit=None, **kwargs)
+        with pytest.raises(ValueError, match="Sequences are not the same length"):
+            process_cpp.cdist(["abc"], choices, **kwargs)
+
+
+def test_more_workers_than_cores():
+    """more workers than cores are capped to the number of cores"""
+    np = pytest.importorskip("numpy")
+    strings = _random_strings(random.Random(9), 2000, 20)
+    expected = process_cpp.cdist(strings, strings, workers=1)
+    workers = (os.cpu_count() or 1) * 2 + 1
+    assert np.array_equal(process_cpp.cdist(strings, strings, workers=workers), expected)
+
+
+def _within_reference(np, queries, choices, scorer, score_cutoff, exclude_self=False, scorer_kwargs=None):
+    """matches of within computed from the full cdist matrix as (indptr, indices, scores)"""
+    matrix = process_cpp.cdist(queries, choices, scorer=scorer, dtype=np.float64, scorer_kwargs=scorer_kwargs)
+    worst_score, optimal_score = process_py._get_scorer_flags_py(scorer, scorer_kwargs or {})
+    higher_is_better = optimal_score > worst_score
+
+    indptr = [0]
+    indices = []
+    scores = []
+    for i, query in enumerate(queries):
+        if query is not None:
+            for j, choice in enumerate(choices):
+                if choice is None or (exclude_self and i == j):
+                    continue
+                score = matrix[i, j]
+                if (score >= score_cutoff) if higher_is_better else (score <= score_cutoff):
+                    indices.append(j)
+                    scores.append(score)
+        indptr.append(len(indices))
+    return indptr, indices, scores
+
+
+def _assert_within(np, res, expected, n_queries):
+    indptr, indices, scores = expected
+    assert res.indptr.dtype == res.indices.dtype == np.int64
+    assert res.indptr.shape == (n_queries + 1,)
+    assert res.indptr.tolist() == indptr
+    assert res.indices.tolist() == indices
+    assert np.array_equal(res.scores, np.array(scores, dtype=res.scores.dtype))
+
+
+@pytest.mark.parametrize(
+    ("scorer", "scorer_kwargs", "score_cutoff"),
+    [
+        (fuzz.ratio, None, 60),
+        (fuzz.WRatio, None, 70),
+        (Levenshtein.normalized_similarity, None, 0.5),
+        (Levenshtein.distance, None, 3),
+        # not symmetric, so comparing the choices with themselves scores all pairs
+        (Levenshtein.distance, {"weights": (1, 2, 1)}, 4),
+        # scorer without C-API support
+        (_ratio_without_capi, None, 60),
+    ],
+)
+@pytest.mark.parametrize("workers", [1, -1])
+def test_matcher_within(scorer, scorer_kwargs, score_cutoff, workers):
+    """
+    within has to return all matches reaching score_cutoff ordered by index in both implementations,
+    both for separate queries and when comparing the choices with themselves
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(10)
+    # few distinct strings, so there are many matches
+    pool = _random_strings(rng, 40, 12)
+    choices = [rng.choice(pool) for _ in range(300)]
+    queries = [rng.choice(pool) for _ in range(30)]
+    if scorer not in {Levenshtein.distance}:
+        choices[::11] = [None] * len(choices[::11])
+        queries[2::9] = [None] * len(queries[2::9])
+
+    for impl in (process_cpp, process_py):
+        matcher = impl.Matcher(choices, scorer, scorer_kwargs=scorer_kwargs)
+        res = matcher.within(queries, score_cutoff=score_cutoff, workers=workers)
+        _assert_within(np, res, _within_reference(np, queries, choices, scorer, score_cutoff, False, scorer_kwargs), 30)
+
+        for exclude_self in (False, True):
+            res = matcher.within(score_cutoff=score_cutoff, exclude_self=exclude_self, workers=workers)
+            expected = _within_reference(np, choices, choices, scorer, score_cutoff, exclude_self, scorer_kwargs)
+            _assert_within(np, res, expected, len(choices))
+
+
+@pytest.mark.parametrize("workers", [1, 8])
+def test_matcher_within_split_columns(workers):
+    """few queries with many choices split the columns of a row between multiple tiles, which are merged"""
+    np = pytest.importorskip("numpy")
+    rng = random.Random(11)
+    pool = _random_strings(rng, 50, 15)
+    choices = [rng.choice(pool) for _ in range(20000)]
+    queries = [rng.choice(pool) for _ in range(3)] + ["zzzzzzzz"]
+
+    for scorer, cutoff in ((fuzz.ratio, 80), (Levenshtein.distance, 2)):
+        res = process_cpp.Matcher(choices, scorer).within(queries, score_cutoff=cutoff, workers=workers)
+        _assert_within(np, res, _within_reference(np, queries, choices, scorer, cutoff), len(queries))
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_within_edge_cases(impl):
+    np = pytest.importorskip("numpy")
+    res = impl.Matcher([], fuzz.ratio).within(["a", None], score_cutoff=50)
+    assert res.indptr.tolist() == [0, 0, 0]
+    assert res.indices.shape == res.scores.shape == (0,)
+    assert res.scores.dtype == np.float64
+
+    res = impl.Matcher(["a", "b"], Levenshtein.distance).within([], score_cutoff=1)
+    assert res.indptr.tolist() == [0]
+    assert res.scores.dtype == np.uint64
+
+    res = impl.Matcher([], fuzz.ratio).within(score_cutoff=50)
+    assert res.indptr.tolist() == [0]
+
+    # None is never matched, even when the worst score is accepted
+    res = impl.Matcher(["a", None, "b"], fuzz.ratio).within(["a", None], score_cutoff=0)
+    assert res.indptr.tolist() == [0, 2, 2]
+    assert res.indices.tolist() == [0, 2]
+    assert res.scores.tolist() == [100, 0]
+
+    res = impl.Matcher(["abc", "abd", "xyz"], Levenshtein.distance).within(score_cutoff=1, exclude_self=True)
+    assert res.indptr.tolist() == [0, 1, 2, 2]
+    assert res.indices.tolist() == [1, 0]
+    assert res.scores.tolist() == [1, 1]
+
+    with pytest.raises(TypeError):
+        impl.Matcher(["a"], fuzz.ratio).within(["a"])
+    with pytest.raises(ValueError, match="exclude_self"):
+        impl.Matcher(["a"], fuzz.ratio).within(["a"], score_cutoff=50, exclude_self=True)
+
+
+def test_matcher_within_scipy():
+    """the result can be used to construct a scipy sparse array"""
+    np = pytest.importorskip("numpy")
+    sparse = pytest.importorskip("scipy.sparse")
+    matcher = process_cpp.Matcher(["apple", "apples", "banana"], fuzz.ratio)
+    queries = ["apple", "bananas"]
+    res = matcher.within(queries, score_cutoff=80)
+    array = sparse.csr_array((res.scores, res.indices, res.indptr), shape=(len(queries), len(matcher)))
+    dense = matcher.all(queries, dtype=np.float64)
+    assert np.array_equal(array.toarray(), np.where(dense >= 80, dense, 0))
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_result_helpers(impl):
+    """the results unpack like tuples and WithinResult gives access to the matches of each query"""
+    np = pytest.importorskip("numpy")
+    matcher = impl.Matcher(["apple", "apples", "banana", "appel"], fuzz.ratio)
+    queries = ["apple", "zzz", "banan"]
+
+    indices, scores = matcher.topk(queries, k=2)
+    assert indices.shape == scores.shape == (3, 2)
+
+    res = matcher.within(queries, score_cutoff=80)
+    indptr, indices, scores = res
+    assert indptr is res.indptr
+    assert indices is res.indices
+    assert scores is res.scores
+    assert res.indptr.tolist() == [0, 3, 3, 4]
+
+    match_indices, match_scores = res.matches(0)
+    assert match_indices.tolist() == [0, 1, 3]
+    assert np.array_equal(match_scores, res.scores[:3])
+    assert res.matches(1)[0].tolist() == []
+    assert res.matches(-1)[0].tolist() == [2]
+    with pytest.raises(IndexError):
+        res.matches(3)
+    with pytest.raises(IndexError):
+        res.matches(-4)
+
+    assert res.query_indices.tolist() == [0, 0, 0, 2]
+    assert res.query_indices.dtype == np.int64
+    triples = [(int(q), int(c)) for q, c, _ in zip(res.query_indices, res.indices, res.scores, strict=True)]
+    assert triples == [(0, 0), (0, 1), (0, 3), (2, 2)]
+    assert impl.Matcher([], fuzz.ratio).within([], score_cutoff=0).query_indices.tolist() == []
+    assert repr(res).startswith("WithinResult(indptr=")
+
+
+def _best_reference(np, queries, choices, scorer, score_cutoff=None, exclude_self=False, scorer_kwargs=None):
+    """matches of best computed from the full cdist matrix as (indptr, indices, scores)"""
+    matrix = process_cpp.cdist(queries, choices, scorer=scorer, dtype=np.float64, scorer_kwargs=scorer_kwargs)
+    worst_score, optimal_score = process_py._get_scorer_flags_py(scorer, scorer_kwargs or {})
+    higher_is_better = optimal_score > worst_score
+    cutoff = worst_score if score_cutoff is None else score_cutoff
+
+    indptr = [0]
+    indices = []
+    scores = []
+    for i, query in enumerate(queries):
+        if query is not None:
+            row = [
+                (matrix[i, j], j)
+                for j, choice in enumerate(choices)
+                if choice is not None
+                and not (exclude_self and i == j)
+                and ((matrix[i, j] >= cutoff) if higher_is_better else (matrix[i, j] <= cutoff))
+            ]
+            if row:
+                best_score = max(s for s, _ in row) if higher_is_better else min(s for s, _ in row)
+                matches = [j for s, j in row if s == best_score]
+                indices.extend(matches)
+                scores.extend([best_score] * len(matches))
+        indptr.append(len(indices))
+    return indptr, indices, scores
+
+
+@pytest.mark.parametrize(
+    ("scorer", "scorer_kwargs", "score_cutoff"),
+    [
+        (fuzz.ratio, None, None),
+        (fuzz.ratio, None, 60),
+        (fuzz.WRatio, None, None),
+        (Levenshtein.normalized_similarity, None, 0.5),
+        (Levenshtein.distance, None, None),
+        (Levenshtein.distance, None, 2),
+        (Levenshtein.distance, {"weights": (1, 2, 1)}, None),
+        (_ratio_without_capi, None, None),
+    ],
+)
+@pytest.mark.parametrize("workers", [1, -1])
+def test_matcher_best(scorer, scorer_kwargs, score_cutoff, workers):
+    """
+    best has to return all matches with the best score ordered by index in both implementations,
+    both for separate queries and when comparing the choices with themselves
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(13)
+    # few distinct strings, so many matches share the best score
+    pool = _random_strings(rng, 40, 12)
+    choices = [rng.choice(pool) for _ in range(300)]
+    queries = [rng.choice(pool) for _ in range(30)] + ["zzzzzzzzzzzzzzzzzz"]
+    if scorer not in {Levenshtein.distance}:
+        choices[::11] = [None] * len(choices[::11])
+        queries[2::9] = [None] * len(queries[2::9])
+
+    for impl in (process_cpp, process_py):
+        matcher = impl.Matcher(choices, scorer, scorer_kwargs=scorer_kwargs)
+        res = matcher.best(queries, score_cutoff=score_cutoff, workers=workers)
+        expected = _best_reference(np, queries, choices, scorer, score_cutoff, False, scorer_kwargs)
+        _assert_within(np, res, expected, len(queries))
+
+        for exclude_self in (False, True):
+            res = matcher.best(score_cutoff=score_cutoff, exclude_self=exclude_self, workers=workers)
+            expected = _best_reference(np, choices, choices, scorer, score_cutoff, exclude_self, scorer_kwargs)
+            _assert_within(np, res, expected, len(choices))
+
+
+@pytest.mark.parametrize("workers", [1, 8])
+def test_matcher_best_split_columns(workers):
+    """
+    few queries with many choices split the columns of a row between multiple tiles, which share their best
+    scores and are merged afterwards
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(14)
+    pool = _random_strings(rng, 50, 15)
+    choices = [rng.choice(pool) for _ in range(20000)]
+    queries = [rng.choice(pool) for _ in range(3)] + ["zzzzzzzz"]
+
+    for scorer in (fuzz.ratio, Levenshtein.distance):
+        res = process_cpp.Matcher(choices, scorer).best(queries, workers=workers)
+        _assert_within(np, res, _best_reference(np, queries, choices, scorer), len(queries))
+
+
+@pytest.mark.parametrize(
+    ("scorer", "scorer_kwargs", "score_cutoff"),
+    [
+        (fuzz.ratio, None, 80),
+        (fuzz.QRatio, None, 70),
+        (Levenshtein.distance, None, 2),
+        (Levenshtein.distance, {"weights": (1, 3, 2)}, 4),
+        (Levenshtein.similarity, {"weights": (3, 1, 1)}, 30),
+        (Levenshtein.normalized_distance, {"weights": (2, 1, 3)}, 0.2),
+        (Indel.normalized_similarity, None, 0.8),
+        (LCSseq.distance, None, 3),
+        (OSA.similarity, None, 20),
+        (DamerauLevenshtein.normalized_distance, None, 0.15),
+        (Jaro.similarity, None, 0.9),
+        (JaroWinkler.distance, {"prefix_weight": 0.2}, 0.05),
+        (Prefix.similarity, None, 6),
+        (Postfix.normalized_similarity, None, 0.5),
+    ],
+)
+def test_matcher_length_bound(scorer, scorer_kwargs, score_cutoff):
+    """
+    Scorers with SIMD support skip choices whose length can not reach the cutoff. The results have to match
+    the reference results, which score every pair, for queries of all lengths, both with a fixed cutoff
+    (within) and with a cutoff that gets stricter while searching (best and topk)
+    """
+    np = pytest.importorskip("numpy")
+    rng = random.Random(17)
+    # lengths covering the simd lane widths and strings too long for simd
+    lengths = [*range(12), 15, 16, 17, 31, 32, 33, 40, 63, 64, 65, 90]
+    pool = ["".join(rng.choices("abc", k=rng.choice(lengths))) for _ in range(150)]
+    choices = pool + [s[: len(s) // 2] + "a" + s[len(s) // 2 :] for s in pool[:50]]
+    queries = [*pool[::3], *(s[1:] for s in pool[1::7])]
+
+    matcher = process_cpp.Matcher(choices, scorer, scorer_kwargs=scorer_kwargs)
+    for workers in (1, 4):
+        res = matcher.within(queries, score_cutoff=score_cutoff, workers=workers)
+        expected = _within_reference(np, queries, choices, scorer, score_cutoff, False, scorer_kwargs)
+        _assert_within(np, res, expected, len(queries))
+
+        for cutoff in (None, score_cutoff):
+            res = matcher.best(queries, score_cutoff=cutoff, workers=workers)
+            expected = _best_reference(np, queries, choices, scorer, cutoff, False, scorer_kwargs)
+            _assert_within(np, res, expected, len(queries))
+
+            res = matcher.topk(queries, k=3, score_cutoff=cutoff, workers=workers)
+            exp_indices, exp_scores = _topk_reference(np, queries, choices, scorer, 3, cutoff, False, scorer_kwargs)
+            assert res.indices.tolist() == exp_indices
+            assert np.array_equal(res.scores, np.array(exp_scores, dtype=res.scores.dtype))
+
+        res = matcher.within(score_cutoff=score_cutoff, exclude_self=True, workers=workers)
+        expected = _within_reference(np, choices, choices, scorer, score_cutoff, True, scorer_kwargs)
+        _assert_within(np, res, expected, len(choices))
+
+
+@pytest.mark.parametrize(
+    ("scorer", "scorer_kwargs"),
+    [
+        (fuzz.ratio, None),
+        (Levenshtein.normalized_similarity, {"weights": (1, 3, 2)}),
+        (Indel.normalized_distance, None),
+        (OSA.distance, None),
+        (LCSseq.similarity, None),
+        (Jaro.similarity, None),
+        (Jaro.normalized_distance, None),
+        (JaroWinkler.similarity, {"prefix_weight": 0.25}),
+        (JaroWinkler.distance, {"prefix_weight": 0.2}),
+    ],
+)
+def test_cdist_length_skip_at_cutoff(scorer, scorer_kwargs):
+    """
+    Strings of a single repeated character reach the best score their lengths allow, which is the bound the
+    length skip compares with the cutoff. With a cutoff exactly at such a score, no string reaching it may be
+    skipped because the bound was rounded differently than the score
+    """
+    np = pytest.importorskip("numpy")
+    scorer_kwargs = scorer_kwargs or {}
+    queries = ["a" * n for n in range(41)]
+    choices = ["a" * n for n in range(71)]
+    scores = {scorer(q, c, **scorer_kwargs) for q in queries for c in choices}
+    for cutoff in random.Random(5).sample(sorted(scores), min(len(scores), 25)):
+        expected = [[scorer(q, c, score_cutoff=cutoff, **scorer_kwargs) for c in choices] for q in queries]
+        res = process_cpp.cdist(
+            queries, choices, scorer=scorer, scorer_kwargs=scorer_kwargs, score_cutoff=cutoff, dtype=np.float64
+        )
+        assert np.array_equal(res, np.array(expected, dtype=np.float64))
+
+
+@pytest.mark.parametrize("impl", [process_cpp, process_py])
+def test_matcher_best_edge_cases(impl):
+    np = pytest.importorskip("numpy")
+    res = impl.Matcher([], fuzz.ratio).best(["a", None])
+    assert res.indptr.tolist() == [0, 0, 0]
+    assert res.scores.dtype == np.float64
+
+    matcher = impl.Matcher(["apple", "apple", None, "apples"], fuzz.ratio)
+    res = matcher.best(["apple", None, "xyz"])
+    assert res.indptr.tolist() == [0, 2, 2, 5]
+    assert res.indices.tolist() == [0, 1, 0, 1, 3]
+    assert res.scores.tolist() == [100, 100, 0, 0, 0]
+
+    # no match reaches the cutoff
+    res = matcher.best(["xyz"], score_cutoff=50)
+    assert res.indptr.tolist() == [0, 0]
+
+    res = matcher.best(exclude_self=True)
+    assert res.indptr.tolist() == [0, 1, 2, 2, 4]
+    assert res.indices.tolist() == [1, 0, 0, 1]
+
+    res = impl.Matcher(["abc", "abd"], Levenshtein.distance).best(["abx"])
+    assert res.indices.tolist() == [0, 1]
+    assert res.scores.dtype == np.uint64
+
+    with pytest.raises(ValueError, match="exclude_self"):
+        matcher.best(["a"], exclude_self=True)
+
+
+def _integer_argument_calls():
+    choices = ["abcd", "abxy", "abcf"]
+    return {
+        "extractOne workers": lambda m, v: m.extractOne("abcd", choices, workers=v),
+        "extract workers": lambda m, v: m.extract("abcd", choices, workers=v),
+        "extract limit": lambda m, v: m.extract("abcd", choices, limit=v),
+        "cdist workers": lambda m, v: m.cdist(choices, choices, workers=v),
+        "cpdist workers": lambda m, v: m.cpdist(choices, choices, workers=v),
+        "Matcher.all workers": lambda m, v: m.Matcher(choices, scorer=fuzz.ratio).all(workers=v),
+        "Matcher.topk workers": lambda m, v: m.Matcher(choices, scorer=fuzz.ratio).topk(workers=v),
+        "Matcher.topk k": lambda m, v: m.Matcher(choices, scorer=fuzz.ratio).topk(k=v),
+        "Matcher.within workers": lambda m, v: m.Matcher(choices, scorer=fuzz.ratio).within(score_cutoff=50, workers=v),
+        "Matcher.best workers": lambda m, v: m.Matcher(choices, scorer=fuzz.ratio).best(workers=v),
+    }
+
+
+@pytest.mark.parametrize("call", list(_integer_argument_calls()))
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("value", [1.1, 2.0])
+def test_non_integer_arguments(call, module, value):
+    pytest.importorskip("numpy")
+    with pytest.raises(TypeError):
+        _integer_argument_calls()[call](module, value)
+
+
+@pytest.mark.parametrize("call", list(_integer_argument_calls()))
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+def test_integer_like_arguments(call, module):
+    np = pytest.importorskip("numpy")
+    func = _integer_argument_calls()[call]
+    assert _to_comparable(func(module, np.int64(2))) == _to_comparable(func(module, 2))
+
+
+def _to_comparable(value):
+    if hasattr(value, "toarray"):
+        return value.toarray().tolist()
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    if hasattr(value, "_asdict"):
+        return {key: _to_comparable(item) for key, item in value._asdict().items()}
+    if hasattr(value, "__slots__"):
+        return {key: _to_comparable(getattr(value, key)) for key in value.__slots__}
+    if isinstance(value, (list, tuple)):
+        return [_to_comparable(item) for item in value]
+    return value
+
+
+@pytest.mark.parametrize("func", [process.cdist, process.cpdist, _matcher_all])
+@pytest.mark.parametrize(
+    ("make_score", "dtype", "multiplier", "expected"),
+    [
+        (lambda: __import__("decimal").Decimal("0.1"), "uint8", 255, 26),
+        (lambda: __import__("fractions").Fraction(1, 10), "uint8", 255, 26),
+        (lambda: __import__("fractions").Fraction(1, 2), "float64", 1000, 500.0),
+    ],
+)
+def test_matrix_non_builtin_number_scores(func, make_score, dtype, multiplier, expected):
+    pytest.importorskip("numpy")
+    score = make_score()
+    result = func(["a"], ["a"], scorer=_constant_scorer(score), dtype=dtype, score_multiplier=multiplier)
+    assert result.item() == expected
+
+
+def _call_cdist(module, queries, choices, **kwargs):
+    return module.cdist(queries, choices, **kwargs)
+
+
+def _call_matcher_all(module, queries, choices, **kwargs):
+    scorer = kwargs.pop("scorer", fuzz.ratio)
+    # Matcher.all compares the choices with themselves when no queries are given
+    return module.Matcher(choices, scorer=scorer).all(None if queries is choices else queries, **kwargs)
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("func", [_call_cdist, _call_matcher_all])
+@pytest.mark.parametrize("scorer", [fuzz.ratio, fuzz.partial_ratio, Levenshtein.distance, _constant_scorer(50)])
+@pytest.mark.parametrize("shape", ["square", "self", "one_choice", "few_choices", "one_query"])
+def test_matrix_out(module, func, scorer, shape):
+    """out receives the same result as without it. Narrow shapes use a transposed computation in cpp"""
+    np = pytest.importorskip("numpy")
+    queries = ["", "a", "abc", "abcd", "xyz", "kitten", "sitting", "abcdefghijkl"] * 3
+    choices = {
+        "square": queries[::-1],
+        "self": queries,
+        "one_choice": queries[:1],
+        "few_choices": queries[:3],
+        "one_query": queries[:1],
+    }[shape]
+    if shape == "one_query":
+        queries, choices = choices, queries
+
+    expected = module.cdist(queries, choices, scorer=scorer)
+    out = np.full(expected.shape, 7, dtype=expected.dtype)
+    res = func(module, queries, choices, scorer=scorer, out=out, workers=2)
+    assert res is out
+    np.testing.assert_array_equal(out, expected)
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("func", [_call_cdist, _call_matcher_all])
+def test_matrix_out_buffers(module, func, tmp_path):
+    """numpy.memmap and other buffers than numpy arrays work"""
+    np = pytest.importorskip("numpy")
+    queries = ["", "a", "abc", "abcd", "xyz", "kitten", "sitting", "abcdefghijkl"] * 3
+    expected = module.cdist(queries, queries[:5], dtype=np.float64)
+
+    path = tmp_path / "result.dat"
+    out = np.memmap(path, dtype=np.float64, mode="w+", shape=expected.shape)
+    assert func(module, queries, queries[:5], out=out) is out
+    out.flush()
+    np.testing.assert_array_equal(np.memmap(path, dtype=np.float64, mode="r", shape=expected.shape), expected)
+
+    buffer = bytearray(4)
+    res = func(module, ["a", "b"], ["a", "c"], out=memoryview(buffer).cast("B", (2, 2)))
+    assert list(buffer) == [100, 0, 0, 0]
+    # the returned array is a view of the buffer
+    assert np.shares_memory(res, np.frombuffer(buffer, dtype=np.uint8))
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("func", [_call_cdist, _call_matcher_all])
+def test_matrix_out_byte_order(module, func):
+    """ctypes spells the native byte order in its format (e.g. "<f"), other byte orders are unsupported"""
+    np = pytest.importorskip("numpy")
+    ctypes = pytest.importorskip("ctypes")
+    expected = module.cdist(["a", "b", "c"], ["a", "c"])
+
+    out = ((ctypes.c_float * 2) * 3)()
+    func(module, ["a", "b", "c"], ["a", "c"], out=out)
+    np.testing.assert_array_equal(np.asarray(out), expected)
+
+    swapped = np.zeros((3, 2), dtype=np.dtype("f4").newbyteorder())
+    with pytest.raises(TypeError, match="unsupported dtype"):
+        func(module, ["a", "b", "c"], ["a", "c"], out=swapped)
+    assert not swapped.any()
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("func", [_call_cdist, _call_matcher_all])
+@pytest.mark.parametrize("scorer", [fuzz.ratio, _constant_scorer(50)])
+def test_matrix_out_dtype(module, func, scorer):
+    """the dtype is taken from out, and has to match dtype when both are given"""
+    np = pytest.importorskip("numpy")
+    out = np.zeros((2, 2), dtype=np.uint8)
+    func(module, ["a", "b"], ["a", "c"], scorer=scorer, score_multiplier=2, out=out)
+    func(module, ["a", "b"], ["a", "c"], scorer=scorer, score_multiplier=2, dtype="uint8", out=out)
+
+    out[:] = 7
+    with pytest.raises(ValueError, match="does not match the dtype of out"):
+        func(module, ["a", "b"], ["a", "c"], scorer=scorer, dtype=np.float32, out=out)
+    assert (out == 7).all()
+
+
+def _readonly(array):
+    array.flags.writeable = False
+    return array
+
+
+@pytest.mark.parametrize("module", [process_cpp, process_py])
+@pytest.mark.parametrize("func", [_call_cdist, _call_matcher_all])
+@pytest.mark.parametrize(
+    ("make_out", "error", "match"),
+    [
+        (lambda np: np.full((3, 3), 7, "f4"), ValueError, "out has shape"),
+        (lambda np: np.full((2, 3), 7, "f4"), ValueError, "out has shape"),
+        (lambda np: np.full(6, 7, "f4"), ValueError, "2-dimensional"),
+        (lambda np: _readonly(np.full((3, 2), 7, "f4")), ValueError, "writable"),
+        (lambda np: np.full((3, 4), 7, "f4")[:, ::2], ValueError, "C-contiguous"),
+        (lambda np: np.full((2, 3), 7, "f4").T, ValueError, "C-contiguous"),
+        (lambda np: np.full((3, 2), 7, "f2"), TypeError, "unsupported dtype"),
+        (lambda _: [[0.0, 0.0]] * 3, TypeError, "buffer protocol"),
+    ],
+)
+def test_matrix_out_invalid(module, func, make_out, error, match):
+    """an invalid out raises before anything is written"""
+    np = pytest.importorskip("numpy")
+    out = make_out(np)
+    with pytest.raises(error, match=match):
+        func(module, ["a", "b", "c"], ["a", "b"], out=out)
+    if isinstance(out, np.ndarray):
+        assert (out == 7).all()
+
+
+def test_matrix_out_unsupported_element_keeps_out():
+    """the cpp implementation preprocesses all strings first, so an unsupported element leaves out untouched"""
+    np = pytest.importorskip("numpy")
+    out = np.full((2, 1), 7, dtype=np.float32)
+    with pytest.raises((TypeError, ValueError)):
+        process_cpp.cdist(["a", 1], ["b"], out=out)
+    assert (out == 7).all()

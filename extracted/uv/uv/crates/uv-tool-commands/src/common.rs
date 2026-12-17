@@ -25,7 +25,7 @@ use uv_distribution_types::{
     DependencyMetadata, HashOutput, IndexLocations, InstalledDist, Name,
     NameRequirementSpecification, Requirement, RequiresPython, Resolution, UnresolvedRequirement,
 };
-use uv_errors::{ErrorWithHints, Hinted, Hints};
+use uv_errors::{ErrorWithHints, Hint, Hinted, Hints};
 #[cfg(unix)]
 use uv_fs::replace_symlink;
 use uv_fs::{CWD, Simplified};
@@ -51,7 +51,7 @@ use uv_settings::{PythonInstallMirrors, ToolOptions};
 use uv_shell::Shell;
 use uv_tool::{InstalledTools, Tool, ToolEntrypoint, entrypoint_paths};
 use uv_types::{BuildIsolation, HashStrategy, SourceTreeEditablePolicy};
-use uv_warnings::warn_user_once;
+use uv_warnings::{warn_user, warn_user_once};
 use uv_workspace::WorkspaceCache;
 
 use uv_resolve_operations::{Error as ResolveError, resolution_markers, resolution_tags};
@@ -957,36 +957,33 @@ pub(super) fn finalize_tool_install(
     Ok(())
 }
 
+pub(crate) fn warn_malformed_tool(name: &PackageName) {
+    warn_user!(
+        "Ignoring malformed tool `{name}`";
+        hint: format!("Run `{}` to remove it", format!("uv tool uninstall {name}").green()),
+    );
+}
+
 fn warn_out_of_path(executable_directory: &Path) {
-    // If the executable directory isn't on the user's PATH, warn.
-    if !Shell::contains_path(executable_directory) {
-        if let Some(shell) = Shell::from_env() {
-            if let Some(command) = shell.prepend_path(executable_directory) {
-                if shell.supports_update() {
-                    warn_user_once!(
-                        "`{}` is not on your PATH. To use installed tools, run `{}` or `{}`.",
-                        executable_directory.simplified_display().cyan(),
-                        command.green(),
-                        "uv tool update-shell".green()
-                    );
-                } else {
-                    warn_user_once!(
-                        "`{}` is not on your PATH. To use installed tools, run `{}`.",
-                        executable_directory.simplified_display().cyan(),
-                        command.green()
-                    );
-                }
-            } else {
-                warn_user_once!(
-                    "`{}` is not on your PATH. To use installed tools, add the directory to your PATH.",
-                    executable_directory.simplified_display().cyan(),
-                );
-            }
-        } else {
-            warn_user_once!(
-                "`{}` is not on your PATH. To use installed tools, add the directory to your PATH.",
-                executable_directory.simplified_display().cyan(),
-            );
-        }
+    if Shell::contains_path(executable_directory) {
+        return;
     }
+
+    let hint = if let Some(shell) = Shell::from_env()
+        && let Some(command) = shell.prepend_path(executable_directory)
+    {
+        let message = if shell.supports_update() {
+            format!(
+                "To use installed tools, run `{}` or `{}`",
+                command.green(),
+                "uv tool update-shell".green()
+            )
+        } else {
+            format!("To use installed tools, run `{}`", command.green())
+        };
+        Hint::new(message).with_wrapping(!command.contains('`'))
+    } else {
+        Hint::new("To use installed tools, add the directory to your PATH")
+    };
+    warn_user_once!("`{}` is not on your PATH", executable_directory.simplified_display().cyan(); hint: hint);
 }

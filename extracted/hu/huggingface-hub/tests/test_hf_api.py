@@ -3114,12 +3114,13 @@ class TestActivityApi:
 
     @pytest.mark.production
     def test_list_repo_likers(self) -> None:
-        # a repo with > 5000 likes
+        # a repo with > 5000 likes => paginated (1000 likers per page)
         all_likers = list(
             HfApi().list_repo_likers(repo_id="open-llm-leaderboard/open_llm_leaderboard", repo_type="space")
         )
         assert isinstance(all_likers[0], User)
         assert len(all_likers) > 5000
+        assert len({liker.username for liker in all_likers}) == len(all_likers)  # no duplicates across pages
 
     @pytest.mark.production
     def test_list_likes_on_production(self) -> None:
@@ -5132,3 +5133,10 @@ def _to_snake_case(name: str) -> str:
     import re
 
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).replace("-", "_").lower()
+
+
+@pytest.mark.parametrize("revision", ["a" * 40, "a" * 64])
+def test_resolve_revision_returns_commit_hash_without_request(revision) -> None:
+    with patch("huggingface_hub.hf_api.get_session") as get_session:
+        assert HfApi().resolve_revision("user/repo", revision=revision).resolved == revision
+    get_session.assert_not_called()

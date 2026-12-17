@@ -1,6 +1,6 @@
 [project]
 name = 'requests-cache'
-version = '1.3.3'
+version = '1.4.0'
 description = 'A persistent cache for python requests'
 authors = [{name='Jordan Cook'}, {name='Roman Haritonov'}]
 license = 'BSD-2-Clause'
@@ -179,6 +179,16 @@ known-first-party = ['tests']
 # Wrap lines to 100 chars, but don't error on unwrappable lines until 120 chars
 [tool.ruff.lint.pycodestyle]
 max-line-length = 120
+
+[tool.ruff-extra-rules]
+fix = true
+
+[tool.ruff-extra-rules.per-file-ignores]
+# Keeping the library interface (regardless of whether it is a public or
+# private function) is more important than renaming a function for a negligible
+# clarity improvement. However, this can be done in the next major release.
+"requests_cache/*" = ["validate-function-name"]
+"examples/*" = ["validate-function-name"]
 
 [tool.typos]
 files.extend-exclude = [

@@ -2466,7 +2466,7 @@ namespace {
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_pop;
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_values;
     PyObject *__pyx_codeobj_tab[1];
-    PyObject *__pyx_string_tab[23];
+    PyObject *__pyx_string_tab[22];
 /* #### Code section: module_state_contents ### */
 /* CommonTypesMetaclass.module_state_decls */
 PyTypeObject *__pyx_CommonTypesMetaclassType;
@@ -2512,27 +2512,26 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 /* #### Code section: constant_name_defines ### */
 #define __pyx_kp_u_ __pyx_string_tab[0]
 #define __pyx_kp_u_src_rapidfuzz__feature_detector __pyx_string_tab[1]
-#define __pyx_n_u_AVX2 __pyx_string_tab[2]
-#define __pyx_n_u_SSE2 __pyx_string_tab[3]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[4]
-#define __pyx_n_u_annotate __pyx_string_tab[5]
-#define __pyx_n_u_func __pyx_string_tab[6]
-#define __pyx_n_u_main __pyx_string_tab[7]
-#define __pyx_n_u_module __pyx_string_tab[8]
-#define __pyx_n_u_name __pyx_string_tab[9]
-#define __pyx_n_u_qualname __pyx_string_tab[10]
-#define __pyx_n_u_test __pyx_string_tab[11]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[12]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[13]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[14]
-#define __pyx_n_u_features __pyx_string_tab[15]
-#define __pyx_n_u_items __pyx_string_tab[16]
-#define __pyx_n_u_pop __pyx_string_tab[17]
-#define __pyx_n_u_rapidfuzz__feature_detector_cpp __pyx_string_tab[18]
-#define __pyx_n_u_setdefault __pyx_string_tab[19]
-#define __pyx_n_u_supports __pyx_string_tab[20]
-#define __pyx_n_u_values __pyx_string_tab[21]
-#define __pyx_kp_b_iso88591_1A __pyx_string_tab[22]
+#define __pyx_n_u_X86_64_V3 __pyx_string_tab[2]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[3]
+#define __pyx_n_u_annotate __pyx_string_tab[4]
+#define __pyx_n_u_func __pyx_string_tab[5]
+#define __pyx_n_u_main __pyx_string_tab[6]
+#define __pyx_n_u_module __pyx_string_tab[7]
+#define __pyx_n_u_name __pyx_string_tab[8]
+#define __pyx_n_u_qualname __pyx_string_tab[9]
+#define __pyx_n_u_test __pyx_string_tab[10]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[11]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[12]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[13]
+#define __pyx_n_u_features __pyx_string_tab[14]
+#define __pyx_n_u_items __pyx_string_tab[15]
+#define __pyx_n_u_pop __pyx_string_tab[16]
+#define __pyx_n_u_rapidfuzz__feature_detector_cpp __pyx_string_tab[17]
+#define __pyx_n_u_setdefault __pyx_string_tab[18]
+#define __pyx_n_u_supports __pyx_string_tab[19]
+#define __pyx_n_u_values __pyx_string_tab[20]
+#define __pyx_kp_b_iso88591_1A __pyx_string_tab[21]
 /* #### Code section: module_state_clear ### */
 #if CYTHON_USE_MODULE_STATE
 static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
@@ -2551,7 +2550,7 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_pop.method);
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<1; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<23; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<22; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
 Py_CLEAR(clear_module_state->__pyx_CommonTypesMetaclassType);
@@ -2578,7 +2577,7 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_pop.method);
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<1; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<23; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<22; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
 Py_VISIT(traverse_module_state->__pyx_CommonTypesMetaclassType);
@@ -2592,8 +2591,8 @@ return 0;
 #endif
 /* #### Code section: module_code ### */
 
-/* "rapidfuzz/_feature_detector_cpp.pyx":16
- * AVX2 = CPU_FEATURE_AVX2
+/* "rapidfuzz/_feature_detector_cpp.pyx":14
+ * X86_64_V3 = CPU_FEATURE_X86_64_V3
  * 
  * def supports(uint32_t features):             # <<<<<<<<<<<<<<
  *     return CpuInfo.supports(features)
@@ -2638,32 +2637,32 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_features,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 16, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 14, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 16, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 14, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "supports", 0) < (0)) __PYX_ERR(0, 16, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "supports", 0) < (0)) __PYX_ERR(0, 14, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("supports", 1, 1, 1, i); __PYX_ERR(0, 16, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("supports", 1, 1, 1, i); __PYX_ERR(0, 14, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 16, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 14, __pyx_L3_error)
     }
-    __pyx_v_features = __Pyx_PyLong_As_uint32_t(values[0]); if (unlikely((__pyx_v_features == ((uint32_t)-1)) && PyErr_Occurred())) __PYX_ERR(0, 16, __pyx_L3_error)
+    __pyx_v_features = __Pyx_PyLong_As_uint32_t(values[0]); if (unlikely((__pyx_v_features == ((uint32_t)-1)) && PyErr_Occurred())) __PYX_ERR(0, 14, __pyx_L3_error)
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("supports", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 16, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("supports", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 14, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -2694,12 +2693,12 @@ static PyObject *__pyx_pf_9rapidfuzz_21_feature_detector_cpp_supports(CYTHON_UNU
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("supports", 0);
 
-  /* "rapidfuzz/_feature_detector_cpp.pyx":17
+  /* "rapidfuzz/_feature_detector_cpp.pyx":15
  * 
  * def supports(uint32_t features):
  *     return CpuInfo.supports(features)             # <<<<<<<<<<<<<<
 */
-  __pyx_t_1 = __Pyx_PyBool_FromLong(CpuInfo::supports(__pyx_v_features)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 17, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyBool_FromLong(CpuInfo::supports(__pyx_v_features)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 15, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -2712,8 +2711,8 @@ static PyObject *__pyx_pf_9rapidfuzz_21_feature_detector_cpp_supports(CYTHON_UNU
   __pyx_t_1 = 0;
   goto __pyx_L0;
 
-  /* "rapidfuzz/_feature_detector_cpp.pyx":16
- * AVX2 = CPU_FEATURE_AVX2
+  /* "rapidfuzz/_feature_detector_cpp.pyx":14
+ * X86_64_V3 = CPU_FEATURE_X86_64_V3
  * 
  * def supports(uint32_t features):             # <<<<<<<<<<<<<<
  *     return CpuInfo.supports(features)
@@ -3083,42 +3082,30 @@ __Pyx_RefNannySetupContext("PyInit__feature_detector_cpp", 0);
   if (__Pyx_InitAfterSharedUtility() < (0)) __PYX_ERR(0, 1, __pyx_L1_error)
   /*--- Execution code ---*/
 
-  /* "rapidfuzz/_feature_detector_cpp.pyx":13
+  /* "rapidfuzz/_feature_detector_cpp.pyx":12
  *         bint supports(uint32_t features)
  * 
- * SSE2 = CPU_FEATURE_SSE2             # <<<<<<<<<<<<<<
- * AVX2 = CPU_FEATURE_AVX2
- * 
-*/
-  __pyx_t_2 = __Pyx_PyLong_From_int(CPU_FEATURE_SSE2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 13, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_2);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_SSE2, __pyx_t_2) < (0)) __PYX_ERR(0, 13, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-
-  /* "rapidfuzz/_feature_detector_cpp.pyx":14
- * 
- * SSE2 = CPU_FEATURE_SSE2
- * AVX2 = CPU_FEATURE_AVX2             # <<<<<<<<<<<<<<
+ * X86_64_V3 = CPU_FEATURE_X86_64_V3             # <<<<<<<<<<<<<<
  * 
  * def supports(uint32_t features):
 */
-  __pyx_t_2 = __Pyx_PyLong_From_int(CPU_FEATURE_AVX2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 14, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyLong_From_int(CPU_FEATURE_X86_64_V3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 12, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_AVX2, __pyx_t_2) < (0)) __PYX_ERR(0, 14, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_X86_64_V3, __pyx_t_2) < (0)) __PYX_ERR(0, 12, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "rapidfuzz/_feature_detector_cpp.pyx":16
- * AVX2 = CPU_FEATURE_AVX2
+  /* "rapidfuzz/_feature_detector_cpp.pyx":14
+ * X86_64_V3 = CPU_FEATURE_X86_64_V3
  * 
  * def supports(uint32_t features):             # <<<<<<<<<<<<<<
  *     return CpuInfo.supports(features)
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_9rapidfuzz_21_feature_detector_cpp_1supports, 0, __pyx_mstate_global->__pyx_n_u_supports, NULL, __pyx_mstate_global->__pyx_n_u_rapidfuzz__feature_detector_cpp, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 16, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_9rapidfuzz_21_feature_detector_cpp_1supports, 0, __pyx_mstate_global->__pyx_n_u_supports, NULL, __pyx_mstate_global->__pyx_n_u_rapidfuzz__feature_detector_cpp, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 14, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_supports, __pyx_t_2) < (0)) __PYX_ERR(0, 16, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_supports, __pyx_t_2) < (0)) __PYX_ERR(0, 14, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
   /* "rapidfuzz/_feature_detector_cpp.pyx":1
@@ -3194,14 +3181,14 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 6; } str_length_index[] = {{1},{39},{4},{4},{20},{12},{8},{8},{10},{8},{12},{8},{13},{18},{18},{8},{5},{3},{31},{10},{8},{6}};
+    const struct { const unsigned int length: 6; } str_length_index[] = {{1},{39},{9},{20},{12},{8},{8},{10},{8},{12},{8},{13},{18},{18},{8},{5},{3},{31},{10},{8},{6}};
     const struct { const unsigned int length: 4; } bytes_length_index[] = {{11}};
-    /* compression: none (265 bytes) */
-static const char bytes[] = "?src/rapidfuzz/_feature_detector_cpp.pyxAVX2SSE2__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineasyncio.coroutinescline_in_tracebackfeaturesitemspoprapidfuzz._feature_detector_cppsetdefaultsupportsvalues\200\001\330\004\022\220)\2301\230A";
+    /* compression: none (266 bytes) */
+static const char bytes[] = "?src/rapidfuzz/_feature_detector_cpp.pyxX86_64_V3__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineasyncio.coroutinescline_in_tracebackfeaturesitemspoprapidfuzz._feature_detector_cppsetdefaultsupportsvalues\200\001\330\004\022\220)\2301\230A";
     PyObject *data = NULL;
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 22; i++) {
+    for (int i = 0; i < 21; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
       if (likely(string) && i >= 2) PyUnicode_InternInPlace(&string);
@@ -3212,8 +3199,8 @@ static const char bytes[] = "?src/rapidfuzz/_feature_detector_cpp.pyxAVX2SSE2__P
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 22; i < 23; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-22].length;
+    for (int i = 21; i < 22; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-21].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -3223,14 +3210,14 @@ static const char bytes[] = "?src/rapidfuzz/_feature_detector_cpp.pyxAVX2SSE2__P
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 23; i++) {
+    for (Py_ssize_t i = 0; i < 22; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 22;
+      PyObject **table = stringtab + 21;
       for (Py_ssize_t i=0; i<1; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
@@ -3266,7 +3253,7 @@ typedef struct {
     unsigned int num_kwonly_args : 1;
     unsigned int nlocals : 1;
     unsigned int flags : 10;
-    unsigned int first_line : 5;
+    unsigned int first_line : 4;
 } __Pyx_PyCode_New_function_description;
 #ifdef __cplusplus
 } /* anonymous namespace */
@@ -3286,7 +3273,7 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   PyObject* tuple_dedup_map = PyDict_New();
   if (unlikely(!tuple_dedup_map)) return -1;
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 16};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 14};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_features};
     __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_src_rapidfuzz__feature_detector, __pyx_mstate->__pyx_n_u_supports, __pyx_mstate->__pyx_kp_b_iso88591_1A, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
   }

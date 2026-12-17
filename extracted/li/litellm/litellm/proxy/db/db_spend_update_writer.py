@@ -36,10 +36,11 @@ from litellm.constants import (
     DB_SPEND_UPDATE_JOB_NAME,
     INTERNAL_CALL_ORIGIN_METADATA_KEY,
 )
+from litellm.cost.shared.guardrail_cost import guardrail_share_of_spend
 from litellm.litellm_core_utils.batch_utils import BATCH_COST_REQUEST_ID_SUFFIX
 from litellm.litellm_core_utils.core_helpers import as_str_mapping, finite_cost, require_attributes, single_log_line
 from litellm.litellm_core_utils.litellm_logging import coerce_model_access_groups
-from litellm.litellm_core_utils.llm_cost_calc.guardrail_cost import guardrail_share_of_spend
+from litellm.litellm_core_utils.safe_json_dumps import safe_dumps
 from litellm.litellm_core_utils.safe_json_loads import safe_json_loads
 from litellm.proxy._types import (
     DB_RETRY_SAFE_ERROR_TYPES,
@@ -80,6 +81,7 @@ from litellm.proxy.db.db_transaction_queue.window_spend_update_queue import (
     WindowSpendTransaction,
     WindowSpendUpdateQueue,
 )
+from litellm.proxy.db.destructive_migrations import destructive_migration_runner, is_conflict_key_mismatch
 from litellm.proxy.db.exception_handler import PrismaDBExceptionHandler, db_write_failure_is_requeue_safe
 from litellm.proxy.db.model_usage_rollup import build_model_usage_transaction, utc_date_from_start_time
 from litellm.proxy.db.request_error_tracking import request_error_accumulator
@@ -3329,6 +3331,7 @@ class DBSpendUpdateWriter:
                             return
 
                         table = DAILY_SPEND_TABLES[entity_type]
+                        defaulted_key_columns = destructive_migration_runner.defaulted_key_columns(table.name)
                         try:
                             # One statement per batch rather than per key: the same rows are
                             # aggregated, but concurrent writers no longer hold a batch's worth
@@ -3336,12 +3339,22 @@ class DBSpendUpdateWriter:
                             merged_batch = merge_by_conflict_key(
                                 table=table, transactions=tuple(transactions_to_process.values())
                             )
-                            sql, params = build_bulk_upsert(table=table, batch=merged_batch)
+                            sql, params = build_bulk_upsert(
+                                table=table,
+                                batch=merged_batch,
+                                defaulted_key_columns=defaulted_key_columns,
+                            )
                             async with _spend_update_tx(prisma_client, table.name, "upsert_daily_spend") as transaction:
                                 await transaction.execute_raw(sql, *params)
                                 _mark_daily_spend_commit_started()
                             _mark_daily_spend_commit_finished()
                         except Exception as batch_error:
+                            if is_conflict_key_mismatch(batch_error):
+                                _ = await destructive_migration_runner.refresh(prisma_client)
+                                if defaulted_key_columns != destructive_migration_runner.defaulted_key_columns(
+                                    table.name
+                                ):
+                                    continue
                             if db_write_failure_is_requeue_safe(batch_error):
                                 spend_log_error(
                                     "Daily %s spend batch upsert failed. Table: %s, Rows: %d, Error: %s",
@@ -3734,7 +3747,17 @@ class DBSpendUpdateWriter:
             return
 
         endpoint_str: Final = base_daily_transaction.get("endpoint") or ""
-        daily_transaction_key = f"{payload['team_id']}_{base_daily_transaction['date']}_{payload['api_key']}_{payload['model']}_{payload['custom_llm_provider']}_{endpoint_str}"
+        daily_transaction_key: Final = safe_dumps(
+            (
+                payload["team_id"],
+                base_daily_transaction["date"],
+                payload["api_key"],
+                payload["model"],
+                payload["custom_llm_provider"],
+                base_daily_transaction.get("mcp_namespaced_tool_name"),
+                endpoint_str,
+            )
+        )
         daily_transaction: Final = DailyTeamSpendTransaction(team_id=payload["team_id"], **base_daily_transaction)
         await self.daily_team_spend_update_queue.add_update(update={daily_transaction_key: daily_transaction})
 

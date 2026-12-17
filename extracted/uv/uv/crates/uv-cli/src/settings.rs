@@ -15,15 +15,16 @@ use rustc_hash::FxHashSet;
 use uv_audit::{VulnerabilityID, VulnerabilityServiceFormat};
 use uv_auth::Service;
 use uv_cache::{CacheArgs, Refresh};
-use uv_client::{Certificates, Connectivity, MetadataRangeRequest};
+use uv_client::{Certificates, Connectivity, MetadataRangeRequest, TlsCaStores};
 use uv_configuration::{
-    ActiveEnvironment, AddBoundsKind, AnnotationStyle, Attestations, BuildIsolation, BuildOptions,
-    Concurrency, DependencyGroups, DependencyMode, DevMode, DryRun, EditableMode, EnvFile,
-    ExcludeDependency, ExcludeNewer, ExcludeNewerPackage, ExportFormat, ExtrasSpecification,
-    ForkStrategy, GitLfsSetting, HashCheckingMode, IndexStrategy, InitKind, InitProjectKind,
-    InstallOptions, KeyringProviderType, MetadataOutputVersion, Modifications, NoBinary, NoBuild,
-    NoSources, Override, PackageOverride, PipCompileFormat, Prerelease, ProjectBuildBackend,
-    ProxyUrl, PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion, RequirementsInput,
+    ActiveEnvironment, AddBoundsKind, AnnotationStyle, Attestations, BreakSystemPackagesRequest,
+    BuildIsolation, BuildOptions, CompileBytecodeRequest, Concurrency, DependencyGroups,
+    DependencyMode, DevMode, DryRun, EditableMode, EnvFile, ExcludeDependency, ExcludeNewer,
+    ExcludeNewerPackage, ExportFormat, ExtrasSpecification, ForkStrategy, GitLfsSetting,
+    HashCheckingMode, IndexStrategy, InitKind, InitProjectKind, InstallOptions,
+    KeyringProviderType, MetadataOutputVersion, Modifications, NoBinary, NoBuild, NoSources,
+    Override, PackageOverride, PipCompileFormat, Prerelease, ProjectBuildBackend, ProxyUrl,
+    PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion, RequirementsInput,
     ResolutionMode, TargetTriple, ToolRunCommand, TrustedHost, TrustedPublishing, Upgrade,
     VersionControlSystem,
 };
@@ -39,7 +40,8 @@ use uv_pep508::{MarkerTree, RequirementOrigin};
 use uv_preview::{Preview, PreviewFeature};
 use uv_pypi_types::SupportedEnvironments;
 use uv_python_types::{
-    Prefix, PythonArchitecture, PythonDownloads, PythonPreference, PythonVersion, Target,
+    Prefix, PythonArchitecture, PythonDownloads, PythonPreference, PythonVersion,
+    SystemPythonRequest, Target,
 };
 use uv_redacted::SafeUrl;
 use uv_settings::{
@@ -47,7 +49,8 @@ use uv_settings::{
     IndexOptions, LockCheck, LockedFlag, LockedSource, MalwareCheckSettings, Options,
     PipIndexOptions, PipOptions, PreviewFeaturesOption, PreviewOption, PublishOptions,
     PythonInstallMirrors, PythonListKinds, ResolverInstallerOptions, ResolverInstallerSchema,
-    ResolverInstallerSettings, ResolverSettings, resolve_build_hash_checking, resolve_prerelease,
+    ResolverInstallerSettings, ResolverSettings, TlsCaStore, resolve_build_hash_checking,
+    resolve_prerelease,
 };
 use uv_static::EnvVars;
 use uv_torch::{AmdGpuArchitecture, TorchMode};
@@ -57,22 +60,22 @@ use uv_workspace::pyproject::{DependencyType, ExtraBuildDependencies, OverrideDe
 use crate::comma::CommaSeparatedRequirements;
 use crate::{
     AddArgs, AuditArgs, AuditCommonArgs, AuditOutputFormat, AuthLoginArgs, AuthLogoutArgs,
-    AuthTokenArgs, ColorChoice, DependencyConstraintsArgs, ExternalCommand, GlobalArgs, InitArgs,
-    ListFormat, LockArgs, Maybe, MetadataArgs, PipCheckArgs, PipCompileArgs, PipFreezeArgs,
-    PipInstallArgs, PipInstallFormat, PipListArgs, PipShowArgs, PipSyncArgs, PipTreeArgs,
-    PipUninstallArgs, ProjectDependencyGroupsArgs, PythonFindArgs, PythonInstallArgs,
+    AuthTokenArgs, ColorChoice, CompileBytecodeArgs, DependencyConstraintsArgs, ExternalCommand,
+    GlobalArgs, InitArgs, ListFormat, LockArgs, Maybe, MetadataArgs, PipCheckArgs, PipCompileArgs,
+    PipFreezeArgs, PipInstallArgs, PipInstallFormat, PipListArgs, PipShowArgs, PipSyncArgs,
+    PipTreeArgs, PipUninstallArgs, ProjectDependencyGroupsArgs, PythonFindArgs, PythonInstallArgs,
     PythonListArgs, PythonListFormat, PythonPinArgs, PythonUninstallArgs, PythonUpgradeArgs,
     RemoveArgs, RunArgs, SyncArgs, SyncFormat, ToolAuditArgs, ToolDirArgs, ToolInstallArgs,
     ToolListArgs, ToolRunArgs, ToolUninstallArgs, TreeArgs, TreeFormat, UpgradeArgs, VenvArgs,
     VersionArgs, VersionBumpSpec, VersionFormat,
 };
 use crate::{
-    AuthorFrom, BuildArgs, BuildOptionsArgs, CheckArgs, ExcludeNewerArgs, ExportArgs, FormatArgs,
-    HashCheckingArgs, PackageExcludeNewerArgs, PublishArgs, PythonDirArgs, RegistryClientArgs,
-    ResolverArgs, ResolverInstallerArgs, ToolUpgradeArgs,
+    AuthorFrom, BreakSystemPackagesArgs, BuildArgs, BuildOptionsArgs, CheckArgs, ExcludeNewerArgs,
+    ExportArgs, FormatArgs, HashCheckingArgs, PackageExcludeNewerArgs, PublishArgs, PythonDirArgs,
+    RegistryClientArgs, ResolverArgs, ResolverInstallerArgs, ToolUpgradeArgs,
     options::{
-        Flag, FlagSource, IntoPipOptions, check_conflicts, flag, resolve_flag, resolve_flag_pair,
-        resolver_installer_options, upgrade_options,
+        Flag, FlagSource, IntoPipOptions, SystemPythonArgs, check_conflicts, flag, resolve_flag,
+        resolve_flag_pair, resolver_installer_options, resolver_options, upgrade_options,
     },
 };
 
@@ -280,7 +283,7 @@ pub fn resolve_preview(
 pub struct NetworkSettings {
     pub connectivity: Connectivity,
     offline: Flag,
-    pub system_certs: bool,
+    pub tls_ca_stores: TlsCaStores,
     pub custom_certificates: Option<Certificates>,
     pub http_proxy: Option<ProxyUrl>,
     pub https_proxy: Option<ProxyUrl>,
@@ -293,7 +296,6 @@ pub struct NetworkSettings {
 }
 
 impl NetworkSettings {
-    #[allow(deprecated)]
     fn resolve(
         args: &GlobalArgs,
         workspace: Option<&FilesystemOptions>,
@@ -328,55 +330,7 @@ impl NetworkSettings {
             Connectivity::Online
         };
 
-        if args.native_tls {
-            warn_user_once!(
-                "The `--native-tls` flag is deprecated and will be removed in a future release. Use `--system-certs` instead."
-            );
-        }
-        if args.no_native_tls {
-            warn_user_once!(
-                "The `--no-native-tls` flag is deprecated and will be removed in a future release. Use `--no-system-certs` instead."
-            );
-        }
-        if environment.native_tls.value.is_some() && environment.system_certs.value.is_none() {
-            warn_user_once!(
-                "The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead."
-            );
-        }
-        if let Some(workspace) = workspace
-            && workspace.globals.native_tls.is_some()
-            && workspace.globals.system_certs.is_none()
-        {
-            warn_user_once!(
-                "The `native-tls` setting is deprecated and will be removed in a future release. Use `system-certs` instead."
-            );
-        }
-
-        // Resolve whether to use system certificates.
-        //
-        // `--native-tls` is a legacy alias for `--system-certs` — it enables system certificates
-        // but does NOT change the TLS backend. Any explicit CLI setting should take precedence
-        // over environment variables and workspace configuration, regardless of which spelling is
-        // used.
-        let system_certs =
-            if let Some(value) = flag(args.system_certs, args.no_system_certs, "system-certs")? {
-                value
-            } else if let Some(value) = flag(args.native_tls, args.no_native_tls, "native-tls")? {
-                value
-            } else if let Some(value) = environment.system_certs.value {
-                value
-            } else if let Some(value) = environment.native_tls.value {
-                value
-            } else {
-                workspace
-                    .and_then(|workspace| {
-                        workspace
-                            .globals
-                            .system_certs
-                            .or(workspace.globals.native_tls)
-                    })
-                    .unwrap_or(false)
-            };
+        let tls_ca_stores = resolve_tls_ca_stores(args, workspace, environment)?;
 
         let allow_insecure_host = args
             .allow_insecure_host
@@ -407,7 +361,7 @@ impl NetworkSettings {
         Ok(Self {
             connectivity,
             offline,
-            system_certs,
+            tls_ca_stores,
             custom_certificates,
             http_proxy,
             https_proxy,
@@ -436,6 +390,57 @@ impl NetworkSettings {
         }
         Ok(())
     }
+}
+
+fn resolve_tls_ca_stores(
+    args: &GlobalArgs,
+    workspace: Option<&FilesystemOptions>,
+    environment: &EnvironmentOptions,
+) -> anyhow::Result<TlsCaStores> {
+    if args.native_tls {
+        warn_user_once!(
+            "The `--native-tls` flag is deprecated and will be removed in a future release. Use `--tls-ca-store system` instead."
+        );
+    }
+    if args.no_native_tls {
+        warn_user_once!(
+            "The `--no-native-tls` flag is deprecated and will be removed in a future release. Use `--tls-ca-store bundled` instead."
+        );
+    }
+    if let Some(native_tls) = environment.native_tls {
+        let store = if native_tls { "system" } else { "bundled" };
+        warn_user_once!(
+            "The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_TLS_CA_STORE={store}` instead."
+        );
+    }
+    let configured = workspace.and_then(|workspace| workspace.globals.tls.resolve());
+
+    // Global flags can appear on either side of a subcommand. Clap only checks
+    // conflicts between arguments at the same level.
+    if let Some(stores) = &args.tls_ca_store {
+        for (enabled, name) in [
+            (args.system_certs, "system-certs"),
+            (args.no_system_certs, "no-system-certs"),
+            (args.native_tls, "native-tls"),
+            (args.no_native_tls, "no-native-tls"),
+        ] {
+            if enabled {
+                check_conflicts(Flag::from_cli("tls-ca-store"), Flag::from_cli(name))?;
+            }
+        }
+        return Ok(TlsCaStore::resolve(stores));
+    }
+
+    if let Some(system) = flag(args.system_certs, args.no_system_certs, "system-certs")? {
+        return Ok(TlsCaStores::from_system_certs(system));
+    }
+    if let Some(system) = flag(args.native_tls, args.no_native_tls, "native-tls")? {
+        return Ok(TlsCaStores::from_system_certs(system));
+    }
+    Ok(environment
+        .tls_ca_stores()?
+        .or(configured)
+        .unwrap_or(TlsCaStores::Bundled))
 }
 
 /// The resolved cache settings to use for any invocation of the CLI.
@@ -1478,7 +1483,7 @@ pub struct PythonInstallSettings {
     pub registry: Option<bool>,
     pub install_mirrors: PythonInstallMirrors,
     pub default: bool,
-    pub compile_bytecode: bool,
+    pub compile_bytecode: CompileBytecodeRequest,
 }
 
 impl PythonInstallSettings {
@@ -1537,18 +1542,14 @@ impl PythonInstallSettings {
             },
             install_mirrors,
             default,
-            compile_bytecode: flag(
-                compile_bytecode.compile_bytecode,
-                compile_bytecode.no_compile_bytecode,
-                "compile-bytecode",
-            )?
-            .unwrap_or_default(),
+            compile_bytecode: CompileBytecodeArgs::from(compile_bytecode)
+                .resolve()?
+                .unwrap_or_default(),
         })
     }
 }
 
 /// The resolved settings to use for a `python upgrade` invocation.
-#[expect(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone)]
 pub struct PythonUpgradeSettings {
     pub install_dir: Option<PathBuf>,
@@ -1559,7 +1560,7 @@ pub struct PythonUpgradeSettings {
     pub reinstall: bool,
     pub default: bool,
     pub bin: Option<bool>,
-    pub compile_bytecode: bool,
+    pub compile_bytecode: CompileBytecodeRequest,
 }
 
 impl PythonUpgradeSettings {
@@ -1608,12 +1609,9 @@ impl PythonUpgradeSettings {
             reinstall,
             default,
             bin,
-            compile_bytecode: flag(
-                compile_bytecode.compile_bytecode,
-                compile_bytecode.no_compile_bytecode,
-                "compile-bytecode",
-            )?
-            .unwrap_or_default(),
+            compile_bytecode: CompileBytecodeArgs::from(compile_bytecode)
+                .resolve()?
+                .unwrap_or_default(),
         })
     }
 }
@@ -1650,7 +1648,7 @@ pub struct PythonFindSettings {
     pub show_version: bool,
     pub resolve_links: bool,
     pub no_project: bool,
-    pub system: bool,
+    pub system: SystemPythonRequest,
     pub python_downloads_json_url: Option<String>,
 }
 
@@ -1694,7 +1692,9 @@ impl PythonFindSettings {
             show_version,
             resolve_links,
             no_project,
-            system: flag(system, no_system, "system")?.unwrap_or_default(),
+            system: SystemPythonArgs { system, no_system }
+                .resolve()?
+                .unwrap_or_default(),
             python_downloads_json_url,
         })
     }
@@ -3466,7 +3466,7 @@ impl PipCompileSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     extra,
                     all_extras: flag(all_extras, no_all_extras, "all-extras")?,
                     no_deps: flag(no_deps, deps, "deps")?,
@@ -3543,18 +3543,11 @@ impl PipSyncSettings {
             group,
             installer,
             refresh,
-            hash_checking:
-                HashCheckingArgs {
-                    require_hashes,
-                    no_require_hashes,
-                    verify_hashes,
-                    no_verify_hashes,
-                },
+            hash_checking,
             python,
             system,
             no_system,
             break_system_packages,
-            no_break_system_packages,
             target,
             prefix,
             allow_empty_requirements,
@@ -3597,16 +3590,12 @@ impl PipSyncSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
-                    break_system_packages: flag(
-                        break_system_packages,
-                        no_break_system_packages,
-                        "break-system-packages",
-                    )?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
+                    break_system_packages: break_system_packages.resolve()?,
                     target,
                     prefix,
-                    require_hashes: flag(require_hashes, no_require_hashes, "require-hashes")?,
-                    verify_hashes: flag(verify_hashes, no_verify_hashes, "verify-hashes")?,
+                    require_hashes: hash_checking.require_hashes()?,
+                    verify_hashes: hash_checking.verify_hashes()?,
                     allow_empty_requirements: flag(
                         allow_empty_requirements,
                         no_allow_empty_requirements,
@@ -3682,18 +3671,11 @@ impl PipInstallSettings {
             no_deps,
             deps,
             group,
-            hash_checking:
-                HashCheckingArgs {
-                    require_hashes,
-                    no_require_hashes,
-                    verify_hashes,
-                    no_verify_hashes,
-                },
+            hash_checking,
             python,
             system,
             no_system,
             break_system_packages,
-            no_break_system_packages,
             target,
             prefix,
             build,
@@ -3802,12 +3784,8 @@ impl PipInstallSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
-                    break_system_packages: flag(
-                        break_system_packages,
-                        no_break_system_packages,
-                        "break-system-packages",
-                    )?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
+                    break_system_packages: break_system_packages.resolve()?,
                     target,
                     prefix,
                     strict: flag(strict, no_strict, "strict")?,
@@ -3817,8 +3795,8 @@ impl PipInstallSettings {
                     no_deps: flag(no_deps, deps, "deps")?,
                     python_version,
                     python_platform,
-                    require_hashes: flag(require_hashes, no_require_hashes, "require-hashes")?,
-                    verify_hashes: flag(verify_hashes, no_verify_hashes, "verify-hashes")?,
+                    require_hashes: hash_checking.require_hashes()?,
+                    verify_hashes: hash_checking.verify_hashes()?,
                     torch_backend,
                     ..installer.into_pip_options(configured_indexes(filesystem.as_ref()))?
                 }
@@ -3854,7 +3832,6 @@ impl PipUninstallSettings {
             system,
             no_system,
             break_system_packages,
-            no_break_system_packages,
             target,
             prefix,
             dry_run,
@@ -3868,12 +3845,8 @@ impl PipUninstallSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
-                    break_system_packages: flag(
-                        break_system_packages,
-                        no_break_system_packages,
-                        "break-system-packages",
-                    )?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
+                    break_system_packages: break_system_packages.resolve()?,
                     target,
                     prefix,
                     keyring_provider,
@@ -3923,7 +3896,7 @@ impl PipFreezeSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     strict: flag(strict, no_strict, "strict")?,
                     target,
                     prefix,
@@ -3979,7 +3952,7 @@ impl PipListSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     strict: flag(strict, no_strict, "strict")?,
                     target,
                     prefix,
@@ -4026,7 +3999,7 @@ impl PipShowSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     strict: flag(strict, no_strict, "strict")?,
                     target,
                     prefix,
@@ -4082,7 +4055,7 @@ impl PipTreeSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     strict: flag(strict, no_strict, "strict")?,
                     ..fetch.into_pip_options(configured_indexes(filesystem.as_ref()))?
                 },
@@ -4118,7 +4091,7 @@ impl PipCheckSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system: SystemPythonArgs { system, no_system }.resolve()?,
                     python_version,
                     python_platform,
                     ..PipOptions::default()
@@ -4173,13 +4146,7 @@ impl BuildSettings {
             force_pep517,
             clear,
             build_constraints,
-            hash_checking:
-                HashCheckingArgs {
-                    require_hashes,
-                    no_require_hashes,
-                    verify_hashes,
-                    no_verify_hashes,
-                },
+            hash_checking,
             build_logs,
             no_build_logs,
             create_gitignore,
@@ -4233,8 +4200,8 @@ impl BuildSettings {
             ),
             build_constraints_from_workspace,
             hash_checking: HashCheckingMode::from_args(
-                flag(require_hashes, no_require_hashes, "require-hashes")?,
-                flag(verify_hashes, no_verify_hashes, "verify-hashes")?,
+                hash_checking.require_hashes()?,
+                hash_checking.verify_hashes()?,
             ),
             python: python.and_then(Maybe::into_option),
             refresh: Refresh::try_from(refresh)?,
@@ -4302,6 +4269,19 @@ impl VenvSettings {
             compat_args: _,
         } = args;
 
+        let system = SystemPythonArgs { system, no_system }.resolve()?;
+        if let Some(system) = system {
+            if system.is_enabled() {
+                warn_user_once!(
+                    "The `--system` flag has no effect, `uv venv` always ignores virtual environments when finding a Python interpreter; did you mean `--no-managed-python`?"
+                );
+            } else {
+                warn_user_once!(
+                    "The `--no-system` flag has no effect, `uv venv` always ignores virtual environments when finding a Python interpreter; did you mean `--managed-python`?"
+                );
+            }
+        }
+
         // Resolve flags from CLI and environment variables.
         let seed = seed || environment.venv_seed.value == Some(true);
         let (clear, no_clear) = resolve_flag_pair(
@@ -4337,7 +4317,7 @@ impl VenvSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system: flag(system, no_system, "system")?,
+                    system,
                     index_strategy,
                     keyring_provider,
                     exclude_newer,
@@ -4350,6 +4330,31 @@ impl VenvSettings {
                 environment,
             )?,
         })
+    }
+}
+
+impl HashCheckingArgs {
+    fn require_hashes(&self) -> Result<Option<bool>> {
+        flag(
+            self.require_hashes,
+            self.no_require_hashes,
+            "require-hashes",
+        )
+    }
+
+    fn verify_hashes(&self) -> Result<Option<bool>> {
+        flag(self.verify_hashes, self.no_verify_hashes, "verify-hashes")
+    }
+}
+
+impl BreakSystemPackagesArgs {
+    fn resolve(self) -> Result<Option<BreakSystemPackagesRequest>> {
+        let enabled = flag(
+            self.break_system_packages,
+            self.no_break_system_packages,
+            "break-system-packages",
+        )?;
+        Ok(enabled.map(BreakSystemPackagesRequest::from))
     }
 }
 
@@ -4387,7 +4392,8 @@ fn resolve_resolver_settings(
     filesystem: Option<FilesystemOptions>,
     environment: &EnvironmentOptions,
 ) -> Result<ResolverSettings> {
-    Ok(resolve_resolver_installer_settings(args.into(), build, filesystem, environment)?.resolver)
+    let options = resolver_options(args, build, configured_indexes(filesystem.as_ref()))?;
+    Ok(combine_resolver_installer_settings(options, filesystem, environment)?.resolver)
 }
 
 /// Resolve the [`ResolverInstallerSettings`] from CLI, environment, and filesystem options.
@@ -4477,10 +4483,10 @@ pub struct PipSettings {
     pub index_options: PipIndexOptions,
     pub python: Option<String>,
     pub install_mirrors: PythonInstallMirrors,
-    pub system: bool,
+    pub system: SystemPythonRequest,
     pub extras: ExtrasSpecification,
     pub groups: Vec<PipGroupName>,
-    pub break_system_packages: bool,
+    pub break_system_packages: BreakSystemPackagesRequest,
     pub target: Option<Target>,
     pub prefix: Option<Prefix>,
     pub index_strategy: IndexStrategy,
@@ -4521,7 +4527,7 @@ pub struct PipSettings {
     pub emit_index_annotation: bool,
     pub annotation_style: AnnotationStyle,
     pub link_mode: LinkMode,
-    pub compile_bytecode: bool,
+    pub compile_bytecode: CompileBytecodeRequest,
     pub sources: NoSources,
     pub hash_checking: Option<HashCheckingMode>,
     pub upgrade: Upgrade,

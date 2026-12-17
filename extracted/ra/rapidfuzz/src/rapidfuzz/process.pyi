@@ -6,6 +6,7 @@ from collections.abc import (
     Generator,
     Hashable,
     Iterable,
+    Iterator,
     Mapping,
     Sequence,
 )
@@ -47,6 +48,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: float,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, float, _KeyType] | None: ...
 @overload
@@ -58,6 +60,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, float, _KeyType]: ...
 @overload
@@ -69,6 +72,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: float,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, float, int] | None: ...
 @overload
@@ -80,6 +84,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, float, int]: ...
 @overload
@@ -91,6 +96,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
     score_cutoff: float,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, float, _KeyType] | None: ...
 @overload
@@ -102,6 +108,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
     score_cutoff: None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, float, _KeyType]: ...
 @overload
@@ -113,6 +120,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
     score_cutoff: float,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, float, int] | None: ...
 @overload
@@ -124,6 +132,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
     score_cutoff: None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, float, int]: ...
 @overload
@@ -135,6 +144,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: _ResultType,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, _ResultType, _KeyType] | None: ...
 @overload
@@ -146,6 +156,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, _ResultType, _KeyType]: ...
 @overload
@@ -157,6 +168,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: _ResultType,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, _ResultType, int] | None: ...
 @overload
@@ -168,6 +180,7 @@ def extractOne(
     processor: None = None,
     score_cutoff: None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, _ResultType, int]: ...
 @overload
@@ -179,6 +192,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
     score_cutoff: _ResultType,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, _ResultType, _KeyType] | None: ...
 @overload
@@ -190,6 +204,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
     score_cutoff: None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, _ResultType, _KeyType]: ...
 @overload
@@ -201,6 +216,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
     score_cutoff: _ResultType,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, _ResultType, int] | None: ...
 @overload
@@ -212,6 +228,7 @@ def extractOne(
     processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
     score_cutoff: None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, _ResultType, int]: ...
 
@@ -227,6 +244,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_StringType2, float, _KeyType]]: ...
 @overload
@@ -239,6 +257,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_StringType2, float, int]]: ...
 @overload
@@ -251,6 +270,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_UnprocessedType2, float, _KeyType]]: ...
 @overload
@@ -263,6 +283,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_UnprocessedType2, float, int]]: ...
 @overload
@@ -275,6 +296,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_StringType2, _ResultType, _KeyType]]: ...
 @overload
@@ -287,6 +309,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_StringType2, _ResultType, int]]: ...
 @overload
@@ -299,6 +322,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_UnprocessedType2, _ResultType, _KeyType]]: ...
 @overload
@@ -311,6 +335,7 @@ def extract(
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
+    workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> list[tuple[_UnprocessedType2, _ResultType, int]]: ...
 
@@ -404,6 +429,7 @@ def extract_iter(
     score_hint: _ResultType | None = None,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> Generator[tuple[_UnprocessedType2, _ResultType, int]]: ...
+def make_scorer(capsule: Any, *, name: str | None = None, doc: str | None = None) -> Callable[..., Any]: ...
 
 try:
     import numpy.typing as npt
@@ -421,6 +447,7 @@ try:
         dtype: npt.DTypeLike | None = None,
         workers: int = 1,
         scorer_kwargs: dict[str, Any] | None = None,
+        out: Any | None = None,
     ) -> npt.NDArray[Any]: ...
     @overload
     def cdist(
@@ -435,6 +462,7 @@ try:
         dtype: npt.DTypeLike | None = None,
         workers: int = 1,
         scorer_kwargs: dict[str, Any] | None = None,
+        out: Any | None = None,
     ) -> npt.NDArray[Any]: ...
     @overload
     def cdist(
@@ -449,6 +477,7 @@ try:
         dtype: npt.DTypeLike | None = None,
         workers: int = 1,
         scorer_kwargs: dict[str, Any] | None = None,
+        out: Any | None = None,
     ) -> npt.NDArray[Any]: ...
     @overload
     def cdist(
@@ -463,6 +492,7 @@ try:
         dtype: npt.DTypeLike | None = None,
         workers: int = 1,
         scorer_kwargs: dict[str, Any] | None = None,
+        out: Any | None = None,
     ) -> npt.NDArray[Any]: ...
     @overload
     def cpdist(
@@ -520,6 +550,76 @@ try:
         workers: int = 1,
         scorer_kwargs: dict[str, Any] | None = None,
     ) -> npt.NDArray[Any]: ...
+
+    class TopKResult:
+        indices: npt.NDArray[Any]
+        scores: npt.NDArray[Any]
+        def __init__(self, indices: npt.NDArray[Any], scores: npt.NDArray[Any]) -> None: ...
+        def __iter__(self) -> Iterator[npt.NDArray[Any]]: ...
+
+    class WithinResult:
+        indptr: npt.NDArray[Any]
+        indices: npt.NDArray[Any]
+        scores: npt.NDArray[Any]
+        def __init__(self, indptr: npt.NDArray[Any], indices: npt.NDArray[Any], scores: npt.NDArray[Any]) -> None: ...
+        def __iter__(self) -> Iterator[npt.NDArray[Any]]: ...
+        def matches(self, query: int) -> tuple[npt.NDArray[Any], npt.NDArray[Any]]: ...
+        @property
+        def query_indices(self) -> npt.NDArray[Any]: ...
+
+    class Matcher:
+        @property
+        def choices(self) -> tuple[Any, ...]: ...
+        @property
+        def keys(self) -> tuple[Any, ...] | None: ...
+        def __init__(
+            self,
+            choices: Collection[Any | None] | Mapping[Any, Any | None],
+            scorer: Callable[..., float],
+            *,
+            processor: Callable[[Any], Sequence[Hashable]] | None = None,
+            scorer_kwargs: dict[str, Any] | None = None,
+        ) -> None: ...
+        def __len__(self) -> int: ...
+        def all(
+            self,
+            queries: Collection[Any | None] | None = None,
+            *,
+            score_cutoff: float | None = None,
+            score_hint: float | None = None,
+            score_multiplier: float = 1,
+            dtype: npt.DTypeLike | None = None,
+            workers: int = 1,
+            out: Any | None = None,
+        ) -> npt.NDArray[Any]: ...
+        def topk(
+            self,
+            queries: Collection[Any | None] | None = None,
+            k: int = 1,
+            *,
+            score_cutoff: float | None = None,
+            score_hint: float | None = None,
+            exclude_self: bool = False,
+            workers: int = 1,
+        ) -> TopKResult: ...
+        def best(
+            self,
+            queries: Collection[Any | None] | None = None,
+            *,
+            score_cutoff: float | None = None,
+            score_hint: float | None = None,
+            exclude_self: bool = False,
+            workers: int = 1,
+        ) -> WithinResult: ...
+        def within(
+            self,
+            queries: Collection[Any | None] | None = None,
+            *,
+            score_cutoff: float | None,
+            score_hint: float | None = None,
+            exclude_self: bool = False,
+            workers: int = 1,
+        ) -> WithinResult: ...
 
 except ImportError:
     pass

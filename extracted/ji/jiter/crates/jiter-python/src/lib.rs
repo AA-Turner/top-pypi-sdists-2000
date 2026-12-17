@@ -1,5 +1,8 @@
 use std::sync::OnceLock;
 
+mod bytes_buffer;
+mod dumps;
+
 pub fn get_jiter_version() -> &'static str {
     static JITER_VERSION: OnceLock<String> = OnceLock::new();
 
@@ -18,6 +21,7 @@ pub fn get_jiter_version() -> &'static str {
 #[pyo3(name = "jiter")]
 mod jiter_python {
     use pyo3::prelude::*;
+    use pyo3::types::PyBytes;
 
     use jiter::{FloatMode, LosslessFloat, PartialMode, PythonParse, StringCacheMode, map_json_error};
 
@@ -44,7 +48,7 @@ mod jiter_python {
         partial_mode: PartialMode,
         catch_duplicate_keys: bool,
         float_mode: FloatMode,
-    ) -> PyResult<Bound<'py, PyAny>> {
+    ) -> Result<Bound<'py, PyAny>, PyErr> {
         let parse_builder = PythonParse {
             allow_inf_nan,
             cache_mode,
@@ -55,6 +59,17 @@ mod jiter_python {
         parse_builder
             .python_parse(py, json_data)
             .map_err(|e| map_json_error(json_data, &e))
+    }
+
+    #[pyfunction(signature = (value, /, *, indent=None, allow_inf_nan=true, fallback=None))]
+    pub fn to_json<'py>(
+        py: Python<'py>,
+        value: &Bound<'py, PyAny>,
+        indent: Option<usize>,
+        allow_inf_nan: bool,
+        fallback: Option<&Bound<'py, PyAny>>,
+    ) -> Result<Bound<'py, PyBytes>, PyErr> {
+        crate::dumps::to_json(py, value, indent, allow_inf_nan, fallback)
     }
 
     #[pyfunction]
@@ -68,9 +83,11 @@ mod jiter_python {
     }
 
     #[pymodule_init]
-    fn init_jiter_python(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    fn init_jiter_python(m: &Bound<'_, PyModule>) -> Result<(), PyErr> {
         m.add("__version__", get_jiter_version())?;
         m.add_class::<LosslessFloat>()?;
+        m.add("loads", m.getattr("from_json")?)?;
+        m.add("dumps", m.getattr("to_json")?)?;
         Ok(())
     }
 }

@@ -1,6 +1,8 @@
 """Text nodes: whitespace, fonts, baseline shifts and tspans."""
 
+import pytest
 from reportlab.lib import colors
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests.utils import (
     drawing_from_svg,
@@ -145,6 +147,44 @@ class TestTextNode:
         assert abs(sizes["b"] - 24) < 1e-9
         assert abs(sizes["c"] - 20 / 1.2) < 1e-9
 
+    @pytest.mark.parametrize("value", ["abc", "12 px", "1.2.3", "x%"])
+    def test_invalid_font_size_is_inherited(self, value):
+        """An invalid font size is ignored and the size of the parent is used."""
+        drawing = drawing_from_svg(
+            f"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <g font-size="20">
+                <text x="10" y="50" font-size="{value}">a<tspan
+                      font-size="{value}">b</tspan></text>
+                <g font-size="{value}"><text x="10" y="80">c</text></g>
+              </g>
+            </svg>
+        """
+        )
+        sizes = {}
+
+        def collect(item):
+            if hasattr(item, "contents"):
+                for child in item.contents:
+                    collect(child)
+            else:
+                sizes[item.text] = item.fontSize
+
+        collect(drawing)
+        assert sizes == {"a": 20, "b": 20, "c": 20}
+
+    def test_invalid_font_size_of_the_root_svg(self):
+        drawing = drawing_from_svg(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"
+                 font-size="abc">
+              <text x="10" y="50" font-size="2rem">a</text>
+            </svg>
+        """
+        )
+        string = drawing.contents[0].contents[0].contents[0]
+        assert string.fontSize == 32
+
     def test_baseline_shift_sources_and_units(self):
         drawing = drawing_from_svg(
             """
@@ -169,6 +209,34 @@ class TestTextNode:
             "f": 40,  # tail text inside the shifted tspan
             "g": 50,
         }
+
+    @pytest.mark.parametrize(
+        "value", ["x", "x%", "1 2", "%", "nan", "1e999", "-1e999", "nan%"]
+    )
+    def test_invalid_baseline_shift_is_ignored(self, value):
+        drawing = drawing_from_svg(
+            f"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <text x="10" y="50" font-size="20">a<tspan
+                    baseline-shift="{value}">b</tspan>c</text>
+            </svg>
+        """
+        )
+        strings = drawing.contents[0].contents[0].contents
+        assert {s.text: -s.y for s in strings} == {"a": 50, "b": 50, "c": 50}
+
+    @pytest.mark.parametrize("value", ["SUB", "Sub", " sub "])
+    def test_baseline_shift_keyword_in_any_case(self, value):
+        drawing = drawing_from_svg(
+            f"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <text x="10" y="50" font-size="20">a<tspan
+                    baseline-shift="{value}">b</tspan>c</text>
+            </svg>
+        """
+        )
+        strings = drawing.contents[0].contents[0].contents
+        assert {s.text: -s.y for s in strings} == {"a": 50, "b": 60, "c": 50}
 
     def test_baseline_shift_is_not_inherited_from_group(self):
         drawing = drawing_from_svg(
@@ -225,3 +293,165 @@ class TestTextNode:
         assert main_group.contents[0].contents[7].y == -20 - (1.5 * 28)
         assert main_group.contents[0].contents[7].text == "Complete"
         assert main_group.contents[0].contents[8].text == " The end"
+
+
+class TestTextAnchor:
+    @pytest.mark.parametrize(("anchor", "factor"), [("middle", 0.5), ("end", 1)])
+    def test_text_split_by_tspan_is_anchored_as_a_whole(self, anchor, factor):
+        """Each part of the text was anchored at its own start."""
+        drawing = drawing_from_svg(
+            f"""
+            <?xml version="1.0"?>
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <text x="100" y="50" font-family="Helvetica" font-size="10"
+                    text-anchor="{anchor}">ab<tspan dx="5">cd</tspan>ef</text>
+            </svg>
+        """
+        )
+        strings = drawing.contents[0].contents[0].contents
+        width = stringWidth("abcdef", "Helvetica", 10) + 5
+        start = 100 - width * factor
+        assert [s.textAnchor for s in strings] == ["start"] * 3
+        assert [s.x for s in strings] == pytest.approx(
+            [
+                start,
+                start + stringWidth("ab", "Helvetica", 10) + 5,
+                start + stringWidth("abcd", "Helvetica", 10) + 5,
+            ]
+        )
+
+    def test_tspan_with_its_own_position_is_anchored_alone(self):
+        drawing = drawing_from_svg(
+            """
+            <?xml version="1.0"?>
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <text text-anchor="middle"><tspan x="100" y="20">first</tspan><tspan
+                    x="100" y="40">second</tspan></text>
+            </svg>
+        """
+        )
+        strings = drawing.contents[0].contents[0].contents
+        assert [(s.x, s.textAnchor) for s in strings] == [(100, "middle")] * 2
+
+
+class TestHiddenText:
+    def strings(self, content):
+        drawing = drawing_from_svg(
+            f"""<svg width="100" height="100">
+              <style>.off {{ display: none; }}</style>
+              <text x="5" y="50" font-size="16">{content}</text>
+            </svg>"""
+        )
+        text_group = drawing.contents[0].contents[0]
+        return [(string.text, round(string.x, 2)) for string in text_group.contents]
+
+    @pytest.mark.parametrize(
+        "hide",
+        [
+            'display="none"',
+            'style="display: none"',
+            'class="off"',
+            'display="none" x="60" dx="3"',
+        ],
+    )
+    def test_tspan_not_displayed_takes_no_space(self, hide):
+        content = f"AA<tspan {hide}>M<tspan>MM</tspan>M</tspan>BB"
+        assert self.strings(content) == self.strings("AA<tspan></tspan>BB")
+
+    @pytest.mark.parametrize(
+        "hide",
+        [
+            'visibility="hidden"',
+            'visibility="collapse"',
+            'style="visibility: hidden"',
+        ],
+    )
+    def test_hidden_tspan_keeps_its_space(self, hide):
+        shown = self.strings("AA<tspan>MM<tspan>M</tspan></tspan>BB")
+        hidden = self.strings(f"AA<tspan {hide}>MM<tspan>M</tspan></tspan>BB")
+        assert hidden == [shown[0], shown[-1]]
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "a <tspan> b </tspan> c",
+            "a<tspan> </tspan> <tspan> b </tspan><tspan> c</tspan>",
+            "\n  <tspan> a </tspan>\n  <tspan> b </tspan>\n  c",
+        ],
+    )
+    def test_space_collapses_across_tspans(self, content):
+        assert "".join(text for text, _ in self.strings(content)) == "a b c"
+
+    def test_visible_tspan_in_a_hidden_one(self):
+        content = (
+            'AA<tspan visibility="hidden">MM'
+            '<tspan visibility="visible">CC</tspan></tspan>BB'
+        )
+        assert [text for text, _ in self.strings(content)] == ["AA", "CC", "BB"]
+
+    def test_hidden_tspan_with_a_list_of_positions(self):
+        content = 'AA<tspan visibility="hidden" dx="1 2 3">MMM</tspan>BB'
+        assert [text for text, _ in self.strings(content)] == ["AA", "BB"]
+
+
+def _first_string(shape):
+    while hasattr(shape, "contents"):
+        shape = shape.contents[0]
+    return shape
+
+
+@pytest.mark.parametrize(
+    "attrs, parent, alpha",
+    [
+        ('fill-opacity="0.4"', "", 0.4),
+        ('opacity="0.4"', "", 0.4),
+        ('fill-opacity="40%"', "", 0.4),
+        ('fill-opacity="0.5" opacity="0.5"', "", 0.25),
+        ('fill="rgba(255, 0, 0, 0.5)" opacity="0.5"', "", 0.25),
+        ("", 'fill-opacity="0.4"', 0.4),
+        ("", 'opacity="0.4"', 0.4),
+        ("", "", 1),
+        ('fill-opacity="nan"', "", 1),
+        ('fill-opacity="nan%"', "", 1),
+        ('opacity="nan"', "", 1),
+        ('fill-opacity="nan" opacity="0.5"', "", 0.5),
+        ("", 'opacity="nan"', 1),
+    ],
+)
+def test_text_opacity_is_in_the_alpha_of_its_fill(attrs, parent, alpha):
+    fill = "" if "fill=" in attrs else 'fill="red"'
+    drawing = drawing_from_svg(
+        f"""
+        <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+          <g {parent}><text x="10" y="50" font-size="20" {fill} {attrs}>Ab</text></g>
+        </svg>
+        """
+    )
+    string = _first_string(drawing)
+    assert string.text == "Ab"
+    assert string.fillColor.alpha == pytest.approx(alpha)
+
+
+def test_tspan_opacity_is_in_the_alpha_of_its_fill():
+    drawing = drawing_from_svg(
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+          <text x="10" y="50" font-size="20" fill="red">A
+            <tspan fill-opacity="0.3">B</tspan></text>
+        </svg>
+        """
+    )
+    strings = []
+
+    def collect(shape):
+        if hasattr(shape, "contents"):
+            for child in shape.contents:
+                collect(child)
+        else:
+            strings.append(shape)
+
+    collect(drawing)
+    assert [(s.text.strip(), round(s.fillColor.alpha, 2)) for s in strings] == [
+        ("A", 1),
+        ("B", 0.3),
+    ]

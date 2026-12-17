@@ -17,6 +17,7 @@ Usage::
         ListAliasesPaginator,
         ListCapacityProvidersPaginator,
         ListCodeSigningConfigsPaginator,
+        ListDurableExecutionJobsPaginator,
         ListDurableExecutionsByFunctionPaginator,
         ListEventSourceMappingsPaginator,
         ListFunctionEventInvokeConfigsPaginator,
@@ -38,6 +39,7 @@ Usage::
     list_aliases_paginator: ListAliasesPaginator = client.get_paginator("list_aliases")
     list_capacity_providers_paginator: ListCapacityProvidersPaginator = client.get_paginator("list_capacity_providers")
     list_code_signing_configs_paginator: ListCodeSigningConfigsPaginator = client.get_paginator("list_code_signing_configs")
+    list_durable_execution_jobs_paginator: ListDurableExecutionJobsPaginator = client.get_paginator("list_durable_execution_jobs")
     list_durable_executions_by_function_paginator: ListDurableExecutionsByFunctionPaginator = client.get_paginator("list_durable_executions_by_function")
     list_event_source_mappings_paginator: ListEventSourceMappingsPaginator = client.get_paginator("list_event_source_mappings")
     list_function_event_invoke_configs_paginator: ListFunctionEventInvokeConfigsPaginator = client.get_paginator("list_function_event_invoke_configs")
@@ -70,6 +72,8 @@ from .type_defs import (
     ListCapacityProvidersResponseTypeDef,
     ListCodeSigningConfigsRequestPaginateTypeDef,
     ListCodeSigningConfigsResponseTypeDef,
+    ListDurableExecutionJobsRequestPaginateTypeDef,
+    ListDurableExecutionJobsResponseTypeDef,
     ListDurableExecutionsByFunctionRequestPaginateTypeDef,
     ListDurableExecutionsByFunctionResponseTypeDef,
     ListEventSourceMappingsRequestPaginateTypeDef,
@@ -105,6 +109,7 @@ __all__ = (
     "ListAliasesPaginator",
     "ListCapacityProvidersPaginator",
     "ListCodeSigningConfigsPaginator",
+    "ListDurableExecutionJobsPaginator",
     "ListDurableExecutionsByFunctionPaginator",
     "ListEventSourceMappingsPaginator",
     "ListFunctionEventInvokeConfigsPaginator",
@@ -206,6 +211,24 @@ class ListCodeSigningConfigsPaginator(_ListCodeSigningConfigsPaginatorBase):
         """
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/paginator/ListCodeSigningConfigs.html#Lambda.Paginator.ListCodeSigningConfigs.paginate)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/paginators/#listcodesigningconfigspaginator)
+        """
+
+if TYPE_CHECKING:
+    _ListDurableExecutionJobsPaginatorBase = Paginator[ListDurableExecutionJobsResponseTypeDef]
+else:
+    _ListDurableExecutionJobsPaginatorBase = Paginator  # type: ignore[assignment]
+
+class ListDurableExecutionJobsPaginator(_ListDurableExecutionJobsPaginatorBase):
+    """
+    [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/paginator/ListDurableExecutionJobs.html#Lambda.Paginator.ListDurableExecutionJobs)
+    [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/paginators/#listdurableexecutionjobspaginator)
+    """
+    def paginate(  # type: ignore[override]
+        self, **kwargs: Unpack[ListDurableExecutionJobsRequestPaginateTypeDef]
+    ) -> PageIterator[ListDurableExecutionJobsResponseTypeDef]:
+        """
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/paginator/ListDurableExecutionJobs.html#Lambda.Paginator.ListDurableExecutionJobs.paginate)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/paginators/#listdurableexecutionjobspaginator)
         """
 
 if TYPE_CHECKING:

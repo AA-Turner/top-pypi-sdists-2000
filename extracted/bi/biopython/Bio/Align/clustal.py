@@ -74,8 +74,7 @@ class AlignmentWriter(interfaces.AlignmentWriter):
             # calculate the number of letters to show, which will
             # be less if we are at the end of the alignment.
             stop = start + 50
-            if stop > length:
-                stop = length
+            stop = min(stop, length)
 
             for name, gapped_sequence in zip(names, gapped_sequences):
                 line = f"{name}{gapped_sequence[start:stop]}\n"
@@ -107,6 +106,7 @@ class AlignmentIterator(interfaces.AlignmentIterator):
         words = line.split()
         known_programs = [
             "CLUSTAL",
+            "CLUSTALW",
             "PROBCONS",
             "MUSCLE",
             "MSAPROBS",
@@ -154,7 +154,7 @@ class AlignmentIterator(interfaces.AlignmentIterator):
                 # We expect there to be two fields, there can be an optional
                 # "sequence number" field containing the letter count.
                 if len(fields) < 2 or len(fields) > 3:
-                    raise ValueError("Could not parse line:\n%s" % line)
+                    raise ValueError(f"Could not parse line:\n{line}")
 
                 seqid, aligned_seq = fields[:2]
                 ids.append(seqid)
@@ -170,11 +170,11 @@ class AlignmentIterator(interfaces.AlignmentIterator):
                         count = int(fields[2])
                     except ValueError:
                         raise ValueError(
-                            "Could not parse line, bad sequence count:\n%s" % line
+                            f"Could not parse line, bad sequence count:\n{line}"
                         ) from None
                     if len(aligned_seq) - aligned_seq.count("-") != count:
                         raise ValueError(
-                            "Could not parse line, incorrect sequence count:\n%s" % line
+                            f"Could not parse line, incorrect sequence count:\n{line}"
                         ) from None
             else:
                 # no consensus line
@@ -210,7 +210,7 @@ class AlignmentIterator(interfaces.AlignmentIterator):
                 # We expect there to be two fields, there can be an optional
                 # "sequence number" field containing the letter count.
                 if len(fields) < 2 or len(fields) > 3:
-                    raise ValueError("Could not parse line:\n%s" % line)
+                    raise ValueError(f"Could not parse line:\n{line}")
 
                 assert seqid == fields[0]
                 aligned_seq = fields[1]
@@ -222,11 +222,11 @@ class AlignmentIterator(interfaces.AlignmentIterator):
                         count = int(fields[2])
                     except ValueError:
                         raise ValueError(
-                            "Could not parse line, bad sequence number:\n%s" % line
+                            f"Could not parse line, bad sequence number:\n{line}"
                         ) from None
                     if len(aligned_seqs[i]) - aligned_seqs[i].count("-") != count:
                         raise ValueError(
-                            "Could not parse line, incorrect sequence count:\n%s" % line
+                            f"Could not parse line, incorrect sequence count:\n{line}"
                         ) from None
                 i += 1
                 if i == n:

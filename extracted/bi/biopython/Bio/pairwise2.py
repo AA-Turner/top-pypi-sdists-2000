@@ -667,13 +667,14 @@ def _make_score_matrix_generic(
 
     # Initialize first row and column with gap scores. This is like opening up
     # i gaps at the beginning of sequence A or B.
-    for i in range(lenA + 1):
+    score_matrix[0][0] = 0.0
+    for i in range(1, lenA + 1):
         if penalize_end_gaps[1]:  # [1]:gap in sequence B
             score = gap_B_fn(0, i)
         else:
             score = 0.0
         score_matrix[i][0] = score
-    for i in range(lenB + 1):
+    for i in range(1, lenB + 1):
         if penalize_end_gaps[0]:  # [0]:gap in sequence A
             score = gap_A_fn(0, i)
         else:
@@ -1295,7 +1296,7 @@ class dictionary_match:
             # If the score dictionary is symmetric, then look up the
             # score both ways.
             charB, charA = charA, charB
-        return self.score_dict[(charA, charB)]
+        return self.score_dict[charA, charB]
 
 
 class affine_penalty:
@@ -1427,7 +1428,8 @@ _python_make_score_matrix_fast = _make_score_matrix_fast
 _python_rint = rint
 
 try:
-    from .cpairwise2 import rint, _make_score_matrix_fast  # noqa
+    from .cpairwise2 import _make_score_matrix_fast  # noqa
+    from .cpairwise2 import rint
 except ImportError:
     warnings.warn(
         "Import of C module failed. Falling back to pure Python "

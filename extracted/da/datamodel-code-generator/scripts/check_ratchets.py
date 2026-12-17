@@ -33,9 +33,7 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
 - ``source-rule:<rule>``: the sites of each rule of `scripts/check_source_rules.py` that runs without a base, as its
   ``--count`` prints them. A rule absolute in the head or in the base revision (read with the base's own rules) fails
   on any site, whatever the base holds. The base-relative rules (``lost-last-caller``) report candidates that need
-  coverage data to decide: a run with ``--base`` prints them and never fails on them. ``source-rule:hash-split``
-  counts the cuts of a string at ``#`` outside the reference home, which heki's ``hash-split`` contract reports: the
-  sites of its baseline entries (`HASH_SPLIT_CONTRACT`).
+  coverage data to decide: a run with ``--base`` prints them and never fails on them.
 - ``private-scope-walk``, in ``scripts`` and ``tests``: a check that reads bindings, scopes, imports or comments with
   ``ast``, ``symtable`` or ``tokenize`` itself instead of through ``scripts/_source_model.py`` (`scope_walk_sites`),
   read by origin with the model; the model and its test are not counted.
@@ -60,14 +58,16 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
 - Entries: ty rules below error, coverage ``omit`` and ``exclude`` lists (by text), pytest ``ignore`` warning filters
   and the direct-assert exemption list, heki's baseline (its sites per contract as ``heki baseline summary`` counts
   them, so heki of the version the ``heki`` dependency group pins runs: ``allowlist:heki-baseline:EFF201:<kind>`` for
-  the effect boundaries, the reads of the environment the package runs in, the fact writes of the passes and the facts
-  a decision reads, one key per kind of boundary (`BOUNDARY_KINDS`), so that no other key and no other kind budgets a
-  site and a rise prints the help of its kind (`boundary_help`);
-  ``source-rule:hash-split`` for the sites of the ``hash-split`` contract; ``allowlist:heki-baseline`` for the rest;
+  the effect boundaries, the reads of the environment the package runs in, the fact writes between the passes, the
+  facts a decision reads and what a pass's ``when`` reads, one key per kind of boundary (`BOUNDARY_KINDS`), so that
+  no other key and no other kind budgets a site and a rise prints the help of its kind (`boundary_help`);
+  ``allowlist:heki-baseline`` for the rest;
   a site of no known kind counts under ``allowlist:heki-baseline:EFF201:unreadable``, and a baseline the summary
   refuses or whose entries name no contract under ``allowlist:heki-baseline:unreadable``, which always fail), and the
   allowlists of the test style and architecture checks (``allowlist:<NAME>:unreadable`` when one is written in a form
-  this script cannot read).
+  this script cannot read), and the ``bug``, ``legacy`` and ``upstream`` lines of
+  ``scripts/stored_build_exemptions.toml`` (``allowlist:stored-build-exemptions:<kind>``; its ``on-purpose`` lines are
+  checked by their quote and not counted).
 - ``stored-list:<test>:items``, ``stored-list:<test>:lines`` and ``stored-list:<test>:blind``: the lists that a test
   of ``STORED_LISTS`` stores per item (through its ``.refs`` file), which may only shrink. ``items`` counts the
   records, an item's default and each environment's override (``@<predicate>``), which is never a rise. ``lines``
@@ -203,22 +203,9 @@ def boundary_help(kind: str) -> str:
     return " ".join(sorted(heki_messages("effect-boundaries", lambda name: boundary_kind(name) == kind)))
 
 
-GLUE_ADVICE = "The pipeline between the passes writes no fact: move the write into a pass and declare it."
-"""How to fix a fact write between the passes: the help of heki's ``pass-glue`` boundary."""
-DECISION_READ_ADVICE = (
-    "A decision reads only the facts final at B1, never a render fact: read what it needs of such an attribute through "
-    "a member that DECISION_ACCESSORS of scripts/fact_tables.py lists."
-)
-"""How to fix a read of a render fact in a decision: the help of heki's ``decisions-read-final-facts`` boundary."""
-BOUNDARY_KINDS = frozenset({"no-environment-reads", "pass", "pass-glue", "decisions-read-final-facts", "pass-when"})
+BOUNDARY_KINDS = frozenset({"no-environment-reads", "pass-glue", "decisions-read-final-facts", "pass-when"})
 """The kinds of heki effect boundary (a name up to the first ``:``) the baseline tally knows: a rise of a kind's key
 prints the message of its boundaries in scripts/heki.toml (`boundary_help`)."""
-
-
-HASH_SPLIT_KEY = "source-rule:hash-split"
-HASH_SPLIT_CONTRACT = "hash-split"
-"""The name of heki's contract of the cuts at ``#`` (scripts/heki_contracts/hash_split.toml), whose baseline sites count
-under ``HASH_SPLIT_KEY`` and whose message is the help of that key."""
 
 
 def heki_boundary_key(rule: str, kind: str) -> str:
@@ -324,7 +311,6 @@ HEKI_RULES = {
     "retry-repeats-effects": "EFF124",
     "unretained-async-task": "EFF107",
     "effect-boundary-violation": "EFF201",
-    "path-boundary-violation": "EFF202",
     "import-cycle": "IMP101",
     "circular-import-failure": "IMP102",
     "development-code-import": "IMP104",
@@ -409,6 +395,9 @@ ABSOLUTE_RULES_OF_TREE = (
     "print(json.dumps([rule.name for rule in RULES if rule.absolute and not rule.needs_base]))"
 )
 """The program that prints the absolute rules of the tree given as its argument, with that tree's own rule table."""
+STORED_BUILD_EXEMPTIONS = "scripts/stored_build_exemptions.toml"
+COUNTED_EXEMPTIONS = frozenset({"bug", "legacy", "upstream"})
+"""The kinds of a stored-build exemption line that only fall: an `on-purpose` line is checked by its quote instead."""
 ALLOWLISTS = (
     (
         "tests/assert_helper_allowlists.py",
@@ -421,6 +410,7 @@ ALLOWLISTS = (
         }),
     ),
     ("tests/generated_import_closure_allowlist.py", frozenset({"UNBOUND_NAME_VIOLATIONS"})),
+    ("tests/test_build_heki_contracts_script.py", frozenset({"DEEP_WARNINGS", "BUILDER_MARK_SITES"})),
     ("tests/test_checks_are_run.py", frozenset({"UNREACHED"})),
 )
 PLAIN_COMMENT_AREAS = frozenset({"src"})
@@ -1143,10 +1133,12 @@ def _heki_baseline_tally(tally: Tally, root: Path) -> None:
     """Count the sites of heki's baseline as ``heki baseline summary`` counts them, per contract.
 
     The sites of `HEKI_OWN_KEY_RULES` in an effect boundary count under a key per rule and kind of boundary (the kind
-    its contract's name says, `boundary_kind`), so each kind is budgeted on its own (`heki_boundary_key`); those of the
-    ``MUT204`` rule in the `HASH_SPLIT_CONTRACT` under ``HASH_SPLIT_KEY``; the rest under ``allowlist:heki-baseline``.
-    A baseline the summary refuses, or one with entries that name no contract (versions before 7), is unreadable, and
-    so is an effect-boundary site of a kind `BOUNDARY_KINDS` does not know: no help could say how to fix it.
+    its contract's name says, `boundary_kind`), so each kind is budgeted on its own (`heki_boundary_key`); the rest
+    under ``allowlist:heki-baseline``. An entry that holds for every contract of its kind (the summary's
+    ``any_contract``, which names none) counts with the rest, or in an effect boundary as a site of no known kind. A
+    baseline the summary refuses, or one with entries that name no contract otherwise (versions before 7), is
+    unreadable, and so is an effect-boundary site of a kind `BOUNDARY_KINDS` does not know: no help could say how to
+    fix it.
     """
     file = root / HEKI_BASELINE
     if not file.is_file():
@@ -1157,7 +1149,12 @@ def _heki_baseline_tally(tally: Tally, root: Path) -> None:
         document = json.loads(summary.stdout) if summary.returncode == 0 else {}
         rest = document["total"]["sites"]
         counted = [
-            (contract["kind"], contract["name"], rule["rule_code"], rule["sites"])
+            (
+                contract["kind"],
+                "" if contract.get("any_contract") else contract["name"],
+                rule["rule_code"],
+                rule["sites"],
+            )
             for contract in document["contracts"]
             for rule in contract["rules"]
         ]
@@ -1166,11 +1163,9 @@ def _heki_baseline_tally(tally: Tally, root: Path) -> None:
         return
     for kind, name, rule, sites in counted:
         boundary = boundary_kind(name)
-        if kind == "call-owners" and name == HASH_SPLIT_CONTRACT and rule == "MUT204":
-            key, site = HASH_SPLIT_KEY, HEKI_BASELINE
-        elif kind != "effect-boundaries" or rule not in HEKI_OWN_KEY_RULES:
+        if kind != "effect-boundaries" or rule not in HEKI_OWN_KEY_RULES:
             continue
-        elif boundary in BOUNDARY_KINDS:
+        if boundary in BOUNDARY_KINDS:
             key, site = heki_boundary_key(rule, boundary), HEKI_BASELINE
         else:
             key, site = heki_boundary_key(rule, "unreadable"), f"{HEKI_BASELINE} (no boundary kind {boundary!r})"
@@ -1184,10 +1179,33 @@ def _heki_baseline_tally(tally: Tally, root: Path) -> None:
 def boundary_kind(name: str) -> str:
     """Return the kind of a heki effect boundary from its name or a baseline target: the part before the first ``:``.
 
-    ``pass:<pass>`` and ``pass:<pass>:<row>`` are of kind ``pass``, ``no-environment-reads:reads-environment`` of kind
-    ``no-environment-reads``.
+    ``pass-glue`` and ``pass-glue:<row>`` are of kind ``pass-glue``, ``no-environment-reads:reads-environment`` of
+    kind ``no-environment-reads``.
     """
     return name.partition(":")[0]
+
+
+def _stored_build_tally(tally: Tally, root: Path) -> None:
+    """Count the `bug`, `legacy` and `upstream` lines of the stored-build exemptions, one key per kind.
+
+    A table that does not parse, or whose ``exempt`` is not a list of tables each with a string ``kind``, counts once
+    as ``unreadable``; a tree without the table counts nothing.
+    """
+    path = root / STORED_BUILD_EXEMPTIONS
+    if not path.is_file():
+        return
+    try:
+        entries = tomllib.loads(path.read_text(encoding="utf-8")).get("exempt", [])
+    except tomllib.TOMLDecodeError:
+        entries = None
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and isinstance(entry.get("kind"), str) for entry in entries
+    ):
+        tally.add("allowlist:stored-build-exemptions:unreadable", STORED_BUILD_EXEMPTIONS)
+        return
+    for entry in entries:
+        if (kind := entry["kind"]) in COUNTED_EXEMPTIONS:
+            tally.add(f"allowlist:stored-build-exemptions:{kind}", STORED_BUILD_EXEMPTIONS)
 
 
 def _config_tally(tally: Tally, root: Path, pyproject: dict) -> None:
@@ -1213,6 +1231,7 @@ def _config_tally(tally: Tally, root: Path, pyproject: dict) -> None:
     for _ in pytest.get("ini_options", {}).get("assert_helper_direct_assert_exempt_files", []):
         tally.add("allowlist:direct-assert-exempt-files", "pyproject.toml")
     _heki_baseline_tally(tally, root)
+    _stored_build_tally(tally, root)
     for path, names in ALLOWLISTS:
         module = (
             ast.parse((root / path).read_bytes()) if (root / path).is_file() else ast.Module(body=[], type_ignores=[])
@@ -1631,10 +1650,6 @@ def _advice(key: str) -> str:
     prefix = heki_boundary_key("EFF201", "")
     if key.startswith(prefix) and (kind := key.removeprefix(prefix)) in BOUNDARY_KINDS:
         return boundary_help(kind)
-    if key == HASH_SPLIT_KEY:
-        message = " ".join(sorted(heki_messages("call-owners", lambda name: name == HASH_SPLIT_CONTRACT)))
-        command = f"heki check --config {HEKI_CONFIG} --baseline {HEKI_BASELINE} src"
-        return f"{message}; `{command}` prints each new site of the hash-split contract."
     return ADVICE.get(key, ADVICE.get(_kind(key), ""))
 
 

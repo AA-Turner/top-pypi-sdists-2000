@@ -236,7 +236,7 @@ def xGC_skew(seq, window=1000, zoom=100, r=300, px=100, py=100):
     x1, x2, y1, y2 = X0 - r, X0 + r, Y0 - r, Y0 + r
 
     ty = Y0
-    canvas.create_text(X0, ty, text="%s...%s (%d nt)" % (seq[:7], seq[-7:], len(seq)))
+    canvas.create_text(X0, ty, text=f"{seq[:7]}...{seq[-7:]} ({len(seq)} nt)")
     ty += 20
     canvas.create_text(X0, ty, text=f"GC {gc_fraction(seq):3.2f}%")
     ty += 20
@@ -447,12 +447,23 @@ def molecular_weight(
     >>> print("%0.2f" % molecular_weight("AGC", "protein"))
     249.29
 
+    The molecular weight of an empty sequence is not defined, and raises
+    a ValueError:
+
+    >>> molecular_weight("", "DNA")
+    Traceback (most recent call last):
+        ...
+    ValueError: molecular_weight requires a non-empty sequence
+
     """
     try:
         seq = seq.seq
     except AttributeError:  # not a  SeqRecord object
         pass
     seq = "".join(str(seq).split()).upper()  # Do the minimum formatting
+
+    if not seq:
+        raise ValueError("molecular_weight requires a non-empty sequence")
 
     if seq_type == "DNA":
         if monoisotopic:
@@ -566,7 +577,7 @@ def six_frame_translations(seq, genetic_code=1):
         res += " " + "  ".join(frames[2][p : p + 20]) + "\n"
         res += "  ".join(frames[1][p : p + 20]) + "\n"
         # seq
-        res += subseq.lower() + "%5d %%\n" % int(gc)
+        res += subseq.lower() + f"{int(gc):5} %\n"
         res += csubseq.lower() + "\n"
         # - frames
         res += "  ".join(frames[-2][p : p + 20]) + "\n"

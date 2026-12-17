@@ -3,14 +3,15 @@
 
 from __future__ import annotations
 
-import logging
-import os
+import timeit
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
-from opentelemetry._logs import Logger, LogRecord
+from opentelemetry.attributes import BoundedAttributes
 from opentelemetry.context import Context, get_value
+from opentelemetry.logs import Logger, LogRecord, SeverityNumber
+from opentelemetry.metrics import Counter, Histogram
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes as GenAI,
 )
@@ -19,96 +20,38 @@ from opentelemetry.trace import (
     SpanKind,
     Tracer,
 )
+from opentelemetry.util.genai._inference_base import (
+    _BaseInferenceInvocation,
+)
 from opentelemetry.util.genai._instruments import _Instruments
 from opentelemetry.util.genai._invocation import (
+    ContextData,
     Error,
-    GenAIInvocation,
-    _ContextData,
+    _is_active_completion_hook,
     _resolve_suppressed_content_and_hook,
     get_content_attributes,
 )
 from opentelemetry.util.genai.completion_hook import CompletionHook
-from opentelemetry.util.genai.environment_variables import (
-    OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT,
-)
 from opentelemetry.util.genai.types import (
     ContentCapturingMode,
     ErrorTypeResolver,
     InputMessage,
     MessagePart,
     Modality,
-    ModalityTokens,
     OutputMessage,
     SystemInstructionPart,
     ToolDefinition,
 )
 from opentelemetry.util.types import AttributeValue
 
-_logger = logging.getLogger(__name__)
-
-_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS: Final = (
-    "gen_ai.usage.cache_write.input_tokens"
-)
-_GEN_AI_USAGE_TEXT_INPUT_TOKENS: Final = "gen_ai.usage.text.input_tokens"
-_GEN_AI_USAGE_IMAGE_INPUT_TOKENS: Final = "gen_ai.usage.image.input_tokens"
-_GEN_AI_USAGE_AUDIO_INPUT_TOKENS: Final = "gen_ai.usage.audio.input_tokens"
-_GEN_AI_USAGE_TEXT_OUTPUT_TOKENS: Final = "gen_ai.usage.text.output_tokens"
-_GEN_AI_USAGE_IMAGE_OUTPUT_TOKENS: Final = "gen_ai.usage.image.output_tokens"
-_GEN_AI_USAGE_AUDIO_OUTPUT_TOKENS: Final = "gen_ai.usage.audio.output_tokens"
-_GEN_AI_USAGE_TEXT_CACHE_READ_INPUT_TOKENS: Final = (
-    "gen_ai.usage.text.cache_read.input_tokens"
-)
-_GEN_AI_USAGE_IMAGE_CACHE_READ_INPUT_TOKENS: Final = (
-    "gen_ai.usage.image.cache_read.input_tokens"
-)
-_GEN_AI_USAGE_AUDIO_CACHE_READ_INPUT_TOKENS: Final = (
-    "gen_ai.usage.audio.cache_read.input_tokens"
-)
-_INPUT_MODALITY_FIELDS: Final[Mapping[str, str]] = {
-    Modality.TEXT: "usage_text_input_tokens",
-    Modality.IMAGE: "usage_image_input_tokens",
-    Modality.AUDIO: "usage_audio_input_tokens",
-}
-_OUTPUT_MODALITY_FIELDS: Final[Mapping[str, str]] = {
-    Modality.TEXT: "usage_text_output_tokens",
-    Modality.IMAGE: "usage_image_output_tokens",
-    Modality.AUDIO: "usage_audio_output_tokens",
-}
-_CACHE_READ_MODALITY_FIELDS: Final[Mapping[str, str]] = {
-    Modality.TEXT: "usage_text_cache_read_input_tokens",
-    Modality.IMAGE: "usage_image_cache_read_input_tokens",
-    Modality.AUDIO: "usage_audio_cache_read_input_tokens",
-}
-_GEN_AI_REQUEST_REASONING_LEVEL: Final = "gen_ai.request.reasoning.level"
 _GEN_AI_REQUEST_PREVIOUS_RESPONSE_ID: Final = (
     "gen_ai.request.previous_response.id"
 )
 _GEN_AI_CONVERSATION_COMPACTED: Final = "gen_ai.conversation.compacted"
 _GEN_AI_PROMPT_VERSION: Final = "gen_ai.prompt.version"
-
-
-def _should_emit_event(
-    content_capturing_mode: ContentCapturingMode,
-) -> bool:
-    """Check if event emission is enabled."""
-    if (
-        envvar := os.environ.get(OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT, "")
-        .lower()
-        .strip()
-    ):
-        if envvar == "true":
-            return True
-        if envvar == "false":
-            return False
-        _logger.warning(
-            "%s is not a valid option for `%s` environment variable. Must be one of true or false (case-insensitive). Defaulting based on content capturing mode.",
-            envvar,
-            OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT,
-        )
-    return content_capturing_mode in (
-        ContentCapturingMode.EVENT_ONLY,
-        ContentCapturingMode.SPAN_AND_EVENT,
-    )
+_GEN_AI_REQUEST_SERVICE_TIER: Final = "gen_ai.request.service_tier"
+_GEN_AI_RESPONSE_SERVICE_TIER: Final = "gen_ai.response.service_tier"
+_GEN_AI_TOKEN_MODALITY: Final = "gen_ai.token.modality"
 
 
 CLIENT_INFERENCE_CONTEXT_KEY: Final[str] = (
@@ -117,7 +60,7 @@ CLIENT_INFERENCE_CONTEXT_KEY: Final[str] = (
 
 
 @dataclass
-class InferenceData(_ContextData):
+class InferenceData(ContextData):
     """Typed data passed from inner inference invocations to the outer invocation."""
 
     conversation_id: str | None = None
@@ -168,13 +111,23 @@ class InferenceData(_ContextData):
     usage_text_cache_read_input_tokens: int | None = None
     usage_text_input_tokens: int | None = None
     usage_text_output_tokens: int | None = None
+    request_service_tier: str | None = None
+    response_service_tier: str | None = None
 
 
-class InferenceInvocation(GenAIInvocation):
+class InferenceInvocation(_BaseInferenceInvocation):
     """Represents a single LLM chat/completion call.
 
     Use handler.inference(provider) rather than constructing this directly.
     """
+
+    _exception_event_name = "gen_ai.client.inference.exception"
+
+    # Set once the invocation is handed to a stream wrapper.
+    _request_stream: bool | None = None
+    _ttfc_seconds: float | None = None
+    _stream_last_chunk_at: float | None = None
+    _stream_response_service_tier: str | None = None
 
     def __init__(
         self,
@@ -247,75 +200,15 @@ class InferenceInvocation(GenAIInvocation):
         self._server_port: int | None = server_port
         self.data.attributes = self.attributes
         self.data.metric_attributes = self.metric_attributes
-        self._emit_event: bool = _should_emit_event(
-            self._content_capturing_mode
+        self._emit_event: bool = self._logger.enabled(
+            context=self._span_context,
+            severity_number=SeverityNumber.DEBUG,
+            event_name="gen_ai.client.inference.operation.details",
         )
 
     @property
-    def provider(self) -> str | None:
-        return self.data.provider_name
-
-    @property
-    def request_model(self) -> str | None:
-        return self.data.request_model
-
-    @property
-    def response_model_name(self) -> str | None:
-        return self.data.response_model
-
-    @response_model_name.setter
-    def response_model_name(self, value: str | None) -> None:
-        self.data.response_model = value
-
-    @property
-    def server_address(self) -> str | None:
-        return self.data.server_address
-
-    @property
-    def server_port(self) -> int | None:
-        return self.data.server_port
-
-    @property
-    def response_id(self) -> str | None:
-        return self.data.response_id
-
-    @response_id.setter
-    def response_id(self, value: str | None) -> None:
-        self.data.response_id = value
-
-    @property
-    def finish_reasons(self) -> list[str] | None:
-        return self.data.response_finish_reasons
-
-    @finish_reasons.setter
-    def finish_reasons(self, value: Sequence[str] | None) -> None:
-        self.data.response_finish_reasons = (
-            list(value) if value is not None else None
-        )
-
-    @property
-    def input_tokens(self) -> int | None:
-        return self.data.usage_input_tokens
-
-    @input_tokens.setter
-    def input_tokens(self, value: int | None) -> None:
-        self.data.usage_input_tokens = value
-
-    @property
-    def output_tokens(self) -> int | None:
-        return self.data.usage_output_tokens
-
-    @output_tokens.setter
-    def output_tokens(self, value: int | None) -> None:
-        self.data.usage_output_tokens = value
-
-    @property
-    def thinking_tokens(self) -> int | None:
-        return self.data.usage_reasoning_output_tokens
-
-    @thinking_tokens.setter
-    def thinking_tokens(self, value: int | None) -> None:
-        self.data.usage_reasoning_output_tokens = value
+    def _inference_data(self) -> InferenceData:
+        return self.data
 
     @property
     def temperature(self) -> float | None:
@@ -358,14 +251,6 @@ class InferenceInvocation(GenAIInvocation):
         self.data.request_presence_penalty = value
 
     @property
-    def max_tokens(self) -> int | None:
-        return self.data.request_max_tokens
-
-    @max_tokens.setter
-    def max_tokens(self, value: int | None) -> None:
-        self.data.request_max_tokens = value
-
-    @property
     def stop_sequences(self) -> list[str] | None:
         return self.data.request_stop_sequences
 
@@ -392,14 +277,6 @@ class InferenceInvocation(GenAIInvocation):
         self.data.request_choice_count = value
 
     @property
-    def output_type(self) -> str | None:
-        return self.data.output_type
-
-    @output_type.setter
-    def output_type(self, value: str | None) -> None:
-        self.data.output_type = value
-
-    @property
     def request_stream(self) -> bool | None:
         return (
             self._request_stream
@@ -413,20 +290,34 @@ class InferenceInvocation(GenAIInvocation):
         self.data.request_stream = value
 
     @property
+    def request_service_tier(self) -> str | None:
+        """Service tier passed to the provider, recorded as ``gen_ai.request.service_tier``."""
+        return self.data.request_service_tier
+
+    @request_service_tier.setter
+    def request_service_tier(self, value: str | None) -> None:
+        self.data.request_service_tier = value
+
+    @property
+    def response_service_tier(self) -> str | None:
+        """Service tier returned by the provider, recorded as ``gen_ai.response.service_tier``.
+
+        Also recorded on inference metrics. Streaming timing metrics only carry
+        it when it is set by the time the first chunk is recorded.
+        """
+        return self.data.response_service_tier
+
+    @response_service_tier.setter
+    def response_service_tier(self, value: str | None) -> None:
+        self.data.response_service_tier = value
+
+    @property
     def ttfc_seconds(self) -> float | None:
         return self.data.response_time_to_first_chunk
 
     @ttfc_seconds.setter
     def ttfc_seconds(self, value: float | None) -> None:
         self.data.response_time_to_first_chunk = value
-
-    @property
-    def cache_write_input_tokens(self) -> int | None:
-        return self.data.usage_cache_write_input_tokens
-
-    @cache_write_input_tokens.setter
-    def cache_write_input_tokens(self, value: int | None) -> None:
-        self.data.usage_cache_write_input_tokens = value
 
     @property
     def cache_creation_input_tokens(self) -> int | None:
@@ -439,94 +330,6 @@ class InferenceInvocation(GenAIInvocation):
     @cache_creation_input_tokens.setter
     def cache_creation_input_tokens(self, value: int | None) -> None:
         self.data.usage_cache_write_input_tokens = value
-
-    @property
-    def cache_read_input_tokens(self) -> int | None:
-        return self.data.usage_cache_read_input_tokens
-
-    @cache_read_input_tokens.setter
-    def cache_read_input_tokens(self, value: int | None) -> None:
-        self.data.usage_cache_read_input_tokens = value
-
-    @property
-    def text_input_tokens(self) -> int | None:
-        return self.data.usage_text_input_tokens
-
-    @text_input_tokens.setter
-    def text_input_tokens(self, value: int | None) -> None:
-        self.data.usage_text_input_tokens = value
-
-    @property
-    def image_input_tokens(self) -> int | None:
-        return self.data.usage_image_input_tokens
-
-    @image_input_tokens.setter
-    def image_input_tokens(self, value: int | None) -> None:
-        self.data.usage_image_input_tokens = value
-
-    @property
-    def audio_input_tokens(self) -> int | None:
-        return self.data.usage_audio_input_tokens
-
-    @audio_input_tokens.setter
-    def audio_input_tokens(self, value: int | None) -> None:
-        self.data.usage_audio_input_tokens = value
-
-    @property
-    def text_output_tokens(self) -> int | None:
-        return self.data.usage_text_output_tokens
-
-    @text_output_tokens.setter
-    def text_output_tokens(self, value: int | None) -> None:
-        self.data.usage_text_output_tokens = value
-
-    @property
-    def image_output_tokens(self) -> int | None:
-        return self.data.usage_image_output_tokens
-
-    @image_output_tokens.setter
-    def image_output_tokens(self, value: int | None) -> None:
-        self.data.usage_image_output_tokens = value
-
-    @property
-    def audio_output_tokens(self) -> int | None:
-        return self.data.usage_audio_output_tokens
-
-    @audio_output_tokens.setter
-    def audio_output_tokens(self, value: int | None) -> None:
-        self.data.usage_audio_output_tokens = value
-
-    @property
-    def text_cache_read_input_tokens(self) -> int | None:
-        return self.data.usage_text_cache_read_input_tokens
-
-    @text_cache_read_input_tokens.setter
-    def text_cache_read_input_tokens(self, value: int | None) -> None:
-        self.data.usage_text_cache_read_input_tokens = value
-
-    @property
-    def image_cache_read_input_tokens(self) -> int | None:
-        return self.data.usage_image_cache_read_input_tokens
-
-    @image_cache_read_input_tokens.setter
-    def image_cache_read_input_tokens(self, value: int | None) -> None:
-        self.data.usage_image_cache_read_input_tokens = value
-
-    @property
-    def audio_cache_read_input_tokens(self) -> int | None:
-        return self.data.usage_audio_cache_read_input_tokens
-
-    @audio_cache_read_input_tokens.setter
-    def audio_cache_read_input_tokens(self, value: int | None) -> None:
-        self.data.usage_audio_cache_read_input_tokens = value
-
-    @property
-    def reasoning_level(self) -> str | None:
-        return self.data.request_reasoning_level
-
-    @reasoning_level.setter
-    def reasoning_level(self, value: str | None) -> None:
-        self.data.request_reasoning_level = value
 
     @property
     def previous_response_id(self) -> str | None:
@@ -561,129 +364,17 @@ class InferenceInvocation(GenAIInvocation):
         self.data.prompt_version = value
 
     @property
-    def input_messages(self) -> list[InputMessage]:
-        if isinstance(self.data.input_messages, list):
-            return self.data.input_messages
-        messages = (
-            list(self.data.input_messages) if self.data.input_messages else []
-        )
-        self.data.input_messages = messages
-        return messages
-
-    @input_messages.setter
-    def input_messages(self, value: Sequence[InputMessage]) -> None:
-        self.data.input_messages = value
-
-    @property
-    def output_messages(self) -> list[OutputMessage]:
-        if isinstance(self.data.output_messages, list):
-            return self.data.output_messages
-        messages = (
-            list(self.data.output_messages)
-            if self.data.output_messages
-            else []
-        )
-        self.data.output_messages = messages
-        return messages
-
-    @output_messages.setter
-    def output_messages(self, value: Sequence[OutputMessage]) -> None:
-        self.data.output_messages = value
-
-    @property
-    def system_instruction(
-        self,
-    ) -> list[SystemInstructionPart] | list[MessagePart]:
-        """System instructions for the model. Passing ``MessagePart`` is deprecated; use ``SystemInstructionPart``."""
-        if isinstance(self.data.system_instructions, list):
-            return self.data.system_instructions
-        instructions = (
-            list(self.data.system_instructions)
-            if self.data.system_instructions
-            else []
-        )
-        self.data.system_instructions = instructions
-        return instructions
-
-    @system_instruction.setter
-    def system_instruction(
-        self,
-        value: Sequence[SystemInstructionPart] | Sequence[MessagePart] | None,
-    ) -> None:
-        self.data.system_instructions = (
-            list(value) if value is not None else None
-        )
-
-    @property
     def prompt_variables(self) -> Mapping[str, object] | None:
+        """Variables passed to the prompt template.
+
+        Recorded as the structured ``gen_ai.prompt.variables`` attribute when
+        content capturing is enabled.
+        """
         return self.data.prompt_variable
 
     @prompt_variables.setter
     def prompt_variables(self, value: Mapping[str, object] | None) -> None:
         self.data.prompt_variable = value
-
-    @property
-    def tool_definitions(self) -> list[ToolDefinition] | None:
-        return self.data.tool_definitions
-
-    @tool_definitions.setter
-    def tool_definitions(self, value: Sequence[ToolDefinition] | None) -> None:
-        self.data.tool_definitions = list(value) if value is not None else None
-
-    def set_input_tokens(self, entries: ModalityTokens | None) -> None:
-        """Record the per-modality breakdown of the input tokens.
-
-        Sets ``gen_ai.usage.{text,image,audio}.input_tokens`` from
-        ``entries``, an iterable of ``(modality, token count)`` pairs.
-        The modality may be a plain string or an enum member carrying one as
-        its ``value``; anything outside text, image and audio is dropped, as is
-        a count that is not a non-negative :class:`int`.
-
-        The breakdown is replaced wholesale, so a modality missing from
-        ``entries`` is cleared. Pass ``None`` to leave the current values
-        alone, which is what a streaming chunk carrying no usage should do.
-        """
-        self._set_modality_tokens(_INPUT_MODALITY_FIELDS, entries)
-
-    def set_output_tokens(self, entries: ModalityTokens | None) -> None:
-        """Record the per-modality breakdown of the output tokens.
-
-        Sets ``gen_ai.usage.{text,image,audio}.output_tokens``. See
-        :meth:`set_input_tokens` for the argument contract.
-        """
-        self._set_modality_tokens(_OUTPUT_MODALITY_FIELDS, entries)
-
-    def set_cache_read_input_tokens(
-        self, entries: ModalityTokens | None
-    ) -> None:
-        """Record the per-modality breakdown of the cache read input tokens.
-
-        Sets ``gen_ai.usage.{text,image,audio}.cache_read.input_tokens``. See
-        :meth:`set_input_tokens` for the argument contract.
-        """
-        self._set_modality_tokens(_CACHE_READ_MODALITY_FIELDS, entries)
-
-    def _set_modality_tokens(
-        self, fields: Mapping[str, str], entries: ModalityTokens | None
-    ) -> None:
-        if entries is None:
-            return
-        for field_name in fields.values():
-            setattr(self.data, field_name, None)
-        for modality, token_count in entries:
-            if (
-                not isinstance(token_count, int)
-                or isinstance(token_count, bool)
-                or token_count < 0
-            ):
-                continue
-            # modality may be an enum, whose str() is "MediaModality.AUDIO"
-            # rather than the bare name.
-            field_name = fields.get(
-                str(getattr(modality, "value", modality)).lower()
-            )
-            if field_name is not None:
-                setattr(self.data, field_name, token_count)
 
     def _get_message_attributes(
         self, *, for_span: bool
@@ -698,30 +389,66 @@ class InferenceInvocation(GenAIInvocation):
             content_capturing_mode=self._content_capturing_mode,
         )
 
-    def _get_finish_reasons(self) -> list[str] | None:
-        if self.data.response_finish_reasons is not None:
-            return list(self.data.response_finish_reasons) or None
-        if self.data.output_messages:
-            reasons = [
-                msg.finish_reason
-                for msg in self.data.output_messages
-                if msg.finish_reason
-            ]
-            return reasons or None
-        return None
+    def record_stream_chunk(self) -> None:
+        """Mark the request as streamed and record one output chunk arriving."""
+        if self._finished:
+            return
+        self._request_stream = True
+        self._on_stream_chunk(timeit.default_timer())
 
     def _on_stream_chunk(self, chunk_at: float) -> None:
-        super()._on_stream_chunk(chunk_at)
+        """Record streaming timing for one output chunk as it arrives.
+
+        The first chunk's delta from the invocation start is the
+        time-to-first-chunk; each later chunk's delta from the previous one is
+        the inter-chunk gap.
+
+        Reference: https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-metrics.md#metric-gen_aiclientoperationtime_to_first_chunk
+        """
+        last_chunk_at = (
+            self._stream_last_chunk_at
+            if self._stream_last_chunk_at is not None
+            else self._monotonic_start_s
+        )
+
+        self._stream_last_chunk_at = chunk_at
+        delta = max(chunk_at - last_chunk_at, 0.0)
+        is_first_chunk = self._ttfc_seconds is None
+        if is_first_chunk:
+            self._ttfc_seconds = delta
+            self._stream_response_service_tier = (
+                self.data.response_service_tier
+            )
         self.data.request_stream = True
         self.data.response_time_to_first_chunk = self._ttfc_seconds
 
+        if not self._start_span:
+            return
+
+        attributes = self._get_metric_attributes()
+        # Streaming timing metrics keep the tier known at the first chunk so
+        # all measurements from one stream share the same value.
+        attributes.pop(_GEN_AI_RESPONSE_SERVICE_TIER, None)
+        if self._stream_response_service_tier is not None:
+            attributes[_GEN_AI_RESPONSE_SERVICE_TIER] = (
+                self._stream_response_service_tier
+            )
+        if is_first_chunk:
+            self._instruments.time_to_first_chunk.record(
+                delta,
+                attributes=attributes,
+                context=self._span_context,
+            )
+        else:
+            self._instruments.time_per_output_chunk.record(
+                delta,
+                attributes=attributes,
+                context=self._span_context,
+            )
+
     def _get_attributes(self) -> dict[str, AttributeValue]:
-        attrs: dict[str, AttributeValue] = {}
-        optional_attrs = (
-            (GenAI.GEN_AI_PROVIDER_NAME, self.data.provider_name),
-            (GenAI.GEN_AI_REQUEST_MODEL, self.data.request_model),
-            (server_attributes.SERVER_ADDRESS, self.data.server_address),
-            (server_attributes.SERVER_PORT, self.data.server_port),
+        attrs = self._get_common_attributes()
+        optional_attrs: tuple[tuple[str, AttributeValue | None], ...] = (
             (
                 GenAI.GEN_AI_CONVERSATION_ID,
                 self.conversation_id or self.data.conversation_id,
@@ -738,73 +465,16 @@ class InferenceInvocation(GenAIInvocation):
                 GenAI.GEN_AI_REQUEST_PRESENCE_PENALTY,
                 self.data.request_presence_penalty,
             ),
-            (GenAI.GEN_AI_REQUEST_MAX_TOKENS, self.data.request_max_tokens),
             (
                 GenAI.GEN_AI_REQUEST_STOP_SEQUENCES,
                 self.data.request_stop_sequences,
             ),
             (GenAI.GEN_AI_REQUEST_SEED, self.data.request_seed),
-            (GenAI.GEN_AI_RESPONSE_FINISH_REASONS, self._get_finish_reasons()),
-            (GenAI.GEN_AI_RESPONSE_MODEL, self.data.response_model),
-            (GenAI.GEN_AI_RESPONSE_ID, self.data.response_id),
-            (GenAI.GEN_AI_USAGE_INPUT_TOKENS, self.data.usage_input_tokens),
-            (GenAI.GEN_AI_USAGE_OUTPUT_TOKENS, self.data.usage_output_tokens),
+            (_GEN_AI_REQUEST_SERVICE_TIER, self.data.request_service_tier),
+            (_GEN_AI_RESPONSE_SERVICE_TIER, self.data.response_service_tier),
             (
                 GenAI.GEN_AI_REQUEST_CHOICE_COUNT,
                 self.data.request_choice_count,
-            ),
-            (GenAI.GEN_AI_OUTPUT_TYPE, self.data.output_type),
-            (
-                _GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
-                self.data.usage_cache_write_input_tokens or None,
-            ),
-            (
-                GenAI.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
-                self.data.usage_cache_read_input_tokens or None,
-            ),
-            (
-                GenAI.GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
-                self.data.usage_reasoning_output_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_TEXT_INPUT_TOKENS,
-                self.data.usage_text_input_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_IMAGE_INPUT_TOKENS,
-                self.data.usage_image_input_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_AUDIO_INPUT_TOKENS,
-                self.data.usage_audio_input_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_TEXT_OUTPUT_TOKENS,
-                self.data.usage_text_output_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_IMAGE_OUTPUT_TOKENS,
-                self.data.usage_image_output_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_AUDIO_OUTPUT_TOKENS,
-                self.data.usage_audio_output_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_TEXT_CACHE_READ_INPUT_TOKENS,
-                self.data.usage_text_cache_read_input_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_IMAGE_CACHE_READ_INPUT_TOKENS,
-                self.data.usage_image_cache_read_input_tokens or None,
-            ),
-            (
-                _GEN_AI_USAGE_AUDIO_CACHE_READ_INPUT_TOKENS,
-                self.data.usage_audio_cache_read_input_tokens or None,
-            ),
-            (
-                _GEN_AI_REQUEST_REASONING_LEVEL,
-                self.data.request_reasoning_level,
             ),
             (
                 _GEN_AI_REQUEST_PREVIOUS_RESPONSE_ID,
@@ -830,7 +500,7 @@ class InferenceInvocation(GenAIInvocation):
         attrs.update({k: v for k, v in optional_attrs if v is not None})
         return attrs
 
-    def enrich_from_context(self, data: InferenceData) -> None:
+    def _enrich_from_context(self, data: InferenceData) -> None:
         """Enrich invocation attributes from context data published by inner invocations.
 
         Outer (root) attributes take precedence over inner values. Inner
@@ -842,7 +512,7 @@ class InferenceInvocation(GenAIInvocation):
         prompt_variable = self.data.prompt_variable
         tool_definitions = self.data.tool_definitions
 
-        self.data.merge(data, overwrite=False)
+        self._merge_context_data(self.data, data)
 
         if data.capture_content:
             self.data.input_messages = (
@@ -869,6 +539,9 @@ class InferenceInvocation(GenAIInvocation):
             self.data.prompt_variable = prompt_variable
             self.data.tool_definitions = tool_definitions
 
+    def _get_duration_histogram(self) -> Histogram:
+        return self._instruments.inference_duration
+
     def _get_metric_attributes(self) -> dict[str, AttributeValue]:
         attrs = dict(self._start_attributes)
         if self.data.provider_name is not None:
@@ -877,6 +550,10 @@ class InferenceInvocation(GenAIInvocation):
             attrs[GenAI.GEN_AI_REQUEST_MODEL] = self.data.request_model
         if self.data.response_model is not None:
             attrs[GenAI.GEN_AI_RESPONSE_MODEL] = self.data.response_model
+        if self.data.response_service_tier is not None:
+            attrs[_GEN_AI_RESPONSE_SERVICE_TIER] = (
+                self.data.response_service_tier
+            )
         if self.data.server_address is not None:
             attrs[server_attributes.SERVER_ADDRESS] = self.data.server_address
         if self.data.server_port is not None:
@@ -884,17 +561,116 @@ class InferenceInvocation(GenAIInvocation):
         attrs.update(self.metric_attributes)
         return attrs
 
-    def _get_metric_token_counts(self) -> dict[str, int]:
-        counts: dict[str, int] = {}
-        if self.data.usage_input_tokens is not None:
-            counts[GenAI.GenAiTokenTypeValues.INPUT.value] = (
-                self.data.usage_input_tokens
+    def _record_token_metrics(
+        self, attributes: dict[str, AttributeValue]
+    ) -> None:
+        """Record aggregate histograms and positive modality-aware usage counters."""
+        input_tokens = self.input_tokens
+        if input_tokens is None:
+            input_tokens = sum(
+                count
+                for count in (
+                    self.text_input_tokens,
+                    self.image_input_tokens,
+                    self.audio_input_tokens,
+                )
+                if count is not None and count > 0
             )
-        if self.data.usage_output_tokens is not None:
-            counts[GenAI.GenAiTokenTypeValues.OUTPUT.value] = (
-                self.data.usage_output_tokens
+        output_tokens = self.output_tokens
+        if output_tokens is None:
+            output_tokens = sum(
+                count
+                for count in (
+                    self.text_output_tokens,
+                    self.image_output_tokens,
+                    self.audio_output_tokens,
+                )
+                if count is not None and count > 0
             )
-        return counts
+        self._instruments.inference_input_tokens.record(
+            input_tokens,
+            attributes=attributes,
+            context=self._span_context,
+        )
+        self._instruments.inference_output_tokens.record(
+            output_tokens,
+            attributes=attributes,
+            context=self._span_context,
+        )
+        for counter, total, modalities in (
+            (
+                self._instruments.inference_usage_input_tokens,
+                self.input_tokens,
+                (
+                    (Modality.TEXT, self.text_input_tokens),
+                    (Modality.IMAGE, self.image_input_tokens),
+                    (Modality.AUDIO, self.audio_input_tokens),
+                ),
+            ),
+            (
+                self._instruments.inference_usage_output_tokens,
+                self.output_tokens,
+                (
+                    (Modality.TEXT, self.text_output_tokens),
+                    (Modality.IMAGE, self.image_output_tokens),
+                    (Modality.AUDIO, self.audio_output_tokens),
+                ),
+            ),
+            (
+                self._instruments.inference_usage_cache_read_input_tokens,
+                self.cache_read_input_tokens,
+                (
+                    (Modality.TEXT, self.text_cache_read_input_tokens),
+                    (Modality.IMAGE, self.image_cache_read_input_tokens),
+                    (Modality.AUDIO, self.audio_cache_read_input_tokens),
+                ),
+            ),
+            (
+                self._instruments.inference_usage_cache_write_input_tokens,
+                self.cache_write_input_tokens,
+                (),
+            ),
+        ):
+            self._record_token_usage(counter, total, modalities, attributes)
+        if self.thinking_tokens is not None and self.thinking_tokens > 0:
+            self._instruments.inference_usage_reasoning_output_tokens.add(
+                self.thinking_tokens,
+                attributes=attributes,
+                context=self._span_context,
+            )
+
+    def _record_token_usage(
+        self,
+        counter: Counter,
+        total: int | None,
+        modalities: tuple[tuple[str, int | None], ...],
+        attributes: dict[str, AttributeValue],
+    ) -> None:
+        if (
+            total is not None
+            and sum(
+                count
+                for _, count in modalities
+                if count is not None and count > 0
+            )
+            > total
+        ):
+            modalities = ()
+        known_tokens = 0
+        for modality, count in modalities:
+            if count is not None and count > 0:
+                counter.add(
+                    count,
+                    attributes=attributes | {_GEN_AI_TOKEN_MODALITY: modality},
+                    context=self._span_context,
+                )
+                known_tokens += count
+        if total is not None and total > known_tokens:
+            counter.add(
+                total - known_tokens,
+                attributes=attributes | {_GEN_AI_TOKEN_MODALITY: "unknown"},
+                context=self._span_context,
+            )
 
     def _apply_finish(self, error: Error | None = None) -> None:
         if error is not None:
@@ -903,7 +679,7 @@ class InferenceInvocation(GenAIInvocation):
             CLIENT_INFERENCE_CONTEXT_KEY, context=self._span_context
         )
         if isinstance(ctx_data, InferenceData):
-            self.enrich_from_context(ctx_data)
+            self._enrich_from_context(ctx_data)
         self.data.attributes = self.attributes
         self.data.metric_attributes = self.metric_attributes
         if self._request_stream is not None:
@@ -943,10 +719,14 @@ class InferenceInvocation(GenAIInvocation):
         attributes.update(self._get_attributes())
         attributes.update(self._get_message_attributes(for_span=False))
         attributes.update(self.attributes)
+        if _is_active_completion_hook(self._completion_hook):
+            # Hooks run before emission and may mutate the content models.
+            attributes = dict(BoundedAttributes(attributes=attributes))
         return LogRecord(
             event_name="gen_ai.client.inference.operation.details",
             attributes=attributes,
             context=self._span_context,
+            severity_number=SeverityNumber.DEBUG,
         )
 
 

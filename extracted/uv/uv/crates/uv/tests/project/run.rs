@@ -11,7 +11,8 @@ use std::io;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use uv_python_discovery::PYTHON_VERSION_FILENAME;
+use uv_cache::Cache;
+use uv_python_discovery::{PYTHON_VERSION_FILENAME, ProjectEnvironmentCache};
 use uv_static::EnvVars;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -3159,6 +3160,7 @@ fn run_requirements_txt_arguments() -> Result<()> {
     let requirements_txt = context.temp_dir.child("requirements.txt");
     requirements_txt.write_str(indoc! { r"
         --index-url https://test.pypi.org/simple
+        --only-binary :all:
         idna
         "
     })?;
@@ -3171,7 +3173,10 @@ fn run_requirements_txt_arguments() -> Result<()> {
     Installed 2 packages in [TIME]
      + foo==1.0.0 (from file://[TEMP_DIR]/)
      + typing-extensions==4.10.0
-    warning: Ignoring `--index-url` value `https://test.pypi.org/simple` from requirements file. Instead, use the `--index-url` command-line argument, or set `index-url` in a `uv.toml` or `pyproject.toml` file.
+    warning: Ignoring `--index-url` value `https://test.pypi.org/simple` from requirements file
+      hint: Pass `--index-url` on the command line or set `index-url` in `uv.toml` or `pyproject.toml`
+    warning: Ignoring `--only-binary` setting from requirements file
+      hint: Pass `--no-build` on the command line or set `no-build` in `uv.toml` or `pyproject.toml`
     Resolved 1 package in [TIME]
     Prepared 1 package in [TIME]
     Installed 1 package in [TIME]
@@ -3305,7 +3310,8 @@ fn run_from_directory() -> Result<()> {
     3.12.[X]
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: [PROJECT_VENV]/
     Resolved 1 package in [TIME]
@@ -3318,7 +3324,8 @@ fn run_from_directory() -> Result<()> {
     uv_snapshot!(filters.clone(), context.run().arg("--project").arg("project").arg("./project/main.py"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: [PROJECT_VENV]/
     Resolved 1 package in [TIME]
@@ -3334,7 +3341,8 @@ fn run_from_directory() -> Result<()> {
     3.12.[X]
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -3346,7 +3354,8 @@ fn run_from_directory() -> Result<()> {
     uv_snapshot!(filters.clone(), context.run().arg("--directory").arg("project").arg("./main.py"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -3358,7 +3367,8 @@ fn run_from_directory() -> Result<()> {
     uv_snapshot!(filters.clone(), context.run().arg("--directory").arg("project").arg("./project/main.py"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -3386,7 +3396,8 @@ fn run_from_directory() -> Result<()> {
     3.10.[X]
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=.venv` does not match the project environment path `[PROJECT_VENV]/` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.10.[X] interpreter at: [PYTHON-3.10]
     Creating virtual environment at: [PROJECT_VENV]/
     Resolved 1 package in [TIME]
@@ -3401,7 +3412,8 @@ fn run_from_directory() -> Result<()> {
     3.10.[X]
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.10.[X] interpreter at: [PYTHON-3.10]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -4579,7 +4591,8 @@ fn run_active_project_environment() -> Result<()> {
     Python 3.11.[X]
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=foo` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=foo` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.11.[X] interpreter at: [PYTHON-3.11]
     Creating virtual environment at: .venv
     Resolved 2 packages in [TIME]
@@ -4927,7 +4940,8 @@ fn run_remote_pep723_script_with_nonexistent_ssl_cert_file() {
         .env(EnvVars::UV_HTTP_RETRIES, "0")
         .env_remove(EnvVars::SSL_CERT_DIR)
         .env_remove(EnvVars::UV_NATIVE_TLS)
-        .env_remove(EnvVars::UV_SYSTEM_CERTS), @"
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .env_remove(EnvVars::UV_TLS_CA_STORE), @"
     exit_code: 2 (failure)
     ----- stderr -----
     warning: Invalid `SSL_CERT_FILE`. Path does not exist: [TEMP_DIR]/missing.pem. No default certificates will be trusted.
@@ -8046,6 +8060,7 @@ fn run_centralized_environment_no_sync_uses_incompatible_python() -> Result<()> 
         .write_str(&context.read("pyproject.toml").replace(">=3.11", ">=3.13"))?;
 
     uv_snapshot!(context.filters(), context.run()
+        .env_remove(EnvVars::VIRTUAL_ENV)
         .arg("--preview-features")
         .arg("centralized-project-envs")
         .arg("--no-sync")
@@ -8088,6 +8103,12 @@ fn run_centralized_environment_path_file() -> Result<()> {
         .assert()
         .success();
 
+    // Exercise the redirect fallback used by projects without a recorded cache selection.
+    let cache = Cache::from_path(context.cache_dir.path());
+    let current =
+        ProjectEnvironmentCache::new(context.temp_dir.path(), Some("project"), &cache).current();
+    fs_err::remove_file(current.path())?;
+
     // Point the path file at an environment outside the centralized store.
     let environment = context.temp_dir.child(".venv");
     uv_fs::remove_virtualenv(environment.path())?;
@@ -8104,6 +8125,7 @@ fn run_centralized_environment_path_file() -> Result<()> {
 
     // Like a directory link, use the path file's interpreter to select the cached environment.
     uv_snapshot!(context.filters(), context.run()
+        .env(EnvVars::VIRTUAL_ENV, external.path())
         .arg("--preview-features")
         .arg("centralized-project-envs")
         .arg("--no-sync")

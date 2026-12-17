@@ -6,90 +6,63 @@ from __future__ import annotations
 import contextlib
 import os
 
-from rapidfuzz._feature_detector import AVX2, SSE2, supports
+from rapidfuzz.process_py import TopKResult, WithinResult
 
-__all__ = ["cdist", "cpdist", "extract", "extractOne", "extract_iter"]
+__all__ = [
+    "Matcher",
+    "TopKResult",
+    "WithinResult",
+    "cdist",
+    "cpdist",
+    "extract",
+    "extractOne",
+    "extract_iter",
+    "make_scorer",
+]
 
 _impl = os.environ.get("RAPIDFUZZ_IMPLEMENTATION")
-if _impl == "cpp":
-    _imported = False
-    if supports(AVX2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.process_cpp_avx2 import (  # pyright: ignore[reportMissingImports]
-                cdist,
-                cpdist,
-                extract,
-                extract_iter,
-                extractOne,
-            )
-
-            _imported = True
-
-    if not _imported and supports(SSE2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.process_cpp_sse2 import (  # pyright: ignore[reportMissingImports]
-                cdist,
-                cpdist,
-                extract,
-                extract_iter,
-                extractOne,
-            )
-
-            _imported = True
-
-    if not _imported:
-        from rapidfuzz.process_cpp import (  # pyright: ignore[reportMissingImports]
-            cdist,
-            cpdist,
-            extract,
-            extract_iter,
-            extractOne,
-        )
-elif _impl == "python":
-    from rapidfuzz.process_py import cdist, cpdist, extract, extract_iter, extractOne
+if _impl == "cpp":  # pragma: no cover
+    from rapidfuzz.process_cpp import (  # pyright: ignore[reportMissingImports]
+        Matcher,
+        cdist,
+        cpdist,
+        extract,
+        extract_iter,
+        extractOne,
+        make_scorer,
+    )
+elif _impl == "python":  # pragma: no cover
+    from rapidfuzz.process_py import (
+        Matcher,
+        cdist,
+        cpdist,
+        extract,
+        extract_iter,
+        extractOne,
+        make_scorer,
+    )
 else:
     _imported = False
-    if supports(AVX2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.process_cpp_avx2 import (  # pyright: ignore[reportMissingImports]
-                cdist,
-                cpdist,
-                extract,
-                extract_iter,
-                extractOne,
-            )
-
-            _imported = True
-
-    if not _imported and supports(SSE2):
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.process_cpp_sse2 import (  # pyright: ignore[reportMissingImports]
-                cdist,
-                cpdist,
-                extract,
-                extract_iter,
-                extractOne,
-            )
-
-            _imported = True
-
-    if not _imported:
-        with contextlib.suppress(ImportError):
-            from rapidfuzz.process_cpp import (  # pyright: ignore[reportMissingImports]
-                cdist,
-                cpdist,
-                extract,
-                extract_iter,
-                extractOne,
-            )
-
-            _imported = True
-
-    if not _imported:
-        from rapidfuzz.process_py import (
+    with contextlib.suppress(ImportError):
+        from rapidfuzz.process_cpp import (  # pyright: ignore[reportMissingImports]
+            Matcher,
             cdist,
             cpdist,
             extract,
             extract_iter,
             extractOne,
+            make_scorer,
+        )
+
+        _imported = True
+
+    if not _imported:  # pragma: no cover
+        from rapidfuzz.process_py import (
+            Matcher,
+            cdist,
+            cpdist,
+            extract,
+            extract_iter,
+            extractOne,
+            make_scorer,
         )

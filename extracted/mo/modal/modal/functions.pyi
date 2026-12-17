@@ -8,6 +8,7 @@ import modal._logs_manager
 import modal._metrics
 import modal._supports_logs
 import modal._utils.async_utils
+import modal._utils.blob_utils
 import modal._utils.function_utils
 import modal._utils.grpc_utils
 import modal.app
@@ -227,7 +228,7 @@ class Function(
                 min_containers: Minimum number of containers to keep running.
                 max_containers: Maximum concurrent containers.
                 buffer_containers: Extra containers to keep warm beyond current demand.
-                scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+                scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
 
             Returns:
                 A `FunctionAutoscalerSettings` dataclass which contains the current autoscaler settings
@@ -243,7 +244,7 @@ class Function(
                 # Limit this Function to avoid spinning up more than 5 containers
                 f.update_autoscaler(max_containers=5)
 
-                # Extend the scaledown window to increase the amount of time that idle containers stay alive
+                # Consider a longer period of recent demand before scaling down containers
                 f.update_autoscaler(scaledown_window=300)
                 ```
             """
@@ -270,7 +271,7 @@ class Function(
                 min_containers: Minimum number of containers to keep running.
                 max_containers: Maximum concurrent containers.
                 buffer_containers: Extra containers to keep warm beyond current demand.
-                scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+                scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
 
             Returns:
                 A `FunctionAutoscalerSettings` dataclass which contains the current autoscaler settings
@@ -286,7 +287,7 @@ class Function(
                 # Limit this Function to avoid spinning up more than 5 containers
                 f.update_autoscaler(max_containers=5)
 
-                # Extend the scaledown window to increase the amount of time that idle containers stay alive
+                # Consider a longer period of recent demand before scaling down containers
                 f.update_autoscaler(scaledown_window=300)
                 ```
             """
@@ -446,6 +447,7 @@ class Function(
 
     def _hydrate_metadata(self, metadata: typing.Optional[google.protobuf.message.Message]): ...
     def _get_metadata(self): ...
+    def _function_blob_target(self) -> modal._utils.blob_utils.FunctionBlobTarget: ...
     def _check_no_web_url(self, fn_name: str): ...
     def _check_not_observability_only(self): ...
 
@@ -639,7 +641,7 @@ class Function(
 
     _call_generator: ___call_generator_spec
 
-    class __remote_spec(typing_extensions.Protocol[ReturnType_INNER, P_INNER]):
+    class __remote_spec(typing_extensions.Protocol[P_INNER, ReturnType_INNER]):
         def __call__(self, /, *args: P_INNER.args, **kwargs: P_INNER.kwargs) -> ReturnType_INNER:
             """Calls the function remotely, executing it with the given arguments and returning the execution's result.
 
@@ -664,7 +666,7 @@ class Function(
             """
             ...
 
-    remote: __remote_spec[modal._functions.ReturnType, modal._functions.P]
+    remote: __remote_spec[modal._functions.P, modal._functions.ReturnType]
 
     class __remote_gen_spec(typing_extensions.Protocol):
         def __call__(self, /, *args, **kwargs) -> typing.Generator[typing.Any, None, None]:
@@ -714,7 +716,7 @@ class Function(
         """
         ...
 
-    class ___experimental_spawn_spec(typing_extensions.Protocol[ReturnType_INNER, P_INNER]):
+    class ___experimental_spawn_spec(typing_extensions.Protocol[P_INNER, ReturnType_INNER]):
         def __call__(self, /, *args: P_INNER.args, **kwargs: P_INNER.kwargs) -> FunctionCall[ReturnType_INNER]:
             """[Experimental] Calls the function with the given arguments, without waiting for the results.
 
@@ -747,7 +749,7 @@ class Function(
             """
             ...
 
-    _experimental_spawn: ___experimental_spawn_spec[modal._functions.ReturnType, modal._functions.P]
+    _experimental_spawn: ___experimental_spawn_spec[modal._functions.P, modal._functions.ReturnType]
 
     class ___spawn_map_inner_spec(typing_extensions.Protocol[P_INNER]):
         def __call__(self, /, *args: P_INNER.args, **kwargs: P_INNER.kwargs) -> None: ...
@@ -755,7 +757,7 @@ class Function(
 
     _spawn_map_inner: ___spawn_map_inner_spec[modal._functions.P]
 
-    class __spawn_spec(typing_extensions.Protocol[ReturnType_INNER, P_INNER]):
+    class __spawn_spec(typing_extensions.Protocol[P_INNER, ReturnType_INNER]):
         def __call__(self, /, *args: P_INNER.args, **kwargs: P_INNER.kwargs) -> FunctionCall[ReturnType_INNER]:
             """Calls the function with the given arguments, without waiting for the results.
 
@@ -788,7 +790,7 @@ class Function(
             """
             ...
 
-    spawn: __spawn_spec[modal._functions.ReturnType, modal._functions.P]
+    spawn: __spawn_spec[modal._functions.P, modal._functions.ReturnType]
 
     @property
     def _raw_f_(self) -> collections.abc.Callable[..., typing.Any]: ...
@@ -1480,7 +1482,7 @@ class FunctionAutoscalerManager:
                 buffer_containers: Extra containers to keep warm beyond current demand. Must be a
                     nonnegative integer, or `None`. Passing `None` is equivalent to setting the buffer to
                     0.
-                scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+                scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
                     Must be a positive integer between 2 and 3600, inclusive.
 
             Returns:
@@ -1531,7 +1533,7 @@ class FunctionAutoscalerManager:
                 buffer_containers: Extra containers to keep warm beyond current demand. Must be a
                     nonnegative integer, or `None`. Passing `None` is equivalent to setting the buffer to
                     0.
-                scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+                scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
                     Must be a positive integer between 2 and 3600, inclusive.
 
             Returns:

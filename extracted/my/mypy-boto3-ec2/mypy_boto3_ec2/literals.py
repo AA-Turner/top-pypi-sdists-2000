@@ -520,6 +520,7 @@ __all__ = (
     "ManagedByType",
     "ManagedResourceDefaultVisibilityType",
     "MarketTypeType",
+    "MaxRulesUpdateStatusCodeType",
     "MembershipTypeType",
     "MetadataDefaultHttpTokensStateType",
     "MetricType",
@@ -642,6 +643,7 @@ __all__ = (
     "SecondarySubnetCreateCompleteWaiterName",
     "SecondarySubnetDeleteCompleteWaiterName",
     "SecondarySubnetStateType",
+    "SecurityGroupAttributeNameType",
     "SecurityGroupExistsWaiterName",
     "SecurityGroupReferencingSupportValueType",
     "SecurityGroupVpcAssociationAssociatedWaiterName",
@@ -3333,6 +3335,7 @@ ManagedResourceDefaultVisibilityType = Literal["hidden", "visible"]
 MarketTypeType = Literal[
     "capacity-block", "interruptible-capacity-reservation", "on-demand", "spot"
 ]
+MaxRulesUpdateStatusCodeType = Literal["modify-complete", "modify-failed", "modify-in-progress"]
 MembershipTypeType = Literal["igmp", "static"]
 MetadataDefaultHttpTokensStateType = Literal["no-preference", "optional", "required"]
 MetricType = Literal[
@@ -3778,6 +3781,7 @@ SecondarySubnetStateType = Literal[
     "delete-failed",
     "delete-in-progress",
 ]
+SecurityGroupAttributeNameType = Literal["maxRules"]
 SecurityGroupExistsWaiterName = Literal["security_group_exists"]
 SecurityGroupReferencingSupportValueType = Literal["disable", "enable"]
 SecurityGroupVpcAssociationAssociatedWaiterName = Literal[
@@ -4259,6 +4263,8 @@ ServiceName = Literal[
     "cloudtrail-data",
     "cloudwatch",
     "cloudwatchomni",
+    "coda",
+    "coda-access",
     "codeartifact",
     "codebuild",
     "codecatalyst",

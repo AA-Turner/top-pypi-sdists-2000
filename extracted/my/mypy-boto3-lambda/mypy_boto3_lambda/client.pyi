@@ -32,6 +32,7 @@ from .paginator import (
     ListAliasesPaginator,
     ListCapacityProvidersPaginator,
     ListCodeSigningConfigsPaginator,
+    ListDurableExecutionJobsPaginator,
     ListDurableExecutionsByFunctionPaginator,
     ListEventSourceMappingsPaginator,
     ListFunctionEventInvokeConfigsPaginator,
@@ -50,6 +51,8 @@ from .type_defs import (
     AddPermissionRequestTypeDef,
     AddPermissionResponseTypeDef,
     AliasConfigurationResponseTypeDef,
+    CancelDurableExecutionJobRequestTypeDef,
+    CancelDurableExecutionJobResponseTypeDef,
     CheckpointDurableExecutionRequestTypeDef,
     CheckpointDurableExecutionResponseTypeDef,
     ConcurrencyResponseTypeDef,
@@ -94,6 +97,8 @@ from .type_defs import (
     GetCodeSigningConfigResponseTypeDef,
     GetDurableExecutionHistoryRequestTypeDef,
     GetDurableExecutionHistoryResponseTypeDef,
+    GetDurableExecutionJobRequestTypeDef,
+    GetDurableExecutionJobResponseTypeDef,
     GetDurableExecutionRequestTypeDef,
     GetDurableExecutionResponseTypeDef,
     GetDurableExecutionStateRequestTypeDef,
@@ -140,6 +145,8 @@ from .type_defs import (
     ListCapacityProvidersResponseTypeDef,
     ListCodeSigningConfigsRequestTypeDef,
     ListCodeSigningConfigsResponseTypeDef,
+    ListDurableExecutionJobsRequestTypeDef,
+    ListDurableExecutionJobsResponseTypeDef,
     ListDurableExecutionsByFunctionRequestTypeDef,
     ListDurableExecutionsByFunctionResponseTypeDef,
     ListEventSourceMappingsRequestTypeDef,
@@ -190,6 +197,8 @@ from .type_defs import (
     SendDurableExecutionCallbackSuccessRequestTypeDef,
     StopDurableExecutionRequestTypeDef,
     StopDurableExecutionResponseTypeDef,
+    StopDurableExecutionsByFunctionRequestTypeDef,
+    StopDurableExecutionsByFunctionResponseTypeDef,
     TagResourceRequestTypeDef,
     UntagResourceRequestTypeDef,
     UpdateAliasRequestTypeDef,
@@ -342,6 +351,16 @@ class LambdaClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/add_permission.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#add_permission)
+        """
+
+    def cancel_durable_execution_job(
+        self, **kwargs: Unpack[CancelDurableExecutionJobRequestTypeDef]
+    ) -> CancelDurableExecutionJobResponseTypeDef:
+        """
+        Cancels a job.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/cancel_durable_execution_job.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#cancel_durable_execution_job)
         """
 
     def checkpoint_durable_execution(
@@ -651,6 +670,16 @@ class LambdaClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_durable_execution_history)
         """
 
+    def get_durable_execution_job(
+        self, **kwargs: Unpack[GetDurableExecutionJobRequestTypeDef]
+    ) -> GetDurableExecutionJobResponseTypeDef:
+        """
+        Returns details about a job, including its status.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_durable_execution_job.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_durable_execution_job)
+        """
+
     def get_durable_execution_state(
         self, **kwargs: Unpack[GetDurableExecutionStateRequestTypeDef]
     ) -> GetDurableExecutionStateResponseTypeDef:
@@ -909,6 +938,16 @@ class LambdaClient(BaseClient):
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/list_code_signing_configs.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#list_code_signing_configs)
+        """
+
+    def list_durable_execution_jobs(
+        self, **kwargs: Unpack[ListDurableExecutionJobsRequestTypeDef]
+    ) -> ListDurableExecutionJobsResponseTypeDef:
+        """
+        Returns the jobs for a Lambda durable function, newest first.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/list_durable_execution_jobs.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#list_durable_execution_jobs)
         """
 
     def list_durable_executions_by_function(
@@ -1243,6 +1282,19 @@ class LambdaClient(BaseClient):
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#stop_durable_execution)
         """
 
+    def stop_durable_executions_by_function(
+        self, **kwargs: Unpack[StopDurableExecutionsByFunctionRequestTypeDef]
+    ) -> StopDurableExecutionsByFunctionResponseTypeDef:
+        """
+        Starts a <a
+        href="https://docs.aws.amazon.com/lambda/latest/dg/durable-execution-jobs.html">durable
+        execution job</a> that stops the durable executions of a Lambda durable
+        function that match the filters.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/stop_durable_executions_by_function.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#stop_durable_executions_by_function)
+        """
+
     def tag_resource(
         self, **kwargs: Unpack[TagResourceRequestTypeDef]
     ) -> EmptyResponseMetadataTypeDef:
@@ -1411,6 +1463,17 @@ class LambdaClient(BaseClient):
     def get_paginator(  # type: ignore[override]
         self, operation_name: Literal["list_code_signing_configs"]
     ) -> ListCodeSigningConfigsPaginator:
+        """
+        Create a paginator for an operation.
+
+        [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/lambda/client/get_paginator.html)
+        [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_lambda/client/#get_paginator)
+        """
+
+    @overload  # type: ignore[override]
+    def get_paginator(  # type: ignore[override]
+        self, operation_name: Literal["list_durable_execution_jobs"]
+    ) -> ListDurableExecutionJobsPaginator:
         """
         Create a paginator for an operation.
 

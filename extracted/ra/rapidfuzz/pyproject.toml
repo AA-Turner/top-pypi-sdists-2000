@@ -1,18 +1,18 @@
 [build-system]
 requires = [
-    "scikit-build-core>=0.11"
+    "scikit-build-core>=0.11",
+    "hatch-fancy-pypi-readme"
 ]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "RapidFuzz"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 requires-python = ">= 3.11"
 authors = [
   {name = "Max Bachmann", email = "pypi@maxbachmann.de"},
 ]
 description = "rapid fuzzy string matching"
-readme = "README.md"
 license = "MIT"
 classifiers=[
   "Programming Language :: Python :: 3",
@@ -54,6 +54,10 @@ wheel.exclude = [
   "**.cpp",
   "**.hpp",
   "**.h",
+  # rapidfuzz.h describes the C-API used to write custom scorers and is installed on purpose,
+  # together with the Cython declarations of it (__init__.pxd)
+  "!**/rapidfuzz.h",
+  "!**/__init__.pxd",
   "CMakeLists.txt"
 ]
 wheel.packages = ["src/rapidfuzz"]
@@ -61,7 +65,7 @@ wheel.cmake = false
 messages.after-success = "{yellow}CMake unavailable, falling back to pure Python Extension"
 
 [[tool.scikit-build.overrides]]
-if.any.system-cmake = ">=3.15"
+if.any.system-cmake = ">=3.17"
 if.any.cmake-wheel = true
 wheel.cmake = true
 messages.after-success = "{green}C++ Extension built successfully"
@@ -87,6 +91,25 @@ messages.after-failure = "{red}Failed to build C++ Extension in a packaged build
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"
 input = "src/rapidfuzz/__init__.py"
+
+# PyPI cannot switch images between light and dark mode, so the package
+# description uses a single logo that is readable on both backgrounds.
+[tool.scikit-build.metadata.readme]
+provider = "scikit_build_core.metadata.fancy_pypi_readme"
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '<img [^>]*#gh-dark-mode-only[^>]*>\n?'
+replacement = ""
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'img/Logo\.svg\?sanitize=true#gh-light-mode-only'
+replacement = 'img/LogoNeutral.svg?sanitize=true'
 
 
 [tool.black]

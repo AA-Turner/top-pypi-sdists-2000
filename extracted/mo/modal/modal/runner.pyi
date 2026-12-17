@@ -1,3 +1,4 @@
+import collections.abc
 import modal._load_context
 import modal._output.manager
 import modal.app
@@ -151,6 +152,7 @@ async def _interactive_shell(
     environment_name: str = "",
     pty: bool = True,
     v2: bool = False,
+    args: collections.abc.Sequence[str] = ("sleep", "100000"),
     **kwargs: typing.Any,
 ) -> None:
     """Run an interactive shell (like `bash`) within the image for this app.
@@ -284,6 +286,7 @@ class __interactive_shell_spec(typing_extensions.Protocol):
         environment_name: str = "",
         pty: bool = True,
         v2: bool = False,
+        args: collections.abc.Sequence[str] = ("sleep", "100000"),
         **kwargs: typing.Any,
     ) -> None:
         """Run an interactive shell (like `bash`) within the image for this app.
@@ -317,6 +320,7 @@ class __interactive_shell_spec(typing_extensions.Protocol):
         environment_name: str = "",
         pty: bool = True,
         v2: bool = False,
+        args: collections.abc.Sequence[str] = ("sleep", "100000"),
         **kwargs: typing.Any,
     ) -> None:
         """Run an interactive shell (like `bash`) within the image for this app.

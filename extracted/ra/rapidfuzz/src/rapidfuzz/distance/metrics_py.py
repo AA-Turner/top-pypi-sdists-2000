@@ -8,18 +8,20 @@ from typing import Any
 
 from rapidfuzz._utils import (
     ScorerFlag,
-    add_scorer_attrs,
     default_distance_attribute as dist_attr,
     default_normalized_distance_attribute as norm_dist_attr,
     default_normalized_similarity_attribute as norm_sim_attr,
     default_similarity_attribute as sim_attr,
+    set_scorer_attrs,
 )
 
 # DamerauLevenshtein
 from rapidfuzz.distance.DamerauLevenshtein_py import (
     distance as damerau_levenshtein_distance,
+    editops as damerau_levenshtein_editops,
     normalized_distance as damerau_levenshtein_normalized_distance,
     normalized_similarity as damerau_levenshtein_normalized_similarity,
+    opcodes as damerau_levenshtein_opcodes,
     similarity as damerau_levenshtein_similarity,
 )
 
@@ -82,8 +84,10 @@ from rapidfuzz.distance.Levenshtein_py import (
 # OSA
 from rapidfuzz.distance.OSA_py import (
     distance as osa_distance,
+    editops as osa_editops,
     normalized_distance as osa_normalized_distance,
     normalized_similarity as osa_normalized_similarity,
+    opcodes as osa_opcodes,
     similarity as osa_similarity,
 )
 
@@ -103,25 +107,36 @@ from rapidfuzz.distance.Prefix_py import (
     similarity as prefix_similarity,
 )
 
+# SmithWaterman
+from rapidfuzz.distance.SmithWaterman_py import (
+    alignment as smith_waterman_alignment,
+    distance as smith_waterman_distance,
+    normalized_distance as smith_waterman_normalized_distance,
+    normalized_similarity as smith_waterman_normalized_similarity,
+    similarity as smith_waterman_similarity,
+)
+
 __all__ = []
 
-add_scorer_attrs(osa_distance, dist_attr)
-add_scorer_attrs(osa_similarity, sim_attr)
-add_scorer_attrs(osa_normalized_distance, norm_dist_attr)
-add_scorer_attrs(osa_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(osa_distance, dist_attr)
+set_scorer_attrs(osa_similarity, sim_attr)
+set_scorer_attrs(osa_normalized_distance, norm_dist_attr)
+set_scorer_attrs(osa_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "osa_distance",
+    "osa_editops",
     "osa_normalized_distance",
     "osa_normalized_similarity",
+    "osa_opcodes",
     "osa_similarity",
 ]
 
 
-add_scorer_attrs(prefix_distance, dist_attr)
-add_scorer_attrs(prefix_similarity, sim_attr)
-add_scorer_attrs(prefix_normalized_distance, norm_dist_attr)
-add_scorer_attrs(prefix_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(prefix_distance, dist_attr)
+set_scorer_attrs(prefix_similarity, sim_attr)
+set_scorer_attrs(prefix_normalized_distance, norm_dist_attr)
+set_scorer_attrs(prefix_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "prefix_distance",
@@ -131,10 +146,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(postfix_distance, dist_attr)
-add_scorer_attrs(postfix_similarity, sim_attr)
-add_scorer_attrs(postfix_normalized_distance, norm_dist_attr)
-add_scorer_attrs(postfix_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(postfix_distance, dist_attr)
+set_scorer_attrs(postfix_similarity, sim_attr)
+set_scorer_attrs(postfix_normalized_distance, norm_dist_attr)
+set_scorer_attrs(postfix_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "postfix_distance",
@@ -144,10 +159,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(jaro_distance, norm_dist_attr)
-add_scorer_attrs(jaro_similarity, norm_sim_attr)
-add_scorer_attrs(jaro_normalized_distance, norm_dist_attr)
-add_scorer_attrs(jaro_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(jaro_distance, norm_dist_attr)
+set_scorer_attrs(jaro_similarity, norm_sim_attr)
+set_scorer_attrs(jaro_normalized_distance, norm_dist_attr)
+set_scorer_attrs(jaro_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "jaro_distance",
@@ -157,10 +172,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(jaro_winkler_distance, norm_dist_attr)
-add_scorer_attrs(jaro_winkler_similarity, norm_sim_attr)
-add_scorer_attrs(jaro_winkler_normalized_distance, norm_dist_attr)
-add_scorer_attrs(jaro_winkler_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(jaro_winkler_distance, norm_dist_attr)
+set_scorer_attrs(jaro_winkler_similarity, norm_sim_attr)
+set_scorer_attrs(jaro_winkler_normalized_distance, norm_dist_attr)
+set_scorer_attrs(jaro_winkler_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "jaro_winkler_distance",
@@ -170,15 +185,17 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(damerau_levenshtein_distance, dist_attr)
-add_scorer_attrs(damerau_levenshtein_similarity, sim_attr)
-add_scorer_attrs(damerau_levenshtein_normalized_distance, norm_dist_attr)
-add_scorer_attrs(damerau_levenshtein_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(damerau_levenshtein_distance, dist_attr)
+set_scorer_attrs(damerau_levenshtein_similarity, sim_attr)
+set_scorer_attrs(damerau_levenshtein_normalized_distance, norm_dist_attr)
+set_scorer_attrs(damerau_levenshtein_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "damerau_levenshtein_distance",
+    "damerau_levenshtein_editops",
     "damerau_levenshtein_normalized_distance",
     "damerau_levenshtein_normalized_similarity",
+    "damerau_levenshtein_opcodes",
     "damerau_levenshtein_similarity",
 ]
 
@@ -240,10 +257,10 @@ levenshtein_norm_sim_attr: dict[str, Callable[..., dict[str, Any]]] = {
     "get_scorer_flags": _get_scorer_flags_levenshtein_normalized_similarity
 }
 
-add_scorer_attrs(levenshtein_distance, levenshtein_dist_attr)
-add_scorer_attrs(levenshtein_similarity, levenshtein_sim_attr)
-add_scorer_attrs(levenshtein_normalized_distance, levenshtein_norm_dist_attr)
-add_scorer_attrs(levenshtein_normalized_similarity, levenshtein_norm_sim_attr)
+set_scorer_attrs(levenshtein_distance, levenshtein_dist_attr)
+set_scorer_attrs(levenshtein_similarity, levenshtein_sim_attr)
+set_scorer_attrs(levenshtein_normalized_distance, levenshtein_norm_dist_attr)
+set_scorer_attrs(levenshtein_normalized_similarity, levenshtein_norm_sim_attr)
 
 __all__ += [
     "levenshtein_distance",
@@ -255,10 +272,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(lcs_seq_distance, dist_attr)
-add_scorer_attrs(lcs_seq_similarity, sim_attr)
-add_scorer_attrs(lcs_seq_normalized_distance, norm_dist_attr)
-add_scorer_attrs(lcs_seq_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(lcs_seq_distance, dist_attr)
+set_scorer_attrs(lcs_seq_similarity, sim_attr)
+set_scorer_attrs(lcs_seq_normalized_distance, norm_dist_attr)
+set_scorer_attrs(lcs_seq_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "lcs_seq_distance",
@@ -270,10 +287,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(indel_distance, dist_attr)
-add_scorer_attrs(indel_similarity, sim_attr)
-add_scorer_attrs(indel_normalized_distance, norm_dist_attr)
-add_scorer_attrs(indel_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(indel_distance, dist_attr)
+set_scorer_attrs(indel_similarity, sim_attr)
+set_scorer_attrs(indel_normalized_distance, norm_dist_attr)
+set_scorer_attrs(indel_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "indel_distance",
@@ -285,10 +302,10 @@ __all__ += [
 ]
 
 
-add_scorer_attrs(hamming_distance, dist_attr)
-add_scorer_attrs(hamming_similarity, sim_attr)
-add_scorer_attrs(hamming_normalized_distance, norm_dist_attr)
-add_scorer_attrs(hamming_normalized_similarity, norm_sim_attr)
+set_scorer_attrs(hamming_distance, dist_attr)
+set_scorer_attrs(hamming_similarity, sim_attr)
+set_scorer_attrs(hamming_normalized_distance, norm_dist_attr)
+set_scorer_attrs(hamming_normalized_similarity, norm_sim_attr)
 
 __all__ += [
     "hamming_distance",
@@ -297,4 +314,18 @@ __all__ += [
     "hamming_normalized_similarity",
     "hamming_opcodes",
     "hamming_similarity",
+]
+
+
+set_scorer_attrs(smith_waterman_distance, dist_attr)
+set_scorer_attrs(smith_waterman_similarity, sim_attr)
+set_scorer_attrs(smith_waterman_normalized_distance, norm_dist_attr)
+set_scorer_attrs(smith_waterman_normalized_similarity, norm_sim_attr)
+
+__all__ += [
+    "smith_waterman_alignment",
+    "smith_waterman_distance",
+    "smith_waterman_normalized_distance",
+    "smith_waterman_normalized_similarity",
+    "smith_waterman_similarity",
 ]

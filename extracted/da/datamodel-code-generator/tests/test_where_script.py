@@ -11,7 +11,6 @@ import pytest
 from datamodel_code_generator.cli_options import OPTIONS
 from scripts import where
 from scripts.fact_tables import Fact, RenderFact
-from scripts.pass_decls import DECISION_DECLS, PASS_DECLS
 from tests.conftest import assert_output
 
 pytestmark = pytest.mark.xdist_group("where-repo")
@@ -44,11 +43,13 @@ GRAMMAR = {
     "config-field": ["--kind", "option", "use_annotated"],
     "path": ["model/_decisions/tag_value.py"],
     "path-from-src": ["src/datamodel_code_generator/_mro.py"],
+    "path-not-routed": ["_client/protocols.py"],
     "line-in-a-method": ["src/datamodel_code_generator/types.py::    def type_hint"],
     "line-in-module-scope": ["src/datamodel_code_generator/_mro.py:1"],
     "line-in-a-script": ["scripts/related_tests.py::def _matches"],
     "symbol-of-a-file": ["types.py:DataType.type_hint"],
     "method-with-users": ["DataType.type_hint"],
+    "symbol-not-routed": ["DataType._is_bare_none"],
     "issue": ["#4855"],
     "case-note": ["#4834"],
     "plan-id": ["DC12"],
@@ -259,7 +260,7 @@ def _vocabulary() -> set[str]:
     """Return the table entries a script must not copy: flags, config fields, passes, facts, row ids, files."""
     page = where.read_page((ROOT / where.PAGE).read_text(encoding="utf-8"))
     entries = {name for option in OPTIONS for name in (*option.flags, option.dest)}
-    entries |= {declaration.name for declaration in [*PASS_DECLS, *DECISION_DECLS.values()]}
+    entries |= {table_pass.name for table_pass in where.table_passes()}
     entries |= {value for member in [*Fact, *RenderFact] for value in (member.name, member.value)}
     entries |= {row.cells[0].strip("`") for row in page.legacy}
     entries |= {cite.file for row in page.decisions for cite in where.cites(row.cells[1]) if cite.file}

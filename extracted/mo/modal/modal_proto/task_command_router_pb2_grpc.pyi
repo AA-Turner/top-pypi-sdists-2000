@@ -110,6 +110,14 @@ class TaskCommandRouterStub:
     """Replace the task's experimental outbound policy. The method keeps its
     original name because gRPC sends method names on the wire.
     """
+    TaskSnapshot: grpc.UnaryUnaryMultiCallable[
+        modal_proto.task_command_router_pb2.TaskSnapshotRequest,
+        modal_proto.task_command_router_pb2.TaskSnapshotResponse,
+    ]
+    """Start a snapshot of the task and return its ID without waiting for it to
+    be taken or uploaded. The parts of the spec are snapshotted one after
+    another. SnapshotWait reports when the snapshot is durable.
+    """
     TaskSnapshotDirectory: grpc.UnaryUnaryMultiCallable[
         modal_proto.task_command_router_pb2.TaskSnapshotDirectoryRequest,
         modal_proto.task_command_router_pb2.TaskSnapshotDirectoryResponse,
@@ -273,6 +281,16 @@ class TaskCommandRouterServicer(metaclass=abc.ABCMeta):
     ) -> modal_proto.task_command_router_pb2.TaskSetExperimentalOutboundPolicyResponse:
         """Replace the task's experimental outbound policy. The method keeps its
         original name because gRPC sends method names on the wire.
+        """
+    @abc.abstractmethod
+    def TaskSnapshot(
+        self,
+        request: modal_proto.task_command_router_pb2.TaskSnapshotRequest,
+        context: grpc.ServicerContext,
+    ) -> modal_proto.task_command_router_pb2.TaskSnapshotResponse:
+        """Start a snapshot of the task and return its ID without waiting for it to
+        be taken or uploaded. The parts of the spec are snapshotted one after
+        another. SnapshotWait reports when the snapshot is durable.
         """
     @abc.abstractmethod
     def TaskSnapshotDirectory(

@@ -4,15 +4,21 @@ r"""Modal client configuration.
 Configuration values are read from the active profile in `.modal.toml`. Each
 setting can be overridden by an environment variable named `MODAL_<SETTING>`.
 
-Client processes can authenticate in two ways:
+Client processes can authenticate in four ways:
 
 1. Modal API tokens use `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. The
    `modal token set` command stores these values in `.modal.toml`.
-2. Third-party OAuth integrations typically inject `MODAL_OAUTH_REFRESH_TOKEN`,
+2. An access token uses `MODAL_ACCESS_TOKEN`. The client sends it
+   as-is and does not renew it.
+3. A workload with an OIDC identity token uses `MODAL_OIDC_TOKEN_FILE`, the
+   path of a file holding the token, and `MODAL_OIDC_TRUST_ID`, the OIDC trust
+   that accepts it. The client exchanges the token for a short-lived access token
+   and renews it before it expires.
+4. Third-party OAuth integrations typically inject `MODAL_OAUTH_REFRESH_TOKEN`,
    `MODAL_OAUTH_CLIENT_ID`, and `MODAL_OAUTH_JWT_KEY` (an unencrypted RSA private
    key in PEM) into the process.
 
-The two authentication methods cannot be combined, and all values for the
+These authentication methods cannot be combined, and all values for the
 selected method must be provided.
 
 .modal.toml
@@ -96,6 +102,22 @@ Other possible configuration options are:
   error, since those are always pickled. Operations that only store or look up
   keys and values (e.g. `Dict.put`, `Dict.contains`, `Queue.put`) still work.
 
+TLS certificate trust
+---------------------
+
+The Python SDK and CLI use the bundled certifi roots for Modal API and HTTPS
+data transfer requests. If your network uses a TLS-inspecting proxy, set one
+or both of these environment variables before starting the SDK or CLI:
+
+* `MODAL_EXTRA_CA_CERT_FILE`: path to a PEM file containing one or more
+  additional CA certificates.
+* `MODAL_EXTRA_CA_CERT_DIR`: path to a directory of PEM CA certificates
+  indexed by OpenSSL subject hash (run `openssl rehash /path/to/certs`).
+
+You can also set `extra_ca_cert_file` and `extra_ca_cert_dir` in your
+`.modal.toml` profile. Environment variables take precedence. These settings
+add to the bundled certifi roots.
+
 Meta-configuration
 ------------------
 
@@ -107,18 +129,23 @@ Some "meta-options" are set using environment variables only:
   and switch between them. It defaults to "default".
 """
 
+import locale
 import logging
 import os
 import re
+import stat
+import sys
+import tomllib
 import typing
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from google.protobuf.empty_pb2 import Empty
 
 from modal_proto import api_pb2
 
+from ._utils import toml_utils
 from ._utils.deprecation import deprecation_warning
 from ._utils.logger import configure_logger
 from .exception import AuthError, InvalidError, NotFoundError
@@ -135,9 +162,7 @@ user_config_path: str = os.environ.get("MODAL_CONFIG_PATH") or os.path.expanduse
 
 def _is_remote() -> bool:
     # We want to prevent read/write on a modal config file in the container
-    # environment, both because that doesn't make sense and might cause weird
-    # behavior, and because we want to keep the `toml` dependency out of the
-    # container runtime.
+    # environment because that doesn't make sense and might cause weird behavior.
     return os.environ.get("MODAL_IS_REMOTE") == "1"
 
 
@@ -195,15 +220,25 @@ def _agent_environment() -> str | None:
     return None
 
 
+def _decode_user_config(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        # TOML is UTF-8, but config files written by older Modal SDK versions use the platform's default
+        # encoding, which is not UTF-8 on some Windows systems. Writes are always UTF-8.
+        try:
+            return raw.decode(locale.getpreferredencoding(False))
+        except UnicodeDecodeError:
+            pass
+        raise
+
+
 def _read_user_config():
     config_data = {}
     if not _is_remote() and os.path.exists(user_config_path):
-        # Defer toml import so we don't need it in the container runtime environment
-        import toml
-
         try:
-            with open(user_config_path) as f:
-                config_data = toml.load(f)
+            with open(user_config_path, "rb") as f:
+                config_data = tomllib.loads(_decode_user_config(f.read()))
         except Exception as exc:
             config_problem = str(exc)
         else:
@@ -220,6 +255,27 @@ def _read_user_config():
 _user_config = _read_user_config()
 
 
+def _check_single_credential_type(
+    *,
+    has_access_token: bool,
+    has_token_config: bool,
+    has_oauth_config: bool,
+    has_oidc_config: bool,
+) -> None:
+    configured = [
+        name
+        for name, present in (
+            ("Modal token", has_token_config),
+            ("access token", has_access_token),
+            ("OIDC", has_oidc_config),
+            ("OAuth", has_oauth_config),
+        )
+        if present
+    ]
+    if len(configured) > 1:
+        raise InvalidError(f"Multiple credential types can't be combined: {', '.join(configured)}.")
+
+
 async def _lookup_workspace(
     server_url: str,
     token_id: str | None = None,
@@ -228,14 +284,33 @@ async def _lookup_workspace(
     oauth_refresh_token: str | None = None,
     oauth_client_id: str | None = None,
     oauth_jwt_key: str | None = None,
+    access_token: str | None = None,
+    oidc_token_file: str | None = None,
+    oidc_trust_id: str | None = None,
 ) -> api_pb2.WorkspaceNameLookupResponse:
-    from .client import _Client, _OAuthCredentials
+    from .client import _Client, _OAuthCredentials, _OIDCCredentials
 
     has_token_config = bool(token_id or token_secret)
     has_oauth_config = bool(oauth_refresh_token or oauth_client_id or oauth_jwt_key)
-    if has_token_config and has_oauth_config:
-        raise InvalidError("Modal token credentials and OAuth credentials cannot both be configured.")
-    if has_oauth_config:
+    has_access_token = bool(access_token)
+    has_oidc_config = bool(oidc_token_file or oidc_trust_id)
+    _check_single_credential_type(
+        has_access_token=has_access_token,
+        has_token_config=has_token_config,
+        has_oauth_config=has_oauth_config,
+        has_oidc_config=has_oidc_config,
+    )
+    oidc_credentials = None
+    if has_access_token:
+        credentials = None
+        oauth_credentials = None
+    elif has_oidc_config:
+        if not oidc_token_file or not oidc_trust_id:
+            raise InvalidError("OIDC token file and trust ID must both be configured.")
+        credentials = None
+        oauth_credentials = None
+        oidc_credentials = _OIDCCredentials(oidc_token_file, oidc_trust_id)
+    elif has_oauth_config:
         missing_oauth_credentials = [
             name
             for name, value in (
@@ -264,6 +339,8 @@ async def _lookup_workspace(
         api_pb2.CLIENT_TYPE_CLIENT,
         credentials,
         oauth_credentials=oauth_credentials,
+        access_token=access_token,
+        oidc_credentials=oidc_credentials,
     ) as client:
         return await client._stub.WorkspaceNameLookup(Empty(), retry=None, timeout=3)
 
@@ -303,7 +380,26 @@ def config_set_active_profile(profile: str) -> None:
     _write_user_config(_user_config)
 
 
+def _warn_if_user_config_accessible_by_others() -> None:
+    """Warn when users other than the current one can access the config file, which can hold credentials."""
+    # Windows mode bits only control the read-only flag, so they say nothing about access by other users.
+    if sys.platform == "win32" or _is_remote():
+        return
+    try:
+        mode = os.stat(user_config_path).st_mode
+    except OSError:
+        return
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        warnings.warn(
+            f"The Modal config file at `{user_config_path}` can be accessed by other users on this machine. "
+            "We recommend setting restrictive permissions on this file, which typically contains API credentials.",
+            UserWarning,
+            stacklevel=1,
+        )
+
+
 def _check_config() -> None:
+    _warn_if_user_config_accessible_by_others()
     num_profiles = len(_user_config)
     num_active = sum(v.get("active", False) for v in _user_config.values())
     if num_active > 1:
@@ -401,6 +497,9 @@ _SETTINGS = {
     "server_url": _Setting(DEFAULT_SERVER_URL),
     "token_id": _Setting(),
     "token_secret": _Setting(),
+    "access_token": _Setting(),
+    "oidc_token_file": _Setting(),
+    "oidc_trust_id": _Setting(),
     "oauth_refresh_token": _Setting(),
     "oauth_client_id": _Setting(),
     "oauth_jwt_key": _Setting(),
@@ -427,6 +526,8 @@ _SETTINGS = {
     "force_build": _Setting(False, transform=_to_boolean),
     "ignore_cache": _Setting(False, transform=_to_boolean),
     "disable_api_proxy": _Setting(False, transform=_to_boolean),
+    "extra_ca_cert_file": _Setting(),
+    "extra_ca_cert_dir": _Setting(),
     "default_cloud": _Setting(None, transform=lambda x: x if x else None, deprecated=(2026, 9, 12)),
     # --- User-facing time controls -----------------------------------------------
     "max_throttle_wait": _Setting(None, transform=lambda x: int(x) if x else None),
@@ -542,7 +643,7 @@ configure_logger(logger, config["loglevel"], config["log_format"])
 
 
 def _store_user_config(
-    new_settings: dict[str, Any],
+    new_settings: Mapping[str, str | bool | int | float],
     profile: str | None = None,
     active_profile: str | None = None,
 ):
@@ -561,15 +662,45 @@ def _store_user_config(
     _write_user_config(user_config)
 
 
+def _serialize_user_config(user_config) -> bytes:
+    try:
+        return toml_utils.dumps(user_config)
+    except (TypeError, ValueError) as exc:
+        raise InvalidError(f"Can't write the modal configuration to {user_config_path}: {exc}") from exc
+
+
+def _check_user_config_serializable() -> None:
+    """Raise `InvalidError` if the config file holds values that can't be written back.
+
+    Call this before an action whose result must be saved to the config file and can't be repeated safely.
+    """
+    if not _is_remote():
+        _serialize_user_config(_read_user_config())
+
+
 def _write_user_config(user_config):
     if _is_remote():
         raise InvalidError("Can't update config file in remote environment.")
 
-    # Defer toml import so we don't need it in the container runtime environment
-    import toml
+    content = _serialize_user_config(user_config)
 
-    with open(user_config_path, "w") as f:
-        toml.dump(user_config, f)
+    # Serializing before opening the file means a value that can't be written leaves the file untouched.
+    # On POSIX systems, new files are created owner-only and existing files are restricted before any content is
+    # written to them. Truncating only once the warning has been issued keeps the old contents if the warning is
+    # raised as an error.
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    with open(os.open(user_config_path, flags, 0o600), "wb") as f:
+        if sys.platform != "win32":
+            try:
+                os.fchmod(f.fileno(), 0o600)
+            except OSError as exc:
+                warnings.warn(
+                    f"Couldn't restrict the permissions of the Modal config file at `{user_config_path}`: {exc}",
+                    UserWarning,
+                    stacklevel=2,
+                )
+        f.truncate()
+        f.write(content)
 
 
 # Make sure all deprecation warnings are shown

@@ -24,6 +24,7 @@ Usage::
         ListAliasesPaginator,
         ListCapacityProvidersPaginator,
         ListCodeSigningConfigsPaginator,
+        ListDurableExecutionJobsPaginator,
         ListDurableExecutionsByFunctionPaginator,
         ListEventSourceMappingsPaginator,
         ListFunctionEventInvokeConfigsPaginator,
@@ -55,6 +56,7 @@ Usage::
     list_aliases_paginator: ListAliasesPaginator = client.get_paginator("list_aliases")
     list_capacity_providers_paginator: ListCapacityProvidersPaginator = client.get_paginator("list_capacity_providers")
     list_code_signing_configs_paginator: ListCodeSigningConfigsPaginator = client.get_paginator("list_code_signing_configs")
+    list_durable_execution_jobs_paginator: ListDurableExecutionJobsPaginator = client.get_paginator("list_durable_execution_jobs")
     list_durable_executions_by_function_paginator: ListDurableExecutionsByFunctionPaginator = client.get_paginator("list_durable_executions_by_function")
     list_event_source_mappings_paginator: ListEventSourceMappingsPaginator = client.get_paginator("list_event_source_mappings")
     list_function_event_invoke_configs_paginator: ListFunctionEventInvokeConfigsPaginator = client.get_paginator("list_function_event_invoke_configs")
@@ -76,6 +78,7 @@ from .paginator import (
     ListAliasesPaginator,
     ListCapacityProvidersPaginator,
     ListCodeSigningConfigsPaginator,
+    ListDurableExecutionJobsPaginator,
     ListDurableExecutionsByFunctionPaginator,
     ListEventSourceMappingsPaginator,
     ListFunctionEventInvokeConfigsPaginator,
@@ -116,6 +119,7 @@ __all__ = (
     "ListAliasesPaginator",
     "ListCapacityProvidersPaginator",
     "ListCodeSigningConfigsPaginator",
+    "ListDurableExecutionJobsPaginator",
     "ListDurableExecutionsByFunctionPaginator",
     "ListEventSourceMappingsPaginator",
     "ListFunctionEventInvokeConfigsPaginator",

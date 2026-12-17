@@ -245,7 +245,7 @@ class TestForbiddenContract:
         graph = self._build_graph()
         contract = self._build_contract(
             forbidden_modules=("mypackage.blue", "mypackage.yellow"),
-            ignore_imports=(
+            ignored_imports=(
                 "mypackage.three -> mypackage.green",
                 "mypackage.utils -> mypackage.purple",
                 "mypackage.three -> mypackage.green",
@@ -256,6 +256,96 @@ class TestForbiddenContract:
 
         check = contract.check(graph=graph, verbose=False)
         assert check.kept
+
+    @pytest.mark.parametrize("as_packages", (False, True))
+    def test_allowed_imports_are_allowed_and_not_counted_as_ignored(self, as_packages: bool):
+        graph = self._build_graph()
+        contract = self._build_contract(
+            forbidden_modules=("mypackage.blue", "mypackage.yellow"),
+            allowed_imports=("mypackage.three -> mypackage.green",),
+            ignored_imports=("mypackage.utils -> mypackage.purple",),
+            as_packages=as_packages,
+        )
+
+        check = contract.check(graph=graph, verbose=False)
+
+        assert check.kept
+        assert check.ignored_import_count == 1
+
+    def test_import_that_is_both_allowed_and_ignored_is_counted_as_ignored(self):
+        graph = self._build_graph()
+        contract = self._build_contract(
+            forbidden_modules=("mypackage.blue", "mypackage.yellow"),
+            allowed_imports=("mypackage.three -> mypackage.green",),
+            ignored_imports=("mypackage.three -> mypackage.green",),
+        )
+
+        check = contract.check(graph=graph, verbose=False)
+
+        assert check.kept
+        assert check.ignored_import_count == 1
+
+    @pytest.mark.parametrize("alerting", ("none", "warn", "error"))
+    def test_unmatched_allowed_imports_are_not_reported(self, alerting: str):
+        graph = self._build_graph()
+        contract = ForbiddenContract(
+            name="Forbid contract",
+            session_options={"root_packages": ["mypackage"]},
+            contract_options={
+                "source_modules": ("mypackage.one",),
+                "forbidden_modules": "mypackage.purple",
+                "allowed_imports": ["mypackage.one -> mypackage.nonexistent"],
+                "unmatched_ignored_imports_alerting": alerting,
+            },
+        )
+
+        contract_check = contract.check(graph=graph, verbose=False)
+
+        assert contract_check.warnings == []
+
+    def test_verbose_output_lists_match_counts_for_allowed_and_ignored_imports(self, capsys):
+        graph = self._build_graph()
+        contract = self._build_contract(
+            forbidden_modules=("mypackage.blue", "mypackage.yellow"),
+            allowed_imports=(
+                "mypackage.three -> mypackage.green",
+                "mypackage.three -> mypackage.nonexistent",
+            ),
+            ignored_imports=("mypackage.utils -> mypackage.purple",),
+        )
+
+        contract.check(graph=graph, verbose=True)
+
+        output = capsys.readouterr().out
+        assert "Allowed imports:" in output
+        assert "mypackage.three -> mypackage.green (1 matching import)" in output
+        assert "mypackage.three -> mypackage.nonexistent (0 matching imports)" in output
+        assert "Ignored imports:" in output
+        assert "mypackage.utils -> mypackage.purple (1 matching import)" in output
+
+    def test_verbose_match_counts_for_allowed_and_ignored_imports_are_independent(self, capsys):
+        graph = self._build_graph()
+        contract = self._build_contract(
+            forbidden_modules=("mypackage.blue", "mypackage.yellow"),
+            allowed_imports=("mypackage.three -> mypackage.green",),
+            ignored_imports=("mypackage.three -> mypackage.green",),
+        )
+
+        contract.check(graph=graph, verbose=True)
+
+        output = capsys.readouterr().out
+        assert output.count("mypackage.three -> mypackage.green (1 matching import)") == 2
+
+    def test_non_verbose_output_does_not_list_imports(self, capsys):
+        graph = self._build_graph()
+        contract = self._build_contract(
+            forbidden_modules=("mypackage.blue", "mypackage.yellow"),
+            allowed_imports=("mypackage.three -> mypackage.green",),
+        )
+
+        contract.check(graph=graph, verbose=False)
+
+        assert "Allowed imports" not in capsys.readouterr().out
 
     def test_wildcards_in_source_modules_are_resolved(self):
         graph = self._build_graph()
@@ -466,7 +556,7 @@ class TestForbiddenContract:
             ("mypackage.one.alpha", "mypackage.one"),
         ],
     )
-    def test_overlapping_modules_treated_as_packages_are_skipped(
+    def test_imports_within_overlapping_packages_are_allowed(
         self, source_module: str, forbidden_module: str
     ):
         graph = self._build_graph()
@@ -499,6 +589,129 @@ class TestForbiddenContract:
         contract_check = contract.check(graph=graph, verbose=False)
 
         assert not contract_check.kept
+
+    @pytest.mark.parametrize("verbose", (False, True))
+    @pytest.mark.parametrize(
+        "source_modules, forbidden_modules, ignored_imports, allow_indirect_imports, "
+        "expected_violations",
+        [
+            pytest.param(
+                ("mypackage",),
+                ("mypackage.catalog",),
+                ("** -> mypackage.catalog.api",),
+                True,
+                {("mypackage", "mypackage.catalog"): {"mypackage.other"}},
+                id="forbidden-inside-source",
+            ),
+            pytest.param(
+                ("mypackage",),
+                ("mypackage.catalog",),
+                ("** -> mypackage.catalog.api",),
+                False,
+                # billing.invoices -> other -> catalog.internal is not reported, as it contains the
+                # shorter chain other -> catalog.internal.
+                {("mypackage", "mypackage.catalog"): {"mypackage.other"}},
+                id="forbidden-inside-source-indirect",
+            ),
+            pytest.param(
+                ("**",),
+                ("mypackage.catalog",),
+                ("** -> mypackage.catalog.api",),
+                True,
+                # mypackage.catalog.api is a source module, so can't import the rest of the catalog.
+                {
+                    ("mypackage", "mypackage.catalog"): {"mypackage.other"},
+                    ("mypackage.other", "mypackage.catalog"): {"mypackage.other"},
+                    ("mypackage.catalog.api", "mypackage.catalog"): {"mypackage.catalog.api"},
+                },
+                id="forbidden-inside-wildcard-source",
+            ),
+            pytest.param(
+                ("mypackage.billing",),
+                ("mypackage",),
+                ("** -> mypackage.utils",),
+                True,
+                {("mypackage.billing", "mypackage"): {"mypackage.billing.invoices"}},
+                id="source-inside-forbidden",
+            ),
+            pytest.param(
+                ("mypackage.billing",),
+                ("mypackage",),
+                ("** -> mypackage.utils",),
+                False,
+                {("mypackage.billing", "mypackage"): {"mypackage.billing.invoices"}},
+                id="source-inside-forbidden-indirect",
+            ),
+            pytest.param(
+                ("mypackage.billing",),
+                ("**",),
+                ("** -> mypackage.utils",),
+                True,
+                # mypackage.billing.invoices is a forbidden module, so billing can't import it.
+                {
+                    ("mypackage.billing", "mypackage"): {"mypackage.billing.invoices"},
+                    ("mypackage.billing", "mypackage.billing.invoices"): {"mypackage.billing"},
+                    ("mypackage.billing", "mypackage.other"): {"mypackage.billing.invoices"},
+                },
+                id="source-inside-wildcard-forbidden",
+            ),
+        ],
+    )
+    def test_imports_outside_overlap_are_checked(
+        self,
+        source_modules,
+        forbidden_modules,
+        ignored_imports,
+        expected_violations,
+        allow_indirect_imports,
+        verbose,
+    ):
+        """
+        Overlapping source and forbidden modules still forbid imports, other than those within
+        the overlap. See https://github.com/import-linter/import-linter/issues/423.
+        """
+        graph = ImportGraph()
+        for module in (
+            "mypackage",
+            "mypackage.billing",
+            "mypackage.billing.invoices",
+            "mypackage.catalog",
+            "mypackage.catalog.api",
+            "mypackage.catalog.internal",
+            "mypackage.other",
+            "mypackage.utils",
+        ):
+            graph.add_module(module)
+        for importer, imported in (
+            # Violations.
+            ("mypackage.other", "mypackage.catalog.internal"),
+            ("mypackage.billing.invoices", "mypackage.other"),
+            # Imports within an overlap, or ignored.
+            ("mypackage.catalog.api", "mypackage.catalog.internal"),
+            ("mypackage.billing", "mypackage.billing.invoices"),
+            ("mypackage.billing.invoices", "mypackage.utils"),
+            ("mypackage.other", "mypackage.catalog.api"),
+        ):
+            graph.add_import(
+                importer=importer, imported=imported, line_number=1, line_contents="-"
+            )
+        contract = self._build_contract(
+            source_modules=source_modules,
+            forbidden_modules=forbidden_modules,
+            ignored_imports=ignored_imports,
+            allow_indirect_imports=allow_indirect_imports,
+        )
+
+        contract_check = contract.check(graph=graph, verbose=verbose)
+
+        assert not contract_check.kept
+        # Just check where the illegal chains start, as chains vary with allow_indirect_imports.
+        assert {
+            (data["downstream_module"], data["upstream_module"]): {
+                chain[0]["importer"] for chain in data["chains"]
+            }
+            for data in contract_check.metadata["invalid_chains"]
+        } == expected_violations
 
     @pytest.mark.parametrize(
         "as_packages, forbidden_modules, expected_invalid_chains",
@@ -565,7 +778,7 @@ class TestForbiddenContract:
         graph = self._build_graph()
         contract = self._build_contract(
             forbidden_modules=forbidden_modules,
-            ignore_imports=("mypackage.*.alpha -> mypackage.*.beta",),
+            ignored_imports=("mypackage.*.alpha -> mypackage.*.beta",),
             as_packages=as_packages,
         )
 
@@ -579,7 +792,7 @@ class TestForbiddenContract:
         graph = self._build_graph()
         contract = self._build_contract(
             forbidden_modules=("mypackage.green",),
-            ignore_imports=(
+            ignored_imports=(
                 "mypackage.**.alpha -> mypackage.**.beta",
                 "mypackage.**.circle -> mypackage.**.sphere",
             ),
@@ -692,11 +905,11 @@ class TestForbiddenContract:
             contract_options={
                 "source_modules": ("mypackage.one", "mypackage.two", "mypackage.three"),
                 "forbidden_modules": "mypackage.purple",
-                "ignore_imports": [
+                "ignored_imports": [
                     "mypackage.one -> mypackage.two.nonexistent",
                     "mypackage.*.nonexistent -> mypackage.three",
                 ],
-                "unmatched_ignore_imports_alerting": "warn",
+                "unmatched_ignored_imports_alerting": "warn",
                 "as_packages": as_packages_string,
             },
         )
@@ -813,7 +1026,8 @@ class TestForbiddenContract:
     def _build_contract(
         self,
         forbidden_modules,
-        ignore_imports=None,
+        ignored_imports=None,
+        allowed_imports=None,
         include_external_packages=False,
         allow_indirect_imports=None,
         source_modules=None,
@@ -827,8 +1041,10 @@ class TestForbiddenContract:
             "source_modules": source_modules
             or ("mypackage.one", "mypackage.two", "mypackage.three"),
             "forbidden_modules": forbidden_modules,
-            "ignore_imports": ignore_imports or [],
+            "ignored_imports": ignored_imports or [],
         }
+        if allowed_imports is not None:
+            contract_options["allowed_imports"] = allowed_imports
 
         if allow_indirect_imports is not None:
             contract_options["allow_indirect_imports"] = (
@@ -841,6 +1057,131 @@ class TestForbiddenContract:
             session_options=session_options,
             contract_options=contract_options,
         )
+
+
+class TestForbiddenContractQueryDirection:
+    """
+    The quick check for connected pairs queries from whichever side has fewer modules. These
+    tests make sure both directions find the same chains, and that they match the verbose
+    mode, which skips the quick check and searches every pair.
+    """
+
+    # Each shape adds a decoy module that isn't involved in any chains, so that the same pairs
+    # are searched from the source side in one shape and from the forbidden side in the other.
+    MORE_FORBIDDEN_MODULES = (
+        ("mypackage.source_a", "mypackage.source_b"),
+        ("mypackage.forbidden_x", "mypackage.forbidden_y", "mypackage.decoy_forbidden"),
+    )
+    MORE_SOURCE_MODULES = (
+        ("mypackage.source_a", "mypackage.source_b", "mypackage.decoy_source"),
+        ("mypackage.forbidden_x", "mypackage.forbidden_y"),
+    )
+
+    @pytest.mark.parametrize(
+        "as_packages, allow_indirect_imports, expected_pairs",
+        [
+            (
+                True,
+                True,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                True,
+                False,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_x"),
+                    ("mypackage.source_b", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                False,
+                True,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                False,
+                False,
+                [
+                    ("mypackage.source_b", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+        ],
+    )
+    def test_both_query_directions_find_the_same_chains(
+        self,
+        as_packages: bool,
+        allow_indirect_imports: bool,
+        expected_pairs: list[tuple[str, str]],
+    ):
+        results = []
+        for source_modules, forbidden_modules in (
+            self.MORE_FORBIDDEN_MODULES,
+            self.MORE_SOURCE_MODULES,
+        ):
+            for verbose in (False, True):
+                contract = ForbiddenContract(
+                    name="Forbid contract",
+                    session_options={"root_packages": ["mypackage"]},
+                    contract_options={
+                        "source_modules": source_modules,
+                        "forbidden_modules": forbidden_modules,
+                        "as_packages": "true" if as_packages else "false",
+                        "allow_indirect_imports": "true" if allow_indirect_imports else "false",
+                    },
+                )
+                results.append(contract.check(graph=self._build_graph(), verbose=verbose))
+
+        first_result = results[0]
+        assert [
+            (chain["downstream_module"], chain["upstream_module"])
+            for chain in first_result.metadata["invalid_chains"]
+        ] == expected_pairs
+        for result in results[1:]:
+            assert result.kept is False
+            assert result.metadata == first_result.metadata
+
+    def _build_graph(self) -> ImportGraph:
+        graph = ImportGraph()
+        for module in (
+            "source_a",
+            "source_a.child",
+            "source_b",
+            "source_b.child",
+            "forbidden_x",
+            "forbidden_x.child",
+            "forbidden_y",
+            "middle",
+            "decoy_source",
+            "decoy_forbidden",
+        ):
+            graph.add_module(f"mypackage.{module}")
+        for importer, imported in (
+            # Only an import when treating modules as packages.
+            ("source_a.child", "forbidden_x.child"),
+            # Direct import.
+            ("source_a", "forbidden_y"),
+            # Indirect import.
+            ("source_b", "middle"),
+            ("middle", "forbidden_x"),
+            # Indirect import from a descendant, using the same route as above.
+            ("source_b.child", "middle"),
+            # The decoys are never source and forbidden modules in the same contract.
+            ("decoy_source", "decoy_forbidden"),
+        ):
+            graph.add_import(
+                importer=f"mypackage.{importer}",
+                imported=f"mypackage.{imported}",
+                line_number=1,
+                line_contents="-",
+            )
+        return graph
 
 
 class TestForbiddenContractForNamespacePackages:
@@ -1106,7 +1447,7 @@ class TestVerbosePrint:
                     "mypackage.yellow",
                     "mypackage.purple",
                 ),
-                "ignore_imports": [],
+                "ignored_imports": [],
                 "allow_indirect_imports": "false",
             },
         )

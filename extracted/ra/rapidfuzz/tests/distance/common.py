@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from rapidfuzz._feature_detector import AVX2, supports
+from rapidfuzz._feature_detector import X86_64_V3, supports
 from rapidfuzz.distance import metrics_cpp, metrics_py
 from tests.common import GenericScorer, Scorer, is_none
 
 cpp_scorer_modules = [metrics_cpp]
 try:
-    if supports(AVX2):
-        from rapidfuzz.distance import metrics_cpp_avx2
+    if supports(X86_64_V3):
+        from rapidfuzz.distance import metrics_cpp_x86_64_v3
 
-        cpp_scorer_modules.append(metrics_cpp_avx2)
+        cpp_scorer_modules.append(metrics_cpp_x86_64_v3)
 except Exception:
     pass
 
@@ -140,6 +140,21 @@ def get_scorer_flags_prefix(s1, s2, **kwargs):
 
 Prefix = create_generic_scorer("prefix", get_scorer_flags_prefix)
 
+
+def get_scorer_flags_smith_waterman(s1, s2, weights=(1, -1, -1), **kwargs):
+    if is_none(s1) or is_none(s2):
+        return {"maximum": None, "symmetric": True}
+
+    return {
+        "maximum": weights[0] * min(len(s1), len(s2)),
+        "symmetric": True,
+        # the maximum is 0 when a string is empty, and only two empty strings are equal
+        "norm_sim_if_maximum_is_0": 1.0 if len(s1) == len(s2) else 0.0,
+    }
+
+
+SmithWaterman = create_generic_scorer("smith_waterman", get_scorer_flags_smith_waterman)
+
 all_scorer_modules = [
     DamerauLevenshtein,
     Hamming,
@@ -151,4 +166,5 @@ all_scorer_modules = [
     OSA,
     Postfix,
     Prefix,
+    SmithWaterman,
 ]

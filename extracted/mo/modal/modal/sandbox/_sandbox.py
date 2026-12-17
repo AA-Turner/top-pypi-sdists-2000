@@ -2,7 +2,7 @@
 import json
 import os
 import uuid
-from collections.abc import AsyncGenerator, Collection, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast, overload
 from google.protobuf.message import Message
 
 from modal._logs_manager import _SandboxLogsManager
-from modal._supports_logs import LogsFilters, _LogQueryData
+from modal._supports_logs import _LogQueryData
 from modal._tunnel import Tunnel
 from modal_proto import api_pb2, task_command_router_pb2 as sr_pb2
 
@@ -27,12 +27,12 @@ from ..client import _Client
 from ..cloud_bucket_mount import _CloudBucketMount
 from ..config import config, logger as logger
 from ..container_process import _ContainerProcess
-from ..exception import ClientClosed, ExecutionError, InvalidError, NotFoundError
+from ..exception import ClientClosed, ConflictError, ExecutionError, InvalidError, NotFoundError
 from ..io_streams import _StreamReader, _StreamWriter
 from ..proxy import _Proxy
 from ..secret import _Secret
 from ..stream_type import StreamType
-from ..types import SandboxConnectCredentials, SandboxRuntime, SandboxStats
+from ..types import SandboxConnectCredentials, SandboxRuntime, SandboxStats, SandboxStatus
 from ..volume import _Volume
 from ._common import (
     SandboxCreateArgs,
@@ -44,15 +44,27 @@ from ._common import (
     _image_id_for_mount,
     _is_persistent_sandbox_id,
     _is_v1_sandbox_id as _is_v1_sandbox_id,
+    _resolve_encryption_key,
     _result_returncode,
     check_experimental_outbound_policy_type,
     check_outbound_policy_type,
     default_pty_info,
+    get_sandbox_by_name,
+    list_sandbox_page,
 )
+from ._events import _SandboxEvents
 from ._filesystem import _SandboxFilesystem
 from ._impl_persistent import SandboxImplPersistent
-from ._impl_v1 import SandboxImplV1, command_router_access_fetcher as v1_command_router_access_fetcher
-from ._impl_v2 import SandboxImplV2, command_router_access_fetcher as v2_command_router_access_fetcher
+from ._impl_v1 import (
+    SandboxImplV1,
+    command_router_access_fetcher as v1_command_router_access_fetcher,
+    list_page as v1_list_page,
+)
+from ._impl_v2 import (
+    SandboxImplV2,
+    command_router_access_fetcher as v2_command_router_access_fetcher,
+    list_page as v2_list_page,
+)
 from ._sidecar import _SidecarManager
 from ._snapshot import _SandboxSnapshot
 from ._task_command_router_client import TaskCommandRouterClient, _is_v2_task_id
@@ -74,6 +86,19 @@ def impl_class_for_sandbox_id(sandbox_id: str) -> type[SandboxImpl]:
     return SandboxImplV2
 
 
+def _impl_for_entry(client: _Client, entry: api_pb2.SandboxEntry) -> SandboxImpl | None:
+    """Build the implementation for one Sandbox entry, or None for a kind of Sandbox this client doesn't know."""
+    kind = entry.WhichOneof("kind")
+    if kind == "sandbox":
+        info = entry.sandbox
+        return impl_class_for_sandbox_id(info.id)(
+            client, info.id, app_id=info.metadata.app_id, result=info.task_info.result
+        )
+    if kind == "sx_sandbox":
+        return SandboxImplPersistent(client, entry.sx_sandbox.sx_id, app_id=entry.sx_sandbox.app_id)
+    return None
+
+
 def impl_class_for_snapshot(snapshot: _SandboxSnapshot) -> type[SandboxImpl]:
     """Select the implementation that restores the given Sandbox snapshot."""
     return SandboxImplV2 if snapshot._is_v2 else SandboxImplV1
@@ -87,6 +112,13 @@ def impl_class_for_create_args(create_args: SandboxCreateArgs) -> type[SandboxIm
         # GPUs and PTYs are not supported on V2, so those calls use the V1 backend regardless of the setting.
         return SandboxImplV1
     return SandboxImplV2 if config.get("sandbox_v2") else SandboxImplV1
+
+
+def pop_int_option(experimental_options: dict[str, Any], name: str) -> int | None:
+    value = experimental_options.pop(name, None)
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+        raise InvalidError(f'`experimental_options["{name}"]` must be an int, got {type(value).__name__}.')
+    return value
 
 
 class DefaultSandboxNameOverride(str):
@@ -213,6 +245,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         pty: bool = False,
         encrypted_ports: Sequence[int] = [],
         h2_ports: Sequence[int] = [],
+        _experimental_h3_ports: Sequence[int] = [],  # mdmd:line-hidden
         unencrypted_ports: Sequence[int] = [],
         custom_domain: str | None = None,
         proxy: _Proxy | None = None,
@@ -291,9 +324,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
                 Probe used to determine when the Sandbox is ready.
                 If not configured, the Sandbox is ready when it starts.
             verbose: Enable verbose logging for sandbox operations.
-            experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
-                `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
-                pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
+            experimental_options: Experimental options to pass to the sandbox.
             _experimental_enable_snapshot: Enable memory snapshots.
             client: Modal Client to use for the sandbox.
             environment_name: *DEPRECATED* Optionally override the default environment
@@ -339,10 +370,13 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             outbound_cidr_allowlist = cidr_allowlist
 
         experimental_options = dict(experimental_options or {})
-        drain_timeout = experimental_options.pop("drain_timeout_secs", None)
-        if drain_timeout is not None and (isinstance(drain_timeout, bool) or not isinstance(drain_timeout, int)):
+        drain_timeout = pop_int_option(experimental_options, "drain_timeout_secs")
+        session_timeout = pop_int_option(experimental_options, "persistent_sandbox_session_timeout")
+        session_idle_timeout = pop_int_option(experimental_options, "persistent_sandbox_session_idle_timeout")
+        resume_on_connect = experimental_options.pop("resume_on_connect", None)
+        if resume_on_connect is not None and not isinstance(resume_on_connect, bool):
             raise InvalidError(
-                f'`experimental_options["drain_timeout_secs"]` must be an int, got {type(drain_timeout).__name__}.'
+                f'`experimental_options["resume_on_connect"]` must be a bool, got {type(resume_on_connect).__name__}.'
             )
 
         create_args = SandboxCreateArgs(
@@ -370,6 +404,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             pty_info=pty_info,
             encrypted_ports=encrypted_ports,
             h2_ports=h2_ports,
+            h3_ports=_experimental_h3_ports,
             unencrypted_ports=unencrypted_ports,
             proxy=proxy,
             readiness_probe=readiness_probe,
@@ -382,6 +417,9 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             runtime=runtime,
             persistent=_experimental_persistent,
             drain_timeout=drain_timeout,
+            session_timeout=session_timeout,
+            session_idle_timeout=session_idle_timeout,
+            resume_on_connect=resume_on_connect,
         )
         impl = await impl_class_for_create_args(create_args).create(create_args, app=app, client=client)
         return _Sandbox._from_impl(impl)
@@ -474,7 +512,8 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         """Raise `ClientClosed` if the Sandbox is detached.
 
         Every public operation calls this on entry, except those that remain available after
-        `detach`: `hydrate`, `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
+        `detach`: `hydrate`, `wait`, `returncode`, `status`, `logs`, `_experimental_stats` and
+        `_experimental_get_exit_snapshot`.
         """
         if not self._attached:
             raise ClientClosed("Unable to perform operation on a detached sandbox")
@@ -512,33 +551,42 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
 
         if include_terminated or config.get("sandbox_v2") is True:
             try:
-                return await _Sandbox._from_name(
-                    SandboxImplV2, app_name, name, environment_name, client, include_terminated=include_terminated
-                )
+                return await _Sandbox._get_by_name(app_name, name, environment_name, client, include_terminated)
             except NotFoundError:
                 if include_terminated:
                     raise
 
-        return await _Sandbox._from_name(SandboxImplV1, app_name, name, environment_name, client)
+        return await _Sandbox._from_name_v1(app_name, name, environment_name, client)
 
     @staticmethod
-    async def _from_name(
-        impl_cls: type[SandboxImpl],
-        app_name: str,
-        name: str,
-        environment_name: str | None,
-        client: _Client,
-        *,
-        include_terminated: bool = False,
+    async def _get_by_name(
+        app_name: str, name: str, environment_name: str | None, client: _Client, include_terminated: bool
     ) -> "_Sandbox":
-        env_name = _get_environment_name(environment_name)
+        """Look up a Sandbox of any kind, persistent Sandboxes included, by name."""
+        req = api_pb2.SandboxGetByNameRequest(
+            name=name,
+            app_name=app_name,
+            environment_name=_get_environment_name(environment_name),
+            include_terminated=include_terminated,
+        )
+        resp = await get_sandbox_by_name(client, req)
+        impl = _impl_for_entry(client, resp.sandbox)
+        if impl is None:
+            raise ExecutionError(
+                f"Sandbox with name {name!r} in App {app_name!r} is of a kind this version of the Modal client "
+                "doesn't support. Upgrade the Modal client to use it."
+            )
+        return _Sandbox._from_impl(impl)
+
+    @staticmethod
+    async def _from_name_v1(app_name: str, name: str, environment_name: str | None, client: _Client) -> "_Sandbox":
+        """Look up a Sandbox by name through the RPC that predates persistent Sandboxes."""
         req = api_pb2.SandboxGetFromNameRequest(
             sandbox_name=name,
             app_name=app_name,
-            environment_name=env_name,
-            include_terminated=include_terminated,
+            environment_name=_get_environment_name(environment_name),
         )
-        resp = await impl_cls.lookup_by_name(client, req)
+        resp = await client._stub.SandboxGetFromName(req)
         impl = impl_class_for_sandbox_id(resp.sandbox_id)(
             client,
             resp.sandbox_id,
@@ -645,10 +693,15 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
 
         Setting tags replaces the Sandbox's entire tag set; passing an empty dict clears all tags.
 
+        Tags can only be set while the Sandbox is running. Once a Sandbox has terminated,
+        its tags can still be read with `get_tags` but can no longer be changed.
+
         Args:
             tags: Tag names and values to set on this sandbox.
             client: Deprecated. Prefer setting the client when creating or re-attaching to the sandbox.
 
+        Raises:
+            ConflictError: If the Sandbox has already terminated.
         """
         self._ensure_attached()
         if client is not None:
@@ -835,6 +888,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         path: PurePosixPath | str,
         image: _Image,
         *,
+        encryption_key: bytes | None = None,
         _experimental_encryption_key: bytes | None = None,
     ):
         """Mount an Image at a specified path in a running Sandbox.
@@ -852,6 +906,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         Args:
             path: Absolute mount point directory inside the sandbox (not `/`).
             image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+            encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
 
         Examples:
@@ -866,7 +921,8 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         """
         self._ensure_attached()
         image_id = _image_id_for_mount(image, "Sandbox.mount_image")
-        await self._impl.mount_image(path, image_id, encryption_key=_experimental_encryption_key)
+        key = _resolve_encryption_key(encryption_key, _experimental_encryption_key)
+        await self._impl.mount_image(path, image_id, encryption_key=key)
 
     async def unmount_image(self, path: PurePosixPath | str):
         """Unmount a previously mounted Image from a running Sandbox.
@@ -888,6 +944,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         *,
         timeout: int = 55,
         ttl: int | None = 30 * 24 * 3600,
+        encryption_key: bytes | None = None,
         _experimental_encryption_key: bytes | None = None,
     ) -> _Image:
         """Snapshot a directory in a running Sandbox, creating a new Image with its content.
@@ -900,6 +957,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
 
         Args:
             path: Absolute path of the directory inside the sandbox to snapshot.
+            encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
         Returns:
             An `Image` containing the directory contents.
@@ -915,9 +973,8 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             ```
         """
         self._ensure_attached()
-        return await self._impl.snapshot_directory(
-            path, timeout=timeout, ttl=ttl, encryption_key=_experimental_encryption_key
-        )
+        key = _resolve_encryption_key(encryption_key, _experimental_encryption_key)
+        return await self._impl.snapshot_directory(path, timeout=timeout, ttl=ttl, encryption_key=key)
 
     # Live handle methods
 
@@ -1085,6 +1142,27 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             await self._impl.poll()
         return self.returncode
 
+    async def status(self) -> SandboxStatus:
+        """Get a snapshot of the Sandbox's lifecycle status.
+
+        Prefer the predicates on the returned `SandboxStatus` (`is_running` and
+        `terminated_with_error`) for lifecycle decisions. To check for a specific state or termination
+        reason, compare `state` or `termination_reason` with `==`; they hold the closest value this
+        version of the client recognizes. For display and logging, use `state_name` and
+        `termination_reason_name`, which hold the values exactly as reported.
+
+        Returns:
+            The Sandbox's current `SandboxStatus`.
+
+        Examples:
+            ```py notest
+            status = sb.status()
+            if status.termination_reason == modal.types.SandboxTerminationReason.PREEMPTED:
+                sb = modal.Sandbox.create(...)  # Retry on a new host
+            ```
+        """
+        return await self._impl.status()
+
     async def _get_app_id(self) -> str:
         return await self._impl.get_app_id()
 
@@ -1096,9 +1174,6 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             raise_if_task_complete=raise_if_task_complete, timeout=timeout, retry_transient=retry_transient
         )
 
-    async def _resolve_task_id_for_logs(self) -> str:
-        return await self._impl.resolve_task_id_for_logs()
-
     async def _get_command_router_client(self, task_id: str) -> TaskCommandRouterClient:
         self._ensure_attached()
         return await self._impl.get_command_router_client(task_id)
@@ -1108,6 +1183,12 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         """Manage sidecar containers running in this Sandbox."""
         self._ensure_attached()
         return _SidecarManager(self)
+
+    @property
+    def processes(self) -> "_ProcessManager":
+        """Access processes started with `Sandbox.exec()`."""
+        self._ensure_attached()
+        return _ProcessManager(self)
 
     @overload
     async def exec(
@@ -1288,6 +1369,19 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         return _Sandbox._from_impl(impl)
 
     @property
+    def events(self) -> _SandboxEvents:
+        """Namespace for fetching exec, TCP, and HTTP activity in a Sandbox."""
+        self._ensure_attached()
+        if isinstance(self._impl, SandboxImplPersistent):
+            raise NotImplementedError("Events aren't supported for persistent Sandboxes yet.")
+
+        async def get_client() -> _Client:
+            self._ensure_attached()
+            return await self._impl._get_client()
+
+        return _SandboxEvents(self.object_id, get_client)
+
+    @property
     def filesystem(self) -> _SandboxFilesystem:
         """Namespace for Sandbox filesystem APIs."""
         self._ensure_attached()
@@ -1355,25 +1449,49 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         Returns:
             An async generator yielding `Sandbox` objects.
         """
-        impl_cls = SandboxImplV2 if config.get("sandbox_v2") is True else SandboxImplV1
-        environment_name = _get_environment_name() if impl_cls is SandboxImplV1 or not app_id else ""
-        if impl_cls is SandboxImplV2:
-            if not app_id:
-                deprecation_warning(
-                    (2026, 8, 10),
-                    "Listing Sandboxes without an `app_id` scans the entire Environment, which is deprecated. "
-                    "Pass an `app_id` to scope the query:\n\n"
-                    'app = modal.App.lookup("my-app")\n'
-                    "modal.Sandbox.list(app_id=app.app_id)",
-                )
-            app_id = app_id or ""
+        if config.get("sandbox_v2") is not True:
+            list_page = v1_list_page
+        elif app_id:
+            async for sandbox in _Sandbox._list_app(app_id, tags, client):
+                yield sandbox
+            return
+        else:
+            deprecation_warning(
+                (2026, 8, 10),
+                "Listing Sandboxes without an `app_id` scans the entire Environment, which is deprecated. "
+                "Pass an `app_id` to scope the query:\n\n"
+                'app = modal.App.lookup("my-app")\n'
+                "modal.Sandbox.list(app_id=app.app_id)",
+            )
+            list_page = v2_list_page
 
-        async for sandbox in _Sandbox._list(impl_cls, app_id, environment_name, tags, client):
+        async for sandbox in _Sandbox._list(list_page, app_id, _get_environment_name(), tags, client):
             yield sandbox
 
     @staticmethod
+    async def _list_app(
+        app_id: str, tags: dict[str, str] | None, client: _Client | None
+    ) -> AsyncGenerator["_Sandbox", None]:
+        """List an App's Sandboxes of every kind, newest first."""
+        if client is None:
+            client = await _Client.from_env()
+
+        tags_list = [api_pb2.SandboxTag(tag_name=name, tag_value=value) for name, value in tags.items()] if tags else []
+        page_token = ""
+        while True:
+            req = api_pb2.SandboxListPageRequest(app_id=app_id, tags=tags_list, page_token=page_token)
+            resp = await list_sandbox_page(client, req)
+            for entry in resp.sandboxes:
+                impl = _impl_for_entry(client, entry)
+                if impl is not None:
+                    yield _Sandbox._from_impl(impl)
+            if not resp.next_page_token:
+                return
+            page_token = resp.next_page_token
+
+    @staticmethod
     async def _list(
-        impl_cls: type[SandboxImpl],
+        list_page: Callable[[_Client, api_pb2.SandboxListRequest], Awaitable[api_pb2.SandboxListResponse]],
         app_id: str | None,
         environment_name: str,
         tags: dict[str, str] | None,
@@ -1395,7 +1513,7 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
             )
 
             # Fetches a batch of sandboxes.
-            resp = await impl_cls.list_page(client, req)
+            resp = await list_page(client, req)
 
             if not resp.sandboxes:
                 return
@@ -1417,8 +1535,8 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         if not app_id:
             raise ExecutionError("app_id should have been set during sandbox hydration")
 
-        task_id = await self._resolve_task_id_for_logs()
-        return _LogQueryData(await self._impl._get_client(), app_id, LogsFilters(task_id=task_id), self.object_id)
+        filters = await self._impl.log_filters()
+        return _LogQueryData(await self._impl._get_client(), app_id, filters, self.object_id)
 
     @property
     def logs(self) -> _SandboxLogsManager:
@@ -1439,33 +1557,79 @@ class _Sandbox(_Object, type_prefixes=("sb", "sx")):
         return _SandboxLogsManager(self)
 
 
+class _ProcessManager:
+    """mdmd:namespace
+
+    Looks up processes started with `Sandbox.exec()` in this Sandbox.
+    """
+
+    def __init__(self, sandbox: _Sandbox) -> None:
+        """mdmd:hidden"""
+        self._sandbox = sandbox
+
+    @overload
+    async def get(self, process_id: str, /, *, text: Literal[True] = True) -> _ContainerProcess[str]: ...
+
+    @overload
+    async def get(self, process_id: str, /, *, text: Literal[False]) -> _ContainerProcess[bytes]: ...
+
+    @overload
+    async def get(self, process_id: str, /, *, text: bool) -> _ContainerProcess[str] | _ContainerProcess[bytes]: ...
+
+    async def get(self, process_id: str, /, *, text: bool = True) -> _ContainerProcess[str] | _ContainerProcess[bytes]:
+        """Recover a process started with `Sandbox.exec()` in this Sandbox.
+
+        You can recover a process for up to 600 seconds after it exits, as long
+        as the Sandbox is still running.
+
+        Stdout and stderr default to text mode. Set `text=False` to read bytes instead.
+
+        Save the Sandbox's `object_id` and the process ID from `process.object_id`
+        when you start the process. In another program, use the saved IDs:
+
+        ```python notest
+        sandbox = modal.Sandbox.from_id(saved_sandbox_id)
+        process = sandbox.processes.get(saved_process_id)
+        ```
+        """
+        self._sandbox._ensure_attached()
+        if not process_id.startswith("ex-"):
+            raise InvalidError("Expected an object ID starting with 'ex-'.")
+        exec_id = process_id.removeprefix("ex-")
+        if not exec_id:
+            raise InvalidError("Invalid container process object ID")
+        try:
+            task_id = await self._sandbox._impl.get_task_id(raise_if_task_complete=True)
+            router = await self._sandbox._impl.get_command_router_client(task_id)
+            stdin_status = await router.exec_stdin_status(task_id, exec_id)
+        except (ConflictError, NotFoundError) as exc:
+            # A finished sandbox without a task ID or an expired exec can raise ConflictError.
+            raise NotFoundError("Container process not found in this Sandbox or has expired") from exc
+        client = await self._sandbox._impl._get_client()
+        if text:
+            return _ContainerProcess[str](exec_id, task_id, client, router, _stdin_status=stdin_status)
+        return _ContainerProcess[bytes](exec_id, task_id, client, router, text=False, _stdin_status=stdin_status)
+
+
 async def _container_exec(
     pty: bool,
     container_id: str = "",
     command: tuple[str, ...] = (),
-    sandbox_id_v2: str | None = None,
 ):
-    """Execute a command in a container.
-
-    For tasks belonging to V2 sandboxes, `sandbox_id_v2` may be set to the
-    sandbox ID; otherwise the V2 backend is used whenever the task ID itself
-    marks a V2 sandbox task.
-    """
+    """Execute a command in a container."""
     client = await _Client.from_env()
 
-    if sandbox_id_v2 is not None:
-        fetch_access = v2_command_router_access_fetcher(client, sandbox_id=sandbox_id_v2)
-    elif _is_v2_task_id(container_id):
+    if _is_v2_task_id(container_id):
         fetch_access = v2_command_router_access_fetcher(client, task_id=container_id)
     else:
         fetch_access = v1_command_router_access_fetcher(client, container_id)
     command_router_client = await TaskCommandRouterClient.connect(client, container_id, fetch_access)
 
-    process_id = str(uuid.uuid4())
+    exec_id = uuid.uuid4().hex
 
     start_req = sr_pb2.TaskExecStartRequest(
         task_id=container_id,
-        exec_id=process_id,
+        exec_id=exec_id,
         command_args=command,
         stdout_config=sr_pb2.TaskExecStdoutConfig.TASK_EXEC_STDOUT_CONFIG_PIPE,
         stderr_config=sr_pb2.TaskExecStderrConfig.TASK_EXEC_STDERR_CONFIG_PIPE,
@@ -1482,7 +1646,7 @@ async def _container_exec(
         # Pass bytes through unmodified; `attach()` writes them straight to the
         # local fd.
         await _ContainerProcess(
-            process_id,
+            exec_id,
             container_id,
             client,
             command_router_client=command_router_client,
@@ -1490,7 +1654,7 @@ async def _container_exec(
         ).attach()
     else:
         await _ContainerProcess(
-            process_id,
+            exec_id,
             container_id,
             client,
             command_router_client=command_router_client,

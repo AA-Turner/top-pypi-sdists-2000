@@ -4,6 +4,7 @@ common parts of the test suite for rapidfuzz
 
 from __future__ import annotations
 
+import platform
 from dataclasses import dataclass
 from math import isnan
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import pytest
 
 from rapidfuzz import process_cpp, process_py
+from rapidfuzz._utils import get_scorer_flags_py
 
 try:
     from pandas import NA as pandas_NA
@@ -19,9 +21,8 @@ except BaseException:
 
 
 def _get_scorer_flags_py(scorer: Any, scorer_kwargs: dict[str, Any]) -> tuple[int, int]:
-    params = getattr(scorer, "_RF_ScorerPy", None)
-    if params is not None:
-        flags = params["get_scorer_flags"](**scorer_kwargs)
+    flags = get_scorer_flags_py(scorer, scorer_kwargs)
+    if flags is not None:
         return (flags["worst_score"], flags["optimal_score"])
     return (0, 100)
 
@@ -325,7 +326,8 @@ class GenericScorer:
         # score_cutoff = kwargs.get("score_cutoff")
         kwargs = {k: v for k, v in kwargs.items() if k != "score_cutoff"}
 
-        maximum = self.get_scorer_flags(s1, s2, **kwargs)["maximum"]
+        flags = self.get_scorer_flags(s1, s2, **kwargs)
+        maximum = flags["maximum"]
 
         dist = call_and_maybe_catch(self._distance, s1, s2, catch_exceptions=catch_exceptions, **kwargs)
         sim = call_and_maybe_catch(self._similarity, s1, s2, catch_exceptions=catch_exceptions, **kwargs)
@@ -345,8 +347,9 @@ class GenericScorer:
             assert pytest.approx(dist / maximum) == norm_dist
             assert pytest.approx(sim / maximum) == norm_sim
         else:
-            assert pytest.approx(0.0) == norm_dist
-            assert pytest.approx(1.0) == norm_sim
+            expected_norm_sim = flags.get("norm_sim_if_maximum_is_0", 1.0)
+            assert pytest.approx(1.0 - expected_norm_sim) == norm_dist
+            assert pytest.approx(expected_norm_sim) == norm_sim
 
         return dist, sim, norm_dist, norm_sim
 
@@ -392,3 +395,9 @@ class GenericScorer:
         assert opcodes_.as_editops() == editops_
         assert opcodes_ == editops_.as_opcodes()
         return opcodes_
+
+
+# 32-bit x86 may use x87 math with excess precision, so a score exactly equal to
+# the cutoff can differ by an ulp and be rejected. This is not worth working around.
+IS_X87 = platform.machine().lower() in ("i386", "i486", "i586", "i686", "x86")
+requires_double_precision = pytest.mark.skipif(IS_X87, reason="exact score_cutoff results need double precision")

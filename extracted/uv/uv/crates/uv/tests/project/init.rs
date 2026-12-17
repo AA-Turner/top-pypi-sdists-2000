@@ -243,7 +243,8 @@ fn init_application() -> Result<()> {
     Hello from foo!
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -498,7 +499,8 @@ fn init_application_package() -> Result<()> {
     Hello from foo!
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -572,7 +574,8 @@ fn init_library() -> Result<()> {
     Hello from foo!
 
     ----- stderr -----
-    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+    warning: `VIRTUAL_ENV=[VENV]/` does not match the project environment path `.venv` and will be ignored
+      hint: Use `--active` to target the active environment instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Creating virtual environment at: .venv
     Resolved 1 package in [TIME]
@@ -1139,8 +1142,8 @@ fn init_script_shebang() -> Result<()> {
     uv_snapshot!(context.filters(), context.init().arg("--script").arg("script.py"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: If you execute script.py directly, it might ignore its inline metadata.
-    Consider replacing its shebang with: #!/usr/bin/env -S uv run --script
+    warning: If you execute `script.py` directly, it might ignore its inline metadata
+      hint: Consider replacing its shebang with `#!/usr/bin/env -S uv run --script`
     Initialized script at `script.py`
     ");
     let resulting_script = context.read("script.py");

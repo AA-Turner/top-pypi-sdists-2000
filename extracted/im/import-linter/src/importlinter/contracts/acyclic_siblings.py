@@ -4,7 +4,7 @@ from importlinter.application import rendering
 import dataclasses
 from importlinter.configuration import settings
 from collections.abc import Set, Mapping
-from typing import cast
+from typing import Any, cast
 from importlinter.domain.contract import Contract, ContractCheck
 from importlinter.domain.helpers import module_expressions_to_modules
 from importlinter.domain import fields
@@ -39,11 +39,11 @@ class AcyclicSiblingsContract(Contract):
     ancestors = fields.SetField(subfield=fields.ModuleExpressionField())
     depth = fields.IntegerField(minimum=0, default=DEFAULT_DEPTH)
     skip_descendants = fields.SetField(subfield=fields.ModuleExpressionField(), required=False)
-    ignore_imports = fields.SetField(subfield=fields.ImportExpressionField(), required=False)
-    unmatched_ignore_imports_alerting = fields.EnumField(AlertLevel, default=AlertLevel.ERROR)
+    ignored_imports = fields.SetField(subfield=fields.ImportExpressionField(), required=False)
+    unmatched_ignored_imports_alerting = fields.EnumField(AlertLevel, default=AlertLevel.ERROR)
     broken_contract_guidance = fields.TextField(required=False)
 
-    def check(self, graph: grimp.ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: grimp.ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         self._check_no_ancestors_and_descendant_expressions_are_the_same()
         ancestors = self._get_concrete_ancestors(graph)
         descendants_to_skip = self._get_concrete_skipped_descendants(graph)
@@ -51,8 +51,8 @@ class AcyclicSiblingsContract(Contract):
 
         import_removal = contract_utils.remove_ignored_imports_and_report(
             graph=graph,
-            ignore_imports=self.ignore_imports,  # type: ignore
-            unmatched_alerting=self.unmatched_ignore_imports_alerting,  # type: ignore
+            ignored_imports=self.ignored_imports,  # type: ignore
+            unmatched_alerting=self.unmatched_ignored_imports_alerting,  # type: ignore
         )
 
         cycle_breakers_by_package: dict[str, set[Import]] = {}

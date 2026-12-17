@@ -2131,6 +2131,7 @@ impl TestContext {
             EnvVars::SSL_CERT_FILE,
             EnvVars::UV_NATIVE_TLS,
             EnvVars::UV_SYSTEM_CERTS,
+            EnvVars::UV_TLS_CA_STORE,
         ];
 
         for env_var in EnvVars::all_names()
@@ -2290,6 +2291,7 @@ fn python_installations_for_versions(
                 &PythonRequest::parse(python_version),
                 EnvironmentPreference::OnlySystem,
                 PythonPreference::Managed,
+                None,
                 None,
                 &cache,
             ) {

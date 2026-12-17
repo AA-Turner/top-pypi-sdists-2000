@@ -1,5 +1,30 @@
+[project]
+name = "lupa"
+description = "Python wrapper around Lua and LuaJIT"
+authors = [
+    {name="Stefan Behnel", email="stefan_ml@behnel.de"},
+]
+maintainers = [
+    {name="Lupa-dev mailing list", email="lupa-dev@freelists.org"},
+]
+dynamic = ["classifiers", "license", "readme", "version"]
+requires-python = ">= 3.8"
+
+# Work around new-twine + old-packaging validation bug.
+# See https://github.com/pypa/twine/issues/1216
+#license-files = ["LICENSE.txt"]
+
+[project.urls]
+Homepage = "https://github.com/scoder/lupa"
+Issues = "https://github.com/scoder/lupa/issues"
+Changelog = "https://github.com/scoder/lupa/blob/master/CHANGES.rst"
+
 [build-system]
-requires = ["Cython>=3.2.4", "setuptools", "wheel"]
+requires = [
+    "Cython>=3.3.2 ; python_version >= '3.9'",
+    "Cython~=3.2.9 ; python_version < '3.9'",
+    "setuptools",
+]
 
 [tool.cibuildwheel]
 build-verbosity = 2
@@ -53,11 +78,3 @@ environment.CFLAGS = "-O3 -g1 -pipe -fPIC -flto -march=armv8-a -mtune=cortex-a72
 select = "*armv7l"
 inherit.environment = "append"
 environment.CFLAGS = "-O3 -g1 -pipe -fPIC -flto"
-
-[[tool.cibuildwheel.overrides]]
-#select = "*i686 *musllinux* *win32 *win_arm64 *macosx_x86_64 *armv7l"
-select = "*i686 *musllinux* *macosx_x86_64 *armv7l *ppc64le *riscv64"
-inherit.test-requires = "append"
-test-requires = ["abi3audit>=0.0.25"]
-inherit.test-command = "append"
-test-command = ["abi3audit --strict --report {wheel}"]

@@ -17,17 +17,16 @@ try:
 except ImportError:
     from distutils.core import setup, Extension
 
-VERSION = '2.8'
+VERSION = '2.9'
 
 extra_setup_args = {}
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 
 
-# support 'test' target if setuptools/distribute is available
-
-if 'setuptools' in sys.modules:
-    extra_setup_args['test_suite'] = 'lupa.tests.suite'
+## support 'test' target if setuptools is available
+#if 'setuptools' in sys.modules:
+#    extra_setup_args['test_suite'] = 'lupa.tests.suite'
 
 
 class PkgConfigError(RuntimeError):
@@ -305,9 +304,10 @@ def use_bundled_lua(path, macros):
     if libname == 'lua52':
         lua_sources.extend(['lbitlib.c', 'lcorolib.c', 'lctype.c'])
     src_dir = os.path.dirname(makefile)
+    rel_src_dir = os.path.relpath(src_dir, basedir)
     ext_libraries = [
         [libname, {
-            'sources': [os.path.join(src_dir, src) for src in lua_sources],
+            'sources': [os.path.join(rel_src_dir, src) for src in lua_sources],
             'include_dirs': [src_dir],
             'macros': macros,
         }]
@@ -504,16 +504,8 @@ cython_dependency = ([
 setup(
     name="lupa",
     version=VERSION,
-    author="Stefan Behnel",
-    author_email="stefan_ml@behnel.de",
-    maintainer="Lupa-dev mailing list",
-    maintainer_email="lupa-dev@freelists.org",
-    url="https://github.com/scoder/lupa",
-
-    description="Python wrapper around Lua and LuaJIT",
-
     long_description=long_description,
-    license='MIT style',
+    license="MIT",
     classifiers=[
         dev_status(VERSION),
         'Intended Audience :: Developers',
@@ -525,7 +517,6 @@ setup(
         'Operating System :: OS Independent',
         'Topic :: Software Development',
     ],
-    python_requires=">=3.8",
 
     packages=['lupa'],
     setup_requires=[cython_dependency],

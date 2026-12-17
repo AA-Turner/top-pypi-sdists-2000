@@ -8,9 +8,9 @@ use tracing::{debug, warn};
 use uv_cache::Cache;
 use uv_client::{BaseClientBuilder, RegistryClientBuilder};
 use uv_configuration::{
-    BuildIsolation, BuildOptions, Concurrency, Constraints, DryRun, ExtrasSpecification,
-    HashCheckingMode, IndexStrategy, KeyringProviderType, Modifications, NoSources,
-    PipInstallFormat, Reinstall, TargetTriple, Upgrade,
+    BreakSystemPackagesRequest, BuildIsolation, BuildOptions, CompileBytecodeRequest, Concurrency,
+    Constraints, DryRun, ExtrasSpecification, HashCheckingMode, IndexStrategy, KeyringProviderType,
+    Modifications, NoSources, PipInstallFormat, Reinstall, TargetTriple, Upgrade,
 };
 use uv_dispatch::{BuildDispatch, SharedState};
 use uv_distribution::LoweredExtraBuildDependencies;
@@ -30,7 +30,7 @@ use uv_python_discovery::find_environment;
 use uv_python_interpreter::PythonEnvironment;
 use uv_python_types::{
     EnvironmentPreference, Prefix, PythonArchitecture, PythonDownloads, PythonPreference,
-    PythonRequest, PythonVersion, Target,
+    PythonRequest, PythonVersion, SystemPythonRequest, Target,
 };
 use uv_requirements::{GroupsSpecification, RequirementsSource, RequirementsSpecification};
 use uv_resolver::{
@@ -57,7 +57,6 @@ use uv_resolve_operations::loggers::DefaultResolveLogger;
 use uv_resolve_operations::{resolution_markers, resolution_tags};
 
 /// Install a set of locked requirements into the current Python environment.
-#[expect(clippy::fn_params_excessive_bools)]
 pub async fn pip_sync(
     requirements: &[RequirementsSource],
     constraints: &[RequirementsSource],
@@ -66,7 +65,7 @@ pub async fn pip_sync(
     groups: &GroupsSpecification,
     reinstall: Reinstall,
     link_mode: LinkMode,
-    compile: bool,
+    compile_bytecode: CompileBytecodeRequest,
     hash_checking: Option<HashCheckingMode>,
     build_hash_checking: HashCheckingMode,
     index_options: PipIndexOptions,
@@ -93,8 +92,8 @@ pub async fn pip_sync(
     strict: bool,
     exclude_newer: ExcludeNewer,
     python: Option<String>,
-    system: bool,
-    break_system_packages: bool,
+    system: SystemPythonRequest,
+    break_system_packages: BreakSystemPackagesRequest,
     target: Option<Target>,
     prefix: Option<Prefix>,
     sources: NoSources,
@@ -234,7 +233,7 @@ pub async fn pip_sync(
 
     // If the environment is externally managed, abort.
     if let Some(externally_managed) = environment.interpreter().is_externally_managed() {
-        if break_system_packages {
+        if break_system_packages.is_enabled() {
             debug!("Ignoring externally managed environment due to `--break-system-packages`");
         } else {
             return if let Some(error) = externally_managed.into_error() {
@@ -516,7 +515,9 @@ pub async fn pip_sync(
         &reinstall,
         &build_options,
         link_mode,
-        compile.then_some(uv_install_operations::BytecodeCompilation::All),
+        compile_bytecode
+            .is_enabled()
+            .then_some(uv_install_operations::BytecodeCompilation::All),
         &hasher,
         &tags,
         &client,

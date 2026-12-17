@@ -5,11 +5,14 @@ import os
 import platform
 import socket
 import ssl as ssl_module
+import threading
 import time
 import typing
 import urllib.parse
 import uuid
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+import warnings
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any, Optional, TypeVar, Union
@@ -39,10 +42,11 @@ from .._traceback import print_server_warning, suppress_tb_frame
 from ..config import config
 from .async_utils import TaskContext, retry
 from .logger import logger
+from .ssl_utils import extra_ca_paths, load_extra_ca_certs
 
 RequestType = TypeVar("RequestType", bound=Message)
 ResponseType = TypeVar("ResponseType", bound=Message)
-MetadataProvider = Callable[[], Mapping[str, str]]
+MetadataProvider = Callable[[], Awaitable[Mapping[str, str]]]
 
 if typing.TYPE_CHECKING:
     import modal._grpc_client
@@ -76,6 +80,65 @@ class Subchannel:
         return True
 
 
+# Every name that `ssl.SSLObject.version()` reports for a protocol older than TLS 1.3.
+# Any other name is a newer protocol.
+_TLS_VERSIONS_BELOW_1_3 = frozenset({"SSLv2", "SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"})
+
+
+# Key exchange groups weaker than the ones Modal recommends, under each name OpenSSL uses for them.
+# Any other group passes without a warning, so a group the server adds later needs no client change.
+_WEAK_KEY_EXCHANGE_GROUPS = frozenset({"x25519", "secp256r1", "prime256v1", "p-256"})
+
+
+def _negotiated_key_exchange_group(ssl_object: Any) -> Optional[str]:
+    """Return the connection's key exchange group, or None when Python can't report it."""
+    # `group()` exists from Python 3.15, and raises when the linked TLS library can't report the group.
+    get_group = getattr(ssl_object, "group", None)
+    if get_group is None:
+        return None
+    try:
+        group = get_group()
+    except Exception:
+        # A failure to read the group must not break a connection that is otherwise working.
+        return None
+    return group if isinstance(group, str) else None
+
+
+def _warn_if_tls_outdated(protocol: H2Protocol) -> None:
+    """Warn when a connection negotiated weaker TLS parameters than Modal recommends.
+
+    At most one warning is issued per connection: a protocol older than TLS 1.3 is reported
+    on its own, so the key exchange group is only checked for TLS 1.3 or newer.
+    """
+    # grpclib has no public accessor for the transport, and deletes the attribute
+    # when the connection closes, which can happen right after the handshake.
+    transport = getattr(protocol.connection, "_transport", None)
+    if transport is None:
+        return
+    ssl_object = transport.get_extra_info("ssl_object")
+    if ssl_object is None:
+        return
+    # The messages don't name the server, so Python's default warning filter shows each once per process.
+    version = ssl_object.version()
+    if version in _TLS_VERSIONS_BELOW_1_3:
+        warnings.warn(
+            f"The connection to Modal is using {version}. Modal recommends TLS 1.3 or newer."
+            " Connections fall back to an older TLS version when Python is linked against an OpenSSL build"
+            " without TLS 1.3 support, or when a network proxy that inspects TLS traffic doesn't support TLS 1.3."
+        )
+        return
+    # Python older than 3.15 can't report the group, so those connections are never checked.
+    group = _negotiated_key_exchange_group(ssl_object)
+    if group is None or group.lower() not in _WEAK_KEY_EXCHANGE_GROUPS:
+        return
+    warnings.warn(
+        f"The connection to Modal negotiated the {group} key exchange group. Modal recommends the"
+        " X25519MLKEM768 hybrid post-quantum group, which is available when Python is linked against OpenSSL 3.5"
+        " or newer. Connections fall back to a weaker group when the OpenSSL configuration disables"
+        " X25519MLKEM768, or when a network proxy that inspects TLS traffic doesn't support it."
+    )
+
+
 class ModalChannel(grpclib.client.Channel):
     """Channel subclass with proxy support and graceful close guard.
 
@@ -86,6 +149,26 @@ class ModalChannel(grpclib.client.Channel):
     Close guard: when ``closed_error_message`` is provided, raises
     ``ClientClosed`` on new connection attempts after ``close()``.
     """
+
+    _ssl_context_cache: OrderedDict[tuple[str | None, str | None, str | None], ssl_module.SSLContext] = OrderedDict()
+    _ssl_context_cache_lock = threading.Lock()
+
+    def _get_client_ssl_context(self) -> ssl_module.SSLContext:
+        paths = extra_ca_paths()
+        with self._ssl_context_cache_lock:
+            if (context := self._ssl_context_cache.get(paths)) is not None:
+                self._ssl_context_cache.move_to_end(paths)
+                return context
+
+        context = self._get_default_ssl_context()
+        load_extra_ca_certs(context, *paths)
+
+        with self._ssl_context_cache_lock:
+            context = self._ssl_context_cache.setdefault(paths, context)
+            self._ssl_context_cache.move_to_end(paths)
+            if len(self._ssl_context_cache) > 16:
+                self._ssl_context_cache.popitem(last=False)
+            return context
 
     def __init__(
         self,
@@ -107,7 +190,7 @@ class ModalChannel(grpclib.client.Channel):
 
         ssl_context: ssl_module.SSLContext | None
         if ssl is True:
-            ssl_context = self._get_default_ssl_context()
+            ssl_context = self._get_client_ssl_context()
         elif isinstance(ssl, ssl_module.DefaultVerifyPaths):
             ssl_context = self._get_default_ssl_context(verify_paths=ssl)
         elif ssl is False:
@@ -152,6 +235,8 @@ class ModalChannel(grpclib.client.Channel):
             raise
         elapsed = time.monotonic() - started_at
         logger.debug(f"Connection to {target} established after {elapsed:.3f}s")
+        if tls:
+            _warn_if_tls_outdated(protocol)
         return protocol
 
     async def _open_connection(self) -> H2Protocol:
@@ -429,7 +514,7 @@ def create_channel(
         for k, v in metadata.items():
             event.metadata[k] = v
         if metadata_provider is not None:
-            provided_metadata = await asyncio.to_thread(metadata_provider)
+            provided_metadata = await metadata_provider()
             for k, v in provided_metadata.items():
                 event.metadata[k] = v
 
@@ -496,7 +581,8 @@ async def create_channel_with_fallbacks(
             raise
         return channel
 
-    first_exc: BaseException | None = None
+    first_exc: Exception | None = None
+    tls_exc: ssl_module.SSLCertVerificationError | None = None
     async with TaskContext() as tc:
         tasks = [tc.create_task(connect(i, url)) for i, url in enumerate(urls)]
         for attempt in asyncio.as_completed(tasks):
@@ -505,7 +591,16 @@ async def create_channel_with_fallbacks(
             except Exception as exc:
                 if first_exc is None:
                     first_exc = exc
+                if tls_exc is None and isinstance(exc, ssl_module.SSLCertVerificationError):
+                    tls_exc = exc
 
+    if tls_exc is not None:
+        reason = getattr(tls_exc, "verify_message", None) or str(tls_exc)
+        raise ConnectionError(
+            f"Could not connect to the Modal server. TLS certificate verification failed: {reason}. "
+            "If you're behind a TLS-intercepting proxy, set MODAL_EXTRA_CA_CERT_FILE to a PEM file containing "
+            "your proxy's CA certificate."
+        ) from tls_exc
     raise ConnectionError("Could not connect to the Modal server.") from first_exc
 
 

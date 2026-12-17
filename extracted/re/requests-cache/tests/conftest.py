@@ -171,14 +171,14 @@ def installed_session(tempfile_path) -> CachedSession:
 
 
 def mount_mock_adapter(session: CachedSession) -> CachedSession:
-    adapter = get_mock_adapter()
+    adapter = create_mock_adapter()
     for protocol in MOCK_PROTOCOLS:
         session.mount(protocol, adapter)
     session.mock_adapter = adapter
     return session
 
 
-def get_mock_adapter() -> Adapter:
+def create_mock_adapter() -> Adapter:
     """Get a requests-mock Adapter with some URLs mocked by default"""
     adapter = Adapter()
     adapter.register_uri(
@@ -273,18 +273,20 @@ def get_mock_adapter() -> Adapter:
     return adapter
 
 
-def get_mock_response(
+def create_mock_response(
     method='GET',
     url='https://img.site.com/base/img.jpg',
     status_code=200,
     headers=None,
     request_headers=None,
+    elapsed=timedelta(0),
 ):
     return MagicMock(
         url=url,
         status_code=status_code,
         headers=headers or {},
         request=Request(method=method, url=url, headers=request_headers or {}),
+        elapsed=elapsed,
     )
 
 

@@ -65,6 +65,7 @@ from datamodel_code_generator._json_schema import (
     SCHEMA_VALUE_KEYS,
     _rewrite_schema_refs,
     definition_ref,
+    json_nodes,
 )
 from datamodel_code_generator._paths import working_directory
 from datamodel_code_generator._process_state import ABSENT, PROCESS_STATE_LOCK, restore_entry
@@ -537,8 +538,10 @@ def _get_input_model_json_schema_class(
             ):
                 return
             in_place: dict[int, _CoreSchemaOrField] = {}
-            for node in [*_iter_json_refs(schema), *_iter_json_refs(list(self.definitions.values()))]:
-                if (definition := classes.get(node.get("$ref", ""))) is None:
+            for node in list(json_nodes([schema, *self.definitions.values()])):
+                if not (isinstance(node, dict) and isinstance(ref := node.get("$ref"), str)):
+                    continue
+                if (definition := classes.get(ref)) is None:
                     continue
                 keys = {key: value for key, value in node.items() if key != "$ref"}
                 node.clear()
@@ -841,21 +844,6 @@ def _bind_union_choices(union: core_schema.UnionSchema, targets: dict[int, JsonS
     """Bind each branch of a union's schema in ``targets``, keyed by a core schema its choice holds, to the choice."""
     for index, choice in enumerate(union["choices"]):
         _bind_union_choice(choice, targets, index)
-
-
-def _iter_json_refs(value: object) -> Iterator[JsonSchemaValue]:
-    """Yield each schema of a JSON Schema with a ``$ref``: every dict with a string ``$ref`` at any depth.
-
-    That is where Pydantic finds the references to its definitions when it drops the unused ones.
-    """
-    if isinstance(value, dict):
-        if isinstance(value.get("$ref"), str):
-            yield value
-        for item in value.values():
-            yield from _iter_json_refs(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _iter_json_refs(item)
 
 
 def _needs_arbitrary_types(schema: dict[str, object]) -> bool:
@@ -1361,7 +1349,7 @@ def _qualified_type_export(nested_type: type) -> str | None:
             parent = owner
             namespace = type.__dict__["__dict__"].__get__(owner)
         return qualname if namespace.get(name) is nested_type and getattr(parent, name, None) is nested_type else None
-    except Exception:  # ruff: ignore[blind-except]
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         # A user attribute hook may reject this optional path while the short export still works.
         return None
 
@@ -1579,7 +1567,7 @@ def _exported_runtime_symbol(tp: object, modules: list[str]) -> PythonTypeRuntim
                 if value is tp and name.isidentifier():
                     try:
                         exported = getattr(module, name)
-                    except Exception:  # ruff: ignore[blind-except]
+                    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
                         # A module hook can refuse an otherwise visible static export.
                         exported = None
                     if exported is tp:
@@ -1644,7 +1632,7 @@ def _reused_generic_definition(
     )
 
 
-def _filter_defs_by_strategy(  # ruff: ignore[too-many-positional-arguments]
+def _filter_defs_by_strategy(  # ruff: ignore[too-many-positional-parameters]
     schema: dict[str, Any],
     nested_models: dict[str, type],
     output_family: _OutputModelFamily | None,

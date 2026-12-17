@@ -32,6 +32,7 @@ from .literals import (
     CapacityProviderStateType,
     CodeSigningPolicyType,
     DirectS3ReadType,
+    DurableExecutionJobStatusType,
     EventSourceMappingMetricType,
     EventSourceMappingSystemLogLevelType,
     EventSourcePositionType,
@@ -66,6 +67,7 @@ from .literals import (
     SourceAccessTypeType,
     StateReasonCodeType,
     StateType,
+    StopDurableExecutionsByFunctionStatusFilterType,
     SystemLogLevelType,
     TracingModeType,
     UpdateRuntimeOnType,
@@ -103,6 +105,8 @@ __all__ = (
     "CallbackStartedDetailsTypeDef",
     "CallbackSucceededDetailsTypeDef",
     "CallbackTimedOutDetailsTypeDef",
+    "CancelDurableExecutionJobRequestTypeDef",
+    "CancelDurableExecutionJobResponseTypeDef",
     "CapacityProviderConfigTypeDef",
     "CapacityProviderLoggingConfigTypeDef",
     "CapacityProviderPermissionsConfigTypeDef",
@@ -168,6 +172,7 @@ __all__ = (
     "DestinationConfigTypeDef",
     "DocumentDBEventSourceConfigTypeDef",
     "DurableConfigTypeDef",
+    "DurableExecutionJobTypeDef",
     "EmptyResponseMetadataTypeDef",
     "EnvironmentErrorTypeDef",
     "EnvironmentResponseTypeDef",
@@ -223,6 +228,8 @@ __all__ = (
     "GetDurableExecutionHistoryRequestPaginateTypeDef",
     "GetDurableExecutionHistoryRequestTypeDef",
     "GetDurableExecutionHistoryResponseTypeDef",
+    "GetDurableExecutionJobRequestTypeDef",
+    "GetDurableExecutionJobResponseTypeDef",
     "GetDurableExecutionRequestTypeDef",
     "GetDurableExecutionResponseTypeDef",
     "GetDurableExecutionStateRequestPaginateTypeDef",
@@ -303,6 +310,9 @@ __all__ = (
     "ListCodeSigningConfigsRequestPaginateTypeDef",
     "ListCodeSigningConfigsRequestTypeDef",
     "ListCodeSigningConfigsResponseTypeDef",
+    "ListDurableExecutionJobsRequestPaginateTypeDef",
+    "ListDurableExecutionJobsRequestTypeDef",
+    "ListDurableExecutionJobsResponseTypeDef",
     "ListDurableExecutionsByFunctionRequestPaginateTypeDef",
     "ListDurableExecutionsByFunctionRequestTypeDef",
     "ListDurableExecutionsByFunctionResponseTypeDef",
@@ -396,6 +406,9 @@ __all__ = (
     "StepSucceededDetailsTypeDef",
     "StopDurableExecutionRequestTypeDef",
     "StopDurableExecutionResponseTypeDef",
+    "StopDurableExecutionsByFunctionDetailsTypeDef",
+    "StopDurableExecutionsByFunctionRequestTypeDef",
+    "StopDurableExecutionsByFunctionResponseTypeDef",
     "TagResourceRequestTypeDef",
     "TagsErrorTypeDef",
     "TargetTrackingScalingPolicyTypeDef",
@@ -521,6 +534,11 @@ class EventResultTypeDef(TypedDict):
     Truncated: NotRequired[bool]
 
 
+class CancelDurableExecutionJobRequestTypeDef(TypedDict):
+    FunctionName: str
+    JobId: str
+
+
 class LambdaManagedInstancesCapacityProviderConfigTypeDef(TypedDict):
     CapacityProviderArn: str
     PerExecutionEnvironmentMaxConcurrency: NotRequired[int]
@@ -565,6 +583,7 @@ class CapacityProviderVpcConfigTypeDef(TypedDict):
 class ChainedInvokeOptionsTypeDef(TypedDict):
     FunctionName: str
     TenantId: NotRequired[str]
+    ClientContext: NotRequired[str]
     XAmznTraceId: NotRequired[str]
 
 
@@ -758,6 +777,16 @@ class OnSuccessTypeDef(TypedDict):
     Destination: NotRequired[str]
 
 
+class DurableExecutionJobTypeDef(TypedDict):
+    JobId: str
+    JobStatus: DurableExecutionJobStatusType
+    JobType: Literal["StopDurableExecutionsByFunction"]
+    StartTimestamp: datetime
+    EndTimestamp: NotRequired[datetime]
+    Qualifier: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
 class EnvironmentErrorTypeDef(TypedDict):
     ErrorCode: NotRequired[str]
     Message: NotRequired[str]
@@ -897,6 +926,21 @@ class GetDurableExecutionHistoryRequestTypeDef(TypedDict):
     MaxItems: NotRequired[int]
     Marker: NotRequired[str]
     ReverseOrder: NotRequired[bool]
+
+
+class GetDurableExecutionJobRequestTypeDef(TypedDict):
+    FunctionName: str
+    JobId: str
+
+
+class StopDurableExecutionsByFunctionDetailsTypeDef(TypedDict):
+    Qualifier: NotRequired[str]
+    ExecutionStatuses: NotRequired[list[StopDurableExecutionsByFunctionStatusFilterType]]
+    StartedBefore: NotRequired[datetime]
+    DryRun: NotRequired[bool]
+    ApproximateExecutionsToStopCount: NotRequired[int]
+    StoppedExecutionCount: NotRequired[int]
+    StopReason: NotRequired[str]
 
 
 class GetDurableExecutionRequestTypeDef(TypedDict):
@@ -1079,6 +1123,16 @@ class ListCapacityProvidersRequestTypeDef(TypedDict):
 
 
 class ListCodeSigningConfigsRequestTypeDef(TypedDict):
+    Marker: NotRequired[str]
+    MaxItems: NotRequired[int]
+
+
+class ListDurableExecutionJobsRequestTypeDef(TypedDict):
+    FunctionName: str
+    Qualifier: NotRequired[str]
+    JobStatuses: NotRequired[Sequence[DurableExecutionJobStatusType]]
+    JobType: NotRequired[Literal["StopDurableExecutionsByFunction"]]
+    DryRun: NotRequired[bool]
     Marker: NotRequired[str]
     MaxItems: NotRequired[int]
 
@@ -1293,6 +1347,13 @@ class AddPermissionResponseTypeDef(TypedDict):
     ResponseMetadata: ResponseMetadataTypeDef
 
 
+class CancelDurableExecutionJobResponseTypeDef(TypedDict):
+    JobId: str
+    JobStatus: DurableExecutionJobStatusType
+    JobType: Literal["StopDurableExecutionsByFunction"]
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class ConcurrencyResponseTypeDef(TypedDict):
     ReservedConcurrentExecutions: int
     ResponseMetadata: ResponseMetadataTypeDef
@@ -1473,6 +1534,14 @@ class PutRuntimeManagementConfigResponseTypeDef(TypedDict):
 
 class StopDurableExecutionResponseTypeDef(TypedDict):
     StopTimestamp: datetime
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class StopDurableExecutionsByFunctionResponseTypeDef(TypedDict):
+    JobId: str
+    JobStatus: DurableExecutionJobStatusType
+    JobType: Literal["StopDurableExecutionsByFunction"]
+    StartTimestamp: datetime
     ResponseMetadata: ResponseMetadataTypeDef
 
 
@@ -1731,9 +1800,24 @@ class ListDurableExecutionsByFunctionRequestTypeDef(TypedDict):
     MaxItems: NotRequired[int]
 
 
+class StopDurableExecutionsByFunctionRequestTypeDef(TypedDict):
+    FunctionName: str
+    ExecutionStatuses: Sequence[StopDurableExecutionsByFunctionStatusFilterType]
+    Qualifier: NotRequired[str]
+    StartedBefore: NotRequired[TimestampTypeDef]
+    StopReason: NotRequired[str]
+    DryRun: NotRequired[bool]
+
+
 class DestinationConfigTypeDef(TypedDict):
     OnSuccess: NotRequired[OnSuccessTypeDef]
     OnFailure: NotRequired[OnFailureTypeDef]
+
+
+class ListDurableExecutionJobsResponseTypeDef(TypedDict):
+    Jobs: list[DurableExecutionJobTypeDef]
+    NextMarker: str
+    ResponseMetadata: ResponseMetadataTypeDef
 
 
 class EnvironmentResponseTypeDef(TypedDict):
@@ -1847,6 +1931,15 @@ class ListCodeSigningConfigsRequestPaginateTypeDef(TypedDict):
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
 
 
+class ListDurableExecutionJobsRequestPaginateTypeDef(TypedDict):
+    FunctionName: str
+    Qualifier: NotRequired[str]
+    JobStatuses: NotRequired[Sequence[DurableExecutionJobStatusType]]
+    JobType: NotRequired[Literal["StopDurableExecutionsByFunction"]]
+    DryRun: NotRequired[bool]
+    PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
 class ListDurableExecutionsByFunctionRequestPaginateTypeDef(TypedDict):
     FunctionName: str
     Qualifier: NotRequired[str]
@@ -1912,6 +2005,17 @@ class ListProvisionedConcurrencyConfigsRequestPaginateTypeDef(TypedDict):
 class ListVersionsByFunctionRequestPaginateTypeDef(TypedDict):
     FunctionName: str
     PaginationConfig: NotRequired[PaginatorConfigTypeDef]
+
+
+class GetDurableExecutionJobResponseTypeDef(TypedDict):
+    JobId: str
+    JobStatus: DurableExecutionJobStatusType
+    JobType: Literal["StopDurableExecutionsByFunction"]
+    StartTimestamp: datetime
+    EndTimestamp: datetime
+    FailureReason: str
+    StopDurableExecutionsByFunctionDetails: StopDurableExecutionsByFunctionDetailsTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
 
 
 class GetDurableExecutionResponseTypeDef(TypedDict):

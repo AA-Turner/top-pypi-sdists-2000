@@ -356,19 +356,6 @@ class RwSplitHost(AllOfValuesHost, GenerationStoreHost, Protocol):
     def _get_inline_required_names(self, schema: JsonSchemaObject) -> tuple[str, ...]:
         """Collect required names in declaration order from one schema and inline allOf items."""
 
-    def _get_raw_inherited_fields(
-        self,
-        reference: Reference,
-        active: frozenset[str],
-    ) -> list[DataModelFieldBase]:
-        """Recursively materialize one raw schema's effective fields without live reverse edges."""
-
-    def _get_ref_schema_rw_model_reference_facts(
-        self,
-        resolved_ref: str,
-    ) -> tuple[bool, tuple[str, ...]]:
-        """Return whether the raw schema at a key declares a flagged property, and else the keys its references name."""
-
     def _get_rw_model_variant_graph_node(self, resolved_ref: str) -> tuple[bool, tuple[str, ...]]:
         """Return whether the raw schema at a key declares a flagged property, and else the keys it references."""
 
@@ -429,9 +416,6 @@ class RwSplitHost(AllOfValuesHost, GenerationStoreHost, Protocol):
     ) -> str | list[str] | None:
         """Resolve base class(es) with priority: base_class_map (each name of a scope) > customBasePath > base_class."""
 
-    def _resolve_rw_model_reference(self, ref: str, defining_ref: str) -> str | None:
-        """Resolve a type-producing ref while keeping configured imports as graph leaves."""
-
     def _update_variant_additional_properties_metadata(
         self,
         reference_path: str,
@@ -491,7 +475,7 @@ def collect_inherited_fields_for_request_response(
     for resolved_ref in parser._linearize_inherited_schema_refs(base_classes):
         reference = parser.model_resolver.add_ref(resolved_ref, resolved=True)
         own_names = parser._raw_inherited_own_names_cache.get(resolved_ref)
-        raw_fields = parser._get_raw_inherited_fields(reference, active)
+        raw_fields = get_raw_inherited_fields(parser, reference, active)
         if own_names is None:
             own_names = parser._raw_inherited_own_names_cache.get(resolved_ref, frozenset())
         for field in raw_fields:
@@ -840,8 +824,8 @@ def splits_into_rw_model_variants(
         any(
             rw_model_fields_split(
                 parser,
-                parser._get_raw_inherited_fields(
-                    parser.model_resolver.add_ref(resolved_ref, resolved=True), frozenset()
+                get_raw_inherited_fields(
+                    parser, parser.model_resolver.add_ref(resolved_ref, resolved=True), frozenset()
                 ),
             )
             for resolved_ref in parser._linearize_inherited_schema_refs(base_classes or [])
@@ -924,7 +908,7 @@ def get_parsed_ref_schema_rw_model_field_facts(
     parser._rw_model_field_facts_in_progress.add(resolved_ref)
     try:
         reference = parser.model_resolver.add_ref(resolved_ref, resolved=True)
-        fields = parser._get_raw_inherited_fields(reference, frozenset())
+        fields = get_raw_inherited_fields(parser, reference, frozenset())
     except (Error, OSError):
         return None
     finally:
@@ -1046,7 +1030,7 @@ def get_rw_model_variant_graph_node(parser: RwSplitHost, resolved_ref: str) -> t
     (``_imports_type_reference``).
     """
     if "legacy-rw-parsed-facts" not in parser._legacy_rw_variants:
-        return parser._get_ref_schema_rw_model_reference_facts(resolved_ref)
+        return get_ref_schema_rw_model_reference_facts(parser, resolved_ref)
     facts = get_ref_schema_rw_model_field_facts(parser, resolved_ref)
     fields = parser._raw_inherited_fields_cache.get(resolved_ref)
     if fields is None:
@@ -1059,7 +1043,7 @@ def get_rw_model_variant_graph_node(parser: RwSplitHost, resolved_ref: str) -> t
         and (parser._rw_walk_reads_imported_fields or not parser._imports_type_reference(reference.path))
     }
     with legacy_rw_errors(parser):
-        has_inline_variant, raw_refs = parser._get_ref_schema_rw_model_reference_facts(resolved_ref)
+        has_inline_variant, raw_refs = get_ref_schema_rw_model_reference_facts(parser, resolved_ref)
     nested_refs.update(dict.fromkeys(raw_refs))
     return (facts is not None and (facts[0] or facts[1])) or has_inline_variant, tuple(nested_refs)
 
@@ -1148,7 +1132,7 @@ def get_ref_schema_rw_model_reference_facts(
                     return result
                 has_inline_variant = True
             case "ref":
-                if nested_ref := parser._resolve_rw_model_reference(cast("str", child.reference), resolved_ref):
+                if nested_ref := resolve_rw_model_reference(parser, cast("str", child.reference), resolved_ref):
                     references.setdefault(nested_ref, None)
             case "key":
                 references.setdefault(cast("str", child.reference), None)
@@ -1191,7 +1175,7 @@ def _member_base_refs(parser: RwSplitHost, child: TypedChild[JsonSchemaObject], 
         return
     schema = cast("JsonSchemaObject", child.schema)
     for ref in (schema.ref, schema.recursiveRef, schema.dynamicRef):
-        if ref and (nested_ref := parser._resolve_rw_model_reference(ref, defining_ref)):
+        if ref and (nested_ref := resolve_rw_model_reference(parser, ref, defining_ref)):
             yield nested_ref
 
 
@@ -1429,8 +1413,8 @@ def get_rw_model_variant_reference(
             return reference
 
     with legacy_rw_errors(parser):
-        source_variant_exists = parser._ref_schema_exists(
-            source_variant_ref := _get_rw_model_variant_source_path(base_reference, suffix)
+        source_variant_exists = _schema_refs.ref_schema_exists(
+            parser, source_variant_ref := _get_rw_model_variant_source_path(base_reference, suffix)
         )
     if source_variant_exists:
         parser.model_resolver.add_ref(source_variant_ref, resolved=True)

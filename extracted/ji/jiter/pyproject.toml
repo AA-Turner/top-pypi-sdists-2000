@@ -36,10 +36,15 @@ classifiers = [
 ]
 dynamic = ["version"]
 
+[project.urls]
+Homepage = "https://pydantic.dev/docs/jiter/"
+Documentation = "https://pydantic.dev/docs/jiter/"
+Source = "https://github.com/pydantic/jiter"
+
 [tool.maturin]
 module-name = "jiter"
 bindings = "pyo3"
 features = []
 editable-profile = "dev"
-pgo-command = "python bench.py jiter jiter-cache"
+pgo-command = "python bench.py --mode both jiter jiter-cache"
 manifest-path = "crates/jiter-python/Cargo.toml"

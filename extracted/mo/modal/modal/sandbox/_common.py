@@ -10,7 +10,7 @@ import time
 import typing
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Mapping, Sequence
-from pathlib import PurePosixPath
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from google.protobuf.message import Message
@@ -29,13 +29,15 @@ from .._outbound_policy import _OutboundPolicy, _validate_outbound_policy_compat
 from .._output.pty import get_pty_info
 from .._resolver import Resolver
 from .._resources import convert_fn_config_to_resources_config
+from .._supports_logs import LogsFilters
 from .._tunnel import Tunnel
 from .._utils.async_utils import TaskContext
 from .._utils.deprecation import deprecation_warning
 from .._utils.function_utils import parse_gpu_config
 from .._utils.grpc_utils import Retry
-from .._utils.mount_utils import validate_volumes, validate_volumes_by_object_id
+from .._utils.mount_utils import validate_mounted_objects, validate_volumes_by_object_id
 from .._utils.name_utils import check_object_name
+from .._utils.sandbox_fs_utils import is_absolute_sandbox_path
 from ..client import _Client
 from ..cloud_bucket_mount import _CloudBucketMount
 from ..config import config, logger
@@ -57,7 +59,7 @@ from ..mount import _Mount
 from ..proxy import _Proxy
 from ..secret import _resolvable_secrets, _Secret, _secret_sources
 from ..stream_type import StreamType
-from ..types import SandboxRuntime
+from ..types import SandboxRuntime, SandboxStatus
 from ..volume import _Volume, _volume_to_mount_proto
 from ._snapshot import _SandboxSnapshot
 from ._task_command_router_client import TaskCommandRouterClient
@@ -175,21 +177,31 @@ _CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MIN_LENGTH = 16
 _CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MAX_LENGTH = 512
 
 
-def _validate_experimental_encryption_key(key: bytes | None) -> bytes | None:
+def _resolve_encryption_key(
+    encryption_key: bytes | None,
+    experimental_encryption_key: bytes | None,
+) -> bytes | None:
+    if experimental_encryption_key is not None:
+        if encryption_key is not None:
+            raise InvalidError("Cannot specify both `encryption_key` and `_experimental_encryption_key`.")
+        deprecation_warning(
+            (2026, 12, 8), "The `_experimental_encryption_key` parameter is deprecated. Use `encryption_key` instead."
+        )
+        return experimental_encryption_key
+    return encryption_key
+
+
+def _validate_encryption_key(key: bytes | None) -> bytes | None:
     if key is None:
         return None
     if not isinstance(key, bytes):
-        raise TypeError("_experimental_encryption_key must be bytes")
+        raise TypeError("encryption_key must be bytes")
     if len(key) == 0:
-        raise InvalidError("_experimental_encryption_key must not be empty")
+        raise InvalidError("encryption_key must not be empty")
     if len(key) < _CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MIN_LENGTH:
-        raise InvalidError(
-            f"_experimental_encryption_key must be at least {_CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MIN_LENGTH} bytes"
-        )
+        raise InvalidError(f"encryption_key must be at least {_CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MIN_LENGTH} bytes")
     if len(key) > _CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MAX_LENGTH:
-        raise InvalidError(
-            f"_experimental_encryption_key must be at most {_CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MAX_LENGTH} bytes"
-        )
+        raise InvalidError(f"encryption_key must be at most {_CUSTOMER_SUPPLIED_ENCRYPTION_KEY_MAX_LENGTH} bytes")
     return key
 
 
@@ -245,6 +257,24 @@ def _get_sandbox_version(sandbox_id: str) -> SandboxVersion:
     return SandboxVersion.V2
 
 
+async def auth_metadata(client: _Client) -> list[tuple[str, str]]:
+    assert client._auth_token_manager
+    auth_token = await client._auth_token_manager.get_token()
+    return [("x-modal-auth-token", auth_token)]
+
+
+async def get_sandbox_by_name(
+    client: _Client, req: api_pb2.SandboxGetByNameRequest
+) -> api_pb2.SandboxGetByNameResponse:
+    """Look up a Sandbox of any kind by name."""
+    return await client._stub.SandboxGetByName(req, metadata=await auth_metadata(client))
+
+
+async def list_sandbox_page(client: _Client, req: api_pb2.SandboxListPageRequest) -> api_pb2.SandboxListPageResponse:
+    """Fetch one page of an App's Sandboxes of every kind."""
+    return await client._stub.SandboxListPage(req, metadata=await auth_metadata(client))
+
+
 def _result_returncode(result: api_pb2.GenericResult | None) -> int | None:
     if result is None or result.status == api_pb2.GenericResult.GENERIC_STATUS_UNSPECIFIED:
         return None
@@ -265,6 +295,11 @@ def _validate_exec_args(args: Sequence[str]) -> None:
         raise InvalidError(
             f"Total length of CMD arguments cannot exceed {ARG_MAX_BYTES} bytes (ARG_MAX). Got {total_arg_len} bytes."
         )
+
+
+def _validate_workdir(workdir: str | None) -> None:
+    if workdir is not None and not is_absolute_sandbox_path(workdir):
+        raise InvalidError(f"workdir must be an absolute path, got: {workdir}")
 
 
 def _build_outbound_network_access(
@@ -366,18 +401,22 @@ _SET_OUTBOUND_POLICY_STARTING_TIMEOUT: float = 60.0
 _SET_OUTBOUND_POLICY_STARTING_INTERVAL: float = 1.0
 
 
-def absolute_path_bytes(path: PurePosixPath | str, what: str) -> bytes:
-    posix_path = PurePosixPath(path)
-    if not posix_path.is_absolute():
-        raise InvalidError(f"{what} path must be absolute; got: {posix_path}")
-    return posix_path.as_posix().encode("utf8")
+def absolute_path_bytes(path: PurePath | str, what: str) -> bytes:
+    # Python before 3.12 joins a Windows path's drive root and its first folder with a second separator.
+    path_str = PurePosixPath(str(path) if isinstance(path, PureWindowsPath) else path).as_posix()
+    if not (is_absolute_sandbox_path(path_str) or re.fullmatch(r"[A-Za-z]:", path_str)):
+        raise InvalidError(f"{what} path must be absolute; got: {path_str}")
+    return path_str.encode("utf8")
 
 
 def split_volumes(
     volumes: Mapping[str | PurePosixPath, _Volume | _CloudBucketMount],
 ) -> tuple[list[tuple[str, _Volume]], list[tuple[str, _CloudBucketMount]]]:
     """Validate the volume mapping of a new Sandbox and split it into Volumes and cloud bucket mounts."""
-    mounted_objects = validate_volumes(volumes)
+    if not isinstance(volumes, dict):
+        raise InvalidError(f"`volumes` should be a dict[str | PurePosixPath, Volume], got {type(volumes)} instead")
+    mount_points = [(PurePath(p).as_posix(), v) for p, v in volumes.items()]
+    mounted_objects = validate_mounted_objects(mount_points)
     validated_volumes = [(k, v) for k, v in mounted_objects if isinstance(v, _Volume)]
     cloud_bucket_mounts = [(k, v) for k, v in mounted_objects if isinstance(v, _CloudBucketMount)]
     return validated_volumes, cloud_bucket_mounts
@@ -391,12 +430,18 @@ def scheduler_placement(region: str | Sequence[str] | None) -> api_pb2.Scheduler
 
 
 def open_port_specs(
-    encrypted_ports: Sequence[int], unencrypted_ports: Sequence[int], h2_ports: Sequence[int]
+    encrypted_ports: Sequence[int],
+    unencrypted_ports: Sequence[int],
+    h2_ports: Sequence[int],
+    h3_ports: Sequence[int],
 ) -> list[api_pb2.PortSpec]:
     open_ports = [api_pb2.PortSpec(port=port, unencrypted=False) for port in encrypted_ports]
     open_ports.extend([api_pb2.PortSpec(port=port, unencrypted=True) for port in unencrypted_ports])
     open_ports.extend(
         [api_pb2.PortSpec(port=port, unencrypted=False, tunnel_type=api_pb2.TUNNEL_TYPE_H2) for port in h2_ports]
+    )
+    open_ports.extend(
+        [api_pb2.PortSpec(port=port, unencrypted=False, tunnel_type=api_pb2.TUNNEL_TYPE_H3) for port in h3_ports]
     )
     return open_ports
 
@@ -446,6 +491,7 @@ class SandboxCreateArgs:
     pty_info: api_pb2.PTYInfo | None = None
     encrypted_ports: Sequence[int] = ()
     h2_ports: Sequence[int] = ()
+    h3_ports: Sequence[int] = ()
     unencrypted_ports: Sequence[int] = ()
     proxy: _Proxy | None = None
     readiness_probe: "Probe | None" = None
@@ -458,6 +504,9 @@ class SandboxCreateArgs:
     runtime: SandboxRuntime | None = None
     persistent: bool = False
     drain_timeout: int | None = None
+    session_timeout: int | None = None
+    session_idle_timeout: int | None = None
+    resume_on_connect: bool | None = None
 
 
 class SandboxCreateCommon:
@@ -471,15 +520,23 @@ class SandboxCreateCommon:
         a = create_args
         if a.timeout is None:
             raise InvalidError("`timeout=None` is only supported for experimental persistent Sandboxes.")
-        if a.drain_timeout is not None and not a.persistent:
+        for option, value in (
+            ("drain_timeout_secs", a.drain_timeout),
+            ("persistent_sandbox_session_timeout", a.session_timeout),
+            ("persistent_sandbox_session_idle_timeout", a.session_idle_timeout),
+        ):
+            if value is not None and not a.persistent:
+                raise InvalidError(
+                    f'`experimental_options["{option}"]` is only supported for experimental persistent Sandboxes.'
+                )
+        if a.resume_on_connect is not None and not a.persistent:
             raise InvalidError(
-                '`experimental_options["drain_timeout_secs"]` is only supported for experimental persistent Sandboxes.'
+                '`experimental_options["resume_on_connect"]` is only supported for experimental persistent Sandboxes.'
             )
         _validate_exec_args(a.args)
         if a.name is not None:
             check_object_name(a.name, "Sandbox")
-        if a.workdir is not None and not a.workdir.startswith("/"):
-            raise InvalidError(f"workdir must be an absolute path, got: {a.workdir}")
+        _validate_workdir(a.workdir)
         _validate_sandbox_runtime(a.runtime)
         gpus = a.gpu if isinstance(a.gpu, list) else [a.gpu]
         if a.gpu is not None and not all(isinstance(gpu, str) for gpu in gpus):
@@ -487,7 +544,7 @@ class SandboxCreateCommon:
         if a.gpu == []:
             raise InvalidError("`gpu` must name at least one GPU type when it is a list.")
 
-        if a.block_network and (a.encrypted_ports or a.h2_ports or a.unencrypted_ports):
+        if a.block_network and (a.encrypted_ports or a.h2_ports or a.h3_ports or a.unencrypted_ports):
             raise InvalidError("Cannot specify open ports when `block_network` is enabled")
         if a.experimental_outbound_policy is not None:
             check_experimental_outbound_policy_type(
@@ -524,7 +581,7 @@ class SandboxCreateCommon:
         self.image = a.image or _default_image
         self.volumes, self.cloud_bucket_mounts = split_volumes(a.volumes)
         self.network_access = network_access
-        self.open_ports = open_port_specs(a.encrypted_ports, a.unencrypted_ports, a.h2_ports)
+        self.open_ports = open_port_specs(a.encrypted_ports, a.unencrypted_ports, a.h2_ports, a.h3_ports)
         self.pty_info = default_pty_info() if a.pty else a.pty_info
         self.scheduler_placement = scheduler_placement(a.region)
 
@@ -578,6 +635,7 @@ class SandboxCreateCommon:
             timeout_secs=self.timeout,
             idle_timeout_secs=a.idle_timeout,
             drain_timeout_secs=a.drain_timeout,
+            resume_on_connect=bool(a.resume_on_connect),
             workdir=a.workdir,
             cloud_provider_str=a.cloud if a.cloud else None,  # pyright: ignore[reportArgumentType]
             runtime=a.runtime or config.get("function_runtime"),
@@ -739,17 +797,9 @@ class SandboxImpl(Protocol):
         ...
 
     @classmethod
-    async def lookup_by_name(
-        cls, client: _Client, req: api_pb2.SandboxGetFromNameRequest
-    ) -> api_pb2.SandboxGetFromNameResponse: ...
-
-    @classmethod
     async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> "SandboxImpl":
         """Look up the Sandbox with the given ID, returning an implementation holding its handle metadata."""
         ...
-
-    @classmethod
-    async def list_page(cls, client: _Client, req: api_pb2.SandboxListRequest) -> api_pb2.SandboxListResponse: ...
 
     @classmethod
     async def restore_from_memory_snapshot(
@@ -795,17 +845,19 @@ class SandboxImpl(Protocol):
 
     async def poll(self) -> None: ...
 
+    async def status(self) -> SandboxStatus: ...
+
     async def tunnels(self, timeout: int) -> dict[int, Tunnel]: ...
 
     async def get_task_id(
         self, raise_if_task_complete: bool = False, timeout: float | None = None, retry_transient: bool = False
     ) -> str: ...
 
-    async def resolve_task_id_for_logs(self) -> str:
-        """Try to resolve the task ID in one shot for historical log fetches.
+    async def log_filters(self) -> LogsFilters:
+        """Select the logs of the Sandbox's entrypoint, resolved in one shot for historical log fetches.
 
         For a historical log api, we should not wait for the task to be created.
-        If the Sandbox created logs worth fetching, the task ID should be available.
+        If the Sandbox created logs worth fetching, its task ID should be available.
         """
         ...
 
@@ -1042,12 +1094,22 @@ async def retry_while_starting(set_policy: Callable[[], Awaitable[object]]) -> N
         await asyncio.sleep(_SET_OUTBOUND_POLICY_STARTING_INTERVAL)
 
 
+EPHEMERAL_SECRETS_NEED_V2 = (
+    "`Secret.from_dict` Secrets in an `OutboundPolicy` aren't supported for Sandboxes with a GPU or PTY, "
+    "or when the `sandbox_v2` setting is turned off"
+)
+
+
 async def set_outbound_policy_request(
     client: _Client, sandbox_id: str, outbound_policy: _OutboundPolicy
 ) -> api_pb2.SandboxSetOutboundPolicyRequest:
     """Build the request that replaces a Sandbox's outbound policy, once the policy's Secrets are loaded."""
     await TaskContext.gather(*(secret.hydrate(client=client) for secret in outbound_policy._secrets()))
-    return api_pb2.SandboxSetOutboundPolicyRequest(sandbox_id=sandbox_id, outbound_policy=outbound_policy._to_proto())
+    return api_pb2.SandboxSetOutboundPolicyRequest(
+        sandbox_id=sandbox_id,
+        outbound_policy=outbound_policy._to_proto(),
+        outbound_policy_ephemeral_secrets=outbound_policy._ephemeral_secrets(),
+    )
 
 
 async def snapshot_filesystem_via_tcr(
@@ -1082,7 +1144,7 @@ async def mount_image_via_tcr(
         task_id=task_id,
         path=path_bytes,
         image_id=image_id,
-        customer_supplied_encryption_key=_validate_experimental_encryption_key(encryption_key),
+        customer_supplied_encryption_key=_validate_encryption_key(encryption_key),
         container_id=container_id,
     )
     await command_router_client.mount_image(req)
@@ -1113,7 +1175,7 @@ async def snapshot_directory_via_tcr(
         path=path_bytes,
         snapshot_id=str(uuid.uuid4()),
         ttl_seconds=wire_ttl_seconds,
-        customer_supplied_encryption_key=_validate_experimental_encryption_key(encryption_key),
+        customer_supplied_encryption_key=_validate_encryption_key(encryption_key),
         container_id=container_id,
     )
     res = await command_router_client.snapshot_directory(req, timeout=float(timeout))
@@ -1143,8 +1205,7 @@ async def exec_via_tcr(
     bufsize: Literal[-1, 1],
     container_id: str | None,
 ) -> _ContainerProcess[bytes] | _ContainerProcess[str]:
-    if workdir is not None and not workdir.startswith("/"):
-        raise InvalidError(f"workdir must be an absolute path, got: {workdir}")
+    _validate_workdir(workdir)
     _validate_exec_args(args)
 
     secrets = list(secrets or [])
@@ -1162,8 +1223,8 @@ async def exec_via_tcr(
     # scheduled before we can create a router client.
     command_router_client = await impl.get_command_router_client(task_id)
 
-    # Generate a random process ID to use as a combination of idempotency key/process identifier.
-    process_id = str(uuid.uuid4())
+    # The exec ID also serves as the idempotency key.
+    exec_id = uuid.uuid4().hex
     if stdout == StreamType.PIPE:
         stdout_config = sr_pb2.TaskExecStdoutConfig.TASK_EXEC_STDOUT_CONFIG_PIPE
     elif stdout == StreamType.DEVNULL:
@@ -1187,7 +1248,7 @@ async def exec_via_tcr(
     # Start the process.
     start_req = sr_pb2.TaskExecStartRequest(
         task_id=task_id,
-        exec_id=process_id,
+        exec_id=exec_id,
         command_args=args,
         stdout_config=stdout_config,
         stderr_config=stderr_config,
@@ -1201,7 +1262,7 @@ async def exec_via_tcr(
     _ = await command_router_client.exec_start(start_req)
 
     return _ContainerProcess(
-        process_id,
+        exec_id,
         task_id,
         client,
         command_router_client=command_router_client,

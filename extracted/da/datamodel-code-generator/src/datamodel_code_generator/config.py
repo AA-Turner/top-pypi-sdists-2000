@@ -378,6 +378,7 @@ class ParserConfig(BaseModel):
     merge_shared_variant_tags: bool = False
     use_unmapped_variant_tag_values: bool = False
     read_mapping_keys_by_schema_tag_type: bool = False
+    use_mapped_variants_beside_subtypes: bool = False
     use_root_types_for_mixed_union_map_keys: bool = False
     rename_redeclared_fields_hiding_types: bool = False
     rename_fields_hiding_types_from_type_checkers: bool = False
@@ -525,6 +526,7 @@ def _define_format_parser_configs(name: str) -> type[ParserConfig]:
         skip_path_extension_keys: bool = False
         use_enum_field_as_literal_in_operations: bool = False
         openapi_include_paths: list[str] | None = None
+        openapi_include_schemas: list[str] | None = None
         openapi_include_info_version: bool = False
         openapi_as_definitions: Sequence[OpenAPIAsDefinitions] = ()
         openapi_version: OpenAPIVersion | None = None
@@ -540,6 +542,7 @@ def _define_format_parser_configs(name: str) -> type[ParserConfig]:
         skip_path_extension_keys: bool = False
         use_enum_field_as_literal_in_operations: bool = False
         openapi_include_paths: list[str] | None = None
+        openapi_include_schemas: list[str] | None = None
         openapi_include_info_version: bool = False
         openapi_as_definitions: Sequence[OpenAPIAsDefinitions] = ()
         openapi_version: OpenAPIVersion | None = None

@@ -783,446 +783,438 @@ class ASGIMiddleware:
                 deadline.reset_deadline(deadline_token)
 
 
-# TODO: This was previously the `if "VERCEL_IPC_PATH" in os.environ`
-# branch, which has now been removed. To allow more readable PRs, I'm
-# going to leave dedenting this to a follow-up (-sully).
-with contextlib.nullcontext():
-    # Override urlopen from urllib3 (& requests) to send Request Metrics
-    try:
-        from urllib.parse import urlparse
+# Override urlopen from urllib3 (& requests) to send Request Metrics
+try:
+    from urllib.parse import urlparse
 
-        import urllib3  # type: ignore[import-not-found]
+    import urllib3  # type: ignore[import-not-found]
 
-        def timed_request(func: Any) -> Any:
-            fetch_id = 0
+    def timed_request(func: Any) -> Any:
+        fetch_id = 0
 
-            @functools.wraps(func)
-            def wrapper(
-                self: Any,
-                method: str,
-                url: str,
-                *args: Any,
-                **kwargs: Any,
-            ) -> Any:
-                nonlocal fetch_id
-                fetch_id += 1
-                start_time = int(time.time() * 1000)
-                result = func(self, method, url, *args, **kwargs)
-                elapsed_time = int(time.time() * 1000) - start_time
-                parsed_url = urlparse(url)
-                context = storage.get()
-                if context is not None:
-                    send_message(
-                        {
-                            "type": "metric",
-                            "payload": {
-                                "context": {
-                                    "invocationId": context["invocationId"],
-                                    "requestId": context["requestId"],
-                                },
-                                "type": "fetch-metric",
-                                "payload": {
-                                    "pathname": parsed_url.path,
-                                    "search": parsed_url.query,
-                                    "start": start_time,
-                                    "duration": elapsed_time,
-                                    "host": parsed_url.hostname or self.host,
-                                    "statusCode": result.status,
-                                    "method": method,
-                                    "id": fetch_id,
-                                },
-                            },
-                        }
-                    )
-                return result
-
-            return wrapper
-
-        _pool = urllib3.connectionpool.HTTPConnectionPool  # pyright: ignore[reportUnknownVariableType,reportUnknownMemberType]
-        _pool.urlopen = timed_request(_pool.urlopen)  # pyright: ignore[reportUnknownMemberType]
-    except Exception:
-        pass
-
-    class BaseHandler(BaseHTTPRequestHandler):
-        # Headers and body are separate small writes; without TCP_NODELAY,
-        # Nagle holds the body until the client ACKs the headers.
-        disable_nagle_algorithm = True
-
-        def end_headers(self) -> None:
-            # Only the first response reports timings, so every response after
-            # it pays one `is not None` and nothing more.
-            if _pending_server_timing is not None:
-                # The readiness ping is not an invocation, so it must not
-                # consume the timings the first real response reports.
-                path = split_request_target(getattr(self, "path", ""))[0]
-                if path != _PING_PATH:
-                    value = _take_cold_start_timing()
-                    if value is not None:
-                        self.send_header(_SERVER_TIMING_HEADER, value)
-            super().end_headers()
-
-        # Re-implementation of BaseHTTPRequestHandler's log_message method to
-        # log to stdout instead of stderr.
-        def log_message(self, format: str, *args: Any) -> None:
-            message = format % args
-            addr = self.address_string()
-            ts = self.log_date_time_string()
-            msg = message.translate(self._control_char_table)  # type: ignore[attr-defined]
-            sys.stdout.write(
-                f"{addr} - - [{ts}] {msg}\n",
-            )
-
-        def _vc_fire_end_once(self) -> None:
-            # Send the IPC "end" message exactly once per request. For a
-            # WebSocket upgrade this is called as soon as the 101 handshake is
-            # written so the platform can begin bidirectional streaming, while
-            # the WSGI worker thread keeps driving the socket. For regular
-            # requests it is called once the response is fully sent.
-            if getattr(self, "_vc_end_sent", False):
-                return
-            self._vc_end_sent = True
-            try:
-                wait_until = getattr(self, "_vc_wait_until", None)
-                if isinstance(wait_until, WaitUntilCollector):
-                    finish_wait_until(wait_until)
-            finally:
-                clear_runtime_cache_context()
-                clear_vercel_headers_context()
-                token = getattr(self, "_vc_end_token", None)
-                if token is not None:
-                    storage.reset(token)
+        @functools.wraps(func)
+        def wrapper(
+            self: Any,
+            method: str,
+            url: str,
+            *args: Any,
+            **kwargs: Any,
+        ) -> Any:
+            nonlocal fetch_id
+            fetch_id += 1
+            start_time = int(time.time() * 1000)
+            result = func(self, method, url, *args, **kwargs)
+            elapsed_time = int(time.time() * 1000) - start_time
+            parsed_url = urlparse(url)
+            context = storage.get()
+            if context is not None:
                 send_message(
                     {
-                        "type": "end",
+                        "type": "metric",
                         "payload": {
                             "context": {
-                                "invocationId": getattr(
-                                    self, "_vc_invocation_id", "0"
-                                ),
-                                "requestId": getattr(self, "_vc_request_id", 0),
-                            }
+                                "invocationId": context["invocationId"],
+                                "requestId": context["requestId"],
+                            },
+                            "type": "fetch-metric",
+                            "payload": {
+                                "pathname": parsed_url.path,
+                                "search": parsed_url.query,
+                                "start": start_time,
+                                "duration": elapsed_time,
+                                "host": parsed_url.hostname or self.host,
+                                "statusCode": result.status,
+                                "method": method,
+                                "id": fetch_id,
+                            },
                         },
                     }
                 )
+            return result
 
-        # Re-implementation of handle_one_request to send
-        # the end message after the response is fully sent.
-        def handle_one_request(self) -> None:
-            self._vc_end_sent = False
-            self._vc_end_token = None
-            self._vc_wait_until = None
-            self.raw_requestline = self.rfile.readline(65537)
-            if not self.raw_requestline:
-                self.close_connection = True
-                return
-            if not self.parse_request():
-                return
+        return wrapper
 
-            if split_request_target(self.path)[0] == _PING_PATH:
-                self.send_response(200)
-                self.end_headers()
-                return
+    _pool = urllib3.connectionpool.HTTPConnectionPool  # pyright: ignore[reportUnknownVariableType,reportUnknownMemberType]
+    _pool.urlopen = timed_request(_pool.urlopen)  # pyright: ignore[reportUnknownMemberType]
+except Exception:
+    pass
 
-            (
-                self.path,
-                self._vc_service_root_path,
-            ) = apply_service_route_prefix_to_target(self.path)
-            invocation_id = self.headers.get(
-                "x-vercel-internal-invocation-id",
-                "0",
-            )
-            raw_request_id = self.headers.get(
-                "x-vercel-internal-request-id",
-                "0",
-            )
-            request_id = int(raw_request_id) if raw_request_id.isdigit() else 0
-            self._vc_invocation_id = invocation_id
-            self._vc_request_id = request_id
-            del self.headers["x-vercel-internal-invocation-id"]
-            del self.headers["x-vercel-internal-request-id"]
-            del self.headers["x-vercel-internal-span-id"]
-            del self.headers["x-vercel-internal-trace-id"]
-            deadline_value = self.headers.get(deadline.INTERNAL_DEADLINE_HEADER)
-            with contextlib.suppress(Exception):
-                del self.headers[deadline.INTERNAL_DEADLINE_HEADER]
-            raw_internal_oidc_token = self.headers.get(
-                INTERNAL_OIDC_HEADER_NAME
-            )
-            internal_oidc_token = (
-                raw_internal_oidc_token
-                if isinstance(raw_internal_oidc_token, str)
-                else None
-            )
-            oidc_token = get_oidc_token_for_request(
-                has_public_oidc=bool(self.headers.get(OIDC_HEADER_NAME)),
-                internal_oidc_token=internal_oidc_token,
-            )
-            if oidc_token:
-                self.headers[OIDC_HEADER_NAME] = oidc_token
-            with contextlib.suppress(Exception):
-                del self.headers[INTERNAL_OIDC_HEADER_NAME]
-            strip_internal_headers(self.headers)
 
-            sc_no_header_leak = bool(
-                self.headers.get(SC_NO_HEADER_LEAK_HEADER),
-            )
-            set_runtime_cache_from_http_headers(self.headers)
-            for sc_header in SC_HEADERS_ALWAYS_STRIP:
-                with contextlib.suppress(Exception):
-                    del self.headers[sc_header]
-            if sc_no_header_leak:
-                for sc_header in SC_HEADERS_STRIP_ON_NO_LEAK:
-                    with contextlib.suppress(Exception):
-                        del self.headers[sc_header]
+class BaseHandler(BaseHTTPRequestHandler):
+    # Headers and body are separate small writes; without TCP_NODELAY,
+    # Nagle holds the body until the client ACKs the headers.
+    disable_nagle_algorithm = True
 
+    def end_headers(self) -> None:
+        # Only the first response reports timings, so every response after
+        # it pays one `is not None` and nothing more.
+        if _pending_server_timing is not None:
+            # The readiness ping is not an invocation, so it must not
+            # consume the timings the first real response reports.
+            path = split_request_target(getattr(self, "path", ""))[0]
+            if path != _PING_PATH:
+                value = _take_cold_start_timing()
+                if value is not None:
+                    self.send_header(_SERVER_TIMING_HEADER, value)
+        super().end_headers()
+
+    # Re-implementation of BaseHTTPRequestHandler's log_message method to
+    # log to stdout instead of stderr.
+    def log_message(self, format: str, *args: Any) -> None:
+        message = format % args
+        addr = self.address_string()
+        ts = self.log_date_time_string()
+        msg = message.translate(self._control_char_table)  # type: ignore[attr-defined]
+        sys.stdout.write(
+            f"{addr} - - [{ts}] {msg}\n",
+        )
+
+    def _vc_fire_end_once(self) -> None:
+        # Send the IPC "end" message exactly once per request. For a
+        # WebSocket upgrade this is called as soon as the 101 handshake is
+        # written so the platform can begin bidirectional streaming, while
+        # the WSGI worker thread keeps driving the socket. For regular
+        # requests it is called once the response is fully sent.
+        if getattr(self, "_vc_end_sent", False):
+            return
+        self._vc_end_sent = True
+        try:
+            wait_until = getattr(self, "_vc_wait_until", None)
+            if isinstance(wait_until, WaitUntilCollector):
+                finish_wait_until(wait_until)
+        finally:
+            clear_runtime_cache_context()
+            clear_vercel_headers_context()
+            token = getattr(self, "_vc_end_token", None)
+            if token is not None:
+                storage.reset(token)
             send_message(
                 {
-                    "type": "handler-started",
+                    "type": "end",
                     "payload": {
-                        "handlerStartedAt": int(time.time() * 1000),
                         "context": {
-                            "invocationId": invocation_id,
-                            "requestId": request_id,
-                        },
+                            "invocationId": getattr(
+                                self, "_vc_invocation_id", "0"
+                            ),
+                            "requestId": getattr(self, "_vc_request_id", 0),
+                        }
                     },
                 }
             )
 
-            self._vc_end_token = storage.set(
-                {
-                    "invocationId": invocation_id,
-                    "requestId": request_id,
-                }
-            )
-            deadline_token = deadline.set_deadline(deadline_value)
-            set_vercel_headers_from_http_headers(self.headers)
-            self._vc_wait_until = begin_wait_until()
+    # Re-implementation of handle_one_request to send
+    # the end message after the response is fully sent.
+    def handle_one_request(self) -> None:
+        self._vc_end_sent = False
+        self._vc_end_token = None
+        self._vc_wait_until = None
+        self.raw_requestline = self.rfile.readline(65537)
+        if not self.raw_requestline:
+            self.close_connection = True
+            return
+        if not self.parse_request():
+            return
 
+        if split_request_target(self.path)[0] == _PING_PATH:
+            self.send_response(200)
+            self.end_headers()
+            return
+
+        (
+            self.path,
+            self._vc_service_root_path,
+        ) = apply_service_route_prefix_to_target(self.path)
+        invocation_id = self.headers.get(
+            "x-vercel-internal-invocation-id",
+            "0",
+        )
+        raw_request_id = self.headers.get(
+            "x-vercel-internal-request-id",
+            "0",
+        )
+        request_id = int(raw_request_id) if raw_request_id.isdigit() else 0
+        self._vc_invocation_id = invocation_id
+        self._vc_request_id = request_id
+        del self.headers["x-vercel-internal-invocation-id"]
+        del self.headers["x-vercel-internal-request-id"]
+        del self.headers["x-vercel-internal-span-id"]
+        del self.headers["x-vercel-internal-trace-id"]
+        deadline_value = self.headers.get(deadline.INTERNAL_DEADLINE_HEADER)
+        with contextlib.suppress(Exception):
+            del self.headers[deadline.INTERNAL_DEADLINE_HEADER]
+        raw_internal_oidc_token = self.headers.get(INTERNAL_OIDC_HEADER_NAME)
+        internal_oidc_token = (
+            raw_internal_oidc_token
+            if isinstance(raw_internal_oidc_token, str)
+            else None
+        )
+        oidc_token = get_oidc_token_for_request(
+            has_public_oidc=bool(self.headers.get(OIDC_HEADER_NAME)),
+            internal_oidc_token=internal_oidc_token,
+        )
+        if oidc_token:
+            self.headers[OIDC_HEADER_NAME] = oidc_token
+        with contextlib.suppress(Exception):
+            del self.headers[INTERNAL_OIDC_HEADER_NAME]
+        strip_internal_headers(self.headers)
+
+        sc_no_header_leak = bool(
+            self.headers.get(SC_NO_HEADER_LEAK_HEADER),
+        )
+        set_runtime_cache_from_http_headers(self.headers)
+        for sc_header in SC_HEADERS_ALWAYS_STRIP:
+            with contextlib.suppress(Exception):
+                del self.headers[sc_header]
+        if sc_no_header_leak:
+            for sc_header in SC_HEADERS_STRIP_ON_NO_LEAK:
+                with contextlib.suppress(Exception):
+                    del self.headers[sc_header]
+
+        send_message(
+            {
+                "type": "handler-started",
+                "payload": {
+                    "handlerStartedAt": int(time.time() * 1000),
+                    "context": {
+                        "invocationId": invocation_id,
+                        "requestId": request_id,
+                    },
+                },
+            }
+        )
+
+        self._vc_end_token = storage.set(
+            {
+                "invocationId": invocation_id,
+                "requestId": request_id,
+            }
+        )
+        deadline_token = deadline.set_deadline(deadline_value)
+        set_vercel_headers_from_http_headers(self.headers)
+        self._vc_wait_until = begin_wait_until()
+
+        try:
+            self.handle_request()  # type: ignore[attr-defined]
+        finally:
             try:
-                self.handle_request()  # type: ignore[attr-defined]
+                self._vc_fire_end_once()
             finally:
-                try:
-                    self._vc_fire_end_once()
-                finally:
-                    # For a WebSocket upgrade _vc_fire_end_once runs at the
-                    # 101 handshake while this thread keeps driving the
-                    # socket. Keep the deadline readable until the handler
-                    # returns, mirroring Node: the platform still enforces
-                    # maxDuration on the invocation.
-                    deadline.reset_deadline(deadline_token)
+                # For a WebSocket upgrade _vc_fire_end_once runs at the
+                # 101 handshake while this thread keeps driving the
+                # socket. Keep the deadline readable until the handler
+                # returns, mirroring Node: the platform still enforces
+                # maxDuration on the invocation.
+                deadline.reset_deadline(deadline_token)
 
+
+try:
+    app_name, app_obj = resolve_app(
+        __vc_module, _entrypoint_modname, _entrypoint_varname
+    )
+except RuntimeError as exc:
+    _fatal(str(exc))
+
+handler_class: type[BaseHTTPRequestHandler] | None = None
+http_port: int | None = None
+run_server: Callable[[], None] | None = None
+shutdown_server: Callable[[], None] | None = None
+# True when the function is running on hive (foh).
+is_foh = False
+
+if (
+    app_name.lower() == "handler"
+    and isinstance(app_obj, type)
+    and issubclass(app_obj, BaseHTTPRequestHandler)
+):
+
+    class Handler(BaseHandler, app_obj):  # type: ignore[valid-type,misc]
+        def handle_request(self) -> None:
+            mname = "do_" + self.command
+            if not hasattr(self, mname):
+                self.send_error(
+                    http.HTTPStatus.NOT_IMPLEMENTED,
+                    f"Unsupported method ({self.command!r})",
+                )
+                return
+            method = getattr(self, mname)
+            method()
+            self.wfile.flush()
+
+    handler_class = Handler
+
+else:
     try:
-        app_name, app_obj = resolve_app(
-            __vc_module, _entrypoint_modname, _entrypoint_varname
+        detection_result = detect_app_type(
+            app_obj,  # pyright: ignore[reportUnknownArgumentType]
+            _entrypoint_modname,
+            app_name,
         )
     except RuntimeError as exc:
         _fatal(str(exc))
+    if detection_result[0] == "wsgi":
+        from io import BytesIO
 
-    handler_class: type[BaseHTTPRequestHandler] | None = None
-    http_port: int | None = None
-    run_server: Callable[[], None] | None = None
-    shutdown_server: Callable[[], None] | None = None
-    # True when the function is running on hive (foh).
-    is_foh = False
+        wsgi_user_app = detection_result[1]
+        string_types = (str,)
 
-    if (
-        app_name.lower() == "handler"
-        and isinstance(app_obj, type)
-        and issubclass(app_obj, BaseHTTPRequestHandler)
-    ):
+        def wsgi_encoding_dance(
+            s: str | bytes,
+            charset: str = "utf-8",
+            errors: str = "replace",
+        ) -> str:
+            if isinstance(s, str):
+                s = s.encode(charset)
+            return s.decode("latin1", errors)
 
-        class Handler(BaseHandler, app_obj):  # type: ignore[valid-type,misc]
+        class Handler(BaseHandler):  # type: ignore[no-redef]
             def handle_request(self) -> None:
-                mname = "do_" + self.command
-                if not hasattr(self, mname):
-                    self.send_error(
-                        http.HTTPStatus.NOT_IMPLEMENTED,
-                        f"Unsupported method ({self.command!r})",
-                    )
+                # Prepare WSGI environment
+                path, query = split_request_target(self.path)
+                service_root_path: str = getattr(
+                    self,
+                    "_vc_service_root_path",
+                    "",
+                )
+                try:
+                    body = read_wsgi_request_body(self.rfile, self.headers)
+                except ValueError as exc:
+                    self.log_error("invalid request body: %s", exc)
+                    self.send_error(400)
                     return
-                method = getattr(self, mname)
-                method()
-                self.wfile.flush()
+                env: dict[str, Any] = {
+                    "CONTENT_LENGTH": str(len(body)),
+                    "CONTENT_TYPE": self.headers.get("content-type", ""),
+                    "SCRIPT_NAME": service_root_path,
+                    "PATH_INFO": path,
+                    "QUERY_STRING": query,
+                    "REMOTE_ADDR": self.headers.get(
+                        "x-forwarded-for", self.headers.get("x-real-ip")
+                    ),
+                    "REQUEST_METHOD": self.command,
+                    "SERVER_NAME": self.headers.get("host", "lambda"),
+                    "SERVER_PORT": self.headers.get("x-forwarded-port", "80"),
+                    "SERVER_PROTOCOL": "HTTP/1.1",
+                    "wsgi.errors": sys.stderr,
+                    "wsgi.input": BytesIO(body),
+                    "wsgi.multiprocess": False,
+                    "wsgi.multithread": False,
+                    "wsgi.run_once": False,
+                    "wsgi.url_scheme": self.headers.get(
+                        "x-forwarded-proto", "http"
+                    ),
+                    "wsgi.version": (1, 0),
+                }
+                for key, value in env.items():
+                    if isinstance(value, string_types):
+                        env[key] = wsgi_encoding_dance(value)
+                for k, v in self.headers.items():
+                    # Hop-by-hop; body is already de-chunked (PEP 3333).
+                    if k.lower() == "transfer-encoding":
+                        continue
+                    env["HTTP_" + k.replace("-", "_").upper()] = v
+
+                if attach_wsgi_websocket(
+                    env,
+                    self.headers,
+                    self.connection,
+                    self._vc_fire_end_once,
+                ):
+                    # The hijacked connection cannot be reused for further
+                    # requests once the upgrade completes.
+                    self.close_connection = True
+
+                def start_response(
+                    status: str,
+                    headers: list[tuple[str, str]],
+                    exc_info: Any = None,
+                ) -> Callable[[bytes], Any]:
+                    code = int(status.split(" ", maxsplit=1)[0])
+                    self.send_response(code)
+                    for name, value in headers:
+                        self.send_header(name, value)
+                    self.end_headers()
+                    return self.wfile.write
+
+                # Call the application
+                response = wsgi_user_app(env, start_response)
+                try:
+                    for data in response:
+                        if data:
+                            self.wfile.write(data)
+                            self.wfile.flush()
+                finally:
+                    if hasattr(response, "close"):
+                        response.close()  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue]
 
         handler_class = Handler
 
     else:
-        try:
-            detection_result = detect_app_type(
-                app_obj,  # pyright: ignore[reportUnknownArgumentType]
-                _entrypoint_modname,
-                app_name,
+        # ASGI: Run with Uvicorn for proper lifespan
+        # and protocol handling
+        from vercel_runtime._vendor import uvicorn
+
+        asgi_user_app = detection_result[1]
+        asgi_app: _ASGIApp = ASGIMiddleware(asgi_user_app)
+
+        # Pre-bind a socket to obtain an ephemeral port for IPC announcement
+        sock = socket.socket(
+            socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP
+        )
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(2048)
+        # `server-started` needs an `int`, and `http_port` is `int | None`.
+        listen_port: int = sock.getsockname()[1]
+        http_port = listen_port
+
+        if os.environ.get("__VC_ASYNC_LIBRARY") == "trio":
+            from vercel_runtime import trio_guest
+
+            asgi_app = trio_guest.TrioGuestASGI(asgi_app)
+
+        config = uvicorn.Config(
+            app=asgi_app,
+            lifespan="auto",
+            access_log=False,
+            log_config=None,
+            log_level="warning",
+        )
+
+        # Only Hive waits for lifespan startup. Lambda counts the time
+        # until `server-started` against its Init phase budget, so
+        # elsewhere send it before lifespan startup as before.
+        is_foh = os.environ.get("VERCEL_IPC_PATH") == _HIVE_IPC_PATH
+        uvicorn_server: uvicorn.Server
+        if is_foh:
+            from vercel_runtime import asgi_server
+
+            uvicorn_server = asgi_server.ReadyAnnouncingServer(
+                config,
+                on_ready=functools.partial(_send_server_started, listen_port),
+                on_startup_failed=functools.partial(
+                    _fatal,
+                    "could not start ASGI application: lifespan startup failed",
+                ),
             )
-        except RuntimeError as exc:
-            _fatal(str(exc))
-        if detection_result[0] == "wsgi":
-            from io import BytesIO
-
-            wsgi_user_app = detection_result[1]
-            string_types = (str,)
-
-            def wsgi_encoding_dance(
-                s: str | bytes,
-                charset: str = "utf-8",
-                errors: str = "replace",
-            ) -> str:
-                if isinstance(s, str):
-                    s = s.encode(charset)
-                return s.decode("latin1", errors)
-
-            class Handler(BaseHandler):  # type: ignore[no-redef]
-                def handle_request(self) -> None:
-                    # Prepare WSGI environment
-                    path, query = split_request_target(self.path)
-                    service_root_path: str = getattr(
-                        self,
-                        "_vc_service_root_path",
-                        "",
-                    )
-                    try:
-                        body = read_wsgi_request_body(self.rfile, self.headers)
-                    except ValueError as exc:
-                        self.log_error("invalid request body: %s", exc)
-                        self.send_error(400)
-                        return
-                    env: dict[str, Any] = {
-                        "CONTENT_LENGTH": str(len(body)),
-                        "CONTENT_TYPE": self.headers.get("content-type", ""),
-                        "SCRIPT_NAME": service_root_path,
-                        "PATH_INFO": path,
-                        "QUERY_STRING": query,
-                        "REMOTE_ADDR": self.headers.get(
-                            "x-forwarded-for", self.headers.get("x-real-ip")
-                        ),
-                        "REQUEST_METHOD": self.command,
-                        "SERVER_NAME": self.headers.get("host", "lambda"),
-                        "SERVER_PORT": self.headers.get(
-                            "x-forwarded-port", "80"
-                        ),
-                        "SERVER_PROTOCOL": "HTTP/1.1",
-                        "wsgi.errors": sys.stderr,
-                        "wsgi.input": BytesIO(body),
-                        "wsgi.multiprocess": False,
-                        "wsgi.multithread": False,
-                        "wsgi.run_once": False,
-                        "wsgi.url_scheme": self.headers.get(
-                            "x-forwarded-proto", "http"
-                        ),
-                        "wsgi.version": (1, 0),
-                    }
-                    for key, value in env.items():
-                        if isinstance(value, string_types):
-                            env[key] = wsgi_encoding_dance(value)
-                    for k, v in self.headers.items():
-                        # Hop-by-hop; body is already de-chunked (PEP 3333).
-                        if k.lower() == "transfer-encoding":
-                            continue
-                        env["HTTP_" + k.replace("-", "_").upper()] = v
-
-                    if attach_wsgi_websocket(
-                        env,
-                        self.headers,
-                        self.connection,
-                        self._vc_fire_end_once,
-                    ):
-                        # The hijacked connection cannot be reused for further
-                        # requests once the upgrade completes.
-                        self.close_connection = True
-
-                    def start_response(
-                        status: str,
-                        headers: list[tuple[str, str]],
-                        exc_info: Any = None,
-                    ) -> Callable[[bytes], Any]:
-                        code = int(status.split(" ", maxsplit=1)[0])
-                        self.send_response(code)
-                        for name, value in headers:
-                            self.send_header(name, value)
-                        self.end_headers()
-                        return self.wfile.write
-
-                    # Call the application
-                    response = wsgi_user_app(env, start_response)
-                    try:
-                        for data in response:
-                            if data:
-                                self.wfile.write(data)
-                                self.wfile.flush()
-                    finally:
-                        if hasattr(response, "close"):
-                            response.close()  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue]
-
-            handler_class = Handler
-
         else:
-            # ASGI: Run with Uvicorn for proper lifespan
-            # and protocol handling
-            from vercel_runtime._vendor import uvicorn
+            uvicorn_server = uvicorn.Server(config)
+        run_server = functools.partial(uvicorn_server.run, sockets=[sock])
 
-            asgi_user_app = detection_result[1]
-            asgi_app: _ASGIApp = ASGIMiddleware(asgi_user_app)
+        def shutdown_uvicorn_server() -> None:
+            uvicorn_server.should_exit = True
 
-            # Pre-bind a socket to obtain an ephemeral port for IPC announcement
-            sock = socket.socket(
-                socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP
-            )
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(("127.0.0.1", 0))
-            sock.listen(2048)
-            # `server-started` needs an `int`, and `http_port` is `int | None`.
-            listen_port: int = sock.getsockname()[1]
-            http_port = listen_port
+        shutdown_server = shutdown_uvicorn_server
 
-            if os.environ.get("__VC_ASYNC_LIBRARY") == "trio":
-                from vercel_runtime import trio_guest
 
-                asgi_app = trio_guest.TrioGuestASGI(asgi_app)
-
-            config = uvicorn.Config(
-                app=asgi_app,
-                lifespan="auto",
-                access_log=False,
-                log_config=None,
-                log_level="warning",
-            )
-
-            # Only Hive waits for lifespan startup. Lambda counts the time
-            # until `server-started` against its Init phase budget, so
-            # elsewhere send it before lifespan startup as before.
-            is_foh = os.environ.get("VERCEL_IPC_PATH") == _HIVE_IPC_PATH
-            uvicorn_server: uvicorn.Server
-            if is_foh:
-                from vercel_runtime import asgi_server
-
-                uvicorn_server = asgi_server.ReadyAnnouncingServer(
-                    config,
-                    on_ready=functools.partial(
-                        _send_server_started, listen_port
-                    ),
-                    on_startup_failed=functools.partial(
-                        _fatal,
-                        "could not start ASGI application: "
-                        "lifespan startup failed",
-                    ),
-                )
-            else:
-                uvicorn_server = uvicorn.Server(config)
-            run_server = functools.partial(uvicorn_server.run, sockets=[sock])
-
-            def shutdown_uvicorn_server() -> None:
-                uvicorn_server.should_exit = True
-
-            shutdown_server = shutdown_uvicorn_server
-
-    if handler_class is not None:
-        # Explicit handler and WSGI cases - run a server from the handler
-        http_server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
-        http_port = http_server.server_address[1]
-        run_server = http_server.serve_forever
-        shutdown_server = http_server.shutdown
-    else:
-        # ASGI: server already set up
-        assert http_port and run_server
+if handler_class is not None:
+    # Explicit handler and WSGI cases - run a server from the handler
+    http_server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
+    http_port = http_server.server_address[1]
+    run_server = http_server.serve_forever
+    shutdown_server = http_server.shutdown
+else:
+    # ASGI: server already set up
+    assert http_port and run_server
 
 
 if "VERCEL_IPC_PATH" in os.environ:

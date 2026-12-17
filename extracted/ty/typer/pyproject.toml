@@ -44,7 +44,7 @@ dependencies = [
     "colorama; platform_system == 'Windows'",
 ]
 readme = "README.md"
-version = "0.29.3"
+version = "0.29.4"
 
 [project.urls]
 Homepage = "https://github.com/fastapi/typer"
@@ -79,7 +79,6 @@ github-actions = [
     "pydantic >=2.5.3",
     "pydantic-settings >=2.1.0",
     "pygithub >=2.3.0",
-    "smokeshow >=0.5.0",
 ]
 tests = [
     "coverage[toml] >=7.13",

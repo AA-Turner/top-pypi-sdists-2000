@@ -2,6 +2,7 @@
 This just contains tests for some extra edge cases not covered elsewhere.
 """
 
+from importlib.metadata import version
 from io import BytesIO
 import json
 
@@ -19,6 +20,9 @@ from requests_cache.cache_keys import (
 )
 
 CACHE_KEY = 'e25f7e6326966e82'
+
+# url-normalize<3 (the latest available for python<3.10) rewrites `?k=` to `?k`
+OLD_URL_NORMALIZE = int(version('url-normalize').split('.')[0]) < 3
 
 
 @pytest.mark.parametrize(
@@ -55,6 +59,42 @@ def test_create_key__normalize_key_only_params():
     request_1 = Request(method='GET', url='https://img.site.com/base/img.jpg?k=v&param_1')
     request_2 = Request(method='GET', url='https://img.site.com/base/img.jpg?param_1&k=v')
     assert create_key(request_1) == create_key(request_2)
+
+
+@pytest.mark.parametrize(
+    'url_1, url_2',
+    [
+        ('https://example.com?q=', 'https://example.com'),
+        ('https://example.com?k=v&q=', 'https://example.com?k=v'),
+        pytest.param(
+            'https://example.com?q=',
+            'https://example.com?q',
+            marks=pytest.mark.xfail(
+                OLD_URL_NORMALIZE, reason='url-normalize<3 drops the trailing = in ?k=', strict=True
+            ),
+        ),
+        ('https://example.com?q=', 'https://example.com?q=v'),
+    ],
+)
+def test_create_key__empty_param_value(url_1, url_2):
+    """A param with an empty value should not match a missing param, key-only param, or a
+    param with a value
+    """
+    assert create_key(Request('GET', url_1)) != create_key(Request('GET', url_2))
+
+
+def test_create_key__empty_param_value__normalized():
+    """Params with empty values should still be sorted, and match the same params from a dict"""
+    request_1 = Request('GET', 'https://example.com?q=&k=v')
+    request_2 = Request('GET', 'https://example.com', params={'k': 'v', 'q': ''})
+    assert create_key(request_1) == create_key(request_2)
+
+
+def test_create_key__empty_param_value__form_body():
+    """A form field with an empty value should not match a missing field"""
+    request_1 = Request('POST', 'https://example.com', data={'k': 'v', 'q': ''})
+    request_2 = Request('POST', 'https://example.com', data={'k': 'v'})
+    assert create_key(request_1) != create_key(request_2)
 
 
 def test_create_key__normalize_duplicate_params():
@@ -108,6 +148,24 @@ def test_redact_response__escaped_params():
     )
     if hasattr(redacted_response.raw, 'url'):
         assert redacted_response.raw.url == 'https://img.site.com/base/img.jpg?where=code%3D123'
+
+
+@pytest.mark.parametrize('header_name', ['Authorization', 'authorization', 'AUTHORIZATION'])
+def test_redact_response__header_name_case(header_name):
+    """redact_response() should redact headers matching ignored_parameters regardless of the
+    case used for the header name, since HTTP header names are case-insensitive (RFC 9110)"""
+    url = 'https://img.site.com/base/img.jpg'
+    request = Request(method='GET', url=url, headers={header_name: 'secret-token'}).prepare()
+    response = Response()
+    response.url = url
+    response.request = request
+    response.headers = {header_name: 'secret-token'}
+    response.raw = HTTPResponse(request_url=url)
+
+    redacted_response = redact_response(response, ['Authorization'])
+
+    assert redacted_response.request.headers[header_name] == 'REDACTED'
+    assert redacted_response.headers[header_name] == 'REDACTED'
 
 
 @pytest.mark.parametrize(
@@ -232,8 +290,7 @@ def test_normalize_request__file_like_reset_fails():
 
 
 def test_normalize_headers__single_header_value_as_bytes():
-    headers = {'Accept': b'gzip'}
-    norm_headers = normalize_headers(headers)
+    norm_headers = normalize_headers({'Accept': b'gzip'})
     assert norm_headers == {'Accept': 'gzip'}
 
 
@@ -244,8 +301,7 @@ def test_normalize_headers__multiple_header_values_as_bytes():
 
 
 def test_normalize_headers__single_header_value_as_string():
-    headers = {'Accept': 'gzip'}
-    norm_headers = normalize_headers(headers)
+    norm_headers = normalize_headers({'Accept': 'gzip'})
     assert norm_headers == {'Accept': 'gzip'}
 
 
@@ -262,3 +318,108 @@ def test_remove_ignored_headers__empty():
         headers={'foo': 'bar'},
     )
     assert normalize_request(request.prepare(), ignored_parameters=None).headers == request.headers
+
+
+def test_normalize_headers__case_insensitive_match():
+    """Header names are case-insensitive, so a differently-cased header matching
+    ignored_parameters should still be redacted"""
+    norm_headers = normalize_headers(
+        {'X-API-KEY': 'secret', 'authorization': 'Bearer secret'},
+        ignored_parameters=['X-Api-Key', 'Authorization'],
+    )
+    assert norm_headers == {'X-API-KEY': 'REDACTED', 'authorization': 'REDACTED'}
+
+
+def test_redact_response__next_request():
+    """redact_response() should redact the next request in a redirect chain (CachedResponse._next)"""
+    url = 'https://img.site.com/base/img.jpg?api_key=secret'
+    request = Request(method='GET', url=url, headers={'Authorization': 'secret-token'}).prepare()
+    response = Response()
+    response.url = url
+    response.request = request
+    response.raw = HTTPResponse(request_url=url)
+    response._next = Request(
+        method='GET', url=url, headers={'Authorization': 'secret-token'}
+    ).prepare()
+
+    redacted_response = redact_response(response, ['Authorization', 'api_key'])
+
+    assert 'secret' not in redacted_response._next.url
+    assert redacted_response._next.headers['Authorization'] == 'REDACTED'
+
+
+def test_redact_response__history():
+    """redact_response() should recursively redact redirect history entries"""
+    url = 'https://img.site.com/base/img.jpg?api_key=secret'
+    request = Request(method='GET', url=url, headers={'Authorization': 'secret-token'}).prepare()
+
+    redirect = Response()
+    redirect.url = url
+    redirect.request = request
+    redirect.raw = HTTPResponse(request_url=url)
+    redirect.headers = {'Location': url}
+
+    response = Response()
+    response.url = 'https://img.site.com/base/final.jpg'
+    response.request = Request(method='GET', url=response.url).prepare()
+    response.raw = HTTPResponse(request_url=response.url)
+    response.history = [redirect]
+
+    redacted_response = redact_response(response, ['Authorization', 'api_key'])
+    hop = redacted_response.history[0]
+
+    assert 'secret' not in hop.url
+    assert 'secret' not in hop.request.url
+    assert 'secret' not in hop.headers['Location']
+    assert hop.request.headers['Authorization'] == 'REDACTED'
+
+
+def test_redact_response__content_root_key():
+    """redact_response() should redact ignored params in a JSON request body both under
+    content_root_key and at the top level"""
+    url = 'https://img.site.com/base/img.jpg'
+    request = Request(
+        method='POST',
+        url=url,
+        json={'api_key': 'secret', 'auth': {'api_key': 'secret'}, 'query': 'hello'},
+        headers={'Content-Type': 'application/json'},
+    ).prepare()
+    response = Response()
+    response.url = url
+    response.request = request
+    response.raw = HTTPResponse(request_url=url)
+
+    redacted_response = redact_response(response, ['api_key'], content_root_key='auth')
+
+    assert json.loads(redacted_response.request.body) == {
+        'api_key': 'REDACTED',
+        'auth': {'api_key': 'REDACTED'},
+        'query': 'hello',
+    }
+
+
+@pytest.mark.parametrize(
+    'location, expected',
+    [
+        (
+            '/next?b=2&a=&sig=a%2Fb&api_key=secret#frag',
+            '/next?b=2&a=&sig=a%2Fb&api_key=REDACTED#frag',
+        ),
+        ('https://site.com/next?api%5Fkey=secret&b', 'https://site.com/next?api%5Fkey=REDACTED&b'),
+        ('https://site.com/next?b=2&a=1', 'https://site.com/next?b=2&a=1'),
+        ('https://site.com/next', 'https://site.com/next'),
+    ],
+)
+def test_redact_response__location(location, expected):
+    """redact_response() should redact ignored params in a Location header without otherwise
+    changing the URL, so it can still be followed"""
+    url = 'https://img.site.com/base/img.jpg'
+    response = Response()
+    response.url = url
+    response.request = Request(method='GET', url=url).prepare()
+    response.raw = HTTPResponse(request_url=url)
+    response.headers = {'Location': location}
+
+    redacted_response = redact_response(response, ['api_key'])
+
+    assert redacted_response.headers['Location'] == expected

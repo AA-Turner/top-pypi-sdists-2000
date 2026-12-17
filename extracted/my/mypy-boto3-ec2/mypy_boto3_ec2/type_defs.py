@@ -295,6 +295,7 @@ from .literals import (
     ManagedByType,
     ManagedResourceDefaultVisibilityType,
     MarketTypeType,
+    MaxRulesUpdateStatusCodeType,
     MembershipTypeType,
     MetadataDefaultHttpTokensStateType,
     MetricType,
@@ -2803,6 +2804,7 @@ __all__ = (
     "MaintenanceDetailsTypeDef",
     "ManagedPrefixListTypeDef",
     "ManagedResourceVisibilitySettingsTypeDef",
+    "MaxRulesUpdateTypeDef",
     "MediaAcceleratorInfoTypeDef",
     "MediaDeviceInfoTypeDef",
     "MediaDeviceMemoryInfoTypeDef",
@@ -2914,6 +2916,8 @@ __all__ = (
     "ModifyReservedInstancesResultTypeDef",
     "ModifyRouteServerRequestTypeDef",
     "ModifyRouteServerResultTypeDef",
+    "ModifySecurityGroupAttributeRequestTypeDef",
+    "ModifySecurityGroupAttributeResultTypeDef",
     "ModifySecurityGroupRulesRequestTypeDef",
     "ModifySecurityGroupRulesResultTypeDef",
     "ModifySnapshotAttributeRequestSnapshotModifyAttributeTypeDef",
@@ -3257,6 +3261,8 @@ __all__ = (
     "ResetInstanceAttributeRequestTypeDef",
     "ResetNetworkInterfaceAttributeRequestNetworkInterfaceResetAttributeTypeDef",
     "ResetNetworkInterfaceAttributeRequestTypeDef",
+    "ResetSecurityGroupAttributeRequestTypeDef",
+    "ResetSecurityGroupAttributeResultTypeDef",
     "ResetSnapshotAttributeRequestSnapshotResetAttributeTypeDef",
     "ResetSnapshotAttributeRequestTypeDef",
     "ResourceStatementRequestTypeDef",
@@ -8847,6 +8853,12 @@ class MacSystemIntegrityProtectionConfigurationTypeDef(TypedDict):
     Status: NotRequired[MacSystemIntegrityProtectionSettingStatusType]
 
 
+class MaxRulesUpdateTypeDef(TypedDict):
+    Value: NotRequired[int]
+    Status: NotRequired[MaxRulesUpdateStatusCodeType]
+    Message: NotRequired[str]
+
+
 class MediaDeviceMemoryInfoTypeDef(TypedDict):
     SizeInMiB: NotRequired[int]
 
@@ -9107,6 +9119,12 @@ class ModifyRouteServerRequestTypeDef(TypedDict):
     PersistRoutes: NotRequired[RouteServerPersistRoutesActionType]
     PersistRoutesDuration: NotRequired[int]
     SnsNotificationsEnabled: NotRequired[bool]
+    DryRun: NotRequired[bool]
+
+
+class ModifySecurityGroupAttributeRequestTypeDef(TypedDict):
+    GroupId: str
+    MaxRules: NotRequired[int]
     DryRun: NotRequired[bool]
 
 
@@ -9985,6 +10003,12 @@ class ResetNetworkInterfaceAttributeRequestTypeDef(TypedDict):
     NetworkInterfaceId: str
     DryRun: NotRequired[bool]
     SourceDestCheck: NotRequired[str]
+
+
+class ResetSecurityGroupAttributeRequestTypeDef(TypedDict):
+    GroupId: str
+    Attribute: Literal["maxRules"]
+    DryRun: NotRequired[bool]
 
 
 class ResetSnapshotAttributeRequestSnapshotResetAttributeTypeDef(TypedDict):
@@ -11878,6 +11902,7 @@ class CreateSecurityGroupResultTypeDef(TypedDict):
     GroupId: str
     Tags: list[TagTypeDef]
     SecurityGroupArn: str
+    MaxRules: int
     ResponseMetadata: ResponseMetadataTypeDef
 
 
@@ -12315,6 +12340,7 @@ class SecurityGroupForVpcTypeDef(TypedDict):
     GroupId: NotRequired[str]
     Tags: NotRequired[list[TagTypeDef]]
     PrimaryVpcId: NotRequired[str]
+    MaxRules: NotRequired[int]
 
 
 class ServiceLinkVirtualInterfaceTypeDef(TypedDict):
@@ -18740,6 +18766,18 @@ class MacModificationTaskTypeDef(TypedDict):
     TaskType: NotRequired[MacModificationTaskTypeType]
 
 
+class ModifySecurityGroupAttributeResultTypeDef(TypedDict):
+    GroupId: str
+    MaxRulesUpdate: MaxRulesUpdateTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
+class ResetSecurityGroupAttributeResultTypeDef(TypedDict):
+    GroupId: str
+    MaxRulesUpdate: MaxRulesUpdateTypeDef
+    ResponseMetadata: ResponseMetadataTypeDef
+
+
 class MediaDeviceInfoTypeDef(TypedDict):
     Count: NotRequired[int]
     Name: NotRequired[str]
@@ -22009,6 +22047,8 @@ class SecurityGroupTypeDef(TypedDict):
     Tags: NotRequired[list[TagTypeDef]]
     VpcId: NotRequired[str]
     SecurityGroupArn: NotRequired[str]
+    MaxRules: NotRequired[int]
+    MaxRulesUpdate: NotRequired[MaxRulesUpdateTypeDef]
     OwnerId: NotRequired[str]
     GroupName: NotRequired[str]
     Description: NotRequired[str]
@@ -24311,6 +24351,7 @@ class CreateSecurityGroupRequestServiceResourceCreateSecurityGroupTypeDef(TypedD
     GroupName: str
     VpcId: NotRequired[str]
     TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    MaxRules: NotRequired[int]
     DryRun: NotRequired[bool]
 
 
@@ -24319,6 +24360,7 @@ class CreateSecurityGroupRequestTypeDef(TypedDict):
     GroupName: str
     VpcId: NotRequired[str]
     TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    MaxRules: NotRequired[int]
     DryRun: NotRequired[bool]
 
 
@@ -24326,6 +24368,7 @@ class CreateSecurityGroupRequestVpcCreateSecurityGroupTypeDef(TypedDict):
     Description: str
     GroupName: str
     TagSpecifications: NotRequired[Sequence[TagSpecificationUnionTypeDef]]
+    MaxRules: NotRequired[int]
     DryRun: NotRequired[bool]
 
 

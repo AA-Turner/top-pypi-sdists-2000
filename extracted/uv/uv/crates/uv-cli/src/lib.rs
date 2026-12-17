@@ -32,7 +32,7 @@ use uv_preview::{MaybePreviewFeature, PreviewFeature};
 use uv_pypi_types::VerbatimParsedUrl;
 use uv_python_types::{PythonDownloads, PythonPreference, PythonVersion};
 use uv_redacted::SafeUrl;
-use uv_settings::PythonInstallMirrors;
+use uv_settings::{PythonInstallMirrors, TlsCaStore};
 use uv_static::EnvVars;
 use uv_torch::TorchMode;
 use uv_warnings::warn_user_once;
@@ -210,32 +210,48 @@ pub struct GlobalArgs {
     )]
     pub color: Option<ColorChoice>,
 
-    /// (Deprecated: use `--system-certs` instead.) Whether to load TLS certificates from the
-    /// platform's native certificate store [env: UV_NATIVE_TLS=]
-    ///
-    /// By default, uv uses bundled Mozilla root certificates. When enabled, this flag loads
-    /// certificates from the platform's native certificate store instead.
-    ///
-    /// This is equivalent to `--system-certs`.
+    /// (Deprecated: use `--tls-ca-store system` instead.) Load TLS certificates from the
+    /// system store [env: UV_NATIVE_TLS=]
     #[arg(global = true, long, value_parser = clap::builder::BoolishValueParser::new(), overrides_with_all = ["no_native_tls", "system_certs", "no_system_certs"], hide = true)]
     pub native_tls: bool,
 
+    /// (Deprecated: use `--tls-ca-store bundled` instead.) Use bundled Mozilla root certificates.
     #[arg(global = true, long, overrides_with_all = ["native_tls", "system_certs", "no_system_certs"], hide = true)]
     pub no_native_tls: bool,
 
-    /// Whether to load TLS certificates from the platform's native certificate store [env: UV_SYSTEM_CERTS=]
+    /// Load TLS certificates from the system store [env: UV_SYSTEM_CERTS=]
     ///
-    /// By default, uv uses bundled Mozilla root certificates, which improves portability and
-    /// performance (especially on macOS).
-    ///
-    /// However, in some cases, you may want to use the platform's native certificate store,
-    /// especially if you're relying on a corporate trust root (e.g., for a mandatory proxy) that's
-    /// included in your system's certificate store.
+    /// Equivalent to `--tls-ca-store system`. Use `--tls-ca-store bundled` for the Mozilla root
+    /// certificates included with uv.
     #[arg(global = true, long, value_parser = clap::builder::BoolishValueParser::new(), overrides_with_all = ["no_system_certs", "native_tls", "no_native_tls"])]
     pub system_certs: bool,
 
     #[arg(global = true, long, overrides_with_all = ["system_certs", "native_tls", "no_native_tls"], hide = true)]
     pub no_system_certs: bool,
+
+    /// Choose CA stores for TLS [env: UV_TLS_CA_STORE=]
+    ///
+    /// By default, uv uses bundled Mozilla root certificates (`bundled`). These let uv verify
+    /// HTTPS connections even in minimal containers without a system CA store.
+    ///
+    /// Use `system` to trust root certificates in the system store, such as those installed by
+    /// your organization for a corporate proxy.
+    ///
+    /// To trust both stores, separate them with a comma (`--tls-ca-store system,bundled`).
+    /// Use this combination with caution, as it can restore trust in roots removed from the
+    /// system store.
+    ///
+    /// This option replaces the list in `UV_TLS_CA_STORE` and takes precedence over
+    /// `UV_SYSTEM_CERTS`. Custom CA certificates specified with `SSL_CERT_FILE` or
+    /// `SSL_CERT_DIR` override the selected stores.
+    #[arg(
+        global = true,
+        long,
+        value_enum,
+        value_delimiter = ',',
+        value_name = "STORE"
+    )]
+    pub tls_ca_store: Option<Vec<TlsCaStore>>,
 
     /// Disable network access [env: UV_OFFLINE=]
     ///
@@ -805,6 +821,9 @@ pub struct PipNamespace {
 pub enum PipCommand {
     /// Compile a `requirements.in` file to a `requirements.txt` or `pylock.toml` file.
     #[command(
+        // Hide `--upgrade-group` from pip commands, but keep parsing it so we can
+        // report a dedicated error for the unsupported option.
+        mut_arg("upgrade_group", |arg| arg.hide(true)),
         after_help = "Use `uv help pip compile` for more details.",
         after_long_help = ""
     )]
@@ -826,6 +845,7 @@ pub enum PipCommand {
     Sync(Box<PipSyncArgs>),
     /// Install packages into an environment.
     #[command(
+        mut_arg("upgrade_group", |arg| arg.hide(true)),
         after_help = "Use `uv help pip install` for more details.",
         after_long_help = ""
     )]
@@ -1808,22 +1828,8 @@ pub struct PipSyncArgs {
     #[arg(long, overrides_with("system"), hide = true)]
     pub no_system: bool,
 
-    /// Allow uv to modify an `EXTERNALLY-MANAGED` Python installation.
-    ///
-    /// WARNING: `--break-system-packages` is intended for use in continuous integration (CI)
-    /// environments, when installing into Python installations that are managed by an external
-    /// package manager, like `apt`. It should be used with caution, as such Python installations
-    /// explicitly recommend against modifications by other package managers (like uv or `pip`).
-    #[arg(
-        long,
-        env = EnvVars::UV_BREAK_SYSTEM_PACKAGES,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_break_system_packages")
-    )]
-    pub break_system_packages: bool,
-
-    #[arg(long, overrides_with("break_system_packages"))]
-    pub no_break_system_packages: bool,
+    #[command(flatten)]
+    pub break_system_packages: BreakSystemPackagesArgs,
 
     /// Install packages into the specified directory, rather than into the virtual or system Python
     /// environment. The packages will be installed at the top-level of the directory.
@@ -2069,22 +2075,8 @@ pub struct PipInstallArgs {
     #[arg(long, overrides_with("system"), hide = true)]
     pub no_system: bool,
 
-    /// Allow uv to modify an `EXTERNALLY-MANAGED` Python installation.
-    ///
-    /// WARNING: `--break-system-packages` is intended for use in continuous integration (CI)
-    /// environments, when installing into Python installations that are managed by an external
-    /// package manager, like `apt`. It should be used with caution, as such Python installations
-    /// explicitly recommend against modifications by other package managers (like uv or `pip`).
-    #[arg(
-        long,
-        env = EnvVars::UV_BREAK_SYSTEM_PACKAGES,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_break_system_packages")
-    )]
-    pub break_system_packages: bool,
-
-    #[arg(long, overrides_with("break_system_packages"))]
-    pub no_break_system_packages: bool,
+    #[command(flatten)]
+    pub break_system_packages: BreakSystemPackagesArgs,
 
     /// Install packages into the specified directory, rather than into the virtual or system Python
     /// environment. The packages will be installed at the top-level of the directory.
@@ -2261,22 +2253,8 @@ pub struct PipUninstallArgs {
     #[arg(long, overrides_with("system"), hide = true)]
     pub no_system: bool,
 
-    /// Allow uv to modify an `EXTERNALLY-MANAGED` Python installation.
-    ///
-    /// WARNING: `--break-system-packages` is intended for use in continuous integration (CI)
-    /// environments, when installing into Python installations that are managed by an external
-    /// package manager, like `apt`. It should be used with caution, as such Python installations
-    /// explicitly recommend against modifications by other package managers (like uv or `pip`).
-    #[arg(
-        long,
-        env = EnvVars::UV_BREAK_SYSTEM_PACKAGES,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_break_system_packages")
-    )]
-    pub break_system_packages: bool,
-
-    #[arg(long, overrides_with("break_system_packages"))]
-    pub no_break_system_packages: bool,
+    #[command(flatten)]
+    pub break_system_packages: BreakSystemPackagesArgs,
 
     /// Uninstall packages from the specified `--target` directory.
     #[arg(short = 't', long, conflicts_with = "prefix", value_hint = ValueHint::DirPath)]
@@ -6758,6 +6736,28 @@ pub struct HashCheckingArgs {
     no_verify_hashes: bool,
 }
 
+/// Arguments that control whether uv can modify an externally managed Python installation.
+#[derive(Args)]
+#[group(skip)]
+pub struct BreakSystemPackagesArgs {
+    /// Allow uv to modify an `EXTERNALLY-MANAGED` Python installation.
+    ///
+    /// WARNING: `--break-system-packages` is intended for use in continuous integration (CI)
+    /// environments, when installing into Python installations that are managed by an external
+    /// package manager, like `apt`. It should be used with caution, as such Python installations
+    /// explicitly recommend against modifications by other package managers (like uv or `pip`).
+    #[arg(
+        long,
+        env = EnvVars::UV_BREAK_SYSTEM_PACKAGES,
+        value_parser = clap::builder::BoolishValueParser::new(),
+        overrides_with("no_break_system_packages")
+    )]
+    break_system_packages: bool,
+
+    #[arg(long, overrides_with("break_system_packages"))]
+    no_break_system_packages: bool,
+}
+
 /// Arguments that filter packages by upload date.
 #[derive(Args)]
 #[group(skip)]
@@ -7042,6 +7042,7 @@ pub struct ReinstallArgs {
     reinstall_package: Vec<PackageName>,
 }
 
+/// Whether to compile Python files to bytecode after installation.
 #[derive(Args, Default)]
 #[group(skip)]
 pub struct CompileBytecodeArgs {
@@ -7074,6 +7075,15 @@ pub struct CompileBytecodeArgs {
         help_heading = "Installer options"
     )]
     no_compile_bytecode: bool,
+}
+
+impl From<PythonInstallCompileBytecodeArgs> for CompileBytecodeArgs {
+    fn from(args: PythonInstallCompileBytecodeArgs) -> Self {
+        Self {
+            compile_bytecode: args.compile_bytecode,
+            no_compile_bytecode: args.no_compile_bytecode,
+        }
+    }
 }
 
 /// Arguments that are used by commands that need to install (but not resolve) packages.
@@ -7676,21 +7686,21 @@ mod tests {
 
     use super::{AuthCommand, Cli, Commands};
 
-    #[test_case("login")]
-    #[test_case("logout")]
-    #[test_case("token")]
-    fn auth_keyring_provider_hidden_from_help(subcommand: &str) {
+    #[test_case("auth", "login", "--keyring-provider")]
+    #[test_case("auth", "logout", "--keyring-provider")]
+    #[test_case("auth", "token", "--keyring-provider")]
+    #[test_case("pip", "compile", "--upgrade-group")]
+    #[test_case("pip", "install", "--upgrade-group")]
+    fn option_hidden_from_help(namespace: &str, subcommand: &str, option: &str) {
         let mut command = Cli::command();
-        let auth = command
-            .find_subcommand_mut("auth")
-            .expect("auth subcommand should exist");
-
-        let help = auth
+        let help = command
+            .find_subcommand_mut(namespace)
+            .expect("namespace should exist")
             .find_subcommand_mut(subcommand)
-            .expect("auth subcommand should exist")
+            .expect("subcommand should exist")
             .render_help()
             .to_string();
-        assert!(!help.contains("--keyring-provider"));
+        assert!(!help.contains(option));
     }
 
     #[test]

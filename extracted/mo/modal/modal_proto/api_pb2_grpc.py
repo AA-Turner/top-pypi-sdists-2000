@@ -465,6 +465,11 @@ class ModalClientStub(object):
                 request_serializer=modal__proto_dot_api__pb2.EnvironmentUpdateRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.EnvironmentListItem.FromString,
                 )
+        self.ExperimentalQuery = channel.unary_unary(
+                '/modal.client.ModalClient/ExperimentalQuery',
+                request_serializer=modal__proto_dot_api__pb2.ExperimentalQueryRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.ExperimentalQueryResponse.FromString,
+                )
         self.FlashContainerDeregister = channel.unary_unary(
                 '/modal.client.ModalClient/FlashContainerDeregister',
                 request_serializer=modal__proto_dot_api__pb2.FlashContainerDeregisterRequest.SerializeToString,
@@ -745,40 +750,15 @@ class ModalClientStub(object):
                 request_serializer=modal__proto_dot_api__pb2.MountPutFileRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.MountPutFileResponse.FromString,
                 )
+        self.OIDCTokenExchange = channel.unary_unary(
+                '/modal.client.ModalClient/OIDCTokenExchange',
+                request_serializer=modal__proto_dot_api__pb2.OIDCTokenExchangeRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.OIDCTokenExchangeResponse.FromString,
+                )
         self.ObjectSuggest = channel.unary_unary(
                 '/modal.client.ModalClient/ObjectSuggest',
                 request_serializer=modal__proto_dot_api__pb2.ObjectSuggestRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.ObjectSuggestResponse.FromString,
-                )
-        self.PersistentSandboxCreate = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxCreate',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxCreateRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxCreateResponse.FromString,
-                )
-        self.PersistentSandboxCreateConnectToken = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxCreateConnectToken',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenResponse.FromString,
-                )
-        self.PersistentSandboxGet = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxGet',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxGetRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxGetResponse.FromString,
-                )
-        self.PersistentSandboxResume = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxResume',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxResumeRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxResumeResponse.FromString,
-                )
-        self.PersistentSandboxTerminate = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxTerminate',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxTerminateRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxTerminateResponse.FromString,
-                )
-        self.PersistentSandboxTunnelsList = channel.unary_unary(
-                '/modal.client.ModalClient/PersistentSandboxTunnelsList',
-                request_serializer=modal__proto_dot_api__pb2.PersistentSandboxTunnelsListRequest.SerializeToString,
-                response_deserializer=modal__proto_dot_api__pb2.PersistentSandboxTunnelsListResponse.FromString,
                 )
         self.ProxyAddIp = channel.unary_unary(
                 '/modal.client.ModalClient/ProxyAddIp',
@@ -885,10 +865,20 @@ class ModalClientStub(object):
                 request_serializer=modal__proto_dot_api__pb2.SandboxCreateV2Request.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.SandboxCreateV2Response.FromString,
                 )
+        self.SandboxGetByName = channel.unary_unary(
+                '/modal.client.ModalClient/SandboxGetByName',
+                request_serializer=modal__proto_dot_api__pb2.SandboxGetByNameRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SandboxGetByNameResponse.FromString,
+                )
         self.SandboxGetCommandRouterAccess = channel.unary_unary(
                 '/modal.client.ModalClient/SandboxGetCommandRouterAccess',
                 request_serializer=modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessResponse.FromString,
+                )
+        self.SandboxGetEvents = channel.unary_unary(
+                '/modal.client.ModalClient/SandboxGetEvents',
+                request_serializer=modal__proto_dot_api__pb2.SandboxGetEventsRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SandboxGetEventsResponse.FromString,
                 )
         self.SandboxGetExitSnapshot = channel.unary_unary(
                 '/modal.client.ModalClient/SandboxGetExitSnapshot',
@@ -964,6 +954,11 @@ class ModalClientStub(object):
                 '/modal.client.ModalClient/SandboxList',
                 request_serializer=modal__proto_dot_api__pb2.SandboxListRequest.SerializeToString,
                 response_deserializer=modal__proto_dot_api__pb2.SandboxListResponse.FromString,
+                )
+        self.SandboxListPage = channel.unary_unary(
+                '/modal.client.ModalClient/SandboxListPage',
+                request_serializer=modal__proto_dot_api__pb2.SandboxListPageRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SandboxListPageResponse.FromString,
                 )
         self.SandboxListV2 = channel.unary_unary(
                 '/modal.client.ModalClient/SandboxListV2',
@@ -1193,6 +1188,26 @@ class ModalClientStub(object):
         self.SharedVolumeRemoveFile = channel.unary_unary(
                 '/modal.client.ModalClient/SharedVolumeRemoveFile',
                 request_serializer=modal__proto_dot_api__pb2.SharedVolumeRemoveFileRequest.SerializeToString,
+                response_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+                )
+        self.SnapshotDelete = channel.unary_unary(
+                '/modal.client.ModalClient/SnapshotDelete',
+                request_serializer=modal__proto_dot_api__pb2.SnapshotDeleteRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SnapshotDeleteResponse.FromString,
+                )
+        self.SnapshotGet = channel.unary_unary(
+                '/modal.client.ModalClient/SnapshotGet',
+                request_serializer=modal__proto_dot_api__pb2.SnapshotGetRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SnapshotGetResponse.FromString,
+                )
+        self.SnapshotWait = channel.unary_unary(
+                '/modal.client.ModalClient/SnapshotWait',
+                request_serializer=modal__proto_dot_api__pb2.SnapshotWaitRequest.SerializeToString,
+                response_deserializer=modal__proto_dot_api__pb2.SnapshotWaitResponse.FromString,
+                )
+        self.SpindleTokenMetricsLog = channel.unary_unary(
+                '/modal.client.ModalClient/SpindleTokenMetricsLog',
+                request_serializer=modal__proto_dot_api__pb2.SpindleTokenMetricsLogRequest.SerializeToString,
                 response_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
                 )
         self.SxSandboxCreate = channel.unary_unary(
@@ -2055,6 +2070,12 @@ class ModalClientServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ExperimentalQuery(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def FlashContainerDeregister(self, request, context):
         """Modal Flash (experimental)
         """
@@ -2401,6 +2422,13 @@ class ModalClientServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def OIDCTokenExchange(self, request, context):
+        """OIDC workload identity
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ObjectSuggest(self, request, context):
         """Object name suggestions
         """
@@ -2408,45 +2436,10 @@ class ModalClientServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def PersistentSandboxCreate(self, request, context):
-        """Persistent sandboxes
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PersistentSandboxCreateConnectToken(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PersistentSandboxGet(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PersistentSandboxResume(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PersistentSandboxTerminate(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def PersistentSandboxTunnelsList(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
     def ProxyAddIp(self, request, context):
-        """Proxies
+        """Persistent sandboxes
+
+        Proxies
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -2574,7 +2567,20 @@ class ModalClientServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SandboxGetByName(self, request, context):
+        """Looks up a Sandbox by name, including persistent Sandboxes. Use it instead of SandboxGetFromNameV2.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SandboxGetCommandRouterAccess(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SandboxGetEvents(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -2668,6 +2674,13 @@ class ModalClientServicer(object):
 
     def SandboxList(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SandboxListPage(self, request, context):
+        """Lists an App's running Sandboxes, including persistent Sandboxes. Use it instead of SandboxListV2.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -2948,6 +2961,32 @@ class ModalClientServicer(object):
 
     def SharedVolumeRemoveFile(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SnapshotDelete(self, request, context):
+        """Snapshots
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SnapshotGet(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SnapshotWait(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SpindleTokenMetricsLog(self, request, context):
+        """Spindle
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -3774,6 +3813,11 @@ def add_ModalClientServicer_to_server(servicer, server):
                     request_deserializer=modal__proto_dot_api__pb2.EnvironmentUpdateRequest.FromString,
                     response_serializer=modal__proto_dot_api__pb2.EnvironmentListItem.SerializeToString,
             ),
+            'ExperimentalQuery': grpc.unary_unary_rpc_method_handler(
+                    servicer.ExperimentalQuery,
+                    request_deserializer=modal__proto_dot_api__pb2.ExperimentalQueryRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.ExperimentalQueryResponse.SerializeToString,
+            ),
             'FlashContainerDeregister': grpc.unary_unary_rpc_method_handler(
                     servicer.FlashContainerDeregister,
                     request_deserializer=modal__proto_dot_api__pb2.FlashContainerDeregisterRequest.FromString,
@@ -4054,40 +4098,15 @@ def add_ModalClientServicer_to_server(servicer, server):
                     request_deserializer=modal__proto_dot_api__pb2.MountPutFileRequest.FromString,
                     response_serializer=modal__proto_dot_api__pb2.MountPutFileResponse.SerializeToString,
             ),
+            'OIDCTokenExchange': grpc.unary_unary_rpc_method_handler(
+                    servicer.OIDCTokenExchange,
+                    request_deserializer=modal__proto_dot_api__pb2.OIDCTokenExchangeRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.OIDCTokenExchangeResponse.SerializeToString,
+            ),
             'ObjectSuggest': grpc.unary_unary_rpc_method_handler(
                     servicer.ObjectSuggest,
                     request_deserializer=modal__proto_dot_api__pb2.ObjectSuggestRequest.FromString,
                     response_serializer=modal__proto_dot_api__pb2.ObjectSuggestResponse.SerializeToString,
-            ),
-            'PersistentSandboxCreate': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxCreate,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxCreateRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxCreateResponse.SerializeToString,
-            ),
-            'PersistentSandboxCreateConnectToken': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxCreateConnectToken,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenResponse.SerializeToString,
-            ),
-            'PersistentSandboxGet': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxGet,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxGetRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxGetResponse.SerializeToString,
-            ),
-            'PersistentSandboxResume': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxResume,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxResumeRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxResumeResponse.SerializeToString,
-            ),
-            'PersistentSandboxTerminate': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxTerminate,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxTerminateRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxTerminateResponse.SerializeToString,
-            ),
-            'PersistentSandboxTunnelsList': grpc.unary_unary_rpc_method_handler(
-                    servicer.PersistentSandboxTunnelsList,
-                    request_deserializer=modal__proto_dot_api__pb2.PersistentSandboxTunnelsListRequest.FromString,
-                    response_serializer=modal__proto_dot_api__pb2.PersistentSandboxTunnelsListResponse.SerializeToString,
             ),
             'ProxyAddIp': grpc.unary_unary_rpc_method_handler(
                     servicer.ProxyAddIp,
@@ -4194,10 +4213,20 @@ def add_ModalClientServicer_to_server(servicer, server):
                     request_deserializer=modal__proto_dot_api__pb2.SandboxCreateV2Request.FromString,
                     response_serializer=modal__proto_dot_api__pb2.SandboxCreateV2Response.SerializeToString,
             ),
+            'SandboxGetByName': grpc.unary_unary_rpc_method_handler(
+                    servicer.SandboxGetByName,
+                    request_deserializer=modal__proto_dot_api__pb2.SandboxGetByNameRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SandboxGetByNameResponse.SerializeToString,
+            ),
             'SandboxGetCommandRouterAccess': grpc.unary_unary_rpc_method_handler(
                     servicer.SandboxGetCommandRouterAccess,
                     request_deserializer=modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessRequest.FromString,
                     response_serializer=modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessResponse.SerializeToString,
+            ),
+            'SandboxGetEvents': grpc.unary_unary_rpc_method_handler(
+                    servicer.SandboxGetEvents,
+                    request_deserializer=modal__proto_dot_api__pb2.SandboxGetEventsRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SandboxGetEventsResponse.SerializeToString,
             ),
             'SandboxGetExitSnapshot': grpc.unary_unary_rpc_method_handler(
                     servicer.SandboxGetExitSnapshot,
@@ -4273,6 +4302,11 @@ def add_ModalClientServicer_to_server(servicer, server):
                     servicer.SandboxList,
                     request_deserializer=modal__proto_dot_api__pb2.SandboxListRequest.FromString,
                     response_serializer=modal__proto_dot_api__pb2.SandboxListResponse.SerializeToString,
+            ),
+            'SandboxListPage': grpc.unary_unary_rpc_method_handler(
+                    servicer.SandboxListPage,
+                    request_deserializer=modal__proto_dot_api__pb2.SandboxListPageRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SandboxListPageResponse.SerializeToString,
             ),
             'SandboxListV2': grpc.unary_unary_rpc_method_handler(
                     servicer.SandboxListV2,
@@ -4502,6 +4536,26 @@ def add_ModalClientServicer_to_server(servicer, server):
             'SharedVolumeRemoveFile': grpc.unary_unary_rpc_method_handler(
                     servicer.SharedVolumeRemoveFile,
                     request_deserializer=modal__proto_dot_api__pb2.SharedVolumeRemoveFileRequest.FromString,
+                    response_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
+            ),
+            'SnapshotDelete': grpc.unary_unary_rpc_method_handler(
+                    servicer.SnapshotDelete,
+                    request_deserializer=modal__proto_dot_api__pb2.SnapshotDeleteRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SnapshotDeleteResponse.SerializeToString,
+            ),
+            'SnapshotGet': grpc.unary_unary_rpc_method_handler(
+                    servicer.SnapshotGet,
+                    request_deserializer=modal__proto_dot_api__pb2.SnapshotGetRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SnapshotGetResponse.SerializeToString,
+            ),
+            'SnapshotWait': grpc.unary_unary_rpc_method_handler(
+                    servicer.SnapshotWait,
+                    request_deserializer=modal__proto_dot_api__pb2.SnapshotWaitRequest.FromString,
+                    response_serializer=modal__proto_dot_api__pb2.SnapshotWaitResponse.SerializeToString,
+            ),
+            'SpindleTokenMetricsLog': grpc.unary_unary_rpc_method_handler(
+                    servicer.SpindleTokenMetricsLog,
+                    request_deserializer=modal__proto_dot_api__pb2.SpindleTokenMetricsLogRequest.FromString,
                     response_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
             ),
             'SxSandboxCreate': grpc.unary_unary_rpc_method_handler(
@@ -6345,6 +6399,23 @@ class ModalClient(object):
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
     @staticmethod
+    def ExperimentalQuery(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/ExperimentalQuery',
+            modal__proto_dot_api__pb2.ExperimentalQueryRequest.SerializeToString,
+            modal__proto_dot_api__pb2.ExperimentalQueryResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
     def FlashContainerDeregister(request,
             target,
             options=(),
@@ -7297,6 +7368,23 @@ class ModalClient(object):
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
     @staticmethod
+    def OIDCTokenExchange(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/OIDCTokenExchange',
+            modal__proto_dot_api__pb2.OIDCTokenExchangeRequest.SerializeToString,
+            modal__proto_dot_api__pb2.OIDCTokenExchangeResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
     def ObjectSuggest(request,
             target,
             options=(),
@@ -7310,108 +7398,6 @@ class ModalClient(object):
         return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/ObjectSuggest',
             modal__proto_dot_api__pb2.ObjectSuggestRequest.SerializeToString,
             modal__proto_dot_api__pb2.ObjectSuggestResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxCreate(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxCreate',
-            modal__proto_dot_api__pb2.PersistentSandboxCreateRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxCreateResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxCreateConnectToken(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxCreateConnectToken',
-            modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxCreateConnectTokenResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxGet(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxGet',
-            modal__proto_dot_api__pb2.PersistentSandboxGetRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxGetResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxResume(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxResume',
-            modal__proto_dot_api__pb2.PersistentSandboxResumeRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxResumeResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxTerminate(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxTerminate',
-            modal__proto_dot_api__pb2.PersistentSandboxTerminateRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxTerminateResponse.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def PersistentSandboxTunnelsList(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/PersistentSandboxTunnelsList',
-            modal__proto_dot_api__pb2.PersistentSandboxTunnelsListRequest.SerializeToString,
-            modal__proto_dot_api__pb2.PersistentSandboxTunnelsListResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -7773,6 +7759,23 @@ class ModalClient(object):
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
     @staticmethod
+    def SandboxGetByName(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SandboxGetByName',
+            modal__proto_dot_api__pb2.SandboxGetByNameRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SandboxGetByNameResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
     def SandboxGetCommandRouterAccess(request,
             target,
             options=(),
@@ -7786,6 +7789,23 @@ class ModalClient(object):
         return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SandboxGetCommandRouterAccess',
             modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessRequest.SerializeToString,
             modal__proto_dot_api__pb2.SandboxGetCommandRouterAccessResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SandboxGetEvents(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SandboxGetEvents',
+            modal__proto_dot_api__pb2.SandboxGetEventsRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SandboxGetEventsResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -8041,6 +8061,23 @@ class ModalClient(object):
         return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SandboxList',
             modal__proto_dot_api__pb2.SandboxListRequest.SerializeToString,
             modal__proto_dot_api__pb2.SandboxListResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SandboxListPage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SandboxListPage',
+            modal__proto_dot_api__pb2.SandboxListPageRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SandboxListPageResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -8822,6 +8859,74 @@ class ModalClient(object):
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SharedVolumeRemoveFile',
             modal__proto_dot_api__pb2.SharedVolumeRemoveFileRequest.SerializeToString,
+            google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SnapshotDelete(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SnapshotDelete',
+            modal__proto_dot_api__pb2.SnapshotDeleteRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SnapshotDeleteResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SnapshotGet(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SnapshotGet',
+            modal__proto_dot_api__pb2.SnapshotGetRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SnapshotGetResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SnapshotWait(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SnapshotWait',
+            modal__proto_dot_api__pb2.SnapshotWaitRequest.SerializeToString,
+            modal__proto_dot_api__pb2.SnapshotWaitResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def SpindleTokenMetricsLog(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/modal.client.ModalClient/SpindleTokenMetricsLog',
+            modal__proto_dot_api__pb2.SpindleTokenMetricsLogRequest.SerializeToString,
             google_dot_protobuf_dot_empty__pb2.Empty.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)

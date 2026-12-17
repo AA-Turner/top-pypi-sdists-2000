@@ -167,7 +167,7 @@ def _exit_code(main: Callable[[list[str]], object], argv: list[str]) -> int:
         with contextlib.suppress(MemoryError):
             traceback.print_exc()
         return OUT_OF_MEMORY
-    except Exception:  # ruff: ignore[blind-except] - report any generator crash as a failed run
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception] - report any generator crash as a failed run
         try:
             traceback.print_exc()
         except MemoryError:
@@ -184,7 +184,7 @@ def _import_modules(out: str) -> int:
         for file in files:
             module = ".".join(file.relative_to(root).with_suffix("").parts).removesuffix(".__init__")
             importlib.import_module(module)
-    except Exception as exc:  # ruff: ignore[blind-except] - any import failure is the result
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception] - any import failure is the result
         sys.stderr.write(traceback.format_exception_only(type(exc), exc)[-1])
         return 1
     return 0
@@ -1689,6 +1689,16 @@ def _last_line(path: Path) -> str:
     return lines[-1] if lines else "error"
 
 
+def _failure_line(path: Path) -> str:
+    """Return the line of a failed run's log that says why it failed.
+
+    That is the command line parser's error line where the parser refused the arguments, since lines such as the
+    options it suggests for a misspelled one follow it, and the last line otherwise (a traceback ends with the error).
+    """
+    lines = path.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    return next((line for line in lines if re.match(r"\S+: error: ", line)), lines[-1] if lines else "error")
+
+
 def ran_out_of_memory(last_line: str) -> bool:
     """Tell from the last log line of a failed run under a memory cap whether the cap stopped it.
 
@@ -1830,7 +1840,7 @@ class Runner:
             return f"timed out after {self.timeout}s"
         if rc == OUT_OF_MEMORY and self.memory_mb:
             return f"ran out of its {self.memory_mb} MB"
-        return _last_line(log)
+        return _failure_line(log)
 
     def close(self) -> None:
         """Stop all workers."""

@@ -12,29 +12,53 @@ static inline size_t levenshtein_distance_func(const RF_String& str1, const RF_S
     });
 }
 
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+/* weights supported by rf::experimental::MultiLevenshteinShort */
+static inline bool LevenshteinMultiWeightSupport(const rf::LevenshteinWeightTable& weights)
+{
+    bool uniform = weights.insert_cost == weights.delete_cost && weights.insert_cost == weights.replace_cost;
+    bool no_replace = weights.replace_cost >= weights.insert_cost + weights.delete_cost;
+    return uniform || no_replace;
+}
+
+/* weights supported by rf::experimental::MultiLevenshteinLong */
+static inline bool LevenshteinMultiLongWeightSupport(const rf::LevenshteinWeightTable& weights)
+{
+    return weights.insert_cost == weights.delete_cost && weights.insert_cost == weights.replace_cost;
+}
+#endif
+
 static inline bool LevenshteinDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                           const RF_String* str)
+                                           const RF_String* str, RF_Error* error)
 {
     rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
-    if (weights.insert_cost == 1 && weights.delete_cost == 1 && weights.replace_cost == 1) {
-        if (str_count != 1)
-            return multi_distance_init<rf::experimental::MultiLevenshtein, size_t>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiWeightSupport(weights)) {
+        if (str_count != 1) {
+            if (LevenshteinMultiLongWeightSupport(weights) &&
+                multi_string_longest_len(str_count, str) > multi_string_max_len)
+                return multi_long_distance_init<rf::experimental::MultiLevenshteinLong, size_t>(
+                    self, error, str_count, str, weights);
+
+            return multi_distance_init<rf::experimental::MultiLevenshteinShort, size_t>(
+                self, error, str_count, str, weights);
+        }
     }
 #endif
 
-    return distance_init<rf::CachedLevenshtein, size_t>(self, str_count, str, weights);
+    return distance_init<rf::CachedLevenshtein, size_t>(self, error, str_count, str, weights);
 }
 static inline RF_UncachedScorerFunc UncachedLevenshteinDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                           size_t score_cutoff, size_t score_hint, size_t* result) {
-        rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
-        *result = levenshtein_distance_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
-                                            weights.replace_cost, score_cutoff, score_hint);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t score_hint, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
+            *result = levenshtein_distance_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
+                                                weights.replace_cost, score_cutoff, score_hint);
+        });
     };
     return scorer;
 }
@@ -43,8 +67,19 @@ static inline bool LevenshteinMultiStringSupport(const RF_Kwargs* kwargs)
     [[maybe_unused]] rf::LevenshteinWeightTable weights =
         *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
-    if (weights.insert_cost == 1 && weights.delete_cost == 1 && weights.replace_cost == 1) return true;
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiWeightSupport(weights)) return true;
+#endif
+    return false;
+}
+
+static inline bool LevenshteinMultiStringLongSupport(const RF_Kwargs* kwargs)
+{
+    [[maybe_unused]] rf::LevenshteinWeightTable weights =
+        *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
+
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiLongWeightSupport(weights)) return true;
 #endif
     return false;
 }
@@ -60,29 +95,37 @@ static inline double levenshtein_normalized_distance_func(const RF_String& str1,
     });
 }
 static inline bool LevenshteinNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                     int64_t str_count, const RF_String* str)
+                                                     int64_t str_count, const RF_String* str, RF_Error* error)
 {
     rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
-    if (weights.insert_cost == 1 && weights.delete_cost == 1 && weights.replace_cost == 1) {
-        if (str_count != 1)
-            return multi_normalized_distance_init<rf::experimental::MultiLevenshtein, double>(self, str_count,
-                                                                                              str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiWeightSupport(weights)) {
+        if (str_count != 1) {
+            if (LevenshteinMultiLongWeightSupport(weights) &&
+                multi_string_longest_len(str_count, str) > multi_string_max_len)
+                return multi_long_normalized_distance_init<rf::experimental::MultiLevenshteinLong, double>(
+                    self, error, str_count, str, weights);
+
+            return multi_normalized_distance_init<rf::experimental::MultiLevenshteinShort, double>(
+                self, error, str_count, str, weights);
+        }
     }
 #endif
 
-    return normalized_distance_init<rf::CachedLevenshtein, double>(self, str_count, str, weights);
+    return normalized_distance_init<rf::CachedLevenshtein, double>(self, error, str_count, str, weights);
 }
 static inline RF_UncachedScorerFunc UncachedLevenshteinNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double score_hint, double* result) {
-        rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
-        *result = levenshtein_normalized_distance_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
-                                                       weights.replace_cost, score_cutoff, score_hint);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double score_hint, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
+            *result =
+                levenshtein_normalized_distance_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
+                                                     weights.replace_cost, score_cutoff, score_hint);
+        });
     };
     return scorer;
 }
@@ -98,29 +141,37 @@ static inline size_t levenshtein_similarity_func(const RF_String& str1, const RF
 }
 
 static inline bool LevenshteinSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                             const RF_String* str)
+                                             const RF_String* str, RF_Error* error)
 {
     rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
-    if (weights.insert_cost == 1 && weights.delete_cost == 1 && weights.replace_cost == 1) {
-        if (str_count != 1)
-            return multi_similarity_init<rf::experimental::MultiLevenshtein, size_t>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiWeightSupport(weights)) {
+        if (str_count != 1) {
+            if (LevenshteinMultiLongWeightSupport(weights) &&
+                multi_string_longest_len(str_count, str) > multi_string_max_len)
+                return multi_long_similarity_init<rf::experimental::MultiLevenshteinLong, size_t>(
+                    self, error, str_count, str, weights);
+
+            return multi_similarity_init<rf::experimental::MultiLevenshteinShort, size_t>(
+                self, error, str_count, str, weights);
+        }
     }
 #endif
 
-    return similarity_init<rf::CachedLevenshtein, size_t>(self, str_count, str, weights);
+    return similarity_init<rf::CachedLevenshtein, size_t>(self, error, str_count, str, weights);
 }
 
 static inline RF_UncachedScorerFunc UncachedLevenshteinSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                           size_t score_cutoff, size_t score_hint, size_t* result) {
-        rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
-        *result = levenshtein_similarity_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
-                                              weights.replace_cost, score_cutoff, score_hint);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t score_hint, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
+            *result = levenshtein_similarity_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
+                                                  weights.replace_cost, score_cutoff, score_hint);
+        });
     };
     return scorer;
 }
@@ -136,30 +187,38 @@ static inline double levenshtein_normalized_similarity_func(const RF_String& str
     });
 }
 static inline bool LevenshteinNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                       int64_t str_count, const RF_String* str)
+                                                       int64_t str_count, const RF_String* str,
+                                                       RF_Error* error)
 {
     rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
-    if (weights.insert_cost == 1 && weights.delete_cost == 1 && weights.replace_cost == 1) {
-        if (str_count != 1)
-            return multi_normalized_similarity_init<rf::experimental::MultiLevenshtein, double>(
-                self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (LevenshteinMultiWeightSupport(weights)) {
+        if (str_count != 1) {
+            if (LevenshteinMultiLongWeightSupport(weights) &&
+                multi_string_longest_len(str_count, str) > multi_string_max_len)
+                return multi_long_normalized_similarity_init<rf::experimental::MultiLevenshteinLong, double>(
+                    self, error, str_count, str, weights);
+
+            return multi_normalized_similarity_init<rf::experimental::MultiLevenshteinShort, double>(
+                self, error, str_count, str, weights);
+        }
     }
 #endif
 
-    return normalized_similarity_init<rf::CachedLevenshtein, double>(self, str_count, str, weights);
+    return normalized_similarity_init<rf::CachedLevenshtein, double>(self, error, str_count, str, weights);
 }
 static inline RF_UncachedScorerFunc UncachedLevenshteinNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double score_hint, double* result) {
-        rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
-        *result =
-            levenshtein_normalized_similarity_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
-                                                   weights.replace_cost, score_cutoff, score_hint);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double score_hint, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::LevenshteinWeightTable weights = *static_cast<rf::LevenshteinWeightTable*>(kwargs->context);
+            *result =
+                levenshtein_normalized_similarity_func(*str1, *str2, weights.insert_cost, weights.delete_cost,
+                                                       weights.replace_cost, score_cutoff, score_hint);
+        });
     };
     return scorer;
 }
@@ -169,46 +228,49 @@ static inline size_t damerau_levenshtein_distance_func(const RF_String& str1, co
                                                        size_t score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::experimental::damerau_levenshtein_distance(s1, s2, score_cutoff);
+        return rf::damerau_levenshtein_distance(s1, s2, score_cutoff);
     });
 }
 
 static inline RF_UncachedScorerFunc UncachedDamerauLevenshteinDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = damerau_levenshtein_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = damerau_levenshtein_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
 
 static inline bool DamerauLevenshteinDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                  const RF_String* str)
+                                                  const RF_String* str, RF_Error* error)
 {
-    return distance_init<rf::experimental::CachedDamerauLevenshtein, size_t>(self, str_count, str);
+    return distance_init<rf::CachedDamerauLevenshtein, size_t>(self, error, str_count, str);
 }
 
 static inline double damerau_levenshtein_normalized_distance_func(const RF_String& str1,
                                                                   const RF_String& str2, double score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::experimental::damerau_levenshtein_normalized_distance(s1, s2, score_cutoff);
+        return rf::damerau_levenshtein_normalized_distance(s1, s2, score_cutoff);
     });
 }
 static inline bool DamerauLevenshteinNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*,
-                                                            int64_t str_count, const RF_String* str)
+                                                            int64_t str_count, const RF_String* str,
+                                                            RF_Error* error)
 {
-    return normalized_distance_init<rf::experimental::CachedDamerauLevenshtein, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedDamerauLevenshtein, double>(self, error, str_count, str);
 }
 static inline RF_UncachedScorerFunc UncachedDamerauLevenshteinNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = damerau_levenshtein_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = damerau_levenshtein_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -217,23 +279,24 @@ static inline size_t damerau_levenshtein_similarity_func(const RF_String& str1, 
                                                          size_t score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::experimental::damerau_levenshtein_similarity(s1, s2, score_cutoff);
+        return rf::damerau_levenshtein_similarity(s1, s2, score_cutoff);
     });
 }
 
 static inline bool DamerauLevenshteinSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                    const RF_String* str)
+                                                    const RF_String* str, RF_Error* error)
 {
-    return similarity_init<rf::experimental::CachedDamerauLevenshtein, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedDamerauLevenshtein, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedDamerauLevenshteinSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = damerau_levenshtein_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = damerau_levenshtein_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -243,23 +306,24 @@ static inline double damerau_levenshtein_normalized_similarity_func(const RF_Str
                                                                     double score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::experimental::damerau_levenshtein_normalized_similarity(s1, s2, score_cutoff);
+        return rf::damerau_levenshtein_normalized_similarity(s1, s2, score_cutoff);
     });
 }
 static inline bool DamerauLevenshteinNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*,
-                                                              int64_t str_count, const RF_String* str)
+                                                              int64_t str_count, const RF_String* str,
+                                                              RF_Error* error)
 {
-    return normalized_similarity_init<rf::experimental::CachedDamerauLevenshtein, double>(self, str_count,
-                                                                                          str);
+    return normalized_similarity_init<rf::CachedDamerauLevenshtein, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedDamerauLevenshteinNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = damerau_levenshtein_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = damerau_levenshtein_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -273,21 +337,22 @@ static inline size_t hamming_distance_func(const RF_String& str1, const RF_Strin
     });
 }
 static inline bool HammingDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                       const RF_String* str)
+                                       const RF_String* str, RF_Error* error)
 {
     bool pad = *static_cast<bool*>(kwargs->context);
 
-    return distance_init<rf::CachedHamming, size_t>(self, str_count, str, pad);
+    return distance_init<rf::CachedHamming, size_t>(self, error, str_count, str, pad);
 }
 
 static inline RF_UncachedScorerFunc UncachedHammingDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                           size_t score_cutoff, size_t, size_t* result) {
-        bool pad = *static_cast<bool*>(kwargs->context);
-        *result = hamming_distance_func(*str1, *str2, pad, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            bool pad = *static_cast<bool*>(kwargs->context);
+            *result = hamming_distance_func(*str1, *str2, pad, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -300,21 +365,22 @@ static inline double hamming_normalized_distance_func(const RF_String& str1, con
     });
 }
 static inline bool HammingNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                 int64_t str_count, const RF_String* str)
+                                                 int64_t str_count, const RF_String* str, RF_Error* error)
 {
     bool pad = *static_cast<bool*>(kwargs->context);
 
-    return normalized_distance_init<rf::CachedHamming, double>(self, str_count, str, pad);
+    return normalized_distance_init<rf::CachedHamming, double>(self, error, str_count, str, pad);
 }
 
 static inline RF_UncachedScorerFunc UncachedHammingNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        bool pad = *static_cast<bool*>(kwargs->context);
-        *result = hamming_normalized_distance_func(*str1, *str2, pad, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            bool pad = *static_cast<bool*>(kwargs->context);
+            *result = hamming_normalized_distance_func(*str1, *str2, pad, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -327,21 +393,22 @@ static inline size_t hamming_similarity_func(const RF_String& str1, const RF_Str
     });
 }
 static inline bool HammingSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                         const RF_String* str)
+                                         const RF_String* str, RF_Error* error)
 {
     bool pad = *static_cast<bool*>(kwargs->context);
 
-    return similarity_init<rf::CachedHamming, size_t>(self, str_count, str, pad);
+    return similarity_init<rf::CachedHamming, size_t>(self, error, str_count, str, pad);
 }
 
 static inline RF_UncachedScorerFunc UncachedHammingSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                           size_t score_cutoff, size_t, size_t* result) {
-        bool pad = *static_cast<bool*>(kwargs->context);
-        *result = hamming_similarity_func(*str1, *str2, pad, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            bool pad = *static_cast<bool*>(kwargs->context);
+            *result = hamming_similarity_func(*str1, *str2, pad, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -354,21 +421,22 @@ static inline double hamming_normalized_similarity_func(const RF_String& str1, c
     });
 }
 static inline bool HammingNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                   int64_t str_count, const RF_String* str)
+                                                   int64_t str_count, const RF_String* str, RF_Error* error)
 {
     bool pad = *static_cast<bool*>(kwargs->context);
 
-    return normalized_similarity_init<rf::CachedHamming, double>(self, str_count, str, pad);
+    return normalized_similarity_init<rf::CachedHamming, double>(self, error, str_count, str, pad);
 }
 
 static inline RF_UncachedScorerFunc UncachedHammingNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        bool pad = *static_cast<bool*>(kwargs->context);
-        *result = hamming_normalized_similarity_func(*str1, *str2, pad, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            bool pad = *static_cast<bool*>(kwargs->context);
+            *result = hamming_normalized_similarity_func(*str1, *str2, pad, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -381,18 +449,18 @@ static inline size_t indel_distance_func(const RF_String& str1, const RF_String&
     });
 }
 static inline bool IndelDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                     const RF_String* str)
+                                     const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_distance_init<rf::experimental::MultiIndel, size_t>(self, str_count, str);
+        return multi_distance_init<rf::experimental::MultiIndel, size_t>(self, error, str_count, str);
 #endif
 
-    return distance_init<rf::CachedIndel, size_t>(self, str_count, str);
+    return distance_init<rf::CachedIndel, size_t>(self, error, str_count, str);
 }
 static inline bool IndelMultiStringSupport(const RF_Kwargs*)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     return true;
 #else
     return false;
@@ -402,10 +470,11 @@ static inline bool IndelMultiStringSupport(const RF_Kwargs*)
 static inline RF_UncachedScorerFunc UncachedIndelDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = indel_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = indel_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -418,23 +487,25 @@ static inline double indel_normalized_distance_func(const RF_String& str1, const
     });
 }
 static inline bool IndelNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                               const RF_String* str)
+                                               const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_distance_init<rf::experimental::MultiIndel, double>(self, str_count, str);
+        return multi_normalized_distance_init<rf::experimental::MultiIndel, double>(self, error, str_count,
+                                                                                    str);
 #endif
 
-    return normalized_distance_init<rf::CachedIndel, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedIndel, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedIndelNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = indel_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = indel_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -446,23 +517,24 @@ static inline size_t indel_similarity_func(const RF_String& str1, const RF_Strin
     });
 }
 static inline bool IndelSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                       const RF_String* str)
+                                       const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::experimental::MultiIndel, size_t>(self, str_count, str);
+        return multi_similarity_init<rf::experimental::MultiIndel, size_t>(self, error, str_count, str);
 #endif
 
-    return similarity_init<rf::CachedIndel, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedIndel, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedIndelSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = indel_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = indel_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -475,23 +547,25 @@ static inline double indel_normalized_similarity_func(const RF_String& str1, con
     });
 }
 static inline bool IndelNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                 const RF_String* str)
+                                                 const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_similarity_init<rf::experimental::MultiIndel, double>(self, str_count, str);
+        return multi_normalized_similarity_init<rf::experimental::MultiIndel, double>(self, error, str_count,
+                                                                                      str);
 #endif
 
-    return normalized_similarity_init<rf::CachedIndel, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedIndel, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedIndelNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = indel_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = indel_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -504,18 +578,18 @@ static inline size_t lcs_seq_distance_func(const RF_String& str1, const RF_Strin
     });
 }
 static inline bool LCSseqDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                      const RF_String* str)
+                                      const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_distance_init<rf::experimental::MultiLCSseq, size_t>(self, str_count, str);
+        return multi_distance_init<rf::experimental::MultiLCSseq, size_t>(self, error, str_count, str);
 #endif
 
-    return distance_init<rf::CachedLCSseq, size_t>(self, str_count, str);
+    return distance_init<rf::CachedLCSseq, size_t>(self, error, str_count, str);
 }
 static inline bool LCSseqMultiStringSupport(const RF_Kwargs*)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     return true;
 #else
     return false;
@@ -525,10 +599,11 @@ static inline bool LCSseqMultiStringSupport(const RF_Kwargs*)
 static inline RF_UncachedScorerFunc UncachedLCSseqDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = lcs_seq_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = lcs_seq_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -541,23 +616,25 @@ static inline double lcs_seq_normalized_distance_func(const RF_String& str1, con
     });
 }
 static inline bool LCSseqNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                const RF_String* str)
+                                                const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_distance_init<rf::experimental::MultiLCSseq, double>(self, str_count, str);
+        return multi_normalized_distance_init<rf::experimental::MultiLCSseq, double>(self, error, str_count,
+                                                                                     str);
 #endif
 
-    return normalized_distance_init<rf::CachedLCSseq, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedLCSseq, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedLCSseqNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = lcs_seq_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = lcs_seq_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -570,23 +647,24 @@ static inline size_t lcs_seq_similarity_func(const RF_String& str1, const RF_Str
     });
 }
 static inline bool LCSseqSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                        const RF_String* str)
+                                        const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::experimental::MultiLCSseq, size_t>(self, str_count, str);
+        return multi_similarity_init<rf::experimental::MultiLCSseq, size_t>(self, error, str_count, str);
 #endif
 
-    return similarity_init<rf::CachedLCSseq, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedLCSseq, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedLCSseqSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = lcs_seq_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = lcs_seq_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -599,23 +677,25 @@ static inline double lcs_seq_normalized_similarity_func(const RF_String& str1, c
     });
 }
 static inline bool LCSseqNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                  const RF_String* str)
+                                                  const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_similarity_init<rf::experimental::MultiLCSseq, double>(self, str_count, str);
+        return multi_normalized_similarity_init<rf::experimental::MultiLCSseq, double>(self, error, str_count,
+                                                                                       str);
 #endif
 
-    return normalized_similarity_init<rf::CachedLCSseq, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedLCSseq, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedLCSseqNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = lcs_seq_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = lcs_seq_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -628,10 +708,18 @@ static inline rf::Editops hamming_editops_func(const RF_String& str1, const RF_S
 }
 
 static inline rf::Editops levenshtein_editops_func(const RF_String& str1, const RF_String& str2,
+                                                   size_t insertion, size_t deletion, size_t substitution,
                                                    size_t score_hint)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::levenshtein_editops(s1, s2, score_hint);
+        return rf::levenshtein_editops(s1, s2, {insertion, deletion, substitution}, score_hint);
+    });
+}
+
+static inline rf::Editops damerau_levenshtein_editops_func(const RF_String& str1, const RF_String& str2)
+{
+    return visitor(str1, str2, [](auto s1, auto s2) {
+        return rf::damerau_levenshtein_editops(s1, s2);
     });
 }
 
@@ -650,6 +738,13 @@ static inline rf::Editops lcs_seq_editops_func(const RF_String& str1, const RF_S
 }
 
 /* OSA */
+static inline rf::Editops osa_editops_func(const RF_String& str1, const RF_String& str2, size_t score_hint)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::osa_editops(s1, s2, score_hint);
+    });
+}
+
 static inline size_t osa_distance_func(const RF_String& str1, const RF_String& str2, size_t score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
@@ -658,29 +753,44 @@ static inline size_t osa_distance_func(const RF_String& str1, const RF_String& s
 }
 
 static inline bool OSADistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                   const RF_String* str)
+                                   const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
-    if (str_count != 1) return multi_distance_init<rf::experimental::MultiOSA, size_t>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (str_count != 1) {
+        if (multi_string_longest_len(str_count, str) > multi_string_max_len)
+            return multi_long_distance_init<rf::experimental::MultiOSALong, size_t>(self, error, str_count,
+                                                                                    str);
+        return multi_distance_init<rf::experimental::MultiOSA, size_t>(self, error, str_count, str);
+    }
 #endif
 
-    return distance_init<rf::CachedOSA, size_t>(self, str_count, str);
+    return distance_init<rf::CachedOSA, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedOSADistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = osa_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = osa_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
 
 static inline bool OSAMultiStringSupport(const RF_Kwargs*)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    return true;
+#else
+    return false;
+#endif
+}
+
+static inline bool OSAMultiStringLongSupport(const RF_Kwargs*)
+{
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     return true;
 #else
     return false;
@@ -695,23 +805,29 @@ static inline double osa_normalized_distance_func(const RF_String& str1, const R
     });
 }
 static inline bool OSANormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                             const RF_String* str)
+                                             const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
-    if (str_count != 1)
-        return multi_normalized_distance_init<rf::experimental::MultiOSA, double>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (str_count != 1) {
+        if (multi_string_longest_len(str_count, str) > multi_string_max_len)
+            return multi_long_normalized_distance_init<rf::experimental::MultiOSALong, double>(
+                self, error, str_count, str);
+        return multi_normalized_distance_init<rf::experimental::MultiOSA, double>(self, error, str_count,
+                                                                                  str);
+    }
 #endif
 
-    return normalized_distance_init<rf::CachedOSA, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedOSA, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedOSANormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = osa_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = osa_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -724,23 +840,28 @@ static inline size_t osa_similarity_func(const RF_String& str1, const RF_String&
 }
 
 static inline bool OSASimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                     const RF_String* str)
+                                     const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
-    if (str_count != 1)
-        return multi_similarity_init<rf::experimental::MultiOSA, size_t>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (str_count != 1) {
+        if (multi_string_longest_len(str_count, str) > multi_string_max_len)
+            return multi_long_similarity_init<rf::experimental::MultiOSALong, size_t>(self, error, str_count,
+                                                                                      str);
+        return multi_similarity_init<rf::experimental::MultiOSA, size_t>(self, error, str_count, str);
+    }
 #endif
 
-    return similarity_init<rf::CachedOSA, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedOSA, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedOSASimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = osa_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = osa_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -753,23 +874,29 @@ static inline double osa_normalized_similarity_func(const RF_String& str1, const
     });
 }
 static inline bool OSANormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                               const RF_String* str)
+                                               const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
-    if (str_count != 1)
-        return multi_normalized_similarity_init<rf::experimental::MultiOSA, double>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (str_count != 1) {
+        if (multi_string_longest_len(str_count, str) > multi_string_max_len)
+            return multi_long_normalized_similarity_init<rf::experimental::MultiOSALong, double>(
+                self, error, str_count, str);
+        return multi_normalized_similarity_init<rf::experimental::MultiOSA, double>(self, error, str_count,
+                                                                                    str);
+    }
 #endif
 
-    return normalized_similarity_init<rf::CachedOSA, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedOSA, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedOSANormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = osa_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = osa_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -782,22 +909,24 @@ static inline double jaro_distance_func(const RF_String& str1, const RF_String& 
     });
 }
 static inline bool JaroDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                    const RF_String* str)
+                                    const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
-    if (str_count != 1) return multi_distance_init<rf::experimental::MultiJaro, double>(self, str_count, str);
+#ifdef RAPIDFUZZ_MULTI_SCORERS
+    if (str_count != 1)
+        return multi_distance_init<rf::experimental::MultiJaro, double>(self, error, str_count, str);
 #endif
 
-    return distance_init<rf::CachedJaro, double>(self, str_count, str);
+    return distance_init<rf::CachedJaro, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = jaro_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = jaro_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -810,23 +939,25 @@ static inline double jaro_normalized_distance_func(const RF_String& str1, const 
     });
 }
 static inline bool JaroNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                              const RF_String* str)
+                                              const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_distance_init<rf::experimental::MultiJaro, double>(self, str_count, str);
+        return multi_normalized_distance_init<rf::experimental::MultiJaro, double>(self, error, str_count,
+                                                                                   str);
 #endif
 
-    return normalized_distance_init<rf::CachedJaro, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedJaro, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = jaro_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = jaro_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -838,23 +969,24 @@ static inline double jaro_similarity_func(const RF_String& str1, const RF_String
     });
 }
 static inline bool JaroSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                      const RF_String* str)
+                                      const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::experimental::MultiJaro, double>(self, str_count, str);
+        return multi_similarity_init<rf::experimental::MultiJaro, double>(self, error, str_count, str);
 #endif
 
-    return similarity_init<rf::CachedJaro, double>(self, str_count, str);
+    return similarity_init<rf::CachedJaro, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = jaro_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = jaro_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -863,34 +995,36 @@ static inline double jaro_normalized_similarity_func(const RF_String& str1, cons
                                                      double score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::jaro_normalized_similarity(s1, s2, score_cutoff);
+        return rf::jaro_similarity(s1, s2, score_cutoff);
     });
 }
 static inline bool JaroNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                const RF_String* str)
+                                                const RF_String* str, RF_Error* error)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_similarity_init<rf::experimental::MultiJaro, double>(self, str_count, str);
+        return multi_normalized_similarity_init<rf::experimental::MultiJaro, double>(self, error, str_count,
+                                                                                     str);
 #endif
 
-    return normalized_similarity_init<rf::CachedJaro, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedJaro, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = jaro_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = jaro_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
 
 static inline bool JaroMultiStringSupport(const RF_Kwargs*)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     return true;
 #else
     return false;
@@ -906,27 +1040,28 @@ static inline double jaro_winkler_distance_func(const RF_String& str1, const RF_
     });
 }
 static inline bool JaroWinklerDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                           const RF_String* str)
+                                           const RF_String* str, RF_Error* error)
 {
     double prefix_weight = *static_cast<double*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_distance_init<rf::experimental::MultiJaroWinkler, double>(self, str_count, str,
+        return multi_distance_init<rf::experimental::MultiJaroWinkler, double>(self, error, str_count, str,
                                                                                prefix_weight);
 #endif
 
-    return distance_init<rf::CachedJaroWinkler, double>(self, str_count, str, prefix_weight);
+    return distance_init<rf::CachedJaroWinkler, double>(self, error, str_count, str, prefix_weight);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroWinklerDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        double prefix_weight = *static_cast<double*>(kwargs->context);
-        *result = jaro_winkler_distance_func(*str1, *str2, prefix_weight, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            double prefix_weight = *static_cast<double*>(kwargs->context);
+            *result = jaro_winkler_distance_func(*str1, *str2, prefix_weight, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -939,27 +1074,29 @@ static inline double jaro_winkler_normalized_distance_func(const RF_String& str1
     });
 }
 static inline bool JaroWinklerNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                     int64_t str_count, const RF_String* str)
+                                                     int64_t str_count, const RF_String* str, RF_Error* error)
 {
     double prefix_weight = *static_cast<double*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_normalized_distance_init<rf::experimental::MultiJaroWinkler, double>(self, str_count,
-                                                                                          str, prefix_weight);
+        return multi_normalized_distance_init<rf::experimental::MultiJaroWinkler, double>(
+            self, error, str_count, str, prefix_weight);
 #endif
 
-    return normalized_distance_init<rf::CachedJaroWinkler, double>(self, str_count, str, prefix_weight);
+    return normalized_distance_init<rf::CachedJaroWinkler, double>(self, error, str_count, str,
+                                                                   prefix_weight);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroWinklerNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        double prefix_weight = *static_cast<double*>(kwargs->context);
-        *result = jaro_winkler_normalized_distance_func(*str1, *str2, prefix_weight, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            double prefix_weight = *static_cast<double*>(kwargs->context);
+            *result = jaro_winkler_normalized_distance_func(*str1, *str2, prefix_weight, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -972,27 +1109,28 @@ static inline double jaro_winkler_similarity_func(const RF_String& str1, const R
     });
 }
 static inline bool JaroWinklerSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
-                                             const RF_String* str)
+                                             const RF_String* str, RF_Error* error)
 {
     double prefix_weight = *static_cast<double*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::experimental::MultiJaroWinkler, double>(self, str_count, str,
+        return multi_similarity_init<rf::experimental::MultiJaroWinkler, double>(self, error, str_count, str,
                                                                                  prefix_weight);
 #endif
 
-    return similarity_init<rf::CachedJaroWinkler, double>(self, str_count, str, prefix_weight);
+    return similarity_init<rf::CachedJaroWinkler, double>(self, error, str_count, str, prefix_weight);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroWinklerSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        double prefix_weight = *static_cast<double*>(kwargs->context);
-        *result = jaro_winkler_similarity_func(*str1, *str2, prefix_weight, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            double prefix_weight = *static_cast<double*>(kwargs->context);
+            *result = jaro_winkler_similarity_func(*str1, *str2, prefix_weight, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1001,38 +1139,41 @@ static inline double jaro_winkler_normalized_similarity_func(const RF_String& st
                                                              double prefix_weight, double score_cutoff)
 {
     return visitor(str1, str2, [&](auto s1, auto s2) {
-        return rf::jaro_winkler_normalized_similarity(s1, s2, prefix_weight, score_cutoff);
+        return rf::jaro_winkler_similarity(s1, s2, prefix_weight, score_cutoff);
     });
 }
 static inline bool JaroWinklerNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
-                                                       int64_t str_count, const RF_String* str)
+                                                       int64_t str_count, const RF_String* str,
+                                                       RF_Error* error)
 {
     double prefix_weight = *static_cast<double*>(kwargs->context);
 
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
         return multi_normalized_similarity_init<rf::experimental::MultiJaroWinkler, double>(
-            self, str_count, str, prefix_weight);
+            self, error, str_count, str, prefix_weight);
 #endif
 
-    return normalized_similarity_init<rf::CachedJaroWinkler, double>(self, str_count, str, prefix_weight);
+    return normalized_similarity_init<rf::CachedJaroWinkler, double>(self, error, str_count, str,
+                                                                     prefix_weight);
 }
 
 static inline RF_UncachedScorerFunc UncachedJaroWinklerNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
-                         double score_cutoff, double, double* result) {
-        double prefix_weight = *static_cast<double*>(kwargs->context);
-        *result = jaro_winkler_normalized_similarity_func(*str1, *str2, prefix_weight, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            double prefix_weight = *static_cast<double*>(kwargs->context);
+            *result = jaro_winkler_normalized_similarity_func(*str1, *str2, prefix_weight, score_cutoff);
+        });
     };
     return scorer;
 }
 
 static inline bool JaroWinklerMultiStringSupport(const RF_Kwargs*)
 {
-#ifdef RAPIDFUZZ_X64
+#ifdef RAPIDFUZZ_MULTI_SCORERS
     return true;
 #else
     return false;
@@ -1047,18 +1188,19 @@ static inline size_t prefix_distance_func(const RF_String& str1, const RF_String
     });
 }
 static inline bool PrefixDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                      const RF_String* str)
+                                      const RF_String* str, RF_Error* error)
 {
-    return distance_init<rf::CachedPrefix, size_t>(self, str_count, str);
+    return distance_init<rf::CachedPrefix, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPrefixDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = prefix_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = prefix_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1071,18 +1213,19 @@ static inline double prefix_normalized_distance_func(const RF_String& str1, cons
     });
 }
 static inline bool PrefixNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                const RF_String* str)
+                                                const RF_String* str, RF_Error* error)
 {
-    return normalized_distance_init<rf::CachedPrefix, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedPrefix, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPrefixNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = prefix_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = prefix_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1094,18 +1237,19 @@ static inline size_t prefix_similarity_func(const RF_String& str1, const RF_Stri
     });
 }
 static inline bool PrefixSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                        const RF_String* str)
+                                        const RF_String* str, RF_Error* error)
 {
-    return similarity_init<rf::CachedPrefix, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedPrefix, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPrefixSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = prefix_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = prefix_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1118,18 +1262,19 @@ static inline double prefix_normalized_similarity_func(const RF_String& str1, co
     });
 }
 static inline bool PrefixNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                  const RF_String* str)
+                                                  const RF_String* str, RF_Error* error)
 {
-    return normalized_similarity_init<rf::CachedPrefix, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedPrefix, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPrefixNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = prefix_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = prefix_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1142,18 +1287,19 @@ static inline size_t postfix_distance_func(const RF_String& str1, const RF_Strin
     });
 }
 static inline bool PostfixDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                       const RF_String* str)
+                                       const RF_String* str, RF_Error* error)
 {
-    return distance_init<rf::CachedPostfix, size_t>(self, str_count, str);
+    return distance_init<rf::CachedPostfix, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPostfixDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = postfix_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = postfix_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1166,18 +1312,19 @@ static inline double postfix_normalized_distance_func(const RF_String& str1, con
     });
 }
 static inline bool PostfixNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                 const RF_String* str)
+                                                 const RF_String* str, RF_Error* error)
 {
-    return normalized_distance_init<rf::CachedPostfix, double>(self, str_count, str);
+    return normalized_distance_init<rf::CachedPostfix, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPostfixNormalizedDistanceFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = postfix_normalized_distance_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = postfix_normalized_distance_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1190,18 +1337,19 @@ static inline size_t postfix_similarity_func(const RF_String& str1, const RF_Str
     });
 }
 static inline bool PostfixSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                         const RF_String* str)
+                                         const RF_String* str, RF_Error* error)
 {
-    return similarity_init<rf::CachedPostfix, size_t>(self, str_count, str);
+    return similarity_init<rf::CachedPostfix, size_t>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPostfixSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*,
-                           size_t score_cutoff, size_t, size_t* result) {
-        *result = postfix_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, size_t score_cutoff,
+                      size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = postfix_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
 }
@@ -1214,18 +1362,151 @@ static inline double postfix_normalized_similarity_func(const RF_String& str1, c
     });
 }
 static inline bool PostfixNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                                   const RF_String* str)
+                                                   const RF_String* str, RF_Error* error)
 {
-    return normalized_similarity_init<rf::CachedPostfix, double>(self, str_count, str);
+    return normalized_similarity_init<rf::CachedPostfix, double>(self, error, str_count, str);
 }
 
 static inline RF_UncachedScorerFunc UncachedPostfixNormalizedSimilarityFuncInit()
 {
     RF_UncachedScorerFunc scorer;
-    scorer.call.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
-                         double, double* result) {
-        *result = postfix_normalized_similarity_func(*str1, *str2, score_cutoff);
-        return true;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs*, double score_cutoff,
+                    double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            *result = postfix_normalized_similarity_func(*str1, *str2, score_cutoff);
+        });
     };
     return scorer;
+}
+
+/* SmithWaterman */
+static inline size_t smith_waterman_distance_func(const RF_String& str1, const RF_String& str2, int32_t match,
+                                                  int32_t mismatch, int32_t gap, size_t score_cutoff)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::smith_waterman_distance(s1, s2, {match, mismatch, gap}, score_cutoff);
+    });
+}
+static inline bool SmithWatermanDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs, int64_t str_count,
+                                             const RF_String* str, RF_Error* error)
+{
+    rf::SmithWatermanWeightTable weights = *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+    return distance_init<rf::CachedSmithWaterman, size_t>(self, error, str_count, str, weights);
+}
+
+static inline RF_UncachedScorerFunc UncachedSmithWatermanDistanceFuncInit()
+{
+    RF_UncachedScorerFunc scorer;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::SmithWatermanWeightTable weights =
+                *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+            *result = smith_waterman_distance_func(*str1, *str2, weights.match, weights.mismatch, weights.gap,
+                                                   score_cutoff);
+        });
+    };
+    return scorer;
+}
+
+static inline double smith_waterman_normalized_distance_func(const RF_String& str1, const RF_String& str2,
+                                                             int32_t match, int32_t mismatch, int32_t gap,
+                                                             double score_cutoff)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::smith_waterman_normalized_distance(s1, s2, {match, mismatch, gap}, score_cutoff);
+    });
+}
+static inline bool SmithWatermanNormalizedDistanceInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
+                                                       int64_t str_count, const RF_String* str,
+                                                       RF_Error* error)
+{
+    rf::SmithWatermanWeightTable weights = *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+    return normalized_distance_init<rf::CachedSmithWaterman, double>(self, error, str_count, str, weights);
+}
+
+static inline RF_UncachedScorerFunc UncachedSmithWatermanNormalizedDistanceFuncInit()
+{
+    RF_UncachedScorerFunc scorer;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::SmithWatermanWeightTable weights =
+                *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+            *result = smith_waterman_normalized_distance_func(*str1, *str2, weights.match, weights.mismatch,
+                                                              weights.gap, score_cutoff);
+        });
+    };
+    return scorer;
+}
+
+static inline size_t smith_waterman_similarity_func(const RF_String& str1, const RF_String& str2,
+                                                    int32_t match, int32_t mismatch, int32_t gap,
+                                                    size_t score_cutoff)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::smith_waterman_similarity(s1, s2, {match, mismatch, gap}, score_cutoff);
+    });
+}
+static inline bool SmithWatermanSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
+                                               int64_t str_count, const RF_String* str, RF_Error* error)
+{
+    rf::SmithWatermanWeightTable weights = *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+    return similarity_init<rf::CachedSmithWaterman, size_t>(self, error, str_count, str, weights);
+}
+
+static inline RF_UncachedScorerFunc UncachedSmithWatermanSimilarityFuncInit()
+{
+    RF_UncachedScorerFunc scorer;
+    scorer.sizet = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                      size_t score_cutoff, size_t, size_t* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::SmithWatermanWeightTable weights =
+                *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+            *result = smith_waterman_similarity_func(*str1, *str2, weights.match, weights.mismatch,
+                                                     weights.gap, score_cutoff);
+        });
+    };
+    return scorer;
+}
+
+static inline double smith_waterman_normalized_similarity_func(const RF_String& str1, const RF_String& str2,
+                                                               int32_t match, int32_t mismatch, int32_t gap,
+                                                               double score_cutoff)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::smith_waterman_normalized_similarity(s1, s2, {match, mismatch, gap}, score_cutoff);
+    });
+}
+static inline bool SmithWatermanNormalizedSimilarityInit(RF_ScorerFunc* self, const RF_Kwargs* kwargs,
+                                                         int64_t str_count, const RF_String* str,
+                                                         RF_Error* error)
+{
+    rf::SmithWatermanWeightTable weights = *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+    return normalized_similarity_init<rf::CachedSmithWaterman, double>(self, error, str_count, str, weights);
+}
+
+static inline RF_UncachedScorerFunc UncachedSmithWatermanNormalizedSimilarityFuncInit()
+{
+    RF_UncachedScorerFunc scorer;
+    scorer.f64 = [](const RF_String* str1, const RF_String* str2, const RF_Kwargs* kwargs,
+                    double score_cutoff, double, double* result, RF_Error* error) {
+        return PyExceptionHandler(error, [&] {
+            rf::SmithWatermanWeightTable weights =
+                *static_cast<rf::SmithWatermanWeightTable*>(kwargs->context);
+            *result = smith_waterman_normalized_similarity_func(*str1, *str2, weights.match, weights.mismatch,
+                                                                weights.gap, score_cutoff);
+        });
+    };
+    return scorer;
+}
+
+static inline rf::ScoreAlignment<size_t> smith_waterman_alignment_func(const RF_String& str1,
+                                                                       const RF_String& str2, int32_t match,
+                                                                       int32_t mismatch, int32_t gap,
+                                                                       size_t score_cutoff)
+{
+    return visitor(str1, str2, [&](auto s1, auto s2) {
+        return rf::smith_waterman_alignment(s1, s2, {match, mismatch, gap}, score_cutoff);
+    });
 }

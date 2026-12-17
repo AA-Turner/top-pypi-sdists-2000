@@ -11,6 +11,7 @@ from libcpp.utility cimport move
 from libcpp.vector cimport vector
 
 from rapidfuzz cimport RF_String
+from rapidfuzz._utils import rebuild
 
 
 cdef extern from "rapidfuzz/details/types.hpp" namespace "rapidfuzz" nogil:
@@ -30,6 +31,8 @@ cdef str edit_type_to_str(EditType edit_type):
         return "delete"
     elif edit_type == EditType.Replace:
         return "replace"
+    elif edit_type == EditType.Transpose:
+        return "transpose"
     else:
         return "equal"
 
@@ -41,16 +44,32 @@ cdef EditType str_to_edit_type(edit_type) except *:
         return EditType.Delete
     elif edit_type == "replace":
         return EditType.Replace
+    elif edit_type == "transpose":
+        return EditType.Transpose
     elif edit_type == "equal":
         return EditType.None
     else:
         raise ValueError("Invalid Edit Type")
 
+cdef bint is_opcode_list(ops, bint ambiguous_is_opcodes) except *:
+    for op in ops:
+        length = len(op)
+        if length == 3:
+            return False
+        if length != 5:
+            raise TypeError("Expected list of 3-tuples, or a list of 5-tuples")
+        if op[0] != "transpose":
+            return True
+
+    return ambiguous_is_opcodes
+
 cdef RfEditops list_to_editops(ops, size_t src_len, size_t dest_len) except *:
     cdef RfEditops result
     cdef size_t i
     cdef EditType edit_type
-    cdef size_t src_pos, dest_pos
+    cdef size_t src_pos, dest_pos, src_pos2, dest_pos2
+    cdef size_t last_transpose_src_end = 0
+    cdef bint has_transpose = False
     cdef size_t ops_len = len(ops)
     result.set_src_len(src_len)
     result.set_dest_len(dest_len)
@@ -58,20 +77,38 @@ cdef RfEditops list_to_editops(ops, size_t src_len, size_t dest_len) except *:
     if not ops_len:
         return result
 
-    if len(ops[0]) == 5:
+    if is_opcode_list(ops, False):
         return RfEditops(list_to_opcodes(ops, src_len, dest_len))
 
     result.reserve(ops_len)
     for op in ops:
-        if len(op) != 3:
+        op_len = len(op)
+        if op_len != 3 and op_len != 5:
             raise TypeError("Expected list of 3-tuples, or a list of 5-tuples")
 
         edit_type = str_to_edit_type(op[0])
+        # only transpose has 5 elements
+        if (op_len == 5) != (edit_type == EditType.Transpose):
+            raise TypeError("Expected list of 3-tuples, or a list of 5-tuples")
+
         src_pos = op[1]
         dest_pos = op[2]
 
         if src_pos > src_len or dest_pos > dest_len:
             raise ValueError("List of edit operations invalid")
+
+        if edit_type == EditType.Transpose:
+            src_pos2 = op[3]
+            dest_pos2 = op[4]
+            if src_pos2 <= src_pos or dest_pos2 <= dest_pos or src_pos2 >= src_len or dest_pos2 >= dest_len:
+                raise ValueError("List of edit operations invalid")
+            # transpositions can not overlap
+            if has_transpose and src_pos <= last_transpose_src_end:
+                raise ValueError("List of edit operations invalid")
+            has_transpose = True
+            last_transpose_src_end = src_pos2
+            result.emplace_back(edit_type, src_pos, dest_pos, src_pos2, dest_pos2)
+            continue
 
         if src_pos == src_len and edit_type != EditType.Insert:
             raise ValueError("List of edit operations invalid")
@@ -101,7 +138,7 @@ cdef RfOpcodes list_to_opcodes(ops, size_t src_len, size_t dest_len) except *:
     cdef EditType edit_type
     cdef size_t src_start, src_end, dest_start, dest_end
     cdef size_t ops_len = len(ops)
-    if not ops_len or len(ops[0]) == 3:
+    if not ops_len or not is_opcode_list(ops, True):
         return RfOpcodes(list_to_editops(ops, src_len, dest_len))
 
     result.set_src_len(src_len)
@@ -131,9 +168,16 @@ cdef RfOpcodes list_to_opcodes(ops, size_t src_len, size_t dest_len) except *:
         elif edit_type == EditType.Delete:
             if src_start == src_end or dest_start != dest_end:
                 raise ValueError("List of edit operations invalid")
+        elif edit_type == EditType.Transpose:
+            # both ranges contain at least the two transposed characters and only one of them
+            # contains characters in between
+            if src_end - src_start < 2 or dest_end - dest_start < 2:
+                raise ValueError("List of edit operations invalid")
+            if src_end - src_start > 2 and dest_end - dest_start > 2:
+                raise ValueError("List of edit operations invalid")
 
-        # merge similar adjacent blocks
-        if not result.empty():
+        # merge similar adjacent blocks. Transpositions are never merged
+        if not result.empty() and edit_type != EditType.Transpose:
             if result.back().type == edit_type and result.back().src_end == src_start and result.back().dest_end == dest_start:
                 result.back().src_end = src_end
                 result.back().dest_end = dest_end
@@ -157,7 +201,11 @@ cdef list editops_to_list(const RfEditops& ops):
     cdef size_t op_count = ops.size()
     cdef list result_list = PyList_New(<Py_ssize_t>op_count)
     for i in range(op_count):
-        result_item = (edit_type_to_str(ops[i].type), ops[i].src_pos, ops[i].dest_pos)
+        if ops[i].type == EditType.Transpose:
+            result_item = (
+                "transpose", ops[i].src_pos, ops[i].dest_pos, ops[i].src_pos2, ops[i].dest_pos2)
+        else:
+            result_item = (edit_type_to_str(ops[i].type), ops[i].src_pos, ops[i].dest_pos)
         Py_INCREF(result_item)
         PyList_SET_ITEM(result_list, <Py_ssize_t>i, result_item)
 
@@ -189,6 +237,9 @@ cdef class MatchingBlock:
         self.a = a
         self.b = b
         self.size = size
+
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "MatchingBlock", (self.a, self.b, self.size)))
 
     def __len__(self):
         return 3
@@ -226,7 +277,12 @@ cdef list editops_to_matching_blocks(const RfEditops& ops):
     cdef size_t j = 0
     cdef size_t src_pos = 0
     cdef size_t dest_pos = 0
+    cdef size_t skip_src_end = 0
+    cdef size_t skip_dest_end = 0
     for i in range(ops.size()):
+        # in-between deletes / inserts of a transposition are covered by it
+        if ops[i].type != EditType.Transpose and ops[i].src_pos < skip_src_end and ops[i].dest_pos < skip_dest_end:
+            continue
         if src_pos < ops[i].src_pos or dest_pos < ops[i].dest_pos:
             if min(ops[i].src_pos - src_pos, ops[i].dest_pos - dest_pos) > 0:
                 block_num += 1
@@ -240,6 +296,11 @@ cdef list editops_to_matching_blocks(const RfEditops& ops):
             src_pos += 1
         elif ops[i].type == EditType.Insert:
             dest_pos += 1
+        elif ops[i].type == EditType.Transpose:
+            src_pos = ops[i].src_pos2 + 1
+            dest_pos = ops[i].dest_pos2 + 1
+            skip_src_end = src_pos
+            skip_dest_end = dest_pos
 
     if src_pos < ops.get_src_len() or dest_pos < ops.get_dest_len():
         if min(ops.get_src_len() - src_pos, ops.get_dest_len() - dest_pos) > 0:
@@ -248,7 +309,12 @@ cdef list editops_to_matching_blocks(const RfEditops& ops):
     cdef list result_list = PyList_New(block_num + 1)
     src_pos = 0
     dest_pos = 0
+    skip_src_end = 0
+    skip_dest_end = 0
     for i in range(ops.size()):
+        # in-between deletes / inserts of a transposition are covered by it
+        if ops[i].type != EditType.Transpose and ops[i].src_pos < skip_src_end and ops[i].dest_pos < skip_dest_end:
+            continue
         if src_pos < ops[i].src_pos or dest_pos < ops[i].dest_pos:
             length = min(ops[i].src_pos - src_pos, ops[i].dest_pos - dest_pos)
             if length > 0:
@@ -266,6 +332,11 @@ cdef list editops_to_matching_blocks(const RfEditops& ops):
             src_pos += 1
         elif ops[i].type == EditType.Insert:
             dest_pos += 1
+        elif ops[i].type == EditType.Transpose:
+            src_pos = ops[i].src_pos2 + 1
+            dest_pos = ops[i].dest_pos2 + 1
+            skip_src_end = src_pos
+            skip_dest_end = dest_pos
 
     if src_pos < ops.get_src_len() or dest_pos < ops.get_dest_len():
         length = min(ops.get_src_len() - src_pos, ops.get_dest_len() - dest_pos)
@@ -308,47 +379,77 @@ cdef list opcodes_to_matching_blocks(const RfOpcodes& ops):
 cdef class Editop:
     """
     Tuple like object describing an edit operation.
-    It is in the form (tag, src_pos, dest_pos)
+    It is in the form (tag, src_pos, dest_pos). Only 'transpose' has two additional
+    elements, so it is in the form (tag, src_pos, dest_pos, src_pos2, dest_pos2).
 
     The tags are strings, with these meanings:
 
-    +-----------+---------------------------------------------------+
-    | tag       | explanation                                       |
-    +===========+===================================================+
-    | 'replace' | src[src_pos] should be replaced by dest[dest_pos] |
-    +-----------+---------------------------------------------------+
-    | 'delete'  | src[src_pos] should be deleted                    |
-    +-----------+---------------------------------------------------+
-    | 'insert'  | dest[dest_pos] should be inserted at src[src_pos] |
-    +-----------+---------------------------------------------------+
+    +-------------+-------------------------------------------------------+
+    | tag         | explanation                                           |
+    +=============+=======================================================+
+    | 'replace'   | src[src_pos] should be replaced by dest[dest_pos]     |
+    +-------------+-------------------------------------------------------+
+    | 'delete'    | src[src_pos] should be deleted                        |
+    +-------------+-------------------------------------------------------+
+    | 'insert'    | dest[dest_pos] should be inserted at src[src_pos]     |
+    +-------------+-------------------------------------------------------+
+    | 'transpose' | src[src_pos] and src[src_pos2] exchange their places, |
+    |             | so they end up at dest[dest_pos2] and dest[dest_pos]. |
+    |             | Characters between them are deleted (delete with      |
+    |             | dest_pos + 1) or inserted (insert with src_pos2)      |
+    +-------------+-------------------------------------------------------+
     """
     cdef public str tag
     cdef public Py_ssize_t src_pos
     cdef public Py_ssize_t dest_pos
+    cdef public Py_ssize_t src_pos2
+    cdef public Py_ssize_t dest_pos2
 
-    def __init__(self, tag, src_pos, dest_pos):
+    def __init__(self, tag, src_pos, dest_pos, src_pos2=None, dest_pos2=None):
+        if tag == "transpose":
+            if src_pos2 is None or dest_pos2 is None:
+                raise TypeError("'transpose' requires src_pos2 and dest_pos2")
+            self.src_pos2 = src_pos2
+            self.dest_pos2 = dest_pos2
+        elif src_pos2 is not None or dest_pos2 is not None:
+            raise TypeError("src_pos2 and dest_pos2 are only valid for 'transpose'")
+        else:
+            self.src_pos2 = 0
+            self.dest_pos2 = 0
+
         self.tag = tag
         self.src_pos = src_pos
         self.dest_pos = dest_pos
 
     def __len__(self):
-        return 3
+        return 5 if self.tag == "transpose" else 3
 
     def __eq__(self, other):
         try:
-            if len(other) != 3:
+            if len(other) != len(self):
                 return False
 
-            return (other[0] == self.tag
-                and other[1] == self.src_pos
-                and other[2] == self.dest_pos)
+            if (other[0] != self.tag
+                or other[1] != self.src_pos
+                or other[2] != self.dest_pos):
+                return False
+
+            return (self.tag != "transpose"
+                or (other[3] == self.src_pos2 and other[4] == self.dest_pos2))
         except:
             return False
 
     def __getitem__(self, Py_ssize_t i):
-        if i==0 or i==-3: return self.tag
-        if i==1 or i==-2: return self.src_pos
-        if i==2 or i==-1: return self.dest_pos
+        cdef Py_ssize_t length = 5 if self.tag == "transpose" else 3
+        if i < 0:
+            i += length
+
+        if i==0: return self.tag
+        if i==1: return self.src_pos
+        if i==2: return self.dest_pos
+        if length == 5:
+            if i==3: return self.src_pos2
+            if i==4: return self.dest_pos2
 
         raise IndexError('Editop index out of range')
 
@@ -356,9 +457,23 @@ cdef class Editop:
         yield self.tag
         yield self.src_pos
         yield self.dest_pos
+        if self.tag == "transpose":
+            yield self.src_pos2
+            yield self.dest_pos2
+
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "Editop", tuple(self)))
 
     def __repr__(self):
+        if self.tag == "transpose":
+            return (f"Editop(tag='{self.tag}', src_pos={self.src_pos}, dest_pos={self.dest_pos}, "
+                    f"src_pos2={self.src_pos2}, dest_pos2={self.dest_pos2})")
         return f"Editop(tag='{self.tag}', src_pos={self.src_pos}, dest_pos={self.dest_pos})"
+
+cdef Editop make_editop(RfEditOp op):
+    if op.type == EditType.Transpose:
+        return Editop("transpose", op.src_pos, op.dest_pos, op.src_pos2, op.dest_pos2)
+    return Editop(edit_type_to_str(op.type), op.src_pos, op.dest_pos)
 
 cdef class Editops:
     """
@@ -366,11 +481,10 @@ cdef class Editops:
     """
 
     def __init__(self, editops=None, src_len=0, dest_len=0):
-        if editops is not None:
-            self.editops = list_to_editops(editops, src_len, dest_len)
+        self.editops = list_to_editops(() if editops is None else editops, src_len, dest_len)
 
     @classmethod
-    def from_opcodes(cls, Opcodes opcodes):
+    def from_opcodes(cls, Opcodes opcodes not None):
         """
         Create Editops from Opcodes
 
@@ -412,6 +526,9 @@ cdef class Editops:
         """
         return editops_to_matching_blocks(self.editops)
 
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "Editops", (self.as_list(), self.src_len, self.dest_len)))
+
     def as_list(self):
         """
         Convert Editops to a list of tuples.
@@ -441,15 +558,11 @@ cdef class Editops:
         Examples
         --------
         >>> from rapidfuzz.distance import Levenshtein
-        >>> Levenshtein.editops('spam', 'park')
-        [Editop(tag=delete, src_pos=0, dest_pos=0),
-         Editop(tag=replace, src_pos=3, dest_pos=2),
-         Editop(tag=insert, src_pos=4, dest_pos=3)]
+        >>> Levenshtein.editops('spam', 'park').as_list()
+        [('delete', 0, 0), ('insert', 3, 2), ('replace', 3, 3)]
 
-        >>> Levenshtein.editops('spam', 'park').inverse()
-        [Editop(tag=insert, src_pos=0, dest_pos=0),
-         Editop(tag=replace, src_pos=2, dest_pos=3),
-         Editop(tag=delete, src_pos=3, dest_pos=4)]
+        >>> Levenshtein.editops('spam', 'park').inverse().as_list()
+        [('insert', 0, 0), ('delete', 2, 3), ('replace', 3, 3)]
         """
         cdef Editops x = Editops.__new__(Editops)
         x.editops = self.editops.inverse()
@@ -477,7 +590,7 @@ cdef class Editops:
 
         return editops_apply(self.editops, convert_string(source_string), convert_string(destination_string))
 
-    def remove_subsequence(self, Editops subsequence):
+    def remove_subsequence(self, Editops subsequence not None):
         """
         remove a subsequence
 
@@ -536,7 +649,14 @@ cdef class Editops:
         elif isinstance(key, slice):
             start, stop, step = key.indices(<Py_ssize_t>self.editops.size())
             if step < 0:
-                raise ValueError("step sizes below 0 lead to an invalid order of editops")
+                # deleting does not depend on the iteration order, so select the same elements
+                # using a positive step
+                count = len(range(start, stop, step))
+                if count == 0:
+                    return
+                stop = start + 1
+                start = start + (count - 1) * step
+                step = -step
 
             self.editops.remove_slice(start, stop, step)
         else:
@@ -554,11 +674,7 @@ cdef class Editops:
             if index < 0 or index >= <Py_ssize_t>self.editops.size():
                 raise IndexError("Editops index out of range")
 
-            return Editop(
-                edit_type_to_str(self.editops[index].type),
-                self.editops[index].src_pos,
-                self.editops[index].dest_pos
-            )
+            return make_editop(self.editops[index])
         elif isinstance(key, slice):
             start, stop, step = key.indices(<Py_ssize_t>self.editops.size())
             if step < 0:
@@ -572,11 +688,7 @@ cdef class Editops:
     def __iter__(self):
         cdef size_t i
         for i in range(self.editops.size()):
-            yield Editop(
-                edit_type_to_str(self.editops[i].type),
-                self.editops[i].src_pos,
-                self.editops[i].dest_pos
-            )
+            yield make_editop(self.editops[i])
 
     def __repr__(self):
         return "Editops([" + ", ".join(repr(op) for op in self) + f"], src_len={self.editops.get_src_len()}, dest_len={self.editops.get_dest_len()})"
@@ -588,21 +700,27 @@ cdef class Opcode:
 
     The tags are strings, with these meanings:
 
-    +-----------+-----------------------------------------------------+
-    | tag       | explanation                                         |
-    +===========+=====================================================+
-    | 'replace' | src[src_start:src_end] should be                    |
-    |           | replaced by dest[dest_start:dest_end]               |
-    +-----------+-----------------------------------------------------+
-    | 'delete'  | src[src_start:src_end] should be deleted.           |
-    |           | Note that dest_start==dest_end in this case.        |
-    +-----------+-----------------------------------------------------+
-    | 'insert'  | dest[dest_start:dest_end] should be inserted        |
-    |           | at src[src_start:src_start].                        |
-    |           | Note that src_start==src_end in this case.          |
-    +-----------+-----------------------------------------------------+
-    | 'equal'   | src[src_start:src_end] == dest[dest_start:dest_end] |
-    +-----------+-----------------------------------------------------+
+    +-------------+-----------------------------------------------------------------+
+    | tag         | explanation                                                     |
+    +=============+=================================================================+
+    | 'replace'   | src[src_start:src_end] should be                                |
+    |             | replaced by dest[dest_start:dest_end]                           |
+    +-------------+-----------------------------------------------------------------+
+    | 'delete'    | src[src_start:src_end] should be deleted.                       |
+    |             | Note that dest_start==dest_end in this case.                    |
+    +-------------+-----------------------------------------------------------------+
+    | 'insert'    | dest[dest_start:dest_end] should be inserted                    |
+    |             | at src[src_start:src_start].                                    |
+    |             | Note that src_start==src_end in this case.                      |
+    +-------------+-----------------------------------------------------------------+
+    | 'equal'     | src[src_start:src_end] == dest[dest_start:dest_end]             |
+    +-------------+-----------------------------------------------------------------+
+    | 'transpose' | the first and last character of src[src_start:src_end]          |
+    |             | exchange their places, so it becomes dest[dest_start:dest_end]. |
+    |             | Characters in between are deleted ("axb" -> "ba") or            |
+    |             | inserted ("ab" -> "bxa"), so at most one of the two             |
+    |             | ranges is longer than 2.                                        |
+    +-------------+-----------------------------------------------------------------+
 
     Note
     ----
@@ -654,6 +772,9 @@ cdef class Opcode:
         yield self.dest_start
         yield self.dest_end
 
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "Opcode", tuple(self)))
+
     def __repr__(self):
         return f"Opcode(tag='{self.tag}', src_start={self.src_start}, src_end={self.src_end}, dest_start={self.dest_start}, dest_end={self.dest_end})"
 
@@ -666,11 +787,10 @@ cdef class Opcodes:
     """
 
     def __init__(self, opcodes=None, src_len=0, dest_len=0):
-        if opcodes is not None:
-            self.opcodes = list_to_opcodes(opcodes, src_len, dest_len)
+        self.opcodes = list_to_opcodes(() if opcodes is None else opcodes, src_len, dest_len)
 
     @classmethod
-    def from_editops(cls, Editops editops):
+    def from_editops(cls, Editops editops not None):
         """
         Create Opcodes from Editops
 
@@ -712,6 +832,9 @@ cdef class Opcodes:
         """
         return opcodes_to_matching_blocks(self.opcodes)
 
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "Opcodes", (self.as_list(), self.src_len, self.dest_len)))
+
     def as_list(self):
         """
         Convert Opcodes to a list of tuples, which is compatible
@@ -742,17 +865,11 @@ cdef class Opcodes:
         Examples
         --------
         >>> from rapidfuzz.distance import Levenshtein
-        >>> Levenshtein.opcodes('spam', 'park')
-        [Opcode(tag=delete, src_start=0, src_end=1, dest_start=0, dest_end=0),
-         Opcode(tag=equal, src_start=1, src_end=3, dest_start=0, dest_end=2),
-         Opcode(tag=replace, src_start=3, src_end=4, dest_start=2, dest_end=3),
-         Opcode(tag=insert, src_start=4, src_end=4, dest_start=3, dest_end=4)]
+        >>> Levenshtein.opcodes('spam', 'park').as_list()
+        [('delete', 0, 1, 0, 0), ('equal', 1, 3, 0, 2), ('insert', 3, 3, 2, 3), ('replace', 3, 4, 3, 4)]
 
-        >>> Levenshtein.opcodes('spam', 'park').inverse()
-        [Opcode(tag=insert, src_start=0, src_end=0, dest_start=0, dest_end=1),
-         Opcode(tag=equal, src_start=0, src_end=2, dest_start=1, dest_end=3),
-         Opcode(tag=replace, src_start=2, src_end=3, dest_start=3, dest_end=4),
-         Opcode(tag=delete, src_start=3, src_end=4, dest_start=4, dest_end=4)]
+        >>> Levenshtein.opcodes('spam', 'park').inverse().as_list()
+        [('insert', 0, 0, 0, 1), ('equal', 0, 2, 1, 3), ('delete', 2, 3, 3, 3), ('replace', 3, 4, 3, 4)]
         """
         cdef Opcodes x = Opcodes.__new__(Opcodes)
         x.opcodes = self.opcodes.inverse()
@@ -887,6 +1004,9 @@ cdef class ScoreAlignment:
         yield self.src_end
         yield self.dest_start
         yield self.dest_end
+
+    def __reduce__(self):
+        return (rebuild, ("rapidfuzz.distance", "ScoreAlignment", tuple(self)))
 
     def __repr__(self):
         return f"ScoreAlignment(score={self.score}, src_start={self.src_start}, src_end={self.src_end}, dest_start={self.dest_start}, dest_end={self.dest_end})"

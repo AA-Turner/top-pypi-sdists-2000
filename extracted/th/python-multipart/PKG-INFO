@@ -1,10 +1,10 @@
 Metadata-Version: 2.5
 Name: python-multipart
-Version: 0.0.34
+Version: 0.0.36
 Summary: A streaming multipart parser for Python
 Project-URL: Homepage, https://github.com/Kludex/python-multipart
 Project-URL: Documentation, https://kludex.github.io/python-multipart/
-Project-URL: Changelog, https://github.com/Kludex/python-multipart/blob/master/CHANGELOG.md
+Project-URL: Changelog, https://github.com/Kludex/python-multipart/releases
 Project-URL: Source, https://github.com/Kludex/python-multipart
 Author-email: Andrew Dunham <andrew@du.nham.ca>
 Maintainer-email: Marcelo Trylesinski <marcelotryle@gmail.com>
@@ -172,7 +172,13 @@ Instead of copying data, the parser passes you a buffer plus `start` and `end` p
 
 - [Documentation](https://kludex.github.io/python-multipart/)
 - [API reference](https://kludex.github.io/python-multipart/api/)
-- [Changelog](https://github.com/Kludex/python-multipart/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/Kludex/python-multipart/releases)
+
+## Sponsors
+
+Help us keep python-multipart maintained and sustainable by [becoming a sponsor](https://marcelotryle.com/sponsors/).
+
+[![Sponsors](https://marcelotryle.com/sponsors/logos.svg)](https://marcelotryle.com/sponsors/)
 
 ## License
 

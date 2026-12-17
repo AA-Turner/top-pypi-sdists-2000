@@ -52,6 +52,7 @@ exclude_patterns = []
 # a list of builtin themes.
 #
 html_theme = "furo"
+html_favicon = "img/IconSmall.svg"
 pygments_style = "monokai"
 pygments_dark_style = "monokai"
 

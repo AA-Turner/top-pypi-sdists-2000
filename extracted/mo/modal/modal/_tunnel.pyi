@@ -59,6 +59,7 @@ def _forward(
     unencrypted: bool = False,
     h2_enabled: bool = False,
     client: typing.Optional[modal.client._Client] = None,
+    _experimental_h3: bool = False,
 ) -> typing.AsyncContextManager[Tunnel]:
     '''Expose a port publicly from inside a running Modal container, with TLS.
 
@@ -183,6 +184,7 @@ class __forward_spec(typing_extensions.Protocol):
         unencrypted: bool = False,
         h2_enabled: bool = False,
         client: typing.Optional[modal.client.Client] = None,
+        _experimental_h3: bool = False,
     ) -> synchronicity.combined_types.AsyncAndBlockingContextManager[Tunnel]:
         '''Expose a port publicly from inside a running Modal container, with TLS.
 
@@ -306,6 +308,7 @@ class __forward_spec(typing_extensions.Protocol):
         unencrypted: bool = False,
         h2_enabled: bool = False,
         client: typing.Optional[modal.client.Client] = None,
+        _experimental_h3: bool = False,
     ) -> typing.AsyncContextManager[Tunnel]:
         '''Expose a port publicly from inside a running Modal container, with TLS.
 

@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from datetime import timedelta
 from functools import partial
 from io import BytesIO
 from logging import getLogger
@@ -140,21 +141,21 @@ class BaseCacheTest:
     def test_cookies(self):
         session = self.init_session()
 
-        def get_json(url):
+        def parse_json(url):
             return json.loads(session.get(url).text)
 
-        response_1 = get_json(httpbin('cookies/set?test1=test2'))
+        response_1 = parse_json(httpbin('cookies/set?test1=test2'))
         with session.cache_disabled():
-            assert get_json(httpbin('cookies')) == response_1
+            assert parse_json(httpbin('cookies')) == response_1
 
         # From cache
-        response_2 = get_json(httpbin('cookies'))
-        assert response_2 == get_json(httpbin('cookies'))
+        response_2 = parse_json(httpbin('cookies'))
+        assert response_2 == parse_json(httpbin('cookies'))
 
         # Not from cache
         with session.cache_disabled():
-            response_3 = get_json(httpbin('cookies/set?test3=test4'))
-            assert response_3 == get_json(httpbin('cookies'))
+            response_3 = parse_json(httpbin('cookies/set?test3=test4'))
+            assert response_3 == parse_json(httpbin('cookies'))
 
     @pytest.mark.parametrize(
         'cache_control, request_headers, expected_expiration',
@@ -228,7 +229,11 @@ class BaseCacheTest:
         session.get(url, params=response_headers)
 
         # It doesn't respond to conditional requests, but let's just pretend it does
-        with patch.object(Session, 'send', return_value=MagicMock(status_code=304)):
+        with patch.object(
+            Session,
+            'send',
+            return_value=MagicMock(status_code=304, headers={}, elapsed=timedelta()),
+        ):
             response = session.get(url, params=response_headers)
 
         assert response.from_cache is True
@@ -253,7 +258,9 @@ class BaseCacheTest:
         with patch.object(
             Session,
             'send',
-            return_value=MagicMock(status_code=304, headers=updated_response_headers),
+            return_value=MagicMock(
+                status_code=304, headers=updated_response_headers, elapsed=timedelta()
+            ),
         ):
             response = session.get(url, params=first_response_headers)
         assert response.from_cache is True
@@ -267,8 +274,7 @@ class BaseCacheTest:
 
     def test_decode_gzip_response(self):
         """Test that gzip-compressed responses read decompressed content with decode_content=True"""
-        session = self.init_session()
-        response = session.get(httpbin('gzip'))
+        response = self.init_session().get(httpbin('gzip'))
         assert b'gzipped' in response.content
         response.raw._fp = BytesIO(response.content)
 

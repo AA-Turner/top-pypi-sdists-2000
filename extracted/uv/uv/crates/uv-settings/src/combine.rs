@@ -2,10 +2,10 @@ use std::path::PathBuf;
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
 use uv_configuration::{
-    AddBoundsKind, AnnotationStyle, Attestations, BuildIsolation, ExcludeNewer,
-    ExcludeNewerPackage, ExportFormat, ForkStrategy, IndexStrategy, KeyringProviderType, NoSources,
-    PrereleaseMode, PrereleasePackage, ProxyUrl, Reinstall, RequiredVersion, ResolutionMode,
-    TargetTriple, TrustedPublishing, Upgrade,
+    AddBoundsKind, AnnotationStyle, Attestations, BreakSystemPackagesRequest, BuildIsolation,
+    CompileBytecodeRequest, ExcludeNewer, ExcludeNewerPackage, ExportFormat, ForkStrategy,
+    IndexStrategy, KeyringProviderType, NoSources, PrereleaseMode, PrereleasePackage, ProxyUrl,
+    Reinstall, RequiredVersion, ResolutionMode, TargetTriple, TrustedPublishing, Upgrade,
 };
 use uv_distribution_types::{
     ConfigSettings, ExcludeNewerOverride, ExcludeNewerValue, ExtraBuildVariables, Index, IndexUrl,
@@ -14,12 +14,12 @@ use uv_distribution_types::{
 };
 use uv_install_wheel::LinkMode;
 use uv_pypi_types::{SchemaConflicts, SupportedEnvironments};
-use uv_python_types::{PythonDownloads, PythonPreference, PythonVersion};
+use uv_python_types::{PythonDownloads, PythonPreference, PythonVersion, SystemPythonRequest};
 use uv_redacted::SafeUrl;
 use uv_torch::TorchMode;
 use uv_workspace::pyproject::ExtraBuildDependencies;
 
-use crate::{AuditOptions, FilesystemOptions, Options, PipOptions, PreviewOption};
+use crate::{AuditOptions, FilesystemOptions, Options, PipOptions, PreviewOption, TlsOptions};
 
 pub trait Combine {
     /// Combine two values, preferring the values in `self`.
@@ -59,6 +59,20 @@ impl Combine for Option<Options> {
     }
 }
 
+impl Combine for TlsOptions {
+    #[expect(deprecated)]
+    fn combine(self, other: Self) -> Self {
+        // Any file can set `tls-ca-store` and change which precedence rule applies.
+        // Keep the first file's choice and the first value of each key until resolution.
+        Self {
+            first: self.first.or(other.first),
+            tls_ca_store: self.tls_ca_store.or(other.tls_ca_store),
+            system_certs: self.system_certs.or(other.system_certs),
+            native_tls: self.native_tls.or(other.native_tls),
+        }
+    }
+}
+
 impl Combine for Option<PipOptions> {
     fn combine(self, other: Self) -> Self {
         match (self, other) {
@@ -90,6 +104,8 @@ macro_rules! impl_combine_or {
 impl_combine_or!(AddBoundsKind);
 impl_combine_or!(AnnotationStyle);
 impl_combine_or!(Attestations);
+impl_combine_or!(BreakSystemPackagesRequest);
+impl_combine_or!(CompileBytecodeRequest);
 impl_combine_or!(ExcludeNewer);
 impl_combine_or!(ExcludeNewerOverride);
 impl_combine_or!(ExcludeNewerValue);
@@ -119,6 +135,7 @@ impl_combine_or!(SchemaConflicts);
 impl_combine_or!(String);
 impl_combine_or!(SupportedEnvironments);
 impl_combine_or!(SupportedVariantProperties);
+impl_combine_or!(SystemPythonRequest);
 impl_combine_or!(TargetTriple);
 impl_combine_or!(TorchMode);
 impl_combine_or!(TrustedPublishing);

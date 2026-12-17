@@ -94,7 +94,7 @@ class PlateRecord:
     Plate ID: PM01
     Well ID: B03
     Time points: 384
-    Minum signal 0.00 at time 11.00
+    Minimum signal 0.00 at time 11.00
     Maximum signal 76.25 at time 18.00
     WellRecord('(0.0, 11.0), (0.25, 11.0), (0.5, 11.0), (0.75, 11.0), (1.0, 11.0), ..., (95.75, 11.0)')
 
@@ -371,6 +371,7 @@ class PlateRecord:
             )
 
     def __setitem__(self, key, value):
+        """Set a well in this plate using its identifier as the key."""
         if not isinstance(key, str):
             raise ValueError("Well identifier should be string-like")
         self._is_well(value)
@@ -385,6 +386,7 @@ class PlateRecord:
         self._update()
 
     def __delitem__(self, key):
+        """Delete a well from this plate by its identifier."""
         if not isinstance(key, str):
             raise ValueError("Well identifier should be string-like")
         del self._wells[key]
@@ -392,10 +394,12 @@ class PlateRecord:
         self._update()
 
     def __iter__(self):
+        """Iterate over the wells in identifier order."""
         for well in sorted(self._wells):
             yield self._wells[well]
 
     def __contains__(self, wellid):
+        """Return whether this plate contains the given well identifier."""
         if wellid in self._wells:
             return True
         return False
@@ -405,6 +409,7 @@ class PlateRecord:
         return len(self._wells)
 
     def __eq__(self, other):
+        """Return whether the two plates contain the same wells."""
         if isinstance(other, self.__class__):
             return self._wells == other._wells
         else:
@@ -569,11 +574,11 @@ class PlateRecord:
         lines = []
         if self.id:
             lines.append(f"Plate ID: {self.id}")
-        lines.append("Well: %i" % len(self))
+        lines.append(f"Well: {len(self)}")
         # Here we assume that all well ID start with a char
-        lines.append("Rows: %d" % len({x.id[0] for x in self}))
+        lines.append(f"Rows: {len({x.id[0] for x in self})}")
         # Here we assume that well number is a two-digit number
-        lines.append("Columns: %d" % len({x.id[1:3] for x in self}))
+        lines.append(f"Columns: {len({x.id[1:3] for x in self})}")
         lines.append(repr(self))
         return "\n".join(lines)
 
@@ -726,10 +731,12 @@ class WellRecord:
         raise ValueError("Invalid index")
 
     def __iter__(self):
+        """Iterate over time-signal pairs in time order."""
         for time in sorted(self._signals.keys()):
             yield time, self._signals[time]
 
     def __eq__(self, other):
+        """Return whether the two wells have equal signals at each time."""
         if isinstance(other, self.__class__):
             if list(self._signals.keys()) != list(other._signals.keys()):
                 return False
@@ -813,7 +820,7 @@ class WellRecord:
         Plate ID: PM01
         Well ID: A05
         Time points: 384
-        Minum signal 0.25 at time 13.00
+        Minimum signal 0.25 at time 13.00
         Maximum signal 19.50 at time 23.00
         WellRecord('(0.0, 14.0), (0.25, 13.0), (0.5, 15.0), (0.75, 15.0), (1.0, 16.0), ..., (95.75, 16.0)')
 
@@ -824,8 +831,8 @@ class WellRecord:
             lines.append(f"Plate ID: {self.plate.id}")
         if self.id:
             lines.append(f"Well ID: {self.id}")
-        lines.append("Time points: %i" % len(self))
-        lines.append("Minum signal %.2f at time %.2f" % min(self, key=lambda x: x[1]))
+        lines.append(f"Time points: {len(self)}")
+        lines.append("Minimum signal %.2f at time %.2f" % min(self, key=lambda x: x[1]))
         lines.append("Maximum signal %.2f at time %.2f" % max(self, key=lambda x: x[1]))
         lines.append(repr(self))
         return "\n".join(lines)
@@ -966,9 +973,9 @@ def JsonIterator(handle):
                 plateID = _platesPrefix + str(abs(int(pID)))
             else:
                 if plateID.startswith(_platesPrefixMammalian):
-                    plateID = _platesPrefixMammalian + "%02d" % int(pID)
+                    plateID = _platesPrefixMammalian + f"{int(pID):02}"
                 else:
-                    plateID = _platesPrefix + "%02d" % int(pID)
+                    plateID = _platesPrefix + f"{int(pID):02}"
 
         try:
             times = pobj[_measurements][_hour]
@@ -1068,9 +1075,9 @@ def CsvIterator(handle):
                     plateID = _platesPrefix + str(abs(int(pID)))
                 else:
                     if plateID.startswith(_platesPrefixMammalian):
-                        plateID = _platesPrefixMammalian + "%02d" % int(pID)
+                        plateID = _platesPrefixMammalian + f"{int(pID):02}"
                     else:
-                        plateID = _platesPrefix + "%02d" % int(pID)
+                        plateID = _platesPrefix + f"{int(pID):02}"
 
             plate.id = plateID
 

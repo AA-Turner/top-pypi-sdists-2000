@@ -3558,6 +3558,8 @@ class AlterTableActionSegment(BaseSegment):
             ),
             # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
             OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+            # [ INHERIT | NO INHERIT ] (PostgreSQL 18)
+            OneOf("INHERIT", Sequence("NO", "INHERIT"), optional=True),
         ),
         Sequence("VALIDATE", "CONSTRAINT", Ref("ParameterNameSegment")),
         Sequence(
@@ -4527,9 +4529,13 @@ class AlterDatabaseStatementSegment(BaseSegment):
                         OneOf("TO", Ref("EqualsSegment")),
                         OneOf(
                             "DEFAULT",
-                            Ref("LiteralGrammar"),
-                            Ref("NakedIdentifierSegment"),
-                            Ref("QuotedIdentifierSegment"),
+                            Delimited(
+                                Ref("LiteralGrammar"),
+                                Ref("NakedIdentifierSegment"),
+                                # https://github.com/postgres/postgres/blob/4380c2509d51febad34e1fac0cfaeb98aaa716c5/src/backend/parser/gram.y#L1810-L1815
+                                Ref("OnKeywordAsIdentifierSegment"),
+                                Ref("QuotedIdentifierSegment"),
+                            ),
                         ),
                     ),
                     Sequence("FROM", "CURRENT"),
@@ -4765,7 +4771,9 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
             optional=True,
         ),
         OneOf(
-            Sequence(Ref.keyword("NOT", optional=True), "NULL"),  # NOT NULL or NULL
+            # NOT NULL [ NO INHERIT ] (NO INHERIT added in PostgreSQL 18) | NULL
+            Sequence("NOT", "NULL", Sequence("NO", "INHERIT", optional=True)),
+            "NULL",
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),
@@ -4836,6 +4844,7 @@ class ColumnConstraintSegment(ansi.ColumnConstraintSegment):
         ),
         # [ ENFORCED | NOT ENFORCED ] (PostgreSQL 18)
         OneOf("ENFORCED", Sequence("NOT", "ENFORCED"), optional=True),
+        Sequence("NOT", "VALID", optional=True),
     )
 
 
@@ -4945,6 +4954,12 @@ class TableConstraintSegment(ansi.TableConstraintSegment):
             "CONSTRAINT", Ref("ObjectReferenceSegment"), optional=True
         ),
         OneOf(
+            # NOT NULL column_name [ NO INHERIT ] [ NOT VALID ] (PostgreSQL 18)
+            Sequence(
+                "NOT",
+                "NULL",
+                Ref("ColumnReferenceSegment"),
+            ),
             Sequence(
                 "CHECK",
                 Bracketed(Ref("ExpressionSegment")),
@@ -6469,25 +6484,6 @@ class AliasExpressionSegment(ansi.AliasExpressionSegment):
                 ),
             ),
         ),
-        Dedent,
-    )
-
-
-class AsAliasExpressionSegment(BaseSegment):
-    """A reference to an object with an `AS` clause.
-
-    This is used in `InsertStatementSegment` in Postgres
-    since the `AS` is not optional in this context.
-
-    N.B. We keep as a separate segment since the `alias_expression`
-    type is required for rules to interpret the alias.
-    """
-
-    type = "alias_expression"
-    match_grammar = Sequence(
-        Indent,
-        Ref("AsAliasOperatorSegment", optional=False),
-        Ref("SingleIdentifierGrammar"),
         Dedent,
     )
 
@@ -8369,6 +8365,27 @@ class ClusterStatementSegment(BaseSegment):
             Sequence(Ref("IndexReferenceSegment"), "ON", Ref("TableReferenceSegment")),
             optional=True,
         ),
+    )
+
+
+class TableReferenceSegment(ansi.ObjectReferenceSegment):
+    """A reference to a table, CTE, subquery or alias.
+
+    We override this for Postgres to allow keywords after the first part of a
+    qualified name (e.g. ``my_schema.case``), as ColumnReferenceSegment does.
+    """
+
+    type = "table_reference"
+    match_grammar: Matchable = Sequence(
+        Ref("SingleIdentifierGrammar"),
+        AnyNumberOf(
+            Sequence(
+                Ref("ObjectReferenceDelimiterGrammar"),
+                Ref("SingleIdentifierFullGrammar"),
+                allow_gaps=False,
+            ),
+        ),
+        allow_gaps=False,
     )
 
 

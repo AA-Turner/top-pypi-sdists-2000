@@ -30,6 +30,8 @@ __all__ = (
     "CapacityProviderStateType",
     "CodeSigningPolicyType",
     "DirectS3ReadType",
+    "DurableExecutionJobStatusType",
+    "DurableExecutionJobTypeType",
     "EndPointTypeType",
     "EventSourceMappingMetricType",
     "EventSourceMappingSystemLogLevelType",
@@ -65,6 +67,7 @@ __all__ = (
     "ListAliasesPaginatorName",
     "ListCapacityProvidersPaginatorName",
     "ListCodeSigningConfigsPaginatorName",
+    "ListDurableExecutionJobsPaginatorName",
     "ListDurableExecutionsByFunctionPaginatorName",
     "ListEventSourceMappingsPaginatorName",
     "ListFunctionEventInvokeConfigsPaginatorName",
@@ -99,6 +102,7 @@ __all__ = (
     "SourceAccessTypeType",
     "StateReasonCodeType",
     "StateType",
+    "StopDurableExecutionsByFunctionStatusFilterType",
     "SystemLogLevelType",
     "TenantIsolationModeType",
     "TracingModeType",
@@ -116,6 +120,10 @@ CapacityProviderScalingModeType = Literal["Auto", "Manual"]
 CapacityProviderStateType = Literal["Active", "Deleting", "Failed", "Pending"]
 CodeSigningPolicyType = Literal["Enforce", "Warn"]
 DirectS3ReadType = Literal["AUTO", "DISABLED", "ENABLED"]
+DurableExecutionJobStatusType = Literal[
+    "CANCELLED", "CANCELLING", "COMPLETED", "FAILED", "IN_PROGRESS", "TIMED_OUT"
+]
+DurableExecutionJobTypeType = Literal["StopDurableExecutionsByFunction"]
 EndPointTypeType = Literal["KAFKA_BOOTSTRAP_SERVERS"]
 EventSourceMappingMetricType = Literal["ErrorCount", "EventCount", "KafkaMetrics"]
 EventSourceMappingSystemLogLevelType = Literal["DEBUG", "INFO", "WARN"]
@@ -219,6 +227,7 @@ LayerUpdatedWaiterName = Literal["layer_updated"]
 ListAliasesPaginatorName = Literal["list_aliases"]
 ListCapacityProvidersPaginatorName = Literal["list_capacity_providers"]
 ListCodeSigningConfigsPaginatorName = Literal["list_code_signing_configs"]
+ListDurableExecutionJobsPaginatorName = Literal["list_durable_execution_jobs"]
 ListDurableExecutionsByFunctionPaginatorName = Literal["list_durable_executions_by_function"]
 ListEventSourceMappingsPaginatorName = Literal["list_event_source_mappings"]
 ListFunctionEventInvokeConfigsPaginatorName = Literal["list_function_event_invoke_configs"]
@@ -373,6 +382,7 @@ StateType = Literal[
     "Inactive",
     "Pending",
 ]
+StopDurableExecutionsByFunctionStatusFilterType = Literal["PAUSED", "RUNNING"]
 SystemLogLevelType = Literal["DEBUG", "INFO", "WARN"]
 TenantIsolationModeType = Literal["PER_TENANT"]
 TracingModeType = Literal["Active", "PassThrough"]
@@ -469,6 +479,8 @@ ServiceName = Literal[
     "cloudtrail-data",
     "cloudwatch",
     "cloudwatchomni",
+    "coda",
+    "coda-access",
     "codeartifact",
     "codebuild",
     "codecatalyst",
@@ -845,6 +857,7 @@ PaginatorName = Literal[
     "list_aliases",
     "list_capacity_providers",
     "list_code_signing_configs",
+    "list_durable_execution_jobs",
     "list_durable_executions_by_function",
     "list_event_source_mappings",
     "list_function_event_invoke_configs",

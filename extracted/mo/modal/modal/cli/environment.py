@@ -6,7 +6,7 @@ import click
 import rich
 from click import UsageError
 from rich.box import SIMPLE_HEAD
-from rich.table import Table
+from rich.table import Column, Table
 from rich.text import Text
 
 from modal import environments
@@ -15,13 +15,14 @@ from modal._utils.async_utils import synchronizer
 from modal._utils.deprecation import deprecation_warning
 from modal._utils.display_utils import pretty_decimal
 from modal._utils.name_utils import check_environment_name
-from modal._utils.time_utils import format_interval
+from modal._utils.time_utils import format_interval, timestamp_to_localized_str
 from modal.cli.billing import DATE_HELP, _validate_and_parse_interval
 from modal.cli.utils import _col_name_to_json_key, confirm_or_suggest_yes, display_table, yes_option
 from modal.config import config
 from modal.environments import Environment
 from modal.exception import DeprecationError, InvalidError
 from modal.output import OutputManager
+from modal_proto import api_pb2
 
 from ._help import ModalGroup
 
@@ -60,15 +61,76 @@ def list_(json: bool = False):
         if env.default is True and not active_env:
             active_env = env.name
 
-    table_data = []
+    if json:
+        columns = [
+            Column("name"),
+            Column("id"),
+            Column("created_at"),
+            Column("type"),  # either None, "restricted", or "modal-administered"
+            Column("default_member_role"),  # set iff type is not None
+            Column("web_suffix"),
+            Column("image_builder_version"),
+            Column("max_concurrent_containers"),
+            Column("max_concurrent_gpus"),
+            Column("allow_unauthenticated_resources"),
+            Column("active"),
+        ]
+    else:
+        columns = [
+            Column("  Name"),
+            Column("ID"),
+            Column("Created At"),
+        ]
+
+    table_data: list[list[Text | str | bool | None]] = []
+    active_env_id: str | None = None
     for item in envs:
         is_active = item.name == active_env
-        is_active_display: Text | str = str(is_active) if json else RenderableBool(is_active)
-        # Unset when the Environment inherits the Workspace's image builder version
-        image_builder_version = item.image_builder_version if item.HasField("image_builder_version") else None
-        row = [item.name, item.webhook_suffix, image_builder_version, is_active_display]
-        table_data.append(row)
-    display_table(["name", "web suffix", "image builder version", "active"], table_data, json=json)
+        if is_active:
+            active_env_id = item.environment_id
+
+        created_at = timestamp_to_localized_str(item.created_at, isotz=json)
+
+        name_rendered = f"• {item.name}" if is_active else f"  {item.name}"
+        style = "bold green" if is_active else "bright_black"
+
+        if json:
+            table_data.append(
+                [
+                    item.name,
+                    item.environment_id,
+                    created_at,
+                    "modal-administered"
+                    if item.environment_type == api_pb2.ENVIRONMENT_TYPE_MODAL_ADMINISTERED
+                    else "restricted"
+                    if item.is_managed
+                    else None,
+                    item.default_member_role_str if item.HasField("default_member_role_str") else None,
+                    item.webhook_suffix,
+                    item.image_builder_version if item.HasField("image_builder_version") else None,
+                    str(item.max_concurrent_tasks) if item.max_concurrent_tasks > 0 else None,
+                    str(item.max_concurrent_gpus) if item.max_concurrent_gpus > 0 else None,
+                    not item.block_unauthenticated_resources,
+                    is_active,
+                ]
+            )
+        else:
+            table_data.append(
+                [
+                    Text(name_rendered, style=style),
+                    Text(item.environment_id, style=style),
+                    Text(created_at or "", style=style),
+                ]
+            )
+
+    table_data.sort(key=lambda row: str(row[1]).lower() if str(row[1]) != active_env_id else "")
+
+    display_table(
+        columns,
+        table_data,
+        json=json,
+        table_box=SIMPLE_HEAD,
+    )
 
 
 @environment_cli.command(
@@ -165,6 +227,20 @@ service_user_option = click.option(
 )
 
 
+def _non_empty_role_callback(ctx: click.Context, param: click.Parameter, value: str) -> str:
+    if not value:
+        raise click.BadParameter("must not be empty")
+    return value
+
+
+role_option = click.option(
+    "--role",
+    required=True,
+    callback=_non_empty_role_callback,
+    help="Role to assign: 'contributor', 'viewer', 'no-access', or the name of a custom role",
+)
+
+
 def _render_roles_list(environment: str, json: bool, exclude_default: bool = False) -> None:
     roles = Environment.from_name(environment).roles.list(exclude_default=exclude_default)
     if json:
@@ -206,8 +282,8 @@ def _apply_role_remove(environment: str, principal: str, service_user: bool) -> 
 
 ROLES_HELP_TEXT = """Manage the Environment Roles of users and service users.
 
-An Environment Role is one of 'contributor' (read-write), 'viewer' (read-only), or
-'no-access', and dictates access to Environments. See
+An Environment Role is 'contributor' (read-write), 'viewer' (read-only), 'no-access',
+or a custom role defined in the Workspace, and dictates access to Environments. See
 https://modal.com/docs/guide/rbac for details on which principals can be assigned
 which roles.
 """
@@ -232,7 +308,7 @@ def roles_list(environment: str, json: bool = False, exclude_default: bool = Fal
 @roles_cli.command("update", help="Update a user's or service user's role in an Environment.", no_args_is_help=True)
 @click.argument("environment")
 @click.argument("principal")
-@click.option("--role", type=click.Choice(["contributor", "viewer", "no-access"]), required=True, help="Role to assign")
+@role_option
 @service_user_option
 def roles_update(environment: str, principal: str, role: str, service_user: bool = False):
     _apply_role_update(environment, principal, role, service_user)
@@ -259,12 +335,7 @@ def members_list(environment: str, json: bool = False):
 @members_cli.command("update", help="[Deprecated] Use `modal environment roles update`", no_args_is_help=True)
 @click.argument("environment")
 @click.argument("principal")
-@click.option(
-    "--role",
-    type=click.Choice(["contributor", "viewer", "no-access"]),
-    required=True,
-    help="Role to assign to the principal",
-)
+@role_option
 @service_user_option
 def members_update(environment: str, principal: str, role: str, service_user: bool = False):
     deprecation_warning(

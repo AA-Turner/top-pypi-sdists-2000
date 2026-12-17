@@ -1,8 +1,10 @@
 import abc
 import collections.abc
 import modal.client
+import modal.exception
 import modal.sandbox._task_command_router_client
 import modal.stream_type
+import modal_proto.task_command_router_pb2
 import typing
 import typing_extensions
 
@@ -119,7 +121,7 @@ class _StreamReaderThroughSandboxExecCommandRouterParams:
 
     file_descriptor: int
     task_id: str
-    object_id: str
+    exec_id: str
     command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient
     deadline: typing.Optional[float]
 
@@ -127,7 +129,7 @@ class _StreamReaderThroughSandboxExecCommandRouterParams:
         self,
         file_descriptor: int,
         task_id: str,
-        object_id: str,
+        exec_id: str,
         command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient,
         deadline: typing.Optional[float],
     ) -> None:
@@ -244,27 +246,36 @@ class _StreamReaderThroughCommandRouterBase(_StreamReaderImpl[T]):
 
     @property
     def file_descriptor(self) -> int: ...
-    def _iterate_stream(self) -> collections.abc.AsyncGenerator[T, None]:
+    async def seek(self, offset: int) -> None:
+        """Set the read offset in bytes from the start of the output."""
+        ...
+
+    def tell(self) -> int: ...
+    def _iterate_stream(self) -> collections.abc.AsyncGenerator[tuple[T, int], None]:
         """Open the underlying stream at the current offset."""
         ...
 
-    def _current_stream(self) -> collections.abc.AsyncGenerator[T, None]: ...
+    def _current_stream(self) -> collections.abc.AsyncGenerator[tuple[T, int], None]: ...
+    async def _pull(self, stream: collections.abc.AsyncGenerator[tuple[T, int], None]) -> tuple[T, int]: ...
     async def __anext__(self) -> T: ...
-    def _consume_stream(self) -> collections.abc.AsyncGenerator[T, None]: ...
     def __aiter__(self) -> collections.abc.AsyncGenerator[T, None]: ...
-    async def _close_stream(self, stream: typing.Optional[collections.abc.AsyncGenerator[T, None]]) -> None: ...
+    async def _close_stream(
+        self, stream: typing.Optional[collections.abc.AsyncGenerator[tuple[T, int], None]]
+    ) -> None: ...
     async def aclose(self) -> None:
         """Close the underlying stream. A stream another reader is currently
         pulling from is left open for that reader to close.
         """
         ...
 
+    async def _read_into(self, write: collections.abc.Callable[[T], int]) -> None: ...
+
 class _BytesStreamReaderThroughCommandRouter(_StreamReaderThroughCommandRouterBase[bytes]):
     """StreamReader that yields raw bytes from the router-backed stdio source
     (either V2 sandbox top-level stdio or V2 sandbox-exec stdio).
     """
     async def read(self) -> bytes: ...
-    def _iterate_stream(self) -> collections.abc.AsyncGenerator[bytes, None]:
+    def _iterate_stream(self) -> collections.abc.AsyncGenerator[tuple[bytes, int], None]:
         """Open the underlying stream at the current offset."""
         ...
 
@@ -285,7 +296,7 @@ class _TextStreamReaderThroughCommandRouter(_StreamReaderThroughCommandRouterBas
         ...
 
     async def read(self) -> str: ...
-    def _iterate_stream(self) -> collections.abc.AsyncGenerator[str, None]:
+    def _iterate_stream(self) -> collections.abc.AsyncGenerator[tuple[str, int], None]:
         """Open the underlying stream at the current offset."""
         ...
 
@@ -363,6 +374,28 @@ class _StreamReader(typing.Generic[T]):
         """Fetch the entire contents of the stream until EOF."""
         ...
 
+    def tell(self) -> int:
+        """Return the current read position in bytes.
+
+        Only supported on `ContainerProcess.stdout` and `ContainerProcess.stderr`
+        when the output is configured as `StreamType.PIPE`.
+        """
+        ...
+
+    async def seek(self, offset: int) -> None:
+        """Set the read offset in bytes from the start of the output.
+
+        Only supported on `ContainerProcess.stdout` and `ContainerProcess.stderr`
+        when the output is configured as `StreamType.PIPE`. An iterator on this
+        reader uses the new offset on its next read.
+
+        You can seek after the stream has ended, but reading after that seek
+        raises `InvalidError`. Do not seek while a read is in progress.
+        In text mode, seek to the start of a UTF-8 character.
+        """
+        ...
+
+    def _unsupported_checkpoint(self, method: str) -> modal.exception.InvalidError: ...
     def __aiter__(self) -> collections.abc.AsyncGenerator[T, None]: ...
     async def __anext__(self) -> T:
         """Deprecated: This exists for backwards compatibility and will be removed in a future version of Modal
@@ -415,14 +448,16 @@ class _StreamWriterThroughCommandRouterSandboxExecParams:
     """
 
     task_id: str
-    object_id: str
+    exec_id: str
     command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient
+    initial_status: typing.Optional[modal_proto.task_command_router_pb2.TaskExecStdinStatusResponse]
 
     def __init__(
         self,
         task_id: str,
-        object_id: str,
+        exec_id: str,
         command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient,
+        initial_status: typing.Optional[modal_proto.task_command_router_pb2.TaskExecStdinStatusResponse] = None,
     ) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
@@ -673,6 +708,44 @@ class StreamReader(typing.Generic[T]):
 
     read: __read_spec[T]
 
+    def tell(self) -> int:
+        """Return the current read position in bytes.
+
+        Only supported on `ContainerProcess.stdout` and `ContainerProcess.stderr`
+        when the output is configured as `StreamType.PIPE`.
+        """
+        ...
+
+    class __seek_spec(typing_extensions.Protocol):
+        def __call__(self, /, offset: int) -> None:
+            """Set the read offset in bytes from the start of the output.
+
+            Only supported on `ContainerProcess.stdout` and `ContainerProcess.stderr`
+            when the output is configured as `StreamType.PIPE`. An iterator on this
+            reader uses the new offset on its next read.
+
+            You can seek after the stream has ended, but reading after that seek
+            raises `InvalidError`. Do not seek while a read is in progress.
+            In text mode, seek to the start of a UTF-8 character.
+            """
+            ...
+
+        async def aio(self, /, offset: int) -> None:
+            """Set the read offset in bytes from the start of the output.
+
+            Only supported on `ContainerProcess.stdout` and `ContainerProcess.stderr`
+            when the output is configured as `StreamType.PIPE`. An iterator on this
+            reader uses the new offset on its next read.
+
+            You can seek after the stream has ended, but reading after that seek
+            raises `InvalidError`. Do not seek while a read is in progress.
+            In text mode, seek to the start of a UTF-8 character.
+            """
+            ...
+
+    seek: __seek_spec
+
+    def _unsupported_checkpoint(self, method: str) -> modal.exception.InvalidError: ...
     def __iter__(self) -> typing.Generator[T, None, None]: ...
     def __aiter__(self) -> collections.abc.AsyncGenerator[T, None]: ...
     def __next__(self) -> T:

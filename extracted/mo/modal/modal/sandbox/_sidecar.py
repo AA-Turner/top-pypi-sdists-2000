@@ -24,9 +24,11 @@ from ..volume import _Volume, _volume_to_mount_proto
 from ._common import (
     _build_outbound_network_access,
     _image_id_for_mount,
+    _resolve_encryption_key,
     _result_returncode,
     _validate_exec_args,
     _validate_sandbox_env,
+    _validate_workdir,
     default_pty_info,
 )
 from ._filesystem import _SandboxFilesystem
@@ -171,6 +173,7 @@ class _SidecarContainer:
         path: PurePosixPath | str,
         image: _Image,
         *,
+        encryption_key: bytes | None = None,
         _experimental_encryption_key: bytes | None = None,
     ) -> None:
         """Mount an Image at a specified path in this Sidecar container.
@@ -188,6 +191,7 @@ class _SidecarContainer:
         Args:
             path: Absolute mount point directory inside the Sidecar container (not `/`).
             image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+            encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
         Examples:
             ```py notest
@@ -201,9 +205,8 @@ class _SidecarContainer:
         """
         self._sandbox._ensure_attached()
         image_id = _image_id_for_mount(image, "SidecarContainer.mount_image")
-        await self._sandbox._impl.mount_image(
-            path, image_id, encryption_key=_experimental_encryption_key, container_id=self._container_id
-        )
+        key = _resolve_encryption_key(encryption_key, _experimental_encryption_key)
+        await self._sandbox._impl.mount_image(path, image_id, encryption_key=key, container_id=self._container_id)
 
     async def unmount_image(self, path: PurePosixPath | str) -> None:
         """Unmount a previously mounted Image from this Sidecar container.
@@ -225,6 +228,7 @@ class _SidecarContainer:
         *,
         timeout: int = 55,
         ttl: int | None = 30 * 24 * 3600,
+        encryption_key: bytes | None = None,
         _experimental_encryption_key: bytes | None = None,
     ) -> _Image:
         """Snapshot a directory in this Sidecar container, creating a new Image with its content.
@@ -240,6 +244,7 @@ class _SidecarContainer:
 
         Args:
             path: Absolute path of the directory inside the Sidecar container to snapshot.
+            encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
         Returns:
             An `Image` containing the directory contents.
@@ -254,11 +259,12 @@ class _SidecarContainer:
             ```
         """
         self._sandbox._ensure_attached()
+        key = _resolve_encryption_key(encryption_key, _experimental_encryption_key)
         return await self._sandbox._impl.snapshot_directory(
             path,
             timeout=timeout,
             ttl=ttl,
-            encryption_key=_experimental_encryption_key,
+            encryption_key=key,
             container_id=self._container_id,
         )
 
@@ -393,8 +399,7 @@ class _SidecarManager:
         self._sandbox._ensure_attached()
         if name == _MAIN_CONTAINER_NAME:
             raise InvalidError(f"The name {_MAIN_CONTAINER_NAME!r} is reserved for the sandbox's main container.")
-        if workdir is not None and not workdir.startswith("/"):
-            raise InvalidError(f"workdir must be an absolute path, got: {workdir}")
+        _validate_workdir(workdir)
         _validate_exec_args(args)
         if experimental_memory_reserve_consume_mib is not None and experimental_memory_reserve_consume_mib <= 0:
             raise InvalidError(

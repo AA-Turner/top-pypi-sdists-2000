@@ -1,8 +1,8 @@
 Metadata-Version: 2.4
 Name: azure-kusto-data
-Version: 6.0.6
-Summary: Kusto Data Client
-Keywords: azure,kusto,data,analytics
+Version: 6.0.7
+Summary: Kusto Data Client: query Azure Data Explorer and Microsoft Fabric Eventhouse with KQL
+Keywords: azure,kusto,data,analytics,azure-data-explorer,adx,kql,eventhouse,fabric,real-time-intelligence
 Author: Microsoft Corporation
 Author-email: Microsoft Corporation <kustalk@microsoft.com>
 License-Expression: MIT
@@ -14,12 +14,13 @@ Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: License :: OSI Approved :: MIT License
 Requires-Dist: python-dateutil>=2.9.0
-Requires-Dist: requests>=2.32.4
+Requires-Dist: requests>=2.32.5
+Requires-Dist: urllib3>=2.6.3
 Requires-Dist: azure-identity>=1.25.3,<2
 Requires-Dist: msal>=1.35.1,<2
 Requires-Dist: ijson>=3.4.0,<3.7.0
 Requires-Dist: azure-core>=1.35.0,<2
-Requires-Dist: aiohttp>=3.12.15 ; extra == 'aio'
+Requires-Dist: aiohttp>=3.13.5 ; extra == 'aio'
 Requires-Dist: asgiref>=3.9.1 ; extra == 'aio'
 Requires-Dist: pandas>=2.3.1 ; extra == 'pandas'
 Requires-Python: >=3.9

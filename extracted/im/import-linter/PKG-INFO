@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: import-linter
-Version: 2.17
+Version: 2.18
 Summary: Lint your Python architecture
 Project-URL: Documentation, https://import-linter.readthedocs.io/
 Project-URL: Source-code, https://github.com/import-linter/import-linter/
@@ -24,7 +24,7 @@ Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Topic :: Utilities
 Requires-Python: >=3.11
 Requires-Dist: click>=8.2.0
-Requires-Dist: grimp>=3.20
+Requires-Dist: grimp>=3.21
 Requires-Dist: rich>=14.2.0
 Provides-Extra: ui
 Requires-Dist: fastapi>=0.113; extra == 'ui'

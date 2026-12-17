@@ -3,6 +3,7 @@
 # license.  Please see the LICENSE file that should have been included
 # as part of this package.
 """Tests for Bio.Align.clustal module."""
+
 import unittest
 from io import StringIO
 from tempfile import NamedTemporaryFile
@@ -17,12 +18,12 @@ substitution_matrix = substitution_matrices.load("BLOSUM62")
 
 class TestClustalReadingWriting(unittest.TestCase):
     def check_reading_writing(self, path):
-        alignments = Align.parse(path, "clustal")
         stream = StringIO()
-        n = Align.write(alignments, stream, "clustal")
-        self.assertEqual(n, 1)
-        alignments = Align.parse(path, "clustal")
-        alignment = next(alignments)
+        with Align.parse(path, "clustal") as alignments:
+            n = Align.write(alignments, stream, "clustal")
+            self.assertEqual(n, 1)
+        with Align.parse(path, "clustal") as alignments:
+            alignment = next(alignments)
         stream.seek(0)
         saved_alignments = Align.parse(stream, "clustal")
         self.assertEqual(saved_alignments.metadata, alignments.metadata)
@@ -56,11 +57,11 @@ class TestClustalReadingWriting(unittest.TestCase):
         self.check_reading_writing(path)
         with open(path) as stream:
             data = stream.read()
-        stream = NamedTemporaryFile("w+t")
-        stream.write(data)
-        stream.seek(0)
-        alignments = Align.parse(stream, "clustal")
-        self.check_clustalw(alignments)
+        with NamedTemporaryFile("w+t") as stream:
+            stream.write(data)
+            stream.seek(0)
+            alignments = Align.parse(stream, "clustal")
+            self.check_clustalw(alignments)
 
     def check_clustalw(self, alignments):
         self.assertEqual(alignments.metadata["Program"], "CLUSTAL")
@@ -70,7 +71,7 @@ class TestClustalReadingWriting(unittest.TestCase):
             next(alignments)
         self.assertEqual(
             repr(alignment),
-            "<Alignment object (2 rows x 601 columns) at 0x%x>" % id(alignment),
+            f"<Alignment object (2 rows x 601 columns) at 0x{id(alignment):x}>",
         )
         self.assertEqual(len(alignment), 2)
         self.assertEqual(alignment.sequences[0].id, "gi|4959044|gb|AAD34209.1|AF069")
@@ -266,7 +267,7 @@ AlignmentCounts object with
                 next(alignments)
         self.assertEqual(
             repr(alignment),
-            "<Alignment object (8 rows x 298 columns) at 0x%x>" % id(alignment),
+            f"<Alignment object (8 rows x 298 columns) at 0x{id(alignment):x}>",
         )
         self.assertEqual(len(alignment), 8)
         self.assertEqual(alignment.shape, (8, 298))
@@ -539,7 +540,7 @@ AlignmentCounts object with
                 next(alignments)
         self.assertEqual(
             repr(alignment),
-            "<Alignment object (3 rows x 687 columns) at 0x%x>" % id(alignment),
+            f"<Alignment object (3 rows x 687 columns) at 0x{id(alignment):x}>",
         )
         self.assertEqual(len(alignment), 3)
         self.assertEqual(alignment.sequences[0].id, "Test1seq")
@@ -779,7 +780,7 @@ np.array([['G', 'C', 'T', 'G', 'G', 'G', 'G', 'A', 'T', 'G', 'G', 'A', 'G', 'A',
         )
         self.assertEqual(
             repr(alignment),
-            "<Alignment object (2 rows x 27 columns) at 0x%x>" % id(alignment),
+            f"<Alignment object (2 rows x 27 columns) at 0x{id(alignment):x}>",
         )
         self.assertEqual(len(alignment), 2)
         self.assertEqual(alignment.sequences[0].id, "Test1seq")
@@ -863,12 +864,12 @@ AlignmentCounts object with
         path = "Clustalw/probcons.aln"
         # example taken from the PROBCONS documentation
         with open(path) as stream:
-            alignments = Align.parse(stream, "clustal")
-            self.assertEqual(alignments.metadata["Program"], "PROBCONS")
-            self.assertEqual(alignments.metadata["Version"], "1.12")
-            alignment = next(alignments)
-            with self.assertRaises(StopIteration):
-                next(alignments)
+            with Align.parse(stream, "clustal") as alignments:
+                self.assertEqual(alignments.metadata["Program"], "PROBCONS")
+                self.assertEqual(alignments.metadata["Version"], "1.12")
+                alignment = next(alignments)
+                with self.assertRaises(StopIteration):
+                    next(alignments)
         self.assertTrue(
             np.array_equal(
                 np.array(alignment, "U"),
@@ -918,7 +919,7 @@ np.array([['D', '-', 'V', 'L', 'L', 'G', 'A', 'N', 'G', 'G', 'V', 'L', 'V',
         )
         self.assertEqual(
             repr(alignment),
-            "<Alignment object (5 rows x 101 columns) at 0x%x>" % id(alignment),
+            f"<Alignment object (5 rows x 101 columns) at 0x{id(alignment):x}>",
         )
         self.assertEqual(len(alignment), 5)
         self.assertEqual(alignment.sequences[0].id, "plas_horvu")
@@ -1075,6 +1076,23 @@ AlignmentCounts object with
         stream = StringIO()
         with self.assertRaises(ValueError):
             Align.parse(stream, "clustal")
+
+    def test_clustalw_header(self):
+        """Make sure we can parse a header using CLUSTALW as one word."""
+        stream = StringIO(
+            "CLUSTALW\n"
+            "\n"
+            "Test1seq             GCTGGGGATGGAGAGGGAACAGAGTT-\n"
+            "AT3G20900.1-SEQ      GCTGGGGATGGAGAGGGAACAGAGTAG\n"
+            "\n"
+        )
+        alignments = Align.parse(stream, "clustal")
+        self.assertEqual(alignments.metadata["Program"], "CLUSTALW")
+        self.assertNotIn("Version", alignments.metadata)
+        alignment = next(alignments)
+        self.assertEqual(len(alignment), 2)
+        self.assertEqual(alignment[0], "GCTGGGGATGGAGAGGGAACAGAGTT-")
+        self.assertEqual(alignment[1], "GCTGGGGATGGAGAGGGAACAGAGTAG")
 
 
 if __name__ == "__main__":

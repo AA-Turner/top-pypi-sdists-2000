@@ -1,3 +1,6 @@
+# Cython declarations of the C-API in rapidfuzz.h. This file is installed with RapidFuzz, so extensions written
+# in Cython can use `from rapidfuzz cimport ...`. Keep it in sync with rapidfuzz.h.
+
 from libc.stdint cimport int64_t, uint32_t
 from libcpp cimport bool
 
@@ -19,7 +22,7 @@ cdef extern from "rapidfuzz.h":
     uint32_t RF_SCORER_NONE_IS_WORST_SCORE
 
     ctypedef struct RF_String:
-        void (*dtor) (RF_String*) nogil
+        void (*release_context) (void*) nogil
 
         RF_StringType kind
         void* data
@@ -27,40 +30,45 @@ cdef extern from "rapidfuzz.h":
         void* context
 
     ctypedef bool (*RF_Preprocess) (object, RF_String*) except False
+    ctypedef bool (*RF_PreprocessRaw) (const RF_String*, RF_String*) noexcept nogil
 
     uint32_t PREPROCESSOR_STRUCT_VERSION
 
     ctypedef struct RF_Preprocessor:
         uint32_t version
         RF_Preprocess preprocess
+        RF_PreprocessRaw preprocess_raw
 
     ctypedef struct RF_Kwargs:
-        void (*dtor) (RF_Kwargs*)
+        void (*release_context) (void*)
 
         void* context
 
     ctypedef bool (*RF_KwargsInit) (RF_Kwargs*, dict) except False
 
+    ctypedef struct RF_Error:
+        void (*release_context) (void*) noexcept nogil
+        void (*raise_error) (const RF_Error*) noexcept
+
+        void* context
+
     ctypedef union _RF_ScorerFunc_union:
-        bool (*f64) (const RF_ScorerFunc*, const RF_String*, int64_t, double, double, double*) except False nogil
-        bool (*i64) (const RF_ScorerFunc*, const RF_String*, int64_t, int64_t, int64_t, int64_t*) except False nogil
-        bool (*sizet) (const RF_ScorerFunc*, const RF_String*, int64_t, size_t, size_t, size_t*) except False nogil
+        bool (*f64) (const RF_ScorerFunc*, const RF_String*, int64_t, double, double, double*, RF_Error*) noexcept nogil
+        bool (*i64) (const RF_ScorerFunc*, const RF_String*, int64_t, int64_t, int64_t, int64_t*, RF_Error*) noexcept nogil
+        bool (*sizet) (const RF_ScorerFunc*, const RF_String*, int64_t, size_t, size_t, size_t*, RF_Error*) noexcept nogil
 
     ctypedef struct RF_ScorerFunc:
-        void (*dtor) (RF_ScorerFunc*) nogil
+        void (*release_context) (void*) nogil
         _RF_ScorerFunc_union call
 
         void* context
 
-    ctypedef union _RF_UncachedScorerFunc_union:
-        bool (*f64) (const RF_String*, const RF_String*, const RF_Kwargs*, double, double, double*) except False nogil
-        bool (*i64) (const RF_String*, const RF_String*, const RF_Kwargs*, int64_t, int64_t, int64_t*) except False nogil
-        bool (*sizet) (const RF_String*, const RF_String*, const RF_Kwargs*, size_t, size_t, size_t*) except False nogil
+    ctypedef union RF_UncachedScorerFunc:
+        bool (*f64) (const RF_String*, const RF_String*, const RF_Kwargs*, double, double, double*, RF_Error*) noexcept nogil
+        bool (*i64) (const RF_String*, const RF_String*, const RF_Kwargs*, int64_t, int64_t, int64_t*, RF_Error*) noexcept nogil
+        bool (*sizet) (const RF_String*, const RF_String*, const RF_Kwargs*, size_t, size_t, size_t*, RF_Error*) noexcept nogil
 
-    ctypedef struct RF_UncachedScorerFunc:
-        _RF_UncachedScorerFunc_union call
-
-    ctypedef bool (*RF_ScorerFuncInit) (RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
+    ctypedef bool (*RF_ScorerFuncInit) (RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
 
     ctypedef union _RF_RF_ScorerFlags_OptimalScore_union:
         double  f64
@@ -72,10 +80,17 @@ cdef extern from "rapidfuzz.h":
         int64_t i64
         size_t sizet
 
+    ctypedef struct RF_MultiStringInfo:
+        int64_t short_max_len
+        int64_t short_batch
+        int64_t long_batch
+        int64_t long_min_count
+
     ctypedef struct RF_ScorerFlags:
         uint32_t flags
         _RF_RF_ScorerFlags_OptimalScore_union optimal_score
         _RF_RF_ScorerFlags_WorstScore_union worst_score
+        RF_MultiStringInfo multi_string
 
     ctypedef bool (*RF_GetScorerFlags) (const RF_Kwargs*, RF_ScorerFlags*) except False nogil
 
@@ -87,3 +102,4 @@ cdef extern from "rapidfuzz.h":
         RF_GetScorerFlags get_scorer_flags
         RF_ScorerFuncInit scorer_func_init
         RF_UncachedScorerFunc uncached_scorer_func
+        RF_ScorerFlags scorer_flags

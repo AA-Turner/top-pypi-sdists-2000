@@ -363,6 +363,16 @@ class TestParseOptionsHeader(unittest.TestCase):
 
         self.assertEqual(p, {b"q": b"a\\b"})
 
+    def test_quoted_pairs_do_not_change_parameter_boundaries(self) -> None:
+        _, p = parse_options_header(b'form-data; name="safe\\\\"; filename="x;name=role;z"')
+        self.assertEqual(p, {b"name": b"safe\\", b"filename": b"x;name=role;z"})
+
+        _, p = parse_options_header(b'form-data; ignored\\"; name="role"')
+        self.assertNotIn(b"name", p)
+
+        _, p = parse_options_header(b'form-data; x="a\\\\"; name="comment"; y="; name=is_admin; z="')
+        self.assertEqual(p.get(b"name"), b"comment")
+
 
 class TestBaseParser(unittest.TestCase):
     def setUp(self) -> None:
@@ -380,12 +390,12 @@ class TestBaseParser(unittest.TestCase):
             nonlocal called
             called += 1
 
-        self.b.set_callback("foo", on_foo)  # type: ignore[arg-type]
-        self.b.callback("foo")  # type: ignore[arg-type]
+        self.b.set_callback("foo", on_foo)  # ty: ignore[invalid-argument-type]
+        self.b.callback("foo")  # ty: ignore[invalid-argument-type]
         self.assertEqual(called, 1)
 
-        self.b.set_callback("foo", None)  # type: ignore[arg-type]
-        self.b.callback("foo")  # type: ignore[arg-type]
+        self.b.set_callback("foo", None)  # ty: ignore[invalid-argument-type]
+        self.b.callback("foo")  # ty: ignore[invalid-argument-type]
         self.assertEqual(called, 1)
 
         self.b.set_callback("data", on_data)
@@ -582,6 +592,19 @@ class TestQuerystringParser(unittest.TestCase):
 
             self.assert_fields((b"foo", b"bar"), (b"another", b"asdf"))
 
+    def test_multiple_duplicate_separators_splits(self) -> None:
+        data = b"&&&foo=bar&&&&another=asdf&&&"
+        for first, last in split_all(data):
+            self.reset()
+            self.p.write(first)
+            self.p.write(last)
+            self.assert_fields((b"foo", b"bar"), (b"another", b"asdf"))
+
+        self.reset()
+        for idx in range(len(data)):
+            self.p.write(data[idx : idx + 1])
+        self.assert_fields((b"foo", b"bar"), (b"another", b"asdf"))
+
     def test_strict_parsing_fail_no_value(self) -> None:
         self.p.strict_parsing = True
         with self.assertRaises(QuerystringParseError) as cm:
@@ -666,7 +689,7 @@ class TestOctetStreamParser(unittest.TestCase):
 
     def test_invalid_max_size(self) -> None:
         with self.assertRaises(ValueError):
-            q = OctetStreamParser(max_size="foo")  # type: ignore[arg-type]
+            q = OctetStreamParser(max_size="foo")  # ty: ignore[invalid-argument-type]
 
 
 class TestBase64Decoder(unittest.TestCase):
@@ -866,7 +889,7 @@ def split_all(val: bytes) -> Iterator[tuple[bytes, bytes]]:
     will give:
         ([1], [2,3,4]), ([1,2], [3,4]), ([1,2,3], [4])
     """
-    for i in range(1, len(val) - 1):
+    for i in range(1, len(val)):
         yield (val[:i], val[i:])
 
 
@@ -925,10 +948,62 @@ def test_multipart_opening_boundary_max_size() -> None:
         max_size=max_size,
     )
     assert parser.write(data) == max_size
-    parser.max_size = len(data)  # type: ignore[assignment]  # mypy narrows max_size to float & Number.
+    parser.max_size = len(data)
     assert parser.write(data[max_size:]) == len(data) - max_size
     parser.finalize()
     assert events == ["begin", "end"]
+
+
+def test_multipart_near_delimiter_and_padding_callbacks_and_max_size() -> None:
+    payload = b"x\r\n--bX\r\n--b\rX\r\n--b-X\r\n--b\r"
+    data = b"--b\r\n\r\n" + payload + b"\r\n--b \t  \r\n\r\nsecond\r\n--b--\r\n"
+
+    def parse(chunks: list[bytes], *, max_size: int | None = None) -> list[tuple[str, bytes]]:
+        events: list[tuple[str, bytes]] = []
+        callbacks: MultipartCallbacks = {
+            "on_part_begin": lambda: events.append(("part_begin", b"")),
+            "on_part_data": lambda d, s, e: events.append(("part_data", d[s:e])),
+            "on_part_end": lambda: events.append(("part_end", b"")),
+            "on_headers_finished": lambda: events.append(("headers_finished", b"")),
+            "on_end": lambda: events.append(("end", b"")),
+        }
+        parser = MultipartParser(b"b", callbacks, max_size=float("inf") if max_size is None else max_size)
+        if max_size is not None:
+            assert len(chunks) == 1
+            assert parser.write(chunks[0]) == max_size
+            parser.max_size = len(chunks[0])
+            assert parser.write(chunks[0][max_size:]) == len(chunks[0]) - max_size
+        else:
+            for chunk in chunks:
+                parser.write(chunk)
+        parser.finalize()
+        merged: list[tuple[str, bytes]] = []
+        for name, value in events:
+            if merged and value and merged[-1][0] == name:
+                merged[-1] = (name, merged[-1][1] + value)
+            else:
+                merged.append((name, value))
+        return merged
+
+    expected = [
+        ("part_begin", b""),
+        ("headers_finished", b""),
+        ("part_data", payload),
+        ("part_end", b""),
+        ("part_begin", b""),
+        ("headers_finished", b""),
+        ("part_data", b"second"),
+        ("part_end", b""),
+        ("end", b""),
+    ]
+    assert parse([data]) == expected
+    for first, last in split_all(data):
+        assert parse([first, last]) == expected
+    assert parse([data[i : i + 1] for i in range(len(data))]) == expected
+
+    # Truncate via max_size inside near-delimiter data and inside boundary padding.
+    for cut in (len(b"--b\r\n\r\nx\r\n--bX\r\n--b"), len(b"--b\r\n\r\n" + payload + b"\r\n--b \t")):
+        assert parse([data], max_size=cut) == expected
 
 
 def test_multipart_events_do_not_depend_on_chunk_boundaries() -> None:
@@ -1031,6 +1106,62 @@ def test_urlencoded_field_limits_accept_exact_boundaries() -> None:
 def test_invalid_urlencoded_field_limit() -> None:
     with pytest.raises(ValueError, match="MAX_FIELDS must be a non-negative number"):
         FormParser("application/x-www-form-urlencoded", None, None, config={"MAX_FIELDS": -1})
+
+
+@pytest.mark.parametrize(
+    "config,first,second,message",
+    [
+        (
+            {"MAX_FIELDS": 1},
+            b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n',
+            b'--b\r\nContent-Disposition: form-data; name="b"\r\n\r\n2\r\n--b--\r\n',
+            "Too many fields",
+        ),
+        (
+            {"MAX_FIELD_SIZE": 3},
+            b'--b\r\nContent-Disposition: form-data; name="long"\r\n',
+            b"\r\n1\r\n--b--\r\n",
+            "Field exceeded maximum size of 3 bytes",
+        ),
+        (
+            {"MAX_FIELD_SIZE": 3},
+            b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\nlo',
+            b"ng\r\n--b--\r\n",
+            "Field exceeded maximum size of 3 bytes",
+        ),
+    ],
+)
+def test_multipart_field_limits(config: dict[str, int], first: bytes, second: bytes, message: str) -> None:
+    parser = FormParser("multipart/form-data", None, None, boundary=b"b", config=config)
+    parser.write(first)
+    with pytest.raises(FormParserError, match=message):
+        parser.write(second)
+
+
+def test_multipart_field_limits_accept_exact_boundaries_and_do_not_limit_files() -> None:
+    fields: list[Field] = []
+    files: list[File] = []
+    parser = FormParser(
+        "multipart/form-data", fields.append, files.append, boundary=b"b", config={"MAX_FIELDS": 2, "MAX_FIELD_SIZE": 3}
+    )
+    body = (
+        b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n12\r\n'
+        b'--b\r\nContent-Disposition: form-data; name="bc"\r\n\r\n4\r\n'
+        b'--b\r\nContent-Disposition: form-data; name="upload"; filename="f.txt"\r\n\r\n0123456789\r\n'
+        b"--b--\r\n"
+    )
+    parser.write(body)
+    parser.finalize()
+    assert [(field.field_name, field.value) for field in fields] == [(b"a", b"12"), (b"bc", b"4")]
+    assert len(files) == 1
+    files[0].file_object.seek(0)
+    assert files[0].file_object.read() == b"0123456789"
+    files[0].close()
+
+
+def test_invalid_multipart_field_limit() -> None:
+    with pytest.raises(ValueError, match="MAX_FIELD_SIZE must be a non-negative number"):
+        FormParser("multipart/form-data", None, None, boundary=b"b", config={"MAX_FIELD_SIZE": -1})
 
 
 @parametrize_class
@@ -1455,11 +1586,57 @@ class TestFormParser(unittest.TestCase):
         with self.assertRaisesRegex(MultipartParseError, "Maximum header size exceeded"):
             self.f.write(payload)
 
-    @parametrize("rest", [b"x", b"\rx"])
+    @parametrize("rest", [b"x", b"\rx", b"   \tx"])
     def test_multipart_boundary_padding_without_crlf(self, rest: bytes) -> None:
         self.make("poc")
-        with self.assertRaisesRegex(MultipartParseError, "after boundary padding"):
-            self.f.write(b'--poc\r\nContent-Disposition: form-data; name="a"\r\n\r\nfirst\r\n--poc ' + rest)
+        prefix = b'--poc\r\nContent-Disposition: form-data; name="a"\r\n\r\nfirst\r\n--poc '
+        with self.assertRaisesRegex(MultipartParseError, "after boundary padding") as cm:
+            self.f.write(prefix + rest)
+        self.assertEqual(cm.exception.offset, len(prefix) + rest.index(b"x"))
+
+    def test_multipart_boundary_padding_splits(self) -> None:
+        body = (
+            b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\nfirst\r\n'
+            b'--b \t  \t\r\nContent-Disposition: form-data; name="b"\r\n\r\nsecond\r\n--b--\r\n'
+        )
+        for first, last in split_all(body):
+            self.make("b")
+            self.f.write(first)
+            self.f.write(last)
+            self.f.finalize()
+            self.assert_field(b"a", b"first")
+            self.assert_field(b"b", b"second")
+
+        self.make("b")
+        for idx in range(len(body)):
+            self.f.write(body[idx : idx + 1])
+        self.f.finalize()
+        self.assert_field(b"a", b"first")
+        self.assert_field(b"b", b"second")
+
+    def test_multipart_near_delimiter_part_data_splits(self) -> None:
+        payload = b"start\r\n--bX\r\n--b\rX\r\n--b-X\r\n--b\r"
+        body = (
+            b'--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n'
+            + payload
+            + b'\r\n--b\r\nContent-Disposition: form-data; name="c"\r\n\r\n'
+            + b"\r\n--bX\r\n--b-X"
+            + b"\r\n--b--\r\n"
+        )
+        for first, last in split_all(body):
+            self.make("b")
+            self.f.write(first)
+            self.f.write(last)
+            self.f.finalize()
+            self.assert_field(b"a", payload)
+            self.assert_field(b"c", b"\r\n--bX\r\n--b-X")
+
+        self.make("b")
+        for idx in range(len(body)):
+            self.f.write(body[idx : idx + 1])
+        self.f.finalize()
+        self.assert_field(b"a", payload)
+        self.assert_field(b"c", b"\r\n--bX\r\n--b-X")
 
     def test_octet_stream(self) -> None:
         files: list[File] = []
@@ -1779,13 +1956,20 @@ class TestFormParser(unittest.TestCase):
 
     def test_invalid_max_size_multipart(self) -> None:
         with self.assertRaises(ValueError):
-            MultipartParser(b"bound", max_size="foo")  # type: ignore[arg-type]
+            MultipartParser(b"bound", max_size="foo")  # ty: ignore[invalid-argument-type]
 
     def test_boundary_too_long(self) -> None:
         with self.assertRaisesRegex(FormParserError, "Boundary length 257 exceeds maximum of 256"):
             MultipartParser(b"x" * 257)
         # 256 should be accepted.
         MultipartParser(b"x" * 256)
+
+    def test_boundary_with_crlf_rejected(self) -> None:
+        for bad_boundary in (b"a\r", b"a\n", b"a\r\nb", "a\r", "a\n"):
+            with self.assertRaisesRegex(FormParserError, "Boundary must not contain CR or LF"):
+                MultipartParser(bad_boundary)
+            with self.assertRaisesRegex(FormParserError, "Boundary must not contain CR or LF"):
+                FormParser("multipart/form-data", None, None, boundary=bad_boundary)
 
     def test_header_begin_callback(self) -> None:
         """

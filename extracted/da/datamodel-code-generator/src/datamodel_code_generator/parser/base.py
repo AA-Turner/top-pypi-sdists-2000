@@ -166,6 +166,7 @@ from datamodel_code_generator.model.output import (
     OutputModelContext,
     prepare_output_model_config,
 )
+from datamodel_code_generator.model.type_alias import TypeStatement
 from datamodel_code_generator.parser import _inheritance_check, _init_exports, _stdout_repair, _type_overrides
 from datamodel_code_generator.parser._field_copies import (
     _copy_data_model_field,
@@ -217,7 +218,6 @@ from datamodel_code_generator.parser._passes._shared import (
     enum_discriminator_members,
     field_name_model_type_of,
     normalize_default_value_constraints,
-    register_runtime_expression,
     unique_items_positions,
 )
 from datamodel_code_generator.parser._passes._shared import add_model_path_to_list as add_model_path_to_list
@@ -289,7 +289,6 @@ if TYPE_CHECKING:
 
     from datamodel_code_generator._format_types import Formatter, PythonVersion
     from datamodel_code_generator._python_type_annotation import PythonTypeExpr
-    from datamodel_code_generator._python_type_binding import BoundPythonType
     from datamodel_code_generator._types import ParserConfigDict
     from datamodel_code_generator.config import ParserConfig
     from datamodel_code_generator.format import CodeFormatter
@@ -556,6 +555,51 @@ def _forward_root_model_aliases(models: Sequence[DataModel], positions: _ModelPo
             if (reference := data_type.reference) is not None
         )
     }
+
+
+def _incomplete_at_module_end(models: Sequence[DataModel], positions: _ModelPositions) -> set[ModelKey]:
+    """Return the keys of the classes of a module that stay incomplete after the module ran, without a rebuild call.
+
+    A class reads, as Pydantic builds it, the names of its field types and bases, and through them the models they
+    name. It stays incomplete when those names reach a model at a later position, which the module binds only after
+    the class, or the class itself through the value of a ``type`` statement, which Pydantic evaluates from the
+    module's globals before the class name is bound. An earlier class the walk meets is complete or in the result
+    already: a complete one reaches no model after it, so the walk does not enter it. ``positions`` indexes
+    ``models``.
+    """
+    models_by_key = positions.keyed.models
+    incomplete: set[ModelKey] = set()
+    for index, model in enumerate(models):
+        if model.is_alias:
+            continue
+        pending = [(reference, False) for reference in _class_body_references(model)]
+        entered: set[tuple[ModelKey, bool]] = set()
+        while pending:
+            reference, through_type_statement = pending.pop()
+            if (position := positions.rank(reference, view="model-key")) > index or (
+                position == index and through_type_statement
+            ):
+                incomplete.add(model_key_of(model.reference))
+                break
+            if (
+                position < 0
+                or position == index
+                or (marker := (model_key_of(reference), through_type_statement)) in entered
+            ):
+                continue
+            entered.add(marker)
+            if not (target := models_by_key[marker[0]]).is_alias and marker[0] not in incomplete:
+                continue
+            is_type_statement = isinstance(target, TypeStatement)
+            pending.extend((name, is_type_statement) for name in _class_body_references(target))
+    return incomplete
+
+
+def _class_body_references(model: DataModel) -> Iterator[Reference]:
+    """Yield the references of the field types and the bases of ``model``, which its class body names."""
+    for data_type in model.all_data_types:
+        if (reference := data_type.reference) is not None:
+            yield reference
 
 
 ReferenceMapSet = dict[str, set[str]]
@@ -1103,7 +1147,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         the field's id, which the field takes back where its sets turn back into lists after collapse."""
         self._emitting_module_names: dict[int, str] = {}
         self._emitting_module_lists: list[tuple[str, list[DataModel]]] = []
-        self._collapsed_reuse_models: dict[int, list[DataModel]] = {}
+        self._collapsed_reuse_unions: dict[int, list[tuple[DataModelFieldBase, DataModel, DataModelFieldBase]]] = {}
         self._merged_duplicates: dict[int, list[DataModel]] = {}
         """The duplicates deduplication and reuse merged into each model, by the id of that model."""
         self._collapsed_reuse_users: dict[int, tuple[DataType, Reference]] = {}
@@ -2000,15 +2044,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         """Resolve a type name by the definitions of the document, which only a JSON Schema document has."""
         return None
 
-    def _bind_python_type(self, expression: PythonTypeExpr) -> BoundPythonType:
-        """Bind names/imports without returning to runtime-dependent text parsing.
-
-        ``expression`` was parsed only at the external JSON Schema boundary.
-        Keep the IR through internal stages: rendering and reparsing here would
-        incorrectly make the host AST/tokenizer an authority for target syntax.
-        """
-        return _type_overrides.bind_python_type(self, expression)
-
     @property
     def _result_modules_postprocessor(self) -> Callable[..., dict[tuple[str, ...], Result]]:
         """Resolve the legacy postprocessor dynamically for each render."""
@@ -2032,10 +2067,6 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
                 init_file = (*subfolder, "__init__.py")
                 results.setdefault(init_file, init_result)
         return results
-
-    def _register_runtime_expression(self) -> None:
-        """Mark a parser-owned expression created after the initial import scan."""
-        register_runtime_expression(self)
 
     @staticmethod
     def _make_prefixed_name(
@@ -2191,6 +2222,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
                 ),
             )
         required_keys_in_module |= _forward_root_model_aliases(models, positions)
+        required_keys_in_module |= _incomplete_at_module_end(models, positions)
 
         return [
             "\n",

@@ -43,6 +43,7 @@ from .._utils.grpc_utils import (
     listen_for_server_warnings,
 )
 from .._utils.idle_countdown import IdleCountdown
+from .._utils.ssl_utils import create_client_ssl_context
 
 STREAMING_STDIN_CHUNK_SIZE = 256 * 1024
 
@@ -56,20 +57,26 @@ _STREAMING_STDIN_RESUMABLE_EXCEPTIONS = (
 )
 
 
+# gRPC runs over HTTP/2, which a TLS client asks for by offering "h2" through ALPN.
+# A proxy or server that honors ALPN serves HTTP/1.1 to a client that offers nothing.
+_ALPN_PROTOCOLS = ["h2"]
+
 _shared_verifying_ssl_context_instance: ssl.SSLContext | None = None
 
 
 def _shared_verifying_ssl_context() -> ssl.SSLContext:
-    """Process-wide TLS context that verifies certificates against the system CAs.
+    """Process-wide TLS context that verifies certificates against certifi and Modal's configured CAs.
 
-    Creating a context parses the system CA bundle while holding the GIL, so one
+    Creating a context parses the CA bundle while holding the GIL, so one
     per channel blocks the event loop when many Sandboxes connect at once. Every
     Sandbox's command router channel shares this context, so it must never be
     modified; a change would apply to every connection in the process.
     """
     global _shared_verifying_ssl_context_instance
     if _shared_verifying_ssl_context_instance is None:
-        _shared_verifying_ssl_context_instance = ssl.create_default_context()
+        ssl_context = create_client_ssl_context()
+        ssl_context.set_alpn_protocols(_ALPN_PROTOCOLS)
+        _shared_verifying_ssl_context_instance = ssl_context
     return _shared_verifying_ssl_context_instance
 
 
@@ -83,6 +90,7 @@ def _unverified_ssl_context() -> ssl.SSLContext:
     ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ssl_context.check_hostname = False
     ssl_context.verify_mode = ssl.CERT_NONE
+    ssl_context.set_alpn_protocols(_ALPN_PROTOCOLS)
     return ssl_context
 
 
@@ -138,6 +146,19 @@ def server_retry_after_secs(details: Any) -> float | None:
         if isinstance(entry, api_pb2.RPCRetryPolicy):
             return max(entry.retry_after_secs, 0.1)
     return None
+
+
+def task_error_detail(details: Any) -> sr_pb2.TaskErrorDetail | None:
+    """The TaskErrorDetail among an error's details, if the server sent one."""
+    for entry in details or []:
+        if isinstance(entry, sr_pb2.TaskErrorDetail):
+            return entry
+    return None
+
+
+def request_not_started(details: Any) -> bool:
+    detail = task_error_detail(details)
+    return detail is not None and detail.request_progress == sr_pb2.TaskErrorDetail.REQUEST_PROGRESS_NOT_STARTED
 
 
 async def call_with_retries_on_transient_errors(
@@ -546,7 +567,9 @@ class TaskCommandRouterClient:
             try:
                 return await self._call_with_auth_retry(self._stub.TaskExecStart, request)
             except Exception as exc:
-                if not isinstance(exc, GRPCError) or exc.status in RETRYABLE_GRPC_STATUS_CODES:
+                if not isinstance(exc, GRPCError) or (
+                    exc.status in RETRYABLE_GRPC_STATUS_CODES and not request_not_started(exc.details)
+                ):
                     if uncertain_error is None:
                         uncertain_error = exc
                 raise
@@ -561,6 +584,7 @@ class TaskCommandRouterClient:
                 if uncertain_error is not None and (
                     exc.status == Status.NOT_FOUND
                     or any(isinstance(detail, sr_pb2.TaskShuttingDown) for detail in exc.details or [])
+                    or request_not_started(exc.details)
                 ):
                     raise uncertain_error from exc
                 raise

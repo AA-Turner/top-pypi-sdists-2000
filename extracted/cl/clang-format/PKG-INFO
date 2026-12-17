@@ -1,6 +1,6 @@
 Metadata-Version: 2.2
 Name: clang-format
-Version: 23.1.5
+Version: 23.1.8
 Summary: Clang-Format is an LLVM-based code formatting tool
 Author-Email: Dominic Kempf <ssc@iwr.uni-heidelberg.de>
 License: Apache 2.0
@@ -38,7 +38,7 @@ A [pre-commit](https://pre-commit.com) hook is also [provided](https://github.co
 
 ```yaml
 - repo: https://github.com/pre-commit/mirrors-clang-format
-  rev: v23.1.5
+  rev: v23.1.8
   hooks:
   - id: clang-format
     types_or: [c++, c, cuda]

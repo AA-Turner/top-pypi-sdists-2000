@@ -19,11 +19,10 @@ except ImportError:
         "Install numpy if you want to use Bio.Align."
     ) from None
 
-from Bio import BiopythonDeprecationWarning
-from Bio import BiopythonWarning
 from Bio import Align
-from Bio.Align.substitution_matrices import Array
+from Bio import BiopythonWarning
 from Bio import SeqIO
+from Bio.Align.substitution_matrices import Array
 from Bio.Seq import reverse_complement
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
@@ -190,648 +189,6 @@ Pairwise sequence aligner with parameters
             aligner.end_insertion_score = "wrong"
         with self.assertRaises(TypeError):
             aligner.end_deletion_score = "wrong"
-
-    def test_aligner_property_gapscores_deprecated(self):
-        aligner = Align.PairwiseAligner()
-        value = 1
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 2
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 3
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.left_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 4
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 5
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 6
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.internal_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 7
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 8
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 9
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.right_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 10
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 11
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 12
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.end_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 13
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 14
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_open_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 15
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 16
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 17
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.left_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 18
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 19
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 20
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.internal_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 21
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 22
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 23
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.right_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 24
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 25
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 26
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.end_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 27
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 28
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_extend_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 29
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 30
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 31
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 32
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 33
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 34
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 35
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 36
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 37
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 38
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 39
-        aligner.open_left_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 40
-        aligner.open_left_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 41
-        aligner.open_left_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.left_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 42
-        aligner.open_internal_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 43
-        aligner.open_internal_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 44
-        aligner.open_internal_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.internal_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 45
-        aligner.open_right_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 46
-        aligner.open_right_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 47
-        aligner.open_right_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.right_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 48
-        aligner.open_end_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 49
-        aligner.open_end_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 50
-        aligner.open_end_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.end_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 51
-        aligner.open_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 52
-        aligner.open_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_open_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 53
-        aligner.extend_left_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 54
-        aligner.extend_left_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 55
-        aligner.extend_left_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.left_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 56
-        aligner.extend_internal_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 57
-        aligner.extend_internal_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 58
-        aligner.extend_internal_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.internal_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 59
-        aligner.extend_right_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 60
-        aligner.extend_right_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 61
-        aligner.extend_right_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.right_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 62
-        aligner.extend_end_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 63
-        aligner.extend_end_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 64
-        aligner.extend_end_gap_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.end_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 65
-        aligner.extend_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 66
-        aligner.extend_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_extend_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 67
-        aligner.left_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_left_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 68
-        aligner.left_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_left_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 69
-        aligner.internal_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_internal_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 70
-        aligner.internal_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_internal_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 71
-        aligner.right_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_right_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 72
-        aligner.right_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_right_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 73
-        aligner.end_insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_end_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 74
-        aligner.end_deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_end_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 75
-        aligner.insertion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.target_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 76
-        aligner.deletion_score = value
-        with self.assertWarns(BiopythonDeprecationWarning):
-            stored_value = aligner.query_gap_score
-        self.assertAlmostEqual(stored_value, value)
-        value = 77
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_left_insertion_score, value)
-        value = 78
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_left_deletion_score, value)
-        value = 79
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.left_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_left_gap_score, value)
-        value = 80
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_internal_insertion_score, value)
-        value = 81
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_internal_deletion_score, value)
-        value = 82
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.internal_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_internal_gap_score, value)
-        value = 83
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_right_insertion_score, value)
-        value = 84
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_right_deletion_score, value)
-        value = 85
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.right_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_right_gap_score, value)
-        value = 86
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_end_insertion_score, value)
-        value = 87
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_end_deletion_score, value)
-        value = 88
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.end_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_end_gap_score, value)
-        value = 89
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_insertion_score, value)
-        value = 90
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_open_gap_score = value
-        self.assertAlmostEqual(aligner.open_deletion_score, value)
-        value = 91
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_left_insertion_score, value)
-        value = 92
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_left_deletion_score, value)
-        value = 93
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.left_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_left_gap_score, value)
-        value = 94
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_internal_insertion_score, value)
-        value = 95
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_internal_deletion_score, value)
-        value = 96
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.internal_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_internal_gap_score, value)
-        value = 97
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_right_insertion_score, value)
-        value = 98
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_right_deletion_score, value)
-        value = 99
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.right_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_right_gap_score, value)
-        value = 100
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_end_insertion_score, value)
-        value = 101
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_end_deletion_score, value)
-        value = 102
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.end_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_end_gap_score, value)
-        value = 103
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_insertion_score, value)
-        value = 104
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_extend_gap_score = value
-        self.assertAlmostEqual(aligner.extend_deletion_score, value)
-        value = 105
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_left_gap_score = value
-        self.assertAlmostEqual(aligner.left_insertion_score, value)
-        value = 106
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_left_gap_score = value
-        self.assertAlmostEqual(aligner.left_deletion_score, value)
-        value = 107
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_internal_gap_score = value
-        self.assertAlmostEqual(aligner.internal_insertion_score, value)
-        value = 108
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_internal_gap_score = value
-        self.assertAlmostEqual(aligner.internal_deletion_score, value)
-        value = 109
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_right_gap_score = value
-        self.assertAlmostEqual(aligner.right_insertion_score, value)
-        value = 110
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_right_gap_score = value
-        self.assertAlmostEqual(aligner.right_deletion_score, value)
-        value = 111
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_end_gap_score = value
-        self.assertAlmostEqual(aligner.end_insertion_score, value)
-        value = 112
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_end_gap_score = value
-        self.assertAlmostEqual(aligner.end_deletion_score, value)
-        value = 113
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_gap_score = value
-        self.assertAlmostEqual(aligner.insertion_score, value)
-        value = 114
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_gap_score = value
-        self.assertAlmostEqual(aligner.deletion_score, value)
-
-        def gap_function1(x, y):
-            return x + y
-
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_gap_score = gap_function1
-        gap_function = aligner.deletion_score
-        self.assertEqual(gap_function, gap_function1)
-
-        def gap_function2(x, y):
-            return x * y
-
-        aligner.deletion_score = gap_function2
-        self.assertEqual(aligner.deletion_score, gap_function2)
-
-        def gap_function3(x, y):
-            return x / y
-
-        aligner.deletion_score = gap_function3
-        with self.assertWarns(BiopythonDeprecationWarning):
-            gap_function = aligner.query_gap_score
-        self.assertEqual(gap_function, gap_function3)
-
-        def gap_function4(x, y):
-            return x / y - 9
-
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.query_gap_score = gap_function4
-        with self.assertWarns(BiopythonDeprecationWarning):
-            gap_function = aligner.query_gap_score
-        self.assertEqual(gap_function, gap_function4)
-
-        def gap_function5(x, y):
-            return x + 2 * y
-
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_gap_score = gap_function5
-        gap_function = aligner.insertion_score
-        self.assertEqual(gap_function, gap_function5)
-
-        def gap_function6(x, y):
-            return x * y + 2
-
-        aligner.insertion_score = gap_function6
-        self.assertEqual(aligner.insertion_score, gap_function6)
-
-        def gap_function7(x, y):
-            return x / y - 2
-
-        aligner.insertion_score = gap_function7
-        with self.assertWarns(BiopythonDeprecationWarning):
-            gap_function = aligner.target_gap_score
-        self.assertEqual(gap_function, gap_function7)
-
-        def gap_function8(x, y):
-            return x / y * 2
-
-        with self.assertWarns(BiopythonDeprecationWarning):
-            aligner.target_gap_score = gap_function8
-        with self.assertWarns(BiopythonDeprecationWarning):
-            gap_function = aligner.target_gap_score
-        self.assertEqual(gap_function, gap_function8)
-
-        def gap_function9(x, y):
-            return x + 9 * y
-
-        aligner.gap_score = gap_function9
-        gap_function = aligner.gap_score
-        self.assertEqual(gap_function, gap_function9)
 
     def test_aligner_nonexisting_property(self):
         aligner = Align.PairwiseAligner()
@@ -9293,9 +8650,8 @@ class TestPairwiseMatchDictionary(unittest.TestCase):
         self.assertEqual(aligner.algorithm, "Gotoh local alignment algorithm")
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -0.500000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -0.500000
@@ -9309,8 +8665,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -0.500000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -9913,9 +9268,8 @@ AlignmentCounts object with
         aligner.extend_gap_score = 0.0
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -1.000000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -1.000000
@@ -9929,8 +9283,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -1.000000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -10244,9 +9597,8 @@ AlignmentCounts object with
         aligner.extend_gap_score = 0.0
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -1.000000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -1.000000
@@ -10260,8 +9612,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -1.000000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -10578,9 +9929,8 @@ AlignmentCounts object with
         self.assertEqual(aligner.algorithm, "Gotoh local alignment algorithm")
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -0.500000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -0.500000
@@ -10594,8 +9944,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -0.500000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -11193,9 +10542,8 @@ AlignmentCounts object with
         aligner.extend_gap_score = 0.0
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -1.000000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -1.000000
@@ -11209,8 +10557,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -1.000000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -11526,9 +10873,8 @@ AlignmentCounts object with
         aligner.extend_gap_score = 0.0
         self.assertEqual(
             str(aligner),
-            """\
-Pairwise sequence aligner with parameters
-  substitution_matrix: <Array object at 0x%x>
+            f"""Pairwise sequence aligner with parameters
+  substitution_matrix: <Array object at 0x{id(substitution_matrix):x}>
   open_internal_insertion_score: -1.000000
   extend_internal_insertion_score: 0.000000
   open_left_insertion_score: -1.000000
@@ -11542,8 +10888,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -1.000000
   extend_right_deletion_score: 0.000000
   mode: local
-"""
-            % id(substitution_matrix),
+""",
         )
         score = aligner.score(seq1, seq2)
         self.assertAlmostEqual(score, 3.0)
@@ -12440,7 +11785,7 @@ class TestPerSiteGapPenalties(unittest.TestCase):
         # Very expensive to open a gap in seq2 unless it is in one of the allowed positions:
         def specificgaps(x, y):
             if x in breaks:
-                return -2 - y
+                return -1 - y
             else:
                 return -2000 - y
 
@@ -12465,18 +11810,18 @@ class TestPerSiteGapPenalties(unittest.TestCase):
             aligner.algorithm, "Waterman-Smith-Beyer global alignment algorithm"
         )
         score = aligner.score(seq1, seq2)
-        self.assertAlmostEqual(score, 2)
+        self.assertAlmostEqual(score, 5.0)
         score = aligner.score(seq1, reverse_complement(seq2), strand="-")
-        self.assertAlmostEqual(score, 2)
+        self.assertAlmostEqual(score, 5.0)
         alignments = aligner.align(seq1, seq2)
         self.assertEqual(
             repr(alignments),
             f"""\
-<PairwiseAlignments object (1 alignment; score=2) at {hex(id(alignments))}>""",
+<PairwiseAlignments object (1 alignment; score=5) at {hex(id(alignments))}>""",
         )
         self.assertEqual(len(alignments), 1)
         alignment = alignments[0]
-        self.assertAlmostEqual(alignment.score, 2.0)
+        self.assertAlmostEqual(alignment.score, 5.0)
         self.assertEqual(
             str(alignment),
             """\
@@ -12536,16 +11881,16 @@ AlignmentCounts object with
         counts = alignment.counts(aligner)
         self.assertEqual(
             repr(counts),
-            "<AlignmentCounts object (score = 2.0; substitution score = 22.0; gap score = -20.0; 22 aligned letters; 22 identities; 0 mismatches; 14 gaps) at 0x%x>"
+            "<AlignmentCounts object (score = 5.0; substitution score = 22.0; gap score = -17.0; 22 aligned letters; 22 identities; 0 mismatches; 14 gaps) at 0x%x>"
             % id(counts),
         )
         self.assertEqual(
             str(counts),
             """\
 AlignmentCounts object with
-    score = 2.0:
+    score = 5.0:
         substitution_score = 22.0,
-        gap_score = -20.0.
+        gap_score = -17.0.
     aligned = 22:
         identities = 22,
         mismatches = 0.
@@ -12576,16 +11921,16 @@ AlignmentCounts object with
         self.assertEqual(counts.aligned, 22)
         self.assertEqual(counts.identities, 22)
         self.assertEqual(counts.mismatches, 0)
-        self.assertAlmostEqual(counts.score, 2.0)
+        self.assertAlmostEqual(counts.score, 5.0)
         alignments = aligner.align(seq1, reverse_complement(seq2), strand="-")
         self.assertEqual(
             repr(alignments),
             f"""\
-<PairwiseAlignments object (1 alignment; score=2) at {hex(id(alignments))}>""",
+<PairwiseAlignments object (1 alignment; score=5) at {hex(id(alignments))}>""",
         )
         self.assertEqual(len(alignments), 1)
         alignment = alignments[0]
-        self.assertAlmostEqual(alignment.score, 2.0)
+        self.assertAlmostEqual(alignment.score, 5.0)
         self.assertEqual(
             str(alignment),
             """\
@@ -12645,16 +11990,16 @@ AlignmentCounts object with
         counts = alignment.counts(aligner)
         self.assertEqual(
             repr(counts),
-            "<AlignmentCounts object (score = 2.0; substitution score = 22.0; gap score = -20.0; 22 aligned letters; 22 identities; 0 mismatches; 14 gaps) at 0x%x>"
+            "<AlignmentCounts object (score = 5.0; substitution score = 22.0; gap score = -17.0; 22 aligned letters; 22 identities; 0 mismatches; 14 gaps) at 0x%x>"
             % id(counts),
         )
         self.assertEqual(
             str(counts),
             """\
 AlignmentCounts object with
-    score = 2.0:
+    score = 5.0:
         substitution_score = 22.0,
-        gap_score = -20.0.
+        gap_score = -17.0.
     aligned = 22:
         identities = 22,
         mismatches = 0.
@@ -12685,7 +12030,7 @@ AlignmentCounts object with
         self.assertEqual(counts.aligned, 22)
         self.assertEqual(counts.identities, 22)
         self.assertEqual(counts.mismatches, 0)
-        self.assertAlmostEqual(counts.score, 2.0)
+        self.assertAlmostEqual(counts.score, 5.0)
 
     def test_gap_here_only_2(self):
         # Force a bad alignment.
@@ -12704,7 +12049,7 @@ AlignmentCounts object with
         # Very expensive to open a gap in seq2 unless it is in one of the allowed positions:
         def specificgaps(x, y):
             if x in breaks:
-                return -2 - y
+                return -1 - y
             else:
                 return -2000 - y
 
@@ -12729,18 +12074,18 @@ AlignmentCounts object with
             aligner.algorithm, "Waterman-Smith-Beyer global alignment algorithm"
         )
         score = aligner.score(seq1, seq2)
-        self.assertAlmostEqual(score, -10)
+        self.assertAlmostEqual(score, -7.0)
         score = aligner.score(seq1, reverse_complement(seq2), strand="-")
-        self.assertAlmostEqual(score, -10)
+        self.assertAlmostEqual(score, -7.0)
         alignments = aligner.align(seq1, seq2)
         self.assertEqual(
             repr(alignments),
             f"""\
-<PairwiseAlignments object (2 alignments; score=-10) at {hex(id(alignments))}>""",
+<PairwiseAlignments object (1 alignment; score=-7) at {hex(id(alignments))}>""",
         )
-        self.assertEqual(len(alignments), 2)
+        self.assertEqual(len(alignments), 1)
         alignment = alignments[0]
-        self.assertAlmostEqual(alignment.score, -10.0)
+        self.assertAlmostEqual(alignment.score, -7.0)
         self.assertEqual(
             str(alignment),
             """\
@@ -12799,16 +12144,16 @@ AlignmentCounts object with
         counts = alignment.counts(aligner)
         self.assertEqual(
             repr(counts),
-            "<AlignmentCounts object (score = -10.0; substitution score = 10.0; gap score = -20.0; 22 aligned letters; 16 identities; 6 mismatches; 14 gaps) at 0x%x>"
+            "<AlignmentCounts object (score = -7.0; substitution score = 10.0; gap score = -17.0; 22 aligned letters; 16 identities; 6 mismatches; 14 gaps) at 0x%x>"
             % id(counts),
         )
         self.assertEqual(
             str(counts),
             """\
 AlignmentCounts object with
-    score = -10.0:
+    score = -7.0:
         substitution_score = 10.0,
-        gap_score = -20.0.
+        gap_score = -17.0.
     aligned = 22:
         identities = 16,
         mismatches = 6.
@@ -12839,218 +12184,16 @@ AlignmentCounts object with
         self.assertEqual(counts.aligned, 22)
         self.assertEqual(counts.identities, 16)
         self.assertEqual(counts.mismatches, 6)
-        self.assertAlmostEqual(counts.score, -10.0)
-        alignment = alignments[1]
-        self.assertAlmostEqual(alignment.score, -10.0)
-        self.assertEqual(
-            str(alignment),
-            """\
-target            0 AAAABBBAAAACCCCCCCCCCCCCCAAAABBBAAAA 36
-                  0 ||.------------......|||||||||||||-- 36
-query             0 AAB------------BBAAAACCCCAAAABBBAA-- 22
-""",
-        )
-        self.assertEqual(alignment.shape, (2, 36))
-        self.assertTrue(
-            np.array_equal(
-                alignment.aligned, np.array([[[0, 3], [15, 34]], [[0, 3], [3, 22]]])
-            )
-        )
-        counts = alignment.counts()
-        self.assertEqual(
-            repr(counts),
-            "<AlignmentCounts object (22 aligned letters; 15 identities; 7 mismatches; 14 gaps) at 0x%x>"
-            % id(counts),
-        )
-        self.assertEqual(
-            str(counts),
-            """\
-AlignmentCounts object with
-    aligned = 22:
-        identities = 15,
-        mismatches = 7.
-    gaps = 14:
-        left_gaps = 0:
-            left_insertions = 0:
-                open_left_insertions = 0,
-                extend_left_insertions = 0;
-            left_deletions = 0:
-                open_left_deletions = 0,
-                extend_left_deletions = 0;
-        internal_gaps = 12:
-            internal_insertions = 0:
-                open_internal_insertions = 0,
-                extend_internal_insertions = 0;
-            internal_deletions = 12:
-                open_internal_deletions = 1,
-                extend_internal_deletions = 11;
-        right_gaps = 2:
-            right_insertions = 0:
-                open_right_insertions = 0,
-                extend_right_insertions = 0;
-            right_deletions = 2:
-                open_right_deletions = 1,
-                extend_right_deletions = 1.
-""",
-        )
-        self.assertEqual(counts.aligned, 22)
-        self.assertEqual(counts.identities, 15)
-        self.assertEqual(counts.mismatches, 7)
-        self.assertIsNone(counts.score)
-        counts = alignment.counts(aligner)
-        self.assertEqual(
-            repr(counts),
-            "<AlignmentCounts object (score = -10.0; substitution score = 8.0; gap score = -18.0; 22 aligned letters; 15 identities; 7 mismatches; 14 gaps) at 0x%x>"
-            % id(counts),
-        )
-        self.assertEqual(
-            str(counts),
-            """\
-AlignmentCounts object with
-    score = -10.0:
-        substitution_score = 8.0,
-        gap_score = -18.0.
-    aligned = 22:
-        identities = 15,
-        mismatches = 7.
-    gaps = 14:
-        left_gaps = 0:
-            left_insertions = 0:
-                open_left_insertions = 0,
-                extend_left_insertions = 0;
-            left_deletions = 0:
-                open_left_deletions = 0,
-                extend_left_deletions = 0;
-        internal_gaps = 12:
-            internal_insertions = 0:
-                open_internal_insertions = 0,
-                extend_internal_insertions = 0;
-            internal_deletions = 12:
-                open_internal_deletions = 1,
-                extend_internal_deletions = 11;
-        right_gaps = 2:
-            right_insertions = 0:
-                open_right_insertions = 0,
-                extend_right_insertions = 0;
-            right_deletions = 2:
-                open_right_deletions = 1,
-                extend_right_deletions = 1.
-""",
-        )
-        self.assertEqual(counts.aligned, 22)
-        self.assertEqual(counts.identities, 15)
-        self.assertEqual(counts.mismatches, 7)
-        self.assertAlmostEqual(counts.score, -10.0)
+        self.assertAlmostEqual(counts.score, -7.0)
         alignments = aligner.align(seq1, reverse_complement(seq2), strand="-")
         self.assertEqual(
             repr(alignments),
             f"""\
-<PairwiseAlignments object (2 alignments; score=-10) at {hex(id(alignments))}>""",
+<PairwiseAlignments object (1 alignment; score=-7) at {hex(id(alignments))}>""",
         )
-        self.assertEqual(len(alignments), 2)
+        self.assertEqual(len(alignments), 1)
         alignment = alignments[0]
-        self.assertAlmostEqual(alignment.score, -10.0)
-        self.assertEqual(
-            str(alignment),
-            """\
-target            0 AAAABBBAAAACCCCCCCCCCCCCCAAAABBBAAAA 36
-                  0 --|||||||||||||......------------.|| 36
-query            22 --AABBBAAAACCCCAAAABB------------BAA  0
-""",
-        )
-        self.assertEqual(alignment.shape, (2, 36))
-        self.assertTrue(
-            np.array_equal(
-                alignment.aligned, np.array([[[2, 21], [33, 36]], [[22, 3], [3, 0]]])
-            )
-        )
-        counts = alignment.counts()
-        self.assertEqual(
-            repr(counts),
-            "<AlignmentCounts object (22 aligned letters; 15 identities; 7 mismatches; 14 gaps) at 0x%x>"
-            % id(counts),
-        )
-        self.assertEqual(
-            str(counts),
-            """\
-AlignmentCounts object with
-    aligned = 22:
-        identities = 15,
-        mismatches = 7.
-    gaps = 14:
-        left_gaps = 2:
-            left_insertions = 0:
-                open_left_insertions = 0,
-                extend_left_insertions = 0;
-            left_deletions = 2:
-                open_left_deletions = 1,
-                extend_left_deletions = 1;
-        internal_gaps = 12:
-            internal_insertions = 0:
-                open_internal_insertions = 0,
-                extend_internal_insertions = 0;
-            internal_deletions = 12:
-                open_internal_deletions = 1,
-                extend_internal_deletions = 11;
-        right_gaps = 0:
-            right_insertions = 0:
-                open_right_insertions = 0,
-                extend_right_insertions = 0;
-            right_deletions = 0:
-                open_right_deletions = 0,
-                extend_right_deletions = 0.
-""",
-        )
-        self.assertEqual(counts.aligned, 22)
-        self.assertEqual(counts.identities, 15)
-        self.assertEqual(counts.mismatches, 7)
-        self.assertIsNone(counts.score)
-        counts = alignment.counts(aligner)
-        self.assertEqual(
-            repr(counts),
-            "<AlignmentCounts object (score = -10.0; substitution score = 8.0; gap score = -18.0; 22 aligned letters; 15 identities; 7 mismatches; 14 gaps) at 0x%x>"
-            % id(counts),
-        )
-        self.assertEqual(
-            str(counts),
-            """\
-AlignmentCounts object with
-    score = -10.0:
-        substitution_score = 8.0,
-        gap_score = -18.0.
-    aligned = 22:
-        identities = 15,
-        mismatches = 7.
-    gaps = 14:
-        left_gaps = 2:
-            left_insertions = 0:
-                open_left_insertions = 0,
-                extend_left_insertions = 0;
-            left_deletions = 2:
-                open_left_deletions = 1,
-                extend_left_deletions = 1;
-        internal_gaps = 12:
-            internal_insertions = 0:
-                open_internal_insertions = 0,
-                extend_internal_insertions = 0;
-            internal_deletions = 12:
-                open_internal_deletions = 1,
-                extend_internal_deletions = 11;
-        right_gaps = 0:
-            right_insertions = 0:
-                open_right_insertions = 0,
-                extend_right_insertions = 0;
-            right_deletions = 0:
-                open_right_deletions = 0,
-                extend_right_deletions = 0.
-""",
-        )
-        self.assertEqual(counts.aligned, 22)
-        self.assertEqual(counts.identities, 15)
-        self.assertEqual(counts.mismatches, 7)
-        self.assertAlmostEqual(counts.score, -10.0)
-        alignment = alignments[1]
-        self.assertAlmostEqual(alignment.score, -10.0)
+        self.assertAlmostEqual(alignment.score, -7.0)
         self.assertEqual(
             str(alignment),
             """\
@@ -13109,16 +12252,16 @@ AlignmentCounts object with
         counts = alignment.counts(aligner)
         self.assertEqual(
             repr(counts),
-            "<AlignmentCounts object (score = -10.0; substitution score = 10.0; gap score = -20.0; 22 aligned letters; 16 identities; 6 mismatches; 14 gaps) at 0x%x>"
+            "<AlignmentCounts object (score = -7.0; substitution score = 10.0; gap score = -17.0; 22 aligned letters; 16 identities; 6 mismatches; 14 gaps) at 0x%x>"
             % id(counts),
         )
         self.assertEqual(
             str(counts),
             """\
 AlignmentCounts object with
-    score = -10.0:
+    score = -7.0:
         substitution_score = 10.0,
-        gap_score = -20.0.
+        gap_score = -17.0.
     aligned = 22:
         identities = 16,
         mismatches = 6.
@@ -13149,7 +12292,7 @@ AlignmentCounts object with
         self.assertEqual(counts.aligned, 22)
         self.assertEqual(counts.identities, 16)
         self.assertEqual(counts.mismatches, 6)
-        self.assertAlmostEqual(counts.score, -10.0)
+        self.assertAlmostEqual(counts.score, -7.0)
 
     def test_gap_here_only_3(self):
         # Check if gap open and gap extend penalties are handled correctly.
@@ -14263,7 +13406,7 @@ AlignmentCounts object with
         # Very expensive to open a gap in seq2 unless it is in one of the allowed positions:
         def specificgaps(x, y):
             if x in breaks:
-                return -2 - y
+                return -1 - y
             else:
                 return -2000 - y
 
@@ -14719,7 +13862,7 @@ AlignmentCounts object with
         # Very expensive to open a gap in seq2 unless it is in one of the allowed positions:
         def specificgaps(x, y):
             if x in breaks:
-                return -2 - y
+                return -1 - y
             else:
                 return -2000 - y
 
@@ -17815,8 +16958,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -7.000000
   extend_right_deletion_score: -2.000000
   mode: global
-"""
-            % id(aligner.substitution_matrix),
+""" % id(aligner.substitution_matrix),
         )
         self.assertEqual(
             str(aligner.substitution_matrix[:, :]),
@@ -17860,8 +17002,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -2.500000
   extend_right_deletion_score: -2.500000
   mode: global
-"""
-            % id(aligner.substitution_matrix),
+""" % id(aligner.substitution_matrix),
         )
         self.assertEqual(
             str(aligner.substitution_matrix[:, :]),
@@ -17905,8 +17046,7 @@ Pairwise sequence aligner with parameters
   open_right_deletion_score: -12.000000
   extend_right_deletion_score: -1.000000
   mode: global
-"""
-            % id(aligner.substitution_matrix),
+""" % id(aligner.substitution_matrix),
         )
         self.assertEqual(
             str(aligner.substitution_matrix[:, :]),

@@ -8,7 +8,7 @@ A query is one of: ``path:line`` (``src/datamodel_code_generator/types.py:1505``
 a fact (``Fact.BASES``, ``bases``), a pass name, or a symbol (``name``, ``Class.method``, ``path.py:name``).
 
 The script holds no row of its own: it reads the tables of ``docs/architecture.md`` (decision rows, legacy rows, hidden
-couplings, case notes), ``scripts/pass_decls.py``, ``scripts/fact_tables.py``, the option table, the recommender rules,
+couplings, case notes), the pipeline tables, ``scripts/fact_tables.py``, the option table, the recommender rules,
 the presets, ``scripts/related_tests.toml`` and the Python sources through ``scripts/_source_model.py``. It checks
 nothing and decides nothing. A query that more than one table knows prints one block per table; ``--kind`` keeps one.
 A pass name's block holds the pass's definition, its users, its rows and tests, so the symbol block of that name (the
@@ -25,14 +25,13 @@ from __future__ import annotations
 import argparse
 import ast
 import difflib
-import json
 import re
 import sys
 from dataclasses import dataclass
 from enum import Enum, unique
 from fnmatch import fnmatchcase
 from functools import cache
-from importlib.resources import files
+from inspect import getclosurevars, unwrap
 from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -41,33 +40,42 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from datamodel_code_generator import _option_search  # ruff: ignore[import-private-name] - the labels' home
+from datamodel_code_generator.arguments import arg_parser
 from datamodel_code_generator.cli_options import (
     CLI_OPTION_META,
     OPTION_RELATIONS,
     OPTIONS,
     get_cli_option_doc_path,
 )
+from datamodel_code_generator.parser._facts import Phase  # ruff: ignore[import-private-name] - the phases
+from datamodel_code_generator.parser._passes import _tables  # ruff: ignore[import-private-name] - the pipeline
+from datamodel_code_generator.parser._pipeline import (  # ruff: ignore[import-private-name] - its steps
+    ForEachModule,
+    HookCall,
+    PassSpec,
+    Segment,
+)
 from datamodel_code_generator.parser.base import Parser
-from datamodel_code_generator.preset import get_preset_infos
 from scripts._source_model import SourceModule, SourceTree
 from scripts.decision_homes import read_places
-from scripts.fact_tables import ATTRIBUTE_FACTS, RENDER_FACT_FREEZE_POINTS, Fact, FreezePoint, RenderFact
-from scripts.pass_decls import DECISION_DECLS, PASS_DECLS
+from scripts.fact_tables import ATTRIBUTE_FACTS, Fact, RenderFact
 from scripts.related_tests import mirrors
+from tests.checks.finality import judges
+from tests.checks.freezes import freeze_of
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from scripts._source_model import Binding, Reference, Scope
     from scripts.decision_homes import Caller
-    from scripts.pass_decls import PassDecl
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "datamodel_code_generator"
 PACKAGE_DIR = f"src/{PACKAGE}/"
 PAGE = "docs/architecture.md"
 RULES = "scripts/related_tests.toml"
-DECISION_HEADER = "| Decision | Pure core | Adapters |"
+DECISION_HEADER = "| Decision | Pure core | Not routed |"
 LEGACY_HEADER = "| Row | Keeps | Fix |"
 COUPLING_HEADER = "| Pass | Crosses modules by | Consequence |"
 NOTES_HEADING = "### Case Notes"
@@ -343,30 +351,62 @@ def _rules(root: Path) -> list[dict]:
     return tomllib.loads(_text(root, RULES))["rule"]
 
 
+class TablePass(NamedTuple):
+    """A pass of the pipeline tables, or a decision of the registry of ``Parser``, where the pipeline runs it."""
+
+    name: str
+    phase: Phase
+    """The phase of the segment that runs it."""
+    per_module: bool
+    """Whether it runs once per output module: in the body of a ``ForEachModule`` or of a per-module hook."""
+
+    @property
+    def scope(self) -> str:
+        """Return ``module`` for a pass that runs per output module, ``global`` for one that runs once."""
+        return "module" if self.per_module else "global"
+
+
+def _hook_body(name: str) -> tuple[object, ...]:
+    """Return the table that the default implementation of the hook ``name`` (``Parser._<name>``) runs."""
+    tables = {id(table): table for table in vars(_tables).values() if isinstance(table, tuple)}
+    (body,) = {
+        id(value): value
+        for value in getclosurevars(unwrap(vars(Parser)[f"_{name}"])).globals.values()
+        if id(value) in tables
+    }.values()
+    return body
+
+
+def _registry(cls: type[Parser]) -> list[str]:
+    """Return the names of the decisions in the registry of a parser class, in the order they run."""
+    return [decision.spec["name"] for decision in cls._DECISION_PASSES]
+
+
+def _table_passes(steps: Iterable[object], phase: Phase, *, per_module: bool) -> Iterator[TablePass]:
+    for step in steps:
+        if isinstance(step, PassSpec):
+            yield TablePass(step.name, phase, per_module)
+        elif isinstance(step, Segment):
+            yield from _table_passes(step.steps, step.phase, per_module=per_module)
+        elif isinstance(step, ForEachModule):
+            yield from _table_passes(step.body, phase, per_module=True)
+        elif isinstance(step, HookCall):
+            yield from _table_passes(_hook_body(step.name), phase, per_module=per_module or step.per_module)
+        else:
+            yield from (TablePass(name, phase, per_module) for name in _registry(Parser))
+
+
 @cache
-def _recommender_options() -> dict[str, dict]:
-    resource = files(f"{PACKAGE}.resources").joinpath("recommender_rules.json")
-    return json.loads(resource.read_text(encoding="utf-8"))["options"]
+def table_passes() -> tuple[TablePass, ...]:
+    """Return every pass of the pipeline tables of ``Parser`` in the order a parse runs them, hook bodies expanded.
+
+    The decision phase stands for the decisions of the registry of ``Parser``, in registry order.
+    """
+    return tuple(_table_passes(_tables.PIPELINE, Phase.PARSE, per_module=False))
 
 
-def _registry(cls: type[Parser]) -> list[PassDecl]:
-    """Return the declarations of a parser class's decision registry, in the order the decision phase runs them."""
-    return [DECISION_DECLS[decision.spec["name"]] for decision in cls._DECISION_PASSES]
-
-
-@cache
-def _pipeline() -> tuple[PassDecl, ...]:
-    """Return the passes in execution order: ``PASS_DECLS`` as listed, the registry of ``Parser`` where it runs."""
-    decisions = _registry(Parser)
-    start = next(
-        (index for index, other in enumerate(PASS_DECLS) if other.phase.value > decisions[0].phase.value),
-        len(PASS_DECLS),
-    )
-    return (*PASS_DECLS[:start], *decisions, *PASS_DECLS[start:])
-
-
-def _passes() -> dict[str, PassDecl]:
-    return {declaration.name: declaration for declaration in _pipeline()}
+def _passes() -> dict[str, TablePass]:
+    return {table_pass.name: table_pass for table_pass in table_passes()}
 
 
 def _facts(query: str) -> list[Fact | RenderFact]:
@@ -610,12 +650,12 @@ def _cited(found: tuple[Cite, ...], sites: list[Found]) -> bool:
 
 
 def _narrowest(cell: str, wanted: Callable[[Caller], bool]) -> int | None:
-    """Return the narrowest `Caller.breadth` of the places an adapters cell lists that are wanted, or None."""
+    """Return the narrowest `Caller.breadth` of the places a not-routed cell lists that are wanted, or None."""
     return min((place.breadth for place in read_places(cell) if wanted(place)), default=None)
 
 
 def _listed(cell: str, sites: list[Found]) -> int | None:
-    """Return how broad the narrowest place an adapters cell lists that holds a definition is: def to layer."""
+    """Return how broad the narrowest place a not-routed cell lists that holds a definition is: def or module."""
     return _narrowest(
         cell,
         lambda place: any(
@@ -666,7 +706,7 @@ def _symbol_rows(page: Page, sites: list[Found]) -> list[Section]:
     claim = f", claimed by {len(homes)} rows" if len(homes) > 1 else ""
     return [
         Section(f"rows that claim it as home{claim}", [_home_line(row) for row in homes], cap=6),
-        Section("rows that list it as a site", [_site_line(row) for row in listed], cap=6),
+        Section("rows that list it as not routed", [_site_line(row) for row in listed], cap=6),
         Section("legacy rows", [_legacy_line(row) for row in legacy], cap=4),
         Section("case notes", [_note_line(row) for row in notes], cap=2),
     ]
@@ -759,7 +799,7 @@ def path_block(repo: Repo, path: str) -> Block:
     doc = (ast.get_docstring(model.tree) or "no module docstring").partition("\n")[0]
     rows = [
         Section("rows that claim it as home", [_home_line(row) for row in homes], cap=40),
-        Section("rows that list it as a site", [_site_line(row) for row in listed], cap=8),
+        Section("rows that list it as not routed", [_site_line(row) for row in listed], cap=8),
         Section("legacy rows", [_legacy_line(row) for row in legacy], cap=5),
     ]
     sections = [Section(None, [doc]), *rows, Section("passes defined in it", defined, cap=8)]
@@ -798,25 +838,14 @@ def _names_pass(found: tuple[Cite, ...], name: str) -> bool:
     return any(cite.name == name for cite in found)
 
 
-def pass_block(repo: Repo, declaration: PassDecl) -> Block:
-    """Return the answer for a pass: its declaration, order edges, definition, users and the rows that name it."""
-    name = declaration.name
-    order = _pipeline()
-    index = next(position for position, other in enumerate(order) if other.name == name)
-    reads = ", ".join(sorted(member.value for member in declaration.reads)) or "-"
-    writes = ", ".join(sorted(member.value for member in declaration.writes)) or "-"
+def pass_block(repo: Repo, table_pass: TablePass) -> Block:
+    """Return the answer for a pass: where the pipeline runs it, its definition, users and the rows that name it."""
+    name = table_pass.name
+    order = table_passes()
+    index = order.index(table_pass)
     before = order[index - 1].name if index else "-"
     after = order[index + 1].name if index + 1 < len(order) else "-"
-    condition = f"; condition: {declaration.condition}" if declaration.condition else ""
-    head = [
-        short(declaration.summary),
-        f"{declaration.phase.name}, scope {declaration.scope.value}, {declaration.kind.value}{condition}",
-        *([f"removed by: {declaration.removed_by}"] if declaration.removed_by else []),
-        *([f"moves to {declaration.target.name} once its change lands"] if declaration.target else []),
-        f"reads: {reads}",
-        f"writes: {writes}",
-        f"neighbours: runs after {before}, before {after}",
-    ]
+    head = [f"{table_pass.phase.name}, scope {table_pass.scope}", f"neighbours: runs after {before}, before {after}"]
     sites = repo.definitions(name)
     couplings = [row for row in repo.page.couplings if _names_pass(cites(row.cells[0]), name)]
     decisions = [
@@ -827,9 +856,6 @@ def pass_block(repo: Repo, declaration: PassDecl) -> Block:
     notes = [row for row in repo.page.notes if _names_pass(cites(row.cells[1]), name)]
     sections = [
         Section(None, head, cap=12),
-        Section(
-            "order edges", [f"after {edge.pass_name}: {short(edge.reason, 120)}" for edge in declaration.after], cap=4
-        ),
         Section("defined", [site.label for site in sites], cap=2, empty="no definition found"),
         Section("users", _user_lines(repo, sites), cap=6),
         Section(
@@ -846,55 +872,20 @@ def pass_block(repo: Repo, declaration: PassDecl) -> Block:
 
 
 def fact_block(member: Fact | RenderFact) -> Block:
-    """Return the answer for a fact: its attributes, the passes that write and read it, where it becomes final."""
-    rows = [row for row in ATTRIBUTE_FACTS if member in row.facts]
-    order = _pipeline()
-    writers = [declaration for declaration in order if member in declaration.writes]
-    readers = [declaration for declaration in order if member in declaration.reads]
-    frozen = RENDER_FACT_FREEZE_POINTS[member] if isinstance(member, RenderFact) else FreezePoint.B1
-    head = [f"freezes at {frozen.name} ({frozen.value})"]
-    final = {row.final_after for row in rows}
-    head += [f"final after its last declared writer: {last.name} ({last.phase.name})" for last in writers[-1:]]
-    head += [
-        f"the tables disagree: ATTRIBUTE_FACTS rows say {', '.join(sorted(phase.name for phase in final))}, "
-        f"the last writer of PASS_DECLS runs in {last.phase.name}"
-        for last in writers[-1:]
-        if rows and max(phase.value for phase in final) != last.phase.value
-    ]
-    head += [
-        f"read by {len(readers)} passes, first {first.name} ({first.phase.name}), "
-        f"last {readers[-1].name} ({readers[-1].phase.name})"
-        for first in readers[:1]
-    ]
+    """Return the answer for a fact: the attributes that hold it, and where the finality check freezes each."""
     attributes = []
-    for row in rows:
-        freeze = f", frozen at {row.frozen_at.name}" if row.frozen_at else ""
-        attributes.append(
-            f"{row.owner}.{row.attribute} {row.kind.value}, final after {row.final_after.name}{freeze};"
-            f" store ops: {', '.join(row.store_ops) or '-'}"
-        )
-    sections = [
-        Section(None, head, cap=6),
-        Section("attribute rows", attributes, cap=8),
-        Section("written by (pipeline order)", [f"{p.name} ({p.phase.name})" for p in writers], cap=8, tail=True),
-    ]
+    for row in ATTRIBUTE_FACTS:
+        if member in row.facts:
+            name = f"{row.owner}.{row.attribute}"
+            if not judges(row):
+                attributes.append(f"{name} {row.kind.value}, not judged by the finality check")
+                continue
+            freeze = freeze_of(name)
+            writers = f"; written later by {', '.join(sorted(freeze.writers))}" if freeze.writers else ""
+            attributes.append(f"{name} {row.kind.value}, frozen at {freeze.point.name}{writers}")
+    kind = (type(member).__doc__ or "").strip().partition("\n")[0]
+    sections = [Section(None, [kind], cap=6), Section("attribute rows", attributes, cap=8)]
     return Block(Kind.FACT, f"fact {type(member).__name__}.{member.name}", sections)
-
-
-def _presets_line(dest: str) -> str:
-    """Return the first dated preset of each family that sets a config field, with the value."""
-    first: dict[str, tuple[str, str]] = {}
-    for info in get_preset_infos():
-        family, _, _ = info.name.value.partition("-")
-        date = info.name.value.rpartition("-")[2]
-        for group in info.option_groups:
-            for item in group.config.items():
-                if item.field_name == dest and (family not in first or date < first[family][0]):
-                    value = item.value.value if isinstance(item.value, Enum) else item.value
-                    first[family] = (date, str(value))
-    if not first:
-        return "presets: no dated preset sets it"
-    return "presets: " + "; ".join(f"{family} from {date} ({value})" for family, (date, value) in sorted(first.items()))
 
 
 def _option_lines(option: OptionInfo) -> list[str]:
@@ -917,14 +908,8 @@ def _option_lines(option: OptionInfo) -> list[str]:
         for relation in OPTION_RELATIONS
         if flag in {relation.pair[0], relation.pair[2]} and relation.stage
     ]
-    entry = _recommender_options().get(option.dest, {})
-    if "rules" in entry:
-        lines.append(f"recommender: rules {', '.join(entry['rules'])}")
-    else:
-        lines.append(
-            f"recommender: not recommended ({entry.get('not_recommended')}): {short(entry.get('reason', ''), 100)}"
-        )
-    lines.append(_presets_line(option.dest))
+    record = next(record for record in _option_search.option_records(arg_parser) if flag in record.flags)
+    lines += [short(line) for line in _option_search.label_lines(record)]
     docs = get_cli_option_doc_path(flag)
     return [*lines, f"docs: docs/cli-reference/{docs}"] if docs else lines
 
@@ -1001,14 +986,14 @@ def issue_block(repo: Repo, query: str) -> Block:
 def _named_blocks(repo: Repo, query: str, kinds: set[Kind]) -> list[Block]:
     """Return the blocks of a name, running only the lookups of the kinds asked for."""
     blocks = [fact_block(member) for member in _facts(query)] if Kind.FACT in kinds else []
-    declaration = _passes().get(query)
-    if declaration is not None and Kind.PASS in kinds:
-        blocks.append(pass_block(repo, declaration))
+    table_pass = _passes().get(query)
+    if table_pass is not None and Kind.PASS in kinds:
+        blocks.append(pass_block(repo, table_pass))
     if Kind.PATH in kinds and (path := repo.resolve_path(query)) is not None:
         blocks.append(path_block(repo, path))
     if Kind.OPTION in kinds and (option := _option_of(query)) is not None:
         blocks.append(option_block(repo, option))
-    if Kind.SYMBOL not in kinds or (declaration is not None and kinds == set(Kind)):
+    if Kind.SYMBOL not in kinds or (table_pass is not None and kinds == set(Kind)):
         return blocks
     name_path, _, name = query.rpartition(":")
     restricted = repo.resolve_path(name_path) if name_path.endswith(".py") else None

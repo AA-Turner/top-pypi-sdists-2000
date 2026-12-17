@@ -2,6 +2,7 @@ import modal.client
 import modal.io_streams
 import modal.sandbox._task_command_router_client
 import modal.stream_type
+import modal_proto.task_command_router_pb2
 import typing
 import typing_extensions
 
@@ -19,7 +20,7 @@ class _ContainerProcess(typing.Generic[T]):
     """
     def __init__(
         self,
-        process_id: str,
+        exec_id: str,
         task_id: str,
         client: modal.client._Client,
         command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient,
@@ -28,8 +29,18 @@ class _ContainerProcess(typing.Generic[T]):
         exec_deadline: typing.Optional[float] = None,
         text: bool = True,
         by_line: bool = False,
+        *,
+        _stdin_status: typing.Optional[modal_proto.task_command_router_pb2.TaskExecStdinStatusResponse] = None,
     ) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+
+    @property
+    def object_id(self) -> str:
+        """Process id to pass to `sandbox.processes.get(process_id)`.
+
+        Note that this is not the same as the process's os pid from the guest os.
+        """
         ...
 
     def __repr__(self) -> str:
@@ -84,7 +95,7 @@ class ContainerProcess(typing.Generic[T]):
     """
     def __init__(
         self,
-        process_id: str,
+        exec_id: str,
         task_id: str,
         client: modal.client.Client,
         command_router_client: modal.sandbox._task_command_router_client.TaskCommandRouterClient,
@@ -93,7 +104,17 @@ class ContainerProcess(typing.Generic[T]):
         exec_deadline: typing.Optional[float] = None,
         text: bool = True,
         by_line: bool = False,
+        *,
+        _stdin_status: typing.Optional[modal_proto.task_command_router_pb2.TaskExecStdinStatusResponse] = None,
     ) -> None: ...
+    @property
+    def object_id(self) -> str:
+        """Process id to pass to `sandbox.processes.get(process_id)`.
+
+        Note that this is not the same as the process's os pid from the guest os.
+        """
+        ...
+
     def __repr__(self) -> str: ...
     @property
     def stdout(self) -> modal.io_streams.StreamReader[T]:

@@ -44,11 +44,45 @@ class _OAuthCredentials:
     def __getstate__(self): ...
     def __setstate__(self, state): ...
 
+class _OIDCCredentials:
+    """An OIDC identity token file, and the trust that exchanges its token for a Modal access token."""
+
+    token_file: str
+    trust_id: str
+
+    def __init__(self, token_file: str, trust_id: str) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+
+    def __repr__(self):
+        """Return repr(self)."""
+        ...
+
+    def __eq__(self, other):
+        """Return self==value."""
+        ...
+
+    def __setattr__(self, name, value):
+        """Implement setattr(self, name, value)."""
+        ...
+
+    def __delattr__(self, name):
+        """Implement delattr(self, name)."""
+        ...
+
+    def __hash__(self):
+        """Return hash(self)."""
+        ...
+
+    def __getstate__(self): ...
+    def __setstate__(self, state): ...
+
 def _get_metadata(
     client_type: int,
     credentials: typing.Optional[tuple[str, str]],
     version: str,
     oauth_credentials: typing.Optional[_OAuthCredentials] = None,
+    access_token: typing.Optional[str] = None,
 ) -> dict[str, str]: ...
 def _warn_internal_api(name: str) -> None:
     """Warn that user code is accessing Modal's internal gRPC API."""
@@ -78,9 +112,11 @@ class _Client:
         server_url: str,
         client_type: int,
         credentials: typing.Optional[tuple[str, str]],
-        version: str = "1.7.0",
+        version: str = "1.7.1",
         *,
         oauth_credentials: typing.Optional[_OAuthCredentials] = None,
+        access_token: typing.Optional[str] = None,
+        oidc_credentials: typing.Optional[_OIDCCredentials] = None,
     ):
         """mdmd:hidden
         The Modal client object is not intended to be instantiated directly by users.
@@ -196,6 +232,29 @@ class _Client:
         ...
 
     @classmethod
+    async def from_access_token(cls, access_token: str) -> _Client:
+        """Constructor based on a short-lived access token, obtained by exchanging an
+        OIDC identity token with Modal.
+
+        The client never renews the token. Once it expires, exchange a new identity
+        token and construct a new client.
+
+        Args:
+            access_token: Access token returned by Modal's token endpoint.
+
+        Returns:
+            An authenticated `Client` with its connection opened.
+
+        Examples:
+            ```python notest
+            client = modal.Client.from_access_token(access_token)
+
+            modal.Sandbox.create("echo", "hi", client=client, app=app)
+            ```
+        """
+        ...
+
+    @classmethod
     async def from_oauth_credentials(cls, refresh_token: str, *, oauth_client_id: str, oauth_jwt_key: str) -> _Client:
         """Constructor based on OAuth credentials; useful for managing Modal on behalf of third-party users.
 
@@ -295,9 +354,11 @@ class Client:
         server_url: str,
         client_type: int,
         credentials: typing.Optional[tuple[str, str]],
-        version: str = "1.7.0",
+        version: str = "1.7.1",
         *,
         oauth_credentials: typing.Optional[_OAuthCredentials] = None,
+        access_token: typing.Optional[str] = None,
+        oidc_credentials: typing.Optional[_OIDCCredentials] = None,
     ):
         """mdmd:hidden
         The Modal client object is not intended to be instantiated directly by users.
@@ -518,6 +579,53 @@ class Client:
             ...
 
     from_credentials: typing.ClassVar[__from_credentials_spec]
+
+    class __from_access_token_spec(typing_extensions.Protocol):
+        def __call__(self, /, access_token: str) -> Client:
+            """Constructor based on a short-lived access token, obtained by exchanging an
+            OIDC identity token with Modal.
+
+            The client never renews the token. Once it expires, exchange a new identity
+            token and construct a new client.
+
+            Args:
+                access_token: Access token returned by Modal's token endpoint.
+
+            Returns:
+                An authenticated `Client` with its connection opened.
+
+            Examples:
+                ```python notest
+                client = modal.Client.from_access_token(access_token)
+
+                modal.Sandbox.create("echo", "hi", client=client, app=app)
+                ```
+            """
+            ...
+
+        async def aio(self, /, access_token: str) -> Client:
+            """Constructor based on a short-lived access token, obtained by exchanging an
+            OIDC identity token with Modal.
+
+            The client never renews the token. Once it expires, exchange a new identity
+            token and construct a new client.
+
+            Args:
+                access_token: Access token returned by Modal's token endpoint.
+
+            Returns:
+                An authenticated `Client` with its connection opened.
+
+            Examples:
+                ```python notest
+                client = modal.Client.from_access_token(access_token)
+
+                modal.Sandbox.create("echo", "hi", client=client, app=app)
+                ```
+            """
+            ...
+
+    from_access_token: typing.ClassVar[__from_access_token_spec]
 
     class __from_oauth_credentials_spec(typing_extensions.Protocol):
         def __call__(self, /, refresh_token: str, *, oauth_client_id: str, oauth_jwt_key: str) -> Client:

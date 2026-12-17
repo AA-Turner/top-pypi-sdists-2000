@@ -4,6 +4,7 @@ import asyncio.queues
 import collections.abc
 import modal._runtime.task_lifecycle_manager
 import modal._runtime.user_code_imports
+import modal._utils.blob_utils
 import modal.client
 import modal_proto.api_pb2
 import synchronicity.combined_types
@@ -30,6 +31,7 @@ class IOContext:
     attempt_tokens: list[str]
     function_inputs: list[modal_proto.api_pb2.FunctionInput]
     function_call_invocation_types: list[int]
+    output_blob_targets: list[typing.Optional[modal._utils.blob_utils.FunctionBlobTarget]]
     finalized_function: modal._runtime.user_code_imports.FinalizedFunction
     _cancel_issued: bool
     _cancel_callback: typing.Optional[collections.abc.Callable[[], None]]
@@ -48,6 +50,7 @@ class IOContext:
         client: modal.client._Client,
         max_object_size_bytes: int,
         max_async_object_size_bytes: int,
+        output_blob_targets: list[typing.Optional[modal._utils.blob_utils.FunctionBlobTarget]],
     ):
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
@@ -58,10 +61,11 @@ class IOContext:
         cls,
         client: modal.client._Client,
         finalized_functions: dict[str, modal._runtime.user_code_imports.FinalizedFunction],
-        inputs: list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int]],
+        inputs: list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int, bool]],
         is_batched: bool,
         max_object_size_bytes: int,
         max_async_object_size_bytes: int,
+        function_blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
     ) -> IOContext: ...
     def set_cancel_callback(self, cb: collections.abc.Callable[[], None]): ...
     def cancel(self): ...
@@ -150,6 +154,8 @@ class _ContainerIOManager:
     @property
     def function_def(self) -> modal_proto.api_pb2.Function: ...
     @property
+    def _function_blob_target(self) -> typing.Optional[modal._utils.blob_utils.FunctionBlobTarget]: ...
+    @property
     def checkpoint_id(self) -> typing.Optional[str]: ...
     @property
     def _client(self) -> modal.client._Client: ...
@@ -173,6 +179,7 @@ class _ContainerIOManager:
         start_index: int,
         data_format: int,
         serialized_messages: list[typing.Any],
+        blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
     ) -> None:
         """Put data onto the `data_out` stream of a function call.
 
@@ -181,7 +188,12 @@ class _ContainerIOManager:
         ...
 
     def generator_output_sender(
-        self, function_call_id: str, attempt_token: str, data_format: int, message_rx: asyncio.queues.Queue
+        self,
+        function_call_id: str,
+        attempt_token: str,
+        data_format: int,
+        message_rx: asyncio.queues.Queue,
+        blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
     ) -> typing.AsyncContextManager[None]:
         """Runs background task that feeds generator outputs into a function call's `data_out` stream."""
         ...
@@ -196,7 +208,9 @@ class _ContainerIOManager:
 
     def _generate_inputs(
         self, batch_max_size: int, batch_wait_ms: int
-    ) -> collections.abc.AsyncIterator[list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int]]]: ...
+    ) -> collections.abc.AsyncIterator[
+        list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int, bool]]
+    ]: ...
     def run_inputs_outputs(
         self,
         finalized_functions: dict[str, modal._runtime.user_code_imports.FinalizedFunction],
@@ -290,6 +304,8 @@ class ContainerIOManager:
     @property
     def function_def(self) -> modal_proto.api_pb2.Function: ...
     @property
+    def _function_blob_target(self) -> typing.Optional[modal._utils.blob_utils.FunctionBlobTarget]: ...
+    @property
     def checkpoint_id(self) -> typing.Optional[str]: ...
     @property
     def _client(self) -> modal.client.Client: ...
@@ -358,6 +374,7 @@ class ContainerIOManager:
             start_index: int,
             data_format: int,
             serialized_messages: list[typing.Any],
+            blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
         ) -> None:
             """Put data onto the `data_out` stream of a function call.
 
@@ -373,6 +390,7 @@ class ContainerIOManager:
             start_index: int,
             data_format: int,
             serialized_messages: list[typing.Any],
+            blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
         ) -> None:
             """Put data onto the `data_out` stream of a function call.
 
@@ -384,13 +402,25 @@ class ContainerIOManager:
 
     class __generator_output_sender_spec(typing_extensions.Protocol):
         def __call__(
-            self, /, function_call_id: str, attempt_token: str, data_format: int, message_rx: asyncio.queues.Queue
+            self,
+            /,
+            function_call_id: str,
+            attempt_token: str,
+            data_format: int,
+            message_rx: asyncio.queues.Queue,
+            blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
         ) -> synchronicity.combined_types.AsyncAndBlockingContextManager[None]:
             """Runs background task that feeds generator outputs into a function call's `data_out` stream."""
             ...
 
         def aio(
-            self, /, function_call_id: str, attempt_token: str, data_format: int, message_rx: asyncio.queues.Queue
+            self,
+            /,
+            function_call_id: str,
+            attempt_token: str,
+            data_format: int,
+            message_rx: asyncio.queues.Queue,
+            blob_target: typing.Optional[modal._utils.blob_utils.FunctionBlobTarget],
         ) -> typing.AsyncContextManager[None]:
             """Runs background task that feeds generator outputs into a function call's `data_out` stream."""
             ...
@@ -422,10 +452,12 @@ class ContainerIOManager:
     class ___generate_inputs_spec(typing_extensions.Protocol):
         def __call__(
             self, /, batch_max_size: int, batch_wait_ms: int
-        ) -> typing.Iterator[list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int]]]: ...
+        ) -> typing.Iterator[list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int, bool]]]: ...
         def aio(
             self, /, batch_max_size: int, batch_wait_ms: int
-        ) -> collections.abc.AsyncIterator[list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int]]]: ...
+        ) -> collections.abc.AsyncIterator[
+            list[tuple[str, int, str, str, modal_proto.api_pb2.FunctionInput, int, bool]]
+        ]: ...
 
     _generate_inputs: ___generate_inputs_spec
 

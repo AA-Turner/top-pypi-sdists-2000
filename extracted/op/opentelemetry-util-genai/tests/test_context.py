@@ -13,8 +13,8 @@ from opentelemetry.context import (
     get_value,
     set_value,
 )
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import (
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )
@@ -219,15 +219,17 @@ class TestInferenceContext(BaseContextTest):
         logger_provider.add_log_record_processor(
             SimpleLogRecordProcessor(log_exporter)
         )
-        handler = TelemetryHandler(
-            tracer_provider=self.tracer_provider,
-            meter_provider=self.meter_provider,
-            logger_provider=logger_provider,
-        )
-
         with patch.dict(
-            os.environ, {"OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT": "true"}
+            os.environ,
+            {
+                "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "EVENT_ONLY"
+            },
         ):
+            handler = TelemetryHandler(
+                tracer_provider=self.tracer_provider,
+                meter_provider=self.meter_provider,
+                logger_provider=logger_provider,
+            )
             with handler.inference(
                 "openai", request_model="gpt-4o"
             ) as root_inv:
@@ -344,8 +346,8 @@ class TestInferenceContext(BaseContextTest):
 
             # Check metrics - exactly 1 operation duration point for the deduplicated invocation
             metrics = self._harvest_metrics()
-            self.assertIn("gen_ai.client.operation.duration", metrics)
-            duration_points = metrics["gen_ai.client.operation.duration"]
+            self.assertIn("gen_ai.client.inference.duration", metrics)
+            duration_points = metrics["gen_ai.client.inference.duration"]
             self.assertEqual(len(duration_points), 1)
             duration_point = duration_points[0]
             self.assertEqual(
@@ -373,26 +375,24 @@ class TestInferenceContext(BaseContextTest):
             )
 
             # Token usage metric should be enriched from context token counts
-            self.assertIn("gen_ai.client.token.usage", metrics)
-            token_points = metrics["gen_ai.client.token.usage"]
             token_by_type = {
-                point.attributes[GenAI.GEN_AI_TOKEN_TYPE]: point
-                for point in token_points
+                direction: metrics[
+                    f"gen_ai.client.inference.operation.{direction}_tokens"
+                ][0]
+                for direction in ("input", "output")
             }
             self.assertEqual(len(token_by_type), 2)
             self.assertAlmostEqual(
-                token_by_type[GenAI.GenAiTokenTypeValues.INPUT.value].sum,
+                token_by_type["input"].sum,
                 15.0,
                 places=3,
             )
             self.assertAlmostEqual(
-                token_by_type[GenAI.GenAiTokenTypeValues.OUTPUT.value].sum,
+                token_by_type["output"].sum,
                 25.0,
                 places=3,
             )
-            input_token_point = token_by_type[
-                GenAI.GenAiTokenTypeValues.INPUT.value
-            ]
+            input_token_point = token_by_type["input"]
             self.assertEqual(
                 input_token_point.attributes.get(
                     server_attributes.SERVER_ADDRESS
@@ -469,7 +469,7 @@ class TestInferenceContext(BaseContextTest):
         self.assertNotEqual(root_span.status.status_code, StatusCode.ERROR)
 
         metrics = self._harvest_metrics()
-        duration_points = metrics.get("gen_ai.client.operation.duration", [])
+        duration_points = metrics.get("gen_ai.client.inference.duration", [])
         self.assertEqual(len(duration_points), 1)
         self.assertNotIn(
             error_attributes.ERROR_TYPE, duration_points[0].attributes
@@ -499,10 +499,10 @@ class TestInferenceContext(BaseContextTest):
 
         metrics = self._harvest_metrics()
         self.assertNotIn(
-            "gen_ai.client.operation.time_to_first_chunk", metrics
+            "gen_ai.client.inference.time_to_first_chunk", metrics
         )
         self.assertNotIn(
-            "gen_ai.client.operation.time_per_output_chunk", metrics
+            "gen_ai.client.inference.time_per_output_chunk", metrics
         )
 
     def test_metric_enrichment_precedence_and_error(self) -> None:
@@ -526,7 +526,7 @@ class TestInferenceContext(BaseContextTest):
                     raise ValueError("network reset")
 
         metrics = self._harvest_metrics()
-        duration_points = metrics["gen_ai.client.operation.duration"]
+        duration_points = metrics["gen_ai.client.inference.duration"]
         self.assertEqual(len(duration_points), 1)
         point = duration_points[0]
 
@@ -549,17 +549,19 @@ class TestInferenceContext(BaseContextTest):
         )
 
         # Tokens: root input_tokens (10) takes precedence, output_tokens (50) enriched from context
-        token_points = metrics["gen_ai.client.token.usage"]
         token_by_type = {
-            p.attributes[GenAI.GEN_AI_TOKEN_TYPE]: p for p in token_points
+            direction: metrics[
+                f"gen_ai.client.inference.operation.{direction}_tokens"
+            ][0]
+            for direction in ("input", "output")
         }
         self.assertAlmostEqual(
-            token_by_type[GenAI.GenAiTokenTypeValues.INPUT.value].sum,
+            token_by_type["input"].sum,
             10.0,
             places=3,
         )
         self.assertAlmostEqual(
-            token_by_type[GenAI.GenAiTokenTypeValues.OUTPUT.value].sum,
+            token_by_type["output"].sum,
             50.0,
             places=3,
         )
@@ -760,7 +762,7 @@ class TestInferenceContext(BaseContextTest):
             )
 
         metrics = self._harvest_metrics()
-        duration_points = metrics["gen_ai.client.operation.duration"]
+        duration_points = metrics["gen_ai.client.inference.duration"]
         self.assertEqual(len(duration_points), 1)
         point = duration_points[0]
         # Root metric attribute takes precedence over inner metric attribute
@@ -960,7 +962,7 @@ class TestInferenceContext(BaseContextTest):
                 ],
             )
 
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
 
             # Non-content fields are enriched
             self.assertEqual(outer.data.usage_input_tokens, 100)
@@ -1014,7 +1016,7 @@ class TestInferenceContext(BaseContextTest):
                 ],
             )
 
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
 
             # Non-content fields are enriched
             self.assertEqual(outer.data.usage_input_tokens, 100)
@@ -1085,6 +1087,178 @@ class TestInferenceContext(BaseContextTest):
         config_data.merge(inner_publish, overwrite=True)
         self.assertTrue(config_data.capture_content)
         self.assertTrue(config_data.upload_completion)
+
+    def test_raw_context_attributes_do_not_overwrite_outer_typed_fields(
+        self,
+    ) -> None:
+        log_exporter = InMemoryLogRecordExporter()
+        logger_provider = LoggerProvider()
+        logger_provider.add_log_record_processor(
+            SimpleLogRecordProcessor(log_exporter)
+        )
+        handler = TelemetryHandler(
+            tracer_provider=self.tracer_provider,
+            meter_provider=self.meter_provider,
+            logger_provider=logger_provider,
+        )
+        with handler.inference(
+            "outer-provider",
+            request_model="outer-model",
+        ) as root_inv:
+            root_inv.temperature = 0.2
+            root_inv.attributes[GenAI.GEN_AI_PROMPT_NAME] = "outer-prompt"
+
+            # Simulate an inner instrumentation (e.g. LiteLLM) publishing directly
+            # to ctx_data.attributes and ctx_data.metric_attributes, or setting a
+            # typed field that collides with an outer raw attribute.
+            ctx_data = get_inference_context_data()
+            assert ctx_data is not None
+            ctx_data.prompt_name = "inner-prompt"
+            ctx_data.attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_REQUEST_MODEL: "inner-model",
+                    GenAI.GEN_AI_REQUEST_TEMPERATURE: 0.9,
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    GenAI.GEN_AI_RESPONSE_ID: "resp-xyz",
+                    GenAI.GEN_AI_USAGE_INPUT_TOKENS: 15,
+                    GenAI.GEN_AI_USAGE_OUTPUT_TOKENS: 25,
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                    "litellm.call.id": "call-1",
+                }
+            )
+            ctx_data.metric_attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_REQUEST_MODEL: "inner-model",
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                }
+            )
+
+        spans = self.span_exporter.get_finished_spans()
+        self.assertEqual(len(spans), 1)
+        span_attrs = spans[0].attributes
+        # Outer typed fields win over inner raw dict
+        self.assertEqual(
+            span_attrs.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
+        )
+        self.assertEqual(
+            span_attrs.get(GenAI.GEN_AI_REQUEST_MODEL), "outer-model"
+        )
+        self.assertEqual(span_attrs.get(GenAI.GEN_AI_REQUEST_TEMPERATURE), 0.2)
+        # Outer raw attributes win over inner typed fields
+        self.assertEqual(
+            span_attrs.get(GenAI.GEN_AI_PROMPT_NAME), "outer-prompt"
+        )
+        # Missing fields on outer are enriched from inner raw dict
+        self.assertEqual(
+            span_attrs.get(GenAI.GEN_AI_RESPONSE_MODEL), "inner-resp-model"
+        )
+        self.assertEqual(span_attrs.get(GenAI.GEN_AI_RESPONSE_ID), "resp-xyz")
+        self.assertEqual(span_attrs.get(GenAI.GEN_AI_USAGE_INPUT_TOKENS), 15)
+        self.assertEqual(span_attrs.get(GenAI.GEN_AI_USAGE_OUTPUT_TOKENS), 25)
+        self.assertEqual(
+            span_attrs.get(server_attributes.SERVER_ADDRESS), "api.openai.com"
+        )
+        self.assertEqual(span_attrs.get(server_attributes.SERVER_PORT), 443)
+        self.assertEqual(span_attrs.get("litellm.call.id"), "call-1")
+
+        # Event attributes also preserve outer typed fields
+        logs = log_exporter.get_finished_logs()
+        self.assertEqual(len(logs), 1)
+        event_attrs = logs[0].log_record.attributes
+        assert event_attrs is not None
+        self.assertEqual(
+            event_attrs.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
+        )
+        self.assertEqual(
+            event_attrs.get(GenAI.GEN_AI_REQUEST_MODEL), "outer-model"
+        )
+        self.assertEqual(
+            event_attrs.get(GenAI.GEN_AI_REQUEST_TEMPERATURE), 0.2
+        )
+        self.assertEqual(
+            event_attrs.get(GenAI.GEN_AI_PROMPT_NAME), "outer-prompt"
+        )
+        self.assertEqual(
+            event_attrs.get(GenAI.GEN_AI_RESPONSE_MODEL), "inner-resp-model"
+        )
+
+        # Metrics preserve outer typed fields
+        metrics = self._harvest_metrics()
+        duration_point = metrics["gen_ai.client.inference.duration"][0]
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_PROVIDER_NAME),
+            "outer-provider",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_REQUEST_MODEL),
+            "outer-model",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(server_attributes.SERVER_ADDRESS),
+            "api.openai.com",
+        )
+
+    def test_enrich_from_context_does_not_freeze_typed_fields(self) -> None:
+        log_exporter = InMemoryLogRecordExporter()
+        logger_provider = LoggerProvider()
+        logger_provider.add_log_record_processor(
+            SimpleLogRecordProcessor(log_exporter)
+        )
+        handler = TelemetryHandler(
+            tracer_provider=self.tracer_provider,
+            meter_provider=self.meter_provider,
+            logger_provider=logger_provider,
+        )
+        with handler.inference(
+            "outer-provider",
+            request_model="outer-model",
+        ) as root_inv:
+            root_inv.input_tokens = 10
+            root_inv._enrich_from_context(
+                InferenceData(
+                    response_model="inner-resp-model",
+                    attributes={GenAI.GEN_AI_USAGE_INPUT_TOKENS: 99},
+                )
+            )
+            self.assertNotIn(
+                GenAI.GEN_AI_USAGE_INPUT_TOKENS, root_inv.attributes
+            )
+            root_inv.input_tokens = 20
+
+        (span,) = self.span_exporter.get_finished_spans()
+        assert span.attributes is not None
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_USAGE_INPUT_TOKENS), 20
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+
+        (log,) = log_exporter.get_finished_logs()
+        assert log.log_record.attributes is not None
+        self.assertEqual(
+            log.log_record.attributes.get(GenAI.GEN_AI_USAGE_INPUT_TOKENS), 20
+        )
+
+        metrics = self._harvest_metrics()
+        (input_point,) = metrics[
+            "gen_ai.client.inference.operation.input_tokens"
+        ]
+        self.assertAlmostEqual(
+            input_point.sum,
+            20.0,
+            places=3,
+        )
 
     def test_inference_invocation_property_delegation_to_data(self) -> None:
         with self.handler.inference(
@@ -1928,6 +2102,98 @@ class TestEmbeddingContext(BaseContextTest):
         )
         self.assertEqual(attrs.get(server_attributes.SERVER_PORT), 8443)
 
+    def test_raw_context_attributes_do_not_overwrite_outer_typed_fields(
+        self,
+    ) -> None:
+        with self.handler.embedding(
+            "outer-provider",
+            request_model="outer-model",
+        ) as root_inv:
+            root_inv.dimension_count = 512
+            root_inv.attributes[GenAI.GEN_AI_REQUEST_ENCODING_FORMATS] = [
+                "outer-fmt"
+            ]
+
+            ctx_data = get_value(CLIENT_EMBEDDING_CONTEXT_KEY)
+            assert isinstance(ctx_data, EmbeddingData)
+            ctx_data.request_encoding_formats = ["inner-fmt"]
+            ctx_data.attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_REQUEST_MODEL: "inner-model",
+                    GenAI.GEN_AI_EMBEDDINGS_DIMENSION_COUNT: 1024,
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    GenAI.GEN_AI_USAGE_INPUT_TOKENS: 15,
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                    "custom.embed": "val",
+                }
+            )
+            ctx_data.metric_attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_REQUEST_MODEL: "inner-model",
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                }
+            )
+            root_inv._enrich_from_context(ctx_data)
+            root_inv.dimension_count = 768
+
+        (span,) = self.span_exporter.get_finished_spans()
+        assert span.attributes is not None
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_REQUEST_MODEL), "outer-model"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_EMBEDDINGS_DIMENSION_COUNT), 768
+        )
+        self.assertEqual(
+            list(
+                span.attributes.get(GenAI.GEN_AI_REQUEST_ENCODING_FORMATS)
+                or []
+            ),
+            ["outer-fmt"],
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_USAGE_INPUT_TOKENS), 15
+        )
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_ADDRESS),
+            "api.openai.com",
+        )
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_PORT), 443
+        )
+        self.assertEqual(span.attributes.get("custom.embed"), "val")
+
+        metrics = self._harvest_metrics()
+        duration_point = metrics["gen_ai.client.embeddings.duration"][0]
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_PROVIDER_NAME),
+            "outer-provider",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_REQUEST_MODEL),
+            "outer-model",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(server_attributes.SERVER_ADDRESS),
+            "api.openai.com",
+        )
+
 
 class TestRetrievalContext(BaseContextTest):
     def setUp(self) -> None:
@@ -2032,7 +2298,7 @@ class TestRetrievalContext(BaseContextTest):
                 ],
                 data_source_id="inner-ds",
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
 
             # Non-content fields: outer top_k preserved
             self.assertEqual(outer._data.retrieval_top_k, 5)
@@ -2094,7 +2360,7 @@ class TestRetrievalContext(BaseContextTest):
                     RetrievalDocument(id="inner-doc", score=0.1)
                 ],
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
             self.assertEqual(outer._data.retrieval_query_text, "inner query")
             self.assertEqual(
                 outer._data.retrieval_documents,
@@ -2110,7 +2376,7 @@ class TestRetrievalContext(BaseContextTest):
                     RetrievalDocument(id="inner-doc", score=0.1)
                 ],
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
             self.assertIsNone(outer._data.retrieval_query_text)
             self.assertIsNone(outer._data.retrieval_documents)
 
@@ -2244,6 +2510,78 @@ class TestRetrievalContext(BaseContextTest):
                 [RetrievalDocument(id="inner-doc", score=0.8)],
             )
 
+    def test_raw_context_attributes_do_not_overwrite_outer_typed_fields(
+        self,
+    ) -> None:
+        with self.handler.retrieval(
+            data_source_id="outer-ds",
+            provider="outer-provider",
+            request_model="outer-model",
+        ) as root_inv:
+            root_inv.top_k = 5
+            root_inv.attributes[server_attributes.SERVER_ADDRESS] = (
+                "search.outer.com"
+            )
+
+            ctx_data = get_value(CLIENT_RETRIEVAL_CONTEXT_KEY)
+            assert isinstance(ctx_data, RetrievalData)
+            ctx_data.server_address = "search.inner.com"
+            ctx_data.attributes.update(
+                {
+                    GenAI.GEN_AI_DATA_SOURCE_ID: "inner-ds",
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_REQUEST_MODEL: "inner-model",
+                    "gen_ai.retrieval.top_k": 20,
+                    server_attributes.SERVER_PORT: 9200,
+                    "custom.retrieval": "val",
+                }
+            )
+            ctx_data.metric_attributes.update(
+                {
+                    GenAI.GEN_AI_OPERATION_NAME: "overwritten",
+                    "custom.metric": "inner-val",
+                }
+            )
+            root_inv._enrich_from_context(ctx_data)
+            root_inv.top_k = 10
+
+        (span,) = self.span_exporter.get_finished_spans()
+        assert span.attributes is not None
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_DATA_SOURCE_ID), "outer-ds"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_REQUEST_MODEL), "outer-model"
+        )
+        self.assertEqual(span.attributes.get("gen_ai.retrieval.top_k"), 10)
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_ADDRESS),
+            "search.outer.com",
+        )
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_PORT), 9200
+        )
+        self.assertEqual(span.attributes.get("custom.retrieval"), "val")
+
+        metrics = self._harvest_metrics()
+        duration_point = metrics["gen_ai.retrieval.duration"][0]
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_OPERATION_NAME),
+            GenAI.GenAiOperationNameValues.RETRIEVAL.value,
+        )
+        self.assertEqual(
+            duration_point.attributes.get("custom.metric"),
+            "inner-val",
+        )
+        self.assertNotIn(GenAI.GEN_AI_PROVIDER_NAME, duration_point.attributes)
+        self.assertNotIn(GenAI.GEN_AI_REQUEST_MODEL, duration_point.attributes)
+        self.assertNotIn(
+            server_attributes.SERVER_PORT, duration_point.attributes
+        )
+
 
 class TestFetchResponseContext(BaseContextTest):
     def setUp(self) -> None:
@@ -2368,7 +2706,7 @@ class TestFetchResponseContext(BaseContextTest):
                     )
                 ],
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
 
             # Non-content fields: outer preserved, inner enriched
             self.assertEqual(outer._data.response_model, "root-model")
@@ -2437,13 +2775,12 @@ class TestFetchResponseContext(BaseContextTest):
                 self.assertIsInstance(inner, SuppressedFetchResponseInvocation)
                 inner.record_stream_chunk()
                 inner.record_stream_chunk()
-                self.assertTrue(inner._data.request_stream)
         metrics = self._harvest_metrics()
         self.assertNotIn(
-            "gen_ai.client.operation.time_to_first_chunk", metrics
+            "gen_ai.client.inference.time_to_first_chunk", metrics
         )
         self.assertNotIn(
-            "gen_ai.client.operation.time_per_output_chunk", metrics
+            "gen_ai.client.inference.time_per_output_chunk", metrics
         )
 
     def test_enrich_from_context_enriches_content_when_enabled(self) -> None:
@@ -2457,7 +2794,7 @@ class TestFetchResponseContext(BaseContextTest):
                 capture_content=True,
                 output_messages=expected_msgs,
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
             self.assertEqual(outer._data.output_messages, expected_msgs)
 
     def test_enrich_from_context_drops_content_when_disabled(self) -> None:
@@ -2472,7 +2809,7 @@ class TestFetchResponseContext(BaseContextTest):
                     )
                 ],
             )
-            outer.enrich_from_context(inner_data)
+            outer._enrich_from_context(inner_data)
             self.assertEqual(outer._data.output_messages, [])
 
     def test_suppressed_fetch_response_content_capture_enabled_when_configured(
@@ -2792,3 +3129,80 @@ class TestFetchResponseContext(BaseContextTest):
             self.assertEqual(kwargs["inputs"], [])
             self.assertEqual(kwargs["outputs"], expected_outputs)
             self.assertIs(kwargs["span"], root_inv.span)
+
+    def test_raw_context_attributes_do_not_overwrite_outer_typed_fields(
+        self,
+    ) -> None:
+        with self.handler.fetch_response(
+            "outer-provider",
+            response_id="outer-resp-id",
+        ) as root_inv:
+            root_inv.response_status = "in_progress"
+            root_inv.attributes["gen_ai.request.stream_cursor"] = "outer-cur"
+
+            ctx_data = get_value(CLIENT_FETCH_RESPONSE_CONTEXT_KEY)
+            assert isinstance(ctx_data, FetchResponseData)
+            ctx_data.request_stream_cursor = "inner-cur"
+            ctx_data.attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_RESPONSE_ID: "inner-resp-id",
+                    "gen_ai.response.status": "failed",
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                    "custom.fetch": "val",
+                }
+            )
+            ctx_data.metric_attributes.update(
+                {
+                    GenAI.GEN_AI_PROVIDER_NAME: "inner-provider",
+                    GenAI.GEN_AI_RESPONSE_MODEL: "inner-resp-model",
+                    server_attributes.SERVER_ADDRESS: "api.openai.com",
+                    server_attributes.SERVER_PORT: 443,
+                }
+            )
+            root_inv._enrich_from_context(ctx_data)
+            root_inv.response_status = "completed"
+
+        (span,) = self.span_exporter.get_finished_spans()
+        assert span.attributes is not None
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_RESPONSE_ID), "outer-resp-id"
+        )
+        self.assertEqual(
+            span.attributes.get("gen_ai.response.status"), "completed"
+        )
+        self.assertEqual(
+            span.attributes.get("gen_ai.request.stream_cursor"), "outer-cur"
+        )
+        self.assertEqual(
+            span.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_ADDRESS),
+            "api.openai.com",
+        )
+        self.assertEqual(
+            span.attributes.get(server_attributes.SERVER_PORT), 443
+        )
+        self.assertEqual(span.attributes.get("custom.fetch"), "val")
+
+        metrics = self._harvest_metrics()
+        duration_point = metrics["gen_ai.client.operation.duration"][0]
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_PROVIDER_NAME),
+            "outer-provider",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(GenAI.GEN_AI_RESPONSE_MODEL),
+            "inner-resp-model",
+        )
+        self.assertEqual(
+            duration_point.attributes.get(server_attributes.SERVER_ADDRESS),
+            "api.openai.com",
+        )

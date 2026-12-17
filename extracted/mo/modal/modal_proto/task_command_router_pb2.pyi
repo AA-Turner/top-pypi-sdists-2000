@@ -490,6 +490,63 @@ class TaskContainerWaitResponse(google.protobuf.message.Message):
 
 global___TaskContainerWaitResponse = TaskContainerWaitResponse
 
+class TaskErrorDetail(google.protobuf.message.Message):
+    """Error detail for a failed task command."""
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    class _TaskState:
+        ValueType = typing.NewType("ValueType", builtins.int)
+        V: typing_extensions.TypeAlias = ValueType
+
+    class _TaskStateEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[TaskErrorDetail._TaskState.ValueType], builtins.type):  # noqa: F821
+        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        TASK_STATE_UNSPECIFIED: TaskErrorDetail._TaskState.ValueType  # 0
+        TASK_STATE_STARTING: TaskErrorDetail._TaskState.ValueType  # 1
+        TASK_STATE_RUNNING: TaskErrorDetail._TaskState.ValueType  # 2
+        TASK_STATE_DRAINING: TaskErrorDetail._TaskState.ValueType  # 3
+        TASK_STATE_TEARING_DOWN: TaskErrorDetail._TaskState.ValueType  # 4
+        TASK_STATE_FINISHED: TaskErrorDetail._TaskState.ValueType  # 5
+
+    class TaskState(_TaskState, metaclass=_TaskStateEnumTypeWrapper): ...
+    TASK_STATE_UNSPECIFIED: TaskErrorDetail.TaskState.ValueType  # 0
+    TASK_STATE_STARTING: TaskErrorDetail.TaskState.ValueType  # 1
+    TASK_STATE_RUNNING: TaskErrorDetail.TaskState.ValueType  # 2
+    TASK_STATE_DRAINING: TaskErrorDetail.TaskState.ValueType  # 3
+    TASK_STATE_TEARING_DOWN: TaskErrorDetail.TaskState.ValueType  # 4
+    TASK_STATE_FINISHED: TaskErrorDetail.TaskState.ValueType  # 5
+
+    class _RequestProgress:
+        ValueType = typing.NewType("ValueType", builtins.int)
+        V: typing_extensions.TypeAlias = ValueType
+
+    class _RequestProgressEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[TaskErrorDetail._RequestProgress.ValueType], builtins.type):  # noqa: F821
+        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        REQUEST_PROGRESS_UNSPECIFIED: TaskErrorDetail._RequestProgress.ValueType  # 0
+        """The request may have started."""
+        REQUEST_PROGRESS_NOT_STARTED: TaskErrorDetail._RequestProgress.ValueType  # 1
+        """The task never started the request, so it is safe to send again."""
+
+    class RequestProgress(_RequestProgress, metaclass=_RequestProgressEnumTypeWrapper): ...
+    REQUEST_PROGRESS_UNSPECIFIED: TaskErrorDetail.RequestProgress.ValueType  # 0
+    """The request may have started."""
+    REQUEST_PROGRESS_NOT_STARTED: TaskErrorDetail.RequestProgress.ValueType  # 1
+    """The task never started the request, so it is safe to send again."""
+
+    TASK_STATE_FIELD_NUMBER: builtins.int
+    REQUEST_PROGRESS_FIELD_NUMBER: builtins.int
+    task_state: global___TaskErrorDetail.TaskState.ValueType
+    request_progress: global___TaskErrorDetail.RequestProgress.ValueType
+    def __init__(
+        self,
+        *,
+        task_state: global___TaskErrorDetail.TaskState.ValueType = ...,
+        request_progress: global___TaskErrorDetail.RequestProgress.ValueType = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["request_progress", b"request_progress", "task_state", b"task_state"]) -> None: ...
+
+global___TaskErrorDetail = TaskErrorDetail
+
 class TaskExecPollRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -1169,6 +1226,48 @@ class TaskSnapshotMemoryResponse(google.protobuf.message.Message):
     def ClearField(self, field_name: typing_extensions.Literal["snapshot_id", b"snapshot_id"]) -> None: ...
 
 global___TaskSnapshotMemoryResponse = TaskSnapshotMemoryResponse
+
+class TaskSnapshotRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    TASK_ID_FIELD_NUMBER: builtins.int
+    IDEMPOTENCY_KEY_FIELD_NUMBER: builtins.int
+    SPEC_FIELD_NUMBER: builtins.int
+    TTL_SECONDS_FIELD_NUMBER: builtins.int
+    task_id: builtins.str
+    idempotency_key: builtins.str
+    """Retries with the same key return the same snapshot."""
+    @property
+    def spec(self) -> modal_proto.api_pb2.SnapshotSpec: ...
+    ttl_seconds: builtins.int
+    """Lifetime of the snapshot. Unset uses the default, and -1 never expires."""
+    def __init__(
+        self,
+        *,
+        task_id: builtins.str = ...,
+        idempotency_key: builtins.str = ...,
+        spec: modal_proto.api_pb2.SnapshotSpec | None = ...,
+        ttl_seconds: builtins.int | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_ttl_seconds", b"_ttl_seconds", "spec", b"spec", "ttl_seconds", b"ttl_seconds"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_ttl_seconds", b"_ttl_seconds", "idempotency_key", b"idempotency_key", "spec", b"spec", "task_id", b"task_id", "ttl_seconds", b"ttl_seconds"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_ttl_seconds", b"_ttl_seconds"]) -> typing_extensions.Literal["ttl_seconds"] | None: ...
+
+global___TaskSnapshotRequest = TaskSnapshotRequest
+
+class TaskSnapshotResponse(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SNAPSHOT_ID_FIELD_NUMBER: builtins.int
+    snapshot_id: builtins.str
+    def __init__(
+        self,
+        *,
+        snapshot_id: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing_extensions.Literal["snapshot_id", b"snapshot_id"]) -> None: ...
+
+global___TaskSnapshotResponse = TaskSnapshotResponse
 
 class TaskUnmountDirectoryRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor

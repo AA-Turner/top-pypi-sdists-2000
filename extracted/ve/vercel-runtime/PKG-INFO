@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: vercel-runtime
-Version: 0.26.0
+Version: 0.26.2
 License-Expression: Apache-2.0
 License-File: src/vercel_runtime/_vendor/click/LICENSE.txt
 License-File: src/vercel_runtime/_vendor/colorama/LICENSE.txt

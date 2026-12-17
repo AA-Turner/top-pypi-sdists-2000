@@ -28,6 +28,162 @@ import pathlib
 import typing
 import typing_extensions
 
+class SandboxEvents:
+    """mdmd:namespace"""
+    def __init__(self, sandbox_id: str, get_client: collections.abc.Callable[[], modal.client.Client]) -> None:
+        """mdmd:hidden"""
+        ...
+
+    class __fetch_spec(typing_extensions.Protocol):
+        def __call__(
+            self,
+            /,
+            *,
+            since: typing.Optional[datetime.datetime] = None,
+            until: typing.Optional[datetime.datetime] = None,
+            event_type: typing.Optional[typing.Literal["exec", "tcp", "http"]] = None,
+            event_state: typing.Optional[typing.Literal["in_progress", "completed"]] = None,
+        ) -> typing.Generator[
+            typing.Union[modal.types.SandboxExecEvent, modal.types.SandboxTCPEvent, modal.types.SandboxHTTPEvent],
+            None,
+            None,
+        ]:
+            """Fetch Sandbox events in a time range, oldest first.
+
+            Each result reflects the event's latest known state when it was fetched.
+            Recent events may not appear yet.
+
+            Events correspond to command executions, HTTP requests, or TCP connections.
+            Exec events only capture the first command passed to `.exec(...)`. HTTP paths exclude query strings.
+
+            Args:
+                since: Start date to fetch events from, inclusive. Must be in UTC or timezone-naive,
+                    which is interpreted as local time. Defaults to when the Sandbox was created.
+                until: Defaults to current date if None. Must be in UTC or timezone-naive, which is interpreted
+                    as local time.
+                event_type: Filter to `"exec"`, `"tcp"`, or `"http"`. If None, include all types.
+                event_state: Filter to `"in_progress"` or `"completed"`. By default, include both.
+
+            Examples:
+            ```python notest
+            from datetime import UTC, datetime, timedelta
+
+            sb = modal.Sandbox.from_id("sb-...")
+            for event in sb.events.fetch(
+                since=datetime.now(UTC) - timedelta(hours=1),
+                event_type="exec",
+                event_state="completed",
+            ):
+                if event.type == "exec":
+                    print(event.command, event.exit_code)
+            ```
+            """
+            ...
+
+        def aio(
+            self,
+            /,
+            *,
+            since: typing.Optional[datetime.datetime] = None,
+            until: typing.Optional[datetime.datetime] = None,
+            event_type: typing.Optional[typing.Literal["exec", "tcp", "http"]] = None,
+            event_state: typing.Optional[typing.Literal["in_progress", "completed"]] = None,
+        ) -> collections.abc.AsyncGenerator[
+            typing.Union[modal.types.SandboxExecEvent, modal.types.SandboxTCPEvent, modal.types.SandboxHTTPEvent], None
+        ]:
+            """Fetch Sandbox events in a time range, oldest first.
+
+            Each result reflects the event's latest known state when it was fetched.
+            Recent events may not appear yet.
+
+            Events correspond to command executions, HTTP requests, or TCP connections.
+            Exec events only capture the first command passed to `.exec(...)`. HTTP paths exclude query strings.
+
+            Args:
+                since: Start date to fetch events from, inclusive. Must be in UTC or timezone-naive,
+                    which is interpreted as local time. Defaults to when the Sandbox was created.
+                until: Defaults to current date if None. Must be in UTC or timezone-naive, which is interpreted
+                    as local time.
+                event_type: Filter to `"exec"`, `"tcp"`, or `"http"`. If None, include all types.
+                event_state: Filter to `"in_progress"` or `"completed"`. By default, include both.
+
+            Examples:
+            ```python notest
+            from datetime import UTC, datetime, timedelta
+
+            sb = modal.Sandbox.from_id("sb-...")
+            for event in sb.events.fetch(
+                since=datetime.now(UTC) - timedelta(hours=1),
+                event_type="exec",
+                event_state="completed",
+            ):
+                if event.type == "exec":
+                    print(event.command, event.exit_code)
+            ```
+            """
+            ...
+
+    fetch: __fetch_spec
+
+    class __tail_spec(typing_extensions.Protocol):
+        def __call__(
+            self,
+            /,
+            count: int = 100,
+            *,
+            event_type: typing.Optional[typing.Literal["exec", "tcp", "http"]] = None,
+            event_state: typing.Optional[typing.Literal["in_progress", "completed"]] = None,
+        ) -> typing.Generator[
+            typing.Union[modal.types.SandboxExecEvent, modal.types.SandboxTCPEvent, modal.types.SandboxHTTPEvent],
+            None,
+            None,
+        ]:
+            """Fetch up to `count` of the most newest matching Sandbox events, oldest first.
+
+            Args:
+                count: Maximum number of events to return, between 1 and 1,000.
+                event_type: Filter to `"exec"`, `"tcp"`, or `"http"`. If None, include all types.
+                event_state: Filter to `"in_progress"` or `"completed"`. By default, include both.
+
+            Examples:
+            ```python notest
+            sb = modal.Sandbox.from_id("sb-...")
+            for event in sb.events.tail(10, event_type="http"):
+                if event.type == "http":
+                    print(event.method, event.path, event.status_code)
+            ```
+            """
+            ...
+
+        def aio(
+            self,
+            /,
+            count: int = 100,
+            *,
+            event_type: typing.Optional[typing.Literal["exec", "tcp", "http"]] = None,
+            event_state: typing.Optional[typing.Literal["in_progress", "completed"]] = None,
+        ) -> collections.abc.AsyncGenerator[
+            typing.Union[modal.types.SandboxExecEvent, modal.types.SandboxTCPEvent, modal.types.SandboxHTTPEvent], None
+        ]:
+            """Fetch up to `count` of the most newest matching Sandbox events, oldest first.
+
+            Args:
+                count: Maximum number of events to return, between 1 and 1,000.
+                event_type: Filter to `"exec"`, `"tcp"`, or `"http"`. If None, include all types.
+                event_state: Filter to `"in_progress"` or `"completed"`. By default, include both.
+
+            Examples:
+            ```python notest
+            sb = modal.Sandbox.from_id("sb-...")
+            for event in sb.events.tail(10, event_type="http"):
+                if event.type == "http":
+                    print(event.method, event.path, event.status_code)
+            ```
+            """
+            ...
+
+    tail: __tail_spec
+
 class SandboxFilesystem:
     """mdmd:namespace"""
 
@@ -928,6 +1084,7 @@ class SidecarContainer:
             path: typing.Union[pathlib.PurePosixPath, str],
             image: modal.image.Image,
             *,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> None:
             """Mount an Image at a specified path in this Sidecar container.
@@ -945,6 +1102,7 @@ class SidecarContainer:
             Args:
                 path: Absolute mount point directory inside the Sidecar container (not `/`).
                 image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+                encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
             Examples:
                 ```py notest
@@ -964,6 +1122,7 @@ class SidecarContainer:
             path: typing.Union[pathlib.PurePosixPath, str],
             image: modal.image.Image,
             *,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> None:
             """Mount an Image at a specified path in this Sidecar container.
@@ -981,6 +1140,7 @@ class SidecarContainer:
             Args:
                 path: Absolute mount point directory inside the Sidecar container (not `/`).
                 image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+                encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
             Examples:
                 ```py notest
@@ -1031,6 +1191,7 @@ class SidecarContainer:
             *,
             timeout: int = 55,
             ttl: typing.Optional[int] = 2592000,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> modal.image.Image:
             """Snapshot a directory in this Sidecar container, creating a new Image with its content.
@@ -1046,6 +1207,7 @@ class SidecarContainer:
 
             Args:
                 path: Absolute path of the directory inside the Sidecar container to snapshot.
+                encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
             Returns:
                 An `Image` containing the directory contents.
@@ -1068,6 +1230,7 @@ class SidecarContainer:
             *,
             timeout: int = 55,
             ttl: typing.Optional[int] = 2592000,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> modal.image.Image:
             """Snapshot a directory in this Sidecar container, creating a new Image with its content.
@@ -1083,6 +1246,7 @@ class SidecarContainer:
 
             Args:
                 path: Absolute path of the directory inside the Sidecar container to snapshot.
+                encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
             Returns:
                 An `Image` containing the directory contents.
@@ -1300,6 +1464,47 @@ class SidecarManager:
 
     list: __list_spec
 
+class ProcessManager:
+    """mdmd:namespace
+
+    Looks up processes started with `Sandbox.exec()` in this Sandbox.
+    """
+    def __init__(self, sandbox: Sandbox) -> None:
+        """mdmd:hidden"""
+        ...
+
+    class __get_spec(typing_extensions.Protocol):
+        @typing.overload
+        def __call__(
+            self, process_id: str, /, *, text: typing.Literal[True] = True
+        ) -> modal.container_process.ContainerProcess[str]: ...
+        @typing.overload
+        def __call__(
+            self, process_id: str, /, *, text: typing.Literal[False]
+        ) -> modal.container_process.ContainerProcess[bytes]: ...
+        @typing.overload
+        def __call__(
+            self, process_id: str, /, *, text: bool
+        ) -> typing.Union[
+            modal.container_process.ContainerProcess[str], modal.container_process.ContainerProcess[bytes]
+        ]: ...
+        @typing.overload
+        async def aio(
+            self, process_id: str, /, *, text: typing.Literal[True] = True
+        ) -> modal.container_process.ContainerProcess[str]: ...
+        @typing.overload
+        async def aio(
+            self, process_id: str, /, *, text: typing.Literal[False]
+        ) -> modal.container_process.ContainerProcess[bytes]: ...
+        @typing.overload
+        async def aio(
+            self, process_id: str, /, *, text: bool
+        ) -> typing.Union[
+            modal.container_process.ContainerProcess[str], modal.container_process.ContainerProcess[bytes]
+        ]: ...
+
+    get: __get_spec
+
 class Sandbox(modal.object.Object):
     """A `Sandbox` object lets you interact with a running sandbox. This API is similar to Python's
     [asyncio.subprocess.Process](https://docs.python.org/3/library/asyncio-subprocess.html#asyncio.subprocess.Process).
@@ -1351,6 +1556,7 @@ class Sandbox(modal.object.Object):
             pty: bool = False,
             encrypted_ports: collections.abc.Sequence[int] = [],
             h2_ports: collections.abc.Sequence[int] = [],
+            _experimental_h3_ports: collections.abc.Sequence[int] = [],
             unencrypted_ports: collections.abc.Sequence[int] = [],
             custom_domain: typing.Optional[str] = None,
             proxy: typing.Optional[modal.proxy.Proxy] = None,
@@ -1428,9 +1634,7 @@ class Sandbox(modal.object.Object):
                     Probe used to determine when the Sandbox is ready.
                     If not configured, the Sandbox is ready when it starts.
                 verbose: Enable verbose logging for sandbox operations.
-                experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
-                    `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
-                    pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
+                experimental_options: Experimental options to pass to the sandbox.
                 _experimental_enable_snapshot: Enable memory snapshots.
                 client: Modal Client to use for the sandbox.
                 environment_name: *DEPRECATED* Optionally override the default environment
@@ -1485,6 +1689,7 @@ class Sandbox(modal.object.Object):
             pty: bool = False,
             encrypted_ports: collections.abc.Sequence[int] = [],
             h2_ports: collections.abc.Sequence[int] = [],
+            _experimental_h3_ports: collections.abc.Sequence[int] = [],
             unencrypted_ports: collections.abc.Sequence[int] = [],
             custom_domain: typing.Optional[str] = None,
             proxy: typing.Optional[modal.proxy.Proxy] = None,
@@ -1562,9 +1767,7 @@ class Sandbox(modal.object.Object):
                     Probe used to determine when the Sandbox is ready.
                     If not configured, the Sandbox is ready when it starts.
                 verbose: Enable verbose logging for sandbox operations.
-                experimental_options: Experimental options to pass to the sandbox. For persistent Sandboxes,
-                    `drain_timeout_secs` sets how long, in seconds, running exec commands may finish when the Sandbox
-                    pauses at its session or idle timeout. New exec commands are refused meanwhile. Defaults to 60.
+                experimental_options: Experimental options to pass to the sandbox.
                 _experimental_enable_snapshot: Enable memory snapshots.
                 client: Modal Client to use for the sandbox.
                 environment_name: *DEPRECATED* Optionally override the default environment
@@ -1656,7 +1859,8 @@ class Sandbox(modal.object.Object):
         """Raise `ClientClosed` if the Sandbox is detached.
 
         Every public operation calls this on entry, except those that remain available after
-        `detach`: `hydrate`, `wait`, `returncode`, `logs`, `_experimental_stats` and `_experimental_get_exit_snapshot`.
+        `detach`: `hydrate`, `wait`, `returncode`, `status`, `logs`, `_experimental_stats` and
+        `_experimental_get_exit_snapshot`.
         """
         ...
 
@@ -1725,31 +1929,47 @@ class Sandbox(modal.object.Object):
 
     from_name: typing.ClassVar[__from_name_spec]
 
-    class ___from_name_spec(typing_extensions.Protocol):
+    class ___get_by_name_spec(typing_extensions.Protocol):
         def __call__(
             self,
             /,
-            impl_cls: type[modal.sandbox._common.SandboxImpl],
             app_name: str,
             name: str,
             environment_name: typing.Optional[str],
             client: modal.client.Client,
-            *,
-            include_terminated: bool = False,
-        ) -> Sandbox: ...
+            include_terminated: bool,
+        ) -> Sandbox:
+            """Look up a Sandbox of any kind, persistent Sandboxes included, by name."""
+            ...
+
         async def aio(
             self,
             /,
-            impl_cls: type[modal.sandbox._common.SandboxImpl],
             app_name: str,
             name: str,
             environment_name: typing.Optional[str],
             client: modal.client.Client,
-            *,
-            include_terminated: bool = False,
-        ) -> Sandbox: ...
+            include_terminated: bool,
+        ) -> Sandbox:
+            """Look up a Sandbox of any kind, persistent Sandboxes included, by name."""
+            ...
 
-    _from_name: typing.ClassVar[___from_name_spec]
+    _get_by_name: typing.ClassVar[___get_by_name_spec]
+
+    class ___from_name_v1_spec(typing_extensions.Protocol):
+        def __call__(
+            self, /, app_name: str, name: str, environment_name: typing.Optional[str], client: modal.client.Client
+        ) -> Sandbox:
+            """Look up a Sandbox by name through the RPC that predates persistent Sandboxes."""
+            ...
+
+        async def aio(
+            self, /, app_name: str, name: str, environment_name: typing.Optional[str], client: modal.client.Client
+        ) -> Sandbox:
+            """Look up a Sandbox by name through the RPC that predates persistent Sandboxes."""
+            ...
+
+    _from_name_v1: typing.ClassVar[___from_name_v1_spec]
 
     @staticmethod
     def _from_id(sandbox_id: str, client: typing.Optional[modal.client.Client]) -> Sandbox: ...
@@ -1904,9 +2124,15 @@ class Sandbox(modal.object.Object):
 
             Setting tags replaces the Sandbox's entire tag set; passing an empty dict clears all tags.
 
+            Tags can only be set while the Sandbox is running. Once a Sandbox has terminated,
+            its tags can still be read with `get_tags` but can no longer be changed.
+
             Args:
                 tags: Tag names and values to set on this sandbox.
                 client: Deprecated. Prefer setting the client when creating or re-attaching to the sandbox.
+
+            Raises:
+                ConflictError: If the Sandbox has already terminated.
             """
             ...
 
@@ -1915,9 +2141,15 @@ class Sandbox(modal.object.Object):
 
             Setting tags replaces the Sandbox's entire tag set; passing an empty dict clears all tags.
 
+            Tags can only be set while the Sandbox is running. Once a Sandbox has terminated,
+            its tags can still be read with `get_tags` but can no longer be changed.
+
             Args:
                 tags: Tag names and values to set on this sandbox.
                 client: Deprecated. Prefer setting the client when creating or re-attaching to the sandbox.
+
+            Raises:
+                ConflictError: If the Sandbox has already terminated.
             """
             ...
 
@@ -2214,6 +2446,7 @@ class Sandbox(modal.object.Object):
             path: typing.Union[pathlib.PurePosixPath, str],
             image: modal.image.Image,
             *,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ):
             """Mount an Image at a specified path in a running Sandbox.
@@ -2231,6 +2464,7 @@ class Sandbox(modal.object.Object):
             Args:
                 path: Absolute mount point directory inside the sandbox (not `/`).
                 image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+                encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
 
             Examples:
@@ -2251,6 +2485,7 @@ class Sandbox(modal.object.Object):
             path: typing.Union[pathlib.PurePosixPath, str],
             image: modal.image.Image,
             *,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ):
             """Mount an Image at a specified path in a running Sandbox.
@@ -2268,6 +2503,7 @@ class Sandbox(modal.object.Object):
             Args:
                 path: Absolute mount point directory inside the sandbox (not `/`).
                 image: Image to mount at `path` (must be built, referenced by ID, or snapshot-based as described above).
+                encryption_key: Customer-supplied key used to decrypt the Image, if it was encrypted with one.
 
 
             Examples:
@@ -2319,6 +2555,7 @@ class Sandbox(modal.object.Object):
             *,
             timeout: int = 55,
             ttl: typing.Optional[int] = 2592000,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> modal.image.Image:
             """Snapshot a directory in a running Sandbox, creating a new Image with its content.
@@ -2331,6 +2568,7 @@ class Sandbox(modal.object.Object):
 
             Args:
                 path: Absolute path of the directory inside the sandbox to snapshot.
+                encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
             Returns:
                 An `Image` containing the directory contents.
@@ -2354,6 +2592,7 @@ class Sandbox(modal.object.Object):
             *,
             timeout: int = 55,
             ttl: typing.Optional[int] = 2592000,
+            encryption_key: typing.Optional[bytes] = None,
             _experimental_encryption_key: typing.Optional[bytes] = None,
         ) -> modal.image.Image:
             """Snapshot a directory in a running Sandbox, creating a new Image with its content.
@@ -2366,6 +2605,7 @@ class Sandbox(modal.object.Object):
 
             Args:
                 path: Absolute path of the directory inside the sandbox to snapshot.
+                encryption_key: Customer-supplied key used to encrypt the snapshot. Omit to use Modal-managed encryption.
 
             Returns:
                 An `Image` containing the directory contents.
@@ -2630,6 +2870,51 @@ class Sandbox(modal.object.Object):
 
     poll: __poll_spec
 
+    class __status_spec(typing_extensions.Protocol):
+        def __call__(self, /) -> modal.types.SandboxStatus:
+            """Get a snapshot of the Sandbox's lifecycle status.
+
+            Prefer the predicates on the returned `SandboxStatus` (`is_running` and
+            `terminated_with_error`) for lifecycle decisions. To check for a specific state or termination
+            reason, compare `state` or `termination_reason` with `==`; they hold the closest value this
+            version of the client recognizes. For display and logging, use `state_name` and
+            `termination_reason_name`, which hold the values exactly as reported.
+
+            Returns:
+                The Sandbox's current `SandboxStatus`.
+
+            Examples:
+                ```py notest
+                status = sb.status()
+                if status.termination_reason == modal.types.SandboxTerminationReason.PREEMPTED:
+                    sb = modal.Sandbox.create(...)  # Retry on a new host
+                ```
+            """
+            ...
+
+        async def aio(self, /) -> modal.types.SandboxStatus:
+            """Get a snapshot of the Sandbox's lifecycle status.
+
+            Prefer the predicates on the returned `SandboxStatus` (`is_running` and
+            `terminated_with_error`) for lifecycle decisions. To check for a specific state or termination
+            reason, compare `state` or `termination_reason` with `==`; they hold the closest value this
+            version of the client recognizes. For display and logging, use `state_name` and
+            `termination_reason_name`, which hold the values exactly as reported.
+
+            Returns:
+                The Sandbox's current `SandboxStatus`.
+
+            Examples:
+                ```py notest
+                status = sb.status()
+                if status.termination_reason == modal.types.SandboxTerminationReason.PREEMPTED:
+                    sb = modal.Sandbox.create(...)  # Retry on a new host
+                ```
+            """
+            ...
+
+    status: __status_spec
+
     class ___get_app_id_spec(typing_extensions.Protocol):
         def __call__(self, /) -> str: ...
         async def aio(self, /) -> str: ...
@@ -2646,12 +2931,6 @@ class Sandbox(modal.object.Object):
 
     _get_task_id: ___get_task_id_spec
 
-    class ___resolve_task_id_for_logs_spec(typing_extensions.Protocol):
-        def __call__(self, /) -> str: ...
-        async def aio(self, /) -> str: ...
-
-    _resolve_task_id_for_logs: ___resolve_task_id_for_logs_spec
-
     class ___get_command_router_client_spec(typing_extensions.Protocol):
         def __call__(self, /, task_id: str) -> modal.sandbox._task_command_router_client.TaskCommandRouterClient: ...
         async def aio(self, /, task_id: str) -> modal.sandbox._task_command_router_client.TaskCommandRouterClient: ...
@@ -2661,6 +2940,11 @@ class Sandbox(modal.object.Object):
     @property
     def _experimental_sidecars(self) -> SidecarManager:
         """Manage sidecar containers running in this Sandbox."""
+        ...
+
+    @property
+    def processes(self) -> ProcessManager:
+        """Access processes started with `Sandbox.exec()`."""
         ...
 
     class __exec_spec(typing_extensions.Protocol):
@@ -2824,6 +3108,11 @@ class Sandbox(modal.object.Object):
     _experimental_from_snapshot: typing.ClassVar[___experimental_from_snapshot_spec]
 
     @property
+    def events(self) -> SandboxEvents:
+        """Namespace for fetching exec, TCP, and HTTP activity in a Sandbox."""
+        ...
+
+    @property
     def filesystem(self) -> SandboxFilesystem:
         """Namespace for Sandbox filesystem APIs."""
         ...
@@ -2912,11 +3201,28 @@ class Sandbox(modal.object.Object):
 
     list: typing.ClassVar[__list_spec]
 
+    class ___list_app_spec(typing_extensions.Protocol):
+        def __call__(
+            self, /, app_id: str, tags: typing.Optional[dict[str, str]], client: typing.Optional[modal.client.Client]
+        ) -> typing.Generator[Sandbox, None, None]:
+            """List an App's Sandboxes of every kind, newest first."""
+            ...
+
+        def aio(
+            self, /, app_id: str, tags: typing.Optional[dict[str, str]], client: typing.Optional[modal.client.Client]
+        ) -> collections.abc.AsyncGenerator[Sandbox, None]:
+            """List an App's Sandboxes of every kind, newest first."""
+            ...
+
+    _list_app: typing.ClassVar[___list_app_spec]
+
     class ___list_spec(typing_extensions.Protocol):
         def __call__(
             self,
             /,
-            impl_cls: type[modal.sandbox._common.SandboxImpl],
+            list_page: collections.abc.Callable[
+                [modal.client.Client, modal_proto.api_pb2.SandboxListRequest], modal_proto.api_pb2.SandboxListResponse
+            ],
             app_id: typing.Optional[str],
             environment_name: str,
             tags: typing.Optional[dict[str, str]],
@@ -2925,7 +3231,10 @@ class Sandbox(modal.object.Object):
         def aio(
             self,
             /,
-            impl_cls: type[modal.sandbox._common.SandboxImpl],
+            list_page: collections.abc.Callable[
+                [modal.client.Client, modal_proto.api_pb2.SandboxListRequest],
+                collections.abc.Awaitable[modal_proto.api_pb2.SandboxListResponse],
+            ],
             app_id: typing.Optional[str],
             environment_name: str,
             tags: typing.Optional[dict[str, str]],
@@ -2959,36 +3268,12 @@ class Sandbox(modal.object.Object):
         ...
 
 class ___container_exec_spec(typing_extensions.Protocol):
-    def __call__(
-        self,
-        /,
-        pty: bool,
-        container_id: str = "",
-        command: tuple[str, ...] = (),
-        sandbox_id_v2: typing.Optional[str] = None,
-    ):
-        """Execute a command in a container.
-
-        For tasks belonging to V2 sandboxes, `sandbox_id_v2` may be set to the
-        sandbox ID; otherwise the V2 backend is used whenever the task ID itself
-        marks a V2 sandbox task.
-        """
+    def __call__(self, /, pty: bool, container_id: str = "", command: tuple[str, ...] = ()):
+        """Execute a command in a container."""
         ...
 
-    async def aio(
-        self,
-        /,
-        pty: bool,
-        container_id: str = "",
-        command: tuple[str, ...] = (),
-        sandbox_id_v2: typing.Optional[str] = None,
-    ):
-        """Execute a command in a container.
-
-        For tasks belonging to V2 sandboxes, `sandbox_id_v2` may be set to the
-        sandbox ID; otherwise the V2 backend is used whenever the task ID itself
-        marks a V2 sandbox task.
-        """
+    async def aio(self, /, pty: bool, container_id: str = "", command: tuple[str, ...] = ()):
+        """Execute a command in a container."""
         ...
 
 _container_exec: ___container_exec_spec

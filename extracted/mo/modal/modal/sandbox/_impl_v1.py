@@ -18,6 +18,7 @@ from .._image import _Image
 from .._object import _get_environment_name
 from .._outbound_policy import _OutboundPolicy
 from .._resolver import Resolver
+from .._supports_logs import LogsFilters
 from .._tunnel import Tunnel
 from .._utils.grpc_utils import RetryTimeoutError
 from ..client import _Client
@@ -42,15 +43,18 @@ from ..io_streams import (
 )
 from ..secret import _Secret
 from ..stream_type import StreamType
+from ..types import SandboxState, SandboxStatus
 from ._common import (
     _PERSISTENT_ONLY_MESSAGE,
     _TASK_ID_POLL_INTERVAL,
+    EPHEMERAL_SECRETS_NEED_V2,
     ExitSnapshotPoll,
     SandboxCreateArgs,
     SandboxCreateCommon,
     SandboxImpl,
     _format_sandbox_create_timing_log,
     apply_wait_response,
+    auth_metadata,
     command_router,
     exec_via_tcr,
     get_sidecar_via_tcr,
@@ -107,9 +111,15 @@ def command_router_access_fetcher(client: _Client, task_id: str) -> CommandRoute
     return fetch
 
 
+async def list_page(client: _Client, req: api_pb2.SandboxListRequest) -> api_pb2.SandboxListResponse:
+    """Fetch one page of running Sandboxes through the V1 list RPC."""
+    return await client._stub.SandboxList(req)
+
+
 class SandboxImplV1:
     _tunnels: dict[int, Tunnel] | None
     _task_id: str | None
+    _terminated_status: SandboxStatus | None
     _command_router: LazyCommandRouterClient
 
     def __init__(
@@ -128,6 +138,7 @@ class SandboxImplV1:
         self._task_id = task_id
         self._command_router = LazyCommandRouterClient(self._open_command_router_client)
         self._tunnels = None
+        self._terminated_status = None
 
     @property
     def is_hydrated(self) -> bool:
@@ -181,6 +192,8 @@ class SandboxImplV1:
             secrets.append(_Secret.from_dict(create_args.env))
 
         common = SandboxCreateCommon(create_args, secrets=secrets)
+        if create_args.outbound_policy and create_args.outbound_policy._ephemeral_secret_refs():
+            raise InvalidError(EPHEMERAL_SECRETS_NEED_V2)
         load_start = time.monotonic()
         async with sandbox_create_context(app, client) as (client, load_context):
             dep_timings = await common.load_dependencies(Resolver(), load_context, load_ephemeral_bucket_secrets=True)
@@ -219,21 +232,11 @@ class SandboxImplV1:
         return impl
 
     @classmethod
-    async def lookup_by_name(
-        cls, client: _Client, req: api_pb2.SandboxGetFromNameRequest
-    ) -> api_pb2.SandboxGetFromNameResponse:
-        return await client._stub.SandboxGetFromName(req)
-
-    @classmethod
     async def lookup_by_id(cls, client: _Client, sandbox_id: str) -> "SandboxImpl":
         resp = await client._stub.SandboxWait(api_pb2.SandboxWaitRequest(sandbox_id=sandbox_id, timeout=0))
         impl = cls(client, sandbox_id)
         apply_wait_response(impl, resp)
         return impl
-
-    @classmethod
-    async def list_page(cls, client: _Client, req: api_pb2.SandboxListRequest) -> api_pb2.SandboxListResponse:
-        return await client._stub.SandboxList(req)
 
     @classmethod
     async def restore_from_memory_snapshot(
@@ -407,6 +410,19 @@ class SandboxImplV1:
         resp = await client._stub.SandboxWait(req)
         apply_wait_response(self, resp)
 
+    async def status(self) -> SandboxStatus:
+        # A terminated Sandbox's status never changes.
+        if self._terminated_status is not None:
+            return self._terminated_status
+        client = await self._get_client()
+        req = api_pb2.SandboxGetStatusRequest(sandbox_id=self.sandbox_id)
+        # Unlike the other requests for this Sandbox, this one requires an auth token.
+        resp = await client._stub.SandboxGetStatus(req, metadata=await auth_metadata(client))
+        status = SandboxStatus._from_proto(resp.status)
+        if status.state == SandboxState.TERMINATED:
+            self._terminated_status = status
+        return status
+
     async def tunnels(self, timeout: int) -> dict[int, Tunnel]:
         client = await self._get_client()
         if self._tunnels:
@@ -436,12 +452,12 @@ class SandboxImplV1:
             await asyncio.sleep(_TASK_ID_POLL_INTERVAL)
         return self._task_id
 
-    async def resolve_task_id_for_logs(self) -> str:
+    async def log_filters(self) -> LogsFilters:
         client = await self._get_client()
         if self._task_id:
-            return self._task_id
+            return LogsFilters(task_id=self._task_id)
         req = api_pb2.SandboxGetTaskIdRequest(sandbox_id=self.sandbox_id)
-        return task_id_for_logs(await client._stub.SandboxGetTaskId(req))
+        return LogsFilters(task_id=task_id_for_logs(await client._stub.SandboxGetTaskId(req)))
 
     async def get_exit_snapshot(self, timeout: float | None) -> _Image:
         client = await self._get_client()
@@ -473,6 +489,8 @@ class SandboxImplV1:
         await set_network_access_via_tcr(self, network_access)
 
     async def set_outbound_policy(self, outbound_policy: _OutboundPolicy) -> None:
+        if outbound_policy._ephemeral_secret_refs():
+            raise InvalidError(EPHEMERAL_SECRETS_NEED_V2)
         client = await self._get_client()
         req = await set_outbound_policy_request(client, self.sandbox_id, outbound_policy)
         await retry_while_starting(lambda: client._stub.SandboxSetOutboundPolicy(req))

@@ -274,6 +274,13 @@ class TestQual(QualityIOTestBaseClass):
         records2 = list(SeqIO.parse("Quality/example.fastq", "fastq"))
         self.compare_records(records1, records2)
 
+    def test_qual_empty_title(self):
+        """Check QUAL record with empty title."""
+        record = SeqIO.read(StringIO(">\n1 2 3"), "qual")
+        self.assertEqual(record.id, "")
+        self.assertEqual(record.description, "")
+        self.assertEqual(record.letter_annotations["phred_quality"], [1, 2, 3])
+
     def test_qual(self):
         """Check FASTQ parsing matches QUAL parsing."""
         records1 = list(SeqIO.parse("Quality/example.qual", "qual"))
@@ -363,11 +370,7 @@ class TestReadWrite(unittest.TestCase):
 
     def test_fastq_1000(self):
         """Read and write back simple example with mixed case 1000bp read."""
-        data = "@%s\n%s\n+\n%s\n" % (
-            "id descr goes here",
-            "ACGTNncgta" * 100,
-            "abcd!!efgh" * 100,
-        )
+        data = f"@id descr goes here\n{'ACGTNncgta' * 100}\n+\n{'abcd!!efgh' * 100}\n"
         handle = StringIO()
         self.assertEqual(
             1, SeqIO.write(SeqIO.parse(StringIO(data), "fastq"), handle, "fastq")
@@ -1105,7 +1108,12 @@ class TestsConverter(SeqIOConverterTestBaseClass, QualityIOTestBaseClass):
                     continue
                 if (
                     in_format
-                    in ["fastq", "fastq-sanger", "fastq-solexa", "fastq-illumina"]
+                    in [
+                        "fastq",
+                        "fastq-sanger",
+                        "fastq-solexa",
+                        "fastq-illumina",
+                    ]
                     and out_format in ["fasta", "tab"]
                     and filename.startswith("Quality/error_qual_")
                 ):

@@ -1,13 +1,13 @@
 Metadata-Version: 2.4
 Name: lupa
-Version: 2.8
+Version: 2.9
 Summary: Python wrapper around Lua and LuaJIT
-Home-page: https://github.com/scoder/lupa
-Author: Stefan Behnel
-Author-email: stefan_ml@behnel.de
-Maintainer: Lupa-dev mailing list
-Maintainer-email: lupa-dev@freelists.org
-License: MIT style
+Author-email: Stefan Behnel <stefan_ml@behnel.de>
+Maintainer-email: Lupa-dev mailing list <lupa-dev@freelists.org>
+License: MIT
+Project-URL: Homepage, https://github.com/scoder/lupa
+Project-URL: Issues, https://github.com/scoder/lupa/issues
+Project-URL: Changelog, https://github.com/scoder/lupa/blob/master/CHANGES.rst
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Information Technology
@@ -19,17 +19,10 @@ Classifier: Operating System :: OS Independent
 Classifier: Topic :: Software Development
 Requires-Python: >=3.8
 License-File: LICENSE.txt
-Dynamic: author
-Dynamic: author-email
 Dynamic: classifier
 Dynamic: description
-Dynamic: home-page
 Dynamic: license
 Dynamic: license-file
-Dynamic: maintainer
-Dynamic: maintainer-email
-Dynamic: requires-python
-Dynamic: summary
 
 Lupa
 ====
@@ -251,7 +244,7 @@ Python does, so the Lua operations ``obj[x]`` and ``obj.x`` both map
 to indexing.  To decide which Python protocol to use for Lua wrapped
 objects, Lupa employs a simple heuristic.
 
-Pratically all Python objects allow attribute access, so if the object
+Practically all Python objects allow attribute access, so if the object
 also has a ``__getitem__`` method, it is preferred when turning it
 into an indexable Lua object.  Otherwise, it becomes a simple object
 that uses attribute access for indexing from inside Lua.
@@ -1106,7 +1099,7 @@ configure the following options on setup:
    * - ``--no-bundle``
      - Don't use the bundled LuaJIT/Lua, search for an installed version of LuaJIT or Lua,
        e.g. using ``pkg-config``.
-   * - ``--no-lua-jit``
+   * - ``--no-luajit``
      - Don't use or search for LuaJIT, only use or search Lua instead.
 
 
@@ -1268,6 +1261,25 @@ OS X + Lua 5.2 + Homebrew
 
 Lupa change log
 ===============
+
+2.9 (2026-12-17)
+----------------
+
+* GH#294: In Lua 5.5, passing Python objects temporarily into Lua could make the wrong
+  object show up inside of Lua due to a timing issue between marking the object as unused
+  and the following garbage collection run that frees it.  This issue surfaced due to
+  changes in the garbage collector of Lua 5.5.
+
+* GH#293: Python objects that were passed into Lua while the Lua garbage collector was
+  cleaning up unused Python object references could stop being equal to themselves inside
+  of Lua, or get deallocated while Lua still used them.
+
+* The Lua garbage collection callback was not cleaning up the Lua stack explicitly.
+
+* The bundled Lua versions now use Lua 5.4.9 and Lua 5.5.1.
+
+* The bundled LuaJIT versions were updated to the latest git branches.
+
 
 2.8 (2026-04-15)
 ----------------

@@ -516,6 +516,8 @@ static TRef crec_ct_ct(jit_State *J, CType *d, CType *s, TRef dp, TRef sp,
     if (st == IRT_CDATA) goto err_nyi;
     if (!LJ_64 && ssize == 8)  /* Truncate from 64 bit integer. */
       sp = emitconv(sp, IRT_U32, st, 0);
+    if (LJ_64 && ssize < 8 && !(sinfo & CTF_UNSIGNED))
+      sp = emitconv(sp, IRT_I64, IRT_INT, IRCONV_SEXT);
     goto xstore;
   case CCX(P, F):
     if (st == IRT_CDATA) goto err_nyi;
@@ -1249,7 +1251,7 @@ static TRef crec_arith_int64(jit_State *J, TRef *sp, CType **s, MMS mm)
 	sp[i] = emitconv(sp[i], dt, st, IRCONV_TRUNC|IRCONV_ANY);
       else if (!(st == IRT_I64 || st == IRT_U64))
 	sp[i] = emitconv(sp[i], dt, IRT_INT,
-			 (s[i]->info & CTF_UNSIGNED) ? 0 : IRCONV_SEXT);
+			 ((st - IRT_I8) & 1) ? 0 : IRCONV_SEXT);
     }
     if (mm < MM_add) {
     comp:

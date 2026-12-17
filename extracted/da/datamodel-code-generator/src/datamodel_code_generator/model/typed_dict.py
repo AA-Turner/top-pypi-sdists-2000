@@ -16,7 +16,12 @@ from datamodel_code_generator._model_keys import model_key_of
 from datamodel_code_generator._python_syntax import SINGLE_QUOTED_ESCAPES, keyword_argument, subscript_text
 from datamodel_code_generator._target_unicode import is_python_name
 from datamodel_code_generator.imports import Import, _holds, _remove_all
-from datamodel_code_generator.model import DataModel, DataModelFieldBase, _rebuild_model_with_datamodel_namespace
+from datamodel_code_generator.model import (
+    DataModel,
+    DataModelFieldBase,
+    _field_imports,
+    _rebuild_model_with_datamodel_namespace,
+)
 from datamodel_code_generator.model._render_plan import FieldRenderPlan, RuleId, Why
 from datamodel_code_generator.model.base import (
     _USE_CLOSED_TYPED_DICT_TEMPLATE_DATA_KEY,
@@ -110,7 +115,7 @@ def _key_declaration(field: DataModelFieldBase) -> tuple[object, ...]:
     return (
         field.required,
         field.use_frozen_field and field.read_only,
-        field._admits_none(),  # noqa: SLF001
+        _field_imports.field_admits_none(field),
         _written_union((field.data_type,))[0],
     )
 
@@ -129,6 +134,7 @@ class TypedDict(DataModel):
     TEMPLATE_FILE_PATH: ClassVar[str] = "TypedDict.jinja2"
     BASE_CLASS: ClassVar[str] = "typing.TypedDict"
     DEFAULT_IMPORTS: ClassVar[tuple[Import, ...]] = (IMPORT_TYPED_DICT,)
+    ONE_CLASS_IMPORTS: ClassVar[tuple[tuple[Import, ...], ...]] = ((IMPORT_TYPED_DICT_BACKPORT, IMPORT_TYPED_DICT),)
     REQUIRES_ADDITIONAL_PROPERTIES_REFERENCE_CLASSES: ClassVar[bool] = True
     SUPPORTS_TYPED_DICT_TOTAL_FALSE: ClassVar[bool] = True
     WRITES_CLOSED_ADDITIONAL_PROPERTIES: ClassVar[bool] = True
@@ -201,11 +207,16 @@ class TypedDict(DataModel):
         model_imports: Mapping[DataModel, tuple[Import, ...]],
         imports: Imports,
     ) -> None:
-        """Prefer one TypedDict source when a module mixes target-version requirements."""
-        if not any(IMPORT_TYPED_DICT_BACKPORT in model_imports[model] for model in models):
-            return
-        if _holds(imports, IMPORT_TYPED_DICT_BACKPORT) and _holds(imports, IMPORT_TYPED_DICT):
-            _remove_all(imports, IMPORT_TYPED_DICT)
+        """Keep the first import of a class of ``ONE_CLASS_IMPORTS`` that a model asks for where the module holds more.
+
+        A module that mixes target-version requirements binds the backport ``TypedDict`` for every class.
+        """
+        models = tuple(models)
+        for kept, *others in cls.ONE_CLASS_IMPORTS:
+            if any(kept in model_imports[model] for model in models) and _holds(imports, kept):
+                for other in others:
+                    if _holds(imports, other):
+                        _remove_all(imports, other)
 
     def __init__(
         self,

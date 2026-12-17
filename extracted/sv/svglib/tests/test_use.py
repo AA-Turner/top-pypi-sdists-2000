@@ -3,8 +3,11 @@
 import logging
 from typing import Any
 
+import pytest
+from lxml import etree
 from reportlab.graphics.shapes import (
     Group,
+    Path,
     Rect,
 )
 from reportlab.lib import colors
@@ -214,6 +217,37 @@ class TestUseNode:
         hits = [r for r in caplog.records if "cloned elements" in r.message]
         assert len(hits) == 1
 
+    def test_use_cloned_budget_counts_the_size_of_attributes(self, caplog, monkeypatch):
+        """A long attribute costs 1 for every 100 characters, so big targets run out."""
+        monkeypatch.setattr(svglib, "MAX_USE_CLONED_ELEMENTS", 500)
+        # The path costs 1 + (10,000 + 12) // 100 = 101: four fit in 500.
+        d = "M0 0 " + "L1 1 " * 2000
+        with caplog.at_level(logging.ERROR, logger="svglib.svglib"):
+            drawing = drawing_from_svg(
+                '<svg xmlns="http://www.w3.org/2000/svg" '
+                'xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10">'
+                f'<defs><path id="p" fill="none" d="{d}"/></defs>'
+                + '<use xlink:href="#p"/>' * 10
+                + "</svg>"
+            )
+        assert self._count_paths(drawing) == 4
+        hits = [r for r in caplog.records if "cloned elements" in r.message]
+        assert len(hits) == 1
+
+    def test_use_clone_cost_of_small_elements_is_one_each(self):
+        root = etree.fromstring(
+            '<g><rect width="1" height="1"/><text>' + "x" * 250 + "</text></g>"
+        )
+        # g, rect, and a text of 250 characters (1 + 2)
+        assert svglib._clone_cost(root) == 1 + 1 + 3
+
+    @staticmethod
+    def _count_paths(shape: Any) -> int:
+        return sum(
+            1 if isinstance(child, Path) else TestUseNode._count_paths(child)
+            for child in getattr(shape, "contents", [])
+        )
+
     def test_use_self_reference_is_skipped(self, caplog):
         """
         A <use> pointing at itself must be skipped, not recurse forever.
@@ -405,3 +439,154 @@ class TestImageReferences:
         assert drawing is not None
         assert not caplog.records
         assert TestUseNode._count_rects(drawing) == 4
+
+
+class TestUseOfSvg:
+    """A <use> that refers to an <svg>."""
+
+    def _bounds(self, svg_attrs, uses):
+        return drawing_from_svg(
+            f"""<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <defs><svg id="s" {svg_attrs}><rect width="100%" height="100%"/></svg>
+            </defs>{uses}</svg>"""
+        ).getBounds()
+
+    @pytest.mark.parametrize(
+        "svg_attrs, use, size",
+        [
+            ("", 'width="40" height="30"', (40, 30)),
+            ('width="20" height="20"', 'width="60" height="60"', (60, 60)),
+            ('width="20" height="20"', "", (20, 20)),
+            ('width="20" height="20"', 'width="auto" height="auto"', (20, 20)),
+            ("", 'width="50%" height="25%"', (50, 25)),
+            ("", 'style="width: 40px; height: 40px"', (40, 40)),
+        ],
+    )
+    def test_size_of_the_use_replaces_the_size_of_the_svg(self, svg_attrs, use, size):
+        x0, y0, x1, y1 = self._bounds(
+            f'viewBox="0 0 10 10" preserveAspectRatio="none" {svg_attrs}',
+            f'<use href="#s" {use}/>',
+        )
+
+        # The drawing is in points, 0.75 of a user unit
+        assert (x1 - x0, y1 - y0) == pytest.approx((size[0] * 0.75, size[1] * 0.75))
+
+    def test_size_of_one_use_is_not_kept_for_the_next(self):
+        x0, y0, x1, y1 = self._bounds(
+            'viewBox="0 0 10 10" width="20" height="20"',
+            '<use href="#s" width="50" height="50"/><use href="#s" x="60" y="60"/>',
+        )
+
+        assert (x1, y1 - y0) == pytest.approx((80 * 0.75, 80 * 0.75))
+
+
+@pytest.mark.parametrize(
+    "link, width",
+    [
+        ('href="#small" xlink:href="#big"', 20),
+        ('xlink:href="#big" href="#small"', 20),
+        ('xlink:href="#big"', 60),
+        ('href="#small" xlink:href="#missing"', 20),
+    ],
+)
+def test_href_wins_over_xlink_href(link, width):
+    drawing = drawing_from_svg(
+        f"""<svg xmlns="http://www.w3.org/2000/svg"
+                 xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100">
+          <defs>
+            <rect id="small" width="20" height="20"/>
+            <rect id="big" width="60" height="60"/>
+          </defs>
+          <use {link}/>
+        </svg>"""
+    )
+    # the size of the drawing is in points, 0.75 of the user units
+    left, _, right, _ = drawing.getBounds()
+    assert right - left == width * 0.75
+
+
+def _clip_boxes(shape):
+    """The bounds of every clipping path in a drawing, but not of one with no points."""
+    found = []
+    if isinstance(shape, svglib.ClippingPath) and shape.points:
+        found.append(shape.getBounds())
+    for child in getattr(shape, "contents", []):
+        found.extend(_clip_boxes(child))
+    return found
+
+
+def _use_symbol(
+    symbol_attrs, content, use_attrs='width="40" height="40" x="10" y="10"'
+):
+    return drawing_from_svg(
+        f"""
+        <svg xmlns="http://www.w3.org/2000/svg"
+             xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100">
+          <defs><symbol id="s" {symbol_attrs}>{content}</symbol></defs>
+          <use xlink:href="#s" {use_attrs}/>
+        </svg>
+        """
+    )
+
+
+class TestSymbolViewport:
+    def test_content_outside_the_viewport_is_clipped(self):
+        drawing = _use_symbol(
+            'viewBox="0 0 10 10"', '<rect width="20" height="20" fill="red"/>'
+        )
+        assert _clip_boxes(drawing) == [(0, 0, 40, 40)]
+
+    @pytest.mark.parametrize("overflow", ["visible", "auto", " VISIBLE "])
+    def test_overflow_visible_is_not_clipped(self, overflow):
+        drawing = _use_symbol(
+            f'viewBox="0 0 10 10" overflow="{overflow}"',
+            '<rect width="20" height="20" fill="red"/>',
+        )
+        assert _clip_boxes(drawing) == []
+
+    def test_content_inside_the_viewport_is_left_as_it_is(self):
+        drawing = _use_symbol(
+            'viewBox="0 0 10 10"', '<rect width="10" height="10" fill="red"/>'
+        )
+        assert _clip_boxes(drawing) == []
+
+    def test_empty_symbol_has_nothing_to_clip(self):
+        drawing = _use_symbol('viewBox="0 0 10 10"', "")
+        assert _clip_boxes(drawing) == []
+
+    def test_clip_path_without_points_has_no_bounds_to_clip(self):
+        drawing = _use_symbol(
+            'viewBox="0 0 10 10"',
+            '<clipPath id="c"><path d="M10"/></clipPath>'
+            '<rect width="20" height="20" fill="red" clip-path="url(#c)"/>',
+        )
+        assert _clip_boxes(drawing) == []
+
+    @pytest.mark.parametrize(
+        "symbol_size, use_size, viewport",
+        [
+            ('width="30" height="20"', "", (0, 0, 30, 20)),
+            ('width="30" height="20"', 'width="40" height="40"', (0, 0, 40, 40)),
+            ('width="30" height="20"', 'height="40"', (0, 0, 30, 40)),
+            ('width="30" height="20"', 'width="auto" height="auto"', (0, 0, 30, 20)),
+            ('width="50%"', 'height="40"', (0, 0, 50, 40)),
+            ("", "", (0, 0, 100, 100)),
+        ],
+    )
+    def test_size_of_the_symbol_is_the_default_size_of_the_use(
+        self, symbol_size, use_size, viewport
+    ):
+        """SVG 2: the width and height of a <symbol> are those of a <use> without."""
+        drawing = _use_symbol(
+            f'viewBox="0 0 10 10" {symbol_size}',
+            '<rect width="200" height="200" fill="red"/>',
+            use_attrs=f'x="10" y="10" {use_size}',
+        )
+        assert _clip_boxes(drawing) == [viewport]
+
+    def test_slice_is_clipped_to_the_viewport(self):
+        drawing = _use_symbol(
+            'viewBox="0 0 20 10" preserveAspectRatio="xMidYMid slice"',
+            '<rect width="20" height="10" fill="red"/>',
+        )
+        assert _clip_boxes(drawing) == [(0, 0, 40, 40)]

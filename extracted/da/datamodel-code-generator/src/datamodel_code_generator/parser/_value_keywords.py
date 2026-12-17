@@ -161,7 +161,7 @@ _NON_ASSERTING_KEYWORDS = _ANNOTATION_KEYWORDS | {"contentEncoding", "contentMed
 
 
 def _validation_keywords(
-    value: dict[str, Any] | bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+    value: dict[str, Any] | bool,  # ruff: ignore[boolean-annotated-positional-parameter]
     canonical_ref: Callable[[str], str],
 ) -> object:
     """Return the keywords of a dumped schema that decide what it accepts, to compare schemas by what they accept.
@@ -395,9 +395,6 @@ class ValueKeywordsHost(SchemaRefsHost, Protocol):
 
     def _open_enum_without_base(self, obj: JsonSchemaObject) -> bool:
         """Return whether the enum of a schema is open with no base for its class, so it is written as a Literal."""
-
-    def _ref_schema_exists(self, resolved_ref: str) -> bool:
-        """Return whether a resolved JSON pointer identifies a source schema."""
 
     def _with_open_enum_type(self, obj: JsonSchemaObject, literal: DataType) -> DataType:
         """Return the Literal type of an open enum joined with the type of its schema, else the Literal type."""
@@ -1198,7 +1195,7 @@ def warn_unchecked_prefix_positions(parser: ValueKeywordsHost, obj: JsonSchemaOb
 
 def get_position_validation_keywords(
     parser: ValueKeywordsHost,
-    schema: JsonSchemaObject | bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+    schema: JsonSchemaObject | bool,  # ruff: ignore[boolean-annotated-positional-parameter]
     canonical_ref: Callable[[str], str],
 ) -> object:
     """Return the keywords that decide what a position accepts, following a position that is only a ``$ref``.
@@ -1212,7 +1209,7 @@ def get_position_validation_keywords(
         and keywords.keys() == {"$ref"}
         and (ref := keywords["$ref"]) not in followed
         and parser._resolve_external_ref_mapping(ref) is None
-        and parser._ref_schema_exists(ref)
+        and _schema_refs.ref_schema_exists(parser, ref)
     ):
         followed.add(ref)
         target = parser._load_inherited_schema_object(ref)

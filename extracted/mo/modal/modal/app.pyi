@@ -671,7 +671,7 @@ class _App:
             min_containers: Minimum number of containers to keep warm, even when Function is idle.
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Number of additional idle containers to maintain under active load.
-            scaledown_window: Max time (in seconds) a container can remain idle while scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             proxy: Reference to a Modal Proxy to use in front of this function.
             retries: Number of times to retry each input in case of failure.
             timeout: Maximum execution time for inputs and startup time in seconds.
@@ -772,7 +772,7 @@ class _App:
             min_containers: Minimum number of containers to keep warm, even when Function is idle.
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Number of additional idle containers to maintain under active load.
-            scaledown_window: Max time (in seconds) a container can remain idle while scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             proxy: Reference to a Modal Proxy to use in front of this function.
             retries: Number of times to retry each input in case of failure.
             timeout: Maximum execution time for inputs and startup time in seconds.
@@ -840,6 +840,7 @@ class _App:
         i6pn: typing.Optional[bool] = None,
         enable_memory_snapshot: bool = False,
         include_source: typing.Optional[bool] = None,
+        restrict_modal_access: bool = False,
         experimental_options: typing.Optional[dict[str, typing.Any]] = None,
     ) -> collections.abc.Callable[
         [typing.Union[type[typing.Any], modal._partial_function._PartialFunction[..., typing.Any, typing.Any]]],
@@ -878,7 +879,7 @@ class _App:
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Extra containers to scale up beyond current demand.
             scaleup_window: Seconds of sustained demand required before scaling up new containers.
-            scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             startup_timeout: Maximum container startup time in seconds.
             name: Sets the Modal name of the function within the app, defaults to class name.
             port: Port the HTTP server listens on.
@@ -893,6 +894,9 @@ class _App:
             i6pn: Enable IPv6 container networking.
             enable_memory_snapshot: Enable memory checkpointing.
             include_source: Whether to add source to container.
+            restrict_modal_access:
+                Whether to deny this server's containers access to other Modal resources, such as
+                Functions, Queues and Dicts.
             experimental_options: Experimental options.
 
         Examples:
@@ -1898,7 +1902,7 @@ class App:
             min_containers: Minimum number of containers to keep warm, even when Function is idle.
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Number of additional idle containers to maintain under active load.
-            scaledown_window: Max time (in seconds) a container can remain idle while scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             proxy: Reference to a Modal Proxy to use in front of this function.
             retries: Number of times to retry each input in case of failure.
             timeout: Maximum execution time for inputs and startup time in seconds.
@@ -1999,7 +2003,7 @@ class App:
             min_containers: Minimum number of containers to keep warm, even when Function is idle.
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Number of additional idle containers to maintain under active load.
-            scaledown_window: Max time (in seconds) a container can remain idle while scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             proxy: Reference to a Modal Proxy to use in front of this function.
             retries: Number of times to retry each input in case of failure.
             timeout: Maximum execution time for inputs and startup time in seconds.
@@ -2067,6 +2071,7 @@ class App:
         i6pn: typing.Optional[bool] = None,
         enable_memory_snapshot: bool = False,
         include_source: typing.Optional[bool] = None,
+        restrict_modal_access: bool = False,
         experimental_options: typing.Optional[dict[str, typing.Any]] = None,
     ) -> collections.abc.Callable[
         [typing.Union[type[typing.Any], modal.partial_function.PartialFunction[..., typing.Any, typing.Any]]],
@@ -2105,7 +2110,7 @@ class App:
             max_containers: Limit on the number of containers that can be concurrently running.
             buffer_containers: Extra containers to scale up beyond current demand.
             scaleup_window: Seconds of sustained demand required before scaling up new containers.
-            scaledown_window: Maximum duration (in seconds) idle containers wait before scaling down.
+            scaledown_window: Seconds of recent demand considered when deciding whether to scale down containers.
             startup_timeout: Maximum container startup time in seconds.
             name: Sets the Modal name of the function within the app, defaults to class name.
             port: Port the HTTP server listens on.
@@ -2120,6 +2125,9 @@ class App:
             i6pn: Enable IPv6 container networking.
             enable_memory_snapshot: Enable memory checkpointing.
             include_source: Whether to add source to container.
+            restrict_modal_access:
+                Whether to deny this server's containers access to other Modal resources, such as
+                Functions, Queues and Dicts.
             experimental_options: Experimental options.
 
         Examples:

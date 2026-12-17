@@ -1416,6 +1416,9 @@ class ManagedInstancesNetworkConfigurationOutputTypeDef(TypedDict):
 
 class ManagedInstancesStorageConfigurationTypeDef(TypedDict):
     storageSizeGiB: NotRequired[int]
+    volumeType: NotRequired[str]
+    iops: NotRequired[int]
+    throughputMiBps: NotRequired[int]
 
 MemoryGiBPerVCpuRequestTypeDef = TypedDict(
     "MemoryGiBPerVCpuRequestTypeDef",

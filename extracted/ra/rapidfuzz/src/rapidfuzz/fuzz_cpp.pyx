@@ -4,10 +4,10 @@ from . import fuzz_py
 from .distance._initialize_cpp import ScoreAlignment
 
 from rapidfuzz cimport (
-    RF_SCORER_FLAG_MULTI_STRING_INIT,
     RF_SCORER_FLAG_RESULT_F64,
     RF_SCORER_FLAG_SYMMETRIC,
     RF_SCORER_NONE_IS_WORST_SCORE,
+    RF_Error,
     RF_Kwargs,
     RF_Scorer,
     RF_ScorerFlags,
@@ -21,8 +21,10 @@ from array import array
 import sys
 
 from cpp_common cimport (
-    CreateScorerContext,
-    NoKwargsInit,
+    get_fuzz_score_cutoff,
+    SetFuncAttrs,
+    CreateScorerContextFixedFlags,
+    SetMultiStringFlags,
     RF_StringWrapper,
     RfScoreAlignment,
     SetScorerAttrs,
@@ -61,16 +63,16 @@ cdef extern from "fuzz_cpp.hpp":
 
     RfScoreAlignment[double] partial_ratio_alignment_func(const RF_String&, const RF_String&, double) except + nogil
 
-    bool RatioInit(                 RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool PartialRatioInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool TokenSortRatioInit(        RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool TokenSetRatioInit(         RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool TokenRatioInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool PartialTokenSortRatioInit( RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool PartialTokenSetRatioInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool PartialTokenRatioInit(     RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool WRatioInit(                RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
-    bool QRatioInit(                RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*) except False nogil
+    bool RatioInit(                 RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PartialRatioInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool TokenSortRatioInit(        RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool TokenSetRatioInit(         RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool TokenRatioInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PartialTokenSortRatioInit( RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PartialTokenSetRatioInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PartialTokenRatioInit(     RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool WRatioInit(                RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool QRatioInit(                RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
 
     RF_UncachedScorerFunc UncachedRatioFuncInit() nogil
     RF_UncachedScorerFunc UncachedPartialRatioFuncInit() nogil
@@ -86,31 +88,31 @@ cdef extern from "fuzz_cpp.hpp":
     bool RatioMultiStringSupport(const RF_Kwargs*) nogil
 
 def ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def partial_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return partial_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def partial_ratio_alignment(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
@@ -127,95 +129,95 @@ def partial_ratio_alignment(s1, s2, *, processor=None, score_cutoff=None):
 
 
 def token_sort_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return token_sort_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def token_set_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return token_set_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def token_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return token_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def partial_token_sort_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return partial_token_sort_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def partial_token_set_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return partial_token_set_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def partial_token_ratio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return partial_token_ratio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 
 def WRatio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return WRatio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
 
 def QRatio(s1, s2, *, processor=None, score_cutoff=None):
-    cdef double c_score_cutoff = 0.0 if score_cutoff is None else score_cutoff
+    cdef double c_score_cutoff = get_fuzz_score_cutoff(score_cutoff)
     cdef RF_StringWrapper s1_proc, s2_proc
 
     setupPandas()
     if is_none(s1) or is_none(s2):
-        return 0
+        return 0.0
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
     return QRatio_func(s1_proc.string, s2_proc.string, c_score_cutoff)
@@ -230,38 +232,40 @@ cdef bool GetScorerFlagsFuzz(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags
 cdef bool GetScorerFlagsFuzzRatio(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags) except False nogil:
     scorer_flags.flags = RF_SCORER_FLAG_RESULT_F64 | RF_SCORER_FLAG_SYMMETRIC | RF_SCORER_NONE_IS_WORST_SCORE
     if RatioMultiStringSupport(self):
-        scorer_flags.flags |= RF_SCORER_FLAG_MULTI_STRING_INIT
+        SetMultiStringFlags(scorer_flags)
 
     scorer_flags.optimal_score.f64 = 100
     scorer_flags.worst_score.f64 = 0
     return True
 
-cdef RF_Scorer RatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzzRatio, RatioInit, UncachedRatioFuncInit())
+cdef RF_Scorer RatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzzRatio, RatioInit, UncachedRatioFuncInit())
 SetScorerAttrs(ratio, fuzz_py.ratio, &RatioContext)
 
-cdef RF_Scorer PartialRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, PartialRatioInit, UncachedPartialRatioFuncInit())
+cdef RF_Scorer PartialRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, PartialRatioInit, UncachedPartialRatioFuncInit())
 SetScorerAttrs(partial_ratio, fuzz_py.partial_ratio, &PartialRatioContext)
 
-cdef RF_Scorer TokenSortRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzzRatio, TokenSortRatioInit, UncachedTokenSortRatioFuncInit())
+cdef RF_Scorer TokenSortRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzzRatio, TokenSortRatioInit, UncachedTokenSortRatioFuncInit())
 SetScorerAttrs(token_sort_ratio, fuzz_py.token_sort_ratio, &TokenSortRatioContext)
 
-cdef RF_Scorer TokenSetRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, TokenSetRatioInit, UncachedTokenSetRatioFuncInit())
+cdef RF_Scorer TokenSetRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, TokenSetRatioInit, UncachedTokenSetRatioFuncInit())
 SetScorerAttrs(token_set_ratio, fuzz_py.token_set_ratio, &TokenSetRatioContext)
 
-cdef RF_Scorer TokenRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, TokenRatioInit, UncachedTokenRatioFuncInit())
+cdef RF_Scorer TokenRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, TokenRatioInit, UncachedTokenRatioFuncInit())
 SetScorerAttrs(token_ratio, fuzz_py.token_ratio, &TokenRatioContext)
 
-cdef RF_Scorer PartialTokenSortRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, PartialTokenSortRatioInit, UncachedPartialTokenSortRatioFuncInit())
+cdef RF_Scorer PartialTokenSortRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, PartialTokenSortRatioInit, UncachedPartialTokenSortRatioFuncInit())
 SetScorerAttrs(partial_token_sort_ratio, fuzz_py.partial_token_sort_ratio, &PartialTokenSortRatioContext)
 
-cdef RF_Scorer PartialTokenSetRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, PartialTokenSetRatioInit, UncachedPartialTokenSetRatioFuncInit())
+cdef RF_Scorer PartialTokenSetRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, PartialTokenSetRatioInit, UncachedPartialTokenSetRatioFuncInit())
 SetScorerAttrs(partial_token_set_ratio, fuzz_py.partial_token_set_ratio, &PartialTokenSetRatioContext)
 
-cdef RF_Scorer PartialTokenRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, PartialTokenRatioInit, UncachedPartialTokenRatioFuncInit())
+cdef RF_Scorer PartialTokenRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, PartialTokenRatioInit, UncachedPartialTokenRatioFuncInit())
 SetScorerAttrs(partial_token_ratio, fuzz_py.partial_token_ratio, &PartialTokenRatioContext)
 
-cdef RF_Scorer WRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzz, WRatioInit, UncachedWRatioFuncInit())
+cdef RF_Scorer WRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzz, WRatioInit, UncachedWRatioFuncInit())
 SetScorerAttrs(WRatio, fuzz_py.WRatio, &WRatioContext)
 
-cdef RF_Scorer QRatioContext = CreateScorerContext(NoKwargsInit, GetScorerFlagsFuzzRatio, QRatioInit, UncachedQRatioFuncInit())
+cdef RF_Scorer QRatioContext = CreateScorerContextFixedFlags(GetScorerFlagsFuzzRatio, QRatioInit, UncachedQRatioFuncInit())
 SetScorerAttrs(QRatio, fuzz_py.QRatio, &QRatioContext)
+
+SetFuncAttrs(partial_ratio_alignment, fuzz_py.partial_ratio_alignment)
