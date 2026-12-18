@@ -131,6 +131,64 @@ def _comment_breaks_out_of_raw_text_ancestor(el):
     return False
 
 
+def _remove_attrs_breaking_out_of_raw_text_ancestor(doc):
+    """Drop attributes whose value could close a raw-text ancestor element.
+
+    Some libxml2 versions serialize an attribute value shaped like
+    ``<!-- ... -->`` without escaping ``<`` and ``>`` (an HTML "server side
+    include" special case).  If such a value sits on an element inside a
+    raw-text element like ``<noscript>`` and contains a literal
+    ``</noscript>``, a scripting-enabled browser closes the ``<noscript>`` at
+    that point and runs whatever markup follows -- even though libxml2 (and the
+    cleaner) only ever saw an attribute value.  Remove any attribute that could
+    break out this way, independently of the libxml2 version in use.
+
+    Walks the tree once, keeping a stack of the raw-text elements currently
+    open, so the cost stays linear.
+    """
+    open_raw_text = []  # lower-case tag names of raw-text ancestors in scope
+    for action, el in etree.iterwalk(doc, events=('start', 'end')):
+        tag = el.tag
+        ltag = tag.lower() if isinstance(tag, str) else None
+        if action == 'start':
+            # An element's own attributes are serialized in its start tag,
+            # before the raw-text content begins, so only a raw-text *ancestor*
+            # (not the element itself) enables a break-out -- hence this runs
+            # before the element is pushed onto the stack below.
+            if open_raw_text and el.attrib:
+                ancestors = set(open_raw_text)
+                for aname in list(el.attrib.keys()):
+                    value = el.attrib[aname]
+                    if '</' not in value:
+                        continue
+                    end_tags = {name.lower()
+                                for name in _find_end_tag_names(value)}
+                    if end_tags & ancestors:
+                        del el.attrib[aname]
+            if ltag in _breakout_raw_text_elements:
+                open_raw_text.append(ltag)
+        elif ltag in _breakout_raw_text_elements:
+            open_raw_text.pop()
+
+
+def _remove_breakout_processing_instructions(doc):
+    """Drop processing instructions that would break out when serialized to HTML.
+
+    libxml2 writes a PI verbatim as ``<?target data>``, but a browser renders
+    ``<?...>`` as a *bogus comment* that ends at the first ``>`` -- or, inside a
+    raw-text element such as ``<noscript>``, at the ancestor's end tag -- so any
+    PI whose data contains ``>`` (or an end tag that closes a raw-text ancestor)
+    turns the rest into live markup.  In an XML-parsed (XHTML) tree such PI data
+    survives, so drop these PIs.  Only relevant when PIs are otherwise kept
+    (``processing_instructions=False``); by default PIs are removed entirely.
+    """
+    bad = [el for el in doc.iter(etree.ProcessingInstruction)
+           if '>' in (el.text or '')
+           or _comment_breaks_out_of_raw_text_ancestor(el)]
+    for el in bad:
+        el.drop_tree()
+
+
 # SVG animation elements can set another attribute at runtime.  When the
 # target is a link attribute, their value attributes carry a URL that
 # rewrite_links() never sees (they are not in defs.link_attrs).
@@ -139,8 +197,63 @@ _svg_animation_value_attrs = frozenset(('to', 'from', 'by', 'values'))
 
 
 def _local_name(name):
-    """'{ns}href', 'xlink:href', 'q:HREF' -> 'href'."""
+    """'{ns}href', 'xlink:href', 'q:HREF' -> 'href'.
+
+    Non-string tags (``etree.Comment`` / ``etree.ProcessingInstruction``, which
+    lxml uses as the ``.tag`` of comment and PI nodes) are returned unchanged.
+    """
+    if not isinstance(name, str):
+        return name
     return name.rsplit('}', 1)[-1].rsplit(':', 1)[-1].lower()
+
+
+def _iter_by_local_name(doc, name):
+    """All elements whose local name (lower-cased, namespace- and prefix-free)
+    equals ``name``.
+
+    Returned as a list so the caller can mutate the tree while iterating.
+    """
+    return [el for el in doc.iter(etree.Element) if _local_name(el.tag) == name]
+
+
+# Local (lower-case, namespace- and prefix-free) names of the link-bearing
+# attributes.  ``rewrite_links`` only visits the lower-case spellings in
+# ``defs.link_attrs``; in an XML-parsed (XHTML) tree, attribute names keep
+# their original case, so ``HREF`` or ``xlink:HREF`` would never be scrubbed.
+_link_attr_local_names = frozenset(_local_name(name) for name in defs.link_attrs)
+
+
+# Private marker tags (in an internal namespace that cannot appear in parsed
+# HTML/XHTML) used to batch-remove a collected set of elements with a single
+# strip_elements()/strip_tags() call.
+_KILL_MARKER = '{https://lxml.de/lxml_html_clean/internal}kill'
+_UNWRAP_MARKER = '{https://lxml.de/lxml_html_clean/internal}unwrap'
+
+
+def _bulk_drop(doc, elements, marker, strip, **kwargs):
+    """Remove exactly ``elements`` from ``doc`` in one linear pass.
+
+    Each element is renamed to a private ``marker`` tag and then a single
+    ``strip`` call (``etree.strip_elements`` for kill / ``etree.strip_tags``
+    for unwrap) removes them all.  This is linear in the number of elements,
+    avoids the per-element ``drop_tree``/``drop_tag`` cost (which is quadratic
+    in the sibling count), and -- because only the collected elements are
+    renamed -- removes exactly the elements that were selected, honouring any
+    ``allow_element`` decision (including from a subclass).
+
+    Comment and PI nodes cannot be renamed (their ``.tag`` is a callable), so
+    their function tag is passed to ``strip`` directly; the set of such nodes is
+    always "all of them" here, which is what their presence in the list means.
+    """
+    names = set()
+    for el in elements:
+        if isinstance(el.tag, str):
+            el.tag = marker
+            names.add(marker)
+        else:
+            names.add(el.tag)
+    if names:
+        strip(doc, *names, **kwargs)
 
 
 def _remove_attrs_that_bypass_link_cleaning(doc):
@@ -183,36 +296,81 @@ def _remove_attrs_that_bypass_link_cleaning(doc):
                     del attrib[aname]
 
 
-def _remove_css_comments(style):
-    """Remove CSS /* ... */ comments in O(n) time using str.find()."""
-    parts = []
-    pos = 0
-    while True:
-        start = style.find('/*', pos)
-        if start == -1:
-            parts.append(style[pos:])
-            break
-        parts.append(style[pos:start])
-        end = style.find('*/', start + 2)
-        if end == -1:
-            break  # unclosed comment — drop rest of string
-        pos = end + 2
+def _style_text_content(el):
+    """Return all text inside a ``<style>`` element, flattening child elements.
+
+    An HTML ``<style>`` is a raw-text element and cannot contain child
+    elements, but an XML-parsed (XHTML) tree can.  When such a tree is
+    serialized as HTML, the text after a child (its ``tail``) is written
+    verbatim inside ``<style>``, so content such as
+    ``</style><img src=x onerror=...>`` would leave the element and run in the
+    browser.  Collapsing the element to the concatenation of all of its text
+    lets the normal CSS sanitization see and neutralize it; child elements
+    (where ``</style>`` could also hide in a tag or attribute) are dropped.
+    """
+    parts = [el.text or '']
+    for child in el:
+        if isinstance(child.tag, str):  # skip comment/PI bodies, keep tails
+            parts.append(_style_text_content(child))
+        parts.append(child.tail or '')
     return ''.join(parts)
 
 
-def _iter_css_comments(style):
-    """Yield each CSS comment string (including /* and */) in O(n) time."""
+# Matches the next CSS comment opener or string-literal delimiter.  Used to
+# scan for comments while skipping over string literals, because ``/*`` inside
+# a CSS string (e.g. ``content:"/*"``) is not a comment -- a browser does not
+# start a comment there, so neither may we, or an ``@import`` hidden between
+# two such strings slips past the filter.
+_css_comment_or_string_re = re.compile(r'/\*|"|\'')
+
+
+def _iter_css_comment_spans(style):
+    """Yield ``(start, end)`` index pairs for each real CSS ``/* */`` comment.
+
+    A ``/*`` that appears inside a string literal is skipped, matching how a
+    browser tokenizes CSS.  Runs in O(n): the regex jumps between the few
+    interesting characters and the only per-character work is inside string
+    literals.
+    """
     pos = 0
+    n = len(style)
     while True:
-        start = style.find('/*', pos)
-        if start == -1:
-            break
-        end = style.find('*/', start + 2)
-        if end == -1:
-            yield style[start:]
-            break
-        yield style[start:end+2]
-        pos = end + 2
+        match = _css_comment_or_string_re.search(style, pos)
+        if match is None:
+            return
+        token = match.group()
+        start = match.start()
+        if token == '/*':
+            end = style.find('*/', start + 2)
+            if end == -1:
+                yield (start, n)  # unclosed comment runs to the end
+                return
+            yield (start, end + 2)
+            pos = end + 2
+        else:
+            # Skip over the string literal (token is its opening quote).
+            i = start + 1
+            while i < n:
+                char = style[i]
+                if char == '\\':
+                    i += 2  # escaped character, including an escaped quote
+                    continue
+                if char == token:
+                    i += 1
+                    break
+                i += 1
+            pos = i
+
+
+def _remove_css_comments(style):
+    """Remove CSS /* ... */ comments in O(n) time, preserving string literals."""
+    parts = []
+    pos = 0
+    for start, end in _iter_css_comment_spans(style):
+        parts.append(style[pos:start])
+        pos = end
+    parts.append(style[pos:])
+    return ''.join(parts)
 
 
 _find_styled_elements = etree.XPath(
@@ -481,10 +639,24 @@ class Cleaner:
                 for el in doc.iter(etree.Element):
                     attrib = el.attrib
                     for aname in attrib.keys():
-                        if aname.startswith('on'):
+                        # Compare without case/namespace: an XML-parsed tree
+                        # keeps names like ``OnError`` or ``ONCLICK``, which a
+                        # browser still runs as event handlers.
+                        if _local_name(aname).startswith('on'):
                             del attrib[aname]
             doc.rewrite_links(self._remove_javascript_link,
                               resolve_base_href=False)
+            # rewrite_links only visits the lower-case link attributes in
+            # defs.link_attrs, so scrub javascript: from link attributes whose
+            # name keeps a different case or a namespace prefix as well.
+            for el in doc.iter(etree.Element):
+                attrib = el.attrib
+                for aname in attrib.keys():
+                    if _local_name(aname) in _link_attr_local_names:
+                        value = attrib[aname]
+                        new = self._remove_javascript_link(value)
+                        if new != value:
+                            attrib[aname] = new
             _remove_attrs_that_bypass_link_cleaning(doc)
             # If we're deleting style then we don't have to remove JS links
             # from styles, otherwise...
@@ -499,10 +671,25 @@ class Cleaner:
                     elif new != old:
                         el.set('style', new)
             if not self.style:
-                for el in list(doc.iter('style')):
+                # Match by local name: libxml2's HTML serializer writes any
+                # element whose local name is "style" (any case, any namespace,
+                # e.g. an SVG/MathML <style> or an XHTML-parsed <STYLE>) as raw
+                # text, so the sanitizer has to see that same set.
+                js_styles = []
+                for el in _iter_by_local_name(doc, 'style'):
                     if el.get('type', '').lower().strip() == 'text/javascript':
-                        el.drop_tree()
+                        # Collect and bulk-remove below (per-element drop_tree()
+                        # is quadratic when the elements carry tail text).
+                        js_styles.append(el)
                         continue
+                    if len(el):
+                        # XML-parsed <style> can have child elements; flatten
+                        # them to text so nothing in a child's tail (or tag or
+                        # attribute) can break out of <style> when serialized.
+                        content = _style_text_content(el)
+                        for child in list(el):
+                            el.remove(child)
+                        el.text = content
                     old = el.text or ''
                     new = _replace_css_javascript('', old)
                     # The imported CSS can do anything; we just can't allow:
@@ -515,6 +702,8 @@ class Cleaner:
 
                     if new != old:
                         el.text = new
+                _bulk_drop(doc, js_styles, _KILL_MARKER,
+                           etree.strip_elements, with_tail=False)
         if self.comments:
             kill_tags.add(etree.Comment)
         if self.processing_instructions:
@@ -527,12 +716,16 @@ class Cleaner:
             kill_tags.add('link')
         elif self.style or self.javascript:
             # We must get rid of included stylesheets if Javascript is not
-            # allowed, as you can put Javascript in them
-            for el in list(doc.iter('link')):
-                if 'stylesheet' in el.get('rel', '').lower():
-                    # Note this kills alternate stylesheets as well
-                    if not self.allow_element(el):
-                        el.drop_tree()
+            # allowed, as you can put Javascript in them.  Match by local name
+            # so a namespaced or upper-case <link> is handled too.  Bulk-remove
+            # (per-element drop_tree() is quadratic with tail text).
+            _bulk_drop(
+                doc,
+                [el for el in _iter_by_local_name(doc, 'link')
+                 # Note this kills alternate stylesheets as well
+                 if 'stylesheet' in el.get('rel', '').lower()
+                 and not self.allow_element(el)],
+                _KILL_MARKER, etree.strip_elements, with_tail=False)
         if self.meta:
             kill_tags.add('meta')
         if self.page_structure:
@@ -541,12 +734,15 @@ class Cleaner:
             # FIXME: is <layer> really embedded?
             # We should get rid of any <param> tags not inside <applet>;
             # These are not really valid anyway.
+            stray_params = []
             for el in list(doc.iter('param')):
                 parent = el.getparent()
                 while parent is not None and parent.tag not in ('applet', 'object'):
                     parent = parent.getparent()
                 if parent is None:
-                    el.drop_tree()
+                    stray_params.append(el)
+            _bulk_drop(doc, stray_params, _KILL_MARKER,
+                       etree.strip_elements, with_tail=False)
             kill_tags.update(('applet',))
             # The alternate contents that are in an iframe are a good fallback:
             remove_tags.update(('iframe', 'embed', 'layer', 'object', 'param'))
@@ -570,11 +766,21 @@ class Cleaner:
         _remove = deque()
         _kill = deque()
         for el in doc.iter():
-            if el.tag in kill_tags:
+            tag = el.tag
+            # ``ltag`` matches kill/remove tags without case or namespace, so an
+            # XML-parsed tree cannot smuggle <SCRIPT> or an SVG-namespace
+            # <script> past tag removal.  ``_local_name`` returns non-string
+            # tags (comment/PI nodes) unchanged.
+            # ``tag`` is also checked directly to keep the original exact match:
+            # that is what matches the comment/PI function tags and any
+            # user-supplied kill/remove tag whose spelling we must not normalize
+            # away.
+            ltag = _local_name(tag)
+            if tag in kill_tags or ltag in kill_tags:
                 if self.allow_element(el):
                     continue
                 _kill.append(el)
-            elif el.tag in remove_tags:
+            elif tag in remove_tags or ltag in remove_tags:
                 if self.allow_element(el):
                     continue
                 _remove.append(el)
@@ -593,11 +799,14 @@ class Cleaner:
                 el.tag = 'div'
             el.clear()
 
-        while _kill:
-            _kill.popleft().drop_tree()  # popleft to start with innermost elements
-
-        while _remove:
-            _remove.pop().drop_tag()
+        # Drop the collected elements.  Calling drop_tree()/drop_tag() once per
+        # element is O(n^2) (each call re-indexes its siblings), so rename the
+        # rejected elements to a private marker tag and strip them in one pass.
+        # with_tail=False keeps each killed element's tail text, like
+        # drop_tree().
+        _bulk_drop(doc, _kill, _KILL_MARKER, etree.strip_elements,
+                   with_tail=False)
+        _bulk_drop(doc, _remove, _UNWRAP_MARKER, etree.strip_tags)
 
         if self.remove_unknown_tags:
             if allow_tags:
@@ -620,8 +829,17 @@ class Cleaner:
                     el = bad.pop(0)
                     el.tag = 'div'
                     el.attrib.clear()
-                for el in bad:
-                    el.drop_tag()
+                # Unwrap all disallowed tags in one linear pass rather than
+                # calling drop_tag() per element (which would be O(n^2)).
+                _bulk_drop(doc, bad, _UNWRAP_MARKER, etree.strip_tags)
+        # Runs regardless of configuration: the break-out markup is created by
+        # the browser from attribute text, so the cleaner never sees it as an
+        # element and options like javascript=False cannot catch it.
+        _remove_attrs_breaking_out_of_raw_text_ancestor(doc)
+        if not self.processing_instructions:
+            # PIs are kept in this configuration; drop the ones whose data would
+            # break out of a bogus comment when serialized as HTML.
+            _remove_breakout_processing_instructions(doc)
         if self.add_nofollow:
             for el in _find_external_links(doc):
                 if not self.allow_follow(el):
@@ -758,11 +976,13 @@ class Cleaner:
         that and remove only the Javascript from the style; this catches
         more sneaky attempts.
         """
-        style = _remove_css_comments(style)
-        style = self._decode_css_unicode_escapes(style)
-        style = style.replace('\\', '')
-        style = _substitute_whitespace('', style)
-        style = style.lower()
+        # Check the text outside comments only.  Dangerous content that lives
+        # *inside* a comment is handled per comment-span by
+        # _remove_sneaky_css_comments(), which removes just that span whatever
+        # the browser thinks the comment boundary is -- so we do not need to
+        # also scan the comment-kept text here (that over-deleted whole benign
+        # stylesheets whose comments merely mention a scheme or at-rule).
+        style = self._normalize_css_text(_remove_css_comments(style))
         if _has_javascript_scheme(style):
             return True
         if 'expression(' in style:
@@ -777,6 +997,17 @@ class Cleaner:
             return True
         return False
 
+    def _normalize_css_text(self, text):
+        """Decode CSS escapes, drop backslashes and whitespace, lower-case.
+
+        Puts obfuscated CSS into a canonical form for the scheme / expression /
+        @import / tag-content checks.
+        """
+        text = self._decode_css_unicode_escapes(text)
+        text = text.replace('\\', '')
+        text = _substitute_whitespace('', text)
+        return text.lower()
+
     def _remove_sneaky_css_comments(self, style):
         """
         Look for suspicious code in CSS comment and if found,
@@ -786,11 +1017,29 @@ class Cleaner:
         in some specific context and that might cause code in CSS
         comments to run.
         """
-        for comment in _iter_css_comments(style):
-            if _has_javascript_scheme(comment) or _looks_like_tag_content(comment):
-                style = style.replace(comment, "/* deleted */")
-
-        return style
+        # Rebuild the string in a single pass.  Replacing each flagged
+        # comment with str.replace() rescans and copies the whole stylesheet
+        # per comment, which is O(n^2) for many distinct dangerous comments.
+        parts = []
+        pos = 0  # start of the not-yet-copied run
+        for start, end in _iter_css_comment_spans(style):
+            comment = style[start:end]
+            # Also decode the comment (escapes, whitespace, case) and look for a
+            # hidden scheme / expression( / @import.  Removing the whole span
+            # neutralizes it whichever way the browser tokenizes the comment, so
+            # the enclosing stylesheet does not have to be discarded.
+            normalized = self._normalize_css_text(comment)
+            if (_has_javascript_scheme(comment) or _looks_like_tag_content(comment)
+                    or _has_javascript_scheme(normalized)
+                    or 'expression(' in normalized
+                    or '@import' in normalized):
+                parts.append(style[pos:start])
+                parts.append("/* deleted */")
+                pos = end
+        if not parts:
+            return style  # nothing flagged, happy path with no slicing and joining
+        parts.append(style[pos:])
+        return ''.join(parts)
 
     def clean_html(self, html):
         result_type = type(html)

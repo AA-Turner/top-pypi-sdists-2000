@@ -769,9 +769,9 @@ class TestInitFromPy:
 
 class TestNow:
     def test_typical(self):
-        now = ZonedDateTime.now("Iceland")
-        assert now.tz_id == "Iceland"
-        py_now = py_datetime.now(ZoneInfo("Iceland"))
+        now = ZonedDateTime.now("Atlantic/Reykjavik")
+        assert now.tz_id == "Atlantic/Reykjavik"
+        py_now = py_datetime.now(ZoneInfo("Atlantic/Reykjavik"))
         assert py_now - now.to_stdlib() < py_timedelta(seconds=1)
 
     def test_patched(self):
@@ -1224,7 +1224,9 @@ class TestTimestamp:
         assert after.to_tz("Asia/Tokyo").timestamp(unit=unit) == after_epoch
 
     def test_default_seconds(self):
-        assert ZonedDateTime(1970, 1, 1, tz="Iceland").timestamp() == 0
+        assert (
+            ZonedDateTime(1970, 1, 1, tz="Atlantic/Reykjavik").timestamp() == 0
+        )
         assert (
             ZonedDateTime(
                 2020, 8, 15, 8, 8, 30, nanosecond=45_123, tz="America/New_York"
@@ -1486,8 +1488,8 @@ class TestRepr:
                 'ZonedDateTime("2020-08-15 23:12:09.009876543+09:30[Australia/Darwin]")',
             ),
             (
-                ZonedDateTime(2020, 8, 15, 23, 12, tz="Iceland"),
-                'ZonedDateTime("2020-08-15 23:12:00+00:00[Iceland]")',
+                ZonedDateTime(2020, 8, 15, 23, 12, tz="Atlantic/Reykjavik"),
+                'ZonedDateTime("2020-08-15 23:12:00+00:00[Atlantic/Reykjavik]")',
             ),
             (
                 ZonedDateTime(2020, 8, 15, 23, 12, tz="UTC"),
@@ -1537,8 +1539,8 @@ class TestParseIso:
                 ZonedDateTime(2020, 8, 15, 12, 8, 30, tz="Europe/Amsterdam"),
             ),
             (
-                "2020-08-15T12:08:30Z[Iceland]",
-                ZonedDateTime(2020, 8, 15, 12, 8, 30, tz="Iceland"),
+                "2020-08-15T12:08:30Z[Atlantic/Reykjavik]",
+                ZonedDateTime(2020, 8, 15, 12, 8, 30, tz="Atlantic/Reykjavik"),
             ),
             # fractions
             (
@@ -2543,9 +2545,18 @@ class TestReplace:
         assert d.replace(nanosecond=0, disambiguation="raise").strict_eq(
             create_zdt(2020, 8, 15, 23, 12, 9, nanosecond=0, tz=tz)
         )
-        assert d.replace(tz="Iceland", disambiguation="raise").strict_eq(
+        assert d.replace(
+            tz="Atlantic/Reykjavik", disambiguation="raise"
+        ).strict_eq(
             ZonedDateTime(
-                2020, 8, 15, 23, 12, 9, nanosecond=987_654, tz="Iceland"
+                2020,
+                8,
+                15,
+                23,
+                12,
+                9,
+                nanosecond=987_654,
+                tz="Atlantic/Reykjavik",
             )
         )
 
@@ -3544,6 +3555,25 @@ class TestSince:
         a = ZonedDateTime(2023, 2, 15, tz="Asia/Tokyo")
         b = ZonedDateTime(2023, 2, 14, tz="Asia/Tokyo")
         assert a.since(b, total=unit) == expected
+
+    def test_total_calendar_unit_rounds_once(self):
+        a = ZonedDateTime(2024, 5, 1, 1, nanosecond=1, tz="Europe/Amsterdam")
+        b = ZonedDateTime(2024, 1, 1, tz="Europe/Amsterdam")
+        # 121 days (1 hour was lost to DST) and 1 ns of 2024's 366 days,
+        # divided once
+        assert (
+            a.since(b, total="years")
+            == 10_454_400_000_000_001 / 31_622_400_000_000_000
+        )
+
+    def test_total_exact_unit_rounds_once(self):
+        a = ZonedDateTime(2024, 6, 1, nanosecond=1, tz="UTC")
+        b = ZonedDateTime(2024, 1, 1, tz="UTC")
+        # 152 days and 1 ns, divided once
+        assert (
+            a.since(b, total="seconds")
+            == 13_132_800_000_000_001 / 1_000_000_000
+        )
 
     @pytest.mark.parametrize(
         "a, b, units, kwargs, expect",
@@ -4564,17 +4594,27 @@ class TestSince:
                 ItemizedDelta(days=-2),
                 {"floor", "expand", "half_floor", "half_expand"},
             ),
-            # The skipped day resolves onto the target, which the calendar
-            # counts one day away: a tie, as in Temporal
+            # The skipped day resolves the expanded endpoint onto the
+            # target: exact, so every mode takes it, as in Temporal
             (
                 "2012-01-01 00:00+14:00[Pacific/Apia]",
                 "2011-12-31 00:00+14:00[Pacific/Apia]",
                 ["days"],
                 2,
                 -1.0,
-                ItemizedDelta(days=0),
                 ItemizedDelta(days=-2),
-                {"floor", "expand", "half_floor", "half_expand"},
+                ItemizedDelta(days=-2),
+                set(),
+            ),
+            (
+                "1993-08-23 22:59+12:00[Pacific/Kwajalein]",
+                "1993-08-22 22:59+12:00[Pacific/Kwajalein]",
+                ["days"],
+                2,
+                -1.0,
+                ItemizedDelta(days=-2),
+                ItemizedDelta(days=-2),
+                set(),
             ),
             (
                 "2012-01-02 14:32:53+14:00[Pacific/Apia]",

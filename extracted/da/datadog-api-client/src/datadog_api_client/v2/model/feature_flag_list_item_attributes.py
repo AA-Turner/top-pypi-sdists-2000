@@ -55,6 +55,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
             "staleness_status": (str,),
             "staleness_status_override": (FeatureFlagStalenessStatusOverride,),
             "tags": ([str],),
+            "terraform_managed": (bool,),
             "updated_at": (datetime,),
             "value_type": (ValueType,),
             "variants": ([Variant],),
@@ -78,9 +79,13 @@ class FeatureFlagListItemAttributes(ModelNormal):
         "staleness_status": "staleness_status",
         "staleness_status_override": "staleness_status_override",
         "tags": "tags",
+        "terraform_managed": "terraform_managed",
         "updated_at": "updated_at",
         "value_type": "value_type",
         "variants": "variants",
+    }
+    read_only_vars = {
+        "terraform_managed",
     }
 
     def __init__(
@@ -104,6 +109,7 @@ class FeatureFlagListItemAttributes(ModelNormal):
         staleness_status: Union[str, UnsetType] = unset,
         staleness_status_override: Union[FeatureFlagStalenessStatusOverride, UnsetType] = unset,
         tags: Union[List[str], UnsetType] = unset,
+        terraform_managed: Union[bool, UnsetType] = unset,
         updated_at: Union[datetime, UnsetType] = unset,
         **kwargs,
     ):
@@ -152,7 +158,9 @@ class FeatureFlagListItemAttributes(ModelNormal):
         :param staleness_details: The feature flag's current staleness state and suggested actions.
         :type staleness_details: FeatureFlagStalenessDetails, optional
 
-        :param staleness_status: Legacy status retained for compatibility. This field is always ``ACTIVE`` ; use ``staleness_details.staleness_status`` for the computed status. **Deprecated**.
+        :param staleness_status: Legacy status retained for compatibility. This field is always ``ACTIVE`` ; use
+            ``staleness_details.staleness_status`` for the computed status. Do not copy it into an update
+            request: sending ``ACTIVE`` makes a ``PERMANENT`` flag temporary and clears any snooze. **Deprecated**.
         :type staleness_status: str, optional
 
         :param staleness_status_override: An explicit staleness status override. Omitted when no override is set.
@@ -160,6 +168,9 @@ class FeatureFlagListItemAttributes(ModelNormal):
 
         :param tags: Tags associated with the feature flag.
         :type tags: [str], optional
+
+        :param terraform_managed: Whether the flag is marked as managed by Terraform. The marker does not change permissions or approval requirements.
+        :type terraform_managed: bool, optional
 
         :param updated_at: The timestamp when the feature flag was last updated.
         :type updated_at: datetime, optional
@@ -198,6 +209,8 @@ class FeatureFlagListItemAttributes(ModelNormal):
             kwargs["staleness_status_override"] = staleness_status_override
         if tags is not unset:
             kwargs["tags"] = tags
+        if terraform_managed is not unset:
+            kwargs["terraform_managed"] = terraform_managed
         if updated_at is not unset:
             kwargs["updated_at"] = updated_at
         super().__init__(kwargs)

@@ -53,6 +53,12 @@ def setup_jiter():
     return lambda data: jiter.from_json(data, cache_mode=False)
 
 
+def setup_jiter_keys():
+    import jiter
+
+    return lambda data: jiter.from_json(data, cache_mode='keys')
+
+
 def setup_ujson():
     import ujson
 
@@ -68,6 +74,7 @@ def setup_json():
 PARSERS = {
     'orjson': setup_orjson,
     'jiter-cache': setup_jiter_cache,
+    'jiter-keys': setup_jiter_keys,
     'jiter': setup_jiter,
     'ujson': setup_ujson,
     'json': setup_json,
@@ -84,6 +91,12 @@ def setup_jiter_dumps():
     import jiter
 
     return lambda value: jiter.to_json(value)
+
+
+def setup_jiter_indent_dumps():
+    import jiter
+
+    return lambda value: jiter.to_json(value, indent=2)
 
 
 def setup_ujson_dumps():
@@ -118,6 +131,7 @@ def setup_json_compact_dumps():
 DUMPERS = {
     'orjson': setup_orjson_dumps,
     'jiter': setup_jiter_dumps,
+    'jiter-indent': setup_jiter_indent_dumps,
     'msgspec': setup_msgspec_dumps,
     'ujson': setup_ujson_dumps,
     'json': setup_json_dumps,

@@ -34,6 +34,9 @@ from datadog_api_client.v2.model.api_error_response import APIErrorResponse
 from datadog_api_client.v2.model.api_key_create_attributes import APIKeyCreateAttributes
 from datadog_api_client.v2.model.api_key_create_data import APIKeyCreateData
 from datadog_api_client.v2.model.api_key_create_request import APIKeyCreateRequest
+from datadog_api_client.v2.model.api_key_included_host import APIKeyIncludedHost
+from datadog_api_client.v2.model.api_key_included_host_attributes import APIKeyIncludedHostAttributes
+from datadog_api_client.v2.model.api_key_included_host_type import APIKeyIncludedHostType
 from datadog_api_client.v2.model.api_key_relationships import APIKeyRelationships
 from datadog_api_client.v2.model.api_key_response import APIKeyResponse
 from datadog_api_client.v2.model.api_key_response_included_item import APIKeyResponseIncludedItem
@@ -103,6 +106,13 @@ from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_data_response imp
 )
 from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_response import AWSCloudAuthIntakeMappingResponse
 from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_type import AWSCloudAuthIntakeMappingType
+from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_update_attributes import (
+    AWSCloudAuthIntakeMappingUpdateAttributes,
+)
+from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_update_data import AWSCloudAuthIntakeMappingUpdateData
+from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_update_request import (
+    AWSCloudAuthIntakeMappingUpdateRequest,
+)
 from datadog_api_client.v2.model.aws_cloud_auth_intake_mappings_response import AWSCloudAuthIntakeMappingsResponse
 from datadog_api_client.v2.model.aws_cloud_auth_persona_mapping_attributes_response import (
     AWSCloudAuthPersonaMappingAttributesResponse,
@@ -169,6 +179,20 @@ from datadog_api_client.v2.model.aws_logs_services_response import AWSLogsServic
 from datadog_api_client.v2.model.aws_logs_services_response_attributes import AWSLogsServicesResponseAttributes
 from datadog_api_client.v2.model.aws_logs_services_response_data import AWSLogsServicesResponseData
 from datadog_api_client.v2.model.aws_logs_services_response_data_type import AWSLogsServicesResponseDataType
+from datadog_api_client.v2.model.aws_managed_policy_validation_request import AWSManagedPolicyValidationRequest
+from datadog_api_client.v2.model.aws_managed_policy_validation_request_attributes import (
+    AWSManagedPolicyValidationRequestAttributes,
+)
+from datadog_api_client.v2.model.aws_managed_policy_validation_request_data import AWSManagedPolicyValidationRequestData
+from datadog_api_client.v2.model.aws_managed_policy_validation_response import AWSManagedPolicyValidationResponse
+from datadog_api_client.v2.model.aws_managed_policy_validation_response_attributes import (
+    AWSManagedPolicyValidationResponseAttributes,
+)
+from datadog_api_client.v2.model.aws_managed_policy_validation_response_data import (
+    AWSManagedPolicyValidationResponseData,
+)
+from datadog_api_client.v2.model.aws_managed_policy_validation_status import AWSManagedPolicyValidationStatus
+from datadog_api_client.v2.model.aws_managed_policy_validation_type import AWSManagedPolicyValidationType
 from datadog_api_client.v2.model.aws_metric_name_filter_preview_dd_name import AWSMetricNameFilterPreviewDDName
 from datadog_api_client.v2.model.aws_metric_name_filter_preview_filter_match import (
     AWSMetricNameFilterPreviewFilterMatch,
@@ -281,6 +305,9 @@ from datadog_api_client.v2.model.agent_health_issues_response_page import AgentH
 from datadog_api_client.v2.model.agent_health_remediation import AgentHealthRemediation
 from datadog_api_client.v2.model.agent_health_remediation_script import AgentHealthRemediationScript
 from datadog_api_client.v2.model.agent_health_remediation_step import AgentHealthRemediationStep
+from datadog_api_client.v2.model.agent_target import AgentTarget
+from datadog_api_client.v2.model.agent_target_attributes import AgentTargetAttributes
+from datadog_api_client.v2.model.agent_target_type import AgentTargetType
 from datadog_api_client.v2.model.agent_trigger import AgentTrigger
 from datadog_api_client.v2.model.agent_trigger_wrapper import AgentTriggerWrapper
 from datadog_api_client.v2.model.aggregated_long_tasks_by_invoker_type import AggregatedLongTasksByInvokerType
@@ -344,6 +371,8 @@ from datadog_api_client.v2.model.ai_gateway_budget_create_attributes import AiGa
 from datadog_api_client.v2.model.ai_gateway_budget_create_data import AiGatewayBudgetCreateData
 from datadog_api_client.v2.model.ai_gateway_budget_create_request import AiGatewayBudgetCreateRequest
 from datadog_api_client.v2.model.ai_gateway_budget_enforcement import AiGatewayBudgetEnforcement
+from datadog_api_client.v2.model.ai_gateway_budget_initial_binding import AiGatewayBudgetInitialBinding
+from datadog_api_client.v2.model.ai_gateway_budget_initial_relation import AiGatewayBudgetInitialRelation
 from datadog_api_client.v2.model.ai_gateway_budget_instance_attributes import AiGatewayBudgetInstanceAttributes
 from datadog_api_client.v2.model.ai_gateway_budget_instance_capacity_override_attributes import (
     AiGatewayBudgetInstanceCapacityOverrideAttributes,
@@ -398,10 +427,12 @@ from datadog_api_client.v2.model.ai_gateway_budget_resource import AiGatewayBudg
 from datadog_api_client.v2.model.ai_gateway_budget_response import AiGatewayBudgetResponse
 from datadog_api_client.v2.model.ai_gateway_budget_selector_entry import AiGatewayBudgetSelectorEntry
 from datadog_api_client.v2.model.ai_gateway_budget_tags import AiGatewayBudgetTags
+from datadog_api_client.v2.model.ai_gateway_budget_track_existing_status import AiGatewayBudgetTrackExistingStatus
 from datadog_api_client.v2.model.ai_gateway_budget_type import AiGatewayBudgetType
 from datadog_api_client.v2.model.ai_gateway_budget_update_attributes import AiGatewayBudgetUpdateAttributes
 from datadog_api_client.v2.model.ai_gateway_budget_update_data import AiGatewayBudgetUpdateData
 from datadog_api_client.v2.model.ai_gateway_budget_update_request import AiGatewayBudgetUpdateRequest
+from datadog_api_client.v2.model.ai_gateway_budget_update_tags import AiGatewayBudgetUpdateTags
 from datadog_api_client.v2.model.ai_gateway_budget_window_policy import AiGatewayBudgetWindowPolicy
 from datadog_api_client.v2.model.ai_gateway_capture_configuration_response import AiGatewayCaptureConfigurationResponse
 from datadog_api_client.v2.model.ai_gateway_capture_configuration_response_data import (
@@ -686,6 +717,9 @@ from datadog_api_client.v2.model.ai_gateway_routing_rule_attributes import AiGat
 from datadog_api_client.v2.model.ai_gateway_routing_rule_create_attributes import AiGatewayRoutingRuleCreateAttributes
 from datadog_api_client.v2.model.ai_gateway_routing_rule_create_data import AiGatewayRoutingRuleCreateData
 from datadog_api_client.v2.model.ai_gateway_routing_rule_create_request import AiGatewayRoutingRuleCreateRequest
+from datadog_api_client.v2.model.ai_gateway_routing_rule_fallback_status_code import (
+    AiGatewayRoutingRuleFallbackStatusCode,
+)
 from datadog_api_client.v2.model.ai_gateway_routing_rule_list_response import AiGatewayRoutingRuleListResponse
 from datadog_api_client.v2.model.ai_gateway_routing_rule_replace_attributes import AiGatewayRoutingRuleReplaceAttributes
 from datadog_api_client.v2.model.ai_gateway_routing_rule_replace_data import AiGatewayRoutingRuleReplaceData
@@ -915,6 +949,51 @@ from datadog_api_client.v2.model.application_key_update_data import ApplicationK
 from datadog_api_client.v2.model.application_key_update_request import ApplicationKeyUpdateRequest
 from datadog_api_client.v2.model.application_keys_sort import ApplicationKeysSort
 from datadog_api_client.v2.model.application_keys_type import ApplicationKeysType
+from datadog_api_client.v2.model.application_security_data_scanner_attributes import (
+    ApplicationSecurityDataScannerAttributes,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_condition import (
+    ApplicationSecurityDataScannerCondition,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_condition_operator import (
+    ApplicationSecurityDataScannerConditionOperator,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_condition_options import (
+    ApplicationSecurityDataScannerConditionOptions,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_condition_parameters import (
+    ApplicationSecurityDataScannerConditionParameters,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_create_attributes import (
+    ApplicationSecurityDataScannerCreateAttributes,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_create_data import (
+    ApplicationSecurityDataScannerCreateData,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_create_request import (
+    ApplicationSecurityDataScannerCreateRequest,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_data import ApplicationSecurityDataScannerData
+from datadog_api_client.v2.model.application_security_data_scanner_metadata import (
+    ApplicationSecurityDataScannerMetadata,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_response import (
+    ApplicationSecurityDataScannerResponse,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_tags import ApplicationSecurityDataScannerTags
+from datadog_api_client.v2.model.application_security_data_scanner_type import ApplicationSecurityDataScannerType
+from datadog_api_client.v2.model.application_security_data_scanner_update_attributes import (
+    ApplicationSecurityDataScannerUpdateAttributes,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_update_data import (
+    ApplicationSecurityDataScannerUpdateData,
+)
+from datadog_api_client.v2.model.application_security_data_scanner_update_request import (
+    ApplicationSecurityDataScannerUpdateRequest,
+)
+from datadog_api_client.v2.model.application_security_data_scanners_response import (
+    ApplicationSecurityDataScannersResponse,
+)
 from datadog_api_client.v2.model.application_security_policy_attributes import ApplicationSecurityPolicyAttributes
 from datadog_api_client.v2.model.application_security_policy_create_attributes import (
     ApplicationSecurityPolicyCreateAttributes,
@@ -926,6 +1005,9 @@ from datadog_api_client.v2.model.application_security_policy_create_request impo
 from datadog_api_client.v2.model.application_security_policy_data import ApplicationSecurityPolicyData
 from datadog_api_client.v2.model.application_security_policy_list_response import ApplicationSecurityPolicyListResponse
 from datadog_api_client.v2.model.application_security_policy_metadata import ApplicationSecurityPolicyMetadata
+from datadog_api_client.v2.model.application_security_policy_protection_preset import (
+    ApplicationSecurityPolicyProtectionPreset,
+)
 from datadog_api_client.v2.model.application_security_policy_response import ApplicationSecurityPolicyResponse
 from datadog_api_client.v2.model.application_security_policy_rule_override import ApplicationSecurityPolicyRuleOverride
 from datadog_api_client.v2.model.application_security_policy_ruleset_override import (
@@ -994,6 +1076,18 @@ from datadog_api_client.v2.model.application_security_waf_custom_rule_list_respo
 from datadog_api_client.v2.model.application_security_waf_custom_rule_metadata import (
     ApplicationSecurityWafCustomRuleMetadata,
 )
+from datadog_api_client.v2.model.application_security_waf_custom_rule_output import (
+    ApplicationSecurityWafCustomRuleOutput,
+)
+from datadog_api_client.v2.model.application_security_waf_custom_rule_output_attribute import (
+    ApplicationSecurityWafCustomRuleOutputAttribute,
+)
+from datadog_api_client.v2.model.application_security_waf_custom_rule_output_attribute_value import (
+    ApplicationSecurityWafCustomRuleOutputAttributeValue,
+)
+from datadog_api_client.v2.model.application_security_waf_custom_rule_policy import (
+    ApplicationSecurityWafCustomRulePolicy,
+)
 from datadog_api_client.v2.model.application_security_waf_custom_rule_response import (
     ApplicationSecurityWafCustomRuleResponse,
 )
@@ -1001,6 +1095,9 @@ from datadog_api_client.v2.model.application_security_waf_custom_rule_scope impo
 from datadog_api_client.v2.model.application_security_waf_custom_rule_tags import ApplicationSecurityWafCustomRuleTags
 from datadog_api_client.v2.model.application_security_waf_custom_rule_tags_category import (
     ApplicationSecurityWafCustomRuleTagsCategory,
+)
+from datadog_api_client.v2.model.application_security_waf_custom_rule_transformer import (
+    ApplicationSecurityWafCustomRuleTransformer,
 )
 from datadog_api_client.v2.model.application_security_waf_custom_rule_type import ApplicationSecurityWafCustomRuleType
 from datadog_api_client.v2.model.application_security_waf_custom_rule_update_attributes import (
@@ -1015,6 +1112,15 @@ from datadog_api_client.v2.model.application_security_waf_custom_rule_update_req
 from datadog_api_client.v2.model.application_security_waf_exclusion_filter_attributes import (
     ApplicationSecurityWafExclusionFilterAttributes,
 )
+from datadog_api_client.v2.model.application_security_waf_exclusion_filter_condition import (
+    ApplicationSecurityWafExclusionFilterCondition,
+)
+from datadog_api_client.v2.model.application_security_waf_exclusion_filter_condition_operator import (
+    ApplicationSecurityWafExclusionFilterConditionOperator,
+)
+from datadog_api_client.v2.model.application_security_waf_exclusion_filter_condition_parameters import (
+    ApplicationSecurityWafExclusionFilterConditionParameters,
+)
 from datadog_api_client.v2.model.application_security_waf_exclusion_filter_create_attributes import (
     ApplicationSecurityWafExclusionFilterCreateAttributes,
 )
@@ -1023,6 +1129,9 @@ from datadog_api_client.v2.model.application_security_waf_exclusion_filter_creat
 )
 from datadog_api_client.v2.model.application_security_waf_exclusion_filter_create_request import (
     ApplicationSecurityWafExclusionFilterCreateRequest,
+)
+from datadog_api_client.v2.model.application_security_waf_exclusion_filter_input import (
+    ApplicationSecurityWafExclusionFilterInput,
 )
 from datadog_api_client.v2.model.application_security_waf_exclusion_filter_metadata import (
     ApplicationSecurityWafExclusionFilterMetadata,
@@ -1060,6 +1169,9 @@ from datadog_api_client.v2.model.application_security_waf_exclusion_filter_updat
 from datadog_api_client.v2.model.application_security_waf_exclusion_filters_response import (
     ApplicationSecurityWafExclusionFiltersResponse,
 )
+from datadog_api_client.v2.model.approve_flag_suggestion_attributes import ApproveFlagSuggestionAttributes
+from datadog_api_client.v2.model.approve_flag_suggestion_data import ApproveFlagSuggestionData
+from datadog_api_client.v2.model.approve_flag_suggestion_request import ApproveFlagSuggestionRequest
 from datadog_api_client.v2.model.apps_sort_field import AppsSortField
 from datadog_api_client.v2.model.arbitrary_cost_upsert_request import ArbitraryCostUpsertRequest
 from datadog_api_client.v2.model.arbitrary_cost_upsert_request_data import ArbitraryCostUpsertRequestData
@@ -1259,6 +1371,7 @@ from datadog_api_client.v2.model.auto_transition_assigned_cases import AutoTrans
 from datadog_api_client.v2.model.automation_rule import AutomationRule
 from datadog_api_client.v2.model.automation_rule_action import AutomationRuleAction
 from datadog_api_client.v2.model.automation_rule_action_data import AutomationRuleActionData
+from datadog_api_client.v2.model.automation_rule_action_integration_type import AutomationRuleActionIntegrationType
 from datadog_api_client.v2.model.automation_rule_action_type import AutomationRuleActionType
 from datadog_api_client.v2.model.automation_rule_actor_type import AutomationRuleActorType
 from datadog_api_client.v2.model.automation_rule_attributes import AutomationRuleAttributes
@@ -1319,6 +1432,64 @@ from datadog_api_client.v2.model.azure_credentials_update import AzureCredential
 from datadog_api_client.v2.model.azure_integration import AzureIntegration
 from datadog_api_client.v2.model.azure_integration_type import AzureIntegrationType
 from datadog_api_client.v2.model.azure_integration_update import AzureIntegrationUpdate
+from datadog_api_client.v2.model.azure_open_ai_integration_account_authentication_request import (
+    AzureOpenAIIntegrationAccountAuthenticationRequest,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_authentication_response import (
+    AzureOpenAIIntegrationAccountAuthenticationResponse,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_authentication_update import (
+    AzureOpenAIIntegrationAccountAuthenticationUpdate,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_bearer_token_auth_request import (
+    AzureOpenAIIntegrationAccountBearerTokenAuthRequest,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_bearer_token_auth_response import (
+    AzureOpenAIIntegrationAccountBearerTokenAuthResponse,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_bearer_token_auth_type import (
+    AzureOpenAIIntegrationAccountBearerTokenAuthType,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_bearer_token_auth_update import (
+    AzureOpenAIIntegrationAccountBearerTokenAuthUpdate,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_create_attributes import (
+    AzureOpenAIIntegrationAccountCreateAttributes,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_create_data import (
+    AzureOpenAIIntegrationAccountCreateData,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_create_request import (
+    AzureOpenAIIntegrationAccountCreateRequest,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_response import AzureOpenAIIntegrationAccountResponse
+from datadog_api_client.v2.model.azure_open_ai_integration_account_response_attributes import (
+    AzureOpenAIIntegrationAccountResponseAttributes,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_response_data import (
+    AzureOpenAIIntegrationAccountResponseData,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_settings_request import (
+    AzureOpenAIIntegrationAccountSettingsRequest,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_settings_response import (
+    AzureOpenAIIntegrationAccountSettingsResponse,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_settings_update import (
+    AzureOpenAIIntegrationAccountSettingsUpdate,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_update_attributes import (
+    AzureOpenAIIntegrationAccountUpdateAttributes,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_update_data import (
+    AzureOpenAIIntegrationAccountUpdateData,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_account_update_request import (
+    AzureOpenAIIntegrationAccountUpdateRequest,
+)
+from datadog_api_client.v2.model.azure_open_ai_integration_accounts_response import (
+    AzureOpenAIIntegrationAccountsResponse,
+)
 from datadog_api_client.v2.model.azure_scan_options import AzureScanOptions
 from datadog_api_client.v2.model.azure_scan_options_array import AzureScanOptionsArray
 from datadog_api_client.v2.model.azure_scan_options_data import AzureScanOptionsData
@@ -1596,6 +1767,8 @@ from datadog_api_client.v2.model.case_create_request import CaseCreateRequest
 from datadog_api_client.v2.model.case_data_type import CaseDataType
 from datadog_api_client.v2.model.case_empty import CaseEmpty
 from datadog_api_client.v2.model.case_empty_request import CaseEmptyRequest
+from datadog_api_client.v2.model.case_included_user import CaseIncludedUser
+from datadog_api_client.v2.model.case_included_user_attributes import CaseIncludedUserAttributes
 from datadog_api_client.v2.model.case_insight import CaseInsight
 from datadog_api_client.v2.model.case_insight_type import CaseInsightType
 from datadog_api_client.v2.model.case_insights_attributes import CaseInsightsAttributes
@@ -1726,52 +1899,6 @@ from datadog_api_client.v2.model.change_event_custom_attributes_impacted_resourc
     ChangeEventCustomAttributesImpactedResourcesItemsType,
 )
 from datadog_api_client.v2.model.change_event_trigger_wrapper import ChangeEventTriggerWrapper
-from datadog_api_client.v2.model.change_request_branch_create_attributes import ChangeRequestBranchCreateAttributes
-from datadog_api_client.v2.model.change_request_branch_create_data import ChangeRequestBranchCreateData
-from datadog_api_client.v2.model.change_request_branch_create_request import ChangeRequestBranchCreateRequest
-from datadog_api_client.v2.model.change_request_branch_resource_type import ChangeRequestBranchResourceType
-from datadog_api_client.v2.model.change_request_change_type import ChangeRequestChangeType
-from datadog_api_client.v2.model.change_request_create_attributes import ChangeRequestCreateAttributes
-from datadog_api_client.v2.model.change_request_create_data import ChangeRequestCreateData
-from datadog_api_client.v2.model.change_request_create_request import ChangeRequestCreateRequest
-from datadog_api_client.v2.model.change_request_decision_create_attributes import ChangeRequestDecisionCreateAttributes
-from datadog_api_client.v2.model.change_request_decision_create_item import ChangeRequestDecisionCreateItem
-from datadog_api_client.v2.model.change_request_decision_create_relationships import (
-    ChangeRequestDecisionCreateRelationships,
-)
-from datadog_api_client.v2.model.change_request_decision_relationship_data import ChangeRequestDecisionRelationshipData
-from datadog_api_client.v2.model.change_request_decision_relationships import ChangeRequestDecisionRelationships
-from datadog_api_client.v2.model.change_request_decision_resource_type import ChangeRequestDecisionResourceType
-from datadog_api_client.v2.model.change_request_decision_response_attributes import (
-    ChangeRequestDecisionResponseAttributes,
-)
-from datadog_api_client.v2.model.change_request_decision_status_type import ChangeRequestDecisionStatusType
-from datadog_api_client.v2.model.change_request_decision_update_data import ChangeRequestDecisionUpdateData
-from datadog_api_client.v2.model.change_request_decision_update_data_attributes import (
-    ChangeRequestDecisionUpdateDataAttributes,
-)
-from datadog_api_client.v2.model.change_request_decision_update_data_relationships import (
-    ChangeRequestDecisionUpdateDataRelationships,
-)
-from datadog_api_client.v2.model.change_request_decision_update_request import ChangeRequestDecisionUpdateRequest
-from datadog_api_client.v2.model.change_request_decisions_relationship import ChangeRequestDecisionsRelationship
-from datadog_api_client.v2.model.change_request_included_decision import ChangeRequestIncludedDecision
-from datadog_api_client.v2.model.change_request_included_item import ChangeRequestIncludedItem
-from datadog_api_client.v2.model.change_request_included_user import ChangeRequestIncludedUser
-from datadog_api_client.v2.model.change_request_included_user_attributes import ChangeRequestIncludedUserAttributes
-from datadog_api_client.v2.model.change_request_object_attributes import ChangeRequestObjectAttributes
-from datadog_api_client.v2.model.change_request_relationships import ChangeRequestRelationships
-from datadog_api_client.v2.model.change_request_resource_type import ChangeRequestResourceType
-from datadog_api_client.v2.model.change_request_response import ChangeRequestResponse
-from datadog_api_client.v2.model.change_request_response_attributes import ChangeRequestResponseAttributes
-from datadog_api_client.v2.model.change_request_response_data import ChangeRequestResponseData
-from datadog_api_client.v2.model.change_request_risk_level import ChangeRequestRiskLevel
-from datadog_api_client.v2.model.change_request_update_attributes import ChangeRequestUpdateAttributes
-from datadog_api_client.v2.model.change_request_update_data import ChangeRequestUpdateData
-from datadog_api_client.v2.model.change_request_update_relationships import ChangeRequestUpdateRelationships
-from datadog_api_client.v2.model.change_request_update_request import ChangeRequestUpdateRequest
-from datadog_api_client.v2.model.change_request_user_relationship import ChangeRequestUserRelationship
-from datadog_api_client.v2.model.change_request_user_relationship_data import ChangeRequestUserRelationshipData
 from datadog_api_client.v2.model.chargeback_breakdown import ChargebackBreakdown
 from datadog_api_client.v2.model.chat_gpt_enterprise_agent_console_integration_dataflow_request import (
     ChatGPTEnterpriseAgentConsoleIntegrationDataflowRequest,
@@ -1932,6 +2059,7 @@ from datadog_api_client.v2.model.clone_form_data import CloneFormData
 from datadog_api_client.v2.model.clone_form_data_attributes import CloneFormDataAttributes
 from datadog_api_client.v2.model.clone_form_request import CloneFormRequest
 from datadog_api_client.v2.model.cloud_asset_type import CloudAssetType
+from datadog_api_client.v2.model.cloud_configuration_compliance_framework import CloudConfigurationComplianceFramework
 from datadog_api_client.v2.model.cloud_configuration_compliance_rule_options import (
     CloudConfigurationComplianceRuleOptions,
 )
@@ -2094,6 +2222,25 @@ from datadog_api_client.v2.model.cloudflare_global_api_token_update_global_api_k
 from datadog_api_client.v2.model.cloudflare_integration import CloudflareIntegration
 from datadog_api_client.v2.model.cloudflare_integration_type import CloudflareIntegrationType
 from datadog_api_client.v2.model.cloudflare_integration_update import CloudflareIntegrationUpdate
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_allocation import (
+    ClusterAutoscalingRecommendationAllocation,
+)
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_alternate_instance_type import (
+    ClusterAutoscalingRecommendationAlternateInstanceType,
+)
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_attributes import (
+    ClusterAutoscalingRecommendationAttributes,
+)
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_data import ClusterAutoscalingRecommendationData
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_resources import (
+    ClusterAutoscalingRecommendationResources,
+)
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_totals import ClusterAutoscalingRecommendationTotals
+from datadog_api_client.v2.model.cluster_autoscaling_recommendation_type import ClusterAutoscalingRecommendationType
+from datadog_api_client.v2.model.cluster_autoscaling_recommendations_meta import ClusterAutoscalingRecommendationsMeta
+from datadog_api_client.v2.model.cluster_autoscaling_recommendations_response import (
+    ClusterAutoscalingRecommendationsResponse,
+)
 from datadog_api_client.v2.model.code_location import CodeLocation
 from datadog_api_client.v2.model.commit_coverage_summary_request import CommitCoverageSummaryRequest
 from datadog_api_client.v2.model.commit_coverage_summary_request_attributes import (
@@ -2424,13 +2571,20 @@ from datadog_api_client.v2.model.cost_orchestrator import CostOrchestrator
 from datadog_api_client.v2.model.cost_orchestrator_type import CostOrchestratorType
 from datadog_api_client.v2.model.cost_orchestrators_response import CostOrchestratorsResponse
 from datadog_api_client.v2.model.cost_recommendation_array import CostRecommendationArray
+from datadog_api_client.v2.model.cost_recommendation_custom import CostRecommendationCustom
 from datadog_api_client.v2.model.cost_recommendation_data import CostRecommendationData
 from datadog_api_client.v2.model.cost_recommendation_data_attributes import CostRecommendationDataAttributes
+from datadog_api_client.v2.model.cost_recommendation_data_attributes_daily_cost import (
+    CostRecommendationDataAttributesDailyCost,
+)
 from datadog_api_client.v2.model.cost_recommendation_data_attributes_potential_daily_savings import (
     CostRecommendationDataAttributesPotentialDailySavings,
 )
 from datadog_api_client.v2.model.cost_recommendation_data_type import CostRecommendationDataType
 from datadog_api_client.v2.model.cost_recommendation_extra_field import CostRecommendationExtraField
+from datadog_api_client.v2.model.cost_recommendation_tag import CostRecommendationTag
+from datadog_api_client.v2.model.cost_recommendation_window import CostRecommendationWindow
+from datadog_api_client.v2.model.cost_recommendation_work_item import CostRecommendationWorkItem
 from datadog_api_client.v2.model.cost_tag import CostTag
 from datadog_api_client.v2.model.cost_tag_attributes import CostTagAttributes
 from datadog_api_client.v2.model.cost_tag_description import CostTagDescription
@@ -2630,6 +2784,14 @@ from datadog_api_client.v2.model.create_feature_flag_data import CreateFeatureFl
 from datadog_api_client.v2.model.create_feature_flag_data_type import CreateFeatureFlagDataType
 from datadog_api_client.v2.model.create_feature_flag_request import CreateFeatureFlagRequest
 from datadog_api_client.v2.model.create_feature_flag_staleness_status import CreateFeatureFlagStalenessStatus
+from datadog_api_client.v2.model.create_finding_notification_rule_attributes import (
+    CreateFindingNotificationRuleAttributes,
+)
+from datadog_api_client.v2.model.create_finding_notification_rule_data import CreateFindingNotificationRuleData
+from datadog_api_client.v2.model.create_finding_notification_rule_request import CreateFindingNotificationRuleRequest
+from datadog_api_client.v2.model.create_flag_suggestion_attributes import CreateFlagSuggestionAttributes
+from datadog_api_client.v2.model.create_flag_suggestion_data import CreateFlagSuggestionData
+from datadog_api_client.v2.model.create_flag_suggestion_request import CreateFlagSuggestionRequest
 from datadog_api_client.v2.model.create_form_data import CreateFormData
 from datadog_api_client.v2.model.create_form_data_attributes import CreateFormDataAttributes
 from datadog_api_client.v2.model.create_form_request import CreateFormRequest
@@ -2740,6 +2902,9 @@ from datadog_api_client.v2.model.create_ruleset_request_data_attributes_rules_it
     CreateRulesetRequestDataAttributesRulesItemsReferenceTableFieldPairsItems,
 )
 from datadog_api_client.v2.model.create_ruleset_request_data_type import CreateRulesetRequestDataType
+from datadog_api_client.v2.model.create_saved_filter_attributes import CreateSavedFilterAttributes
+from datadog_api_client.v2.model.create_saved_filter_data import CreateSavedFilterData
+from datadog_api_client.v2.model.create_saved_filter_request import CreateSavedFilterRequest
 from datadog_api_client.v2.model.create_service_now_ticket_request_array import CreateServiceNowTicketRequestArray
 from datadog_api_client.v2.model.create_service_now_ticket_request_data import CreateServiceNowTicketRequestData
 from datadog_api_client.v2.model.create_service_now_ticket_request_data_attributes import (
@@ -3604,6 +3769,15 @@ from datadog_api_client.v2.model.deployment_gate_rule_failure_monitor import Dep
 from datadog_api_client.v2.model.deployment_gate_rule_failure_narrative import DeploymentGateRuleFailureNarrative
 from datadog_api_client.v2.model.deployment_gate_rule_failures import DeploymentGateRuleFailures
 from datadog_api_client.v2.model.deployment_gate_rules_response import DeploymentGateRulesResponse
+from datadog_api_client.v2.model.deployment_gates_bits_deployment_analysis_rule import (
+    DeploymentGatesBitsDeploymentAnalysisRule,
+)
+from datadog_api_client.v2.model.deployment_gates_bits_deployment_analysis_rule_options import (
+    DeploymentGatesBitsDeploymentAnalysisRuleOptions,
+)
+from datadog_api_client.v2.model.deployment_gates_bits_deployment_analysis_rule_type import (
+    DeploymentGatesBitsDeploymentAnalysisRuleType,
+)
 from datadog_api_client.v2.model.deployment_gates_evaluation_configuration import DeploymentGatesEvaluationConfiguration
 from datadog_api_client.v2.model.deployment_gates_evaluation_request import DeploymentGatesEvaluationRequest
 from datadog_api_client.v2.model.deployment_gates_evaluation_request_attributes import (
@@ -3646,7 +3820,26 @@ from datadog_api_client.v2.model.deployment_gates_list_response_meta_page import
 from datadog_api_client.v2.model.deployment_gates_monitor_rule import DeploymentGatesMonitorRule
 from datadog_api_client.v2.model.deployment_gates_monitor_rule_options import DeploymentGatesMonitorRuleOptions
 from datadog_api_client.v2.model.deployment_gates_monitor_rule_type import DeploymentGatesMonitorRuleType
+from datadog_api_client.v2.model.deployment_gates_rule_code_change_root_cause import (
+    DeploymentGatesRuleCodeChangeRootCause,
+)
+from datadog_api_client.v2.model.deployment_gates_rule_code_change_root_cause_type import (
+    DeploymentGatesRuleCodeChangeRootCauseType,
+)
+from datadog_api_client.v2.model.deployment_gates_rule_infra_root_cause import DeploymentGatesRuleInfraRootCause
+from datadog_api_client.v2.model.deployment_gates_rule_infra_root_cause_type import (
+    DeploymentGatesRuleInfraRootCauseType,
+)
+from datadog_api_client.v2.model.deployment_gates_rule_recommendation import DeploymentGatesRuleRecommendation
+from datadog_api_client.v2.model.deployment_gates_rule_recommendation_action import (
+    DeploymentGatesRuleRecommendationAction,
+)
 from datadog_api_client.v2.model.deployment_gates_rule_response import DeploymentGatesRuleResponse
+from datadog_api_client.v2.model.deployment_gates_rule_root_cause import DeploymentGatesRuleRootCause
+from datadog_api_client.v2.model.deployment_gates_rule_service_root_cause import DeploymentGatesRuleServiceRootCause
+from datadog_api_client.v2.model.deployment_gates_rule_service_root_cause_type import (
+    DeploymentGatesRuleServiceRootCauseType,
+)
 from datadog_api_client.v2.model.deployment_metadata import DeploymentMetadata
 from datadog_api_client.v2.model.deployment_relationship import DeploymentRelationship
 from datadog_api_client.v2.model.deployment_relationship_data import DeploymentRelationshipData
@@ -3733,8 +3926,6 @@ from datadog_api_client.v2.model.downtime_response_attributes import DowntimeRes
 from datadog_api_client.v2.model.downtime_response_data import DowntimeResponseData
 from datadog_api_client.v2.model.downtime_response_included_item import DowntimeResponseIncludedItem
 from datadog_api_client.v2.model.downtime_run_as_item import DowntimeRunAsItem
-from datadog_api_client.v2.model.downtime_run_as_principal import DowntimeRunAsPrincipal
-from datadog_api_client.v2.model.downtime_run_as_principal_type import DowntimeRunAsPrincipalType
 from datadog_api_client.v2.model.downtime_schedule_create_request import DowntimeScheduleCreateRequest
 from datadog_api_client.v2.model.downtime_schedule_current_downtime_response import (
     DowntimeScheduleCurrentDowntimeResponse,
@@ -3997,6 +4188,20 @@ from datadog_api_client.v2.model.entity_response_included_schema_attributes impo
 )
 from datadog_api_client.v2.model.entity_response_included_schema_type import EntityResponseIncludedSchemaType
 from datadog_api_client.v2.model.entity_response_meta import EntityResponseMeta
+from datadog_api_client.v2.model.entity_risk_contributor import EntityRiskContributor
+from datadog_api_client.v2.model.entity_risk_contributor_custom import EntityRiskContributorCustom
+from datadog_api_client.v2.model.entity_risk_contributor_stats_element_type import EntityRiskContributorStatsElementType
+from datadog_api_client.v2.model.entity_risk_contributor_type import EntityRiskContributorType
+from datadog_api_client.v2.model.entity_risk_contributor_type_stats import EntityRiskContributorTypeStats
+from datadog_api_client.v2.model.entity_risk_contributors_attributes import EntityRiskContributorsAttributes
+from datadog_api_client.v2.model.entity_risk_contributors_custom import EntityRiskContributorsCustom
+from datadog_api_client.v2.model.entity_risk_contributors_data import EntityRiskContributorsData
+from datadog_api_client.v2.model.entity_risk_contributors_response import EntityRiskContributorsResponse
+from datadog_api_client.v2.model.entity_risk_contributors_sort import EntityRiskContributorsSort
+from datadog_api_client.v2.model.entity_risk_contributors_type import EntityRiskContributorsType
+from datadog_api_client.v2.model.entity_risk_score_contribution import EntityRiskScoreContribution
+from datadog_api_client.v2.model.entity_risk_score_contribution_type import EntityRiskScoreContributionType
+from datadog_api_client.v2.model.entity_risk_score_modifier import EntityRiskScoreModifier
 from datadog_api_client.v2.model.entity_to_incidents import EntityToIncidents
 from datadog_api_client.v2.model.entity_to_oncalls import EntityToOncalls
 from datadog_api_client.v2.model.entity_to_raw_schema import EntityToRawSchema
@@ -4046,11 +4251,32 @@ from datadog_api_client.v2.model.environment_subject_authorization_state import 
 from datadog_api_client.v2.model.environments_pagination_meta import EnvironmentsPaginationMeta
 from datadog_api_client.v2.model.environments_pagination_meta_page import EnvironmentsPaginationMetaPage
 from datadog_api_client.v2.model.error_handler import ErrorHandler
+from datadog_api_client.v2.model.error_tracking_ingestion_source import ErrorTrackingIngestionSource
+from datadog_api_client.v2.model.error_tracking_ingestion_summary import ErrorTrackingIngestionSummary
+from datadog_api_client.v2.model.error_tracking_ingestion_summary_attributes import (
+    ErrorTrackingIngestionSummaryAttributes,
+)
+from datadog_api_client.v2.model.error_tracking_ingestion_summary_response import ErrorTrackingIngestionSummaryResponse
+from datadog_api_client.v2.model.error_tracking_ingestion_summary_type import ErrorTrackingIngestionSummaryType
+from datadog_api_client.v2.model.error_tracking_ingestion_top import ErrorTrackingIngestionTop
+from datadog_api_client.v2.model.error_tracking_ingestion_top_value import ErrorTrackingIngestionTopValue
+from datadog_api_client.v2.model.error_tracking_skip_reason import ErrorTrackingSkipReason
+from datadog_api_client.v2.model.error_tracking_skip_reason_attributes import ErrorTrackingSkipReasonAttributes
+from datadog_api_client.v2.model.error_tracking_skip_reason_explanation import ErrorTrackingSkipReasonExplanation
+from datadog_api_client.v2.model.error_tracking_skip_reason_explanations import ErrorTrackingSkipReasonExplanations
+from datadog_api_client.v2.model.error_tracking_skip_reason_link import ErrorTrackingSkipReasonLink
+from datadog_api_client.v2.model.error_tracking_skip_reason_managed_in import ErrorTrackingSkipReasonManagedIn
+from datadog_api_client.v2.model.error_tracking_skip_reason_severity import ErrorTrackingSkipReasonSeverity
+from datadog_api_client.v2.model.error_tracking_skip_reason_type import ErrorTrackingSkipReasonType
+from datadog_api_client.v2.model.error_tracking_skip_reasons_response import ErrorTrackingSkipReasonsResponse
+from datadog_api_client.v2.model.error_tracking_skipped_errors import ErrorTrackingSkippedErrors
+from datadog_api_client.v2.model.error_tracking_tracked_errors import ErrorTrackingTrackedErrors
 from datadog_api_client.v2.model.escalation import Escalation
 from datadog_api_client.v2.model.escalation_policies import EscalationPolicies
 from datadog_api_client.v2.model.escalation_policies_response_meta import EscalationPoliciesResponseMeta
 from datadog_api_client.v2.model.escalation_policies_response_meta_page import EscalationPoliciesResponseMetaPage
 from datadog_api_client.v2.model.escalation_policy import EscalationPolicy
+from datadog_api_client.v2.model.escalation_policy_agent import EscalationPolicyAgent
 from datadog_api_client.v2.model.escalation_policy_create_request import EscalationPolicyCreateRequest
 from datadog_api_client.v2.model.escalation_policy_create_request_data import EscalationPolicyCreateRequestData
 from datadog_api_client.v2.model.escalation_policy_create_request_data_attributes import (
@@ -4136,6 +4362,61 @@ from datadog_api_client.v2.model.event_create_response_payload_links import Even
 from datadog_api_client.v2.model.event_payload import EventPayload
 from datadog_api_client.v2.model.event_payload_attributes import EventPayloadAttributes
 from datadog_api_client.v2.model.event_payload_integration_id import EventPayloadIntegrationId
+from datadog_api_client.v2.model.event_pipeline_aggregation_key_processor import EventPipelineAggregationKeyProcessor
+from datadog_api_client.v2.model.event_pipeline_aggregation_key_processor_type import (
+    EventPipelineAggregationKeyProcessorType,
+)
+from datadog_api_client.v2.model.event_pipeline_arithmetic_processor import EventPipelineArithmeticProcessor
+from datadog_api_client.v2.model.event_pipeline_arithmetic_processor_type import EventPipelineArithmeticProcessorType
+from datadog_api_client.v2.model.event_pipeline_attribute_remapper import EventPipelineAttributeRemapper
+from datadog_api_client.v2.model.event_pipeline_attribute_remapper_target_format import (
+    EventPipelineAttributeRemapperTargetFormat,
+)
+from datadog_api_client.v2.model.event_pipeline_attribute_remapper_type import EventPipelineAttributeRemapperType
+from datadog_api_client.v2.model.event_pipeline_attributes import EventPipelineAttributes
+from datadog_api_client.v2.model.event_pipeline_category_processor import EventPipelineCategoryProcessor
+from datadog_api_client.v2.model.event_pipeline_category_processor_category import (
+    EventPipelineCategoryProcessorCategory,
+)
+from datadog_api_client.v2.model.event_pipeline_category_processor_type import EventPipelineCategoryProcessorType
+from datadog_api_client.v2.model.event_pipeline_create_attributes import EventPipelineCreateAttributes
+from datadog_api_client.v2.model.event_pipeline_create_data import EventPipelineCreateData
+from datadog_api_client.v2.model.event_pipeline_create_request import EventPipelineCreateRequest
+from datadog_api_client.v2.model.event_pipeline_data import EventPipelineData
+from datadog_api_client.v2.model.event_pipeline_date_remapper import EventPipelineDateRemapper
+from datadog_api_client.v2.model.event_pipeline_date_remapper_type import EventPipelineDateRemapperType
+from datadog_api_client.v2.model.event_pipeline_filter import EventPipelineFilter
+from datadog_api_client.v2.model.event_pipeline_grok_parser import EventPipelineGrokParser
+from datadog_api_client.v2.model.event_pipeline_grok_parser_rules import EventPipelineGrokParserRules
+from datadog_api_client.v2.model.event_pipeline_grok_parser_type import EventPipelineGrokParserType
+from datadog_api_client.v2.model.event_pipeline_lookup_processor import EventPipelineLookupProcessor
+from datadog_api_client.v2.model.event_pipeline_lookup_processor_type import EventPipelineLookupProcessorType
+from datadog_api_client.v2.model.event_pipeline_order_attributes import EventPipelineOrderAttributes
+from datadog_api_client.v2.model.event_pipeline_order_data import EventPipelineOrderData
+from datadog_api_client.v2.model.event_pipeline_order_response import EventPipelineOrderResponse
+from datadog_api_client.v2.model.event_pipeline_order_type import EventPipelineOrderType
+from datadog_api_client.v2.model.event_pipeline_order_update_data import EventPipelineOrderUpdateData
+from datadog_api_client.v2.model.event_pipeline_order_update_request import EventPipelineOrderUpdateRequest
+from datadog_api_client.v2.model.event_pipeline_processor import EventPipelineProcessor
+from datadog_api_client.v2.model.event_pipeline_reference_table_lookup_processor import (
+    EventPipelineReferenceTableLookupProcessor,
+)
+from datadog_api_client.v2.model.event_pipeline_response import EventPipelineResponse
+from datadog_api_client.v2.model.event_pipeline_service_remapper import EventPipelineServiceRemapper
+from datadog_api_client.v2.model.event_pipeline_service_remapper_type import EventPipelineServiceRemapperType
+from datadog_api_client.v2.model.event_pipeline_status_remapper import EventPipelineStatusRemapper
+from datadog_api_client.v2.model.event_pipeline_status_remapper_type import EventPipelineStatusRemapperType
+from datadog_api_client.v2.model.event_pipeline_string_builder_processor import EventPipelineStringBuilderProcessor
+from datadog_api_client.v2.model.event_pipeline_string_builder_processor_type import (
+    EventPipelineStringBuilderProcessorType,
+)
+from datadog_api_client.v2.model.event_pipeline_type import EventPipelineType
+from datadog_api_client.v2.model.event_pipeline_update_attributes import EventPipelineUpdateAttributes
+from datadog_api_client.v2.model.event_pipeline_update_data import EventPipelineUpdateData
+from datadog_api_client.v2.model.event_pipeline_update_request import EventPipelineUpdateRequest
+from datadog_api_client.v2.model.event_pipeline_vrl_processor import EventPipelineVrlProcessor
+from datadog_api_client.v2.model.event_pipeline_vrl_processor_type import EventPipelineVrlProcessorType
+from datadog_api_client.v2.model.event_pipelines_list_response import EventPipelinesListResponse
 from datadog_api_client.v2.model.event_priority import EventPriority
 from datadog_api_client.v2.model.event_response import EventResponse
 from datadog_api_client.v2.model.event_response_attributes import EventResponseAttributes
@@ -5000,6 +5281,12 @@ from datadog_api_client.v2.model.fastly_service_response import FastlyServiceRes
 from datadog_api_client.v2.model.fastly_service_type import FastlyServiceType
 from datadog_api_client.v2.model.fastly_services_response import FastlyServicesResponse
 from datadog_api_client.v2.model.feature_flag import FeatureFlag
+from datadog_api_client.v2.model.feature_flag_api_error_response import FeatureFlagAPIErrorResponse
+from datadog_api_client.v2.model.feature_flag_approval_required import FeatureFlagApprovalRequired
+from datadog_api_client.v2.model.feature_flag_approval_required_attributes import FeatureFlagApprovalRequiredAttributes
+from datadog_api_client.v2.model.feature_flag_approval_required_data_type import FeatureFlagApprovalRequiredDataType
+from datadog_api_client.v2.model.feature_flag_approval_required_response import FeatureFlagApprovalRequiredResponse
+from datadog_api_client.v2.model.feature_flag_approvals_data_type import FeatureFlagApprovalsDataType
 from datadog_api_client.v2.model.feature_flag_attributes import FeatureFlagAttributes
 from datadog_api_client.v2.model.feature_flag_bucketing_mode import FeatureFlagBucketingMode
 from datadog_api_client.v2.model.feature_flag_change_event import FeatureFlagChangeEvent
@@ -5019,11 +5306,14 @@ from datadog_api_client.v2.model.feature_flag_change_event_suggestion_status imp
     FeatureFlagChangeEventSuggestionStatus,
 )
 from datadog_api_client.v2.model.feature_flag_change_event_type import FeatureFlagChangeEventType
+from datadog_api_client.v2.model.feature_flag_creation_source import FeatureFlagCreationSource
 from datadog_api_client.v2.model.feature_flag_distribution_channel import FeatureFlagDistributionChannel
 from datadog_api_client.v2.model.feature_flag_environment import FeatureFlagEnvironment
 from datadog_api_client.v2.model.feature_flag_environment_list_item import FeatureFlagEnvironmentListItem
+from datadog_api_client.v2.model.feature_flag_forbidden_response import FeatureFlagForbiddenResponse
 from datadog_api_client.v2.model.feature_flag_history_pagination_meta import FeatureFlagHistoryPaginationMeta
 from datadog_api_client.v2.model.feature_flag_history_pagination_meta_page import FeatureFlagHistoryPaginationMetaPage
+from datadog_api_client.v2.model.feature_flag_jsonapi_error_response import FeatureFlagJSONAPIErrorResponse
 from datadog_api_client.v2.model.feature_flag_list_item import FeatureFlagListItem
 from datadog_api_client.v2.model.feature_flag_list_item_attributes import FeatureFlagListItemAttributes
 from datadog_api_client.v2.model.feature_flag_production_status import FeatureFlagProductionStatus
@@ -5034,6 +5324,19 @@ from datadog_api_client.v2.model.feature_flag_staleness_recommended_action impor
 from datadog_api_client.v2.model.feature_flag_staleness_status import FeatureFlagStalenessStatus
 from datadog_api_client.v2.model.feature_flag_staleness_status_override import FeatureFlagStalenessStatusOverride
 from datadog_api_client.v2.model.feature_flag_status import FeatureFlagStatus
+from datadog_api_client.v2.model.feature_flag_suggestion import FeatureFlagSuggestion
+from datadog_api_client.v2.model.feature_flag_suggestion_attributes import FeatureFlagSuggestionAttributes
+from datadog_api_client.v2.model.feature_flag_suggestion_attributes_current_status import (
+    FeatureFlagSuggestionAttributesCurrentStatus,
+)
+from datadog_api_client.v2.model.feature_flag_suggestion_attributes_lifecycle_status import (
+    FeatureFlagSuggestionAttributesLifecycleStatus,
+)
+from datadog_api_client.v2.model.feature_flag_suggestion_data_type import FeatureFlagSuggestionDataType
+from datadog_api_client.v2.model.feature_flag_suggestion_experiment_action import FeatureFlagSuggestionExperimentAction
+from datadog_api_client.v2.model.feature_flag_suggestion_metadata import FeatureFlagSuggestionMetadata
+from datadog_api_client.v2.model.feature_flag_suggestion_metadata_request import FeatureFlagSuggestionMetadataRequest
+from datadog_api_client.v2.model.feature_flag_suggestion_response import FeatureFlagSuggestionResponse
 from datadog_api_client.v2.model.feature_flags_pagination_links import FeatureFlagsPaginationLinks
 from datadog_api_client.v2.model.feature_flags_pagination_meta import FeatureFlagsPaginationMeta
 from datadog_api_client.v2.model.feature_flags_pagination_meta_page import FeatureFlagsPaginationMetaPage
@@ -5063,6 +5366,34 @@ from datadog_api_client.v2.model.finding_linear_issue import FindingLinearIssue
 from datadog_api_client.v2.model.finding_linear_issue_result import FindingLinearIssueResult
 from datadog_api_client.v2.model.finding_mute import FindingMute
 from datadog_api_client.v2.model.finding_mute_reason import FindingMuteReason
+from datadog_api_client.v2.model.finding_notification_preview_response import FindingNotificationPreviewResponse
+from datadog_api_client.v2.model.finding_notification_preview_response_attributes import (
+    FindingNotificationPreviewResponseAttributes,
+)
+from datadog_api_client.v2.model.finding_notification_preview_response_data import (
+    FindingNotificationPreviewResponseData,
+)
+from datadog_api_client.v2.model.finding_notification_preview_response_type import (
+    FindingNotificationPreviewResponseType,
+)
+from datadog_api_client.v2.model.finding_notification_preview_result import FindingNotificationPreviewResult
+from datadog_api_client.v2.model.finding_notification_preview_status import FindingNotificationPreviewStatus
+from datadog_api_client.v2.model.finding_notification_rule import FindingNotificationRule
+from datadog_api_client.v2.model.finding_notification_rule_aggregation import FindingNotificationRuleAggregation
+from datadog_api_client.v2.model.finding_notification_rule_attributes import FindingNotificationRuleAttributes
+from datadog_api_client.v2.model.finding_notification_rule_dynamic_routing import FindingNotificationRuleDynamicRouting
+from datadog_api_client.v2.model.finding_notification_rule_finding_type import FindingNotificationRuleFindingType
+from datadog_api_client.v2.model.finding_notification_rule_list_links import FindingNotificationRuleListLinks
+from datadog_api_client.v2.model.finding_notification_rule_list_meta import FindingNotificationRuleListMeta
+from datadog_api_client.v2.model.finding_notification_rule_list_page_info import FindingNotificationRuleListPageInfo
+from datadog_api_client.v2.model.finding_notification_rule_list_response import FindingNotificationRuleListResponse
+from datadog_api_client.v2.model.finding_notification_rule_manual_routing import FindingNotificationRuleManualRouting
+from datadog_api_client.v2.model.finding_notification_rule_response import FindingNotificationRuleResponse
+from datadog_api_client.v2.model.finding_notification_rule_routing import FindingNotificationRuleRouting
+from datadog_api_client.v2.model.finding_notification_rule_routing_mode import FindingNotificationRuleRoutingMode
+from datadog_api_client.v2.model.finding_notification_rule_scope import FindingNotificationRuleScope
+from datadog_api_client.v2.model.finding_notification_rule_type import FindingNotificationRuleType
+from datadog_api_client.v2.model.finding_notification_rule_user import FindingNotificationRuleUser
 from datadog_api_client.v2.model.finding_rule import FindingRule
 from datadog_api_client.v2.model.finding_service_now_ticket import FindingServiceNowTicket
 from datadog_api_client.v2.model.finding_service_now_ticket_result import FindingServiceNowTicketResult
@@ -5113,6 +5444,28 @@ from datadog_api_client.v2.model.fleet_agent_versions_v2_response_meta import Fl
 from datadog_api_client.v2.model.fleet_agents_v2_page import FleetAgentsV2Page
 from datadog_api_client.v2.model.fleet_agents_v2_response import FleetAgentsV2Response
 from datadog_api_client.v2.model.fleet_agents_v2_response_meta import FleetAgentsV2ResponseMeta
+from datadog_api_client.v2.model.fleet_config_policies_v2_page import FleetConfigPoliciesV2Page
+from datadog_api_client.v2.model.fleet_config_policies_v2_response import FleetConfigPoliciesV2Response
+from datadog_api_client.v2.model.fleet_config_policies_v2_response_meta import FleetConfigPoliciesV2ResponseMeta
+from datadog_api_client.v2.model.fleet_config_policy_v2 import FleetConfigPolicyV2
+from datadog_api_client.v2.model.fleet_config_policy_v2_attributes import FleetConfigPolicyV2Attributes
+from datadog_api_client.v2.model.fleet_config_policy_v2_create_attributes import FleetConfigPolicyV2CreateAttributes
+from datadog_api_client.v2.model.fleet_config_policy_v2_create_data import FleetConfigPolicyV2CreateData
+from datadog_api_client.v2.model.fleet_config_policy_v2_create_request import FleetConfigPolicyV2CreateRequest
+from datadog_api_client.v2.model.fleet_config_policy_v2_host_status_counts import FleetConfigPolicyV2HostStatusCounts
+from datadog_api_client.v2.model.fleet_config_policy_v2_reconciliation_summary import (
+    FleetConfigPolicyV2ReconciliationSummary,
+)
+from datadog_api_client.v2.model.fleet_config_policy_v2_resource_type import FleetConfigPolicyV2ResourceType
+from datadog_api_client.v2.model.fleet_config_policy_v2_response import FleetConfigPolicyV2Response
+from datadog_api_client.v2.model.fleet_config_policy_v2_status import FleetConfigPolicyV2Status
+from datadog_api_client.v2.model.fleet_config_policy_v2_target_package import FleetConfigPolicyV2TargetPackage
+from datadog_api_client.v2.model.fleet_config_policy_v2_update_attributes import FleetConfigPolicyV2UpdateAttributes
+from datadog_api_client.v2.model.fleet_config_policy_v2_update_data import FleetConfigPolicyV2UpdateData
+from datadog_api_client.v2.model.fleet_config_policy_v2_update_request import FleetConfigPolicyV2UpdateRequest
+from datadog_api_client.v2.model.fleet_config_policy_v2_write import FleetConfigPolicyV2Write
+from datadog_api_client.v2.model.fleet_config_policy_v2_write_attributes import FleetConfigPolicyV2WriteAttributes
+from datadog_api_client.v2.model.fleet_config_policy_v2_write_response import FleetConfigPolicyV2WriteResponse
 from datadog_api_client.v2.model.fleet_configuration_file_v2 import FleetConfigurationFileV2
 from datadog_api_client.v2.model.fleet_configuration_layer import FleetConfigurationLayer
 from datadog_api_client.v2.model.fleet_deployment import FleetDeployment
@@ -5254,6 +5607,8 @@ from datadog_api_client.v2.model.gcp_integration_update import GCPIntegrationUpd
 from datadog_api_client.v2.model.gcp_metric_namespace_config import GCPMetricNamespaceConfig
 from datadog_api_client.v2.model.gcp_monitored_resource_config import GCPMonitoredResourceConfig
 from datadog_api_client.v2.model.gcp_monitored_resource_config_type import GCPMonitoredResourceConfigType
+from datadog_api_client.v2.model.gcp_project_filter_config import GCPProjectFilterConfig
+from datadog_api_client.v2.model.gcp_project_filter_config_type import GCPProjectFilterConfigType
 from datadog_api_client.v2.model.gcpsts_delegate_account import GCPSTSDelegateAccount
 from datadog_api_client.v2.model.gcpsts_delegate_account_attributes import GCPSTSDelegateAccountAttributes
 from datadog_api_client.v2.model.gcpsts_delegate_account_response import GCPSTSDelegateAccountResponse
@@ -5332,6 +5687,17 @@ from datadog_api_client.v2.model.generate_cost_tag_description_response import G
 from datadog_api_client.v2.model.generated_cost_tag_description import GeneratedCostTagDescription
 from datadog_api_client.v2.model.generated_cost_tag_description_attributes import GeneratedCostTagDescriptionAttributes
 from datadog_api_client.v2.model.generated_cost_tag_description_type import GeneratedCostTagDescriptionType
+from datadog_api_client.v2.model.generated_metric import GeneratedMetric
+from datadog_api_client.v2.model.generated_metric_attributes_relationship import GeneratedMetricAttributesRelationship
+from datadog_api_client.v2.model.generated_metric_attributes_relationship_data import (
+    GeneratedMetricAttributesRelationshipData,
+)
+from datadog_api_client.v2.model.generated_metric_attributes_relationship_links import (
+    GeneratedMetricAttributesRelationshipLinks,
+)
+from datadog_api_client.v2.model.generated_metric_attributes_type import GeneratedMetricAttributesType
+from datadog_api_client.v2.model.generated_metric_relationships import GeneratedMetricRelationships
+from datadog_api_client.v2.model.generated_metric_type import GeneratedMetricType
 from datadog_api_client.v2.model.get_action_connection_response import GetActionConnectionResponse
 from datadog_api_client.v2.model.get_app_key_registration_response import GetAppKeyRegistrationResponse
 from datadog_api_client.v2.model.get_app_response import GetAppResponse
@@ -5408,6 +5774,7 @@ from datadog_api_client.v2.model.get_multiple_rulesets_response_data_attributes_
     GetMultipleRulesetsResponseDataAttributesRulesetsItemsRulesItemsTestsItems,
 )
 from datadog_api_client.v2.model.get_multiple_rulesets_response_data_type import GetMultipleRulesetsResponseDataType
+from datadog_api_client.v2.model.get_remediation_group_response import GetRemediationGroupResponse
 from datadog_api_client.v2.model.get_resource_evaluation_filters_response import GetResourceEvaluationFiltersResponse
 from datadog_api_client.v2.model.get_resource_evaluation_filters_response_data import (
     GetResourceEvaluationFiltersResponseData,
@@ -5737,6 +6104,129 @@ from datadog_api_client.v2.model.governance_notification_settings_update_data im
 from datadog_api_client.v2.model.governance_notification_settings_update_request import (
     GovernanceNotificationSettingsUpdateRequest,
 )
+from datadog_api_client.v2.model.gpu_benchmark_attributes import GpuBenchmarkAttributes
+from datadog_api_client.v2.model.gpu_benchmark_comparability import GpuBenchmarkComparability
+from datadog_api_client.v2.model.gpu_benchmark_comparison_source import GpuBenchmarkComparisonSource
+from datadog_api_client.v2.model.gpu_benchmark_config_capture import GpuBenchmarkConfigCapture
+from datadog_api_client.v2.model.gpu_benchmark_config_capture_status import GpuBenchmarkConfigCaptureStatus
+from datadog_api_client.v2.model.gpu_benchmark_config_group import GpuBenchmarkConfigGroup
+from datadog_api_client.v2.model.gpu_benchmark_config_group_role import GpuBenchmarkConfigGroupRole
+from datadog_api_client.v2.model.gpu_benchmark_config_setting import GpuBenchmarkConfigSetting
+from datadog_api_client.v2.model.gpu_benchmark_config_setting_source import GpuBenchmarkConfigSettingSource
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_attributes import GpuBenchmarkConnectionTestAttributes
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_create_attributes import (
+    GpuBenchmarkConnectionTestCreateAttributes,
+)
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_create_data import GpuBenchmarkConnectionTestCreateData
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_data import GpuBenchmarkConnectionTestData
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_request import GpuBenchmarkConnectionTestRequest
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_response import GpuBenchmarkConnectionTestResponse
+from datadog_api_client.v2.model.gpu_benchmark_connection_test_type import GpuBenchmarkConnectionTestType
+from datadog_api_client.v2.model.gpu_benchmark_cost import GpuBenchmarkCost
+from datadog_api_client.v2.model.gpu_benchmark_cost_gpus import GpuBenchmarkCostGpus
+from datadog_api_client.v2.model.gpu_benchmark_cost_source import GpuBenchmarkCostSource
+from datadog_api_client.v2.model.gpu_benchmark_create_attributes import GpuBenchmarkCreateAttributes
+from datadog_api_client.v2.model.gpu_benchmark_create_data import GpuBenchmarkCreateData
+from datadog_api_client.v2.model.gpu_benchmark_create_request import GpuBenchmarkCreateRequest
+from datadog_api_client.v2.model.gpu_benchmark_data import GpuBenchmarkData
+from datadog_api_client.v2.model.gpu_benchmark_dataset import GpuBenchmarkDataset
+from datadog_api_client.v2.model.gpu_benchmark_dataset_attributes import GpuBenchmarkDatasetAttributes
+from datadog_api_client.v2.model.gpu_benchmark_dataset_complete_attributes import GpuBenchmarkDatasetCompleteAttributes
+from datadog_api_client.v2.model.gpu_benchmark_dataset_complete_data import GpuBenchmarkDatasetCompleteData
+from datadog_api_client.v2.model.gpu_benchmark_dataset_complete_request import GpuBenchmarkDatasetCompleteRequest
+from datadog_api_client.v2.model.gpu_benchmark_dataset_create_attributes import GpuBenchmarkDatasetCreateAttributes
+from datadog_api_client.v2.model.gpu_benchmark_dataset_create_data import GpuBenchmarkDatasetCreateData
+from datadog_api_client.v2.model.gpu_benchmark_dataset_create_request import GpuBenchmarkDatasetCreateRequest
+from datadog_api_client.v2.model.gpu_benchmark_dataset_format import GpuBenchmarkDatasetFormat
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part import GpuBenchmarkDatasetPart
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part_attributes import GpuBenchmarkDatasetPartAttributes
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part_encoding import GpuBenchmarkDatasetPartEncoding
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part_response import GpuBenchmarkDatasetPartResponse
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part_type import GpuBenchmarkDatasetPartType
+from datadog_api_client.v2.model.gpu_benchmark_dataset_part_upload_request import GpuBenchmarkDatasetPartUploadRequest
+from datadog_api_client.v2.model.gpu_benchmark_dataset_replay import GpuBenchmarkDatasetReplay
+from datadog_api_client.v2.model.gpu_benchmark_dataset_response import GpuBenchmarkDatasetResponse
+from datadog_api_client.v2.model.gpu_benchmark_dataset_status import GpuBenchmarkDatasetStatus
+from datadog_api_client.v2.model.gpu_benchmark_dataset_type import GpuBenchmarkDatasetType
+from datadog_api_client.v2.model.gpu_benchmark_dataset_volume import GpuBenchmarkDatasetVolume
+from datadog_api_client.v2.model.gpu_benchmark_datasets_response import GpuBenchmarkDatasetsResponse
+from datadog_api_client.v2.model.gpu_benchmark_datasets_response_meta import GpuBenchmarkDatasetsResponseMeta
+from datadog_api_client.v2.model.gpu_benchmark_deployment import GpuBenchmarkDeployment
+from datadog_api_client.v2.model.gpu_benchmark_deployment_config import GpuBenchmarkDeploymentConfig
+from datadog_api_client.v2.model.gpu_benchmark_deployment_setting_diff import GpuBenchmarkDeploymentSettingDiff
+from datadog_api_client.v2.model.gpu_benchmark_deployment_source import GpuBenchmarkDeploymentSource
+from datadog_api_client.v2.model.gpu_benchmark_deployment_tag_key import GpuBenchmarkDeploymentTagKey
+from datadog_api_client.v2.model.gpu_benchmark_deployment_update import GpuBenchmarkDeploymentUpdate
+from datadog_api_client.v2.model.gpu_benchmark_distribution import GpuBenchmarkDistribution
+from datadog_api_client.v2.model.gpu_benchmark_endpoint import GpuBenchmarkEndpoint
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_attributes import GpuBenchmarkEndpointConfigAttributes
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_data import GpuBenchmarkEndpointConfigData
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_group import GpuBenchmarkEndpointConfigGroup
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_request import GpuBenchmarkEndpointConfigRequest
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_setting import GpuBenchmarkEndpointConfigSetting
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_source import GpuBenchmarkEndpointConfigSource
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_config_type import GpuBenchmarkEndpointConfigType
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_input import GpuBenchmarkEndpointInput
+from datadog_api_client.v2.model.gpu_benchmark_endpoint_update import GpuBenchmarkEndpointUpdate
+from datadog_api_client.v2.model.gpu_benchmark_extra_body import GpuBenchmarkExtraBody
+from datadog_api_client.v2.model.gpu_benchmark_gpu import GpuBenchmarkGpu
+from datadog_api_client.v2.model.gpu_benchmark_header_input import GpuBenchmarkHeaderInput
+from datadog_api_client.v2.model.gpu_benchmark_header_name import GpuBenchmarkHeaderName
+from datadog_api_client.v2.model.gpu_benchmark_inference_engine import GpuBenchmarkInferenceEngine
+from datadog_api_client.v2.model.gpu_benchmark_latency_stats import GpuBenchmarkLatencyStats
+from datadog_api_client.v2.model.gpu_benchmark_list_meta import GpuBenchmarkListMeta
+from datadog_api_client.v2.model.gpu_benchmark_location import GpuBenchmarkLocation
+from datadog_api_client.v2.model.gpu_benchmark_location_type import GpuBenchmarkLocationType
+from datadog_api_client.v2.model.gpu_benchmark_metric_delta import GpuBenchmarkMetricDelta
+from datadog_api_client.v2.model.gpu_benchmark_metric_significance import GpuBenchmarkMetricSignificance
+from datadog_api_client.v2.model.gpu_benchmark_response import GpuBenchmarkResponse
+from datadog_api_client.v2.model.gpu_benchmark_run_attributes import GpuBenchmarkRunAttributes
+from datadog_api_client.v2.model.gpu_benchmark_run_comparison_attributes import GpuBenchmarkRunComparisonAttributes
+from datadog_api_client.v2.model.gpu_benchmark_run_comparison_data import GpuBenchmarkRunComparisonData
+from datadog_api_client.v2.model.gpu_benchmark_run_comparison_response import GpuBenchmarkRunComparisonResponse
+from datadog_api_client.v2.model.gpu_benchmark_run_comparison_type import GpuBenchmarkRunComparisonType
+from datadog_api_client.v2.model.gpu_benchmark_run_data import GpuBenchmarkRunData
+from datadog_api_client.v2.model.gpu_benchmark_run_response import GpuBenchmarkRunResponse
+from datadog_api_client.v2.model.gpu_benchmark_run_status import GpuBenchmarkRunStatus
+from datadog_api_client.v2.model.gpu_benchmark_run_summary import GpuBenchmarkRunSummary
+from datadog_api_client.v2.model.gpu_benchmark_run_type import GpuBenchmarkRunType
+from datadog_api_client.v2.model.gpu_benchmark_run_verdict import GpuBenchmarkRunVerdict
+from datadog_api_client.v2.model.gpu_benchmark_runs_response import GpuBenchmarkRunsResponse
+from datadog_api_client.v2.model.gpu_benchmark_scenario import GpuBenchmarkScenario
+from datadog_api_client.v2.model.gpu_benchmark_scenario_context import GpuBenchmarkScenarioContext
+from datadog_api_client.v2.model.gpu_benchmark_scenario_name import GpuBenchmarkScenarioName
+from datadog_api_client.v2.model.gpu_benchmark_schedule import GpuBenchmarkSchedule
+from datadog_api_client.v2.model.gpu_benchmark_schedule_input import GpuBenchmarkScheduleInput
+from datadog_api_client.v2.model.gpu_benchmark_session_duration_stats import GpuBenchmarkSessionDurationStats
+from datadog_api_client.v2.model.gpu_benchmark_session_summary import GpuBenchmarkSessionSummary
+from datadog_api_client.v2.model.gpu_benchmark_setting_diff import GpuBenchmarkSettingDiff
+from datadog_api_client.v2.model.gpu_benchmark_sweep_attributes import GpuBenchmarkSweepAttributes
+from datadog_api_client.v2.model.gpu_benchmark_sweep_comparison_attributes import GpuBenchmarkSweepComparisonAttributes
+from datadog_api_client.v2.model.gpu_benchmark_sweep_comparison_data import GpuBenchmarkSweepComparisonData
+from datadog_api_client.v2.model.gpu_benchmark_sweep_comparison_response import GpuBenchmarkSweepComparisonResponse
+from datadog_api_client.v2.model.gpu_benchmark_sweep_comparison_step import GpuBenchmarkSweepComparisonStep
+from datadog_api_client.v2.model.gpu_benchmark_sweep_comparison_type import GpuBenchmarkSweepComparisonType
+from datadog_api_client.v2.model.gpu_benchmark_sweep_create_attributes import GpuBenchmarkSweepCreateAttributes
+from datadog_api_client.v2.model.gpu_benchmark_sweep_create_data import GpuBenchmarkSweepCreateData
+from datadog_api_client.v2.model.gpu_benchmark_sweep_create_request import GpuBenchmarkSweepCreateRequest
+from datadog_api_client.v2.model.gpu_benchmark_sweep_data import GpuBenchmarkSweepData
+from datadog_api_client.v2.model.gpu_benchmark_sweep_kind import GpuBenchmarkSweepKind
+from datadog_api_client.v2.model.gpu_benchmark_sweep_response import GpuBenchmarkSweepResponse
+from datadog_api_client.v2.model.gpu_benchmark_sweep_result import GpuBenchmarkSweepResult
+from datadog_api_client.v2.model.gpu_benchmark_sweep_result_kind import GpuBenchmarkSweepResultKind
+from datadog_api_client.v2.model.gpu_benchmark_sweep_status import GpuBenchmarkSweepStatus
+from datadog_api_client.v2.model.gpu_benchmark_sweep_step import GpuBenchmarkSweepStep
+from datadog_api_client.v2.model.gpu_benchmark_sweep_type import GpuBenchmarkSweepType
+from datadog_api_client.v2.model.gpu_benchmark_sweeps_response import GpuBenchmarkSweepsResponse
+from datadog_api_client.v2.model.gpu_benchmark_targets import GpuBenchmarkTargets
+from datadog_api_client.v2.model.gpu_benchmark_type import GpuBenchmarkType
+from datadog_api_client.v2.model.gpu_benchmark_update_attributes import GpuBenchmarkUpdateAttributes
+from datadog_api_client.v2.model.gpu_benchmark_update_data import GpuBenchmarkUpdateData
+from datadog_api_client.v2.model.gpu_benchmark_update_request import GpuBenchmarkUpdateRequest
+from datadog_api_client.v2.model.gpu_benchmark_verdict import GpuBenchmarkVerdict
+from datadog_api_client.v2.model.gpu_benchmark_workload import GpuBenchmarkWorkload
+from datadog_api_client.v2.model.gpu_benchmark_workload_dataset import GpuBenchmarkWorkloadDataset
+from datadog_api_client.v2.model.gpu_benchmarks_response import GpuBenchmarksResponse
 from datadog_api_client.v2.model.grey_noise_api_key import GreyNoiseAPIKey
 from datadog_api_client.v2.model.grey_noise_api_key_api_key import GreyNoiseAPIKeyApiKey
 from datadog_api_client.v2.model.grey_noise_api_key_type import GreyNoiseAPIKeyType
@@ -5812,7 +6302,6 @@ from datadog_api_client.v2.model.hourly_usage_measurement import HourlyUsageMeas
 from datadog_api_client.v2.model.hourly_usage_metadata import HourlyUsageMetadata
 from datadog_api_client.v2.model.hourly_usage_pagination import HourlyUsagePagination
 from datadog_api_client.v2.model.hourly_usage_response import HourlyUsageResponse
-from datadog_api_client.v2.model.hourly_usage_type import HourlyUsageType
 from datadog_api_client.v2.model.il2_cpp_sourcemap_attributes import IL2CPPSourcemapAttributes
 from datadog_api_client.v2.model.il2_cpp_sourcemap_data import IL2CPPSourcemapData
 from datadog_api_client.v2.model.il2_cpp_sourcemap_map_kind import IL2CPPSourcemapMapKind
@@ -6402,14 +6891,7 @@ from datadog_api_client.v2.model.integration_incident import IntegrationIncident
 from datadog_api_client.v2.model.integration_incident_field_mappings_items import IntegrationIncidentFieldMappingsItems
 from datadog_api_client.v2.model.integration_incident_severity_config import IntegrationIncidentSeverityConfig
 from datadog_api_client.v2.model.integration_jira import IntegrationJira
-from datadog_api_client.v2.model.integration_jira_auto_creation import IntegrationJiraAutoCreation
-from datadog_api_client.v2.model.integration_jira_metadata import IntegrationJiraMetadata
-from datadog_api_client.v2.model.integration_jira_sync import IntegrationJiraSync
-from datadog_api_client.v2.model.integration_jira_sync_due_date import IntegrationJiraSyncDueDate
-from datadog_api_client.v2.model.integration_jira_sync_properties import IntegrationJiraSyncProperties
-from datadog_api_client.v2.model.integration_jira_sync_properties_custom_fields_additional_properties import (
-    IntegrationJiraSyncPropertiesCustomFieldsAdditionalProperties,
-)
+from datadog_api_client.v2.model.integration_jira_inbound_creation import IntegrationJiraInboundCreation
 from datadog_api_client.v2.model.integration_links import IntegrationLinks
 from datadog_api_client.v2.model.integration_monitor import IntegrationMonitor
 from datadog_api_client.v2.model.integration_on_call import IntegrationOnCall
@@ -6420,14 +6902,6 @@ from datadog_api_client.v2.model.integration_on_call_escalation_queries_items_ta
     IntegrationOnCallEscalationQueriesItemsTarget,
 )
 from datadog_api_client.v2.model.integration_service_now import IntegrationServiceNow
-from datadog_api_client.v2.model.integration_service_now_auto_creation import IntegrationServiceNowAutoCreation
-from datadog_api_client.v2.model.integration_service_now_sync_config import IntegrationServiceNowSyncConfig
-from datadog_api_client.v2.model.integration_service_now_sync_config139772721534496 import (
-    IntegrationServiceNowSyncConfig139772721534496,
-)
-from datadog_api_client.v2.model.integration_service_now_sync_config_priority import (
-    IntegrationServiceNowSyncConfigPriority,
-)
 from datadog_api_client.v2.model.integration_type import IntegrationType
 from datadog_api_client.v2.model.interface_attributes import InterfaceAttributes
 from datadog_api_client.v2.model.interface_attributes_status import InterfaceAttributesStatus
@@ -6453,6 +6927,8 @@ from datadog_api_client.v2.model.io_c_triage_write_response import IoCTriageWrit
 from datadog_api_client.v2.model.io_c_triage_write_response_attributes import IoCTriageWriteResponseAttributes
 from datadog_api_client.v2.model.io_c_triage_write_response_data import IoCTriageWriteResponseData
 from datadog_api_client.v2.model.issue import Issue
+from datadog_api_client.v2.model.issue_add_team_owner_request import IssueAddTeamOwnerRequest
+from datadog_api_client.v2.model.issue_add_team_owner_request_data import IssueAddTeamOwnerRequestData
 from datadog_api_client.v2.model.issue_assignee_relationship import IssueAssigneeRelationship
 from datadog_api_client.v2.model.issue_attributes import IssueAttributes
 from datadog_api_client.v2.model.issue_bits_investigation_reference import IssueBitsInvestigationReference
@@ -6596,7 +7072,9 @@ from datadog_api_client.v2.model.issue_state_change_watch_condition_kind import 
 from datadog_api_client.v2.model.issue_team import IssueTeam
 from datadog_api_client.v2.model.issue_team_attributes import IssueTeamAttributes
 from datadog_api_client.v2.model.issue_team_owners_relationship import IssueTeamOwnersRelationship
+from datadog_api_client.v2.model.issue_team_ownership_reason import IssueTeamOwnershipReason
 from datadog_api_client.v2.model.issue_team_reference import IssueTeamReference
+from datadog_api_client.v2.model.issue_team_reference_meta import IssueTeamReferenceMeta
 from datadog_api_client.v2.model.issue_team_type import IssueTeamType
 from datadog_api_client.v2.model.issue_type import IssueType
 from datadog_api_client.v2.model.issue_update_assignee_request import IssueUpdateAssigneeRequest
@@ -7268,6 +7746,7 @@ from datadog_api_client.v2.model.llm_obs_search_spans_request_type import LLMObs
 from datadog_api_client.v2.model.llm_obs_span_attributes import LLMObsSpanAttributes
 from datadog_api_client.v2.model.llm_obs_span_data import LLMObsSpanData
 from datadog_api_client.v2.model.llm_obs_span_evaluation_metric import LLMObsSpanEvaluationMetric
+from datadog_api_client.v2.model.llm_obs_span_evaluation_metric_error import LLMObsSpanEvaluationMetricError
 from datadog_api_client.v2.model.llm_obs_span_filter import LLMObsSpanFilter
 from datadog_api_client.v2.model.llm_obs_span_io import LLMObsSpanIO
 from datadog_api_client.v2.model.llm_obs_span_message import LLMObsSpanMessage
@@ -7328,6 +7807,8 @@ from datadog_api_client.v2.model.licenses_list_response_data_attributes_licenses
     LicensesListResponseDataAttributesLicensesItems,
 )
 from datadog_api_client.v2.model.licenses_list_response_data_type import LicensesListResponseDataType
+from datadog_api_client.v2.model.linear_issue import LinearIssue
+from datadog_api_client.v2.model.linear_issue_result import LinearIssueResult
 from datadog_api_client.v2.model.linear_issues_data_type import LinearIssuesDataType
 from datadog_api_client.v2.model.links import Links
 from datadog_api_client.v2.model.list_apis_response import ListAPIsResponse
@@ -7684,6 +8165,12 @@ from datadog_api_client.v2.model.metric_intake_type import MetricIntakeType
 from datadog_api_client.v2.model.metric_meta_page import MetricMetaPage
 from datadog_api_client.v2.model.metric_meta_page_type import MetricMetaPageType
 from datadog_api_client.v2.model.metric_metadata import MetricMetadata
+from datadog_api_client.v2.model.metric_metadata_attributes import MetricMetadataAttributes
+from datadog_api_client.v2.model.metric_metadata_data import MetricMetadataData
+from datadog_api_client.v2.model.metric_metadata_list_response import MetricMetadataListResponse
+from datadog_api_client.v2.model.metric_metadata_origin import MetricMetadataOrigin
+from datadog_api_client.v2.model.metric_metadata_type import MetricMetadataType
+from datadog_api_client.v2.model.metric_metadata_unit import MetricMetadataUnit
 from datadog_api_client.v2.model.metric_monitor_asset import MetricMonitorAsset
 from datadog_api_client.v2.model.metric_monitor_type import MetricMonitorType
 from datadog_api_client.v2.model.metric_notebook_asset import MetricNotebookAsset
@@ -7703,6 +8190,50 @@ from datadog_api_client.v2.model.metric_suggested_tags_and_aggregations_response
     MetricSuggestedTagsAndAggregationsResponse,
 )
 from datadog_api_client.v2.model.metric_suggested_tags_attributes import MetricSuggestedTagsAttributes
+from datadog_api_client.v2.model.metric_tag_aggregation_estimate import MetricTagAggregationEstimate
+from datadog_api_client.v2.model.metric_tag_aggregation_estimate_attributes import (
+    MetricTagAggregationEstimateAttributes,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_estimate_list_response import (
+    MetricTagAggregationEstimateListResponse,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_estimate_status import MetricTagAggregationEstimateStatus
+from datadog_api_client.v2.model.metric_tag_aggregation_estimate_type import MetricTagAggregationEstimateType
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_create_attributes import (
+    MetricTagAggregationRuleCreateAttributes,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_create_data import MetricTagAggregationRuleCreateData
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_create_request import MetricTagAggregationRuleCreateRequest
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_deployment_failure import (
+    MetricTagAggregationRuleDeploymentFailure,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_deployment_status import (
+    MetricTagAggregationRuleDeploymentStatus,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_list_response import MetricTagAggregationRuleListResponse
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_meta import MetricTagAggregationRuleMeta
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_metric import MetricTagAggregationRuleMetric
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_metric_attributes import (
+    MetricTagAggregationRuleMetricAttributes,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_metric_type import MetricTagAggregationRuleMetricType
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_mutation_meta import MetricTagAggregationRuleMutationMeta
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_mutation_response import (
+    MetricTagAggregationRuleMutationResponse,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_page_links import MetricTagAggregationRulePageLinks
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_pagination import MetricTagAggregationRulePagination
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_response import MetricTagAggregationRuleResponse
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_summary import MetricTagAggregationRuleSummary
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_summary_attributes import (
+    MetricTagAggregationRuleSummaryAttributes,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_type import MetricTagAggregationRuleType
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_update_attributes import (
+    MetricTagAggregationRuleUpdateAttributes,
+)
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_update_data import MetricTagAggregationRuleUpdateData
+from datadog_api_client.v2.model.metric_tag_aggregation_rule_update_request import MetricTagAggregationRuleUpdateRequest
 from datadog_api_client.v2.model.metric_tag_cardinalities_meta import MetricTagCardinalitiesMeta
 from datadog_api_client.v2.model.metric_tag_cardinalities_response import MetricTagCardinalitiesResponse
 from datadog_api_client.v2.model.metric_tag_cardinality import MetricTagCardinality
@@ -7910,6 +8441,15 @@ from datadog_api_client.v2.model.monitor_notification_rule_create_request_data i
     MonitorNotificationRuleCreateRequestData,
 )
 from datadog_api_client.v2.model.monitor_notification_rule_data import MonitorNotificationRuleData
+from datadog_api_client.v2.model.monitor_notification_rule_dynamic_recipients import (
+    MonitorNotificationRuleDynamicRecipients,
+)
+from datadog_api_client.v2.model.monitor_notification_rule_dynamic_recipients_channel_type import (
+    MonitorNotificationRuleDynamicRecipientsChannelType,
+)
+from datadog_api_client.v2.model.monitor_notification_rule_dynamic_recipients_type import (
+    MonitorNotificationRuleDynamicRecipientsType,
+)
 from datadog_api_client.v2.model.monitor_notification_rule_filter import MonitorNotificationRuleFilter
 from datadog_api_client.v2.model.monitor_notification_rule_filter_scope import MonitorNotificationRuleFilterScope
 from datadog_api_client.v2.model.monitor_notification_rule_filter_tags import MonitorNotificationRuleFilterTags
@@ -8939,6 +9479,9 @@ from datadog_api_client.v2.model.observability_pipeline_opentelemetry_destinatio
 from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source import (
     ObservabilityPipelineOpentelemetrySource,
 )
+from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source_http import (
+    ObservabilityPipelineOpentelemetrySourceHttp,
+)
 from datadog_api_client.v2.model.observability_pipeline_opentelemetry_source_type import (
     ObservabilityPipelineOpentelemetrySourceType,
 )
@@ -9380,6 +9923,19 @@ from datadog_api_client.v2.model.observability_pipeline_websocket_source_tls_wit
 from datadog_api_client.v2.model.observability_pipeline_websocket_source_type import (
     ObservabilityPipelineWebsocketSourceType,
 )
+from datadog_api_client.v2.model.observability_pipeline_xsiam_destination import ObservabilityPipelineXsiamDestination
+from datadog_api_client.v2.model.observability_pipeline_xsiam_destination_compression import (
+    ObservabilityPipelineXsiamDestinationCompression,
+)
+from datadog_api_client.v2.model.observability_pipeline_xsiam_destination_compression_algorithm import (
+    ObservabilityPipelineXsiamDestinationCompressionAlgorithm,
+)
+from datadog_api_client.v2.model.observability_pipeline_xsiam_destination_encoding import (
+    ObservabilityPipelineXsiamDestinationEncoding,
+)
+from datadog_api_client.v2.model.observability_pipeline_xsiam_destination_type import (
+    ObservabilityPipelineXsiamDestinationType,
+)
 from datadog_api_client.v2.model.okta_api_token import OktaAPIToken
 from datadog_api_client.v2.model.okta_api_token_api_token import OktaAPITokenApiToken
 from datadog_api_client.v2.model.okta_api_token_domain import OktaAPITokenDomain
@@ -9490,6 +10046,11 @@ from datadog_api_client.v2.model.on_call_phone_notification_rule_method import O
 from datadog_api_client.v2.model.on_call_phone_notification_rule_settings import OnCallPhoneNotificationRuleSettings
 from datadog_api_client.v2.model.on_call_shift_change_trigger import OnCallShiftChangeTrigger
 from datadog_api_client.v2.model.on_call_shift_change_trigger_wrapper import OnCallShiftChangeTriggerWrapper
+from datadog_api_client.v2.model.on_call_team_attributes import OnCallTeamAttributes
+from datadog_api_client.v2.model.on_call_team_data import OnCallTeamData
+from datadog_api_client.v2.model.on_call_team_data_type import OnCallTeamDataType
+from datadog_api_client.v2.model.on_call_team_response import OnCallTeamResponse
+from datadog_api_client.v2.model.on_call_teams_response import OnCallTeamsResponse
 from datadog_api_client.v2.model.on_call_trigger import OnCallTrigger
 from datadog_api_client.v2.model.on_call_trigger_wrapper import OnCallTriggerWrapper
 from datadog_api_client.v2.model.on_demand_concurrency_cap import OnDemandConcurrencyCap
@@ -9501,6 +10062,69 @@ from datadog_api_client.v2.model.open_aiapi_key_api_token import OpenAIAPIKeyApi
 from datadog_api_client.v2.model.open_aiapi_key_type import OpenAIAPIKeyType
 from datadog_api_client.v2.model.open_aiapi_key_update import OpenAIAPIKeyUpdate
 from datadog_api_client.v2.model.open_aiapi_key_update_api_token import OpenAIAPIKeyUpdateApiToken
+from datadog_api_client.v2.model.open_ai_audit_logs_audit_logs_integration_dataflow_request import (
+    OpenAIAuditLogsAuditLogsIntegrationDataflowRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_audit_logs_integration_dataflow_response import (
+    OpenAIAuditLogsAuditLogsIntegrationDataflowResponse,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_authentication_request import (
+    OpenAIAuditLogsIntegrationAccountAuthenticationRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_authentication_response import (
+    OpenAIAuditLogsIntegrationAccountAuthenticationResponse,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_authentication_update import (
+    OpenAIAuditLogsIntegrationAccountAuthenticationUpdate,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_bearer_token_auth_request import (
+    OpenAIAuditLogsIntegrationAccountBearerTokenAuthRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_bearer_token_auth_response import (
+    OpenAIAuditLogsIntegrationAccountBearerTokenAuthResponse,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_bearer_token_auth_type import (
+    OpenAIAuditLogsIntegrationAccountBearerTokenAuthType,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_bearer_token_auth_update import (
+    OpenAIAuditLogsIntegrationAccountBearerTokenAuthUpdate,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_create_attributes import (
+    OpenAIAuditLogsIntegrationAccountCreateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_create_data import (
+    OpenAIAuditLogsIntegrationAccountCreateData,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_create_request import (
+    OpenAIAuditLogsIntegrationAccountCreateRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_response import (
+    OpenAIAuditLogsIntegrationAccountResponse,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_response_attributes import (
+    OpenAIAuditLogsIntegrationAccountResponseAttributes,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_response_data import (
+    OpenAIAuditLogsIntegrationAccountResponseData,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_update_attributes import (
+    OpenAIAuditLogsIntegrationAccountUpdateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_update_data import (
+    OpenAIAuditLogsIntegrationAccountUpdateData,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_account_update_request import (
+    OpenAIAuditLogsIntegrationAccountUpdateRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_accounts_response import (
+    OpenAIAuditLogsIntegrationAccountsResponse,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_dataflows_request import (
+    OpenAIAuditLogsIntegrationDataflowsRequest,
+)
+from datadog_api_client.v2.model.open_ai_audit_logs_integration_dataflows_response import (
+    OpenAIAuditLogsIntegrationDataflowsResponse,
+)
 from datadog_api_client.v2.model.open_ai_codex_dora_integration_dataflow_request import (
     OpenAICodexDoraIntegrationDataflowRequest,
 )
@@ -9585,6 +10209,159 @@ from datadog_api_client.v2.model.open_ai_credentials_update import OpenAICredent
 from datadog_api_client.v2.model.open_ai_integration import OpenAIIntegration
 from datadog_api_client.v2.model.open_ai_integration_type import OpenAIIntegrationType
 from datadog_api_client.v2.model.open_ai_integration_update import OpenAIIntegrationUpdate
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_authentication_request import (
+    OpenAIModelInferenceIntegrationAccountAuthenticationRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_authentication_response import (
+    OpenAIModelInferenceIntegrationAccountAuthenticationResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_authentication_update import (
+    OpenAIModelInferenceIntegrationAccountAuthenticationUpdate,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_bearer_token_auth_request import (
+    OpenAIModelInferenceIntegrationAccountBearerTokenAuthRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_bearer_token_auth_response import (
+    OpenAIModelInferenceIntegrationAccountBearerTokenAuthResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_bearer_token_auth_type import (
+    OpenAIModelInferenceIntegrationAccountBearerTokenAuthType,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_bearer_token_auth_update import (
+    OpenAIModelInferenceIntegrationAccountBearerTokenAuthUpdate,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_create_attributes import (
+    OpenAIModelInferenceIntegrationAccountCreateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_create_data import (
+    OpenAIModelInferenceIntegrationAccountCreateData,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_create_request import (
+    OpenAIModelInferenceIntegrationAccountCreateRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_response import (
+    OpenAIModelInferenceIntegrationAccountResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_response_attributes import (
+    OpenAIModelInferenceIntegrationAccountResponseAttributes,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_response_data import (
+    OpenAIModelInferenceIntegrationAccountResponseData,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_settings_request import (
+    OpenAIModelInferenceIntegrationAccountSettingsRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_settings_response import (
+    OpenAIModelInferenceIntegrationAccountSettingsResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_settings_update import (
+    OpenAIModelInferenceIntegrationAccountSettingsUpdate,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_update_attributes import (
+    OpenAIModelInferenceIntegrationAccountUpdateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_update_data import (
+    OpenAIModelInferenceIntegrationAccountUpdateData,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_account_update_request import (
+    OpenAIModelInferenceIntegrationAccountUpdateRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_accounts_response import (
+    OpenAIModelInferenceIntegrationAccountsResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_dataflows_request import (
+    OpenAIModelInferenceIntegrationDataflowsRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_integration_dataflows_response import (
+    OpenAIModelInferenceIntegrationDataflowsResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_llm_completions_integration_dataflow_request import (
+    OpenAIModelInferenceLLMCompletionsIntegrationDataflowRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_llm_completions_integration_dataflow_response import (
+    OpenAIModelInferenceLLMCompletionsIntegrationDataflowResponse,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_project_cloud_cost_data_integration_dataflow_request import (
+    OpenAIModelInferenceProjectCloudCostDataIntegrationDataflowRequest,
+)
+from datadog_api_client.v2.model.open_ai_model_inference_project_cloud_cost_data_integration_dataflow_response import (
+    OpenAIModelInferenceProjectCloudCostDataIntegrationDataflowResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_cloud_cost_data_integration_dataflow_request import (
+    OpenAIUsageAndCostsCloudCostDataIntegrationDataflowRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_cloud_cost_data_integration_dataflow_response import (
+    OpenAIUsageAndCostsCloudCostDataIntegrationDataflowResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_authentication_request import (
+    OpenAIUsageAndCostsIntegrationAccountAuthenticationRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_authentication_response import (
+    OpenAIUsageAndCostsIntegrationAccountAuthenticationResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_authentication_update import (
+    OpenAIUsageAndCostsIntegrationAccountAuthenticationUpdate,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_bearer_token_auth_request import (
+    OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_bearer_token_auth_response import (
+    OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_bearer_token_auth_type import (
+    OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthType,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_bearer_token_auth_update import (
+    OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthUpdate,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_create_attributes import (
+    OpenAIUsageAndCostsIntegrationAccountCreateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_create_data import (
+    OpenAIUsageAndCostsIntegrationAccountCreateData,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_create_request import (
+    OpenAIUsageAndCostsIntegrationAccountCreateRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_response import (
+    OpenAIUsageAndCostsIntegrationAccountResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_response_attributes import (
+    OpenAIUsageAndCostsIntegrationAccountResponseAttributes,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_response_data import (
+    OpenAIUsageAndCostsIntegrationAccountResponseData,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_settings_request import (
+    OpenAIUsageAndCostsIntegrationAccountSettingsRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_settings_response import (
+    OpenAIUsageAndCostsIntegrationAccountSettingsResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_settings_update import (
+    OpenAIUsageAndCostsIntegrationAccountSettingsUpdate,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_update_attributes import (
+    OpenAIUsageAndCostsIntegrationAccountUpdateAttributes,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_update_data import (
+    OpenAIUsageAndCostsIntegrationAccountUpdateData,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_account_update_request import (
+    OpenAIUsageAndCostsIntegrationAccountUpdateRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_accounts_response import (
+    OpenAIUsageAndCostsIntegrationAccountsResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_dataflows_request import (
+    OpenAIUsageAndCostsIntegrationDataflowsRequest,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_integration_dataflows_response import (
+    OpenAIUsageAndCostsIntegrationDataflowsResponse,
+)
+from datadog_api_client.v2.model.open_ai_usage_and_costs_usage_metrics_integration_dataflow_response import (
+    OpenAIUsageAndCostsUsageMetricsIntegrationDataflowResponse,
+)
 from datadog_api_client.v2.model.open_api_endpoint import OpenAPIEndpoint
 from datadog_api_client.v2.model.open_api_file import OpenAPIFile
 from datadog_api_client.v2.model.opsgenie_account_create_attributes import OpsgenieAccountCreateAttributes
@@ -10049,6 +10826,7 @@ from datadog_api_client.v2.model.postmortem_attachment_request_data import Postm
 from datadog_api_client.v2.model.postmortem_cell import PostmortemCell
 from datadog_api_client.v2.model.postmortem_cell_attributes import PostmortemCellAttributes
 from datadog_api_client.v2.model.postmortem_cell_definition import PostmortemCellDefinition
+from datadog_api_client.v2.model.postmortem_cell_definition_type import PostmortemCellDefinitionType
 from datadog_api_client.v2.model.postmortem_cell_type import PostmortemCellType
 from datadog_api_client.v2.model.postmortem_template_attributes_request import PostmortemTemplateAttributesRequest
 from datadog_api_client.v2.model.postmortem_template_attributes_response import PostmortemTemplateAttributesResponse
@@ -10088,6 +10866,11 @@ from datadog_api_client.v2.model.powerpack_template_variable import PowerpackTem
 from datadog_api_client.v2.model.powerpacks_response_meta import PowerpacksResponseMeta
 from datadog_api_client.v2.model.powerpacks_response_meta_pagination import PowerpacksResponseMetaPagination
 from datadog_api_client.v2.model.preview_entity_response_data import PreviewEntityResponseData
+from datadog_api_client.v2.model.preview_finding_notification_rule_attributes import (
+    PreviewFindingNotificationRuleAttributes,
+)
+from datadog_api_client.v2.model.preview_finding_notification_rule_data import PreviewFindingNotificationRuleData
+from datadog_api_client.v2.model.preview_finding_notification_rule_request import PreviewFindingNotificationRuleRequest
 from datadog_api_client.v2.model.print_report_request import PrintReportRequest
 from datadog_api_client.v2.model.print_report_request_attributes import PrintReportRequestAttributes
 from datadog_api_client.v2.model.print_report_request_data import PrintReportRequestData
@@ -10593,27 +11376,104 @@ from datadog_api_client.v2.model.rum_application_update_attributes import RUMApp
 from datadog_api_client.v2.model.rum_application_update_request import RUMApplicationUpdateRequest
 from datadog_api_client.v2.model.rum_application_update_type import RUMApplicationUpdateType
 from datadog_api_client.v2.model.rum_applications_response import RUMApplicationsResponse
+from datadog_api_client.v2.model.rum_archive_config import RUMArchiveConfig
+from datadog_api_client.v2.model.rum_archive_config_attributes import RUMArchiveConfigAttributes
+from datadog_api_client.v2.model.rum_archive_config_list_response import RUMArchiveConfigListResponse
+from datadog_api_client.v2.model.rum_archive_config_meta import RUMArchiveConfigMeta
+from datadog_api_client.v2.model.rum_archive_config_page import RUMArchiveConfigPage
+from datadog_api_client.v2.model.rum_archive_config_response import RUMArchiveConfigResponse
+from datadog_api_client.v2.model.rum_archive_config_type import RUMArchiveConfigType
+from datadog_api_client.v2.model.rum_archive_config_upsert_attributes import RUMArchiveConfigUpsertAttributes
+from datadog_api_client.v2.model.rum_archive_config_upsert_data import RUMArchiveConfigUpsertData
+from datadog_api_client.v2.model.rum_archive_config_upsert_request import RUMArchiveConfigUpsertRequest
+from datadog_api_client.v2.model.rum_archive_session import RUMArchiveSession
+from datadog_api_client.v2.model.rum_archive_session_attributes import RUMArchiveSessionAttributes
+from datadog_api_client.v2.model.rum_archive_session_recovery_status import RUMArchiveSessionRecoveryStatus
+from datadog_api_client.v2.model.rum_archive_session_type import RUMArchiveSessionType
+from datadog_api_client.v2.model.rum_archive_sessions_meta import RUMArchiveSessionsMeta
+from datadog_api_client.v2.model.rum_archive_sessions_page import RUMArchiveSessionsPage
+from datadog_api_client.v2.model.rum_archive_sessions_response import RUMArchiveSessionsResponse
+from datadog_api_client.v2.model.rum_archive_sessions_search_attributes import RUMArchiveSessionsSearchAttributes
+from datadog_api_client.v2.model.rum_archive_sessions_search_data import RUMArchiveSessionsSearchData
+from datadog_api_client.v2.model.rum_archive_sessions_search_request import RUMArchiveSessionsSearchRequest
 from datadog_api_client.v2.model.rum_bucket_group_by_value import RUMBucketGroupByValue
 from datadog_api_client.v2.model.rum_bucket_response import RUMBucketResponse
 from datadog_api_client.v2.model.rum_compute import RUMCompute
 from datadog_api_client.v2.model.rum_compute_type import RUMComputeType
+from datadog_api_client.v2.model.rum_config_attributes import RUMConfigAttributes
+from datadog_api_client.v2.model.rum_config_create_attributes import RUMConfigCreateAttributes
+from datadog_api_client.v2.model.rum_config_create_data import RUMConfigCreateData
+from datadog_api_client.v2.model.rum_config_create_request import RUMConfigCreateRequest
+from datadog_api_client.v2.model.rum_config_data import RUMConfigData
+from datadog_api_client.v2.model.rum_config_response import RUMConfigResponse
+from datadog_api_client.v2.model.rum_config_type import RUMConfigType
+from datadog_api_client.v2.model.rum_config_update_attributes import RUMConfigUpdateAttributes
+from datadog_api_client.v2.model.rum_config_update_data import RUMConfigUpdateData
+from datadog_api_client.v2.model.rum_config_update_request import RUMConfigUpdateRequest
+from datadog_api_client.v2.model.rum_cross_product_sampling import RUMCrossProductSampling
+from datadog_api_client.v2.model.rum_cross_product_sampling_create import RUMCrossProductSamplingCreate
+from datadog_api_client.v2.model.rum_cross_product_sampling_update import RUMCrossProductSamplingUpdate
 from datadog_api_client.v2.model.rum_event import RUMEvent
 from datadog_api_client.v2.model.rum_event_attributes import RUMEventAttributes
 from datadog_api_client.v2.model.rum_event_processing_scale import RUMEventProcessingScale
 from datadog_api_client.v2.model.rum_event_processing_state import RUMEventProcessingState
 from datadog_api_client.v2.model.rum_event_type import RUMEventType
 from datadog_api_client.v2.model.rum_events_response import RUMEventsResponse
+from datadog_api_client.v2.model.rum_exclusion_filter_attributes import RUMExclusionFilterAttributes
+from datadog_api_client.v2.model.rum_exclusion_filter_create_attributes import RUMExclusionFilterCreateAttributes
+from datadog_api_client.v2.model.rum_exclusion_filter_create_data import RUMExclusionFilterCreateData
+from datadog_api_client.v2.model.rum_exclusion_filter_create_request import RUMExclusionFilterCreateRequest
+from datadog_api_client.v2.model.rum_exclusion_filter_data import RUMExclusionFilterData
+from datadog_api_client.v2.model.rum_exclusion_filter_event_type import RUMExclusionFilterEventType
+from datadog_api_client.v2.model.rum_exclusion_filter_meta import RUMExclusionFilterMeta
+from datadog_api_client.v2.model.rum_exclusion_filter_response import RUMExclusionFilterResponse
+from datadog_api_client.v2.model.rum_exclusion_filter_type import RUMExclusionFilterType
+from datadog_api_client.v2.model.rum_exclusion_filter_update_attributes import RUMExclusionFilterUpdateAttributes
+from datadog_api_client.v2.model.rum_exclusion_filter_update_data import RUMExclusionFilterUpdateData
+from datadog_api_client.v2.model.rum_exclusion_filter_update_request import RUMExclusionFilterUpdateRequest
+from datadog_api_client.v2.model.rum_exclusion_filters_response import RUMExclusionFiltersResponse
+from datadog_api_client.v2.model.rum_geo_ip_processing_attributes import RUMGeoIPProcessingAttributes
+from datadog_api_client.v2.model.rum_geo_ip_processing_data import RUMGeoIPProcessingData
+from datadog_api_client.v2.model.rum_geo_ip_processing_response import RUMGeoIPProcessingResponse
+from datadog_api_client.v2.model.rum_geo_ip_processing_type import RUMGeoIPProcessingType
+from datadog_api_client.v2.model.rum_geo_ip_processing_update_attributes import RUMGeoIPProcessingUpdateAttributes
+from datadog_api_client.v2.model.rum_geo_ip_processing_update_data import RUMGeoIPProcessingUpdateData
+from datadog_api_client.v2.model.rum_geo_ip_processing_update_request import RUMGeoIPProcessingUpdateRequest
 from datadog_api_client.v2.model.rum_group_by import RUMGroupBy
 from datadog_api_client.v2.model.rum_group_by_histogram import RUMGroupByHistogram
 from datadog_api_client.v2.model.rum_group_by_missing import RUMGroupByMissing
 from datadog_api_client.v2.model.rum_group_by_total import RUMGroupByTotal
+from datadog_api_client.v2.model.rum_managed_archive_error_response import RUMManagedArchiveErrorResponse
+from datadog_api_client.v2.model.rum_metric_compute import RUMMetricCompute
+from datadog_api_client.v2.model.rum_metric_compute_aggregation_type import RUMMetricComputeAggregationType
+from datadog_api_client.v2.model.rum_metric_create_attributes import RUMMetricCreateAttributes
+from datadog_api_client.v2.model.rum_metric_create_data import RUMMetricCreateData
+from datadog_api_client.v2.model.rum_metric_create_request import RUMMetricCreateRequest
+from datadog_api_client.v2.model.rum_metric_event_type import RUMMetricEventType
+from datadog_api_client.v2.model.rum_metric_filter import RUMMetricFilter
+from datadog_api_client.v2.model.rum_metric_group_by import RUMMetricGroupBy
+from datadog_api_client.v2.model.rum_metric_response import RUMMetricResponse
+from datadog_api_client.v2.model.rum_metric_response_attributes import RUMMetricResponseAttributes
+from datadog_api_client.v2.model.rum_metric_response_compute import RUMMetricResponseCompute
+from datadog_api_client.v2.model.rum_metric_response_data import RUMMetricResponseData
+from datadog_api_client.v2.model.rum_metric_response_filter import RUMMetricResponseFilter
+from datadog_api_client.v2.model.rum_metric_response_group_by import RUMMetricResponseGroupBy
+from datadog_api_client.v2.model.rum_metric_response_uniqueness import RUMMetricResponseUniqueness
+from datadog_api_client.v2.model.rum_metric_type import RUMMetricType
+from datadog_api_client.v2.model.rum_metric_uniqueness import RUMMetricUniqueness
+from datadog_api_client.v2.model.rum_metric_uniqueness_when import RUMMetricUniquenessWhen
+from datadog_api_client.v2.model.rum_metric_update_attributes import RUMMetricUpdateAttributes
+from datadog_api_client.v2.model.rum_metric_update_compute import RUMMetricUpdateCompute
+from datadog_api_client.v2.model.rum_metric_update_data import RUMMetricUpdateData
+from datadog_api_client.v2.model.rum_metric_update_request import RUMMetricUpdateRequest
+from datadog_api_client.v2.model.rum_metrics_response import RUMMetricsResponse
 from datadog_api_client.v2.model.rum_operation_create_request import RUMOperationCreateRequest
 from datadog_api_client.v2.model.rum_operation_create_request_data import RUMOperationCreateRequestData
 from datadog_api_client.v2.model.rum_operation_journey_composite_rule import RUMOperationJourneyCompositeRule
 from datadog_api_client.v2.model.rum_operation_journey_composite_rule_kind import RUMOperationJourneyCompositeRuleKind
 from datadog_api_client.v2.model.rum_operation_journey_node import RUMOperationJourneyNode
 from datadog_api_client.v2.model.rum_operation_journey_predicate import RUMOperationJourneyPredicate
-from datadog_api_client.v2.model.rum_operation_journey_rum import RUMOperationJourneyRum
+from datadog_api_client.v2.model.rum_operation_journey_rum import RUMOperationJourneyRUM
 from datadog_api_client.v2.model.rum_operation_journey_step import RUMOperationJourneyStep
 from datadog_api_client.v2.model.rum_operation_journey_step_type import RUMOperationJourneyStepType
 from datadog_api_client.v2.model.rum_operation_request_attributes import RUMOperationRequestAttributes
@@ -10654,6 +11514,22 @@ from datadog_api_client.v2.model.rum_operations_list_response import RUMOperatio
 from datadog_api_client.v2.model.rum_operations_list_response_links import RUMOperationsListResponseLinks
 from datadog_api_client.v2.model.rum_operations_list_response_meta import RUMOperationsListResponseMeta
 from datadog_api_client.v2.model.rum_operations_list_response_meta_page import RUMOperationsListResponseMetaPage
+from datadog_api_client.v2.model.rum_permanent_retention_filter_attributes import RUMPermanentRetentionFilterAttributes
+from datadog_api_client.v2.model.rum_permanent_retention_filter_data import RUMPermanentRetentionFilterData
+from datadog_api_client.v2.model.rum_permanent_retention_filter_editability import (
+    RUMPermanentRetentionFilterEditability,
+)
+from datadog_api_client.v2.model.rum_permanent_retention_filter_id import RUMPermanentRetentionFilterID
+from datadog_api_client.v2.model.rum_permanent_retention_filter_response import RUMPermanentRetentionFilterResponse
+from datadog_api_client.v2.model.rum_permanent_retention_filter_type import RUMPermanentRetentionFilterType
+from datadog_api_client.v2.model.rum_permanent_retention_filter_update_attributes import (
+    RUMPermanentRetentionFilterUpdateAttributes,
+)
+from datadog_api_client.v2.model.rum_permanent_retention_filter_update_data import RUMPermanentRetentionFilterUpdateData
+from datadog_api_client.v2.model.rum_permanent_retention_filter_update_request import (
+    RUMPermanentRetentionFilterUpdateRequest,
+)
+from datadog_api_client.v2.model.rum_permanent_retention_filters_response import RUMPermanentRetentionFiltersResponse
 from datadog_api_client.v2.model.rum_product_analytics_retention_scale import RUMProductAnalyticsRetentionScale
 from datadog_api_client.v2.model.rum_product_analytics_retention_state import RUMProductAnalyticsRetentionState
 from datadog_api_client.v2.model.rum_product_analytics_retention_state_request import (
@@ -10663,13 +11539,131 @@ from datadog_api_client.v2.model.rum_product_scales import RUMProductScales
 from datadog_api_client.v2.model.rum_query_filter import RUMQueryFilter
 from datadog_api_client.v2.model.rum_query_options import RUMQueryOptions
 from datadog_api_client.v2.model.rum_query_page_options import RUMQueryPageOptions
+from datadog_api_client.v2.model.rum_recovered_session import RUMRecoveredSession
+from datadog_api_client.v2.model.rum_recovery_batch_create_attributes import RUMRecoveryBatchCreateAttributes
+from datadog_api_client.v2.model.rum_recovery_batch_list_attributes import RUMRecoveryBatchListAttributes
+from datadog_api_client.v2.model.rum_recovery_batch_list_data import RUMRecoveryBatchListData
+from datadog_api_client.v2.model.rum_recovery_batch_list_data_type import RUMRecoveryBatchListDataType
+from datadog_api_client.v2.model.rum_recovery_batch_list_meta import RUMRecoveryBatchListMeta
+from datadog_api_client.v2.model.rum_recovery_batch_list_response import RUMRecoveryBatchListResponse
+from datadog_api_client.v2.model.rum_recovery_batch_request_type import RUMRecoveryBatchRequestType
+from datadog_api_client.v2.model.rum_recovery_cancel_attributes import RUMRecoveryCancelAttributes
+from datadog_api_client.v2.model.rum_recovery_cancel_data import RUMRecoveryCancelData
+from datadog_api_client.v2.model.rum_recovery_cancel_request import RUMRecoveryCancelRequest
+from datadog_api_client.v2.model.rum_recovery_cancel_response import RUMRecoveryCancelResponse
+from datadog_api_client.v2.model.rum_recovery_cancel_response_attributes import RUMRecoveryCancelResponseAttributes
+from datadog_api_client.v2.model.rum_recovery_cancel_response_data import RUMRecoveryCancelResponseData
+from datadog_api_client.v2.model.rum_recovery_cancel_status import RUMRecoveryCancelStatus
+from datadog_api_client.v2.model.rum_recovery_count_attributes import RUMRecoveryCountAttributes
+from datadog_api_client.v2.model.rum_recovery_count_request import RUMRecoveryCountRequest
+from datadog_api_client.v2.model.rum_recovery_count_request_data import RUMRecoveryCountRequestData
+from datadog_api_client.v2.model.rum_recovery_count_response import RUMRecoveryCountResponse
+from datadog_api_client.v2.model.rum_recovery_count_response_attributes import RUMRecoveryCountResponseAttributes
+from datadog_api_client.v2.model.rum_recovery_count_response_data import RUMRecoveryCountResponseData
+from datadog_api_client.v2.model.rum_recovery_count_response_data_type import RUMRecoveryCountResponseDataType
+from datadog_api_client.v2.model.rum_recovery_create_attributes import RUMRecoveryCreateAttributes
+from datadog_api_client.v2.model.rum_recovery_create_data import RUMRecoveryCreateData
+from datadog_api_client.v2.model.rum_recovery_create_request import RUMRecoveryCreateRequest
+from datadog_api_client.v2.model.rum_recovery_create_response import RUMRecoveryCreateResponse
+from datadog_api_client.v2.model.rum_recovery_create_response_attributes import RUMRecoveryCreateResponseAttributes
+from datadog_api_client.v2.model.rum_recovery_create_response_data import RUMRecoveryCreateResponseData
+from datadog_api_client.v2.model.rum_recovery_discovery_status import RUMRecoveryDiscoveryStatus
+from datadog_api_client.v2.model.rum_recovery_request_attributes import RUMRecoveryRequestAttributes
+from datadog_api_client.v2.model.rum_recovery_request_data import RUMRecoveryRequestData
+from datadog_api_client.v2.model.rum_recovery_request_response import RUMRecoveryRequestResponse
+from datadog_api_client.v2.model.rum_recovery_request_status import RUMRecoveryRequestStatus
+from datadog_api_client.v2.model.rum_recovery_request_type import RUMRecoveryRequestType
+from datadog_api_client.v2.model.rum_recovery_session_input import RUMRecoverySessionInput
+from datadog_api_client.v2.model.rum_recovery_session_status import RUMRecoverySessionStatus
+from datadog_api_client.v2.model.rum_recovery_sessions_create_attributes import RUMRecoverySessionsCreateAttributes
+from datadog_api_client.v2.model.rum_recovery_sessions_request_type import RUMRecoverySessionsRequestType
 from datadog_api_client.v2.model.rum_response_links import RUMResponseLinks
 from datadog_api_client.v2.model.rum_response_metadata import RUMResponseMetadata
 from datadog_api_client.v2.model.rum_response_page import RUMResponsePage
 from datadog_api_client.v2.model.rum_response_status import RUMResponseStatus
+from datadog_api_client.v2.model.rum_retention_filter_attributes import RUMRetentionFilterAttributes
+from datadog_api_client.v2.model.rum_retention_filter_create_attributes import RUMRetentionFilterCreateAttributes
+from datadog_api_client.v2.model.rum_retention_filter_create_data import RUMRetentionFilterCreateData
+from datadog_api_client.v2.model.rum_retention_filter_create_request import RUMRetentionFilterCreateRequest
+from datadog_api_client.v2.model.rum_retention_filter_data import RUMRetentionFilterData
+from datadog_api_client.v2.model.rum_retention_filter_edition_mode import RUMRetentionFilterEditionMode
+from datadog_api_client.v2.model.rum_retention_filter_event_type import RUMRetentionFilterEventType
+from datadog_api_client.v2.model.rum_retention_filter_meta import RUMRetentionFilterMeta
+from datadog_api_client.v2.model.rum_retention_filter_meta_source import RUMRetentionFilterMetaSource
+from datadog_api_client.v2.model.rum_retention_filter_response import RUMRetentionFilterResponse
+from datadog_api_client.v2.model.rum_retention_filter_suggestion import RUMRetentionFilterSuggestion
+from datadog_api_client.v2.model.rum_retention_filter_suggestion_attributes import (
+    RUMRetentionFilterSuggestionAttributes,
+)
+from datadog_api_client.v2.model.rum_retention_filter_suggestion_category import RUMRetentionFilterSuggestionCategory
+from datadog_api_client.v2.model.rum_retention_filter_suggestion_event_type import RUMRetentionFilterSuggestionEventType
+from datadog_api_client.v2.model.rum_retention_filter_suggestion_source import RUMRetentionFilterSuggestionSource
+from datadog_api_client.v2.model.rum_retention_filter_suggestion_type import RUMRetentionFilterSuggestionType
+from datadog_api_client.v2.model.rum_retention_filter_suggestions_response import RUMRetentionFilterSuggestionsResponse
+from datadog_api_client.v2.model.rum_retention_filter_track import RUMRetentionFilterTrack
+from datadog_api_client.v2.model.rum_retention_filter_type import RUMRetentionFilterType
+from datadog_api_client.v2.model.rum_retention_filter_update_attributes import RUMRetentionFilterUpdateAttributes
+from datadog_api_client.v2.model.rum_retention_filter_update_data import RUMRetentionFilterUpdateData
+from datadog_api_client.v2.model.rum_retention_filter_update_request import RUMRetentionFilterUpdateRequest
+from datadog_api_client.v2.model.rum_retention_filters_order_data import RUMRetentionFiltersOrderData
+from datadog_api_client.v2.model.rum_retention_filters_order_request import RUMRetentionFiltersOrderRequest
+from datadog_api_client.v2.model.rum_retention_filters_order_response import RUMRetentionFiltersOrderResponse
+from datadog_api_client.v2.model.rum_retention_filters_response import RUMRetentionFiltersResponse
+from datadog_api_client.v2.model.rum_retention_quota_config_attributes import RUMRetentionQuotaConfigAttributes
+from datadog_api_client.v2.model.rum_retention_quota_config_data import RUMRetentionQuotaConfigData
+from datadog_api_client.v2.model.rum_retention_quota_config_response import RUMRetentionQuotaConfigResponse
+from datadog_api_client.v2.model.rum_retention_quota_config_type import RUMRetentionQuotaConfigType
+from datadog_api_client.v2.model.rum_retention_quota_config_update_attributes import (
+    RUMRetentionQuotaConfigUpdateAttributes,
+)
+from datadog_api_client.v2.model.rum_retention_quota_config_update_data import RUMRetentionQuotaConfigUpdateData
+from datadog_api_client.v2.model.rum_retention_quota_config_update_request import RUMRetentionQuotaConfigUpdateRequest
+from datadog_api_client.v2.model.rum_retention_quota_custom_config import RUMRetentionQuotaCustomConfig
+from datadog_api_client.v2.model.rum_retention_quota_mode import RUMRetentionQuotaMode
+from datadog_api_client.v2.model.rum_retention_quota_reached_action import RUMRetentionQuotaReachedAction
+from datadog_api_client.v2.model.rum_retention_quota_scope_type import RUMRetentionQuotaScopeType
+from datadog_api_client.v2.model.rum_retention_quota_window_type import RUMRetentionQuotaWindowType
+from datadog_api_client.v2.model.rum_sdk_config_attributes import RUMSdkConfigAttributes
+from datadog_api_client.v2.model.rum_sdk_config_data import RUMSdkConfigData
+from datadog_api_client.v2.model.rum_sdk_config_dynamic_option import RUMSdkConfigDynamicOption
+from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_pair import RUMSdkConfigDynamicOptionPair
+from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_serialized_type import (
+    RUMSdkConfigDynamicOptionSerializedType,
+)
+from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_strategy import RUMSdkConfigDynamicOptionStrategy
+from datadog_api_client.v2.model.rum_sdk_config_match_option import RUMSdkConfigMatchOption
+from datadog_api_client.v2.model.rum_sdk_config_match_option_serialized_type import (
+    RUMSdkConfigMatchOptionSerializedType,
+)
+from datadog_api_client.v2.model.rum_sdk_config_meta import RUMSdkConfigMeta
+from datadog_api_client.v2.model.rum_sdk_config_rum_attributes import RUMSdkConfigRUMAttributes
+from datadog_api_client.v2.model.rum_sdk_config_rum_update_attributes import RUMSdkConfigRUMUpdateAttributes
+from datadog_api_client.v2.model.rum_sdk_config_response import RUMSdkConfigResponse
+from datadog_api_client.v2.model.rum_sdk_config_serialized_regex import RUMSdkConfigSerializedRegex
+from datadog_api_client.v2.model.rum_sdk_config_serialized_regex_type import RUMSdkConfigSerializedRegexType
+from datadog_api_client.v2.model.rum_sdk_config_tracing_url_config import RUMSdkConfigTracingUrlConfig
+from datadog_api_client.v2.model.rum_sdk_config_tracing_url_propagator_type import RUMSdkConfigTracingUrlPropagatorType
+from datadog_api_client.v2.model.rum_sdk_config_type import RUMSdkConfigType
+from datadog_api_client.v2.model.rum_sdk_config_update_attributes import RUMSdkConfigUpdateAttributes
+from datadog_api_client.v2.model.rum_sdk_config_update_data import RUMSdkConfigUpdateData
+from datadog_api_client.v2.model.rum_sdk_config_update_request import RUMSdkConfigUpdateRequest
 from datadog_api_client.v2.model.rum_search_events_request import RUMSearchEventsRequest
 from datadog_api_client.v2.model.rum_sort import RUMSort
 from datadog_api_client.v2.model.rum_sort_order import RUMSortOrder
+from datadog_api_client.v2.model.rum_timeseries_aggregate_attributes import RUMTimeseriesAggregateAttributes
+from datadog_api_client.v2.model.rum_timeseries_aggregate_resource import RUMTimeseriesAggregateResource
+from datadog_api_client.v2.model.rum_timeseries_aggregate_response import RUMTimeseriesAggregateResponse
+from datadog_api_client.v2.model.rum_timeseries_aggregate_type import RUMTimeseriesAggregateType
+from datadog_api_client.v2.model.rum_timeseries_aggregation import RUMTimeseriesAggregation
+from datadog_api_client.v2.model.rum_timeseries_aggregation_values import RUMTimeseriesAggregationValues
+from datadog_api_client.v2.model.rum_timeseries_aggregations import RUMTimeseriesAggregations
+from datadog_api_client.v2.model.rum_timeseries_attributes import RUMTimeseriesAttributes
+from datadog_api_client.v2.model.rum_timeseries_columns import RUMTimeseriesColumns
+from datadog_api_client.v2.model.rum_timeseries_name import RUMTimeseriesName
+from datadog_api_client.v2.model.rum_timeseries_resource import RUMTimeseriesResource
+from datadog_api_client.v2.model.rum_timeseries_response import RUMTimeseriesResponse
+from datadog_api_client.v2.model.rum_timeseries_type import RUMTimeseriesType
+from datadog_api_client.v2.model.rum_timeseries_value_columns import RUMTimeseriesValueColumns
 from datadog_api_client.v2.model.rum_warning import RUMWarning
 from datadog_api_client.v2.model.raw_error_budget_remaining import RawErrorBudgetRemaining
 from datadog_api_client.v2.model.react_native_sourcemap_attributes import ReactNativeSourcemapAttributes
@@ -10678,6 +11672,36 @@ from datadog_api_client.v2.model.react_native_sourcemap_map_kind import ReactNat
 from datadog_api_client.v2.model.readiness_gate import ReadinessGate
 from datadog_api_client.v2.model.readiness_gate_threshold_type import ReadinessGateThresholdType
 from datadog_api_client.v2.model.recently_updated_entities_response import RecentlyUpdatedEntitiesResponse
+from datadog_api_client.v2.model.recommendations_aggregate_bucket import RecommendationsAggregateBucket
+from datadog_api_client.v2.model.recommendations_aggregate_bucket_by import RecommendationsAggregateBucketBy
+from datadog_api_client.v2.model.recommendations_aggregate_bucket_computes import RecommendationsAggregateBucketComputes
+from datadog_api_client.v2.model.recommendations_aggregate_bucket_value import RecommendationsAggregateBucketValue
+from datadog_api_client.v2.model.recommendations_aggregate_bucket_value_timeseries_point import (
+    RecommendationsAggregateBucketValueTimeseriesPoint,
+)
+from datadog_api_client.v2.model.recommendations_aggregate_compute import RecommendationsAggregateCompute
+from datadog_api_client.v2.model.recommendations_aggregate_compute_type import RecommendationsAggregateComputeType
+from datadog_api_client.v2.model.recommendations_aggregate_function import RecommendationsAggregateFunction
+from datadog_api_client.v2.model.recommendations_aggregate_group_by import RecommendationsAggregateGroupBy
+from datadog_api_client.v2.model.recommendations_aggregate_request import RecommendationsAggregateRequest
+from datadog_api_client.v2.model.recommendations_aggregate_request_attributes import (
+    RecommendationsAggregateRequestAttributes,
+)
+from datadog_api_client.v2.model.recommendations_aggregate_request_data import RecommendationsAggregateRequestData
+from datadog_api_client.v2.model.recommendations_aggregate_request_data_type import (
+    RecommendationsAggregateRequestDataType,
+)
+from datadog_api_client.v2.model.recommendations_aggregate_response import RecommendationsAggregateResponse
+from datadog_api_client.v2.model.recommendations_aggregate_response_attributes import (
+    RecommendationsAggregateResponseAttributes,
+)
+from datadog_api_client.v2.model.recommendations_aggregate_response_data import RecommendationsAggregateResponseData
+from datadog_api_client.v2.model.recommendations_aggregate_response_data_type import (
+    RecommendationsAggregateResponseDataType,
+)
+from datadog_api_client.v2.model.recommendations_aggregate_response_meta import RecommendationsAggregateResponseMeta
+from datadog_api_client.v2.model.recommendations_aggregate_sort import RecommendationsAggregateSort
+from datadog_api_client.v2.model.recommendations_aggregate_sort_type import RecommendationsAggregateSortType
 from datadog_api_client.v2.model.recommendations_filter_request import RecommendationsFilterRequest
 from datadog_api_client.v2.model.recommendations_filter_request_data import RecommendationsFilterRequestData
 from datadog_api_client.v2.model.recommendations_filter_request_data_attributes import (
@@ -10693,6 +11717,9 @@ from datadog_api_client.v2.model.reference_table_schema_field_type import Refere
 from datadog_api_client.v2.model.reference_table_sort_type import ReferenceTableSortType
 from datadog_api_client.v2.model.reference_table_source_type import ReferenceTableSourceType
 from datadog_api_client.v2.model.register_app_key_response import RegisterAppKeyResponse
+from datadog_api_client.v2.model.reject_flag_suggestion_attributes import RejectFlagSuggestionAttributes
+from datadog_api_client.v2.model.reject_flag_suggestion_data import RejectFlagSuggestionData
+from datadog_api_client.v2.model.reject_flag_suggestion_request import RejectFlagSuggestionRequest
 from datadog_api_client.v2.model.relation_attributes import RelationAttributes
 from datadog_api_client.v2.model.relation_entity import RelationEntity
 from datadog_api_client.v2.model.relation_include_type import RelationIncludeType
@@ -10931,6 +11958,7 @@ from datadog_api_client.v2.model.revert_custom_rule_revision_request_data import
 from datadog_api_client.v2.model.revert_custom_rule_revision_request_data_attributes import (
     RevertCustomRuleRevisionRequestDataAttributes,
 )
+from datadog_api_client.v2.model.review_flag_suggestion_data_type import ReviewFlagSuggestionDataType
 from datadog_api_client.v2.model.role import Role
 from datadog_api_client.v2.model.role_attributes import RoleAttributes
 from datadog_api_client.v2.model.role_clone import RoleClone
@@ -10961,21 +11989,39 @@ from datadog_api_client.v2.model.rollout_options_request import RolloutOptionsRe
 from datadog_api_client.v2.model.rollout_strategy import RolloutStrategy
 from datadog_api_client.v2.model.routing_rule import RoutingRule
 from datadog_api_client.v2.model.routing_rule_action import RoutingRuleAction
+from datadog_api_client.v2.model.routing_rule_add_tags_transformation import RoutingRuleAddTagsTransformation
+from datadog_api_client.v2.model.routing_rule_add_tags_transformation_type import RoutingRuleAddTagsTransformationType
+from datadog_api_client.v2.model.routing_rule_append_transformation import RoutingRuleAppendTransformation
+from datadog_api_client.v2.model.routing_rule_append_transformation_type import RoutingRuleAppendTransformationType
 from datadog_api_client.v2.model.routing_rule_attributes import RoutingRuleAttributes
 from datadog_api_client.v2.model.routing_rule_escalation_policy_action import RoutingRuleEscalationPolicyAction
 from datadog_api_client.v2.model.routing_rule_escalation_policy_action_support_hours import (
     RoutingRuleEscalationPolicyActionSupportHours,
 )
 from datadog_api_client.v2.model.routing_rule_escalation_policy_action_type import RoutingRuleEscalationPolicyActionType
+from datadog_api_client.v2.model.routing_rule_lowercase_transformation import RoutingRuleLowercaseTransformation
+from datadog_api_client.v2.model.routing_rule_lowercase_transformation_type import (
+    RoutingRuleLowercaseTransformationType,
+)
+from datadog_api_client.v2.model.routing_rule_prepend_transformation import RoutingRulePrependTransformation
+from datadog_api_client.v2.model.routing_rule_prepend_transformation_type import RoutingRulePrependTransformationType
 from datadog_api_client.v2.model.routing_rule_relationships import RoutingRuleRelationships
 from datadog_api_client.v2.model.routing_rule_relationships_policy import RoutingRuleRelationshipsPolicy
 from datadog_api_client.v2.model.routing_rule_relationships_policy_data import RoutingRuleRelationshipsPolicyData
 from datadog_api_client.v2.model.routing_rule_relationships_policy_data_type import (
     RoutingRuleRelationshipsPolicyDataType,
 )
+from datadog_api_client.v2.model.routing_rule_replace_transformation import RoutingRuleReplaceTransformation
+from datadog_api_client.v2.model.routing_rule_replace_transformation_type import RoutingRuleReplaceTransformationType
 from datadog_api_client.v2.model.routing_rule_reroute_to_team_action import RoutingRuleRerouteToTeamAction
 from datadog_api_client.v2.model.routing_rule_reroute_to_team_action_type import RoutingRuleRerouteToTeamActionType
+from datadog_api_client.v2.model.routing_rule_transformation import RoutingRuleTransformation
+from datadog_api_client.v2.model.routing_rule_transformation_field import RoutingRuleTransformationField
 from datadog_api_client.v2.model.routing_rule_type import RoutingRuleType
+from datadog_api_client.v2.model.routing_rule_uppercase_transformation import RoutingRuleUppercaseTransformation
+from datadog_api_client.v2.model.routing_rule_uppercase_transformation_type import (
+    RoutingRuleUppercaseTransformationType,
+)
 from datadog_api_client.v2.model.rule_attributes import RuleAttributes
 from datadog_api_client.v2.model.rule_attributes_request import RuleAttributesRequest
 from datadog_api_client.v2.model.rule_based_view_attributes import RuleBasedViewAttributes
@@ -11030,187 +12076,6 @@ from datadog_api_client.v2.model.ruleset_status_resp_array import RulesetStatusR
 from datadog_api_client.v2.model.ruleset_status_resp_data import RulesetStatusRespData
 from datadog_api_client.v2.model.ruleset_status_resp_data_attributes import RulesetStatusRespDataAttributes
 from datadog_api_client.v2.model.ruleset_status_resp_data_type import RulesetStatusRespDataType
-from datadog_api_client.v2.model.rum_archive_config import RumArchiveConfig
-from datadog_api_client.v2.model.rum_archive_config_attributes import RumArchiveConfigAttributes
-from datadog_api_client.v2.model.rum_archive_config_list_response import RumArchiveConfigListResponse
-from datadog_api_client.v2.model.rum_archive_config_meta import RumArchiveConfigMeta
-from datadog_api_client.v2.model.rum_archive_config_page import RumArchiveConfigPage
-from datadog_api_client.v2.model.rum_archive_config_response import RumArchiveConfigResponse
-from datadog_api_client.v2.model.rum_archive_config_type import RumArchiveConfigType
-from datadog_api_client.v2.model.rum_archive_config_upsert_attributes import RumArchiveConfigUpsertAttributes
-from datadog_api_client.v2.model.rum_archive_config_upsert_data import RumArchiveConfigUpsertData
-from datadog_api_client.v2.model.rum_archive_config_upsert_request import RumArchiveConfigUpsertRequest
-from datadog_api_client.v2.model.rum_archive_session import RumArchiveSession
-from datadog_api_client.v2.model.rum_archive_session_attributes import RumArchiveSessionAttributes
-from datadog_api_client.v2.model.rum_archive_session_recovery_status import RumArchiveSessionRecoveryStatus
-from datadog_api_client.v2.model.rum_archive_session_type import RumArchiveSessionType
-from datadog_api_client.v2.model.rum_archive_sessions_meta import RumArchiveSessionsMeta
-from datadog_api_client.v2.model.rum_archive_sessions_page import RumArchiveSessionsPage
-from datadog_api_client.v2.model.rum_archive_sessions_response import RumArchiveSessionsResponse
-from datadog_api_client.v2.model.rum_archive_sessions_search_attributes import RumArchiveSessionsSearchAttributes
-from datadog_api_client.v2.model.rum_archive_sessions_search_data import RumArchiveSessionsSearchData
-from datadog_api_client.v2.model.rum_archive_sessions_search_request import RumArchiveSessionsSearchRequest
-from datadog_api_client.v2.model.rum_config_attributes import RumConfigAttributes
-from datadog_api_client.v2.model.rum_config_create_attributes import RumConfigCreateAttributes
-from datadog_api_client.v2.model.rum_config_create_data import RumConfigCreateData
-from datadog_api_client.v2.model.rum_config_create_request import RumConfigCreateRequest
-from datadog_api_client.v2.model.rum_config_data import RumConfigData
-from datadog_api_client.v2.model.rum_config_response import RumConfigResponse
-from datadog_api_client.v2.model.rum_config_type import RumConfigType
-from datadog_api_client.v2.model.rum_config_update_attributes import RumConfigUpdateAttributes
-from datadog_api_client.v2.model.rum_config_update_data import RumConfigUpdateData
-from datadog_api_client.v2.model.rum_config_update_request import RumConfigUpdateRequest
-from datadog_api_client.v2.model.rum_cross_product_sampling import RumCrossProductSampling
-from datadog_api_client.v2.model.rum_cross_product_sampling_create import RumCrossProductSamplingCreate
-from datadog_api_client.v2.model.rum_cross_product_sampling_update import RumCrossProductSamplingUpdate
-from datadog_api_client.v2.model.rum_exclusion_filter_attributes import RumExclusionFilterAttributes
-from datadog_api_client.v2.model.rum_exclusion_filter_create_attributes import RumExclusionFilterCreateAttributes
-from datadog_api_client.v2.model.rum_exclusion_filter_create_data import RumExclusionFilterCreateData
-from datadog_api_client.v2.model.rum_exclusion_filter_create_request import RumExclusionFilterCreateRequest
-from datadog_api_client.v2.model.rum_exclusion_filter_data import RumExclusionFilterData
-from datadog_api_client.v2.model.rum_exclusion_filter_event_type import RumExclusionFilterEventType
-from datadog_api_client.v2.model.rum_exclusion_filter_meta import RumExclusionFilterMeta
-from datadog_api_client.v2.model.rum_exclusion_filter_response import RumExclusionFilterResponse
-from datadog_api_client.v2.model.rum_exclusion_filter_type import RumExclusionFilterType
-from datadog_api_client.v2.model.rum_exclusion_filter_update_attributes import RumExclusionFilterUpdateAttributes
-from datadog_api_client.v2.model.rum_exclusion_filter_update_data import RumExclusionFilterUpdateData
-from datadog_api_client.v2.model.rum_exclusion_filter_update_request import RumExclusionFilterUpdateRequest
-from datadog_api_client.v2.model.rum_exclusion_filters_response import RumExclusionFiltersResponse
-from datadog_api_client.v2.model.rum_managed_archive_error_response import RumManagedArchiveErrorResponse
-from datadog_api_client.v2.model.rum_metric_compute import RumMetricCompute
-from datadog_api_client.v2.model.rum_metric_compute_aggregation_type import RumMetricComputeAggregationType
-from datadog_api_client.v2.model.rum_metric_create_attributes import RumMetricCreateAttributes
-from datadog_api_client.v2.model.rum_metric_create_data import RumMetricCreateData
-from datadog_api_client.v2.model.rum_metric_create_request import RumMetricCreateRequest
-from datadog_api_client.v2.model.rum_metric_event_type import RumMetricEventType
-from datadog_api_client.v2.model.rum_metric_filter import RumMetricFilter
-from datadog_api_client.v2.model.rum_metric_group_by import RumMetricGroupBy
-from datadog_api_client.v2.model.rum_metric_response import RumMetricResponse
-from datadog_api_client.v2.model.rum_metric_response_attributes import RumMetricResponseAttributes
-from datadog_api_client.v2.model.rum_metric_response_compute import RumMetricResponseCompute
-from datadog_api_client.v2.model.rum_metric_response_data import RumMetricResponseData
-from datadog_api_client.v2.model.rum_metric_response_filter import RumMetricResponseFilter
-from datadog_api_client.v2.model.rum_metric_response_group_by import RumMetricResponseGroupBy
-from datadog_api_client.v2.model.rum_metric_response_uniqueness import RumMetricResponseUniqueness
-from datadog_api_client.v2.model.rum_metric_type import RumMetricType
-from datadog_api_client.v2.model.rum_metric_uniqueness import RumMetricUniqueness
-from datadog_api_client.v2.model.rum_metric_uniqueness_when import RumMetricUniquenessWhen
-from datadog_api_client.v2.model.rum_metric_update_attributes import RumMetricUpdateAttributes
-from datadog_api_client.v2.model.rum_metric_update_compute import RumMetricUpdateCompute
-from datadog_api_client.v2.model.rum_metric_update_data import RumMetricUpdateData
-from datadog_api_client.v2.model.rum_metric_update_request import RumMetricUpdateRequest
-from datadog_api_client.v2.model.rum_metrics_response import RumMetricsResponse
-from datadog_api_client.v2.model.rum_permanent_retention_filter_attributes import RumPermanentRetentionFilterAttributes
-from datadog_api_client.v2.model.rum_permanent_retention_filter_data import RumPermanentRetentionFilterData
-from datadog_api_client.v2.model.rum_permanent_retention_filter_editability import (
-    RumPermanentRetentionFilterEditability,
-)
-from datadog_api_client.v2.model.rum_permanent_retention_filter_id import RumPermanentRetentionFilterID
-from datadog_api_client.v2.model.rum_permanent_retention_filter_response import RumPermanentRetentionFilterResponse
-from datadog_api_client.v2.model.rum_permanent_retention_filter_type import RumPermanentRetentionFilterType
-from datadog_api_client.v2.model.rum_permanent_retention_filter_update_attributes import (
-    RumPermanentRetentionFilterUpdateAttributes,
-)
-from datadog_api_client.v2.model.rum_permanent_retention_filter_update_data import RumPermanentRetentionFilterUpdateData
-from datadog_api_client.v2.model.rum_permanent_retention_filter_update_request import (
-    RumPermanentRetentionFilterUpdateRequest,
-)
-from datadog_api_client.v2.model.rum_permanent_retention_filters_response import RumPermanentRetentionFiltersResponse
-from datadog_api_client.v2.model.rum_recovered_session import RumRecoveredSession
-from datadog_api_client.v2.model.rum_recovery_batch_create_attributes import RumRecoveryBatchCreateAttributes
-from datadog_api_client.v2.model.rum_recovery_batch_list_attributes import RumRecoveryBatchListAttributes
-from datadog_api_client.v2.model.rum_recovery_batch_list_data import RumRecoveryBatchListData
-from datadog_api_client.v2.model.rum_recovery_batch_list_data_type import RumRecoveryBatchListDataType
-from datadog_api_client.v2.model.rum_recovery_batch_list_meta import RumRecoveryBatchListMeta
-from datadog_api_client.v2.model.rum_recovery_batch_list_response import RumRecoveryBatchListResponse
-from datadog_api_client.v2.model.rum_recovery_batch_request_type import RumRecoveryBatchRequestType
-from datadog_api_client.v2.model.rum_recovery_cancel_attributes import RumRecoveryCancelAttributes
-from datadog_api_client.v2.model.rum_recovery_cancel_data import RumRecoveryCancelData
-from datadog_api_client.v2.model.rum_recovery_cancel_request import RumRecoveryCancelRequest
-from datadog_api_client.v2.model.rum_recovery_cancel_response import RumRecoveryCancelResponse
-from datadog_api_client.v2.model.rum_recovery_cancel_response_attributes import RumRecoveryCancelResponseAttributes
-from datadog_api_client.v2.model.rum_recovery_cancel_response_data import RumRecoveryCancelResponseData
-from datadog_api_client.v2.model.rum_recovery_cancel_status import RumRecoveryCancelStatus
-from datadog_api_client.v2.model.rum_recovery_count_attributes import RumRecoveryCountAttributes
-from datadog_api_client.v2.model.rum_recovery_count_request import RumRecoveryCountRequest
-from datadog_api_client.v2.model.rum_recovery_count_request_data import RumRecoveryCountRequestData
-from datadog_api_client.v2.model.rum_recovery_count_response import RumRecoveryCountResponse
-from datadog_api_client.v2.model.rum_recovery_count_response_attributes import RumRecoveryCountResponseAttributes
-from datadog_api_client.v2.model.rum_recovery_count_response_data import RumRecoveryCountResponseData
-from datadog_api_client.v2.model.rum_recovery_count_response_data_type import RumRecoveryCountResponseDataType
-from datadog_api_client.v2.model.rum_recovery_create_attributes import RumRecoveryCreateAttributes
-from datadog_api_client.v2.model.rum_recovery_create_data import RumRecoveryCreateData
-from datadog_api_client.v2.model.rum_recovery_create_request import RumRecoveryCreateRequest
-from datadog_api_client.v2.model.rum_recovery_create_response import RumRecoveryCreateResponse
-from datadog_api_client.v2.model.rum_recovery_create_response_attributes import RumRecoveryCreateResponseAttributes
-from datadog_api_client.v2.model.rum_recovery_create_response_data import RumRecoveryCreateResponseData
-from datadog_api_client.v2.model.rum_recovery_discovery_status import RumRecoveryDiscoveryStatus
-from datadog_api_client.v2.model.rum_recovery_request_attributes import RumRecoveryRequestAttributes
-from datadog_api_client.v2.model.rum_recovery_request_data import RumRecoveryRequestData
-from datadog_api_client.v2.model.rum_recovery_request_response import RumRecoveryRequestResponse
-from datadog_api_client.v2.model.rum_recovery_request_status import RumRecoveryRequestStatus
-from datadog_api_client.v2.model.rum_recovery_request_type import RumRecoveryRequestType
-from datadog_api_client.v2.model.rum_recovery_session_input import RumRecoverySessionInput
-from datadog_api_client.v2.model.rum_recovery_session_status import RumRecoverySessionStatus
-from datadog_api_client.v2.model.rum_recovery_sessions_create_attributes import RumRecoverySessionsCreateAttributes
-from datadog_api_client.v2.model.rum_recovery_sessions_request_type import RumRecoverySessionsRequestType
-from datadog_api_client.v2.model.rum_retention_filter_attributes import RumRetentionFilterAttributes
-from datadog_api_client.v2.model.rum_retention_filter_create_attributes import RumRetentionFilterCreateAttributes
-from datadog_api_client.v2.model.rum_retention_filter_create_data import RumRetentionFilterCreateData
-from datadog_api_client.v2.model.rum_retention_filter_create_request import RumRetentionFilterCreateRequest
-from datadog_api_client.v2.model.rum_retention_filter_data import RumRetentionFilterData
-from datadog_api_client.v2.model.rum_retention_filter_edition_mode import RumRetentionFilterEditionMode
-from datadog_api_client.v2.model.rum_retention_filter_event_type import RumRetentionFilterEventType
-from datadog_api_client.v2.model.rum_retention_filter_meta import RumRetentionFilterMeta
-from datadog_api_client.v2.model.rum_retention_filter_meta_source import RumRetentionFilterMetaSource
-from datadog_api_client.v2.model.rum_retention_filter_response import RumRetentionFilterResponse
-from datadog_api_client.v2.model.rum_retention_filter_track import RumRetentionFilterTrack
-from datadog_api_client.v2.model.rum_retention_filter_type import RumRetentionFilterType
-from datadog_api_client.v2.model.rum_retention_filter_update_attributes import RumRetentionFilterUpdateAttributes
-from datadog_api_client.v2.model.rum_retention_filter_update_data import RumRetentionFilterUpdateData
-from datadog_api_client.v2.model.rum_retention_filter_update_request import RumRetentionFilterUpdateRequest
-from datadog_api_client.v2.model.rum_retention_filters_order_data import RumRetentionFiltersOrderData
-from datadog_api_client.v2.model.rum_retention_filters_order_request import RumRetentionFiltersOrderRequest
-from datadog_api_client.v2.model.rum_retention_filters_order_response import RumRetentionFiltersOrderResponse
-from datadog_api_client.v2.model.rum_retention_filters_response import RumRetentionFiltersResponse
-from datadog_api_client.v2.model.rum_retention_quota_config_attributes import RumRetentionQuotaConfigAttributes
-from datadog_api_client.v2.model.rum_retention_quota_config_data import RumRetentionQuotaConfigData
-from datadog_api_client.v2.model.rum_retention_quota_config_response import RumRetentionQuotaConfigResponse
-from datadog_api_client.v2.model.rum_retention_quota_config_type import RumRetentionQuotaConfigType
-from datadog_api_client.v2.model.rum_retention_quota_config_update_attributes import (
-    RumRetentionQuotaConfigUpdateAttributes,
-)
-from datadog_api_client.v2.model.rum_retention_quota_config_update_data import RumRetentionQuotaConfigUpdateData
-from datadog_api_client.v2.model.rum_retention_quota_config_update_request import RumRetentionQuotaConfigUpdateRequest
-from datadog_api_client.v2.model.rum_retention_quota_custom_config import RumRetentionQuotaCustomConfig
-from datadog_api_client.v2.model.rum_retention_quota_mode import RumRetentionQuotaMode
-from datadog_api_client.v2.model.rum_retention_quota_reached_action import RumRetentionQuotaReachedAction
-from datadog_api_client.v2.model.rum_retention_quota_scope_type import RumRetentionQuotaScopeType
-from datadog_api_client.v2.model.rum_retention_quota_window_type import RumRetentionQuotaWindowType
-from datadog_api_client.v2.model.rum_sdk_config_attributes import RumSdkConfigAttributes
-from datadog_api_client.v2.model.rum_sdk_config_data import RumSdkConfigData
-from datadog_api_client.v2.model.rum_sdk_config_dynamic_option import RumSdkConfigDynamicOption
-from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_pair import RumSdkConfigDynamicOptionPair
-from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_serialized_type import (
-    RumSdkConfigDynamicOptionSerializedType,
-)
-from datadog_api_client.v2.model.rum_sdk_config_dynamic_option_strategy import RumSdkConfigDynamicOptionStrategy
-from datadog_api_client.v2.model.rum_sdk_config_match_option import RumSdkConfigMatchOption
-from datadog_api_client.v2.model.rum_sdk_config_match_option_serialized_type import (
-    RumSdkConfigMatchOptionSerializedType,
-)
-from datadog_api_client.v2.model.rum_sdk_config_meta import RumSdkConfigMeta
-from datadog_api_client.v2.model.rum_sdk_config_response import RumSdkConfigResponse
-from datadog_api_client.v2.model.rum_sdk_config_rum_attributes import RumSdkConfigRumAttributes
-from datadog_api_client.v2.model.rum_sdk_config_rum_update_attributes import RumSdkConfigRumUpdateAttributes
-from datadog_api_client.v2.model.rum_sdk_config_serialized_regex import RumSdkConfigSerializedRegex
-from datadog_api_client.v2.model.rum_sdk_config_serialized_regex_type import RumSdkConfigSerializedRegexType
-from datadog_api_client.v2.model.rum_sdk_config_tracing_url_config import RumSdkConfigTracingUrlConfig
-from datadog_api_client.v2.model.rum_sdk_config_tracing_url_propagator_type import RumSdkConfigTracingUrlPropagatorType
-from datadog_api_client.v2.model.rum_sdk_config_type import RumSdkConfigType
-from datadog_api_client.v2.model.rum_sdk_config_update_attributes import RumSdkConfigUpdateAttributes
-from datadog_api_client.v2.model.rum_sdk_config_update_data import RumSdkConfigUpdateData
-from datadog_api_client.v2.model.rum_sdk_config_update_request import RumSdkConfigUpdateRequest
 from datadog_api_client.v2.model.run_data_observability_monitor_response import RunDataObservabilityMonitorResponse
 from datadog_api_client.v2.model.run_data_observability_monitor_response_data import (
     RunDataObservabilityMonitorResponseData,
@@ -11342,8 +12207,12 @@ from datadog_api_client.v2.model.saved_filter_permission_denied_data import Save
 from datadog_api_client.v2.model.saved_filter_permission_denied_response import SavedFilterPermissionDeniedResponse
 from datadog_api_client.v2.model.saved_filter_permission_denied_type import SavedFilterPermissionDeniedType
 from datadog_api_client.v2.model.saved_filter_response import SavedFilterResponse
+from datadog_api_client.v2.model.saved_filter_summary_attributes import SavedFilterSummaryAttributes
+from datadog_api_client.v2.model.saved_filter_summary_data import SavedFilterSummaryData
 from datadog_api_client.v2.model.saved_filter_targeting_rule import SavedFilterTargetingRule
 from datadog_api_client.v2.model.saved_filter_targeting_rule_request import SavedFilterTargetingRuleRequest
+from datadog_api_client.v2.model.saved_filters_list_meta import SavedFiltersListMeta
+from datadog_api_client.v2.model.saved_filters_list_response import SavedFiltersListResponse
 from datadog_api_client.v2.model.sca_request import ScaRequest
 from datadog_api_client.v2.model.sca_request_data import ScaRequestData
 from datadog_api_client.v2.model.sca_request_data_attributes import ScaRequestDataAttributes
@@ -11570,7 +12439,25 @@ from datadog_api_client.v2.model.secure_embed_update_response_data import Secure
 from datadog_api_client.v2.model.secure_embed_update_response_type import SecureEmbedUpdateResponseType
 from datadog_api_client.v2.model.secure_embed_viewing_preferences import SecureEmbedViewingPreferences
 from datadog_api_client.v2.model.secure_embed_viewing_preferences_theme import SecureEmbedViewingPreferencesTheme
+from datadog_api_client.v2.model.security_agent_global_knowledge_attributes import (
+    SecurityAgentGlobalKnowledgeAttributes,
+)
+from datadog_api_client.v2.model.security_agent_global_knowledge_data import SecurityAgentGlobalKnowledgeData
+from datadog_api_client.v2.model.security_agent_global_knowledge_response import SecurityAgentGlobalKnowledgeResponse
+from datadog_api_client.v2.model.security_agent_global_knowledge_type import SecurityAgentGlobalKnowledgeType
+from datadog_api_client.v2.model.security_agent_global_knowledge_update_attributes import (
+    SecurityAgentGlobalKnowledgeUpdateAttributes,
+)
+from datadog_api_client.v2.model.security_agent_global_knowledge_update_data import (
+    SecurityAgentGlobalKnowledgeUpdateData,
+)
+from datadog_api_client.v2.model.security_agent_global_knowledge_update_request import (
+    SecurityAgentGlobalKnowledgeUpdateRequest,
+)
 from datadog_api_client.v2.model.security_agent_investigation_attributes import SecurityAgentInvestigationAttributes
+from datadog_api_client.v2.model.security_agent_investigation_context_knowledge import (
+    SecurityAgentInvestigationContextKnowledge,
+)
 from datadog_api_client.v2.model.security_agent_investigation_count import SecurityAgentInvestigationCount
 from datadog_api_client.v2.model.security_agent_investigation_count_field import SecurityAgentInvestigationCountField
 from datadog_api_client.v2.model.security_agent_investigation_counts_attributes import (
@@ -11581,11 +12468,24 @@ from datadog_api_client.v2.model.security_agent_investigation_counts_response im
     SecurityAgentInvestigationCountsResponse,
 )
 from datadog_api_client.v2.model.security_agent_investigation_counts_type import SecurityAgentInvestigationCountsType
+from datadog_api_client.v2.model.security_agent_investigation_create_attributes import (
+    SecurityAgentInvestigationCreateAttributes,
+)
+from datadog_api_client.v2.model.security_agent_investigation_create_data import SecurityAgentInvestigationCreateData
+from datadog_api_client.v2.model.security_agent_investigation_create_request import (
+    SecurityAgentInvestigationCreateRequest,
+)
 from datadog_api_client.v2.model.security_agent_investigation_data import SecurityAgentInvestigationData
 from datadog_api_client.v2.model.security_agent_investigation_entity import SecurityAgentInvestigationEntity
 from datadog_api_client.v2.model.security_agent_investigation_field import SecurityAgentInvestigationField
 from datadog_api_client.v2.model.security_agent_investigation_key_entities import SecurityAgentInvestigationKeyEntities
 from datadog_api_client.v2.model.security_agent_investigation_key_evidence import SecurityAgentInvestigationKeyEvidence
+from datadog_api_client.v2.model.security_agent_investigation_lineage_process import (
+    SecurityAgentInvestigationLineageProcess,
+)
+from datadog_api_client.v2.model.security_agent_investigation_lineage_process_verdict import (
+    SecurityAgentInvestigationLineageProcessVerdict,
+)
 from datadog_api_client.v2.model.security_agent_investigation_list_item import SecurityAgentInvestigationListItem
 from datadog_api_client.v2.model.security_agent_investigation_list_item_attributes import (
     SecurityAgentInvestigationListItemAttributes,
@@ -11597,6 +12497,9 @@ from datadog_api_client.v2.model.security_agent_investigation_mitigation_suggest
     SecurityAgentInvestigationMitigationSuggestion,
 )
 from datadog_api_client.v2.model.security_agent_investigation_no_run_reason import SecurityAgentInvestigationNoRunReason
+from datadog_api_client.v2.model.security_agent_investigation_process_lineage import (
+    SecurityAgentInvestigationProcessLineage,
+)
 from datadog_api_client.v2.model.security_agent_investigation_response import SecurityAgentInvestigationResponse
 from datadog_api_client.v2.model.security_agent_investigation_response_suggestions import (
     SecurityAgentInvestigationResponseSuggestions,
@@ -11611,8 +12514,13 @@ from datadog_api_client.v2.model.security_agent_investigation_rule_tuning_sugges
     SecurityAgentInvestigationRuleTuningSuggestions,
 )
 from datadog_api_client.v2.model.security_agent_investigation_signal import SecurityAgentInvestigationSignal
+from datadog_api_client.v2.model.security_agent_investigation_signal_occurrences import (
+    SecurityAgentInvestigationSignalOccurrences,
+)
 from datadog_api_client.v2.model.security_agent_investigation_state import SecurityAgentInvestigationState
 from datadog_api_client.v2.model.security_agent_investigation_step import SecurityAgentInvestigationStep
+from datadog_api_client.v2.model.security_agent_investigation_step_detail import SecurityAgentInvestigationStepDetail
+from datadog_api_client.v2.model.security_agent_investigation_step_entity import SecurityAgentInvestigationStepEntity
 from datadog_api_client.v2.model.security_agent_investigation_type import SecurityAgentInvestigationType
 from datadog_api_client.v2.model.security_agent_investigation_verdict import SecurityAgentInvestigationVerdict
 from datadog_api_client.v2.model.security_agent_investigations_list_meta import SecurityAgentInvestigationsListMeta
@@ -11651,10 +12559,64 @@ from datadog_api_client.v2.model.security_agent_outreach_rules_update_request_da
     SecurityAgentOutreachRulesUpdateRequestData,
 )
 from datadog_api_client.v2.model.security_agent_outreach_rules_update_type import SecurityAgentOutreachRulesUpdateType
+from datadog_api_client.v2.model.security_agent_situational_knowledge_attributes import (
+    SecurityAgentSituationalKnowledgeAttributes,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_create_attributes import (
+    SecurityAgentSituationalKnowledgeCreateAttributes,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_create_data import (
+    SecurityAgentSituationalKnowledgeCreateData,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_create_request import (
+    SecurityAgentSituationalKnowledgeCreateRequest,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_data import SecurityAgentSituationalKnowledgeData
+from datadog_api_client.v2.model.security_agent_situational_knowledge_list_meta import (
+    SecurityAgentSituationalKnowledgeListMeta,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_list_page import (
+    SecurityAgentSituationalKnowledgeListPage,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_list_response import (
+    SecurityAgentSituationalKnowledgeListResponse,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_response import (
+    SecurityAgentSituationalKnowledgeResponse,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_sort import SecurityAgentSituationalKnowledgeSort
+from datadog_api_client.v2.model.security_agent_situational_knowledge_status import (
+    SecurityAgentSituationalKnowledgeStatus,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_type import SecurityAgentSituationalKnowledgeType
+from datadog_api_client.v2.model.security_agent_situational_knowledge_update_attributes import (
+    SecurityAgentSituationalKnowledgeUpdateAttributes,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_update_data import (
+    SecurityAgentSituationalKnowledgeUpdateData,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_update_request import (
+    SecurityAgentSituationalKnowledgeUpdateRequest,
+)
+from datadog_api_client.v2.model.security_agent_skill_attributes import SecurityAgentSkillAttributes
+from datadog_api_client.v2.model.security_agent_skill_create_attributes import SecurityAgentSkillCreateAttributes
+from datadog_api_client.v2.model.security_agent_skill_create_data import SecurityAgentSkillCreateData
+from datadog_api_client.v2.model.security_agent_skill_create_request import SecurityAgentSkillCreateRequest
+from datadog_api_client.v2.model.security_agent_skill_data import SecurityAgentSkillData
+from datadog_api_client.v2.model.security_agent_skill_list_meta import SecurityAgentSkillListMeta
+from datadog_api_client.v2.model.security_agent_skill_list_page import SecurityAgentSkillListPage
+from datadog_api_client.v2.model.security_agent_skill_list_response import SecurityAgentSkillListResponse
+from datadog_api_client.v2.model.security_agent_skill_response import SecurityAgentSkillResponse
+from datadog_api_client.v2.model.security_agent_skill_status import SecurityAgentSkillStatus
+from datadog_api_client.v2.model.security_agent_skill_type import SecurityAgentSkillType
+from datadog_api_client.v2.model.security_agent_skill_update_attributes import SecurityAgentSkillUpdateAttributes
+from datadog_api_client.v2.model.security_agent_skill_update_data import SecurityAgentSkillUpdateData
+from datadog_api_client.v2.model.security_agent_skill_update_request import SecurityAgentSkillUpdateRequest
 from datadog_api_client.v2.model.security_automation_rules_links import SecurityAutomationRulesLinks
 from datadog_api_client.v2.model.security_automation_rules_meta import SecurityAutomationRulesMeta
 from datadog_api_client.v2.model.security_automation_rules_page_info import SecurityAutomationRulesPageInfo
 from datadog_api_client.v2.model.security_entity_config_risks import SecurityEntityConfigRisks
+from datadog_api_client.v2.model.security_entity_identity_attributes import SecurityEntityIdentityAttributes
 from datadog_api_client.v2.model.security_entity_metadata import SecurityEntityMetadata
 from datadog_api_client.v2.model.security_entity_risk_score import SecurityEntityRiskScore
 from datadog_api_client.v2.model.security_entity_risk_score_attributes import SecurityEntityRiskScoreAttributes
@@ -11857,6 +12819,18 @@ from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_da
 )
 from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_input_type import (
     SecurityMonitoringBatchMigrationResourceInputType,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_log_coverage import (
+    SecurityMonitoringBatchMigrationResourceLogCoverage,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_log_coverage_error import (
+    SecurityMonitoringBatchMigrationResourceLogCoverageError,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_log_coverage_query import (
+    SecurityMonitoringBatchMigrationResourceLogCoverageQuery,
+)
+from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_log_coverage_scope import (
+    SecurityMonitoringBatchMigrationResourceLogCoverageScope,
 )
 from datadog_api_client.v2.model.security_monitoring_batch_migration_resource_output import (
     SecurityMonitoringBatchMigrationResourceOutput,
@@ -12670,6 +13644,9 @@ from datadog_api_client.v2.model.sensitive_data_scanner_group_delete_response im
 from datadog_api_client.v2.model.sensitive_data_scanner_group_included_item import SensitiveDataScannerGroupIncludedItem
 from datadog_api_client.v2.model.sensitive_data_scanner_group_item import SensitiveDataScannerGroupItem
 from datadog_api_client.v2.model.sensitive_data_scanner_group_list import SensitiveDataScannerGroupList
+from datadog_api_client.v2.model.sensitive_data_scanner_group_management_mode import (
+    SensitiveDataScannerGroupManagementMode,
+)
 from datadog_api_client.v2.model.sensitive_data_scanner_group_relationships import (
     SensitiveDataScannerGroupRelationships,
 )
@@ -13512,8 +14489,6 @@ from datadog_api_client.v2.model.summarized_span import SummarizedSpan
 from datadog_api_client.v2.model.summarized_trace import SummarizedTrace
 from datadog_api_client.v2.model.suppression_version_history import SuppressionVersionHistory
 from datadog_api_client.v2.model.suppression_versions import SuppressionVersions
-from datadog_api_client.v2.model.sync_property import SyncProperty
-from datadog_api_client.v2.model.sync_property_with_mapping import SyncPropertyWithMapping
 from datadog_api_client.v2.model.synthetics_api_multistep_parent_test_attributes import (
     SyntheticsApiMultistepParentTestAttributes,
 )
@@ -13990,6 +14965,7 @@ from datadog_api_client.v2.model.team_relationships_links import TeamRelationshi
 from datadog_api_client.v2.model.team_response import TeamResponse
 from datadog_api_client.v2.model.team_routing_rules import TeamRoutingRules
 from datadog_api_client.v2.model.team_routing_rules_data import TeamRoutingRulesData
+from datadog_api_client.v2.model.team_routing_rules_data_attributes import TeamRoutingRulesDataAttributes
 from datadog_api_client.v2.model.team_routing_rules_data_relationships import TeamRoutingRulesDataRelationships
 from datadog_api_client.v2.model.team_routing_rules_data_relationships_rules import (
     TeamRoutingRulesDataRelationshipsRules,
@@ -14072,6 +15048,21 @@ from datadog_api_client.v2.model.teams_response import TeamsResponse
 from datadog_api_client.v2.model.teams_response_links import TeamsResponseLinks
 from datadog_api_client.v2.model.teams_response_meta import TeamsResponseMeta
 from datadog_api_client.v2.model.teams_response_meta_pagination import TeamsResponseMetaPagination
+from datadog_api_client.v2.model.telemetry_quota_attributes import TelemetryQuotaAttributes
+from datadog_api_client.v2.model.telemetry_quota_create_attributes import TelemetryQuotaCreateAttributes
+from datadog_api_client.v2.model.telemetry_quota_create_data import TelemetryQuotaCreateData
+from datadog_api_client.v2.model.telemetry_quota_create_request import TelemetryQuotaCreateRequest
+from datadog_api_client.v2.model.telemetry_quota_data import TelemetryQuotaData
+from datadog_api_client.v2.model.telemetry_quota_granularity import TelemetryQuotaGranularity
+from datadog_api_client.v2.model.telemetry_quota_notification_threshold import TelemetryQuotaNotificationThreshold
+from datadog_api_client.v2.model.telemetry_quota_origin import TelemetryQuotaOrigin
+from datadog_api_client.v2.model.telemetry_quota_response import TelemetryQuotaResponse
+from datadog_api_client.v2.model.telemetry_quota_status import TelemetryQuotaStatus
+from datadog_api_client.v2.model.telemetry_quota_type import TelemetryQuotaType
+from datadog_api_client.v2.model.telemetry_quota_update_attributes import TelemetryQuotaUpdateAttributes
+from datadog_api_client.v2.model.telemetry_quota_update_data import TelemetryQuotaUpdateData
+from datadog_api_client.v2.model.telemetry_quota_update_request import TelemetryQuotaUpdateRequest
+from datadog_api_client.v2.model.telemetry_quotas_response import TelemetryQuotasResponse
 from datadog_api_client.v2.model.temporal_cloud_open_metrics_integration_account_authentication_request import (
     TemporalCloudOpenMetricsIntegrationAccountAuthenticationRequest,
 )
@@ -14331,7 +15322,14 @@ from datadog_api_client.v2.model.timeline_cell_author_user import TimelineCellAu
 from datadog_api_client.v2.model.timeline_cell_author_user_content import TimelineCellAuthorUserContent
 from datadog_api_client.v2.model.timeline_cell_author_user_type import TimelineCellAuthorUserType
 from datadog_api_client.v2.model.timeline_cell_content import TimelineCellContent
+from datadog_api_client.v2.model.timeline_cell_content_attribute_change import TimelineCellContentAttributeChange
+from datadog_api_client.v2.model.timeline_cell_content_attribute_update import TimelineCellContentAttributeUpdate
+from datadog_api_client.v2.model.timeline_cell_content_case_created import TimelineCellContentCaseCreated
 from datadog_api_client.v2.model.timeline_cell_content_comment import TimelineCellContentComment
+from datadog_api_client.v2.model.timeline_cell_content_custom_attribute_update import (
+    TimelineCellContentCustomAttributeUpdate,
+)
+from datadog_api_client.v2.model.timeline_cell_content_lifecycle import TimelineCellContentLifecycle
 from datadog_api_client.v2.model.timeline_cell_resource import TimelineCellResource
 from datadog_api_client.v2.model.timeline_cell_resource_type import TimelineCellResourceType
 from datadog_api_client.v2.model.timeline_cell_type import TimelineCellType
@@ -14647,10 +15645,19 @@ from datadog_api_client.v2.model.update_environment_attributes import UpdateEnvi
 from datadog_api_client.v2.model.update_environment_data import UpdateEnvironmentData
 from datadog_api_client.v2.model.update_environment_data_type import UpdateEnvironmentDataType
 from datadog_api_client.v2.model.update_environment_request import UpdateEnvironmentRequest
+from datadog_api_client.v2.model.update_feature_flag_approvals_attributes import UpdateFeatureFlagApprovalsAttributes
+from datadog_api_client.v2.model.update_feature_flag_approvals_data import UpdateFeatureFlagApprovalsData
+from datadog_api_client.v2.model.update_feature_flag_approvals_request import UpdateFeatureFlagApprovalsRequest
 from datadog_api_client.v2.model.update_feature_flag_attributes import UpdateFeatureFlagAttributes
 from datadog_api_client.v2.model.update_feature_flag_data import UpdateFeatureFlagData
 from datadog_api_client.v2.model.update_feature_flag_data_type import UpdateFeatureFlagDataType
 from datadog_api_client.v2.model.update_feature_flag_request import UpdateFeatureFlagRequest
+from datadog_api_client.v2.model.update_feature_flag_staleness_status import UpdateFeatureFlagStalenessStatus
+from datadog_api_client.v2.model.update_finding_notification_rule_attributes import (
+    UpdateFindingNotificationRuleAttributes,
+)
+from datadog_api_client.v2.model.update_finding_notification_rule_data import UpdateFindingNotificationRuleData
+from datadog_api_client.v2.model.update_finding_notification_rule_request import UpdateFindingNotificationRuleRequest
 from datadog_api_client.v2.model.update_flaky_tests_request import UpdateFlakyTestsRequest
 from datadog_api_client.v2.model.update_flaky_tests_request_attributes import UpdateFlakyTestsRequestAttributes
 from datadog_api_client.v2.model.update_flaky_tests_request_data import UpdateFlakyTestsRequestData
@@ -14783,17 +15790,10 @@ from datadog_api_client.v2.model.upsert_o_auth_scopes_restriction_type import Up
 from datadog_api_client.v2.model.urgency import Urgency
 from datadog_api_client.v2.model.url_param import UrlParam
 from datadog_api_client.v2.model.url_param_update import UrlParamUpdate
-from datadog_api_client.v2.model.usage_application_security_monitoring_response import (
-    UsageApplicationSecurityMonitoringResponse,
-)
-from datadog_api_client.v2.model.usage_attributes_object import UsageAttributesObject
 from datadog_api_client.v2.model.usage_attribution_types_attributes import UsageAttributionTypesAttributes
 from datadog_api_client.v2.model.usage_attribution_types_body import UsageAttributionTypesBody
 from datadog_api_client.v2.model.usage_attribution_types_response import UsageAttributionTypesResponse
 from datadog_api_client.v2.model.usage_attribution_types_type import UsageAttributionTypesType
-from datadog_api_client.v2.model.usage_data_object import UsageDataObject
-from datadog_api_client.v2.model.usage_lambda_traced_invocations_response import UsageLambdaTracedInvocationsResponse
-from datadog_api_client.v2.model.usage_observability_pipelines_response import UsageObservabilityPipelinesResponse
 from datadog_api_client.v2.model.usage_quota_bulk_result_attributes import UsageQuotaBulkResultAttributes
 from datadog_api_client.v2.model.usage_quota_bulk_result_data import UsageQuotaBulkResultData
 from datadog_api_client.v2.model.usage_quota_create_attributes import UsageQuotaCreateAttributes
@@ -14816,7 +15816,6 @@ from datadog_api_client.v2.model.usage_summary_available_fields_attributes impor
 from datadog_api_client.v2.model.usage_summary_available_fields_body import UsageSummaryAvailableFieldsBody
 from datadog_api_client.v2.model.usage_summary_available_fields_response import UsageSummaryAvailableFieldsResponse
 from datadog_api_client.v2.model.usage_summary_available_fields_type import UsageSummaryAvailableFieldsType
-from datadog_api_client.v2.model.usage_time_series_object import UsageTimeSeriesObject
 from datadog_api_client.v2.model.usage_time_series_type import UsageTimeSeriesType
 from datadog_api_client.v2.model.user import User
 from datadog_api_client.v2.model.user_attributes import UserAttributes
@@ -15126,6 +16125,9 @@ __all__ = [
     "APIKeyCreateAttributes",
     "APIKeyCreateData",
     "APIKeyCreateRequest",
+    "APIKeyIncludedHost",
+    "APIKeyIncludedHostAttributes",
+    "APIKeyIncludedHostType",
     "APIKeyRelationships",
     "APIKeyResponse",
     "APIKeyResponseIncludedItem",
@@ -15183,6 +16185,9 @@ __all__ = [
     "AWSCloudAuthIntakeMappingDataResponse",
     "AWSCloudAuthIntakeMappingResponse",
     "AWSCloudAuthIntakeMappingType",
+    "AWSCloudAuthIntakeMappingUpdateAttributes",
+    "AWSCloudAuthIntakeMappingUpdateData",
+    "AWSCloudAuthIntakeMappingUpdateRequest",
     "AWSCloudAuthIntakeMappingsResponse",
     "AWSCloudAuthPersonaMappingAttributesResponse",
     "AWSCloudAuthPersonaMappingCreateAttributes",
@@ -15229,6 +16234,14 @@ __all__ = [
     "AWSLogsServicesResponseAttributes",
     "AWSLogsServicesResponseData",
     "AWSLogsServicesResponseDataType",
+    "AWSManagedPolicyValidationRequest",
+    "AWSManagedPolicyValidationRequestAttributes",
+    "AWSManagedPolicyValidationRequestData",
+    "AWSManagedPolicyValidationResponse",
+    "AWSManagedPolicyValidationResponseAttributes",
+    "AWSManagedPolicyValidationResponseData",
+    "AWSManagedPolicyValidationStatus",
+    "AWSManagedPolicyValidationType",
     "AWSMetricNameFilterPreviewDDName",
     "AWSMetricNameFilterPreviewFilterMatch",
     "AWSMetricNameFilterPreviewMetric",
@@ -15329,6 +16342,9 @@ __all__ = [
     "AgentHealthRemediation",
     "AgentHealthRemediationScript",
     "AgentHealthRemediationStep",
+    "AgentTarget",
+    "AgentTargetAttributes",
+    "AgentTargetType",
     "AgentTrigger",
     "AgentTriggerWrapper",
     "AggregatedLongTasksByInvokerType",
@@ -15384,6 +16400,8 @@ __all__ = [
     "AiGatewayBudgetCreateData",
     "AiGatewayBudgetCreateRequest",
     "AiGatewayBudgetEnforcement",
+    "AiGatewayBudgetInitialBinding",
+    "AiGatewayBudgetInitialRelation",
     "AiGatewayBudgetInstanceAttributes",
     "AiGatewayBudgetInstanceCapacityOverrideAttributes",
     "AiGatewayBudgetInstanceCapacityOverrideData",
@@ -15418,10 +16436,12 @@ __all__ = [
     "AiGatewayBudgetResponse",
     "AiGatewayBudgetSelectorEntry",
     "AiGatewayBudgetTags",
+    "AiGatewayBudgetTrackExistingStatus",
     "AiGatewayBudgetType",
     "AiGatewayBudgetUpdateAttributes",
     "AiGatewayBudgetUpdateData",
     "AiGatewayBudgetUpdateRequest",
+    "AiGatewayBudgetUpdateTags",
     "AiGatewayBudgetWindowPolicy",
     "AiGatewayCaptureConfigurationResponse",
     "AiGatewayCaptureConfigurationResponseData",
@@ -15624,6 +16644,7 @@ __all__ = [
     "AiGatewayRoutingRuleCreateAttributes",
     "AiGatewayRoutingRuleCreateData",
     "AiGatewayRoutingRuleCreateRequest",
+    "AiGatewayRoutingRuleFallbackStatusCode",
     "AiGatewayRoutingRuleListResponse",
     "AiGatewayRoutingRuleReplaceAttributes",
     "AiGatewayRoutingRuleReplaceData",
@@ -15799,6 +16820,23 @@ __all__ = [
     "ApplicationKeyUpdateRequest",
     "ApplicationKeysSort",
     "ApplicationKeysType",
+    "ApplicationSecurityDataScannerAttributes",
+    "ApplicationSecurityDataScannerCondition",
+    "ApplicationSecurityDataScannerConditionOperator",
+    "ApplicationSecurityDataScannerConditionOptions",
+    "ApplicationSecurityDataScannerConditionParameters",
+    "ApplicationSecurityDataScannerCreateAttributes",
+    "ApplicationSecurityDataScannerCreateData",
+    "ApplicationSecurityDataScannerCreateRequest",
+    "ApplicationSecurityDataScannerData",
+    "ApplicationSecurityDataScannerMetadata",
+    "ApplicationSecurityDataScannerResponse",
+    "ApplicationSecurityDataScannerTags",
+    "ApplicationSecurityDataScannerType",
+    "ApplicationSecurityDataScannerUpdateAttributes",
+    "ApplicationSecurityDataScannerUpdateData",
+    "ApplicationSecurityDataScannerUpdateRequest",
+    "ApplicationSecurityDataScannersResponse",
     "ApplicationSecurityPolicyAttributes",
     "ApplicationSecurityPolicyCreateAttributes",
     "ApplicationSecurityPolicyCreateData",
@@ -15806,6 +16844,7 @@ __all__ = [
     "ApplicationSecurityPolicyData",
     "ApplicationSecurityPolicyListResponse",
     "ApplicationSecurityPolicyMetadata",
+    "ApplicationSecurityPolicyProtectionPreset",
     "ApplicationSecurityPolicyResponse",
     "ApplicationSecurityPolicyRuleOverride",
     "ApplicationSecurityPolicyRulesetOverride",
@@ -15836,18 +16875,27 @@ __all__ = [
     "ApplicationSecurityWafCustomRuleData",
     "ApplicationSecurityWafCustomRuleListResponse",
     "ApplicationSecurityWafCustomRuleMetadata",
+    "ApplicationSecurityWafCustomRuleOutput",
+    "ApplicationSecurityWafCustomRuleOutputAttribute",
+    "ApplicationSecurityWafCustomRuleOutputAttributeValue",
+    "ApplicationSecurityWafCustomRulePolicy",
     "ApplicationSecurityWafCustomRuleResponse",
     "ApplicationSecurityWafCustomRuleScope",
     "ApplicationSecurityWafCustomRuleTags",
     "ApplicationSecurityWafCustomRuleTagsCategory",
+    "ApplicationSecurityWafCustomRuleTransformer",
     "ApplicationSecurityWafCustomRuleType",
     "ApplicationSecurityWafCustomRuleUpdateAttributes",
     "ApplicationSecurityWafCustomRuleUpdateData",
     "ApplicationSecurityWafCustomRuleUpdateRequest",
     "ApplicationSecurityWafExclusionFilterAttributes",
+    "ApplicationSecurityWafExclusionFilterCondition",
+    "ApplicationSecurityWafExclusionFilterConditionOperator",
+    "ApplicationSecurityWafExclusionFilterConditionParameters",
     "ApplicationSecurityWafExclusionFilterCreateAttributes",
     "ApplicationSecurityWafExclusionFilterCreateData",
     "ApplicationSecurityWafExclusionFilterCreateRequest",
+    "ApplicationSecurityWafExclusionFilterInput",
     "ApplicationSecurityWafExclusionFilterMetadata",
     "ApplicationSecurityWafExclusionFilterOnMatch",
     "ApplicationSecurityWafExclusionFilterResource",
@@ -15860,6 +16908,9 @@ __all__ = [
     "ApplicationSecurityWafExclusionFilterUpdateData",
     "ApplicationSecurityWafExclusionFilterUpdateRequest",
     "ApplicationSecurityWafExclusionFiltersResponse",
+    "ApproveFlagSuggestionAttributes",
+    "ApproveFlagSuggestionData",
+    "ApproveFlagSuggestionRequest",
     "AppsSortField",
     "ArbitraryCostUpsertRequest",
     "ArbitraryCostUpsertRequestData",
@@ -16009,6 +17060,7 @@ __all__ = [
     "AutomationRule",
     "AutomationRuleAction",
     "AutomationRuleActionData",
+    "AutomationRuleActionIntegrationType",
     "AutomationRuleActionType",
     "AutomationRuleActorType",
     "AutomationRuleAttributes",
@@ -16067,6 +17119,26 @@ __all__ = [
     "AzureIntegration",
     "AzureIntegrationType",
     "AzureIntegrationUpdate",
+    "AzureOpenAIIntegrationAccountAuthenticationRequest",
+    "AzureOpenAIIntegrationAccountAuthenticationResponse",
+    "AzureOpenAIIntegrationAccountAuthenticationUpdate",
+    "AzureOpenAIIntegrationAccountBearerTokenAuthRequest",
+    "AzureOpenAIIntegrationAccountBearerTokenAuthResponse",
+    "AzureOpenAIIntegrationAccountBearerTokenAuthType",
+    "AzureOpenAIIntegrationAccountBearerTokenAuthUpdate",
+    "AzureOpenAIIntegrationAccountCreateAttributes",
+    "AzureOpenAIIntegrationAccountCreateData",
+    "AzureOpenAIIntegrationAccountCreateRequest",
+    "AzureOpenAIIntegrationAccountResponse",
+    "AzureOpenAIIntegrationAccountResponseAttributes",
+    "AzureOpenAIIntegrationAccountResponseData",
+    "AzureOpenAIIntegrationAccountSettingsRequest",
+    "AzureOpenAIIntegrationAccountSettingsResponse",
+    "AzureOpenAIIntegrationAccountSettingsUpdate",
+    "AzureOpenAIIntegrationAccountUpdateAttributes",
+    "AzureOpenAIIntegrationAccountUpdateData",
+    "AzureOpenAIIntegrationAccountUpdateRequest",
+    "AzureOpenAIIntegrationAccountsResponse",
     "AzureScanOptions",
     "AzureScanOptionsArray",
     "AzureScanOptionsData",
@@ -16290,6 +17362,8 @@ __all__ = [
     "CaseDataType",
     "CaseEmpty",
     "CaseEmptyRequest",
+    "CaseIncludedUser",
+    "CaseIncludedUserAttributes",
     "CaseInsight",
     "CaseInsightType",
     "CaseInsightsAttributes",
@@ -16404,44 +17478,6 @@ __all__ = [
     "ChangeEventCustomAttributesImpactedResourcesItems",
     "ChangeEventCustomAttributesImpactedResourcesItemsType",
     "ChangeEventTriggerWrapper",
-    "ChangeRequestBranchCreateAttributes",
-    "ChangeRequestBranchCreateData",
-    "ChangeRequestBranchCreateRequest",
-    "ChangeRequestBranchResourceType",
-    "ChangeRequestChangeType",
-    "ChangeRequestCreateAttributes",
-    "ChangeRequestCreateData",
-    "ChangeRequestCreateRequest",
-    "ChangeRequestDecisionCreateAttributes",
-    "ChangeRequestDecisionCreateItem",
-    "ChangeRequestDecisionCreateRelationships",
-    "ChangeRequestDecisionRelationshipData",
-    "ChangeRequestDecisionRelationships",
-    "ChangeRequestDecisionResourceType",
-    "ChangeRequestDecisionResponseAttributes",
-    "ChangeRequestDecisionStatusType",
-    "ChangeRequestDecisionUpdateData",
-    "ChangeRequestDecisionUpdateDataAttributes",
-    "ChangeRequestDecisionUpdateDataRelationships",
-    "ChangeRequestDecisionUpdateRequest",
-    "ChangeRequestDecisionsRelationship",
-    "ChangeRequestIncludedDecision",
-    "ChangeRequestIncludedItem",
-    "ChangeRequestIncludedUser",
-    "ChangeRequestIncludedUserAttributes",
-    "ChangeRequestObjectAttributes",
-    "ChangeRequestRelationships",
-    "ChangeRequestResourceType",
-    "ChangeRequestResponse",
-    "ChangeRequestResponseAttributes",
-    "ChangeRequestResponseData",
-    "ChangeRequestRiskLevel",
-    "ChangeRequestUpdateAttributes",
-    "ChangeRequestUpdateData",
-    "ChangeRequestUpdateRelationships",
-    "ChangeRequestUpdateRequest",
-    "ChangeRequestUserRelationship",
-    "ChangeRequestUserRelationshipData",
     "ChargebackBreakdown",
     "ChatGPTEnterpriseAgentConsoleIntegrationDataflowRequest",
     "ChatGPTEnterpriseAgentConsoleIntegrationDataflowResponse",
@@ -16512,6 +17548,7 @@ __all__ = [
     "CloneFormDataAttributes",
     "CloneFormRequest",
     "CloudAssetType",
+    "CloudConfigurationComplianceFramework",
     "CloudConfigurationComplianceRuleOptions",
     "CloudConfigurationRegoRule",
     "CloudConfigurationRuleCaseCreate",
@@ -16596,6 +17633,15 @@ __all__ = [
     "CloudflareIntegration",
     "CloudflareIntegrationType",
     "CloudflareIntegrationUpdate",
+    "ClusterAutoscalingRecommendationAllocation",
+    "ClusterAutoscalingRecommendationAlternateInstanceType",
+    "ClusterAutoscalingRecommendationAttributes",
+    "ClusterAutoscalingRecommendationData",
+    "ClusterAutoscalingRecommendationResources",
+    "ClusterAutoscalingRecommendationTotals",
+    "ClusterAutoscalingRecommendationType",
+    "ClusterAutoscalingRecommendationsMeta",
+    "ClusterAutoscalingRecommendationsResponse",
     "CodeLocation",
     "CommitCoverageSummaryRequest",
     "CommitCoverageSummaryRequestAttributes",
@@ -16822,11 +17868,16 @@ __all__ = [
     "CostOrchestratorType",
     "CostOrchestratorsResponse",
     "CostRecommendationArray",
+    "CostRecommendationCustom",
     "CostRecommendationData",
     "CostRecommendationDataAttributes",
+    "CostRecommendationDataAttributesDailyCost",
     "CostRecommendationDataAttributesPotentialDailySavings",
     "CostRecommendationDataType",
     "CostRecommendationExtraField",
+    "CostRecommendationTag",
+    "CostRecommendationWindow",
+    "CostRecommendationWorkItem",
     "CostTag",
     "CostTagAttributes",
     "CostTagDescription",
@@ -16954,6 +18005,12 @@ __all__ = [
     "CreateFeatureFlagDataType",
     "CreateFeatureFlagRequest",
     "CreateFeatureFlagStalenessStatus",
+    "CreateFindingNotificationRuleAttributes",
+    "CreateFindingNotificationRuleData",
+    "CreateFindingNotificationRuleRequest",
+    "CreateFlagSuggestionAttributes",
+    "CreateFlagSuggestionData",
+    "CreateFlagSuggestionRequest",
     "CreateFormData",
     "CreateFormDataAttributes",
     "CreateFormRequest",
@@ -17024,6 +18081,9 @@ __all__ = [
     "CreateRulesetRequestDataAttributesRulesItemsReferenceTable",
     "CreateRulesetRequestDataAttributesRulesItemsReferenceTableFieldPairsItems",
     "CreateRulesetRequestDataType",
+    "CreateSavedFilterAttributes",
+    "CreateSavedFilterData",
+    "CreateSavedFilterRequest",
     "CreateServiceNowTicketRequestArray",
     "CreateServiceNowTicketRequestData",
     "CreateServiceNowTicketRequestDataAttributes",
@@ -17602,6 +18662,9 @@ __all__ = [
     "DeploymentGateRuleFailureNarrative",
     "DeploymentGateRuleFailures",
     "DeploymentGateRulesResponse",
+    "DeploymentGatesBitsDeploymentAnalysisRule",
+    "DeploymentGatesBitsDeploymentAnalysisRuleOptions",
+    "DeploymentGatesBitsDeploymentAnalysisRuleType",
     "DeploymentGatesEvaluationConfiguration",
     "DeploymentGatesEvaluationRequest",
     "DeploymentGatesEvaluationRequestAttributes",
@@ -17626,7 +18689,16 @@ __all__ = [
     "DeploymentGatesMonitorRule",
     "DeploymentGatesMonitorRuleOptions",
     "DeploymentGatesMonitorRuleType",
+    "DeploymentGatesRuleCodeChangeRootCause",
+    "DeploymentGatesRuleCodeChangeRootCauseType",
+    "DeploymentGatesRuleInfraRootCause",
+    "DeploymentGatesRuleInfraRootCauseType",
+    "DeploymentGatesRuleRecommendation",
+    "DeploymentGatesRuleRecommendationAction",
     "DeploymentGatesRuleResponse",
+    "DeploymentGatesRuleRootCause",
+    "DeploymentGatesRuleServiceRootCause",
+    "DeploymentGatesRuleServiceRootCauseType",
     "DeploymentMetadata",
     "DeploymentRelationship",
     "DeploymentRelationshipData",
@@ -17705,8 +18777,6 @@ __all__ = [
     "DowntimeResponseData",
     "DowntimeResponseIncludedItem",
     "DowntimeRunAsItem",
-    "DowntimeRunAsPrincipal",
-    "DowntimeRunAsPrincipalType",
     "DowntimeScheduleCreateRequest",
     "DowntimeScheduleCurrentDowntimeResponse",
     "DowntimeScheduleOneTimeCreateUpdateRequest",
@@ -17839,6 +18909,20 @@ __all__ = [
     "EntityResponseIncludedSchemaAttributes",
     "EntityResponseIncludedSchemaType",
     "EntityResponseMeta",
+    "EntityRiskContributor",
+    "EntityRiskContributorCustom",
+    "EntityRiskContributorStatsElementType",
+    "EntityRiskContributorType",
+    "EntityRiskContributorTypeStats",
+    "EntityRiskContributorsAttributes",
+    "EntityRiskContributorsCustom",
+    "EntityRiskContributorsData",
+    "EntityRiskContributorsResponse",
+    "EntityRiskContributorsSort",
+    "EntityRiskContributorsType",
+    "EntityRiskScoreContribution",
+    "EntityRiskScoreContributionType",
+    "EntityRiskScoreModifier",
     "EntityToIncidents",
     "EntityToOncalls",
     "EntityToRawSchema",
@@ -17888,11 +18972,30 @@ __all__ = [
     "EnvironmentsPaginationMeta",
     "EnvironmentsPaginationMetaPage",
     "ErrorHandler",
+    "ErrorTrackingIngestionSource",
+    "ErrorTrackingIngestionSummary",
+    "ErrorTrackingIngestionSummaryAttributes",
+    "ErrorTrackingIngestionSummaryResponse",
+    "ErrorTrackingIngestionSummaryType",
+    "ErrorTrackingIngestionTop",
+    "ErrorTrackingIngestionTopValue",
+    "ErrorTrackingSkipReason",
+    "ErrorTrackingSkipReasonAttributes",
+    "ErrorTrackingSkipReasonExplanation",
+    "ErrorTrackingSkipReasonExplanations",
+    "ErrorTrackingSkipReasonLink",
+    "ErrorTrackingSkipReasonManagedIn",
+    "ErrorTrackingSkipReasonSeverity",
+    "ErrorTrackingSkipReasonType",
+    "ErrorTrackingSkipReasonsResponse",
+    "ErrorTrackingSkippedErrors",
+    "ErrorTrackingTrackedErrors",
     "Escalation",
     "EscalationPolicies",
     "EscalationPoliciesResponseMeta",
     "EscalationPoliciesResponseMetaPage",
     "EscalationPolicy",
+    "EscalationPolicyAgent",
     "EscalationPolicyCreateRequest",
     "EscalationPolicyCreateRequestData",
     "EscalationPolicyCreateRequestDataAttributes",
@@ -17948,6 +19051,51 @@ __all__ = [
     "EventPayload",
     "EventPayloadAttributes",
     "EventPayloadIntegrationId",
+    "EventPipelineAggregationKeyProcessor",
+    "EventPipelineAggregationKeyProcessorType",
+    "EventPipelineArithmeticProcessor",
+    "EventPipelineArithmeticProcessorType",
+    "EventPipelineAttributeRemapper",
+    "EventPipelineAttributeRemapperTargetFormat",
+    "EventPipelineAttributeRemapperType",
+    "EventPipelineAttributes",
+    "EventPipelineCategoryProcessor",
+    "EventPipelineCategoryProcessorCategory",
+    "EventPipelineCategoryProcessorType",
+    "EventPipelineCreateAttributes",
+    "EventPipelineCreateData",
+    "EventPipelineCreateRequest",
+    "EventPipelineData",
+    "EventPipelineDateRemapper",
+    "EventPipelineDateRemapperType",
+    "EventPipelineFilter",
+    "EventPipelineGrokParser",
+    "EventPipelineGrokParserRules",
+    "EventPipelineGrokParserType",
+    "EventPipelineLookupProcessor",
+    "EventPipelineLookupProcessorType",
+    "EventPipelineOrderAttributes",
+    "EventPipelineOrderData",
+    "EventPipelineOrderResponse",
+    "EventPipelineOrderType",
+    "EventPipelineOrderUpdateData",
+    "EventPipelineOrderUpdateRequest",
+    "EventPipelineProcessor",
+    "EventPipelineReferenceTableLookupProcessor",
+    "EventPipelineResponse",
+    "EventPipelineServiceRemapper",
+    "EventPipelineServiceRemapperType",
+    "EventPipelineStatusRemapper",
+    "EventPipelineStatusRemapperType",
+    "EventPipelineStringBuilderProcessor",
+    "EventPipelineStringBuilderProcessorType",
+    "EventPipelineType",
+    "EventPipelineUpdateAttributes",
+    "EventPipelineUpdateData",
+    "EventPipelineUpdateRequest",
+    "EventPipelineVrlProcessor",
+    "EventPipelineVrlProcessorType",
+    "EventPipelinesListResponse",
     "EventPriority",
     "EventResponse",
     "EventResponseAttributes",
@@ -18378,6 +19526,12 @@ __all__ = [
     "FastlyServiceType",
     "FastlyServicesResponse",
     "FeatureFlag",
+    "FeatureFlagAPIErrorResponse",
+    "FeatureFlagApprovalRequired",
+    "FeatureFlagApprovalRequiredAttributes",
+    "FeatureFlagApprovalRequiredDataType",
+    "FeatureFlagApprovalRequiredResponse",
+    "FeatureFlagApprovalsDataType",
     "FeatureFlagAttributes",
     "FeatureFlagBucketingMode",
     "FeatureFlagChangeEvent",
@@ -18391,11 +19545,14 @@ __all__ = [
     "FeatureFlagChangeEventSuggestionReview",
     "FeatureFlagChangeEventSuggestionStatus",
     "FeatureFlagChangeEventType",
+    "FeatureFlagCreationSource",
     "FeatureFlagDistributionChannel",
     "FeatureFlagEnvironment",
     "FeatureFlagEnvironmentListItem",
+    "FeatureFlagForbiddenResponse",
     "FeatureFlagHistoryPaginationMeta",
     "FeatureFlagHistoryPaginationMetaPage",
+    "FeatureFlagJSONAPIErrorResponse",
     "FeatureFlagListItem",
     "FeatureFlagListItemAttributes",
     "FeatureFlagProductionStatus",
@@ -18406,6 +19563,15 @@ __all__ = [
     "FeatureFlagStalenessStatus",
     "FeatureFlagStalenessStatusOverride",
     "FeatureFlagStatus",
+    "FeatureFlagSuggestion",
+    "FeatureFlagSuggestionAttributes",
+    "FeatureFlagSuggestionAttributesCurrentStatus",
+    "FeatureFlagSuggestionAttributesLifecycleStatus",
+    "FeatureFlagSuggestionDataType",
+    "FeatureFlagSuggestionExperimentAction",
+    "FeatureFlagSuggestionMetadata",
+    "FeatureFlagSuggestionMetadataRequest",
+    "FeatureFlagSuggestionResponse",
     "FeatureFlagsPaginationLinks",
     "FeatureFlagsPaginationMeta",
     "FeatureFlagsPaginationMetaPage",
@@ -18435,6 +19601,28 @@ __all__ = [
     "FindingLinearIssueResult",
     "FindingMute",
     "FindingMuteReason",
+    "FindingNotificationPreviewResponse",
+    "FindingNotificationPreviewResponseAttributes",
+    "FindingNotificationPreviewResponseData",
+    "FindingNotificationPreviewResponseType",
+    "FindingNotificationPreviewResult",
+    "FindingNotificationPreviewStatus",
+    "FindingNotificationRule",
+    "FindingNotificationRuleAggregation",
+    "FindingNotificationRuleAttributes",
+    "FindingNotificationRuleDynamicRouting",
+    "FindingNotificationRuleFindingType",
+    "FindingNotificationRuleListLinks",
+    "FindingNotificationRuleListMeta",
+    "FindingNotificationRuleListPageInfo",
+    "FindingNotificationRuleListResponse",
+    "FindingNotificationRuleManualRouting",
+    "FindingNotificationRuleResponse",
+    "FindingNotificationRuleRouting",
+    "FindingNotificationRuleRoutingMode",
+    "FindingNotificationRuleScope",
+    "FindingNotificationRuleType",
+    "FindingNotificationRuleUser",
     "FindingRule",
     "FindingServiceNowTicket",
     "FindingServiceNowTicketResult",
@@ -18483,6 +19671,26 @@ __all__ = [
     "FleetAgentsV2Page",
     "FleetAgentsV2Response",
     "FleetAgentsV2ResponseMeta",
+    "FleetConfigPoliciesV2Page",
+    "FleetConfigPoliciesV2Response",
+    "FleetConfigPoliciesV2ResponseMeta",
+    "FleetConfigPolicyV2",
+    "FleetConfigPolicyV2Attributes",
+    "FleetConfigPolicyV2CreateAttributes",
+    "FleetConfigPolicyV2CreateData",
+    "FleetConfigPolicyV2CreateRequest",
+    "FleetConfigPolicyV2HostStatusCounts",
+    "FleetConfigPolicyV2ReconciliationSummary",
+    "FleetConfigPolicyV2ResourceType",
+    "FleetConfigPolicyV2Response",
+    "FleetConfigPolicyV2Status",
+    "FleetConfigPolicyV2TargetPackage",
+    "FleetConfigPolicyV2UpdateAttributes",
+    "FleetConfigPolicyV2UpdateData",
+    "FleetConfigPolicyV2UpdateRequest",
+    "FleetConfigPolicyV2Write",
+    "FleetConfigPolicyV2WriteAttributes",
+    "FleetConfigPolicyV2WriteResponse",
     "FleetConfigurationFileV2",
     "FleetConfigurationLayer",
     "FleetDeployment",
@@ -18612,6 +19820,8 @@ __all__ = [
     "GCPMetricNamespaceConfig",
     "GCPMonitoredResourceConfig",
     "GCPMonitoredResourceConfigType",
+    "GCPProjectFilterConfig",
+    "GCPProjectFilterConfigType",
     "GCPSTSDelegateAccount",
     "GCPSTSDelegateAccountAttributes",
     "GCPSTSDelegateAccountResponse",
@@ -18678,6 +19888,13 @@ __all__ = [
     "GeneratedCostTagDescription",
     "GeneratedCostTagDescriptionAttributes",
     "GeneratedCostTagDescriptionType",
+    "GeneratedMetric",
+    "GeneratedMetricAttributesRelationship",
+    "GeneratedMetricAttributesRelationshipData",
+    "GeneratedMetricAttributesRelationshipLinks",
+    "GeneratedMetricAttributesType",
+    "GeneratedMetricRelationships",
+    "GeneratedMetricType",
     "GetActionConnectionResponse",
     "GetAppKeyRegistrationResponse",
     "GetAppResponse",
@@ -18730,6 +19947,7 @@ __all__ = [
     "GetMultipleRulesetsResponseDataAttributesRulesetsItemsRulesItemsArgumentsItems",
     "GetMultipleRulesetsResponseDataAttributesRulesetsItemsRulesItemsTestsItems",
     "GetMultipleRulesetsResponseDataType",
+    "GetRemediationGroupResponse",
     "GetResourceEvaluationFiltersResponse",
     "GetResourceEvaluationFiltersResponseData",
     "GetRuleVersionHistoryData",
@@ -18931,6 +20149,127 @@ __all__ = [
     "GovernanceNotificationSettingsUpdateAttributes",
     "GovernanceNotificationSettingsUpdateData",
     "GovernanceNotificationSettingsUpdateRequest",
+    "GpuBenchmarkAttributes",
+    "GpuBenchmarkComparability",
+    "GpuBenchmarkComparisonSource",
+    "GpuBenchmarkConfigCapture",
+    "GpuBenchmarkConfigCaptureStatus",
+    "GpuBenchmarkConfigGroup",
+    "GpuBenchmarkConfigGroupRole",
+    "GpuBenchmarkConfigSetting",
+    "GpuBenchmarkConfigSettingSource",
+    "GpuBenchmarkConnectionTestAttributes",
+    "GpuBenchmarkConnectionTestCreateAttributes",
+    "GpuBenchmarkConnectionTestCreateData",
+    "GpuBenchmarkConnectionTestData",
+    "GpuBenchmarkConnectionTestRequest",
+    "GpuBenchmarkConnectionTestResponse",
+    "GpuBenchmarkConnectionTestType",
+    "GpuBenchmarkCost",
+    "GpuBenchmarkCostGpus",
+    "GpuBenchmarkCostSource",
+    "GpuBenchmarkCreateAttributes",
+    "GpuBenchmarkCreateData",
+    "GpuBenchmarkCreateRequest",
+    "GpuBenchmarkData",
+    "GpuBenchmarkDataset",
+    "GpuBenchmarkDatasetAttributes",
+    "GpuBenchmarkDatasetCompleteAttributes",
+    "GpuBenchmarkDatasetCompleteData",
+    "GpuBenchmarkDatasetCompleteRequest",
+    "GpuBenchmarkDatasetCreateAttributes",
+    "GpuBenchmarkDatasetCreateData",
+    "GpuBenchmarkDatasetCreateRequest",
+    "GpuBenchmarkDatasetFormat",
+    "GpuBenchmarkDatasetPart",
+    "GpuBenchmarkDatasetPartAttributes",
+    "GpuBenchmarkDatasetPartEncoding",
+    "GpuBenchmarkDatasetPartResponse",
+    "GpuBenchmarkDatasetPartType",
+    "GpuBenchmarkDatasetPartUploadRequest",
+    "GpuBenchmarkDatasetReplay",
+    "GpuBenchmarkDatasetResponse",
+    "GpuBenchmarkDatasetStatus",
+    "GpuBenchmarkDatasetType",
+    "GpuBenchmarkDatasetVolume",
+    "GpuBenchmarkDatasetsResponse",
+    "GpuBenchmarkDatasetsResponseMeta",
+    "GpuBenchmarkDeployment",
+    "GpuBenchmarkDeploymentConfig",
+    "GpuBenchmarkDeploymentSettingDiff",
+    "GpuBenchmarkDeploymentSource",
+    "GpuBenchmarkDeploymentTagKey",
+    "GpuBenchmarkDeploymentUpdate",
+    "GpuBenchmarkDistribution",
+    "GpuBenchmarkEndpoint",
+    "GpuBenchmarkEndpointConfigAttributes",
+    "GpuBenchmarkEndpointConfigData",
+    "GpuBenchmarkEndpointConfigGroup",
+    "GpuBenchmarkEndpointConfigRequest",
+    "GpuBenchmarkEndpointConfigSetting",
+    "GpuBenchmarkEndpointConfigSource",
+    "GpuBenchmarkEndpointConfigType",
+    "GpuBenchmarkEndpointInput",
+    "GpuBenchmarkEndpointUpdate",
+    "GpuBenchmarkExtraBody",
+    "GpuBenchmarkGpu",
+    "GpuBenchmarkHeaderInput",
+    "GpuBenchmarkHeaderName",
+    "GpuBenchmarkInferenceEngine",
+    "GpuBenchmarkLatencyStats",
+    "GpuBenchmarkListMeta",
+    "GpuBenchmarkLocation",
+    "GpuBenchmarkLocationType",
+    "GpuBenchmarkMetricDelta",
+    "GpuBenchmarkMetricSignificance",
+    "GpuBenchmarkResponse",
+    "GpuBenchmarkRunAttributes",
+    "GpuBenchmarkRunComparisonAttributes",
+    "GpuBenchmarkRunComparisonData",
+    "GpuBenchmarkRunComparisonResponse",
+    "GpuBenchmarkRunComparisonType",
+    "GpuBenchmarkRunData",
+    "GpuBenchmarkRunResponse",
+    "GpuBenchmarkRunStatus",
+    "GpuBenchmarkRunSummary",
+    "GpuBenchmarkRunType",
+    "GpuBenchmarkRunVerdict",
+    "GpuBenchmarkRunsResponse",
+    "GpuBenchmarkScenario",
+    "GpuBenchmarkScenarioContext",
+    "GpuBenchmarkScenarioName",
+    "GpuBenchmarkSchedule",
+    "GpuBenchmarkScheduleInput",
+    "GpuBenchmarkSessionDurationStats",
+    "GpuBenchmarkSessionSummary",
+    "GpuBenchmarkSettingDiff",
+    "GpuBenchmarkSweepAttributes",
+    "GpuBenchmarkSweepComparisonAttributes",
+    "GpuBenchmarkSweepComparisonData",
+    "GpuBenchmarkSweepComparisonResponse",
+    "GpuBenchmarkSweepComparisonStep",
+    "GpuBenchmarkSweepComparisonType",
+    "GpuBenchmarkSweepCreateAttributes",
+    "GpuBenchmarkSweepCreateData",
+    "GpuBenchmarkSweepCreateRequest",
+    "GpuBenchmarkSweepData",
+    "GpuBenchmarkSweepKind",
+    "GpuBenchmarkSweepResponse",
+    "GpuBenchmarkSweepResult",
+    "GpuBenchmarkSweepResultKind",
+    "GpuBenchmarkSweepStatus",
+    "GpuBenchmarkSweepStep",
+    "GpuBenchmarkSweepType",
+    "GpuBenchmarkSweepsResponse",
+    "GpuBenchmarkTargets",
+    "GpuBenchmarkType",
+    "GpuBenchmarkUpdateAttributes",
+    "GpuBenchmarkUpdateData",
+    "GpuBenchmarkUpdateRequest",
+    "GpuBenchmarkVerdict",
+    "GpuBenchmarkWorkload",
+    "GpuBenchmarkWorkloadDataset",
+    "GpuBenchmarksResponse",
     "GreyNoiseAPIKey",
     "GreyNoiseAPIKeyApiKey",
     "GreyNoiseAPIKeyType",
@@ -19000,7 +20339,6 @@ __all__ = [
     "HourlyUsageMetadata",
     "HourlyUsagePagination",
     "HourlyUsageResponse",
-    "HourlyUsageType",
     "IL2CPPSourcemapAttributes",
     "IL2CPPSourcemapData",
     "IL2CPPSourcemapMapKind",
@@ -19408,22 +20746,13 @@ __all__ = [
     "IntegrationIncidentFieldMappingsItems",
     "IntegrationIncidentSeverityConfig",
     "IntegrationJira",
-    "IntegrationJiraAutoCreation",
-    "IntegrationJiraMetadata",
-    "IntegrationJiraSync",
-    "IntegrationJiraSyncDueDate",
-    "IntegrationJiraSyncProperties",
-    "IntegrationJiraSyncPropertiesCustomFieldsAdditionalProperties",
+    "IntegrationJiraInboundCreation",
     "IntegrationLinks",
     "IntegrationMonitor",
     "IntegrationOnCall",
     "IntegrationOnCallEscalationQueriesItems",
     "IntegrationOnCallEscalationQueriesItemsTarget",
     "IntegrationServiceNow",
-    "IntegrationServiceNowAutoCreation",
-    "IntegrationServiceNowSyncConfig",
-    "IntegrationServiceNowSyncConfig139772721534496",
-    "IntegrationServiceNowSyncConfigPriority",
     "IntegrationType",
     "InterfaceAttributes",
     "InterfaceAttributesStatus",
@@ -19449,6 +20778,8 @@ __all__ = [
     "IoCTriageWriteResponseAttributes",
     "IoCTriageWriteResponseData",
     "Issue",
+    "IssueAddTeamOwnerRequest",
+    "IssueAddTeamOwnerRequestData",
     "IssueAssigneeRelationship",
     "IssueAttributes",
     "IssueBitsInvestigationReference",
@@ -19556,7 +20887,9 @@ __all__ = [
     "IssueTeam",
     "IssueTeamAttributes",
     "IssueTeamOwnersRelationship",
+    "IssueTeamOwnershipReason",
     "IssueTeamReference",
+    "IssueTeamReferenceMeta",
     "IssueTeamType",
     "IssueType",
     "IssueUpdateAssigneeRequest",
@@ -20020,6 +21353,7 @@ __all__ = [
     "LLMObsSpanAttributes",
     "LLMObsSpanData",
     "LLMObsSpanEvaluationMetric",
+    "LLMObsSpanEvaluationMetricError",
     "LLMObsSpanFilter",
     "LLMObsSpanIO",
     "LLMObsSpanMessage",
@@ -20074,6 +21408,8 @@ __all__ = [
     "LicensesListResponseDataAttributes",
     "LicensesListResponseDataAttributesLicensesItems",
     "LicensesListResponseDataType",
+    "LinearIssue",
+    "LinearIssueResult",
     "LinearIssuesDataType",
     "Links",
     "ListAPIsResponse",
@@ -20368,6 +21704,12 @@ __all__ = [
     "MetricMetaPage",
     "MetricMetaPageType",
     "MetricMetadata",
+    "MetricMetadataAttributes",
+    "MetricMetadataData",
+    "MetricMetadataListResponse",
+    "MetricMetadataOrigin",
+    "MetricMetadataType",
+    "MetricMetadataUnit",
     "MetricMonitorAsset",
     "MetricMonitorType",
     "MetricNotebookAsset",
@@ -20385,6 +21727,32 @@ __all__ = [
     "MetricSuggestedTagsAndAggregations",
     "MetricSuggestedTagsAndAggregationsResponse",
     "MetricSuggestedTagsAttributes",
+    "MetricTagAggregationEstimate",
+    "MetricTagAggregationEstimateAttributes",
+    "MetricTagAggregationEstimateListResponse",
+    "MetricTagAggregationEstimateStatus",
+    "MetricTagAggregationEstimateType",
+    "MetricTagAggregationRuleCreateAttributes",
+    "MetricTagAggregationRuleCreateData",
+    "MetricTagAggregationRuleCreateRequest",
+    "MetricTagAggregationRuleDeploymentFailure",
+    "MetricTagAggregationRuleDeploymentStatus",
+    "MetricTagAggregationRuleListResponse",
+    "MetricTagAggregationRuleMeta",
+    "MetricTagAggregationRuleMetric",
+    "MetricTagAggregationRuleMetricAttributes",
+    "MetricTagAggregationRuleMetricType",
+    "MetricTagAggregationRuleMutationMeta",
+    "MetricTagAggregationRuleMutationResponse",
+    "MetricTagAggregationRulePageLinks",
+    "MetricTagAggregationRulePagination",
+    "MetricTagAggregationRuleResponse",
+    "MetricTagAggregationRuleSummary",
+    "MetricTagAggregationRuleSummaryAttributes",
+    "MetricTagAggregationRuleType",
+    "MetricTagAggregationRuleUpdateAttributes",
+    "MetricTagAggregationRuleUpdateData",
+    "MetricTagAggregationRuleUpdateRequest",
     "MetricTagCardinalitiesMeta",
     "MetricTagCardinalitiesResponse",
     "MetricTagCardinality",
@@ -20516,6 +21884,9 @@ __all__ = [
     "MonitorNotificationRuleCreateRequest",
     "MonitorNotificationRuleCreateRequestData",
     "MonitorNotificationRuleData",
+    "MonitorNotificationRuleDynamicRecipients",
+    "MonitorNotificationRuleDynamicRecipientsChannelType",
+    "MonitorNotificationRuleDynamicRecipientsType",
     "MonitorNotificationRuleFilter",
     "MonitorNotificationRuleFilterScope",
     "MonitorNotificationRuleFilterTags",
@@ -20975,6 +22346,7 @@ __all__ = [
     "ObservabilityPipelineOpentelemetryDestination",
     "ObservabilityPipelineOpentelemetryDestinationType",
     "ObservabilityPipelineOpentelemetrySource",
+    "ObservabilityPipelineOpentelemetrySourceHttp",
     "ObservabilityPipelineOpentelemetrySourceType",
     "ObservabilityPipelineParseGrokProcessor",
     "ObservabilityPipelineParseGrokProcessorIncludeRule",
@@ -21134,6 +22506,11 @@ __all__ = [
     "ObservabilityPipelineWebsocketSourceTlsWithClientCert",
     "ObservabilityPipelineWebsocketSourceTlsWithClientCertMode",
     "ObservabilityPipelineWebsocketSourceType",
+    "ObservabilityPipelineXsiamDestination",
+    "ObservabilityPipelineXsiamDestinationCompression",
+    "ObservabilityPipelineXsiamDestinationCompressionAlgorithm",
+    "ObservabilityPipelineXsiamDestinationEncoding",
+    "ObservabilityPipelineXsiamDestinationType",
     "OktaAPIToken",
     "OktaAPITokenApiToken",
     "OktaAPITokenDomain",
@@ -21218,6 +22595,11 @@ __all__ = [
     "OnCallPhoneNotificationRuleSettings",
     "OnCallShiftChangeTrigger",
     "OnCallShiftChangeTriggerWrapper",
+    "OnCallTeamAttributes",
+    "OnCallTeamData",
+    "OnCallTeamDataType",
+    "OnCallTeamResponse",
+    "OnCallTeamsResponse",
     "OnCallTrigger",
     "OnCallTriggerWrapper",
     "OnDemandConcurrencyCap",
@@ -21229,6 +22611,27 @@ __all__ = [
     "OpenAIAPIKeyType",
     "OpenAIAPIKeyUpdate",
     "OpenAIAPIKeyUpdateApiToken",
+    "OpenAIAuditLogsAuditLogsIntegrationDataflowRequest",
+    "OpenAIAuditLogsAuditLogsIntegrationDataflowResponse",
+    "OpenAIAuditLogsIntegrationAccountAuthenticationRequest",
+    "OpenAIAuditLogsIntegrationAccountAuthenticationResponse",
+    "OpenAIAuditLogsIntegrationAccountAuthenticationUpdate",
+    "OpenAIAuditLogsIntegrationAccountBearerTokenAuthRequest",
+    "OpenAIAuditLogsIntegrationAccountBearerTokenAuthResponse",
+    "OpenAIAuditLogsIntegrationAccountBearerTokenAuthType",
+    "OpenAIAuditLogsIntegrationAccountBearerTokenAuthUpdate",
+    "OpenAIAuditLogsIntegrationAccountCreateAttributes",
+    "OpenAIAuditLogsIntegrationAccountCreateData",
+    "OpenAIAuditLogsIntegrationAccountCreateRequest",
+    "OpenAIAuditLogsIntegrationAccountResponse",
+    "OpenAIAuditLogsIntegrationAccountResponseAttributes",
+    "OpenAIAuditLogsIntegrationAccountResponseData",
+    "OpenAIAuditLogsIntegrationAccountUpdateAttributes",
+    "OpenAIAuditLogsIntegrationAccountUpdateData",
+    "OpenAIAuditLogsIntegrationAccountUpdateRequest",
+    "OpenAIAuditLogsIntegrationAccountsResponse",
+    "OpenAIAuditLogsIntegrationDataflowsRequest",
+    "OpenAIAuditLogsIntegrationDataflowsResponse",
     "OpenAICodexDoraIntegrationDataflowRequest",
     "OpenAICodexDoraIntegrationDataflowResponse",
     "OpenAICodexIntegrationAccountAuthenticationRequest",
@@ -21261,6 +22664,57 @@ __all__ = [
     "OpenAIIntegration",
     "OpenAIIntegrationType",
     "OpenAIIntegrationUpdate",
+    "OpenAIModelInferenceIntegrationAccountAuthenticationRequest",
+    "OpenAIModelInferenceIntegrationAccountAuthenticationResponse",
+    "OpenAIModelInferenceIntegrationAccountAuthenticationUpdate",
+    "OpenAIModelInferenceIntegrationAccountBearerTokenAuthRequest",
+    "OpenAIModelInferenceIntegrationAccountBearerTokenAuthResponse",
+    "OpenAIModelInferenceIntegrationAccountBearerTokenAuthType",
+    "OpenAIModelInferenceIntegrationAccountBearerTokenAuthUpdate",
+    "OpenAIModelInferenceIntegrationAccountCreateAttributes",
+    "OpenAIModelInferenceIntegrationAccountCreateData",
+    "OpenAIModelInferenceIntegrationAccountCreateRequest",
+    "OpenAIModelInferenceIntegrationAccountResponse",
+    "OpenAIModelInferenceIntegrationAccountResponseAttributes",
+    "OpenAIModelInferenceIntegrationAccountResponseData",
+    "OpenAIModelInferenceIntegrationAccountSettingsRequest",
+    "OpenAIModelInferenceIntegrationAccountSettingsResponse",
+    "OpenAIModelInferenceIntegrationAccountSettingsUpdate",
+    "OpenAIModelInferenceIntegrationAccountUpdateAttributes",
+    "OpenAIModelInferenceIntegrationAccountUpdateData",
+    "OpenAIModelInferenceIntegrationAccountUpdateRequest",
+    "OpenAIModelInferenceIntegrationAccountsResponse",
+    "OpenAIModelInferenceIntegrationDataflowsRequest",
+    "OpenAIModelInferenceIntegrationDataflowsResponse",
+    "OpenAIModelInferenceLLMCompletionsIntegrationDataflowRequest",
+    "OpenAIModelInferenceLLMCompletionsIntegrationDataflowResponse",
+    "OpenAIModelInferenceProjectCloudCostDataIntegrationDataflowRequest",
+    "OpenAIModelInferenceProjectCloudCostDataIntegrationDataflowResponse",
+    "OpenAIUsageAndCostsCloudCostDataIntegrationDataflowRequest",
+    "OpenAIUsageAndCostsCloudCostDataIntegrationDataflowResponse",
+    "OpenAIUsageAndCostsIntegrationAccountAuthenticationRequest",
+    "OpenAIUsageAndCostsIntegrationAccountAuthenticationResponse",
+    "OpenAIUsageAndCostsIntegrationAccountAuthenticationUpdate",
+    "OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthRequest",
+    "OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthResponse",
+    "OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthType",
+    "OpenAIUsageAndCostsIntegrationAccountBearerTokenAuthUpdate",
+    "OpenAIUsageAndCostsIntegrationAccountCreateAttributes",
+    "OpenAIUsageAndCostsIntegrationAccountCreateData",
+    "OpenAIUsageAndCostsIntegrationAccountCreateRequest",
+    "OpenAIUsageAndCostsIntegrationAccountResponse",
+    "OpenAIUsageAndCostsIntegrationAccountResponseAttributes",
+    "OpenAIUsageAndCostsIntegrationAccountResponseData",
+    "OpenAIUsageAndCostsIntegrationAccountSettingsRequest",
+    "OpenAIUsageAndCostsIntegrationAccountSettingsResponse",
+    "OpenAIUsageAndCostsIntegrationAccountSettingsUpdate",
+    "OpenAIUsageAndCostsIntegrationAccountUpdateAttributes",
+    "OpenAIUsageAndCostsIntegrationAccountUpdateData",
+    "OpenAIUsageAndCostsIntegrationAccountUpdateRequest",
+    "OpenAIUsageAndCostsIntegrationAccountsResponse",
+    "OpenAIUsageAndCostsIntegrationDataflowsRequest",
+    "OpenAIUsageAndCostsIntegrationDataflowsResponse",
+    "OpenAIUsageAndCostsUsageMetricsIntegrationDataflowResponse",
     "OpenAPIEndpoint",
     "OpenAPIFile",
     "OpsgenieAccountCreateAttributes",
@@ -21631,6 +23085,7 @@ __all__ = [
     "PostmortemCell",
     "PostmortemCellAttributes",
     "PostmortemCellDefinition",
+    "PostmortemCellDefinitionType",
     "PostmortemCellType",
     "PostmortemTemplateAttributesRequest",
     "PostmortemTemplateAttributesResponse",
@@ -21662,6 +23117,9 @@ __all__ = [
     "PowerpacksResponseMeta",
     "PowerpacksResponseMetaPagination",
     "PreviewEntityResponseData",
+    "PreviewFindingNotificationRuleAttributes",
+    "PreviewFindingNotificationRuleData",
+    "PreviewFindingNotificationRuleRequest",
     "PrintReportRequest",
     "PrintReportRequestAttributes",
     "PrintReportRequestData",
@@ -21973,27 +23431,104 @@ __all__ = [
     "RUMApplicationUpdateRequest",
     "RUMApplicationUpdateType",
     "RUMApplicationsResponse",
+    "RUMArchiveConfig",
+    "RUMArchiveConfigAttributes",
+    "RUMArchiveConfigListResponse",
+    "RUMArchiveConfigMeta",
+    "RUMArchiveConfigPage",
+    "RUMArchiveConfigResponse",
+    "RUMArchiveConfigType",
+    "RUMArchiveConfigUpsertAttributes",
+    "RUMArchiveConfigUpsertData",
+    "RUMArchiveConfigUpsertRequest",
+    "RUMArchiveSession",
+    "RUMArchiveSessionAttributes",
+    "RUMArchiveSessionRecoveryStatus",
+    "RUMArchiveSessionType",
+    "RUMArchiveSessionsMeta",
+    "RUMArchiveSessionsPage",
+    "RUMArchiveSessionsResponse",
+    "RUMArchiveSessionsSearchAttributes",
+    "RUMArchiveSessionsSearchData",
+    "RUMArchiveSessionsSearchRequest",
     "RUMBucketGroupByValue",
     "RUMBucketResponse",
     "RUMCompute",
     "RUMComputeType",
+    "RUMConfigAttributes",
+    "RUMConfigCreateAttributes",
+    "RUMConfigCreateData",
+    "RUMConfigCreateRequest",
+    "RUMConfigData",
+    "RUMConfigResponse",
+    "RUMConfigType",
+    "RUMConfigUpdateAttributes",
+    "RUMConfigUpdateData",
+    "RUMConfigUpdateRequest",
+    "RUMCrossProductSampling",
+    "RUMCrossProductSamplingCreate",
+    "RUMCrossProductSamplingUpdate",
     "RUMEvent",
     "RUMEventAttributes",
     "RUMEventProcessingScale",
     "RUMEventProcessingState",
     "RUMEventType",
     "RUMEventsResponse",
+    "RUMExclusionFilterAttributes",
+    "RUMExclusionFilterCreateAttributes",
+    "RUMExclusionFilterCreateData",
+    "RUMExclusionFilterCreateRequest",
+    "RUMExclusionFilterData",
+    "RUMExclusionFilterEventType",
+    "RUMExclusionFilterMeta",
+    "RUMExclusionFilterResponse",
+    "RUMExclusionFilterType",
+    "RUMExclusionFilterUpdateAttributes",
+    "RUMExclusionFilterUpdateData",
+    "RUMExclusionFilterUpdateRequest",
+    "RUMExclusionFiltersResponse",
+    "RUMGeoIPProcessingAttributes",
+    "RUMGeoIPProcessingData",
+    "RUMGeoIPProcessingResponse",
+    "RUMGeoIPProcessingType",
+    "RUMGeoIPProcessingUpdateAttributes",
+    "RUMGeoIPProcessingUpdateData",
+    "RUMGeoIPProcessingUpdateRequest",
     "RUMGroupBy",
     "RUMGroupByHistogram",
     "RUMGroupByMissing",
     "RUMGroupByTotal",
+    "RUMManagedArchiveErrorResponse",
+    "RUMMetricCompute",
+    "RUMMetricComputeAggregationType",
+    "RUMMetricCreateAttributes",
+    "RUMMetricCreateData",
+    "RUMMetricCreateRequest",
+    "RUMMetricEventType",
+    "RUMMetricFilter",
+    "RUMMetricGroupBy",
+    "RUMMetricResponse",
+    "RUMMetricResponseAttributes",
+    "RUMMetricResponseCompute",
+    "RUMMetricResponseData",
+    "RUMMetricResponseFilter",
+    "RUMMetricResponseGroupBy",
+    "RUMMetricResponseUniqueness",
+    "RUMMetricType",
+    "RUMMetricUniqueness",
+    "RUMMetricUniquenessWhen",
+    "RUMMetricUpdateAttributes",
+    "RUMMetricUpdateCompute",
+    "RUMMetricUpdateData",
+    "RUMMetricUpdateRequest",
+    "RUMMetricsResponse",
     "RUMOperationCreateRequest",
     "RUMOperationCreateRequestData",
     "RUMOperationJourneyCompositeRule",
     "RUMOperationJourneyCompositeRuleKind",
     "RUMOperationJourneyNode",
     "RUMOperationJourneyPredicate",
-    "RUMOperationJourneyRum",
+    "RUMOperationJourneyRUM",
     "RUMOperationJourneyStep",
     "RUMOperationJourneyStepType",
     "RUMOperationRequestAttributes",
@@ -22022,6 +23557,16 @@ __all__ = [
     "RUMOperationsListResponseLinks",
     "RUMOperationsListResponseMeta",
     "RUMOperationsListResponseMetaPage",
+    "RUMPermanentRetentionFilterAttributes",
+    "RUMPermanentRetentionFilterData",
+    "RUMPermanentRetentionFilterEditability",
+    "RUMPermanentRetentionFilterID",
+    "RUMPermanentRetentionFilterResponse",
+    "RUMPermanentRetentionFilterType",
+    "RUMPermanentRetentionFilterUpdateAttributes",
+    "RUMPermanentRetentionFilterUpdateData",
+    "RUMPermanentRetentionFilterUpdateRequest",
+    "RUMPermanentRetentionFiltersResponse",
     "RUMProductAnalyticsRetentionScale",
     "RUMProductAnalyticsRetentionState",
     "RUMProductAnalyticsRetentionStateRequest",
@@ -22029,13 +23574,123 @@ __all__ = [
     "RUMQueryFilter",
     "RUMQueryOptions",
     "RUMQueryPageOptions",
+    "RUMRecoveredSession",
+    "RUMRecoveryBatchCreateAttributes",
+    "RUMRecoveryBatchListAttributes",
+    "RUMRecoveryBatchListData",
+    "RUMRecoveryBatchListDataType",
+    "RUMRecoveryBatchListMeta",
+    "RUMRecoveryBatchListResponse",
+    "RUMRecoveryBatchRequestType",
+    "RUMRecoveryCancelAttributes",
+    "RUMRecoveryCancelData",
+    "RUMRecoveryCancelRequest",
+    "RUMRecoveryCancelResponse",
+    "RUMRecoveryCancelResponseAttributes",
+    "RUMRecoveryCancelResponseData",
+    "RUMRecoveryCancelStatus",
+    "RUMRecoveryCountAttributes",
+    "RUMRecoveryCountRequest",
+    "RUMRecoveryCountRequestData",
+    "RUMRecoveryCountResponse",
+    "RUMRecoveryCountResponseAttributes",
+    "RUMRecoveryCountResponseData",
+    "RUMRecoveryCountResponseDataType",
+    "RUMRecoveryCreateAttributes",
+    "RUMRecoveryCreateData",
+    "RUMRecoveryCreateRequest",
+    "RUMRecoveryCreateResponse",
+    "RUMRecoveryCreateResponseAttributes",
+    "RUMRecoveryCreateResponseData",
+    "RUMRecoveryDiscoveryStatus",
+    "RUMRecoveryRequestAttributes",
+    "RUMRecoveryRequestData",
+    "RUMRecoveryRequestResponse",
+    "RUMRecoveryRequestStatus",
+    "RUMRecoveryRequestType",
+    "RUMRecoverySessionInput",
+    "RUMRecoverySessionStatus",
+    "RUMRecoverySessionsCreateAttributes",
+    "RUMRecoverySessionsRequestType",
     "RUMResponseLinks",
     "RUMResponseMetadata",
     "RUMResponsePage",
     "RUMResponseStatus",
+    "RUMRetentionFilterAttributes",
+    "RUMRetentionFilterCreateAttributes",
+    "RUMRetentionFilterCreateData",
+    "RUMRetentionFilterCreateRequest",
+    "RUMRetentionFilterData",
+    "RUMRetentionFilterEditionMode",
+    "RUMRetentionFilterEventType",
+    "RUMRetentionFilterMeta",
+    "RUMRetentionFilterMetaSource",
+    "RUMRetentionFilterResponse",
+    "RUMRetentionFilterSuggestion",
+    "RUMRetentionFilterSuggestionAttributes",
+    "RUMRetentionFilterSuggestionCategory",
+    "RUMRetentionFilterSuggestionEventType",
+    "RUMRetentionFilterSuggestionSource",
+    "RUMRetentionFilterSuggestionType",
+    "RUMRetentionFilterSuggestionsResponse",
+    "RUMRetentionFilterTrack",
+    "RUMRetentionFilterType",
+    "RUMRetentionFilterUpdateAttributes",
+    "RUMRetentionFilterUpdateData",
+    "RUMRetentionFilterUpdateRequest",
+    "RUMRetentionFiltersOrderData",
+    "RUMRetentionFiltersOrderRequest",
+    "RUMRetentionFiltersOrderResponse",
+    "RUMRetentionFiltersResponse",
+    "RUMRetentionQuotaConfigAttributes",
+    "RUMRetentionQuotaConfigData",
+    "RUMRetentionQuotaConfigResponse",
+    "RUMRetentionQuotaConfigType",
+    "RUMRetentionQuotaConfigUpdateAttributes",
+    "RUMRetentionQuotaConfigUpdateData",
+    "RUMRetentionQuotaConfigUpdateRequest",
+    "RUMRetentionQuotaCustomConfig",
+    "RUMRetentionQuotaMode",
+    "RUMRetentionQuotaReachedAction",
+    "RUMRetentionQuotaScopeType",
+    "RUMRetentionQuotaWindowType",
+    "RUMSdkConfigAttributes",
+    "RUMSdkConfigData",
+    "RUMSdkConfigDynamicOption",
+    "RUMSdkConfigDynamicOptionPair",
+    "RUMSdkConfigDynamicOptionSerializedType",
+    "RUMSdkConfigDynamicOptionStrategy",
+    "RUMSdkConfigMatchOption",
+    "RUMSdkConfigMatchOptionSerializedType",
+    "RUMSdkConfigMeta",
+    "RUMSdkConfigRUMAttributes",
+    "RUMSdkConfigRUMUpdateAttributes",
+    "RUMSdkConfigResponse",
+    "RUMSdkConfigSerializedRegex",
+    "RUMSdkConfigSerializedRegexType",
+    "RUMSdkConfigTracingUrlConfig",
+    "RUMSdkConfigTracingUrlPropagatorType",
+    "RUMSdkConfigType",
+    "RUMSdkConfigUpdateAttributes",
+    "RUMSdkConfigUpdateData",
+    "RUMSdkConfigUpdateRequest",
     "RUMSearchEventsRequest",
     "RUMSort",
     "RUMSortOrder",
+    "RUMTimeseriesAggregateAttributes",
+    "RUMTimeseriesAggregateResource",
+    "RUMTimeseriesAggregateResponse",
+    "RUMTimeseriesAggregateType",
+    "RUMTimeseriesAggregation",
+    "RUMTimeseriesAggregationValues",
+    "RUMTimeseriesAggregations",
+    "RUMTimeseriesAttributes",
+    "RUMTimeseriesColumns",
+    "RUMTimeseriesName",
+    "RUMTimeseriesResource",
+    "RUMTimeseriesResponse",
+    "RUMTimeseriesType",
+    "RUMTimeseriesValueColumns",
     "RUMWarning",
     "RawErrorBudgetRemaining",
     "ReactNativeSourcemapAttributes",
@@ -22044,6 +23699,26 @@ __all__ = [
     "ReadinessGate",
     "ReadinessGateThresholdType",
     "RecentlyUpdatedEntitiesResponse",
+    "RecommendationsAggregateBucket",
+    "RecommendationsAggregateBucketBy",
+    "RecommendationsAggregateBucketComputes",
+    "RecommendationsAggregateBucketValue",
+    "RecommendationsAggregateBucketValueTimeseriesPoint",
+    "RecommendationsAggregateCompute",
+    "RecommendationsAggregateComputeType",
+    "RecommendationsAggregateFunction",
+    "RecommendationsAggregateGroupBy",
+    "RecommendationsAggregateRequest",
+    "RecommendationsAggregateRequestAttributes",
+    "RecommendationsAggregateRequestData",
+    "RecommendationsAggregateRequestDataType",
+    "RecommendationsAggregateResponse",
+    "RecommendationsAggregateResponseAttributes",
+    "RecommendationsAggregateResponseData",
+    "RecommendationsAggregateResponseDataType",
+    "RecommendationsAggregateResponseMeta",
+    "RecommendationsAggregateSort",
+    "RecommendationsAggregateSortType",
     "RecommendationsFilterRequest",
     "RecommendationsFilterRequestData",
     "RecommendationsFilterRequestDataAttributes",
@@ -22057,6 +23732,9 @@ __all__ = [
     "ReferenceTableSortType",
     "ReferenceTableSourceType",
     "RegisterAppKeyResponse",
+    "RejectFlagSuggestionAttributes",
+    "RejectFlagSuggestionData",
+    "RejectFlagSuggestionRequest",
     "RelationAttributes",
     "RelationEntity",
     "RelationIncludeType",
@@ -22249,6 +23927,7 @@ __all__ = [
     "RevertCustomRuleRevisionRequest",
     "RevertCustomRuleRevisionRequestData",
     "RevertCustomRuleRevisionRequestDataAttributes",
+    "ReviewFlagSuggestionDataType",
     "Role",
     "RoleAttributes",
     "RoleClone",
@@ -22279,17 +23958,31 @@ __all__ = [
     "RolloutStrategy",
     "RoutingRule",
     "RoutingRuleAction",
+    "RoutingRuleAddTagsTransformation",
+    "RoutingRuleAddTagsTransformationType",
+    "RoutingRuleAppendTransformation",
+    "RoutingRuleAppendTransformationType",
     "RoutingRuleAttributes",
     "RoutingRuleEscalationPolicyAction",
     "RoutingRuleEscalationPolicyActionSupportHours",
     "RoutingRuleEscalationPolicyActionType",
+    "RoutingRuleLowercaseTransformation",
+    "RoutingRuleLowercaseTransformationType",
+    "RoutingRulePrependTransformation",
+    "RoutingRulePrependTransformationType",
     "RoutingRuleRelationships",
     "RoutingRuleRelationshipsPolicy",
     "RoutingRuleRelationshipsPolicyData",
     "RoutingRuleRelationshipsPolicyDataType",
+    "RoutingRuleReplaceTransformation",
+    "RoutingRuleReplaceTransformationType",
     "RoutingRuleRerouteToTeamAction",
     "RoutingRuleRerouteToTeamActionType",
+    "RoutingRuleTransformation",
+    "RoutingRuleTransformationField",
     "RoutingRuleType",
+    "RoutingRuleUppercaseTransformation",
+    "RoutingRuleUppercaseTransformationType",
     "RuleAttributes",
     "RuleAttributesRequest",
     "RuleBasedViewAttributes",
@@ -22332,175 +24025,6 @@ __all__ = [
     "RulesetStatusRespData",
     "RulesetStatusRespDataAttributes",
     "RulesetStatusRespDataType",
-    "RumArchiveConfig",
-    "RumArchiveConfigAttributes",
-    "RumArchiveConfigListResponse",
-    "RumArchiveConfigMeta",
-    "RumArchiveConfigPage",
-    "RumArchiveConfigResponse",
-    "RumArchiveConfigType",
-    "RumArchiveConfigUpsertAttributes",
-    "RumArchiveConfigUpsertData",
-    "RumArchiveConfigUpsertRequest",
-    "RumArchiveSession",
-    "RumArchiveSessionAttributes",
-    "RumArchiveSessionRecoveryStatus",
-    "RumArchiveSessionType",
-    "RumArchiveSessionsMeta",
-    "RumArchiveSessionsPage",
-    "RumArchiveSessionsResponse",
-    "RumArchiveSessionsSearchAttributes",
-    "RumArchiveSessionsSearchData",
-    "RumArchiveSessionsSearchRequest",
-    "RumConfigAttributes",
-    "RumConfigCreateAttributes",
-    "RumConfigCreateData",
-    "RumConfigCreateRequest",
-    "RumConfigData",
-    "RumConfigResponse",
-    "RumConfigType",
-    "RumConfigUpdateAttributes",
-    "RumConfigUpdateData",
-    "RumConfigUpdateRequest",
-    "RumCrossProductSampling",
-    "RumCrossProductSamplingCreate",
-    "RumCrossProductSamplingUpdate",
-    "RumExclusionFilterAttributes",
-    "RumExclusionFilterCreateAttributes",
-    "RumExclusionFilterCreateData",
-    "RumExclusionFilterCreateRequest",
-    "RumExclusionFilterData",
-    "RumExclusionFilterEventType",
-    "RumExclusionFilterMeta",
-    "RumExclusionFilterResponse",
-    "RumExclusionFilterType",
-    "RumExclusionFilterUpdateAttributes",
-    "RumExclusionFilterUpdateData",
-    "RumExclusionFilterUpdateRequest",
-    "RumExclusionFiltersResponse",
-    "RumManagedArchiveErrorResponse",
-    "RumMetricCompute",
-    "RumMetricComputeAggregationType",
-    "RumMetricCreateAttributes",
-    "RumMetricCreateData",
-    "RumMetricCreateRequest",
-    "RumMetricEventType",
-    "RumMetricFilter",
-    "RumMetricGroupBy",
-    "RumMetricResponse",
-    "RumMetricResponseAttributes",
-    "RumMetricResponseCompute",
-    "RumMetricResponseData",
-    "RumMetricResponseFilter",
-    "RumMetricResponseGroupBy",
-    "RumMetricResponseUniqueness",
-    "RumMetricType",
-    "RumMetricUniqueness",
-    "RumMetricUniquenessWhen",
-    "RumMetricUpdateAttributes",
-    "RumMetricUpdateCompute",
-    "RumMetricUpdateData",
-    "RumMetricUpdateRequest",
-    "RumMetricsResponse",
-    "RumPermanentRetentionFilterAttributes",
-    "RumPermanentRetentionFilterData",
-    "RumPermanentRetentionFilterEditability",
-    "RumPermanentRetentionFilterID",
-    "RumPermanentRetentionFilterResponse",
-    "RumPermanentRetentionFilterType",
-    "RumPermanentRetentionFilterUpdateAttributes",
-    "RumPermanentRetentionFilterUpdateData",
-    "RumPermanentRetentionFilterUpdateRequest",
-    "RumPermanentRetentionFiltersResponse",
-    "RumRecoveredSession",
-    "RumRecoveryBatchCreateAttributes",
-    "RumRecoveryBatchListAttributes",
-    "RumRecoveryBatchListData",
-    "RumRecoveryBatchListDataType",
-    "RumRecoveryBatchListMeta",
-    "RumRecoveryBatchListResponse",
-    "RumRecoveryBatchRequestType",
-    "RumRecoveryCancelAttributes",
-    "RumRecoveryCancelData",
-    "RumRecoveryCancelRequest",
-    "RumRecoveryCancelResponse",
-    "RumRecoveryCancelResponseAttributes",
-    "RumRecoveryCancelResponseData",
-    "RumRecoveryCancelStatus",
-    "RumRecoveryCountAttributes",
-    "RumRecoveryCountRequest",
-    "RumRecoveryCountRequestData",
-    "RumRecoveryCountResponse",
-    "RumRecoveryCountResponseAttributes",
-    "RumRecoveryCountResponseData",
-    "RumRecoveryCountResponseDataType",
-    "RumRecoveryCreateAttributes",
-    "RumRecoveryCreateData",
-    "RumRecoveryCreateRequest",
-    "RumRecoveryCreateResponse",
-    "RumRecoveryCreateResponseAttributes",
-    "RumRecoveryCreateResponseData",
-    "RumRecoveryDiscoveryStatus",
-    "RumRecoveryRequestAttributes",
-    "RumRecoveryRequestData",
-    "RumRecoveryRequestResponse",
-    "RumRecoveryRequestStatus",
-    "RumRecoveryRequestType",
-    "RumRecoverySessionInput",
-    "RumRecoverySessionStatus",
-    "RumRecoverySessionsCreateAttributes",
-    "RumRecoverySessionsRequestType",
-    "RumRetentionFilterAttributes",
-    "RumRetentionFilterCreateAttributes",
-    "RumRetentionFilterCreateData",
-    "RumRetentionFilterCreateRequest",
-    "RumRetentionFilterData",
-    "RumRetentionFilterEditionMode",
-    "RumRetentionFilterEventType",
-    "RumRetentionFilterMeta",
-    "RumRetentionFilterMetaSource",
-    "RumRetentionFilterResponse",
-    "RumRetentionFilterTrack",
-    "RumRetentionFilterType",
-    "RumRetentionFilterUpdateAttributes",
-    "RumRetentionFilterUpdateData",
-    "RumRetentionFilterUpdateRequest",
-    "RumRetentionFiltersOrderData",
-    "RumRetentionFiltersOrderRequest",
-    "RumRetentionFiltersOrderResponse",
-    "RumRetentionFiltersResponse",
-    "RumRetentionQuotaConfigAttributes",
-    "RumRetentionQuotaConfigData",
-    "RumRetentionQuotaConfigResponse",
-    "RumRetentionQuotaConfigType",
-    "RumRetentionQuotaConfigUpdateAttributes",
-    "RumRetentionQuotaConfigUpdateData",
-    "RumRetentionQuotaConfigUpdateRequest",
-    "RumRetentionQuotaCustomConfig",
-    "RumRetentionQuotaMode",
-    "RumRetentionQuotaReachedAction",
-    "RumRetentionQuotaScopeType",
-    "RumRetentionQuotaWindowType",
-    "RumSdkConfigAttributes",
-    "RumSdkConfigData",
-    "RumSdkConfigDynamicOption",
-    "RumSdkConfigDynamicOptionPair",
-    "RumSdkConfigDynamicOptionSerializedType",
-    "RumSdkConfigDynamicOptionStrategy",
-    "RumSdkConfigMatchOption",
-    "RumSdkConfigMatchOptionSerializedType",
-    "RumSdkConfigMeta",
-    "RumSdkConfigResponse",
-    "RumSdkConfigRumAttributes",
-    "RumSdkConfigRumUpdateAttributes",
-    "RumSdkConfigSerializedRegex",
-    "RumSdkConfigSerializedRegexType",
-    "RumSdkConfigTracingUrlConfig",
-    "RumSdkConfigTracingUrlPropagatorType",
-    "RumSdkConfigType",
-    "RumSdkConfigUpdateAttributes",
-    "RumSdkConfigUpdateData",
-    "RumSdkConfigUpdateRequest",
     "RunDataObservabilityMonitorResponse",
     "RunDataObservabilityMonitorResponseData",
     "RunHistoricalJobRequest",
@@ -22596,8 +24120,12 @@ __all__ = [
     "SavedFilterPermissionDeniedResponse",
     "SavedFilterPermissionDeniedType",
     "SavedFilterResponse",
+    "SavedFilterSummaryAttributes",
+    "SavedFilterSummaryData",
     "SavedFilterTargetingRule",
     "SavedFilterTargetingRuleRequest",
+    "SavedFiltersListMeta",
+    "SavedFiltersListResponse",
     "ScaRequest",
     "ScaRequestData",
     "ScaRequestDataAttributes",
@@ -22754,31 +24282,48 @@ __all__ = [
     "SecureEmbedUpdateResponseType",
     "SecureEmbedViewingPreferences",
     "SecureEmbedViewingPreferencesTheme",
+    "SecurityAgentGlobalKnowledgeAttributes",
+    "SecurityAgentGlobalKnowledgeData",
+    "SecurityAgentGlobalKnowledgeResponse",
+    "SecurityAgentGlobalKnowledgeType",
+    "SecurityAgentGlobalKnowledgeUpdateAttributes",
+    "SecurityAgentGlobalKnowledgeUpdateData",
+    "SecurityAgentGlobalKnowledgeUpdateRequest",
     "SecurityAgentInvestigationAttributes",
+    "SecurityAgentInvestigationContextKnowledge",
     "SecurityAgentInvestigationCount",
     "SecurityAgentInvestigationCountField",
     "SecurityAgentInvestigationCountsAttributes",
     "SecurityAgentInvestigationCountsData",
     "SecurityAgentInvestigationCountsResponse",
     "SecurityAgentInvestigationCountsType",
+    "SecurityAgentInvestigationCreateAttributes",
+    "SecurityAgentInvestigationCreateData",
+    "SecurityAgentInvestigationCreateRequest",
     "SecurityAgentInvestigationData",
     "SecurityAgentInvestigationEntity",
     "SecurityAgentInvestigationField",
     "SecurityAgentInvestigationKeyEntities",
     "SecurityAgentInvestigationKeyEvidence",
+    "SecurityAgentInvestigationLineageProcess",
+    "SecurityAgentInvestigationLineageProcessVerdict",
     "SecurityAgentInvestigationListItem",
     "SecurityAgentInvestigationListItemAttributes",
     "SecurityAgentInvestigationMitigationAction",
     "SecurityAgentInvestigationMitigationSuggestion",
     "SecurityAgentInvestigationNoRunReason",
+    "SecurityAgentInvestigationProcessLineage",
     "SecurityAgentInvestigationResponse",
     "SecurityAgentInvestigationResponseSuggestions",
     "SecurityAgentInvestigationRuleTuningCondition",
     "SecurityAgentInvestigationRuleTuningSuggestion",
     "SecurityAgentInvestigationRuleTuningSuggestions",
     "SecurityAgentInvestigationSignal",
+    "SecurityAgentInvestigationSignalOccurrences",
     "SecurityAgentInvestigationState",
     "SecurityAgentInvestigationStep",
+    "SecurityAgentInvestigationStepDetail",
+    "SecurityAgentInvestigationStepEntity",
     "SecurityAgentInvestigationType",
     "SecurityAgentInvestigationVerdict",
     "SecurityAgentInvestigationsListMeta",
@@ -22803,10 +24348,40 @@ __all__ = [
     "SecurityAgentOutreachRulesUpdateRequest",
     "SecurityAgentOutreachRulesUpdateRequestData",
     "SecurityAgentOutreachRulesUpdateType",
+    "SecurityAgentSituationalKnowledgeAttributes",
+    "SecurityAgentSituationalKnowledgeCreateAttributes",
+    "SecurityAgentSituationalKnowledgeCreateData",
+    "SecurityAgentSituationalKnowledgeCreateRequest",
+    "SecurityAgentSituationalKnowledgeData",
+    "SecurityAgentSituationalKnowledgeListMeta",
+    "SecurityAgentSituationalKnowledgeListPage",
+    "SecurityAgentSituationalKnowledgeListResponse",
+    "SecurityAgentSituationalKnowledgeResponse",
+    "SecurityAgentSituationalKnowledgeSort",
+    "SecurityAgentSituationalKnowledgeStatus",
+    "SecurityAgentSituationalKnowledgeType",
+    "SecurityAgentSituationalKnowledgeUpdateAttributes",
+    "SecurityAgentSituationalKnowledgeUpdateData",
+    "SecurityAgentSituationalKnowledgeUpdateRequest",
+    "SecurityAgentSkillAttributes",
+    "SecurityAgentSkillCreateAttributes",
+    "SecurityAgentSkillCreateData",
+    "SecurityAgentSkillCreateRequest",
+    "SecurityAgentSkillData",
+    "SecurityAgentSkillListMeta",
+    "SecurityAgentSkillListPage",
+    "SecurityAgentSkillListResponse",
+    "SecurityAgentSkillResponse",
+    "SecurityAgentSkillStatus",
+    "SecurityAgentSkillType",
+    "SecurityAgentSkillUpdateAttributes",
+    "SecurityAgentSkillUpdateData",
+    "SecurityAgentSkillUpdateRequest",
     "SecurityAutomationRulesLinks",
     "SecurityAutomationRulesMeta",
     "SecurityAutomationRulesPageInfo",
     "SecurityEntityConfigRisks",
+    "SecurityEntityIdentityAttributes",
     "SecurityEntityMetadata",
     "SecurityEntityRiskScore",
     "SecurityEntityRiskScoreAttributes",
@@ -22914,6 +24489,10 @@ __all__ = [
     "SecurityMonitoringBatchMigrationResourceCreateItem",
     "SecurityMonitoringBatchMigrationResourceData",
     "SecurityMonitoringBatchMigrationResourceInputType",
+    "SecurityMonitoringBatchMigrationResourceLogCoverage",
+    "SecurityMonitoringBatchMigrationResourceLogCoverageError",
+    "SecurityMonitoringBatchMigrationResourceLogCoverageQuery",
+    "SecurityMonitoringBatchMigrationResourceLogCoverageScope",
     "SecurityMonitoringBatchMigrationResourceOutput",
     "SecurityMonitoringBatchMigrationResourceResponse",
     "SecurityMonitoringBatchMigrationResourceStatus",
@@ -23256,6 +24835,7 @@ __all__ = [
     "SensitiveDataScannerGroupIncludedItem",
     "SensitiveDataScannerGroupItem",
     "SensitiveDataScannerGroupList",
+    "SensitiveDataScannerGroupManagementMode",
     "SensitiveDataScannerGroupRelationships",
     "SensitiveDataScannerGroupResponse",
     "SensitiveDataScannerGroupTarget",
@@ -23822,8 +25402,6 @@ __all__ = [
     "SummarizedTrace",
     "SuppressionVersionHistory",
     "SuppressionVersions",
-    "SyncProperty",
-    "SyncPropertyWithMapping",
     "SyntheticsApiMultistepParentTestAttributes",
     "SyntheticsApiMultistepParentTestData",
     "SyntheticsApiMultistepParentTestType",
@@ -24196,6 +25774,7 @@ __all__ = [
     "TeamResponse",
     "TeamRoutingRules",
     "TeamRoutingRulesData",
+    "TeamRoutingRulesDataAttributes",
     "TeamRoutingRulesDataRelationships",
     "TeamRoutingRulesDataRelationshipsRules",
     "TeamRoutingRulesDataRelationshipsRulesDataItems",
@@ -24260,6 +25839,21 @@ __all__ = [
     "TeamsResponseLinks",
     "TeamsResponseMeta",
     "TeamsResponseMetaPagination",
+    "TelemetryQuotaAttributes",
+    "TelemetryQuotaCreateAttributes",
+    "TelemetryQuotaCreateData",
+    "TelemetryQuotaCreateRequest",
+    "TelemetryQuotaData",
+    "TelemetryQuotaGranularity",
+    "TelemetryQuotaNotificationThreshold",
+    "TelemetryQuotaOrigin",
+    "TelemetryQuotaResponse",
+    "TelemetryQuotaStatus",
+    "TelemetryQuotaType",
+    "TelemetryQuotaUpdateAttributes",
+    "TelemetryQuotaUpdateData",
+    "TelemetryQuotaUpdateRequest",
+    "TelemetryQuotasResponse",
     "TemporalCloudOpenMetricsIntegrationAccountAuthenticationRequest",
     "TemporalCloudOpenMetricsIntegrationAccountAuthenticationResponse",
     "TemporalCloudOpenMetricsIntegrationAccountAuthenticationUpdate",
@@ -24381,7 +25975,12 @@ __all__ = [
     "TimelineCellAuthorUserContent",
     "TimelineCellAuthorUserType",
     "TimelineCellContent",
+    "TimelineCellContentAttributeChange",
+    "TimelineCellContentAttributeUpdate",
+    "TimelineCellContentCaseCreated",
     "TimelineCellContentComment",
+    "TimelineCellContentCustomAttributeUpdate",
+    "TimelineCellContentLifecycle",
     "TimelineCellResource",
     "TimelineCellResourceType",
     "TimelineCellType",
@@ -24565,10 +26164,17 @@ __all__ = [
     "UpdateEnvironmentData",
     "UpdateEnvironmentDataType",
     "UpdateEnvironmentRequest",
+    "UpdateFeatureFlagApprovalsAttributes",
+    "UpdateFeatureFlagApprovalsData",
+    "UpdateFeatureFlagApprovalsRequest",
     "UpdateFeatureFlagAttributes",
     "UpdateFeatureFlagData",
     "UpdateFeatureFlagDataType",
     "UpdateFeatureFlagRequest",
+    "UpdateFeatureFlagStalenessStatus",
+    "UpdateFindingNotificationRuleAttributes",
+    "UpdateFindingNotificationRuleData",
+    "UpdateFindingNotificationRuleRequest",
     "UpdateFlakyTestsRequest",
     "UpdateFlakyTestsRequestAttributes",
     "UpdateFlakyTestsRequestData",
@@ -24655,15 +26261,10 @@ __all__ = [
     "Urgency",
     "UrlParam",
     "UrlParamUpdate",
-    "UsageApplicationSecurityMonitoringResponse",
-    "UsageAttributesObject",
     "UsageAttributionTypesAttributes",
     "UsageAttributionTypesBody",
     "UsageAttributionTypesResponse",
     "UsageAttributionTypesType",
-    "UsageDataObject",
-    "UsageLambdaTracedInvocationsResponse",
-    "UsageObservabilityPipelinesResponse",
     "UsageQuotaBulkResultAttributes",
     "UsageQuotaBulkResultData",
     "UsageQuotaCreateAttributes",
@@ -24686,7 +26287,6 @@ __all__ = [
     "UsageSummaryAvailableFieldsBody",
     "UsageSummaryAvailableFieldsResponse",
     "UsageSummaryAvailableFieldsType",
-    "UsageTimeSeriesObject",
     "UsageTimeSeriesType",
     "User",
     "UserAttributes",

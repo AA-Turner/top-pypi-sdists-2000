@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: pymupdf
-Version: 2.2
+Version: 2.3
 Summary: A high performance Python library for data extraction, analysis, conversion & manipulation of PDF (and other) documents.
 Description-Content-Type: text/markdown
 Author: Artifex
@@ -23,11 +23,11 @@ Requires-Dist: networkx
 Requires-Dist: numpy
 Requires-Dist: onnxruntime
 Requires-Dist: pyyaml
-Requires-Dist: pymupdf-layout==2.2
-Requires-Dist: pymupdf_layout==2.2
+Requires-Dist: pymupdf-layout==2.3
+Requires-Dist: pymupdf_layout==2.3
 Requires-Dist: psutil
 Requires-Dist: tabulate
-Requires-Dist: pymupdf4llm==2.2
+Requires-Dist: pymupdf4llm==2.3
 Requires-Python: >=3.11
 Project-URL: Documentation, https://pymupdf.readthedocs.io/
 Project-URL: Source, https://github.com/pymupdf/pymupdf

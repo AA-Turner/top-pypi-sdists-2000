@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import logging
 import socket
 import threading
@@ -14,6 +15,7 @@ from h2.errors import ErrorCodes
 
 from pyqwest import (
     ConnectTimeout,
+    DecodingError,
     Headers,
     HTTPTransport,
     ReadError,
@@ -28,18 +30,20 @@ from pyqwest import (
     Transport,
     WriteError,
 )
+from pyqwest._httpx_shared import convert_headers, convert_timeout
 from pyqwest.httpx import AsyncPyqwestTransport, PyqwestTransport
-from pyqwest.httpx._transport import convert_headers, convert_timeout
 from pyqwest.testing import ASGITransport, WSGITransport
 
 from ._util import (
     BAD_CHUNKED_FRAMING,
+    CORRUPT_GZIP_RESPONSE,
     GARBAGE_RESPONSE,
     MALFORMED_STATUS_LINE,
     NO_RESPONSE,
     TRUNCATED_CHUNKED_RESPONSE,
     TRUNCATED_RESPONSE,
     raw_server,
+    run_child,
 )
 
 if TYPE_CHECKING:
@@ -51,6 +55,26 @@ if TYPE_CHECKING:
 
 # AsyncPyqwestTransport uses asyncio for timeouts and thread handoff.
 pytestmark = pytest.mark.asyncio_only
+
+
+@pytest.fixture(autouse=True, params=["httpx", "httpx2"])
+def library(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    # The httpx and httpx2 adapters share their implementation, so run every
+    # test against both by rebinding the names the tests use.
+    name = cast("str", request.param)
+    adapter = importlib.import_module(f"pyqwest.{name}")
+    monkeypatch.setitem(globals(), "httpx", importlib.import_module(name))
+    monkeypatch.setitem(
+        globals(), "AsyncPyqwestTransport", adapter.AsyncPyqwestTransport
+    )
+    monkeypatch.setitem(globals(), "PyqwestTransport", adapter.PyqwestTransport)
+    return name
+
+
+def test_without_other_library(library: str) -> None:
+    # Each adapter must work without the other library installed. Blocking an
+    # import needs a fresh interpreter.
+    run_child("_httpx_child.py", library, prints="hello")
 
 
 async def echo_app(
@@ -661,42 +685,53 @@ async def test_sync_access_log(url: str, caplog: pytest.LogCaptureFixture) -> No
     assert records[0].getMessage() == f'HTTP Request: GET {url}/echo "HTTP/1.1 200 OK"'
 
 
-# Each of these is a way for the peer to break HTTP framing. httpx reports all of
-# them as RemoteProtocolError, so the transports must too.
-PROTOCOL_FAULTS = [
-    pytest.param(NO_RESPONSE, id="no-response"),
-    pytest.param(MALFORMED_STATUS_LINE, id="malformed-status-line"),
-    pytest.param(GARBAGE_RESPONSE, id="garbage-response"),
-    pytest.param(BAD_CHUNKED_FRAMING, id="bad-chunked-framing"),
-    pytest.param(TRUNCATED_RESPONSE, id="truncated-body"),
-    pytest.param(TRUNCATED_CHUNKED_RESPONSE, id="truncated-chunked-body"),
+# Each of these is a way for the peer to send a response that can't be read.
+# httpx reports broken HTTP framing as RemoteProtocolError and content that
+# fails to decode as DecodingError, so the transports must too.
+RESPONSE_FAULTS = [
+    pytest.param(NO_RESPONSE, "RemoteProtocolError", id="no-response"),
+    pytest.param(
+        MALFORMED_STATUS_LINE, "RemoteProtocolError", id="malformed-status-line"
+    ),
+    pytest.param(GARBAGE_RESPONSE, "RemoteProtocolError", id="garbage-response"),
+    pytest.param(BAD_CHUNKED_FRAMING, "RemoteProtocolError", id="bad-chunked-framing"),
+    pytest.param(TRUNCATED_RESPONSE, "RemoteProtocolError", id="truncated-body"),
+    pytest.param(
+        TRUNCATED_CHUNKED_RESPONSE, "RemoteProtocolError", id="truncated-chunked-body"
+    ),
+    pytest.param(CORRUPT_GZIP_RESPONSE, "DecodingError", id="corrupt-gzip-body"),
 ]
+
+PYQWEST_ERRORS: dict[str, type[Exception]] = {
+    "RemoteProtocolError": RemoteProtocolError,
+    "DecodingError": DecodingError,
+}
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("response", PROTOCOL_FAULTS)
-async def test_async_protocol_error(response: bytes) -> None:
+@pytest.mark.parametrize(("response", "error"), RESPONSE_FAULTS)
+async def test_async_response_fault(response: bytes, error: str) -> None:
     with raw_server(response) as url:
         async with HTTPTransport() as pyqwest_transport:
             transport = AsyncPyqwestTransport(pyqwest_transport)
             async with httpx.AsyncClient(transport=transport) as client:
-                with pytest.raises(httpx.RemoteProtocolError) as excinfo:
+                with pytest.raises(getattr(httpx, error)) as excinfo:
                     await client.get(url)
-    assert isinstance(excinfo.value.__cause__, RemoteProtocolError)
+    assert isinstance(excinfo.value.__cause__, PYQWEST_ERRORS[error])
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("response", PROTOCOL_FAULTS)
-async def test_sync_protocol_error(response: bytes) -> None:
+@pytest.mark.parametrize(("response", "error"), RESPONSE_FAULTS)
+async def test_sync_response_fault(response: bytes, error: str) -> None:
     def run() -> None:
         with raw_server(response) as url, SyncHTTPTransport() as pyqwest_transport:
             transport = PyqwestTransport(pyqwest_transport)
             with (
                 httpx.Client(transport=transport) as client,
-                pytest.raises(httpx.RemoteProtocolError) as excinfo,
+                pytest.raises(getattr(httpx, error)) as excinfo,
             ):
                 client.get(url)
-        assert isinstance(excinfo.value.__cause__, RemoteProtocolError)
+        assert isinstance(excinfo.value.__cause__, PYQWEST_ERRORS[error])
 
     await to_thread.run_sync(run)
 

@@ -456,6 +456,15 @@ class TestFromTimestamp:
         assert Instant.from_timestamp(-1.5e-9) == Instant.from_timestamp(
             0
         ) - nanoseconds(2)
+        # The remainder is taken before scaling to nanoseconds
+        assert Instant.from_timestamp(-1.8) == Instant.from_timestamp(
+            -2
+        ) + nanoseconds(199_999_999)
+        # The fraction is scaled before flooring, not floored from the
+        # float's exact value, which is slightly less than 0.3
+        assert Instant.from_timestamp(0.3) == Instant.from_timestamp(
+            0
+        ) + milliseconds(300)
 
         # The last second is in range
         assert Instant.from_timestamp(253402300799.5) == Instant.from_utc(

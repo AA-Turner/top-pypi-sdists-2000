@@ -936,7 +936,10 @@ class SyntheticsApi:
     ) -> SyntheticsAPITest:
         """Create an API test.
 
-        Create a Synthetic API test.
+        Create a Synthetic API test. Set ``status`` to ``paused`` to create the test
+        without enabling scheduled runs. If you omit ``status`` , it defaults to
+        ``live``. To verify a paused test, use the Trigger Synthetic tests endpoint
+        before enabling scheduled runs.
 
         :param body: Details of the test to create.
         :type body: SyntheticsAPITest
@@ -953,7 +956,13 @@ class SyntheticsApi:
     ) -> SyntheticsBrowserTest:
         """Create a browser test.
 
-        Create a Synthetic browser test.
+        Create a Synthetic browser test and return its configuration. Each step's
+        ``type`` determines which fields it accepts in ``params``.
+
+        Set ``status`` to ``paused`` to create the test without enabling scheduled
+        runs. If you omit ``status`` , it defaults to ``live``. To verify a paused
+        test, pass the returned ``public_id`` to the Trigger Synthetic tests
+        endpoint before enabling scheduled runs.
 
         :param body: Details of the test to create.
         :type body: SyntheticsBrowserTest
@@ -1060,7 +1069,9 @@ class SyntheticsApi:
     ) -> List[SyntheticsTestUptime]:
         """Fetch uptime for multiple tests.
 
-        Fetch uptime for multiple Synthetic tests by ID.
+        Return uptime for one or more Synthetic test public IDs. The start must
+        be within the last 460 days and earlier than the end. The end cannot
+        fall on a future UTC date. Each request can span up to 365 days.
 
         :param body: Public ID list of the Synthetic tests and timeframe.
         :type body: SyntheticsFetchUptimesPayload
@@ -1287,7 +1298,12 @@ class SyntheticsApi:
     ) -> SyntheticsBatchDetails:
         """Get details of batch.
 
-        Get a batch's updated details.
+        Get the status and individual results of a CI batch. Use the ``batch_id``
+        returned by the Trigger tests from CI/CD pipelines endpoint.
+
+        Poll while ``data.status`` is ``in_progress``. The batch has finished when
+        ``data.status`` is ``passed`` or ``failed``. Read ``data.results`` for individual
+        run statuses.
 
         :param batch_id: The ID of the batch.
         :type batch_id: str
@@ -1423,11 +1439,20 @@ class SyntheticsApi:
     ) -> SyntheticsTestDetails:
         """Patch a Synthetic test.
 
-        Patch the configuration of a Synthetic test with partial data.
+        Update and return a saved Synthetic test using JSON Patch.
+        Use API field names in patch paths.
+
+        To pause or resume scheduled runs without changing other fields, use the
+        Pause or start a test endpoint. To change the run interval and resume
+        scheduled runs in one request, replace ``/options/tick_every`` and set
+        ``/status`` to ``live`` in the same ``data`` array.
+
+        Before editing an assertion or step by array index, retrieve the current
+        test configuration to identify the entry you want to change.
 
         :param public_id: The public ID of the test to patch.
         :type public_id: str
-        :param body: `JSON Patch <https://jsonpatch.com/>`_ compliant list of operations
+        :param body: An object containing a ``data`` array of `JSON Patch <https://jsonpatch.com/>`_ operations.
         :type body: SyntheticsPatchTestBody
         :rtype: SyntheticsTestDetails
         """
@@ -1514,7 +1539,11 @@ class SyntheticsApi:
     ) -> SyntheticsTriggerCITestsResponse:
         """Trigger tests from CI/CD pipelines.
 
-        Trigger a set of Synthetic tests for continuous integration.
+        Trigger Synthetic tests from a CI/CD pipeline. For on-demand runs outside
+        CI/CD, use the Trigger Synthetic tests endpoint.
+
+        Pass the run IDs in ``results[].result_id`` to the Poll for test results
+        endpoint to check whether each run passed or failed.
 
         :param body: Details of the test to trigger.
         :type body: SyntheticsCITestBody
@@ -1531,7 +1560,13 @@ class SyntheticsApi:
     ) -> SyntheticsTriggerCITestsResponse:
         """Trigger Synthetic tests.
 
-        Trigger a set of Synthetic tests.
+        Trigger on-demand runs for one or more saved Synthetic tests by public ID.
+        Without overrides, each test runs with its saved configuration.
+        To trigger runs from CI, use the Trigger tests from CI/CD pipelines endpoint.
+
+        The response returns run IDs in ``results[].result_id``. A test can return
+        more than one run ID. Use the Poll for test results endpoint to check
+        whether each run passed or failed.
 
         :param body: The identifiers of the tests to trigger.
         :type body: SyntheticsTriggerBody
@@ -1549,7 +1584,12 @@ class SyntheticsApi:
     ) -> SyntheticsAPITest:
         """Edit an API test.
 
-        Edit the configuration of a Synthetic API test.
+        Save and return the updated configuration of a Synthetic API test.
+        Include all required configuration fields, even if they are unchanged.
+        To change specific fields, use the Patch a Synthetic test endpoint.
+
+        To accept several HTTP status codes, use a ``statusCode`` assertion with
+        ``matches`` and a string pattern.
 
         :param public_id: The public ID of the test to get details from.
         :type public_id: str
@@ -1571,7 +1611,13 @@ class SyntheticsApi:
     ) -> SyntheticsBrowserTest:
         """Edit a browser test.
 
-        Edit the configuration of a Synthetic browser test.
+        Save and return the updated configuration of a Synthetic browser test.
+        Include all required configuration fields, even if they are unchanged.
+        To change specific fields, use the Patch a Synthetic test endpoint.
+
+        Omit ``steps`` to keep the current steps. If you include ``steps`` , send
+        the full list of steps you want to save. Send ``steps: []`` to clear all
+        steps.
 
         :param public_id: The public ID of the test to edit.
         :type public_id: str
@@ -1637,7 +1683,10 @@ class SyntheticsApi:
     ) -> bool:
         """Pause or start a test.
 
-        Pause or start a Synthetic test by changing the status.
+        Change whether a saved Synthetic test runs on a schedule. Set ``new_status``
+        to ``live`` to enable scheduled runs or ``paused`` to stop them. To start an
+        on-demand run without changing the schedule, use the Trigger Synthetic
+        tests endpoint.
 
         :param public_id: The public ID of the Synthetic test to update.
         :type public_id: str

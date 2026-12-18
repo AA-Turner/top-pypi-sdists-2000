@@ -70,91 +70,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator._requirements import PydanticConstruct
     from datamodel_code_generator.enums import TargetPydanticVersion
 
-__all__ = [
-    "ARRAY_KEYWORDS",
-    "BASE_OUTPUT",
-    "COUNT_KEYWORDS",
-    "DROPPED_MULTIPLE_OF_KEY",
-    "ITEM_COUNT_KEYWORDS",
-    "LENGTH_KEYWORDS",
-    "LENGTH_KEYWORD_ORDER",
-    "LENGTH_META_KEYWORDS",
-    "LITERAL_DECIDABLE_KEYWORDS",
-    "META_SCHEMA_KEYWORDS",
-    "MSGSPEC_OUTPUT",
-    "NO_KEYWORDS",
-    "NUMBER_BOUND_KEYWORDS",
-    "NUMBER_FIELD_KEYWORDS",
-    "NUMBER_KEYWORDS",
-    "NUMBER_KEYWORD_ORDER",
-    "PROPERTY_COUNT_KEYWORDS",
-    "PYDANTIC_OUTPUT",
-    "SEQUENCE_KEYWORDS",
-    "STRING_KEYWORDS",
-    "STRING_KEYWORD_ORDER",
-    "STRING_LENGTH_KEYWORD_ORDER",
-    "TAG_LITERAL_UNTAKEN_KEYWORD",
-    "TYPE_DEPENDENT_CONSTRAINTS_KEY",
-    "TYPE_DEPENDENT_KEYWORDS",
-    "UNION_SIBLING_CONSTRAINTS_KEY",
-    "VALUES_AS_WRITTEN_KEY",
-    "WIDENED_VALUES_KEY",
-    "ConstraintOptions",
-    "DeclaredKinds",
-    "FormatKeywordForm",
-    "OutputKeywords",
-    "RenderDrop",
-    "all_of_root_keyword_kinds",
-    "base64_text_consumed_keywords",
-    "constrained_type_keyword_order",
-    "decimal_field_form",
-    "declared_keywords",
-    "declared_string_keywords_taken",
-    "encoded_str_field_form",
-    "enforced_keywords",
-    "engine_pattern_types",
-    "exact_float",
-    "field_form_zero_bound",
-    "format_keyword_form",
-    "holds_number_format",
-    "inexact_float_divisor",
-    "int_beyond_values",
-    "int_constraint_beyond_values",
-    "integer_bound",
-    "is_non_finite",
-    "json_integer",
-    "json_number",
-    "key_count_keywords",
-    "keyword_kinds",
-    "length_keywords_by_type",
-    "length_reading",
-    "listed_type_keywords",
-    "literal_check",
-    "literal_enforces_every_keyword",
-    "literal_met_keywords",
-    "literal_number_keywords",
-    "member_keywords",
-    "meta_keywords",
-    "non_finite_written",
-    "none_type_keywords",
-    "other_kind_keywords",
-    "overridden_declared_constraints",
-    "property_consumed_keywords",
-    "render_drop",
-    "resplit_overridden_constraints",
-    "saturating_float",
-    "shape_keywords",
-    "shape_meta_keywords",
-    "split_declared_keywords",
-    "strict_decimal_multiple",
-    "strict_encoded_str",
-    "undeclared_keywords_taken",
-    "union_bound_arithmetic",
-    "unlisted_type_keywords",
-    "untaken_minimums",
-    "untaken_values",
-    "writes_beside_literal",
-]
 
 NUMBER_KEYWORD_ORDER: Final[tuple[str, ...]] = (
     "minimum",
@@ -301,6 +216,11 @@ _MAPPING_CLASS_PATHS: Final[frozenset[str]] = (
 )
 """The classes, by the path that classifies them, whose length counts their keys and on which Pydantic checks one:
 the classes that take the property counts of a map (``key_count_keywords``, ``OutputKeywords.mapping_classes``)."""
+_OPTION_MAPPING_CLASS_PATHS: Final[frozenset[str]] = frozenset({
+    "collections.defaultdict",
+    "typing.DefaultDict",
+})
+"""Mapping classes counted only for an x-python-type under ``--use-x-python-type-for-every-object``."""
 _MSGSPEC_MAPPING_CLASS_PATHS: Final[frozenset[str]] = _MAPPING_CLASS_PATHS - _ORDERED_AND_COUNTER
 """The mapping classes msgspec decodes as a dict, on which ``msgspec.Meta`` checks the number of keys as a length;
 ``Meta`` refuses a length on an ``OrderedDict`` or a ``Counter``."""
@@ -405,7 +325,9 @@ class OutputKeywords:
     keywords, and ``literals_take`` that a ``Literal`` takes the keywords its values take. ``zero_bound_classes`` maps
     a class built for one zero bound to the keyword it enforces itself (row ``legacy-consumed-at-object-property``),
     ``writes_constrained_types`` tells that the type manager writes scalar constraints into ``con*`` types, and
-    ``mapping_classes`` are the classes whose length counts their keys and on which the output checks one.
+    ``mapping_classes`` are the classes whose length counts their keys and on which the output checks one, and
+    ``option_mapping_classes`` those it checks one on that count the keys of the type of an x-python-type only under
+    ``--use-x-python-type-for-every-object``.
     ``regex_engines`` are the engines the models compile a ``pattern`` on (``_regex_syntax.read_pattern``): none for
     the standard-library outputs, Python's ``re`` for msgspec, and Rust beside it for Pydantic. ``format_keyword_forms``
     maps a mapped type (a ``types.py:Types`` name) written as a class that is no ``con*`` call to how the output keeps
@@ -431,6 +353,7 @@ class OutputKeywords:
     int_values: range | None
     drops_non_finite_bounds: bool
     refused_literal_types: tuple[type, ...]
+    option_mapping_classes: frozenset[str] = frozenset()
     regex_engines: frozenset[str] = frozenset()
     lists_standard_types: bool = False
     format_keyword_forms: Mapping[str, FormatKeywordForm] = field(default_factory=lambda: MappingProxyType({}))
@@ -449,6 +372,7 @@ BASE_OUTPUT: Final = OutputKeywords(
     int_values=None,
     drops_non_finite_bounds=False,
     refused_literal_types=(),
+    option_mapping_classes=_OPTION_MAPPING_CLASS_PATHS,
 )
 """The rows of the type manager of the standard-library outputs (dataclasses, TypedDict)."""
 PYDANTIC_OUTPUT: Final = replace(
@@ -475,6 +399,7 @@ MSGSPEC_OUTPUT: Final = replace(
     fixed_tuples_take_length=False,
     literals_take=False,
     mapping_classes=_MSGSPEC_MAPPING_CLASS_PATHS,
+    option_mapping_classes=frozenset(),
     int_values=range(-(2**63), 2**63),
     drops_non_finite_bounds=True,
     refused_literal_types=(float, bytes),

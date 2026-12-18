@@ -16,6 +16,7 @@ import warnings
 from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
+from urllib.parse import urlparse
 
 import black
 import msgspec
@@ -48,6 +49,7 @@ from datamodel_code_generator.config import GenerateConfig
 from datamodel_code_generator.enums import NamingStrategy
 from datamodel_code_generator.format import Formatter
 from datamodel_code_generator.model import base as model_base
+from datamodel_code_generator.parser.base import Parser
 from datamodel_code_generator.parser.openapi import OpenAPIParser
 from tests.capabilities import needs
 from tests.conftest import (
@@ -809,10 +811,16 @@ def test_main_openapi_use_msgspec_tagged_unions(output_file: Path) -> None:
     [
         pytest.param("discriminator_field_aliases/direct.json", id="fields"),
         pytest.param("discriminator_mapping_msgspec_untagged.yaml", id="shared-variants"),
+        pytest.param("discriminator_msgspec_shared_variant_two_tags.yaml", id="two-tags-plain-first"),
+        pytest.param("discriminator_msgspec_shared_variant_two_tags_const_first.yaml", id="two-tags-const-first"),
     ],
 )
 def test_main_openapi_discriminator_msgspec_default(input_file: str, output_file: Path) -> None:
-    """Keep the released msgspec discriminator output without --use-msgspec-tagged-unions."""
+    """Keep the released msgspec discriminator output without --use-msgspec-tagged-unions.
+
+    The warnings say what the option does with each untagged union. Of two unions that tag one struct by different
+    properties the option tags the first declared, also where the run without it tags the other by a const.
+    """
     with warnings.catch_warnings(record=True) as recorded:
         warnings.simplefilter("always")
         run_main_and_assert(
@@ -833,6 +841,7 @@ def test_main_openapi_discriminator_msgspec_default(input_file: str, output_file
             f"{message}\n"
             for message in dict.fromkeys(str(record.message) for record in recorded if record.category is UserWarning)
         ),
+        name="warnings",
     )
 
 
@@ -916,6 +925,14 @@ def test_main_openapi_discriminator_variant_tag_warnings(
             "discriminator_reuse_variant_base_fields",
             ["--output-model-type", "msgspec.Struct", "--use-msgspec-tagged-unions"],
         ),
+        (
+            "discriminator_reuse_variant_flattened_bases",
+            ["--collapse-reuse-models", "--output-model-type", "msgspec.Struct"],
+        ),
+        (
+            "discriminator_reuse_variant_flattened_bases",
+            ["--collapse-reuse-models", "--output-model-type", "msgspec.Struct", "--use-msgspec-tagged-unions"],
+        ),
     ],
 )
 def test_main_openapi_discriminator_reuse_variant_mapping(output_file: Path, name: str, extra_args: list[str]) -> None:
@@ -924,7 +941,8 @@ def test_main_openapi_discriminator_reuse_variant_mapping(output_file: Path, nam
     Reuse keeps apart discriminated unions whose discriminators name another property or map other tags, so each
     keeps its own discriminator; a variant they map to different tags keeps one union's tags, with a warning. So does
     a variant that unions without a mapping tag by schema name when collapsed reuse merges it and the union of a
-    collapsed duplicate names it. Unions that map the same tags to variants that collapse still collapse.
+    collapsed duplicate names it, also where msgspec flattens the bases of the merged models into them. Unions that
+    map the same tags to variants that collapse still collapse.
     """
     import msgspec
 
@@ -1496,6 +1514,44 @@ def test_main_openapi_msgspec_tagged_unions_modules(name: str, output_dir: Path)
             "--disable-timestamp",
         ],
         force_exec_validation=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "msgspec_tagged_unions_modules",
+        "msgspec_tagged_unions_modules_variants_first",
+        "msgspec_untagged_unions_modules_related",
+    ],
+)
+def test_main_openapi_msgspec_untagged_unions_modules(name: str, output_dir: Path) -> None:
+    """Suggest --use-msgspec-tagged-unions for variants whose base struct a union of another module lets it tag.
+
+    Without the option the unions stay untagged, and the warning names the option because it tags them, whichever
+    module is generated first, also where an earlier module tags by a const a union of the same struct that the option
+    leaves untagged.
+    """
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        run_main_and_assert(
+            input_path=OPEN_API_DATA_PATH / f"discriminator_{name}.yaml",
+            output_path=output_dir,
+            input_file_type="openapi",
+            extra_args=[
+                "--output-model-type",
+                "msgspec.Struct",
+                "--target-python-version",
+                "3.10",
+                "--disable-timestamp",
+            ],
+        )
+    assert_output(
+        "".join(
+            f"{message}\n"
+            for message in dict.fromkeys(str(record.message) for record in recorded if record.category is UserWarning)
+        ),
+        name="warnings",
     )
 
 
@@ -2861,6 +2917,86 @@ def test_main_invalid_dotted_schema_name_json_stdout(capsys: pytest.CaptureFixtu
         capsys=capsys,
         assert_no_stderr=True,
     )
+
+
+def test_held_root_ids_late_openapi(output_dir: Path) -> None:
+    """Read the JSON Schema input that declares the `$id` a component of an OpenAPI input refers to, parsed later.
+
+    `MyFacet` of `api.yaml` refers to `BaseFacet` of `zbase.json` by `zbase.json`'s `$id` URL, which no request reads
+    under --no-allow-remote-refs. Up to 0.111.0 the run failed on the refused read, as `zbase.json` was parsed after
+    `api.yaml`.
+    """
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "held_root_ids_late",
+        output_path=output_dir,
+        input_file_type="openapi",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+
+
+def test_held_root_id_served_late_openapi(mock_httpx_get: HttpxGetMockFactory, output_dir: Path) -> None:
+    """Read the copy the root `$id` URL of a sibling serves where it differs, for an OpenAPI component, as released.
+
+    `MyFacet` of `api.yaml` refers to the `$id` URL of `zbase.json`, parsed later, and the URL serves a copy with one
+    more property. The URL is requested and the copy is read, so `api.py` holds a second model with that property, as
+    up to 0.111.0 (row `legacy-held-resource-fetched`).
+    """
+    url = "https://example.com/openapi/2-0-2/Base.json"
+    published = (
+        '{"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "' + url + '", "$defs": {"BaseFacet": '
+        '{"type": "object", "properties": {"producer": {"type": "string"}, "published": {"type": "integer"}}}}}'
+    )
+    httpx_get_mock = mock_httpx_get(MockHttpxResponse(url, published))
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "held_root_ids_late",
+        output_path=output_dir,
+        input_file_type="openapi",
+        extra_args=[
+            "--allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=True)
+
+
+def test_held_component_id_of_another_document_late(mock_httpx_get: HttpxGetMockFactory, output_dir: Path) -> None:
+    """Read the component of another OpenAPI input that declares the `$id` a reference names, parsed later.
+
+    `Owner` of `b.yaml` refers to the `$id` of the component `Pet` of `z.yaml`, and the URL serves a copy with one
+    more property. Nothing is requested and `b.yaml` imports `Pet` from `z.yaml`; up to 0.111.0 the run read the
+    published copy and wrote a second model from it.
+    """
+    url = "https://example.com/component-id/schemas/pet.json"
+    published = (
+        '{"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "' + url + '", "type": "object", '
+        '"properties": {"name": {"type": "string"}, "published": {"type": "integer"}}}'
+    )
+    httpx_get_mock = mock_httpx_get(MockHttpxResponse(url, published))
+    run_main_and_assert(
+        input_path=OPEN_API_DATA_PATH / "held_component_id_late",
+        output_path=output_dir,
+        input_file_type="openapi",
+        extra_args=[
+            "--allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
 
 
 def test_main_invalid_dotted_schema_name_default_directory(output_dir: Path) -> None:
@@ -6270,6 +6406,55 @@ def test_main_http_openapi_with_custom_port(mock_httpx_get: HttpxGetMockFactory,
     )
 
     assert_httpx_get_kwargs(httpx_get_mock, expected_url="https://example.com:8123/openapi.json")
+
+
+def test_main_http_openapi_with_query_reads_local_refs_from_the_fetched_document(
+    mock_httpx_get: HttpxGetMockFactory, output_file: Path
+) -> None:
+    """A URL whose query carries a token is fetched once: a local ref to a later schema reads the fetched document."""
+    httpx_get_mock = mock_httpx_get(
+        MockHttpxResponse("https://example.com/api.yaml?token=secret", OPEN_API_DATA_PATH / "lazy_resolved_models.yaml")
+    )
+
+    run_main_url_and_assert(
+        url="https://example.com/api.yaml?token=secret",
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=["--disable-timestamp"],
+    )
+
+    assert_httpx_get_kwargs(httpx_get_mock, expected_url="https://example.com/api.yaml?token=secret", call_count=1)
+
+
+def test_main_http_openapi_with_url_parameters_reads_local_refs_from_the_fetched_document(
+    mock_httpx_get: HttpxGetMockFactory, output_file: Path
+) -> None:
+    """A URL with path parameters and a query is fetched once: a local ref to a later schema reads that document."""
+    url = "https://example.com/api.yaml;version=2?token=secret"
+    httpx_get_mock = mock_httpx_get(MockHttpxResponse(url, OPEN_API_DATA_PATH / "lazy_resolved_models.yaml"))
+
+    run_main_url_and_assert(
+        url=url,
+        output_path=output_file,
+        input_file_type="openapi",
+        extra_args=["--disable-timestamp"],
+    )
+
+    assert_httpx_get_kwargs(httpx_get_mock, expected_url=url, call_count=1)
+
+
+@pytest.mark.allow_direct_assert("A public classmethod's return is compared with the value 0.113.0 returned.")
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.com/api.yaml?token=secret", ["https://example.com", "api.yaml"]),
+        ("https://example.com/schemas/api.yaml", ["https://example.com", "schemas", "api.yaml"]),
+        ("https://example.com/schemas/", ["https://example.com", "schemas", ""]),
+    ],
+)
+def test_get_url_path_parts_splits_host_and_path_without_the_query(url: str, expected: list[str]) -> None:
+    """The public hook returns the scheme and host, then the path segments; the query is not one of them."""
+    assert Parser.get_url_path_parts(urlparse(url)) == expected
 
 
 @pytest.mark.cli_doc(
@@ -13335,8 +13520,8 @@ def test_main_openapi_read_only_write_only_variant_graph_schema_validators(
         module_name="read_only_write_only_variant_graph_validator_response_ref",
         model_name="ApiConditionalForwardWrapperResponseModel",
         valid_json='{"payload":{"kind":"metric","metricLeaf":{"id":1}}}',
-        invalid_json='{"payload":{"kind":"metric","metricLeaf":{"id":"bad"}}}',
-        expected_error_type="int_parsing",
+        invalid_json='{"payload":{"kind":"metric"}}',
+        expected_error_type="value_error",
         expected_attribute_path=("payload", "metricLeaf", "id"),
         expected_attribute_value=1,
     )

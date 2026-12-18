@@ -3528,6 +3528,35 @@ fn compile_exclude_newer() -> Result<()> {
     Ok(())
 }
 
+/// The same file can enable the preview feature and supply a pip-specific cutoff.
+#[test]
+fn compile_exclude_newer_package_date_without_offset() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let requirements_in = context.temp_dir.child("requirements.in");
+    requirements_in.write_str("tqdm")?;
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [tool.uv]
+        preview-features = ["local-date-exclude-newer"]
+
+        [tool.uv.pip.exclude-newer-package]
+        tqdm = "2024-01-01"
+    "#})?;
+
+    uv_snapshot!(context.filters(), context
+        .pip_compile()
+        .env("TZ", "UTC")
+        .arg("requirements.in"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: The `exclude-newer` value `2024-01-01` in your configuration has no UTC offset.
+
+    hint: Use `2024-01-02T00:00:00Z` to keep this cutoff.
+    ");
+
+    Ok(())
+}
+
 /// Test per-package exclude-newer functionality
 #[test]
 fn compile_exclude_newer_package() -> Result<()> {
@@ -6108,6 +6137,42 @@ fn generate_hashes_git() -> Result<()> {
     Ok(())
 }
 
+/// Universal discovery skips archives outside the requested Python range while retaining
+/// archives that apply to a later Python version than the current interpreter.
+#[cfg(feature = "test-universal")]
+#[test]
+fn universal_excluded_unnamed_source() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let source = generate_source_archive(&"probe".parse()?, &"1.0.0".parse()?, "", None)?;
+    context
+        .temp_dir
+        .child("release.tar.gz")
+        .write_binary(&source)?;
+    context
+        .temp_dir
+        .child("requirements.in")
+        .write_str(indoc! {"
+        ./missing.tar.gz ; python_version < '3.12'
+        ./release.tar.gz ; python_version >= '3.13'
+    "})?;
+
+    uv_snapshot!(context.filters(), context.pip_compile()
+        .arg("requirements.in")
+        .arg("--universal")
+        .arg("--python-version").arg("3.12")
+        .arg("--no-index")
+        .arg("--no-header"), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    ./release.tar.gz ; python_full_version >= '3.13'
+        # via -r requirements.in
+
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
+    Ok(())
+}
+
 /// Given an unnamed URL, include hashes for the URL and its dependencies.
 #[test]
 fn generate_hashes_unnamed_url() -> Result<()> {
@@ -7674,6 +7739,80 @@ fn emit_build_options() -> Result<()> {
     Resolved 6 packages in [TIME]
     "
     );
+
+    Ok(())
+}
+
+/// pip clears earlier `--no-binary` entries when it reads `--only-binary :all:`.
+/// Without the exception, pip cannot install `a` because it has no wheel.
+#[test]
+fn emit_build_options_only_binary_all() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let server = PackseServer::new("wheels/no-wheels.toml");
+    context.temp_dir.child("requirements.in").write_str("a")?;
+
+    uv_snapshot!(context.filters(), context.pip_compile()
+        .arg("requirements.in")
+        .arg("--index-url").arg(server.index_url())
+        .arg("--only-binary").arg(":all:")
+        .arg("--no-binary").arg("a")
+        .arg("--emit-build-options")
+        .arg("--no-header"), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    --only-binary :all:
+    --no-binary a
+
+    a==1.0.0
+        # via -r requirements.in
+
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
+
+    Ok(())
+}
+
+/// Package lists accumulate across sources until `:none:` starts a new list.
+#[test]
+fn emit_build_options_from_environment() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let server = PackseServer::new("wheels/only-wheels.toml");
+    context.temp_dir.child("requirements.in").write_str("a")?;
+    context.temp_dir.child("uv.toml").write_str(indoc! {r#"
+        no-build-package = ["global"]
+
+        [pip]
+        only-binary = ["pip"]
+        no-binary = ["discarded"]
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.pip_compile()
+        .arg("requirements.in")
+        .arg("--index-url")
+        .arg(server.index_url())
+        .arg("--no-header")
+        .arg("--emit-build-options")
+        .arg("--only-binary")
+        .arg("cli")
+        .arg("--no-binary")
+        .arg(":none:,kept")
+        .env(EnvVars::UV_NO_BUILD_PACKAGE, "env")
+        .env(EnvVars::UV_NO_BINARY_PACKAGE, "a"), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    --no-binary kept
+    --only-binary cli
+    --only-binary env
+    --only-binary pip
+    --only-binary global
+
+    a==1.0.0
+        # via -r requirements.in
+
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
 
     Ok(())
 }
@@ -13501,6 +13640,33 @@ fn dynamic_dependencies_config_settings() -> Result<()> {
 
     ----- stderr -----
     Resolved 2 packages in [TIME]
+    ");
+
+    Ok(())
+}
+
+/// An excluded unnamed archive contributes its marker even though the file doesn't exist.
+#[test]
+fn emit_marker_expression_excluded_unnamed_source() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let requirements_in = context.temp_dir.child("requirements.in");
+    requirements_in.write_str("./release.tar.gz ; sys_platform == 'win32'")?;
+
+    uv_snapshot!(context
+        .pip_compile()
+        .arg("requirements.in")
+        .arg("--python-platform")
+        .arg("linux")
+        .arg("--emit-marker-expression"), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    # This file was autogenerated by uv via the following command:
+    #    uv pip compile --cache-dir [CACHE_DIR] requirements.in --python-platform linux --emit-marker-expression
+    # Pinned dependencies known to be valid for:
+    #    sys_platform == 'linux'
+
+    ----- stderr -----
+    Resolved in [TIME]
     ");
 
     Ok(())

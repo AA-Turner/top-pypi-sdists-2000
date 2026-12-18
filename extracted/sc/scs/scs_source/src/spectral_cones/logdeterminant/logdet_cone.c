@@ -38,11 +38,6 @@ void BLAS(scal)(const blas_int *n, const scs_float *sa, scs_float *sx,
 }
 #endif
 
-/* forward declare from log_cone_wrapper.c */
-scs_int log_cone_proj_wrapper(scs_float t0, scs_float v0, scs_float *x0,
-                              scs_float *proj, scs_int n, scs_float *workspace,
-                              Newton_stats *stats, bool *warm_start);
-
 scs_int SCS(proj_logdet_cone)(scs_float *tvX, scs_int n, ScsConeWork *c,
                               scs_int offset, bool *warmstart) {
   Newton_stats *stats = &(c->newton_stats);
@@ -74,7 +69,7 @@ scs_int SCS(proj_logdet_cone)(scs_float *tvX, scs_int n, ScsConeWork *c,
     scs_float *Z = c->psd_tw->Z;
     scs_float *e = c->psd_tw->e;
     scs_float *work = c->psd_tw->work;
-    blas_int lwork = c->psd_tw->lwork;
+    blas_int lwork = c->lwork_syev; /* see set_up_psd_work in cones.c */
     blas_int info = 0;
     scs_float sq_eig_pos;
     scs_float *current_log_proj;
@@ -114,16 +109,16 @@ scs_int SCS(proj_logdet_cone)(scs_float *tvX, scs_int n, ScsConeWork *c,
      */
     current_log_proj = c->saved_log_projs + offset;
     SPECTRAL_TIMING(SCS(timer) _timer; SCS(tic)(&_timer);)
-    status =
-        log_cone_proj_wrapper(sqrt2 * tvX[0], sqrt2 * tvX[1], e, current_log_proj,
-                              n, c->work_logdet, stats, warmstart);
+    status = SCS(log_cone_proj_wrapper)(sqrt2 * tvX[0], sqrt2 * tvX[1], e,
+                                        current_log_proj, n, c->work_logdet,
+                                        stats, warmstart);
     SPECTRAL_TIMING(c->tot_time_vec_cone_proj += SCS(tocq)(&_timer);)
 
     if (status < 0) {
       return status;
     }
     /* return immediately if the origin is the solution */
-    else if (status == IN_NEGATIVE_DUAL_CONE) {
+    else if (stats->iter == IN_NEGATIVE_DUAL_CONE) {
       memset(tvX, 0, sizeof(scs_float) * ((n * (n + 1)) / 2 + 2));
       return 0;
     }

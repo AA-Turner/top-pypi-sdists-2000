@@ -937,6 +937,11 @@ class cftimeTestCase(unittest.TestCase):
         # date2num should return an empty array if given one (issue #315)
         d = cftime.date2num([], 'seconds since 2000-01-01 12:00:00')
         assert d.size==0
+        d = cftime.date2num(np.array([]), 'seconds since 2000-01-01 12:00:00')
+        assert d.size==0
+        for nondate in (0., 0, np.float64(0), None):
+            with pytest.raises(AttributeError):
+                cftime.date2num(nondate, 'days since 1970-01-01', 'gregorian')
         # issue #328:  handle nan/inf in num2date.
         times = np.array([1,2,3,np.nan],dtype=np.float64)
         expected = np.array([DatetimeGregorian(2000, 1, 2, 0, 0, 0, 0),
@@ -1066,6 +1071,18 @@ class TestDate2index(unittest.TestCase):
         t = date2index([datetime(1950, 2, 1), datetime(1950, 2, 3)], nutime)
         assert_equal(t, [30, 32])
 
+    def test_nearest_nonuniform(self):
+        units = 'days since 2000-01-01'
+        for values, queries, expected in [
+            ([0, 5, 20, 30, 40, 50], [10, 11, 12, 13], [1, 1, 1, 2]),
+            ([0, 10, 20, 25, 40, 50], [23, 24, 26, 27], [3, 3, 3, 3]),
+        ]:
+            times = CFTimeVariable(values=values, units=units)
+            dates = num2date(queries, units)
+            assert_equal(date2index(dates, times, select='nearest'), expected)
+            for date, index in zip(dates, expected):
+                assert_equal(date2index(date, times, select='nearest'), index)
+
     def test_failure(self):
         nutime = self.TestTime(datetime(1950, 1, 1), 366, 24,
                                'hours since 1900-01-01', 'standard')
@@ -1171,6 +1188,33 @@ class TestDate2index(unittest.TestCase):
             select="after")==4
         assert date2index(date, timeArray, calendar="gregorian",
             select="nearest")==3
+
+    def test_issue452(self):
+        # an exact match at an endpoint has no neighbor beyond it, so
+        # 'before'/'after' must raise instead of returning -1 or N.
+        units = 'days since 2024-01-01'
+        for values in ([0, 1, 2], [0, 1, 5], [0]):
+            times = CFTimeVariable(values=values, units=units)
+            first, last = num2date([values[0], values[-1]], units)
+            n = len(values)
+            for select in ['exact', 'nearest']:
+                assert date2index(first, times, select=select) == 0
+                assert date2index(last, times, select=select) == n-1
+            # scalars, and sequences where only one date is at the endpoint.
+            for dates in (first, num2date(values, units)):
+                self.assertRaises(
+                    ValueError, date2index, dates, times, select='before')
+            for dates in (last, num2date(values, units)):
+                self.assertRaises(
+                    ValueError, date2index, dates, times, select='after')
+            # the neighbor on the other side is still returned.
+            if n > 1:
+                assert date2index(first, times, select='after') == 1
+                assert date2index(last, times, select='before') == n-2
+                assert_equal(date2index(num2date(values[:-1], units), times,
+                                        select='after'), np.arange(1, n))
+                assert_equal(date2index(num2date(values[1:], units), times,
+                                        select='before'), np.arange(n-1))
 
 
 class issue584TestCase(unittest.TestCase):
@@ -1416,6 +1460,30 @@ class DateTime(unittest.TestCase):
         for func in [invalid_year, invalid_month, invalid_day, invalid_gregorian_date]:
             self.assertRaises(ValueError, func)
 
+    def test_hash(self):
+        pairs = [
+            (datetimex(2026, 10, 12), datetimex(2026, 9, 29, calendar='julian')),
+            # times of day that are exact binary fractions of a day: cross-calendar
+            # conversion goes through a fractional Julian day, which is only
+            # microsecond-exact where np.longdouble is wider than float64
+            (DatetimeGregorian(2026, 10, 12, 6), DatetimeJulian(2026, 9, 29, 6)),
+            (DatetimeProlepticGregorian(1500, 3, 10), DatetimeJulian(1500, 2, 29)),
+            (cftime.datetime(-1, 5, 5, 6, calendar='proleptic_gregorian', has_year_zero=False),
+             cftime.datetime(0, 5, 7, 6, calendar='julian', has_year_zero=True)),
+            (DatetimeProlepticGregorian(10000, 1, 1), DatetimeJulian(9999, 10, 20)),
+            (datetimex(2026, 10, 12), datetime(2026, 10, 12)),
+            (DatetimeProlepticGregorian(1500, 3, 10, 2, 30, 59, 999999),
+             datetime(1500, 3, 10, 2, 30, 59, 999999)),
+        ]
+        for d1, d2 in pairs:
+            with self.subTest(d1=d1, d2=d2):
+                self.assertEqual(d1, d2)
+                self.assertEqual(d2, d1)
+                self.assertEqual(hash(d1), hash(d2))
+                self.assertEqual({d1: 'observation'}[d2], 'observation')
+                self.assertEqual({d2: 'observation'}[d1], 'observation')
+                self.assertEqual(len({d1, d2}), 1)
+
     def test_richcmp(self):
         # compare datetime and datetime
         self.assertTrue(self.date1_365_day == self.date1_365_day)
@@ -1459,6 +1527,7 @@ class issue17TestCase(unittest.TestCase):
     """Regression tests for issue #17/#669."""
     # issue 17 / 699: timezone formats not supported correctly
     # valid timezone formats are: +-hh, +-hh:mm, +-hhmm
+    # CF section 4.4 also allows one digit hours: +-h, +-h:mm, +-hmm
 
     def setUp(self):
         pass
@@ -1483,12 +1552,27 @@ class issue17TestCase(unittest.TestCase):
         for datestr in ("2017-05-01 00:00+01:0", "2017-05-01 00:00+01:", "2017-05-01 00:00+01:5"):
             d = _parse_date(datestr)
             assert_equal(d, expected_parsed_date)
-        # these should not even be parseable as datestrings but are parseable anyway with ignored timezone
-        # this is because the module also supports some legacy, non-standard time strings
-        expected_parsed_date = (2017, 5, 1, 0, 0, 0, 0, 0.0)
-        for datestr in ("2017-05-01 00:00+1",):
-            d = _parse_date(datestr)
-            assert_equal(d, expected_parsed_date)
+
+    def test_parse_date_tz_cf_forms(self):
+        "Test the time zone forms allowed by CF section 4.4 and UDUNITS"
+        # the example from the CF conventions, six hours west of UTC
+        assert_equal(_parse_date("1992-10-8 15:15:42.5 -6:00"),
+                     (1992, 10, 8, 15, 15, 42, 500000, -360.0))
+        # without a colon, one or two digits are hours
+        for datestr in ("2017-05-01 00:00+1", "2017-05-01 00:00 +1", "2017-05-01 00:00+01"):
+            assert_equal(_parse_date(datestr), (2017, 5, 1, 0, 0, 0, 0, 60.0))
+        # three or four digits are hours and minutes
+        for datestr in ("2017-05-01 00:00 +530", "2017-05-01 00:00 +0530", "2017-05-01 00:00 +5:30"):
+            assert_equal(_parse_date(datestr), (2017, 5, 1, 0, 0, 0, 0, 330.0))
+        d = num2date(0, units="seconds since 1992-10-8 15:15:42.5 -6:00", calendar="standard")
+        assert_equal(d, real_datetime(1992, 10, 8, 21, 15, 42, 500000))
+
+    def test_parse_date_requires_month_and_day(self):
+        for datestr in ("2017", "2017-05", "0347-01"):
+            with self.assertRaisesRegex(ValueError, "month and day are required"):
+                _parse_date(datestr)
+        with self.assertRaisesRegex(ValueError, "month and day are required"):
+            num2date(0, units="common_years since 0347-01", calendar="noleap")
 
 
 class issue57TestCase(unittest.TestCase):
@@ -1819,6 +1903,41 @@ def test_string_format2():
     assert dt.strftime('%Y-%m-%d %H:%M:%S.%f') == '-0713-01-01 12:00:00.000010'
     assert dt.strftime('%d.%m.%Y %H:%M:%S.%f') == '01.01.-0713 12:00:00.000010'
 
+@pytest.mark.parametrize("year,long_year,short_year", [
+    (2020, "2020", "20"), (7, "0007", "07"), (0, "0000", "00"),
+    (-713, "-0713", "-13"), (12345, "12345", "45"),
+])
+def test_strftime_mixed_years(year, long_year, short_year):
+    dt = cftime.datetime(year, 3, 5, microsecond=3, calendar="proleptic_gregorian")
+    assert dt.strftime("%Y%y %y%Y %%Y %%y 1980.%f") == (
+        f"{long_year}{short_year} {short_year}{long_year} %Y %y 1980.000003"
+    )
+
+
+@pytest.mark.parametrize("fmt", ["%H:%M:%S,%f", "%Y%m%dT%H%M%S%f", "%f", "%f %Y",
+                                 "%S.%f", "100%%f %Y", "%Y %%f", "%%%f"])
+@pytest.mark.parametrize("year", [2024, 1500, 12345, -713])
+def test_strftime_microseconds_anywhere(year, fmt):
+    # like datetime.strftime, %f may appear anywhere and %%f is a literal %f
+    dt = cftime.datetime(year, 3, 5, 6, 7, 8, 90123, calendar="noleap")
+    expected = datetime(2024, 3, 5, 6, 7, 8, 90123).strftime(fmt)
+    expected = expected.replace("2024", dt.strftime("%Y"))
+    assert dt.strftime(fmt) == expected
+
+
+@pytest.mark.parametrize("fmt", ["%x", "%c", "%C", "%D", "%F", "%G", "%g"])
+@pytest.mark.parametrize("date", [(2020, 3, 5), (2019, 12, 30), (2016, 1, 1),
+                                  (1500, 3, 5)])
+def test_strftime_year_directives(date, fmt):
+    ref = datetime(*date)
+    try:
+        expected = ref.strftime(fmt)
+    except ValueError:
+        pytest.skip(f"{fmt} unavailable for this date on this platform")
+    dt = cftime.datetime(*date, calendar="proleptic_gregorian")
+    assert dt.strftime(fmt) == expected
+
+
 def test_strptime():
     d = cftime.datetime.strptime('24/Aug/2004:17:57:26 +0200', '%d/%b/%Y:%H:%M:%S %z',calendar='julian',has_year_zero=True)
     assert repr(d) == "cftime.datetime(2004, 8, 24, 15, 57, 26, 0, calendar='julian', has_year_zero=True)"
@@ -1856,6 +1975,23 @@ def test_string_isoformat():
     assert dt.isoformat(' ', 'days') == '-0713-01-01'
     assert dt.isoformat(' ', 'seconds') == '-0713-01-01 12:00:00'
     assert dt.isoformat(' ', 'microseconds') == '-0713-01-01 12:00:00.000010'
+
+
+@pytest.mark.parametrize('calendar', list(_EXPECTED_DATE_TYPES) + ['tai'])
+@pytest.mark.parametrize('sep', ['T', ' '])
+@pytest.mark.parametrize('date_args, expected', [
+    ((2026, 1, 1, 0, 0, 0, 999499), '2026-01-01T00:00:00.999'),
+    ((2026, 1, 1, 0, 0, 0, 999500), '2026-01-01T00:00:01.000'),
+    ((2026, 1, 1, 0, 0, 0, 999999), '2026-01-01T00:00:01.000'),
+    ((2026, 1, 1, 0, 0, 59, 999999), '2026-01-01T00:01:00.000'),
+    ((2026, 1, 1, 0, 59, 59, 999999), '2026-01-01T01:00:00.000'),
+    ((2026, 1, 1, 23, 59, 59, 999999), '2026-01-02T00:00:00.000'),
+    ((2026, 4, 30, 23, 59, 59, 999999), '2026-05-01T00:00:00.000'),
+])
+def test_isoformat_millisecond_carry(calendar, sep, date_args, expected):
+    date = datetimex(*date_args, calendar=calendar)
+    assert date.isoformat(sep, timespec='milliseconds') == expected.replace('T', sep)
+    assert date.to_tuple() == date_args
 
 
 def test_dayofyr_after_replace(date_type):
@@ -2120,6 +2256,37 @@ def test_num2date_only_use_python_datetimes_invalid_basedate(
         )
 
 
+@pytest.mark.parametrize("standard_calendar", ["gregorian", "standard"])
+@pytest.mark.parametrize("basedate", ["1582-10-16", "1582-11-01", "1582-12-15"])
+def test_num2date_python_datetimes_late_1582_basedate(standard_calendar, basedate):
+    units = "days since {}".format(basedate)
+    year, month, day = (int(part) for part in basedate.split("-"))
+    expected = real_datetime(year, month, day) + timedelta(days=1)
+    for only_use_python_datetimes in [True, False]:
+        result = num2date(
+            1,
+            units=units,
+            calendar=standard_calendar,
+            only_use_python_datetimes=only_use_python_datetimes,
+            only_use_cftime_datetimes=False
+        )
+        assert type(result) is real_datetime
+        assert result == expected
+
+
+@pytest.mark.parametrize("fraction,microsecond", [
+    ("25", 250000),
+    ("000249", 249),
+    ("0002499", 249),
+    ("99999999999999999", 999999),
+])
+def test_fractional_reference_time(fraction, microsecond):
+    units = f"microseconds since 2000-01-01 00:00:00.{fraction}"
+    reference = DatetimeGregorian(2000, 1, 1, microsecond=microsecond)
+    assert num2date(0, units) == reference
+    assert date2num(reference, units) == 0
+
+
 @pytest.mark.parametrize("real_world_calendar", _NO_YEAR_ZERO_CALENDARS)
 def test_num2date_invalid_zero_reference_year(real_world_calendar):
     units = "days since 0000-01-01"
@@ -2252,6 +2419,66 @@ def test_date2num_missing_data():
     assert out is np.ma.masked
 
 
+@pytest.mark.parametrize('calendar', ['standard', 'proleptic_gregorian',
+                                      'julian', 'noleap', '360_day', 'all_leap'])
+def test_date2num_masked_longdouble(calendar):
+    if np.finfo(np.longdouble).precision < 18:
+        pytest.skip('requires extended precision longdouble')
+    dates = np.ma.array([
+        cftime.datetime(2000, 1, 1, microsecond=1, calendar=calendar),
+        cftime.datetime(2000, 1, 2, calendar=calendar),
+    ], mask=[False, True])
+    units = 'days since 0001-01-01'
+    result = date2num(dates, units, calendar=calendar, longdouble=True)
+    assert result.dtype == np.dtype(np.longdouble)
+    assert_equal(result.mask, dates.mask)
+    assert_equal(result.compressed(), date2num(dates.compressed(), units,
+                                              calendar=calendar, longdouble=True))
+    restored = num2date(result, units, calendar=calendar)
+    assert_equal(restored.mask, dates.mask)
+    assert_equal(restored.compressed(), dates.compressed())
+
+
+@pytest.mark.parametrize("unit", ["microseconds", "milliseconds"])
+@pytest.mark.parametrize("longdouble", [False, True])
+@pytest.mark.parametrize("mask", [
+    [False, True], [True, False], [False, False], [True, True]
+])
+@pytest.mark.parametrize("shape", [(2,), (1, 2)])
+def test_date2num_masked_precision(unit, longdouble, mask, shape):
+    date = cftime.datetime(2000, 1, 1, microsecond=123457, calendar="noleap")
+    units = f"{unit} since 0000-01-01"
+    dates = np.ma.array([date, date], mask=mask).reshape(shape)
+    expected = date2num([date, date], units, longdouble=longdouble).reshape(shape)
+    result = date2num(dates, units, longdouble=longdouble)
+
+    assert result.shape == dates.shape
+    np.testing.assert_array_equal(np.ma.getmaskarray(result), dates.mask)
+    if not np.all(mask):
+        assert result.dtype == expected.dtype
+        np.testing.assert_array_equal(result[~dates.mask], expected[~dates.mask])
+    if unit == "microseconds" or (longdouble and np.finfo(np.longdouble).precision >= 18):
+        restored = num2date(result, units, calendar="noleap")
+        np.testing.assert_array_equal(restored[~dates.mask], dates[~dates.mask])
+
+
+@pytest.mark.parametrize("dates, units", [
+    (np.ma.array([[Datetime360Day(2000, 1, 1), DatetimeNoLeap(2000, 3, 1)]],
+                 mask=[[True, False]]), "days since 2000-01-01"),
+    (np.ma.array([DatetimeProlepticGregorian(1, 1, 1, has_year_zero=False),
+                  DatetimeProlepticGregorian(1, 1, 1, has_year_zero=True)],
+                 mask=[True, False]), "days since 0000-01-01"),
+    (np.ma.array(["2000-01-01", "2000-01-02"], dtype="datetime64[D]",
+                 mask=[True, False]), "days since 2000-01-01"),
+    (np.ma.array([datetime(2000, 1, 1, tzinfo=est), None],
+                 mask=[False, True]), "hours since 2000-01-01"),
+])
+def test_date2num_infers_from_unmasked_dates(dates, units):
+    result = date2num(dates, units)
+    assert_equal(result.mask, dates.mask)
+    assert_equal(result.compressed(), date2num(dates.compressed(), units))
+
+
 def test_date2num_numpy_datetime64():
     # Array
     array = np.array([
@@ -2266,6 +2493,38 @@ def test_date2num_numpy_datetime64():
     array = np.datetime64(123, "s")
     out = date2num(array, units="seconds since 1970-01-01T00:00:00", calendar="gregorian")
     assert out == np.int64(123)
+
+
+def test_date2num_numpy_datetime64_precisions():
+    # numpy's tolist() returns integers for the sub-microsecond precisions
+    # (ns, ps, fs, as) and date objects for the date precisions (D, W, M, Y),
+    # so date2num has to normalize the input before converting it.
+    units = "seconds since 1970-01-01T00:00:00"
+    expected = np.array([0, 86400])
+    for dtype in [
+        "datetime64[s]",
+        "datetime64[ms]",
+        "datetime64[us]",
+        "datetime64[ns]",
+        "datetime64[D]",
+    ]:
+        array = np.array(["1970-01-01", "1970-01-02"]).astype(dtype)
+        out = date2num(array, units=units, calendar="gregorian")
+        np.testing.assert_array_equal(out, expected)
+
+    # the scalar path takes the same route
+    out = date2num(
+        np.datetime64("1970-01-02", "ns"), units=units, calendar="gregorian"
+    )
+    assert out == np.int64(86400)
+
+    # and masked arrays keep their mask
+    array = np.ma.array(
+        ["1970-01-01", "1970-01-02"], dtype="datetime64[ns]", mask=[False, True]
+    )
+    out = date2num(array, units=units, calendar="gregorian")
+    np.testing.assert_array_equal(np.ma.getmaskarray(out), [False, True])
+    np.testing.assert_array_equal(out[~array.mask], expected[~array.mask])
 
 
 def test_num2date_preserves_shape():
@@ -2346,6 +2605,29 @@ def test_num2date_precision():
             assert np.ma.is_masked(date2[0])
             assert date[1] == date2[1]
 
+
+@pytest.mark.parametrize('calendar', [
+    'standard', 'proleptic_gregorian', 'julian', 'noleap',
+    'all_leap', '360_day', 'tai'])
+@pytest.mark.parametrize('unit', ['seconds', 'minutes', 'hours', 'days'])
+def test_num2date_extended_precision_near_second(calendar, unit):
+    if np.finfo(np.longdouble).eps >= np.finfo(np.float64).eps:
+        pytest.skip('requires extended precision longdouble')
+    origin = '1958-01-01' if calendar == 'tai' else '0001-01-01'
+    units = f'{unit} since {origin}'
+    dates = [cftime.datetime(2000, 1, 4, microsecond=us, calendar=calendar)
+             for us in [1, 999999]]
+    encoded = date2num(dates, units, calendar=calendar, longdouble=True)
+    # Genuine microseconds next to a whole second must not be snapped to it.
+    for number, expected in zip(encoded, dates):
+        assert num2date(number, units, calendar=calendar) == expected
+    np.testing.assert_array_equal(num2date(encoded, units, calendar=calendar), dates)
+    masked = np.ma.array(encoded.reshape(2, 1), mask=[[False], [True]])
+    result = num2date(masked, units, calendar=calendar)
+    assert result.shape == (2, 1)
+    assert result[0, 0] == dates[0]
+    assert result.mask.tolist() == [[False], [True]]
+
 # NOTE: using pytest style tests -- these won't run without pytest
 #       but it looks like you're using pytest, so this is cleaner and easier
 
@@ -2416,6 +2698,23 @@ class Test_tai:
             dt = DatetimeTAI(1957, 1, 9, 14, 18)
             print(repr(dt))
 
+
+def test_dayofyr_daysinmonth_across_gregorian_transition():
+    # the standard calendar goes from 1582-10-04 to 1582-10-15, so 1582 has 355 days
+    for calendar in ['standard', 'gregorian']:
+        assert cftime.datetime(1582, 10, 4, calendar=calendar).dayofyr == 277
+        assert cftime.datetime(1582, 10, 15, calendar=calendar).dayofyr == 278
+        assert cftime.datetime(1582, 12, 31, calendar=calendar).dayofyr == 355
+        assert cftime.datetime(1582, 10, 1, calendar=calendar).daysinmonth == 21
+        assert cftime.datetime(1582, 11, 1, calendar=calendar).daysinmonth == 30
+        assert cftime.datetime(1583, 12, 31, calendar=calendar).dayofyr == 365
+        assert cftime.datetime(1583, 10, 1, calendar=calendar).daysinmonth == 31
+        # dayofyr agrees with the day count used by date2num
+        date = cftime.datetime(1582, 12, 31, calendar=calendar)
+        assert date.dayofyr == cftime.date2num(date, 'days since 1582-01-01', calendar=calendar) + 1
+    for calendar in ['proleptic_gregorian', 'julian']:
+        assert cftime.datetime(1582, 12, 31, calendar=calendar).dayofyr == 365
+        assert cftime.datetime(1582, 10, 1, calendar=calendar).daysinmonth == 31
 
 
 if __name__ == '__main__':

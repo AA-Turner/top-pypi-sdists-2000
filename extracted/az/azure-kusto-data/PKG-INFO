@@ -1,29 +1,31 @@
 Metadata-Version: 2.4
 Name: azure-kusto-data
-Version: 6.0.7
+Version: 7.0.0
 Summary: Kusto Data Client: query Azure Data Explorer and Microsoft Fabric Eventhouse with KQL
 Keywords: azure,kusto,data,analytics,azure-data-explorer,adx,kql,eventhouse,fabric,real-time-intelligence
 Author: Microsoft Corporation
 Author-email: Microsoft Corporation <kustalk@microsoft.com>
 License-Expression: MIT
 Classifier: Programming Language :: Python
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
 Classifier: License :: OSI Approved :: MIT License
 Requires-Dist: python-dateutil>=2.9.0
-Requires-Dist: requests>=2.32.5
-Requires-Dist: urllib3>=2.6.3
+Requires-Dist: requests>=2.33.0
+Requires-Dist: certifi>=2026.10.19
+Requires-Dist: urllib3>=2.8.1
+Requires-Dist: cryptography>=48.0.1
 Requires-Dist: azure-identity>=1.25.3,<2
 Requires-Dist: msal>=1.35.1,<2
 Requires-Dist: ijson>=3.4.0,<3.7.0
 Requires-Dist: azure-core>=1.35.0,<2
-Requires-Dist: aiohttp>=3.13.5 ; extra == 'aio'
+Requires-Dist: aiohttp>=3.14.4 ; extra == 'aio'
 Requires-Dist: asgiref>=3.9.1 ; extra == 'aio'
 Requires-Dist: pandas>=2.3.1 ; extra == 'pandas'
-Requires-Python: >=3.9
+Requires-Python: >=3.10
 Project-URL: Repository, https://github.com/Azure/azure-kusto-python
 Provides-Extra: aio
 Provides-Extra: pandas
@@ -58,7 +60,9 @@ Overview
 
 
 *Kusto Python Client* Library provides the capability to query Kusto clusters using Python.
-It is Python 3.x compatible and supports
+Starting with version 7.0.0, it requires Python 3.10 or later.
+See `the Python 3.9 migration notes <https://github.com/Azure/azure-kusto-python#upgrading-from-python-39>`_.
+It supports
 all data types through familiar Python DB API interface.
 
 It's possible to use the library, for instance, from `Jupyter Notebooks

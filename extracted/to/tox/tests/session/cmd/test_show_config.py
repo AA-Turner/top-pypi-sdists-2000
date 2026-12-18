@@ -101,6 +101,28 @@ def test_show_config_repeated_keys_and_aliases(tox_project: ToxProjectCreator) -
     assert list(parser.items("testenv:py")) == [("env_name", "py"), ("description", "example")]
 
 
+def test_show_config_filter_runner_type(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
+    outcome = project.run("c", "-e", "py", "-k", "envname", "type", "description", "type", "--core")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\nenv_name = py\ntype = VirtualEnvRunner\ndescription = example\n\n[tox]\n", "")
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"tox.ini": "[tox]\nlabels =\n    grp = a, c\n    two = b\n"}, id="ini"),
+        pytest.param({"tox.toml": 'labels = { grp = ["a", "c"], two = ["b"] }\n'}, id="toml"),
+    ],
+)
+def test_show_config_labels_keep_env_list_per_label(tox_project: ToxProjectCreator, files: dict[str, str]) -> None:
+    outcome = tox_project(files).run("c", "-e", "py", "--core", "-k", "labels")
+    outcome.assert_success()
+    parser = ConfigParser(interpolation=None)
+    parser.read_string(outcome.out)
+    assert parser.get("tox", "labels") == "\ngrp=a, c\ntwo=b"
+
+
 @pytest.mark.parametrize(
     ("runner", "settings", "pip_version_check"),
     [

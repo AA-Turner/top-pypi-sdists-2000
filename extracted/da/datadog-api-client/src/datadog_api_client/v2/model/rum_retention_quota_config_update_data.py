@@ -8,28 +8,29 @@ from typing import TYPE_CHECKING
 from datadog_api_client.model_utils import (
     ModelNormal,
     cached_property,
+    UUID,
 )
 
 
 if TYPE_CHECKING:
     from datadog_api_client.v2.model.rum_retention_quota_config_update_attributes import (
-        RumRetentionQuotaConfigUpdateAttributes,
+        RUMRetentionQuotaConfigUpdateAttributes,
     )
-    from datadog_api_client.v2.model.rum_retention_quota_config_type import RumRetentionQuotaConfigType
+    from datadog_api_client.v2.model.rum_retention_quota_config_type import RUMRetentionQuotaConfigType
 
 
-class RumRetentionQuotaConfigUpdateData(ModelNormal):
+class RUMRetentionQuotaConfigUpdateData(ModelNormal):
     @cached_property
     def openapi_types(_):
         from datadog_api_client.v2.model.rum_retention_quota_config_update_attributes import (
-            RumRetentionQuotaConfigUpdateAttributes,
+            RUMRetentionQuotaConfigUpdateAttributes,
         )
-        from datadog_api_client.v2.model.rum_retention_quota_config_type import RumRetentionQuotaConfigType
+        from datadog_api_client.v2.model.rum_retention_quota_config_type import RUMRetentionQuotaConfigType
 
         return {
-            "attributes": (RumRetentionQuotaConfigUpdateAttributes,),
-            "id": (str,),
-            "type": (RumRetentionQuotaConfigType,),
+            "attributes": (RUMRetentionQuotaConfigUpdateAttributes,),
+            "id": (UUID,),
+            "type": (RUMRetentionQuotaConfigType,),
         }
 
     attribute_map = {
@@ -39,20 +40,24 @@ class RumRetentionQuotaConfigUpdateData(ModelNormal):
     }
 
     def __init__(
-        self_, attributes: RumRetentionQuotaConfigUpdateAttributes, id: str, type: RumRetentionQuotaConfigType, **kwargs
+        self_,
+        attributes: RUMRetentionQuotaConfigUpdateAttributes,
+        id: UUID,
+        type: RUMRetentionQuotaConfigType,
+        **kwargs,
     ):
         """
         The RUM retention quota configuration to create or update.
 
         :param attributes: The RUM retention quota configuration properties to create or update.
-        :type attributes: RumRetentionQuotaConfigUpdateAttributes
+        :type attributes: RUMRetentionQuotaConfigUpdateAttributes
 
         :param id: The identifier of the scope the retention quota configuration applies to.
             Must match ``scope_id`` in the path.
-        :type id: str
+        :type id: UUID
 
         :param type: The type of the resource, always ``rum_quota_config``.
-        :type type: RumRetentionQuotaConfigType
+        :type type: RUMRetentionQuotaConfigType
         """
         super().__init__(kwargs)
 

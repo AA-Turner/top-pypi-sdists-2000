@@ -16,6 +16,7 @@ from datadog_api_client.model_utils import (
 
 
 if TYPE_CHECKING:
+    from datadog_api_client.v2.model.ai_gateway_budget_initial_binding import AiGatewayBudgetInitialBinding
     from datadog_api_client.v2.model.ai_gateway_budget_enforcement import AiGatewayBudgetEnforcement
     from datadog_api_client.v2.model.ai_gateway_budget_selector_entry import AiGatewayBudgetSelectorEntry
     from datadog_api_client.v2.model.ai_gateway_budget_tags import AiGatewayBudgetTags
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
 
 class AiGatewayBudgetCreateAttributes(ModelNormal):
     validations = {
+        "bindings": {
+            "max_items": 2,
+        },
         "capacity_microcents": {
             "inclusive_minimum": 1,
         },
@@ -38,12 +42,14 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
 
     @cached_property
     def openapi_types(_):
+        from datadog_api_client.v2.model.ai_gateway_budget_initial_binding import AiGatewayBudgetInitialBinding
         from datadog_api_client.v2.model.ai_gateway_budget_enforcement import AiGatewayBudgetEnforcement
         from datadog_api_client.v2.model.ai_gateway_budget_selector_entry import AiGatewayBudgetSelectorEntry
         from datadog_api_client.v2.model.ai_gateway_budget_tags import AiGatewayBudgetTags
         from datadog_api_client.v2.model.ai_gateway_budget_window_policy import AiGatewayBudgetWindowPolicy
 
         return {
+            "bindings": ([AiGatewayBudgetInitialBinding],),
             "capacity_microcents": (int,),
             "enforcement": (AiGatewayBudgetEnforcement,),
             "name": (str,),
@@ -57,6 +63,7 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
         }
 
     attribute_map = {
+        "bindings": "bindings",
         "capacity_microcents": "capacity_microcents",
         "enforcement": "enforcement",
         "name": "name",
@@ -75,6 +82,7 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
         enforcement: AiGatewayBudgetEnforcement,
         name: str,
         window_policy: AiGatewayBudgetWindowPolicy,
+        bindings: Union[List[AiGatewayBudgetInitialBinding], UnsetType] = unset,
         selector: Union[List[AiGatewayBudgetSelectorEntry], none_type, UnsetType] = unset,
         tags: Union[AiGatewayBudgetTags, UnsetType] = unset,
         team_id: Union[UUID, UnsetType] = unset,
@@ -85,6 +93,11 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
     ):
         """
         Attributes used to create an AI Gateway budget.
+
+        :param bindings: Optional initial View/Edit grants, saved before the budget is created. A failed policy write creates
+            no budget. Omit or send an empty list to use default access. The caller must retain Edit access.
+            Each relation may appear only once.
+        :type bindings: [AiGatewayBudgetInitialBinding], optional
 
         :param capacity_microcents: Budget capacity in microcents.
         :type capacity_microcents: int
@@ -104,7 +117,9 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
         :param team_id: Optional Datadog Team scope.
         :type team_id: UUID, optional
 
-        :param track_existing: Initialize current-period spend from historical priced LLM Observability spans. Defaults to false. Unsupported for template budgets; failures can be retried with an update.
+        :param track_existing: Initialize current-period spend from historical priced LLM Observability spans. For a template budget,
+            each per-value counter is initialized from its own historical spend. Defaults to false. Failures can be
+            retried with an update.
         :type track_existing: bool, optional
 
         :param user_id: Optional user scope.
@@ -116,6 +131,8 @@ class AiGatewayBudgetCreateAttributes(ModelNormal):
         :param window_policy: UTC accounting period for a budget.
         :type window_policy: AiGatewayBudgetWindowPolicy
         """
+        if bindings is not unset:
+            kwargs["bindings"] = bindings
         if selector is not unset:
             kwargs["selector"] = selector
         if tags is not unset:

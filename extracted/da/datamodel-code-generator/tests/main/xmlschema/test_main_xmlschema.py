@@ -445,6 +445,120 @@ def test_main_xmlschema_converted_defaults_take_the_type_of_their_field(
     assert_output("".join(f"{value!r}\n" for value in parsed))
 
 
+@pytest.mark.parametrize(
+    ("output_model_type", "extra_args"),
+    [
+        pytest.param("pydantic_v2.BaseModel", [*BACKEND_GOLDEN_TARGET_ARGS], id="pydantic"),
+        pytest.param(
+            "pydantic_v2.BaseModel",
+            ["--preset", "standard-py312-20261216", "--target-python-version", "3.12"],
+            id="pydantic-preset",
+        ),
+        pytest.param("dataclasses.dataclass", [*BACKEND_GOLDEN_TARGET_ARGS], id="dataclass"),
+    ],
+)
+def test_main_xmlschema_named_simple_type_defaults_take_their_type(
+    output_file: Path, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Read the default or fixed value of an element by the named simple type it uses (#8191, #8253).
+
+    A named restriction of ``xs:date``, ``xs:int`` or ``xs:boolean`` and a named ``xs:list`` give their default the
+    value of that type, as a builtin or inline type does; a fixed value of a named ``xs:int`` is the number and one of a
+    named ``xs:decimal`` a ``Decimal``. A union value, named or inline, is read as its first member whose type and
+    facets accept it: the "1" of ``Unbounded | int`` is not the enumeration's word and is 1, the "7" of ``DayOrCount``
+    and ``DateOrInt`` is no date, the "5" of ``FlagOrCount`` no boolean, the "7" of ``LettersOrInt`` does not match the
+    pattern, the "123" of ``ShortOrInt`` is too long for the string and the "7" of ``NestedBound`` is none of the words
+    of its nested union: each is the number. The "20" of ``SmallOrText`` is above the maximum and stays the string, as
+    the "7" of ``CodeOrCount`` stays the string of its ``xs:string`` member, also through the nested union
+    ``NestedCode``. The items of a list of unions, a list member of a union ("unbounded" is no list of numbers) and a
+    fixed value are read the same way. The text stayed as written: a date default under the presets held a ``str``, and
+    the list default could not build the model without a preset. The presets drop the pattern of the date and say so.
+    """
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        run_main_and_assert(
+            input_path=XML_SCHEMA_DATA_PATH / "named_simple_type_defaults.xsd",
+            output_path=output_file,
+            input_file_type="xmlschema",
+            extra_args=["--formatters", "builtin", "--output-model-type", output_model_type, *extra_args],
+            force_exec_validation=True,
+        )
+    assert_output(
+        "".join(
+            f"{message}\n"
+            for message in dict.fromkeys(str(record.message) for record in recorded if record.category is UserWarning)
+        ),
+        name="warnings",
+    )
+    with _generated_model(output_file, "generated_xmlschema_named_simple_type_defaults", "Stop") as model:
+        read = _model_json_validator(model)
+        parsed = [
+            read(payload) for payload in ("{}", '{"restricted": "2022-02-01", "count": 7, "either": "2022-02-01"}')
+        ]
+    assert_output("".join(f"{value!r}\n" for value in parsed), name="values")
+
+
+def test_main_xmlschema_typed_dict_imports_nothing_for_the_defaults_it_drops(output_file: Path) -> None:
+    """Import nothing for the temporal defaults of a TypedDict, which writes no default (#7840).
+
+    A field whose type keeps the logical class (``datetime``, ``timedelta``) holds the expression that builds its
+    default, and the module imported ``datetime as datetime_module`` for it although no line used it.
+    """
+    run_main_and_assert(
+        input_path=XML_SCHEMA_DATA_PATH / "temporal_default_types.xsd",
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=[
+            *BACKEND_GOLDEN_TARGET_ARGS,
+            "--formatters",
+            "builtin",
+            "--output-model-type",
+            "typing.TypedDict",
+        ],
+        force_exec_validation=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("output_model_type", "extra_args"),
+    [
+        pytest.param("pydantic_v2.BaseModel", [*BACKEND_GOLDEN_TARGET_ARGS, "--field-constraints"], id="pydantic"),
+        pytest.param(
+            "pydantic_v2.BaseModel",
+            ["--preset", "standard-py312-20261017", "--target-python-version", "3.12"],
+            id="pydantic-preset",
+        ),
+        pytest.param(
+            "dataclasses.dataclass",
+            ["--preset", "standard-py312-20261017", "--target-python-version", "3.12"],
+            id="dataclass-preset",
+        ),
+        pytest.param(
+            "msgspec.Struct",
+            ["--preset", "standard-py312-20261017", "--target-python-version", "3.12"],
+            id="msgspec-preset",
+        ),
+        pytest.param("typing.TypedDict", [*BACKEND_GOLDEN_TARGET_ARGS], id="typed-dict"),
+    ],
+)
+def test_main_xmlschema_union_member_root_keeps_the_converted_default(
+    output_file: Path, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Give the root model of a union member the date default of its element, not a dump of it (#7925).
+
+    The member of an inline ``xs:union`` of ``xs:date`` and a restricted ``xs:int`` becomes a root model that takes the
+    element's default (under ``--field-constraints`` and the presets before 20261027), also as list items and in a named
+    complex type. A type alias member (dataclass, msgspec) and a TypedDict write no default and import nothing for it.
+    """
+    run_main_and_assert(
+        input_path=XML_SCHEMA_DATA_PATH / "union_member_root_default.xsd",
+        output_path=output_file,
+        input_file_type="xmlschema",
+        extra_args=["--formatters", "builtin", "--output-model-type", output_model_type, *extra_args],
+        force_exec_validation=True,
+    )
+
+
 def test_main_xmlschema_single_root_same_name(output_file: Path) -> None:
     """Inline a single root type when no other definition references it."""
     run_main_and_assert(

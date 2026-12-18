@@ -29,6 +29,10 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 #[cfg(feature = "test-pypi")]
 use uv_redacted::SafeUrl;
 use uv_static::EnvVars;
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+use uv_test::make_project;
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+use uv_test::package_server::PackageServer;
 use uv_test::{TestContext, uv_snapshot};
 
 /// Creates a CONNECT tunnel proxy that forwards connections to the target.
@@ -255,6 +259,125 @@ where
     (server, shutdown_tx)
 }
 
+/// An empty `SSL_CERT_FILE` prevents the Linux verifier from discovering system roots.
+#[cfg(all(feature = "test-python", target_os = "linux"))]
+#[test]
+fn empty_ssl_cert_file_system_certs_preview() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context
+        .temp_dir
+        .child("requirements.in")
+        .write_str("tqdm")?;
+
+    uv_snapshot!(context.filters(), context
+        .pip_compile()
+        .arg("requirements.in")
+        .arg("--no-index")
+        .args(["--preview-features", "system-certs-default"])
+        .env(EnvVars::SSL_CERT_FILE, "")
+        .env_remove(EnvVars::SSL_CERT_DIR)
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .env_remove(EnvVars::UV_TLS_CA_STORE), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: failed to build HTTP client
+      cause: builder error
+      cause: unexpected error: No CA certificates were loaded from the system
+
+    hint: `SSL_CERT_FILE` is set to an empty value. Unset it to allow uv to read the system CA store.
+    ");
+    Ok(())
+}
+
+/// With no local interpreter, the first HTTP client is built for the Python download.
+#[cfg(all(feature = "test-python-managed", target_os = "linux"))]
+#[test]
+fn empty_ssl_cert_file_python_download() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[])
+        .without_python_download_cache()
+        .with_managed_python_dirs();
+    context
+        .temp_dir
+        .child("requirements.in")
+        .write_str("tqdm")?;
+
+    uv_snapshot!(context.filters(), context
+        .pip_compile()
+        .arg("requirements.in")
+        .arg("--no-index")
+        .args(["--python", "3.12"])
+        .args(["--tls-ca-store", "system"])
+        .env(EnvVars::SSL_CERT_FILE, "")
+        .env_remove(EnvVars::SSL_CERT_DIR)
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .env_remove(EnvVars::UV_TLS_CA_STORE), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: failed to build HTTP client
+      cause: builder error
+      cause: unexpected error: No CA certificates were loaded from the system
+
+    hint: `SSL_CERT_FILE` is set to an empty value. Unset it to allow uv to read the system CA store.
+    ");
+    Ok(())
+}
+
+/// Remote requirements need an HTTP client before the registry client is built.
+#[cfg(all(feature = "test-python", target_os = "linux"))]
+#[test]
+fn empty_ssl_cert_file_remote_requirements() {
+    let context = uv_test::test_context!("3.12");
+
+    uv_snapshot!(context.filters(), context
+        .pip_compile()
+        .arg("https://localhost/requirements.txt")
+        .arg("--no-index")
+        .args(["--tls-ca-store", "system"])
+        .env(EnvVars::SSL_CERT_FILE, "")
+        .env_remove(EnvVars::SSL_CERT_DIR)
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .env_remove(EnvVars::UV_TLS_CA_STORE), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Error while accessing remote requirements file: https://localhost/requirements.txt
+      cause: failed to build HTTP client
+      cause: builder error
+      cause: unexpected error: No CA certificates were loaded from the system
+
+    hint: `SSL_CERT_FILE` is set to an empty value. Unset it to allow uv to read the system CA store.
+    ");
+}
+
+/// A missing CA store is a user error even when wrapped in `LockError`.
+#[cfg(all(
+    feature = "test-python",
+    feature = "test-universal",
+    target_os = "linux"
+))]
+#[test]
+fn empty_ssl_cert_file_lock() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    make_project(context.temp_dir.path(), "project", "")?;
+
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .arg("--no-index")
+        .args(["--tls-ca-store", "system"])
+        .env(EnvVars::SSL_CERT_FILE, "")
+        .env_remove(EnvVars::SSL_CERT_DIR)
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .env_remove(EnvVars::UV_TLS_CA_STORE), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: failed to build HTTP client
+      cause: builder error
+      cause: unexpected error: No CA certificates were loaded from the system
+
+    hint: `SSL_CERT_FILE` is set to an empty value. Unset it to allow uv to read the system CA store.
+    ");
+    Ok(())
+}
+
 /// Invalid explicit certificate files disable the default trust roots rather than being ignored.
 #[tokio::test]
 async fn invalid_ssl_cert_file_warns_default_roots_are_disabled() {
@@ -299,6 +422,57 @@ async fn invalid_ssl_cert_dir_warns_default_roots_are_disabled() {
       cause: Failed to fetch: http://[LOCALHOST]/tqdm/
       cause: HTTP status server error (500 Internal Server Error) for url (http://[LOCALHOST]/tqdm/)
     ");
+}
+
+/// Locking reads project index credentials before building the registry client.
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+#[test]
+fn invalid_index_credentials_lock() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    make_project(
+        context.temp_dir.path(),
+        "project",
+        indoc! {r#"
+            [[tool.uv.index]]
+            url = "https://user:%FF@example.com/simple"
+        "#},
+    )?;
+
+    uv_snapshot!(context.filters(), context.lock().arg("--offline"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to parse credentials in index URL: https://user:****@example.com/simple
+      cause: URL password contains invalid UTF-8
+      cause: invalid utf-8 sequence of 1 bytes from index 0
+    ");
+    Ok(())
+}
+
+/// Frozen sync reads project index credentials without running the lock operation.
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+#[test]
+fn invalid_index_credentials_sync() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    make_project(context.temp_dir.path(), "project", "")?;
+    context.lock().arg("--offline").assert().success();
+
+    make_project(
+        context.temp_dir.path(),
+        "project",
+        indoc! {r#"
+            [[tool.uv.index]]
+            url = "https://user:%FF@example.com/simple"
+        "#},
+    )?;
+
+    uv_snapshot!(context.filters(), context.sync().arg("--frozen").arg("--offline"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to parse credentials in index URL: https://user:****@example.com/simple
+      cause: URL password contains invalid UTF-8
+      cause: invalid utf-8 sequence of 1 bytes from index 0
+    ");
+    Ok(())
 }
 
 /// Check the simple index error message when the server returns HTTP status 500, a retryable error.
@@ -1197,7 +1371,6 @@ async fn source_archive_read_timeout() {
     uv_snapshot!(context.filters(), context
         .pip_install()
         .arg(format!("demo @ {server}/source.tar.gz"))
-        .env_remove(EnvVars::UV_LEGACY_TAR_BACKEND)
         .env(EnvVars::UV_HTTP_RETRIES, "0"), @"
     exit_code: 2 (failure)
     ----- stderr -----
@@ -1305,7 +1478,48 @@ async fn wheel_metadata_range_not_found() {
     ");
 }
 
-/// A failed metadata read must abort resolution even if uv could skip the index candidate.
+/// The range reader prefetches the end of the wheel, which can include the entire file.
+/// Reject an oversized wheel on HEAD, before requesting any ranges.
+#[cfg(feature = "test-python")]
+#[tokio::test]
+async fn oversized_wheel_metadata_range() {
+    let context = uv_test::test_context!("3.12");
+    let server = MockServer::start().await;
+    let filename = "build_tag-1.0.0-1-py2.py3-none-any.whl";
+    let index = format!(r#"<a href="/{filename}" data-size="100">{filename}</a>"#);
+    Mock::given(method("GET"))
+        .and(wiremock::matchers::path("/build-tag/"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(index, "text/html"))
+        .mount(&server)
+        .await;
+    Mock::given(method("HEAD"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header(ACCEPT_RANGES, "bytes")
+                .insert_header(CONTENT_LENGTH, "932"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(wiremock::matchers::path(format!("/{filename}")))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .arg("build-tag==1.0.0")
+        .arg("--index-url").arg(server.uri()), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Content-Length mismatch for `http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`: expected 100 bytes, but the server advertised 932 bytes
+    ");
+}
+
+/// A timeout while reading the metadata entry should trigger a retry and abort
+/// resolution if it persists, even if uv could skip the index candidate.
 #[cfg(feature = "test-python")]
 #[tokio::test]
 async fn index_wheel_metadata_read_timeout() {
@@ -1335,13 +1549,73 @@ async fn index_wheel_metadata_read_timeout() {
         .env_remove(EnvVars::UV_EXCLUDE_NEWER)
         .arg("build-tag==1.0.0")
         .arg("--index-url")
-        .arg(server)
-        .env(EnvVars::UV_HTTP_RETRIES, "0"), @"
+        .arg(server), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: Failed to read metadata: http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl
+    error: Request failed after 1 retry in [TIME]
+      cause: Failed to read metadata: http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl
+      cause: Failed to read `build_tag-1.0.0.dist-info/METADATA` from wheel
       cause: Failed to download distribution due to network timeout. Try increasing UV_HTTP_TIMEOUT (current value: [TIME]).
     ");
+}
+
+/// Without a metadata sidecar or range support, the resolver streams the wheel to find METADATA.
+/// Reject the extra byte even if the server stalls before uv can read the entry.
+#[cfg(feature = "test-python")]
+#[test]
+fn oversized_wheel_metadata_stream() {
+    let context = uv_test::test_context!("3.12");
+    let filename = "build_tag-1.0.0-1-py2.py3-none-any.whl";
+    let wheel =
+        Bytes::from(context.read_bytes(context.workspace_root.join("test/links").join(filename)));
+    let (server, _guard) = streaming_server(move |request| {
+        if request.uri().path() == "/build-tag/" {
+            let index = format!(r#"<a href="/{filename}" data-size="100">{filename}</a>"#);
+            return hyper::Response::builder()
+                .header(CONTENT_TYPE, "text/html")
+                .body(http_body_util::Full::new(Bytes::from(index)).boxed());
+        }
+        hyper::Response::builder().body(delayed_body(wheel.slice(..101), Duration::from_mins(1)))
+    });
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .arg("build-tag==1.0.0")
+        .arg("--index-url").arg(server)
+        .env(EnvVars::UV_HTTP_TIMEOUT, "1")
+        .env(EnvVars::UV_HTTP_RETRIES, "0"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to read metadata: http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl
+      cause: Size mismatch: expected 100 bytes, but downloaded more
+    ");
+}
+
+/// METADATA fits in the first 512 bytes. The ZIP reader can buffer more than that
+/// when the server sends the whole wheel at once.
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+#[tokio::test]
+async fn wheel_metadata_stream_read_ahead() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let server = PackageServer::new(&"build-tag".parse()?).await;
+    let filename = "build_tag-1.0.0-1-py2.py3-none-any.whl";
+    let wheel = context.read_bytes(context.workspace_root.join("test/links").join(filename));
+    let hash = hex::encode(Sha256::digest(&wheel));
+    server
+        .serve_with(filename, &wheel, Some(&hash), json!({ "size": 512 }))
+        .await;
+    make_project(
+        context.temp_dir.path(),
+        "project",
+        r#"dependencies = ["build-tag==1.0.0"]"#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.lock().arg("--index-url").arg(server.index_url()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+    Ok(())
 }
 
 #[tokio::test]
@@ -1368,13 +1642,17 @@ async fn retry_read_timeout_stream() {
 enum RangeResponse {
     Supported,
     WeakEtag,
-    Limited { known_length: bool },
+    Limited {
+        known_length: bool,
+    },
     Interrupted,
     LimitedThenInterrupted,
     Ignored,
     NotAdvertised,
     InvalidContentRange,
     ShortBody,
+    #[cfg(feature = "test-python")]
+    Oversized,
     Unsatisfiable,
     Forbidden,
 }
@@ -1467,6 +1745,15 @@ fn wheel_response(
                 }
                 RangeResponse::InvalidContentRange => content_range_start = 0,
                 RangeResponse::ShortBody => body_end = Some(end - 1),
+                #[cfg(feature = "test-python")]
+                RangeResponse::Oversized => {
+                    let mut bytes = wheel.slice(start..).to_vec();
+                    bytes.push(0);
+                    return response
+                        .status(StatusCode::PARTIAL_CONTENT)
+                        .header(CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
+                        .body(delayed_body(bytes.into(), Duration::from_mins(1)));
+                }
                 RangeResponse::Forbidden => {
                     let problem_json = r#"{"status": 403, "title": "Forbidden", "detail": "This file is blocked by policy."}"#;
                     return response
@@ -1661,11 +1948,135 @@ fn remote_wheel_metadata_error_redacts_url() {
     ");
 }
 
+/// The locked hash covers a complete wheel. The server appends a byte and stalls,
+/// so uv must check for trailing data without waiting for EOF.
+#[cfg(feature = "test-python")]
+#[test]
+fn oversized_streaming_wheel() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let mut wheel = context.read_bytes(
+        context
+            .workspace_root
+            .join("test/links/build_tag-1.0.0-1-py2.py3-none-any.whl"),
+    );
+    let hash = hex::encode(Sha256::digest(&wheel));
+    wheel.push(0);
+    let wheel = Bytes::from(wheel);
+    let requests = Arc::new(AtomicUsize::new(0));
+    let server_requests = requests.clone();
+    let (server, _guard) = streaming_server(move |_| {
+        server_requests.fetch_add(1, Ordering::Relaxed);
+        hyper::Response::builder().body(delayed_body(wheel.clone(), Duration::from_mins(1)))
+    });
+    write_wheel_lockfile(&context, &server, 932, &hash)?;
+
+    uv_snapshot!(context.filters(), context.pip_sync()
+        .args(["--preview", "pylock.toml"])
+        .env(EnvVars::UV_HTTP_TIMEOUT, "1")
+        .env(EnvVars::UV_HTTP_RETRIES, "1")
+        .env(EnvVars::UV_INTERNAL__TEST_NO_HTTP_RETRY_DELAY, "true")
+        .env(EnvVars::RUST_LOG, "warn"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`
+      cause: Size mismatch: expected 932 bytes, but downloaded more
+    ");
+    assert_eq!(requests.load(Ordering::Relaxed), 1);
+    Ok(())
+}
+
+/// Hitting the download limit in the middle of a gzip stream should report the size mismatch.
+#[cfg(feature = "test-python")]
+#[test]
+fn oversized_streaming_sdist() {
+    let context = uv_test::test_context!("3.12");
+    let filename = "tqdm-999.0.0.tar.gz";
+    let sdist =
+        Bytes::from(context.read_bytes(context.workspace_root.join("test/links").join(filename)));
+    let (server, _guard) = streaming_server(move |request| {
+        if request.uri().path() == "/tqdm/" {
+            let index = format!(r#"<a href="/{filename}" data-size="100">{filename}</a>"#);
+            return hyper::Response::builder()
+                .header(CONTENT_TYPE, "text/html")
+                .body(http_body_util::Full::new(Bytes::from(index)).boxed());
+        }
+        hyper::Response::builder().body(delayed_body(sdist.slice(..101), Duration::from_mins(1)))
+    });
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .arg("tqdm==999.0.0")
+        .arg("--index-url").arg(server)
+        .env(EnvVars::UV_HTTP_TIMEOUT, "1")
+        .env(EnvVars::UV_HTTP_RETRIES, "0"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download and build `tqdm==999.0.0`
+      cause: Size mismatch: expected 100 bytes, but downloaded more
+    ");
+}
+
+/// A hashless wheel is downloaded during export even when no installation is requested.
+#[cfg(all(feature = "test-python", feature = "test-universal"))]
+#[test]
+fn oversized_wheel_during_pylock_export() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let (server, _guard) = streaming_server(|_| {
+        hyper::Response::builder().body(delayed_body(
+            Bytes::from_static(b"ab"),
+            Duration::from_mins(1),
+        ))
+    });
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["example"]
+    "#})?;
+    context
+        .temp_dir
+        .child("uv.lock")
+        .write_str(&formatdoc! {r#"
+        version = 1
+        revision = 5
+        requires-python = ">=3.12"
+
+        [[package]]
+        name = "example"
+        version = "1.0.0"
+        source = {{ registry = "{server}/simple" }}
+        wheels = [{{ url = "{server}/example-1.0.0-py3-none-any.whl", size = 1 }}]
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = {{ virtual = "." }}
+        dependencies = [{{ name = "example" }}]
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.export()
+        .args(["--frozen", "--format", "pylock.toml"])
+        .env(EnvVars::UV_HTTP_TIMEOUT, "1")
+        .env(EnvVars::UV_HTTP_RETRIES, "0"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Failed to download `http://[LOCALHOST]/example-1.0.0-py3-none-any.whl` to compute missing hashes
+      cause: Size mismatch: expected 1 byte, but downloaded more
+    ");
+    Ok(())
+}
+
 #[test]
 fn direct_url_content_length_mismatch() -> Result<()> {
     let context = uv_test::test_context!("3.12");
     let (server, _guard, requests, hash) = wheel_server(&context, RangeResponse::NotAdvertised, 1);
-    write_wheel_lockfile(&context, &server, 1, &hash)?;
+    // The server sends half the wheel before disconnecting. Keep the limit above
+    // that so uv reaches the Content-Length check on the disk fallback.
+    write_wheel_lockfile(&context, &server, 900, &hash)?;
 
     uv_snapshot!(context.filters(), context
         .pip_sync()
@@ -1679,7 +2090,7 @@ fn direct_url_content_length_mismatch() -> Result<()> {
     ----- stderr -----
     WARN Streaming failed for `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`; downloading wheel to disk (I/O operation failed during extraction)
     error: Failed to download `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`
-      cause: Content-Length mismatch for `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`: expected 1 bytes, but the server advertised 932 bytes
+      cause: Content-Length mismatch for `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`: expected 900 bytes, but the server advertised 932 bytes
     ");
     // The first fallback response fails on its headers without consuming a full-download retry.
     assert_eq!(requests.full.load(Ordering::Relaxed), 3);
@@ -1689,6 +2100,30 @@ fn direct_url_content_length_mismatch() -> Result<()> {
 #[test]
 fn direct_url_range_resume() -> Result<()> {
     assert_wheel_download(RangeResponse::Supported, 1, 3, 1)
+}
+
+/// The resumed response is smaller than the full wheel but exceeds the remaining
+/// size by one byte. The server stalls so waiting for EOF would time out.
+#[cfg(feature = "test-python")]
+#[test]
+fn oversized_resumed_wheel() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let (server, _guard, requests, hash) = wheel_server(&context, RangeResponse::Oversized, 1);
+    write_wheel_lockfile(&context, &server, 932, &hash)?;
+
+    uv_snapshot!(context.filters(), context.pip_sync()
+        .args(["--preview", "pylock.toml"])
+        .env(EnvVars::UV_HTTP_RETRIES, "1")
+        .env(EnvVars::UV_HTTP_TIMEOUT, "1")
+        .env(EnvVars::UV_INTERNAL__TEST_NO_HTTP_RETRY_DELAY, "true"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `build-tag @ http://[LOCALHOST]/build_tag-1.0.0-1-py2.py3-none-any.whl`
+      cause: Size mismatch: expected 932 bytes, but downloaded more
+    ");
+    assert_eq!(requests.full.load(Ordering::Relaxed), 3);
+    assert_eq!(requests.resumed.load(Ordering::Relaxed), 1);
+    Ok(())
 }
 
 /// A weak `ETag` allows the wheel bytes to change, so retry the entire download after a timeout.

@@ -2908,7 +2908,7 @@ fn build_fast_path_require_hashes() -> Result<()> {
     Building source distribution...
     error: Failed to build `[WORKSPACE]/test/packages/built-by-uv`
       cause: Failed to resolve requirements from `build-system.requires`
-      cause: No solution found when resolving: `uv-build>=0.8.0, <0.14`
+      cause: No solution found when resolving: `uv-build>=0.8.0, <0.15`
       cause: Hash-checking is required, but no trusted hash was provided for: `uv-build`
     ");
 
@@ -3006,6 +3006,35 @@ fn build_fast_path_verbose() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn build_fast_path_compatible_range() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let project = context.temp_dir.child("project");
+    project.child("pyproject.toml").write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+
+        [build-system]
+        requires = ["uv_build>=0.14,<0.15"]
+        build-backend = "uv_build"
+    "#})?;
+    project.child("src/project/__init__.py").touch()?;
+
+    uv_snapshot!(context.filters(), context.build()
+        .arg("project")
+        .arg("--wheel")
+        .arg("--no-index"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Building wheel...
+    Successfully built project/dist/project-0.1.0-py3-none-any.whl
+    ");
+
+    Ok(())
+}
+
 /// Exact backend pins must match the running uv version to use the fast path.
 #[test]
 fn build_fast_path_exact_pin() -> Result<()> {
@@ -3043,10 +3072,45 @@ fn build_fast_path_exact_pin() -> Result<()> {
     Ok(())
 }
 
+/// Script name validation changed in 0.14. Disable index lookups to observe the fallback to
+/// PEP 517 without installing an older backend.
+#[test]
+fn build_fast_path_pre_0_14_backend() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let project = context.temp_dir.child("project");
+    project.child("pyproject.toml").write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+
+        [build-system]
+        requires = ["uv_build>=0.13.17,<0.14"]
+        build-backend = "uv_build"
+    "#})?;
+    project.child("src/project/__init__.py").touch()?;
+
+    uv_snapshot!(context.filters(), context.build()
+        .arg("project")
+        .arg("--wheel")
+        .arg("--no-index"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Building wheel...
+    error: Failed to build `[TEMP_DIR]/project`
+      cause: Failed to resolve requirements from `build-system.requires`
+      cause: No solution found when resolving: `uv-build>=0.13.17, <0.14`
+      cause: Because uv-build was not found in the provided package locations and you require uv-build>=0.13.17,<0.14, we can conclude that your requirements are unsatisfiable.
+
+    hint: Packages were unavailable because index lookups were disabled and no additional package locations were provided (try: `--find-links <uri>`)
+    ");
+
+    Ok(())
+}
+
 /// Compatible ranges can use the fast path.
 #[test_case(&format!("uv_build=={}", uv_version::version()); "running version")]
-#[test_case("uv_build>=0.11,<0.12"; "compatible range")]
-#[test_case("uv_build==0.11.*"; "wildcard")]
+#[test_case("uv_build==0.14.*"; "wildcard")]
 #[test_case("uv_build==0.11.33 ; python_version < '0'"; "inactive marker")]
 fn build_fast_path_compatible_backend_requirement(requirement: &str) -> Result<()> {
     let context = uv_test::test_context!("3.12");
@@ -3798,28 +3862,13 @@ fn venv_included_in_sdist() -> Result<()> {
 
     context.venv().arg("--clear").assert().success();
 
-    // The astral-tokio-tar fallback recognizes the external virtual-environment link.
-    uv_snapshot!(context.filters(), context.build().env(EnvVars::UV_LEGACY_TAR_BACKEND, "1"), @"
-    exit_code: 2 (failure)
-    ----- stderr -----
-    Building source distribution...
-    error: Failed to build `[TEMP_DIR]/`
-      cause: Invalid tar file
-      cause: failed to unpack `[CACHE_DIR]/sdists-[VERSION]/[TMP]/project-0.1.0/.venv/bin/python`
-      cause: symlink path `[PYTHON-3.12]` is absolute, but external symlinks are not allowed
-
-    hint: The source distribution includes a virtual environment. Virtual environments must be excluded from source distributions.
-    ");
-
     // Point the virtual environment at the test interpreter's `python/3.12/python3` shim to
     // exercise a base interpreter outside `bin`, as in Gentoo's test layout.
     let venv_python = context.venv.child("bin").child("python");
     fs_err::remove_file(&venv_python)?;
     venv_python.symlink_to_file(context.root.child("python").child("3.12").child("python3"))?;
 
-    // The default tar-codec backend reports a structured unsafe-link error with the same
-    // user-facing hint, regardless of the base interpreter's installation layout.
-    uv_snapshot!(context.filters(), context.build().env_remove(EnvVars::UV_LEGACY_TAR_BACKEND), @r#"
+    uv_snapshot!(context.filters(), context.build(), @r#"
     exit_code: 2 (failure)
     ----- stderr -----
     Building source distribution...
@@ -3829,17 +3878,6 @@ fn venv_included_in_sdist() -> Result<()> {
 
     hint: The source distribution includes a virtual environment. Virtual environments must be excluded from source distributions.
     "#);
-
-    uv_snapshot!(context.filters(), context.build().arg("-q").env(EnvVars::UV_LEGACY_TAR_BACKEND, "1"), @"
-    exit_code: 2 (failure)
-    ----- stderr -----
-    error: Failed to build `[TEMP_DIR]/`
-      cause: Invalid tar file
-      cause: failed to unpack `[CACHE_DIR]/sdists-[VERSION]/[TMP]/project-0.1.0/.venv/bin/python`
-      cause: symlink path `[PYTHON-3.12]` is absolute, but external symlinks are not allowed
-
-    hint: The source distribution includes a virtual environment. Virtual environments must be excluded from source distributions.
-    ");
 
     uv_snapshot!(context.filters(), context.build().arg("-qq"), @"
     exit_code: 2 (failure)

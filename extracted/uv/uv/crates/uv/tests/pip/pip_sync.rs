@@ -289,8 +289,9 @@ fn install_hardlink() -> Result<()> {
 /// This test exhausts the hardlink limit on a cached file, then verifies that
 /// a subsequent install still succeeds by resetting the file's inode.
 ///
-/// Requires `UV_INTERNAL__TEST_LOWLINKS_FS` pointing to a filesystem with a
-/// low hardlink limit (e.g., minix with ~250).
+/// Requires `UV_INTERNAL__TEST_LOWLINKS_FS` pointing to a filesystem that
+/// supports 64-character cache filenames and limits each file to fewer than
+/// 66,000 hardlinks (e.g., ext4 with 65,000).
 #[test]
 fn install_hardlink_after_emlink() -> anyhow::Result<()> {
     use walkdir::WalkDir;
@@ -328,7 +329,7 @@ fn install_hardlink_after_emlink() -> anyhow::Result<()> {
             .expect("cache dir should have a parent"),
     )?;
 
-    // Create hardlinks until we hit EMLINK or reach 66000 (minix limit is 250, ext4 is 65000).
+    // Stop after 66,000 attempts in case the filesystem has a higher link limit.
     let mut hit_emlink = false;
     for i in 0..66000 {
         let link_path = hardlink_dir.path().join(format!("link_{i}"));
@@ -6353,7 +6354,7 @@ fn pep_751_validates_remote_archive_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download `a @ http://[LOCALHOST]/files/a-1.0.0-py3-none-any.whl`
-      cause: Size mismatch for `a @ http://[LOCALHOST]/files/a-1.0.0-py3-none-any.whl`: expected 1 bytes, but downloaded 921 bytes
+      cause: Size mismatch: expected 1 byte, but downloaded more
     ");
 
     context.temp_dir.child("pylock.toml").write_str(&formatdoc! {
@@ -6375,7 +6376,7 @@ fn pep_751_validates_remote_archive_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download `a==1.0.0`
-      cause: Size mismatch for `a==1.0.0`: expected 1 bytes, but downloaded 921 bytes
+      cause: Size mismatch: expected 1 byte, but downloaded more
     ");
 
     context.temp_dir.child("pylock.toml").write_str(&formatdoc! {
@@ -6397,7 +6398,7 @@ fn pep_751_validates_remote_archive_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download and build `a==1.0.0`
-      cause: Size mismatch for `a==1.0.0`: expected 1 bytes, but downloaded 607 bytes
+      cause: Size mismatch: expected 1 byte, but downloaded more
     ");
 
     Ok(())
@@ -6454,8 +6455,49 @@ fn pep_751_validates_cached_remote_archive_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download `a @ http://[LOCALHOST]/files/a-1.0.0-py3-none-any.whl`
-      cause: Size mismatch for `a @ http://[LOCALHOST]/files/a-1.0.0-py3-none-any.whl`: expected 1 bytes, but downloaded 921 bytes
+      cause: Size mismatch for `a @ http://[LOCALHOST]/files/a-1.0.0-py3-none-any.whl`: expected 1 byte, but downloaded 921 bytes
     ");
+
+    Ok(())
+}
+
+/// An explicit size in pylock.toml takes precedence over the index's opt-out.
+#[test]
+fn pep_751_validates_registry_wheel_size_with_ignore_file_sizes() -> Result<()> {
+    let server = PackseServer::new("simple/single-package.toml");
+    let context = uv_test::test_context!("3.12");
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str(&formatdoc! {r#"
+        [[index]]
+        url = "{}"
+        ignore-file-sizes = true
+    "#, server.index_url()})?;
+    context.temp_dir.child("pylock.toml").write_str(&formatdoc! {
+        r#"
+        lock-version = "1.0"
+        created-by = "uv"
+
+        [[packages]]
+        name = "a"
+        version = "1.0.0"
+        index = "{index}"
+        wheels = [{{ url = "{wheel_url}", size = 1, hashes = {{ sha256 = "f936eedc194aa91ca01a4c6c9981136ca6c75ce6df47e3951b12522881dce809" }} }}]
+        "#,
+        index = server.index_url(),
+        wheel_url = server.file_url("a-1.0.0-py3-none-any.whl"),
+    })?;
+
+    uv_snapshot!(context.filters(), context.pip_sync().arg("--preview").arg("pylock.toml"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `a==1.0.0`
+      cause: Size mismatch: expected 1 byte, but downloaded more
+    ");
+    context
+        .cache_bucket(CacheBucket::Archive)
+        .assert(predicates::path::missing());
 
     Ok(())
 }
@@ -6515,7 +6557,7 @@ fn pep_751_validates_cached_registry_wheel_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download `a==1.0.0`
-      cause: Size mismatch for `a==1.0.0`: expected 1 bytes, but downloaded 921 bytes
+      cause: Size mismatch for `a==1.0.0`: expected 1 byte, but downloaded 921 bytes
     ");
 
     Ok(())
@@ -6580,7 +6622,7 @@ fn pep_751_validates_cached_registry_sdist_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download and build `a==1.0.0`
-      cause: Size mismatch for `a==1.0.0`: expected 1 bytes, but downloaded 607 bytes
+      cause: Size mismatch for `a==1.0.0`: expected 1 byte, but downloaded 607 bytes
     ");
 
     Ok(())
@@ -6639,7 +6681,7 @@ fn pep_751_validates_cached_url_sdist_size() -> Result<()> {
     exit_code: 1 (failure)
     ----- stderr -----
     error: Failed to download and build `a @ http://[LOCALHOST]/files/a-1.0.0.tar.gz`
-      cause: Size mismatch for `a @ http://[LOCALHOST]/files/a-1.0.0.tar.gz`: expected 1 bytes, but downloaded 607 bytes
+      cause: Size mismatch for `a @ http://[LOCALHOST]/files/a-1.0.0.tar.gz`: expected 1 byte, but downloaded 607 bytes
     "#);
 
     Ok(())

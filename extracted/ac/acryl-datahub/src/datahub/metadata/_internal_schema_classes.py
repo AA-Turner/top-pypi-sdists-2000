@@ -12710,7 +12710,7 @@ class DataProductPropertiesClass(_Aspect):
 
 
     ASPECT_NAME = 'dataProductProperties'
-    ASPECT_INFO = {'schemaVersion': 4}
+    ASPECT_INFO = {'schemaVersion': 5}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.dataproduct.DataProductProperties")
 
     def __init__(self,
@@ -17588,15 +17588,18 @@ class InviteTokenClass(_Aspect):
     def __init__(self,
         token: str,
         role: Union[None, str]=None,
+        expiresAt: Union[None, int]=None,
     ):
         super().__init__()
         
         self.token = token
         self.role = role
+        self.expiresAt = expiresAt
     
     def _restore_defaults(self) -> None:
         self.token = str()
         self.role = self.RECORD_SCHEMA.fields_dict["role"].default
+        self.expiresAt = self.RECORD_SCHEMA.fields_dict["expiresAt"].default
     
     
     @property
@@ -17617,6 +17620,18 @@ class InviteTokenClass(_Aspect):
     @role.setter
     def role(self, value: Union[None, str]) -> None:
         self._inner_dict['role'] = value
+    
+    
+    @property
+    def expiresAt(self) -> Union[None, int]:
+        """Time after which this invite token can no longer be redeemed, in epoch milliseconds.
+    Absent on tokens created before invite tokens expired; those are honoured for a grace
+    period counted from when they were created."""
+        return self._inner_dict.get('expiresAt')  # type: ignore
+    
+    @expiresAt.setter
+    def expiresAt(self, value: Union[None, int]) -> None:
+        self._inner_dict['expiresAt'] = value
     
     
 class NativeGroupMembershipClass(_Aspect):
@@ -18895,7 +18910,7 @@ class DocumentInfoClass(_Aspect):
 
 
     ASPECT_NAME = 'documentInfo'
-    ASPECT_INFO = {'schemaVersion': 2}
+    ASPECT_INFO = {'schemaVersion': 3}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.knowledge.DocumentInfo")
 
     def __init__(self,
@@ -21404,7 +21419,7 @@ class MetricKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'metricKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'metric', 'entityCategory': 'core', 'entityAspects': ['metricInfo', 'metricRelationships', 'metricUpstreams', 'ownership', 'domains', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext']}
+    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'metric', 'entityCategory': 'core', 'entityAspects': ['metricInfo', 'metricRelationships', 'metricUpstreams', 'ownership', 'domains', 'dataProducts', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.MetricKey")
 
     def __init__(self,
@@ -21669,7 +21684,7 @@ class SearchTemplateKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'searchTemplateKey'
-    ASPECT_INFO = {'keyForEntity': 'searchTemplate', 'entityCategory': 'core', 'entityAspects': ['searchTemplateProperties'], 'entityDoc': 'A Mustache-rendered search query template, addressed by URN and selected at query time. Managed through the generic entity API. Not included in default search, browse, or autocomplete entity-type lists.'}
+    ASPECT_INFO = {'keyForEntity': 'searchTemplate', 'entityCategory': 'core', 'entityAspects': ['searchTemplateProperties', 'ownership'], 'entityDoc': 'A Mustache-rendered search query template, addressed by URN and selected at query time. Managed through the generic entity API and the search template GraphQL mutations. Not included in default search, browse, or autocomplete entity-type lists.'}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.SearchTemplateKey")
 
     def __init__(self,
@@ -21699,7 +21714,7 @@ class SemanticModelKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'semanticModelKey'
-    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'semanticModel', 'entityCategory': 'core', 'entityAspects': ['semanticModelInfo', 'upstreamLineage', 'ownership', 'domains', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext']}
+    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'semanticModel', 'entityCategory': 'core', 'entityAspects': ['semanticModelInfo', 'upstreamLineage', 'ownership', 'domains', 'dataProducts', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.SemanticModelKey")
 
     def __init__(self,
@@ -28829,6 +28844,161 @@ class QueryUsageStatisticsClass(_Aspect):
         self._inner_dict['userCounts'] = value
     
     
+class RelationshipTypeInfoClass(_Aspect):
+    """The canonical definition of a relationship type (a predicate): its direction, transitivity,
+    reverse label, and standard-vocabulary mapping.
+    
+    A relationship structured property carries an isRelationship flag and a pointer to one of these
+    entities. The predicate identity (and its RDF IRI) lives here, not on the structured property.
+    
+    These semantics are purely informational: they don't affect graph queries."""
+
+
+    ASPECT_NAME = 'relationshipTypeInfo'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.relationshiptype.RelationshipTypeInfo")
+
+    def __init__(self,
+        displayName: Union[None, str]=None,
+        description: Union[None, str]=None,
+        directionMode: Optional[Union[str, "RelationshipDirectionModeClass"]]=None,
+        transitive: Optional[bool]=None,
+        reverseDisplayName: Union[None, str]=None,
+        predicateIri: Union[None, str]=None,
+        equivalentProperties: Union[None, List[str]]=None,
+    ):
+        super().__init__()
+        
+        self.displayName = displayName
+        self.description = description
+        if directionMode is None:
+            # default: 'DIRECTED'
+            self.directionMode = self.RECORD_SCHEMA.fields_dict["directionMode"].default
+        else:
+            self.directionMode = directionMode
+        if transitive is None:
+            # default: False
+            self.transitive = self.RECORD_SCHEMA.fields_dict["transitive"].default
+        else:
+            self.transitive = transitive
+        self.reverseDisplayName = reverseDisplayName
+        self.predicateIri = predicateIri
+        self.equivalentProperties = equivalentProperties
+    
+    def _restore_defaults(self) -> None:
+        self.displayName = self.RECORD_SCHEMA.fields_dict["displayName"].default
+        self.description = self.RECORD_SCHEMA.fields_dict["description"].default
+        self.directionMode = self.RECORD_SCHEMA.fields_dict["directionMode"].default
+        self.transitive = self.RECORD_SCHEMA.fields_dict["transitive"].default
+        self.reverseDisplayName = self.RECORD_SCHEMA.fields_dict["reverseDisplayName"].default
+        self.predicateIri = self.RECORD_SCHEMA.fields_dict["predicateIri"].default
+        self.equivalentProperties = self.RECORD_SCHEMA.fields_dict["equivalentProperties"].default
+    
+    
+    @property
+    def displayName(self) -> Union[None, str]:
+        """Human-friendly display name (e.g. "Subclass Of", "Governed By")."""
+        return self._inner_dict.get('displayName')  # type: ignore
+    
+    @displayName.setter
+    def displayName(self, value: Union[None, str]) -> None:
+        self._inner_dict['displayName'] = value
+    
+    
+    @property
+    def description(self) -> Union[None, str]:
+        """Description of what this relationship means."""
+        return self._inner_dict.get('description')  # type: ignore
+    
+    @description.setter
+    def description(self, value: Union[None, str]) -> None:
+        self._inner_dict['description'] = value
+    
+    
+    @property
+    def directionMode(self) -> Union[str, "RelationshipDirectionModeClass"]:
+        """Whether the relationship is DIRECTED (source -> destination, the default) or UNDIRECTED
+    (symmetric, owl:SymmetricProperty)."""
+        return self._inner_dict.get('directionMode')  # type: ignore
+    
+    @directionMode.setter
+    def directionMode(self, value: Union[str, "RelationshipDirectionModeClass"]) -> None:
+        self._inner_dict['directionMode'] = value
+    
+    
+    @property
+    def transitive(self) -> bool:
+        """Whether chaining/closure over this relationship is meaningful (owl:TransitiveProperty)."""
+        return self._inner_dict.get('transitive')  # type: ignore
+    
+    @transitive.setter
+    def transitive(self, value: bool) -> None:
+        self._inner_dict['transitive'] = value
+    
+    
+    @property
+    def reverseDisplayName(self) -> Union[None, str]:
+        """Display-only label for the reverse direction of a DIRECTED relationship (e.g. "governs" for a
+    forward "governedBy"). Never carries graph identity."""
+        return self._inner_dict.get('reverseDisplayName')  # type: ignore
+    
+    @reverseDisplayName.setter
+    def reverseDisplayName(self, value: Union[None, str]) -> None:
+        self._inner_dict['reverseDisplayName'] = value
+    
+    
+    @property
+    def predicateIri(self) -> Union[None, str]:
+        """The canonical RDF predicate IRI for this relationship type, as a CURIE or full IRI, e.g.
+    "skos:broader" or "http://www.w3.org/2000/01/rdf-schema#subClassOf"."""
+        return self._inner_dict.get('predicateIri')  # type: ignore
+    
+    @predicateIri.setter
+    def predicateIri(self, value: Union[None, str]) -> None:
+        self._inner_dict['predicateIri'] = value
+    
+    
+    @property
+    def equivalentProperties(self) -> Union[None, List[str]]:
+        """Additional standard-vocabulary predicates equivalent to this relationship type
+    (owl:equivalentProperty), as CURIEs or full IRIs, e.g. ["skos:exactMatch"]."""
+        return self._inner_dict.get('equivalentProperties')  # type: ignore
+    
+    @equivalentProperties.setter
+    def equivalentProperties(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['equivalentProperties'] = value
+    
+    
+class RelationshipTypeKeyClass(_Aspect):
+    # No docs available.
+
+
+    ASPECT_NAME = 'relationshipTypeKey'
+    ASPECT_INFO = {'schemaVersion': 2, 'keyForEntity': 'relationshipType', 'entityCategory': 'core', 'entityAspects': ['relationshipTypeInfo', 'institutionalMemory', 'status'], 'entityDoc': 'A relationship type (predicate): the canonical definition of a relationship between entities, including its direction, transitivity and RDF IRI. Structured properties flagged as relationships point here, and edges materialized from their assignments are keyed by its URN.'}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.relationshiptype.RelationshipTypeKey")
+
+    def __init__(self,
+        id: str,
+    ):
+        super().__init__()
+        
+        self.id = id
+    
+    def _restore_defaults(self) -> None:
+        self.id = str()
+    
+    
+    @property
+    def id(self) -> str:
+        """The id for a relationship type, e.g. "rdfs_subClassOf" or a native relationship name like
+    "DownstreamOf". Forms the URN urn:li:relationshipType:<id>."""
+        return self._inner_dict.get('id')  # type: ignore
+    
+    @id.setter
+    def id(self, value: str) -> None:
+        self._inner_dict['id'] = value
+    
+    
 class RepositoryKeyClass(_Aspect):
     """Key for a Repository entity.
     
@@ -32308,9 +32478,12 @@ class SearchTemplatePropertiesClass(_Aspect):
     An empty list drops it. A non-empty list replaces it. A name this release does not implement is
     rejected when the template is written and when it is loaded.
     
-    {@code dialect}, {@code apiVersion}, {@code parent}, and {@code editable} are searchable with
-    {@code queryByDefault} false. A write uses {@code parent} to find its children; the other
-    fields support template administration filters. {@code aspectJson} stores this aspect's JSON,
+    {@code name} and {@code description} are searchable by default, with the {@code name} and
+    {@code description} search labels, so a template can be found by its name or description.
+    {@code dialect}, {@code apiVersion}, {@code parent}, {@code editable}, {@code type}, and
+    {@code referencedTemplates} are searchable with {@code queryByDefault} false. A write uses
+    {@code parent} to find its children and {@code referencedTemplates} to find every template that
+    references it; the other fields support template administration filters. {@code aspectJson} stores this aspect's JSON,
     the same JSON stored in SQL, at
     {@code _aspects.searchTemplateProperties._aspectJson} without indexing it, so a template
     reload can read the body from search. Write time and actor stay on system metadata
@@ -32320,7 +32493,7 @@ class SearchTemplatePropertiesClass(_Aspect):
 
 
     ASPECT_NAME = 'searchTemplateProperties'
-    ASPECT_INFO = {'aspectJson': True, 'schemaVersion': 5}
+    ASPECT_INFO = {'aspectJson': True, 'schemaVersion': 6}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.SearchTemplateProperties")
 
     def __init__(self,
@@ -32361,6 +32534,8 @@ class SearchTemplatePropertiesClass(_Aspect):
         defaultRoute: Union[None, "SearchTemplateDefaultRouteClass"]=None,
         parent: Union[None, str]=None,
         editable: Optional[bool]=None,
+        type: Union[None, Union[str, "SearchTemplateTypeClass"]]=None,
+        referencedTemplates: Union[None, List[str]]=None,
     ):
         super().__init__()
         
@@ -32409,6 +32584,8 @@ class SearchTemplatePropertiesClass(_Aspect):
             self.editable = self.RECORD_SCHEMA.fields_dict["editable"].default
         else:
             self.editable = editable
+        self.type = type
+        self.referencedTemplates = referencedTemplates
     
     def _restore_defaults(self) -> None:
         self.name = str()
@@ -32448,11 +32625,13 @@ class SearchTemplatePropertiesClass(_Aspect):
         self.defaultRoute = self.RECORD_SCHEMA.fields_dict["defaultRoute"].default
         self.parent = self.RECORD_SCHEMA.fields_dict["parent"].default
         self.editable = self.RECORD_SCHEMA.fields_dict["editable"].default
+        self.type = self.RECORD_SCHEMA.fields_dict["type"].default
+        self.referencedTemplates = self.RECORD_SCHEMA.fields_dict["referencedTemplates"].default
     
     
     @property
     def name(self) -> str:
-        """Display name."""
+        """Display name. Searchable by default, with the {@code name} search label, as a View's name is."""
         return self._inner_dict.get('name')  # type: ignore
     
     @name.setter
@@ -32462,7 +32641,8 @@ class SearchTemplatePropertiesClass(_Aspect):
     
     @property
     def description(self) -> Union[None, str]:
-        """What this template ranks or matches. Not searchable."""
+        """What this template ranks or matches. Searchable by default, with the {@code description}
+    search label, as a View's description is."""
         return self._inner_dict.get('description')  # type: ignore
     
     @description.setter
@@ -32893,6 +33073,30 @@ class SearchTemplatePropertiesClass(_Aspect):
     @editable.setter
     def editable(self, value: bool) -> None:
         self._inner_dict['editable'] = value
+    
+    
+    @property
+    def type(self) -> Union[None, Union[str, "SearchTemplateTypeClass"]]:
+        """Who the template belongs to. Unset means GLOBAL. A personal template is changed only by its
+    owners, in the {@code ownership} aspect. A system template is never PERSONAL."""
+        return self._inner_dict.get('type')  # type: ignore
+    
+    @type.setter
+    def type(self, value: Union[None, Union[str, "SearchTemplateTypeClass"]]) -> None:
+        self._inner_dict['type'] = value
+    
+    
+    @property
+    def referencedTemplates(self) -> Union[None, List[str]]:
+        """The templates this template names itself, in {@code parent}, {@code routes},
+    {@code defaultRoute}, {@code ladder.next}, {@code ladder.parallel}, and
+    {@code ranking.template}. Computed on every write and replaces whatever the writer sent.
+    Indexed so a delete, or a change to PERSONAL, can find the templates that reference this one."""
+        return self._inner_dict.get('referencedTemplates')  # type: ignore
+    
+    @referencedTemplates.setter
+    def referencedTemplates(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['referencedTemplates'] = value
     
     
 class SearchTemplateRankingClass(DictWrapper):
@@ -33514,6 +33718,19 @@ class SearchTemplateSearchTypeClass(object):
     
     QUERY_THEN_FETCH = "QUERY_THEN_FETCH"
     DFS_QUERY_THEN_FETCH = "DFS_QUERY_THEN_FETCH"
+    
+    
+class SearchTemplateTypeClass(object):
+    """Who a search template belongs to, as for a View. A template with no type is GLOBAL."""
+    
+    PERSONAL = "PERSONAL"
+    """Owned by its owners. Only an owner can change it, and only its owners' own personal Views can
+    name it. No template can reference it."""
+    
+    GLOBAL = "GLOBAL"
+    """Shared. A holder of the Manage Search Templates privilege or an owner can change it, and any
+    template or View can reference it."""
+    
     
     
 class StructuredPropertyClauseClass(DictWrapper):
@@ -35777,6 +35994,18 @@ class PropertyValueClass(DictWrapper):
         self._inner_dict['description'] = value
     
     
+class RelationshipDirectionModeClass(object):
+    """Direction semantics of a relationship type."""
+    
+    DIRECTED = "DIRECTED"
+    """The relationship is directed: source (the assigned entity) -> destination (the URN value)."""
+    
+    UNDIRECTED = "UNDIRECTED"
+    """The relationship is symmetric (owl:SymmetricProperty). A single edge is stored, and it holds in
+    both directions."""
+    
+    
+    
 class StructuredPropertiesClass(_Aspect):
     """Properties about an entity governed by StructuredPropertyDefinition"""
 
@@ -36129,7 +36358,7 @@ class StructuredPropertySettingsClass(_Aspect):
 
 
     ASPECT_NAME = 'structuredPropertySettings'
-    ASPECT_INFO = {}
+    ASPECT_INFO = {'schemaVersion': 3}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.structured.StructuredPropertySettings")
 
     def __init__(self,
@@ -36139,6 +36368,8 @@ class StructuredPropertySettingsClass(_Aspect):
         hideInAssetSummaryWhenEmpty: Optional[bool]=None,
         showAsAssetBadge: Optional[bool]=None,
         showInColumnsTable: Optional[bool]=None,
+        isRelationship: Optional[bool]=None,
+        relationshipType: Union[None, str]=None,
         lastModified: Union[None, "AuditStampClass"]=None,
     ):
         super().__init__()
@@ -36173,6 +36404,12 @@ class StructuredPropertySettingsClass(_Aspect):
             self.showInColumnsTable = self.RECORD_SCHEMA.fields_dict["showInColumnsTable"].default
         else:
             self.showInColumnsTable = showInColumnsTable
+        if isRelationship is None:
+            # default: False
+            self.isRelationship = self.RECORD_SCHEMA.fields_dict["isRelationship"].default
+        else:
+            self.isRelationship = isRelationship
+        self.relationshipType = relationshipType
         self.lastModified = lastModified
     
     def _restore_defaults(self) -> None:
@@ -36182,6 +36419,8 @@ class StructuredPropertySettingsClass(_Aspect):
         self.hideInAssetSummaryWhenEmpty = self.RECORD_SCHEMA.fields_dict["hideInAssetSummaryWhenEmpty"].default
         self.showAsAssetBadge = self.RECORD_SCHEMA.fields_dict["showAsAssetBadge"].default
         self.showInColumnsTable = self.RECORD_SCHEMA.fields_dict["showInColumnsTable"].default
+        self.isRelationship = self.RECORD_SCHEMA.fields_dict["isRelationship"].default
+        self.relationshipType = self.RECORD_SCHEMA.fields_dict["relationshipType"].default
         self.lastModified = self.RECORD_SCHEMA.fields_dict["lastModified"].default
     
     
@@ -36246,6 +36485,31 @@ class StructuredPropertySettingsClass(_Aspect):
     @showInColumnsTable.setter
     def showInColumnsTable(self, value: bool) -> None:
         self._inner_dict['showInColumnsTable'] = value
+    
+    
+    @property
+    def isRelationship(self) -> bool:
+        """Whether this structured property represents a relationship between entities. URN-valued
+    assignments of a relationship property are materialized as graph edges, keyed by
+    relationshipType. Cannot be changed once the property has settings."""
+        return self._inner_dict.get('isRelationship')  # type: ignore
+    
+    @isRelationship.setter
+    def isRelationship(self, value: bool) -> None:
+        self._inner_dict['isRelationship'] = value
+    
+    
+    @property
+    def relationshipType(self) -> Union[None, str]:
+        """The relationship type (predicate) this structured property realizes. Required when
+    isRelationship is true. The relationship's semantics (direction, transitivity, reverse label,
+    RDF predicate IRI) live on the relationshipType entity, not here. A relationshipType backs at
+    most one relationship structured property. Cannot be changed once the property has settings."""
+        return self._inner_dict.get('relationshipType')  # type: ignore
+    
+    @relationshipType.setter
+    def relationshipType(self, value: Union[None, str]) -> None:
+        self._inner_dict['relationshipType'] = value
     
     
     @property
@@ -37509,17 +37773,20 @@ class DataHubViewDefinitionClass(DictWrapper):
         entityTypes: List[str],
         filter: "FilterClass",
         json: Union[None, str]=None,
+        searchTemplate: Union[None, str]=None,
     ):
         super().__init__()
         
         self.entityTypes = entityTypes
         self.filter = filter
         self.json = json
+        self.searchTemplate = searchTemplate
     
     def _restore_defaults(self) -> None:
         self.entityTypes = list()
         self.filter = FilterClass._construct_with_defaults()
         self.json = self.RECORD_SCHEMA.fields_dict["json"].default
+        self.searchTemplate = self.RECORD_SCHEMA.fields_dict["searchTemplate"].default
     
     
     @property
@@ -37554,12 +37821,25 @@ class DataHubViewDefinitionClass(DictWrapper):
         self._inner_dict['json'] = value
     
     
+    @property
+    def searchTemplate(self) -> Union[None, str]:
+        """The search template, a {@code searchTemplate} URN, that searches through this View use, as if
+    the caller had named it. A search that names its own template keeps it. A global View may name
+    only a system or global template; a personal View may also name a personal template its
+    creator owns. Indexed so a template's Views can be found."""
+        return self._inner_dict.get('searchTemplate')  # type: ignore
+    
+    @searchTemplate.setter
+    def searchTemplate(self, value: Union[None, str]) -> None:
+        self._inner_dict['searchTemplate'] = value
+    
+    
 class DataHubViewInfoClass(_Aspect):
     """Information about a DataHub View. -- TODO: Understand whether an entity type filter is required."""
 
 
     ASPECT_NAME = 'dataHubViewInfo'
-    ASPECT_INFO = {'schemaVersion': 3}
+    ASPECT_INFO = {'schemaVersion': 4}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.view.DataHubViewInfo")
 
     def __init__(self,
@@ -38178,6 +38458,8 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.query.QuerySubject': QuerySubjectClass,
     'com.linkedin.pegasus2avro.query.QuerySubjects': QuerySubjectsClass,
     'com.linkedin.pegasus2avro.query.QueryUsageStatistics': QueryUsageStatisticsClass,
+    'com.linkedin.pegasus2avro.relationshiptype.RelationshipTypeInfo': RelationshipTypeInfoClass,
+    'com.linkedin.pegasus2avro.relationshiptype.RelationshipTypeKey': RelationshipTypeKeyClass,
     'com.linkedin.pegasus2avro.repository.RepositoryKey': RepositoryKeyClass,
     'com.linkedin.pegasus2avro.repository.RepositoryLineage': RepositoryLineageClass,
     'com.linkedin.pegasus2avro.repository.RepositoryProperties': RepositoryPropertiesClass,
@@ -38262,6 +38544,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.search.template.SearchTemplateScope': SearchTemplateScopeClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateScoreMode': SearchTemplateScoreModeClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateSearchType': SearchTemplateSearchTypeClass,
+    'com.linkedin.pegasus2avro.search.template.SearchTemplateType': SearchTemplateTypeClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyClause': StructuredPropertyClauseClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyOperator': StructuredPropertyOperatorClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyQuery': StructuredPropertyQueryClass,
@@ -38297,6 +38580,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.step.DataHubStepStateProperties': DataHubStepStatePropertiesClass,
     'com.linkedin.pegasus2avro.structured.PropertyCardinality': PropertyCardinalityClass,
     'com.linkedin.pegasus2avro.structured.PropertyValue': PropertyValueClass,
+    'com.linkedin.pegasus2avro.structured.RelationshipDirectionMode': RelationshipDirectionModeClass,
     'com.linkedin.pegasus2avro.structured.StructuredProperties': StructuredPropertiesClass,
     'com.linkedin.pegasus2avro.structured.StructuredPropertyDefinition': StructuredPropertyDefinitionClass,
     'com.linkedin.pegasus2avro.structured.StructuredPropertyKey': StructuredPropertyKeyClass,
@@ -38851,6 +39135,8 @@ __SCHEMA_TYPES = {
     'QuerySubject': QuerySubjectClass,
     'QuerySubjects': QuerySubjectsClass,
     'QueryUsageStatistics': QueryUsageStatisticsClass,
+    'RelationshipTypeInfo': RelationshipTypeInfoClass,
+    'RelationshipTypeKey': RelationshipTypeKeyClass,
     'RepositoryKey': RepositoryKeyClass,
     'RepositoryLineage': RepositoryLineageClass,
     'RepositoryProperties': RepositoryPropertiesClass,
@@ -38935,6 +39221,7 @@ __SCHEMA_TYPES = {
     'SearchTemplateScope': SearchTemplateScopeClass,
     'SearchTemplateScoreMode': SearchTemplateScoreModeClass,
     'SearchTemplateSearchType': SearchTemplateSearchTypeClass,
+    'SearchTemplateType': SearchTemplateTypeClass,
     'StructuredPropertyClause': StructuredPropertyClauseClass,
     'StructuredPropertyOperator': StructuredPropertyOperatorClass,
     'StructuredPropertyQuery': StructuredPropertyQueryClass,
@@ -38970,6 +39257,7 @@ __SCHEMA_TYPES = {
     'DataHubStepStateProperties': DataHubStepStatePropertiesClass,
     'PropertyCardinality': PropertyCardinalityClass,
     'PropertyValue': PropertyValueClass,
+    'RelationshipDirectionMode': RelationshipDirectionModeClass,
     'StructuredProperties': StructuredPropertiesClass,
     'StructuredPropertyDefinition': StructuredPropertyDefinitionClass,
     'StructuredPropertyKey': StructuredPropertyKeyClass,
@@ -39125,6 +39413,8 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     DataTypeKeyClass,
     DataTypeInfoClass,
     DataHubFileInfoClass,
+    RelationshipTypeKeyClass,
+    RelationshipTypeInfoClass,
     BusinessAttributeInfoClass,
     BusinessAttributesClass,
     BusinessAttributeKeyClass,
@@ -39413,6 +39703,8 @@ class AspectBag(TypedDict, total=False):
     dataTypeKey: DataTypeKeyClass
     dataTypeInfo: DataTypeInfoClass
     dataHubFileInfo: DataHubFileInfoClass
+    relationshipTypeKey: RelationshipTypeKeyClass
+    relationshipTypeInfo: RelationshipTypeInfoClass
     businessAttributeInfo: BusinessAttributeInfoClass
     businessAttributes: BusinessAttributesClass
     businessAttributeKey: BusinessAttributeKeyClass
@@ -39654,6 +39946,7 @@ KEY_ASPECTS: Dict[str, Type[_Aspect]] = {
     'dataHubFile': DataHubFileKeyClass,
     'repository': RepositoryKeyClass,
     'dataType': DataTypeKeyClass,
+    'relationshipType': RelationshipTypeKeyClass,
     'businessAttribute': BusinessAttributeKeyClass,
     'entityType': EntityTypeKeyClass,
     'dataProduct': DataProductKeyClass,
@@ -39732,6 +40025,7 @@ ENTITY_TYPE_NAMES: List[str] = [
     'dataHubFile',
     'repository',
     'dataType',
+    'relationshipType',
     'businessAttribute',
     'entityType',
     'dataProduct',
@@ -39773,7 +40067,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'dataHubPageTemplate': ['dataHubPageTemplateProperties'],
     'glossaryTerm': ['glossaryTermInfo', 'glossaryRelatedTerms', 'institutionalMemory', 'schemaMetadata', 'ownership', 'deprecation', 'domains', 'applications', 'status', 'browsePaths', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'displayProperties', 'assetSettings', 'globalTags', 'versionProperties'],
     'dataJob': ['datahubIngestionRunSummary', 'datahubIngestionCheckpoint', 'domains', 'dataProducts', 'applications', 'deprecation', 'versionInfo', 'dataJobInfo', 'dataJobInputOutput', 'repositoryLineage', 'editableDataJobProperties', 'ownership', 'status', 'globalTags', 'browsePaths', 'glossaryTerms', 'institutionalMemory', 'dataPlatformInstance', 'container', 'browsePathsV2', 'structuredProperties', 'forms', 'subTypes', 'incidentsSummary', 'testResults', 'dataTransformLogic', 'documentation'],
-    'metric': ['metricInfo', 'metricRelationships', 'metricUpstreams', 'ownership', 'domains', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext'],
+    'metric': ['metricInfo', 'metricRelationships', 'metricUpstreams', 'ownership', 'domains', 'dataProducts', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext'],
     'dataFlow': ['domains', 'dataProducts', 'applications', 'deprecation', 'versionInfo', 'dataFlowInfo', 'repositoryLineage', 'editableDataFlowProperties', 'ownership', 'status', 'globalTags', 'browsePaths', 'glossaryTerms', 'institutionalMemory', 'dataPlatformInstance', 'container', 'browsePathsV2', 'structuredProperties', 'incidentsSummary', 'forms', 'subTypes', 'testResults', 'documentation'],
     'mlPrimaryKey': ['glossaryTerms', 'editableMlPrimaryKeyProperties', 'domains', 'dataProducts', 'applications', 'mlPrimaryKeyProperties', 'ownership', 'institutionalMemory', 'status', 'deprecation', 'globalTags', 'dataPlatformInstance', 'structuredProperties', 'forms', 'testResults', 'subTypes'],
     'notebook': ['notebookInfo', 'notebookContent', 'editableNotebookProperties', 'ownership', 'status', 'globalTags', 'glossaryTerms', 'browsePaths', 'institutionalMemory', 'domains', 'dataProducts', 'applications', 'subTypes', 'dataPlatformInstance', 'browsePathsV2', 'testResults', 'documentation'],
@@ -39794,7 +40088,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'dataHubStepState': ['dataHubStepStateProperties'],
     'dataPlatform': ['dataPlatformInfo'],
     'dataHubUpgrade': ['dataHubUpgradeRequest', 'dataHubUpgradeResult'],
-    'searchTemplate': ['searchTemplateProperties'],
+    'searchTemplate': ['searchTemplateProperties', 'ownership'],
     'mlFeatureTable': ['glossaryTerms', 'editableMlFeatureTableProperties', 'domains', 'dataProducts', 'applications', 'mlFeatureTableProperties', 'ownership', 'institutionalMemory', 'status', 'deprecation', 'browsePaths', 'globalTags', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'forms', 'testResults', 'incidentsSummary', 'subTypes', 'documentation'],
     'lifecycleStageType': ['lifecycleStageTypeInfo', 'status'],
     'dataHubRole': ['dataHubRoleInfo'],
@@ -39809,11 +40103,12 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'dataHubSecret': ['dataHubSecretValue'],
     'dataHubAction': [],
     'customFabricType': ['customFabricTypeInfo', 'status', 'ownership', 'deprecation'],
-    'semanticModel': ['semanticModelInfo', 'upstreamLineage', 'ownership', 'domains', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext'],
+    'semanticModel': ['semanticModelInfo', 'upstreamLineage', 'ownership', 'domains', 'dataProducts', 'globalTags', 'glossaryTerms', 'institutionalMemory', 'structuredProperties', 'status', 'deprecation', 'dataPlatformInstance', 'subTypes', 'documentation', 'browsePathsV2', 'applications', 'aiContext'],
     'dashboard': ['domains', 'dataProducts', 'applications', 'container', 'deprecation', 'dashboardUsageStatistics', 'inputFields', 'subTypes', 'embed', 'dashboardInfo', 'upstreamMetrics', 'editableDashboardProperties', 'ownership', 'status', 'globalTags', 'browsePaths', 'glossaryTerms', 'institutionalMemory', 'dataPlatformInstance', 'browsePathsV2', 'structuredProperties', 'incidentsSummary', 'forms', 'testResults', 'documentation', 'access'],
     'dataHubFile': ['dataHubFileInfo', 'status'],
     'repository': ['repositoryProperties', 'repositorySource', 'repositoryLineage', 'subTypes', 'dataPlatformInstance', 'ownership', 'status', 'globalTags', 'glossaryTerms', 'semanticContent', 'domains', 'institutionalMemory', 'structuredProperties', 'browsePathsV2', 'dataProducts'],
     'dataType': ['dataTypeInfo', 'institutionalMemory', 'status'],
+    'relationshipType': ['relationshipTypeInfo', 'institutionalMemory', 'status'],
     'businessAttribute': ['businessAttributeInfo', 'status', 'ownership', 'institutionalMemory'],
     'entityType': ['entityTypeInfo', 'institutionalMemory', 'status'],
     'dataProduct': ['ownership', 'glossaryTerms', 'globalTags', 'domains', 'applications', 'dataProductProperties', 'institutionalMemory', 'deprecation', 'status', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'assetSettings'],
@@ -39890,6 +40185,7 @@ EntityTypeName = Literal[
     'dataHubFile',
     'repository',
     'dataType',
+    'relationshipType',
     'businessAttribute',
     'entityType',
     'dataProduct',

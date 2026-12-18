@@ -22,11 +22,17 @@ from datadog_api_client.v2.model.rum_event_processing_state import RUMEventProce
 from datadog_api_client.v2.model.rum_product_analytics_retention_state import RUMProductAnalyticsRetentionState
 from datadog_api_client.v2.model.rum_application_response import RUMApplicationResponse
 from datadog_api_client.v2.model.rum_application_create_request import RUMApplicationCreateRequest
+from datadog_api_client.v2.model.rum_geo_ip_processing_response import RUMGeoIPProcessingResponse
+from datadog_api_client.v2.model.rum_geo_ip_processing_update_request import RUMGeoIPProcessingUpdateRequest
 from datadog_api_client.v2.model.rum_application_update_request import RUMApplicationUpdateRequest
 from datadog_api_client.v2.model.rum_events_response import RUMEventsResponse
 from datadog_api_client.v2.model.rum_sort import RUMSort
 from datadog_api_client.v2.model.rum_event import RUMEvent
 from datadog_api_client.v2.model.rum_search_events_request import RUMSearchEventsRequest
+from datadog_api_client.v2.model.rum_timeseries_response import RUMTimeseriesResponse
+from datadog_api_client.v2.model.rum_timeseries_name import RUMTimeseriesName
+from datadog_api_client.v2.model.rum_timeseries_aggregate_response import RUMTimeseriesAggregateResponse
+from datadog_api_client.v2.model.rum_timeseries_aggregation import RUMTimeseriesAggregation
 from datadog_api_client.v2.model.sourcemaps_response import SourcemapsResponse
 from datadog_api_client.v2.model.sourcemap_map_kind import SourcemapMapKind
 from datadog_api_client.v2.model.sourcemap_symbol_type import SourcemapSymbolType
@@ -39,7 +45,7 @@ from datadog_api_client.v2.model.service_repository_info_request import ServiceR
 
 class RUMApi:
     """
-    Manage your Real User Monitoring (RUM) applications, and search or aggregate your RUM events over HTTP. See the `RUM & Session Replay page <https://docs.datadoghq.com/real_user_monitoring/>`_ for more information
+    Manage your Real User Monitoring (RUM) applications, and search or aggregate your RUM events over HTTP. See the `RUM & Session Replay page <https://docs.datadoghq.com/real_user_monitoring/>`_ for more information.
     """
 
     def __init__(self, api_client=None):
@@ -64,6 +70,63 @@ class RUMApi:
                 },
             },
             headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._aggregate_rum_timeseries_endpoint = _Endpoint(
+            settings={
+                "response_type": (RUMTimeseriesAggregateResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/rum/query/timeseries/aggregate",
+                "operation_id": "aggregate_rum_timeseries",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "session_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "session_id",
+                    "location": "query",
+                },
+                "application_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "application_id",
+                    "location": "query",
+                },
+                "timeseries_name": {
+                    "required": True,
+                    "openapi_types": (RUMTimeseriesName,),
+                    "attribute": "timeseries_name",
+                    "location": "query",
+                },
+                "_from": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "from",
+                    "location": "query",
+                },
+                "to": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "to",
+                    "location": "query",
+                },
+                "aggregations": {
+                    "required": True,
+                    "validation": {
+                        "min_items": 1,
+                    },
+                    "openapi_types": ([RUMTimeseriesAggregation],),
+                    "attribute": "aggregations",
+                    "location": "query",
+                    "collection_format": "csv",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
             api_client=api_client,
         )
 
@@ -99,8 +162,7 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
-                    "validation": {},
-                    "openapi_types": (str,),
+                    "openapi_types": (UUID,),
                     "attribute": "id",
                     "location": "path",
                 },
@@ -260,8 +322,7 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
-                    "validation": {},
-                    "openapi_types": (str,),
+                    "openapi_types": (UUID,),
                     "attribute": "id",
                     "location": "path",
                 },
@@ -311,6 +372,29 @@ class RUMApi:
                     "openapi_types": (RUMProductAnalyticsRetentionState,),
                     "attribute": "filter[product_analytics_retention_state]",
                     "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_rum_geo_ip_processing_endpoint = _Endpoint(
+            settings={
+                "response_type": (RUMGeoIPProcessingResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/rum/applications/{app_id}/geoip_processing",
+                "operation_id": "get_rum_geo_ip_processing",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "app_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "app_id",
+                    "location": "path",
                 },
             },
             headers_map={
@@ -582,6 +666,53 @@ class RUMApi:
             api_client=api_client,
         )
 
+        self._query_rum_timeseries_endpoint = _Endpoint(
+            settings={
+                "response_type": (RUMTimeseriesResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/rum/query/timeseries",
+                "operation_id": "query_rum_timeseries",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "session_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "session_id",
+                    "location": "query",
+                },
+                "application_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "application_id",
+                    "location": "query",
+                },
+                "timeseries_name": {
+                    "required": True,
+                    "openapi_types": (RUMTimeseriesName,),
+                    "attribute": "timeseries_name",
+                    "location": "query",
+                },
+                "_from": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "from",
+                    "location": "query",
+                },
+                "to": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "to",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._restore_sourcemaps_endpoint = _Endpoint(
             settings={
                 "response_type": (SourcemapsResponse,),
@@ -751,14 +882,39 @@ class RUMApi:
             params_map={
                 "id": {
                     "required": True,
-                    "validation": {},
-                    "openapi_types": (str,),
+                    "openapi_types": (UUID,),
                     "attribute": "id",
                     "location": "path",
                 },
                 "body": {
                     "required": True,
                     "openapi_types": (RUMApplicationUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._update_rum_geo_ip_processing_endpoint = _Endpoint(
+            settings={
+                "response_type": (RUMGeoIPProcessingResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/rum/applications/{app_id}/geoip_processing",
+                "operation_id": "update_rum_geo_ip_processing",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "app_id": {
+                    "required": True,
+                    "openapi_types": (UUID,),
+                    "attribute": "app_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (RUMGeoIPProcessingUpdateRequest,),
                     "location": "body",
                 },
             },
@@ -784,6 +940,54 @@ class RUMApi:
 
         return self._aggregate_rum_events_endpoint.call_with_http_info(**kwargs)
 
+    def aggregate_rum_timeseries(
+        self,
+        session_id: UUID,
+        application_id: UUID,
+        timeseries_name: RUMTimeseriesName,
+        _from: int,
+        to: int,
+        aggregations: List[RUMTimeseriesAggregation],
+    ) -> RUMTimeseriesAggregateResponse:
+        """Aggregate RUM session timeseries.
+
+        Compute min, max, avg, and sum over samples for the requested RUM Performance Timeseries signal from one
+        RUM application and session within an inclusive time window.
+
+        The count is the number of included timestamps. Empty columns have null aggregation values. Invalid stored
+        events and batches with incompatible value columns are skipped. If no valid events match, the result is
+        empty. Duplicate timestamps are retained. Permission checks may return legacy string errors in the ``errors``
+        array.
+
+        :param session_id: Identifier of the RUM session.
+        :type session_id: UUID
+        :param application_id: Identifier of the RUM application.
+        :type application_id: UUID
+        :param timeseries_name: Performance signal to query.
+        :type timeseries_name: RUMTimeseriesName
+        :param _from: Inclusive window start in Unix milliseconds.
+        :type _from: int
+        :param to: Inclusive window end in Unix milliseconds. Must be greater than or equal to ``from``.
+        :type to: int
+        :param aggregations: Comma-separated operations per value column. Surrounding spaces and empty entries are ignored.
+        :type aggregations: [RUMTimeseriesAggregation]
+        :rtype: RUMTimeseriesAggregateResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["session_id"] = session_id
+
+        kwargs["application_id"] = application_id
+
+        kwargs["timeseries_name"] = timeseries_name
+
+        kwargs["_from"] = _from
+
+        kwargs["to"] = to
+
+        kwargs["aggregations"] = aggregations
+
+        return self._aggregate_rum_timeseries_endpoint.call_with_http_info(**kwargs)
+
     def create_rum_application(
         self,
         body: RUMApplicationCreateRequest,
@@ -804,7 +1008,7 @@ class RUMApi:
 
     def delete_rum_application(
         self,
-        id: str,
+        id: UUID,
     ) -> None:
         """Delete a RUM application.
 
@@ -813,7 +1017,7 @@ class RUMApi:
         Deleting an application with Product Analytics enabled requires the ``product_analytics_apps_write`` permission.
 
         :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
-        :type id: str
+        :type id: UUID
         :rtype: None
         """
         kwargs: Dict[str, Any] = {}
@@ -974,7 +1178,7 @@ class RUMApi:
 
     def get_rum_application(
         self,
-        id: str,
+        id: UUID,
     ) -> RUMApplicationResponse:
         """Get a RUM application.
 
@@ -982,7 +1186,7 @@ class RUMApi:
         Unlike ``GetRUMApplications`` , the response includes the ``client_token`` used to initialize the RUM SDK.
 
         :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
-        :type id: str
+        :type id: UUID
         :rtype: RUMApplicationResponse
         """
         kwargs: Dict[str, Any] = {}
@@ -1040,6 +1244,23 @@ class RUMApi:
             kwargs["filter_product_analytics_retention_state"] = filter_product_analytics_retention_state
 
         return self._get_rum_applications_endpoint.call_with_http_info(**kwargs)
+
+    def get_rum_geo_ip_processing(
+        self,
+        app_id: UUID,
+    ) -> RUMGeoIPProcessingResponse:
+        """Get GeoIP processing configuration.
+
+        Get the GeoIP processing configuration of a RUM application, which controls whether the client IP and the geolocation attributes derived from it are removed from collected events.
+
+        :param app_id: RUM application ID.
+        :type app_id: UUID
+        :rtype: RUMGeoIPProcessingResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["app_id"] = app_id
+
+        return self._get_rum_geo_ip_processing_endpoint.call_with_http_info(**kwargs)
 
     def get_service_repository_info(
         self,
@@ -1502,6 +1723,49 @@ class RUMApi:
 
         return self._list_sourcemaps_endpoint.call_with_http_info(**kwargs)
 
+    def query_rum_timeseries(
+        self,
+        session_id: UUID,
+        application_id: UUID,
+        timeseries_name: RUMTimeseriesName,
+        _from: int,
+        to: int,
+    ) -> RUMTimeseriesResponse:
+        """Query RUM session timeseries.
+
+        Return samples for the requested RUM Performance Timeseries signal from one RUM application and session
+        within an inclusive time window.
+
+        The value columns are aligned with timestamps returned as decimal strings in Unix nanoseconds to preserve
+        browser precision. Invalid stored events and batches with incompatible value columns are skipped. If no valid
+        events match, the result is empty. Duplicate timestamps are retained. Permission checks may return legacy
+        string errors in the ``errors`` array.
+
+        :param session_id: Identifier of the RUM session.
+        :type session_id: UUID
+        :param application_id: Identifier of the RUM application.
+        :type application_id: UUID
+        :param timeseries_name: Performance signal to query.
+        :type timeseries_name: RUMTimeseriesName
+        :param _from: Inclusive window start in Unix milliseconds.
+        :type _from: int
+        :param to: Inclusive window end in Unix milliseconds. Must be greater than or equal to ``from``.
+        :type to: int
+        :rtype: RUMTimeseriesResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["session_id"] = session_id
+
+        kwargs["application_id"] = application_id
+
+        kwargs["timeseries_name"] = timeseries_name
+
+        kwargs["_from"] = _from
+
+        kwargs["to"] = to
+
+        return self._query_rum_timeseries_endpoint.call_with_http_info(**kwargs)
+
     def restore_sourcemaps(
         self,
         mapkind: SourcemapMapKind,
@@ -1704,7 +1968,7 @@ class RUMApi:
 
     def update_rum_application(
         self,
-        id: str,
+        id: UUID,
         body: RUMApplicationUpdateRequest,
     ) -> RUMApplicationResponse:
         """Update a RUM application.
@@ -1713,7 +1977,7 @@ class RUMApi:
         This is a partial update: only the attributes present in the request are changed. ``data.id`` must match the ``id`` path parameter.
 
         :param id: ID of the RUM application, returned as ``application_id`` by ``GetRUMApplications`` and ``CreateRUMApplication``.
-        :type id: str
+        :type id: UUID
         :type body: RUMApplicationUpdateRequest
         :rtype: RUMApplicationResponse
         """
@@ -1723,3 +1987,26 @@ class RUMApi:
         kwargs["body"] = body
 
         return self._update_rum_application_endpoint.call_with_http_info(**kwargs)
+
+    def update_rum_geo_ip_processing(
+        self,
+        app_id: UUID,
+        body: RUMGeoIPProcessingUpdateRequest,
+    ) -> RUMGeoIPProcessingResponse:
+        """Update GeoIP processing configuration.
+
+        Update the GeoIP processing configuration of a RUM application.
+        This is a partial update: only the attributes present in the request are changed. ``data.type`` must be ``rum_geoip_processing`` and ``data.id`` must match the ``app_id`` path parameter, otherwise ``409`` is returned. ``409`` is also returned when the RUM pipelines of the organization change during the update: retry the request. The error ``detail`` tells the two cases apart.
+
+        :param app_id: RUM application ID.
+        :type app_id: UUID
+        :param body: The new GeoIP processing configuration.
+        :type body: RUMGeoIPProcessingUpdateRequest
+        :rtype: RUMGeoIPProcessingResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["app_id"] = app_id
+
+        kwargs["body"] = body
+
+        return self._update_rum_geo_ip_processing_endpoint.call_with_http_info(**kwargs)

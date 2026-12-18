@@ -16,7 +16,7 @@ use uv_static::EnvVars;
 
 use uv_test::package_server::PackageServer;
 use uv_test::packse::PackseServer;
-use uv_test::{uv_snapshot, venv_bin_path};
+use uv_test::{site_packages_path, uv_snapshot, venv_bin_path};
 
 #[test]
 fn tool_upgrade_empty() {
@@ -1069,7 +1069,7 @@ fn tool_upgrade_settings() {
 }
 
 #[test]
-fn tool_upgrade_no_binary_package_env_var() {
+fn tool_upgrade_build_package_lists() {
     let context = uv_test::test_context!("3.12")
         .with_filtered_exe_suffix()
         .with_tool_dirs();
@@ -1078,6 +1078,7 @@ fn tool_upgrade_no_binary_package_env_var() {
     uv_snapshot!(context.filters(), context.tool_install()
         .arg("black>=23")
         .arg("--resolution=lowest-direct")
+        .args(["--no-build-package", "saved"])
         .env(EnvVars::PATH, bin_dir.as_os_str()), @"
     exit_code: 0 (success)
     ----- stderr -----
@@ -1096,6 +1097,8 @@ fn tool_upgrade_no_binary_package_env_var() {
     uv_snapshot!(context.filters(), context.tool_upgrade()
         .arg("black")
         .arg("--resolution=highest")
+        .args(["--no-build-package", ":none:,kept"])
+        .args(["--no-binary-package", "cli"])
         .env(EnvVars::UV_NO_BINARY_PACKAGE, "iniconfig")
         .env(EnvVars::PATH, bin_dir.as_os_str()), @"
     exit_code: 0 (success)
@@ -1110,7 +1113,11 @@ fn tool_upgrade_no_binary_package_env_var() {
         toml::from_str(&context.read("tools/black/uv-receipt.toml")).unwrap();
     assert_snapshot!(
         receipt["tool"]["options"]["no-binary-package"].to_string(),
-        @r#"["iniconfig"]"#
+        @r#"["cli", "iniconfig"]"#
+    );
+    assert_snapshot!(
+        receipt["tool"]["options"]["no-build-package"].to_string(),
+        @r#"["kept"]"#
     );
 }
 
@@ -2190,6 +2197,37 @@ async fn tool_upgrade_lock_verifies_hashes() -> Result<()> {
              Computed:
                sha256:5327e0bb67cdb46800999de6dcf034bf0a5335702883494af0d8b7f6ca48cee4
     ");
+
+    Ok(())
+}
+
+/// Repairing a missing marker alone does not upgrade the tool or its dependencies.
+#[test]
+fn tool_upgrade_lock_requested_metadata() -> Result<()> {
+    let context = uv_test::test_context!("3.12")
+        .with_tool_dirs()
+        .with_env(EnvVars::UV_PREVIEW_FEATURES, "tool-install-locks")
+        .with_env(EnvVars::UV_OFFLINE, "1");
+
+    context
+        .tool_install()
+        .args(["simple-launcher", "--no-index", "--find-links"])
+        .arg(context.workspace_root.join("test/links"))
+        .assert()
+        .success();
+
+    let tool = context.temp_dir.child("tools/simple-launcher");
+    let site_packages = site_packages_path(&tool, "python3.12");
+    let marker = site_packages.join("simple_launcher-0.1.0.dist-info/REQUESTED");
+    fs_err::remove_file(&marker)?;
+
+    uv_snapshot!(context.filters(), context.tool_upgrade().arg("simple-launcher"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Nothing to upgrade
+    ");
+
+    assert!(marker.is_file());
 
     Ok(())
 }

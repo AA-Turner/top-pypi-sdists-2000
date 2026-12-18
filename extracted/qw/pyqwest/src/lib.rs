@@ -54,12 +54,13 @@ mod pyqwest {
     use common::decompress::{BrotliDecompressor, ZstdDecompressor};
     #[pymodule_export]
     use common::{
-        headername::HttpHeaderName, httpversion::HTTPVersion, proxy::Proxy, FullResponse,
+        headername::HttpHeaderName, http2settings::Http2Settings, httpversion::HTTPVersion,
+        proxy::Proxy, FullResponse,
     };
     #[pymodule_export]
     use headers::Headers;
     #[pymodule_export]
-    use pyerrors::{ReadError, StreamError, TooManyRedirects, WriteError};
+    use pyerrors::{DecodingError, ReadError, StreamError, TooManyRedirects, WriteError};
     #[pymodule_export]
     use shared::backoff::Backoff;
     #[pymodule_export]

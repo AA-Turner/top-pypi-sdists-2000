@@ -20,8 +20,11 @@ fn add_shared_args(mut command: Command) -> Command {
         .env(EnvVars::UV_CONCURRENT_INSTALLS, "8")
         .env(EnvVars::UV_CONCURRENT_CACHE_READS, "2")
         .env_remove(EnvVars::UV_EXCLUDE_NEWER)
-        .env_remove(EnvVars::UV_NATIVE_TLS)
-        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        // `--show-settings` includes the CA store for every command. Pin the system store
+        // to match the default on macOS and Windows and keep `--preview` from changing
+        // unrelated snapshots on Linux. Tests of the default or a configured store remove
+        // this override.
+        .env(EnvVars::UV_SYSTEM_CERTS, "1")
         .env_remove(EnvVars::UV_TLS_CA_STORE)
         .env_remove(EnvVars::UV_PYTHON_DOWNLOADS);
 
@@ -52,8 +55,10 @@ fn show_settings_returns_before_running_commands() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -189,8 +194,10 @@ fn pip_compile_baseline() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -404,8 +411,10 @@ fn publish_resolved_settings() -> anyhow::Result<()> {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -542,6 +551,7 @@ fn publish_resolved_settings() -> anyhow::Result<()> {
                     publish_url: None,
                     authenticate: Auto,
                     ignore_error_codes: None,
+                    ignore_file_sizes: false,
                     cache_control: None,
                     hash_algorithm: None,
                     exclude_newer: None,
@@ -599,8 +609,10 @@ fn pip_install_baseline() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -795,8 +807,10 @@ fn lock_baseline() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -927,8 +941,10 @@ fn version_baseline() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -1074,8 +1090,10 @@ fn tool_install_baseline() {
         network_settings: NetworkSettings {
             connectivity: Online,
             offline: Disabled,
-            tls_ca_stores: Bundled,
-            custom_certificates: [CERTIFICATES],
+            certificates: CertificateSettings {
+                custom: [CERTIFICATES],
+                stores: System,
+            },
             http_proxy: None,
             https_proxy: None,
             no_proxy: None,
@@ -1313,6 +1331,7 @@ fn resolve_uv_toml() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1470,6 +1489,7 @@ fn resolve_pyproject_toml() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1630,6 +1650,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1669,6 +1690,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1728,6 +1750,7 @@ fn resolve_index_url() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1820,6 +1843,7 @@ fn resolve_find_links() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1945,6 +1969,7 @@ fn resolve_top_level() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -1984,6 +2009,7 @@ fn resolve_top_level() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -2400,6 +2426,7 @@ fn resolve_both() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -2534,6 +2561,7 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -2949,6 +2977,7 @@ fn resolve_config_file() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -3433,6 +3462,7 @@ fn index_priority() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -3474,6 +3504,7 @@ fn index_priority() -> anyhow::Result<()> {
     +                    publish_url: None,
     +                    authenticate: Auto,
     +                    ignore_error_codes: None,
+    +                    ignore_file_sizes: false,
     +                    cache_control: None,
     +                    hash_algorithm: None,
     +                    exclude_newer: None,
@@ -3817,8 +3848,8 @@ fn index_by_name_from_user_configuration() -> anyhow::Result<()> {
     -                    authenticate: Auto,
     +                    authenticate: Always,
                          ignore_error_codes: None,
+                         ignore_file_sizes: false,
                          cache_control: None,
-                         hash_algorithm: None,
     ...
     ");
 
@@ -4120,7 +4151,6 @@ fn preview_features() {
     +            RejectDynamicVersionExact,
     +            IndexByName,
     +            ArtifactHashFiltering,
-    +            ContentAddressedCache,
     +            MissingExcludeNewerPackageLock,
     +            ResolutionInputs,
     +            BatchExport,
@@ -4133,6 +4163,8 @@ fn preview_features() {
     +            Http2KeepAlive,
     +            ProxyIndex,
     +            PypiAttestations,
+    +            LocalDateExcludeNewer,
+    +            SystemCertsDefault,
     +        ],
          },
          python_preference: Managed,
@@ -5032,71 +5064,90 @@ fn lock_ignores_compile_bytecode() {
 }
 
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "Configuration tests are not yet supported on Windows"
-)]
-fn system_certs_cli_aliases_override_env() {
-    let context = uv_test::test_context!("3.12");
+fn system_certs_cli_overrides_env() {
+    let context = uv_test::test_context_with_versions!(&[]);
 
     let baseline = capture_uv_snapshot!(
         context.filters(),
-        add_shared_args(context.version()).arg("--show-settings")
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .env(EnvVars::UV_SYSTEM_CERTS, "0")
     );
-
-    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings")
-        .arg("--no-native-tls")
-        .env(EnvVars::UV_SYSTEM_CERTS, "1"), @"
-    ...
-             malware_check_url: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `--no-native-tls` flag is deprecated and will be removed in a future release. Use `--tls-ca-store bundled` instead.
-    ...
-    "
-    );
-
-    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings")
-        .arg("--no-system-certs")
-        .env(EnvVars::UV_NATIVE_TLS, "1"), @"
-    ...
-             malware_check_url: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_TLS_CA_STORE=system` instead.
-    ...
-    "
-    );
-}
-
-#[cfg_attr(
-    windows,
-    ignore = "Configuration tests are not yet supported on Windows"
-)]
-#[test_case("1"; "enabled")]
-#[test_case("invalid"; "invalid")]
-fn system_certs_env_overrides_native_tls(native_tls: &str) {
-    let context = uv_test::test_context_with_versions!(&[]);
-    let mut command = add_shared_args(context.version());
-    command
-        .arg("--show-settings")
-        .env(EnvVars::UV_SYSTEM_CERTS, "0")
-        .env_remove(EnvVars::UV_NATIVE_TLS);
-    let baseline = capture_uv_snapshot!(context.filters(), &mut command);
 
     assert_eq!(
         baseline,
         capture_uv_snapshot!(
             context.filters(),
-            command.env(EnvVars::UV_NATIVE_TLS, native_tls)
+            add_shared_args(context.command())
+                .args(["cache", "dir", "--show-settings"])
+                .arg("--no-system-certs")
+                .env(EnvVars::UV_SYSTEM_CERTS, "1")
         )
     );
+}
+
+#[test]
+fn native_tls_flag_is_removed() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    uv_snapshot!(context.filters(), context.external_command(get_bin!())
+        .arg("--native-tls"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: unexpected argument '--native-tls' found
+
+    Usage: uv [OPTIONS] <COMMAND>
+
+    For more information, try '--help'.
+    ");
+}
+
+#[test]
+fn native_tls_env_is_ignored() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .env_remove(EnvVars::UV_SYSTEM_CERTS)
+            .env_remove("UV_NATIVE_TLS")
+    );
+
+    assert_eq!(
+        baseline,
+        capture_uv_snapshot!(
+            context.filters(),
+            add_shared_args(context.command())
+                .args(["cache", "dir", "--show-settings"])
+                .env_remove(EnvVars::UV_SYSTEM_CERTS)
+                .env("UV_NATIVE_TLS", "1")
+        )
+    );
+}
+
+#[test]
+fn native_tls_config_is_unknown() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str(indoc::indoc! {r#"
+            cache-dir = "configured-cache"
+            native-tls = true
+        "#})?;
+
+    uv_snapshot!(context.filters(), context.external_command(get_bin!())
+        .args(["cache", "dir"]), @r"
+    exit_code: 0 (success)
+    ----- stdout -----
+    configured-cache
+
+    ----- stderr -----
+    warning: Ignoring unknown setting `native-tls` in `uv.toml`
+    ");
+
+    Ok(())
 }
 
 #[test]
@@ -5104,65 +5155,160 @@ fn system_certs_env_overrides_native_tls(native_tls: &str) {
     windows,
     ignore = "Configuration tests are not yet supported on Windows"
 )]
-fn system_certs_config_aliases() -> anyhow::Result<()> {
-    let context = uv_test::test_context!("3.12");
-
-    let baseline = capture_uv_snapshot!(
-        context.filters(),
-        add_shared_args(context.version()).arg("--show-settings")
-    );
-
+fn system_certs_env_overrides_config() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
     let config = context.temp_dir.child("uv.toml");
     config.write_str("system-certs = true\n")?;
 
-    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings"), @"
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .env_remove(EnvVars::UV_SYSTEM_CERTS)
+    );
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.command())
+        .args(["cache", "dir", "--show-settings"])
+        .env(EnvVars::UV_SYSTEM_CERTS, "0"), @"
     ...
-         network_settings: NetworkSettings {
-             connectivity: Online,
              offline: Disabled,
-    -        tls_ca_stores: Bundled,
-    +        tls_ca_stores: System,
-             custom_certificates: [CERTIFICATES],
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: System,
+    +            stores: Bundled,
+             },
              http_proxy: None,
              https_proxy: None,
     ...
     "
     );
 
-    assert_eq!(
-        baseline,
-        capture_uv_snapshot!(
-            context.filters(),
-            add_shared_args(context.version())
-                .arg("--show-settings")
-                .env(EnvVars::UV_SYSTEM_CERTS, "0")
-        )
+    Ok(())
+}
+
+#[test]
+fn system_certs_platform_default() {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let expected = if cfg!(any(target_os = "macos", windows)) {
+        "--system-certs"
+    } else {
+        "--no-system-certs"
+    };
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .env_remove(EnvVars::UV_SYSTEM_CERTS)
+            .args(["cache", "dir", "--show-settings"])
+            .arg(expected)
     );
 
-    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings")
-        .env(EnvVars::UV_NATIVE_TLS, "0"), @"
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.command())
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .args(["cache", "dir", "--show-settings"]), @"");
+}
+
+#[test]
+fn system_certs_default_preview_feature() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let expected = if cfg!(any(target_os = "macos", windows, target_os = "linux")) {
+        "--system-certs"
+    } else {
+        "--no-system-certs"
+    };
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--preview-features", "system-certs-default"])
+            .arg(expected)
+            .env_remove(EnvVars::UV_SYSTEM_CERTS)
+    );
+    diff_uv_snapshot!(
+        context.filters(),
+        &baseline,
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--preview-features", "system-certs-default"])
+            .env_remove(EnvVars::UV_SYSTEM_CERTS),
+        @""
+    );
+
+    // The global preview state does not include features from `uv.toml` until settings are resolved.
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str("preview-features = [\"system-certs-default\"]\n")?;
+    diff_uv_snapshot!(
+        context.filters(),
+        &baseline,
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .env_remove(EnvVars::UV_SYSTEM_CERTS),
+        @""
+    );
+
+    let bundled = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--preview-features", "system-certs-default"])
+            .args(["--tls-ca-store", "bundled"])
+    );
+    diff_uv_snapshot!(
+        context.filters(),
+        &bundled,
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--preview-features", "system-certs-default"])
+            .env(EnvVars::UV_SYSTEM_CERTS, "false"),
+        @""
+    );
+
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str("system-certs = false\n")?;
+    diff_uv_snapshot!(
+        context.filters(),
+        &bundled,
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--preview-features", "system-certs-default"])
+            .env_remove(EnvVars::UV_SYSTEM_CERTS),
+        @""
+    );
+    Ok(())
+}
+
+/// With all previews enabled, Linux uses the same default store as macOS and Windows.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[test]
+fn system_certs_all_previews() {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.command())
+            .env_remove(EnvVars::UV_SYSTEM_CERTS)
+            .args(["cache", "dir", "--show-settings"])
+            .arg("--preview")
+    );
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.command())
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
+        .args(["cache", "dir", "--show-settings"])
+        .arg("--preview")
+        .arg("--no-system-certs"), @"
     ...
-             malware_check_url: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_TLS_CA_STORE=bundled` instead.
+             offline: Disabled,
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: System,
+    +            stores: Bundled,
+             },
+             http_proxy: None,
+             https_proxy: None,
     ...
     ");
-
-    config.write_str(indoc::indoc! {r"
-        system-certs = false
-        native-tls = true
-    "})?;
-
-    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings"), @""
-    );
-
-    Ok(())
 }
 
 #[test]
@@ -5170,19 +5316,21 @@ fn tls_ca_store() {
     let context = uv_test::test_context_with_versions!(&[]);
     let baseline = capture_uv_snapshot!(
         context.filters(),
-        add_shared_args(context.command()).args(["cache", "dir", "--show-settings"])
+        add_shared_args(context.command())
+            .args(["cache", "dir", "--show-settings"])
+            .args(["--tls-ca-store", "bundled"])
     );
 
     let both = diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.command())
         .args(["cache", "dir", "--show-settings"])
         .args(["--tls-ca-store", "system,bundled"]), @"
     ...
-         network_settings: NetworkSettings {
-             connectivity: Online,
              offline: Disabled,
-    -        tls_ca_stores: Bundled,
-    +        tls_ca_stores: SystemAndBundled,
-             custom_certificates: [CERTIFICATES],
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: Bundled,
+    +            stores: SystemAndBundled,
+             },
              http_proxy: None,
              https_proxy: None,
     ...
@@ -5204,25 +5352,25 @@ fn tls_ca_store_config_precedence() -> anyhow::Result<()> {
     let context = uv_test::test_context_with_versions!(&[]);
     let baseline = capture_uv_snapshot!(
         context.filters(),
-        add_shared_args(context.version()).arg("--show-settings")
+        add_shared_args(context.version()).args(["--show-settings", "--no-system-certs"])
     );
 
     let config = context.temp_dir.child("uv.toml");
     config.write_str(indoc::indoc! {r#"
         tls-ca-store = ["system", "bundled"]
         system-certs = true
-        native-tls = false
     "#})?;
 
     diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.version())
-        .arg("--show-settings"), @"
+        .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS), @"
     ...
-         network_settings: NetworkSettings {
-             connectivity: Online,
              offline: Disabled,
-    -        tls_ca_stores: Bundled,
-    +        tls_ca_stores: SystemAndBundled,
-             custom_certificates: [CERTIFICATES],
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: Bundled,
+    +            stores: SystemAndBundled,
+             },
              http_proxy: None,
              https_proxy: None,
     ...
@@ -5255,14 +5403,15 @@ fn tls_ca_store_project_replaces_user_selection() -> anyhow::Result<()> {
     let user_config = context.user_config_dir.child("uv").child("uv.toml");
     user_config.write_str(r#"tls-ca-store = ["mozilla", "system"]"#)?;
     diff_uv_snapshot!(context.filters(), &system, add_shared_args(context.version())
-        .arg("--show-settings"), @"
+        .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS), @"
     ...
-         network_settings: NetworkSettings {
-             connectivity: Online,
              offline: Disabled,
-    -        tls_ca_stores: System,
-    +        tls_ca_stores: SystemAndBundled,
-             custom_certificates: [CERTIFICATES],
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: System,
+    +            stores: SystemAndBundled,
+             },
              http_proxy: None,
              https_proxy: None,
     ...
@@ -5274,14 +5423,16 @@ fn tls_ca_store_project_replaces_user_selection() -> anyhow::Result<()> {
         tls-ca-store = "system"
     "#})?;
     diff_uv_snapshot!(context.filters(), &system, add_shared_args(context.version())
-        .arg("--show-settings"), @"");
+        .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS), @"");
 
     project_config.write_str(indoc::indoc! {r"
         [tool.uv]
         system-certs = true
     "})?;
     diff_uv_snapshot!(context.filters(), &system, add_shared_args(context.version())
-        .arg("--show-settings"), @"");
+        .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS), @"");
 
     Ok(())
 }
@@ -5295,34 +5446,28 @@ fn tls_ca_store_precedence_across_three_files() -> anyhow::Result<()> {
     let context = uv_test::test_context_with_versions!(&[]);
     let bundled = capture_uv_snapshot!(
         context.filters(),
-        add_shared_args(context.version()).arg("--show-settings")
+        add_shared_args(context.version()).args(["--show-settings", "--no-system-certs"])
     );
 
     let project = context.temp_dir.child("uv.toml");
     let user = context.user_config_dir.child("uv").child("uv.toml");
     let system_dir = context.root.child("system");
     let system = system_dir.child("uv").child("uv.toml");
-    project.write_str("native-tls = true")?;
+    project.write_str("system-certs = true")?;
     user.write_str(r#"tls-ca-store = "webpki""#)?;
 
     let project_selection = diff_uv_snapshot!(context.filters(), &bundled, add_shared_args(context.version())
-        .arg("--show-settings"), @r#"
+        .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS), @r#"
     ...
-         network_settings: NetworkSettings {
-             connectivity: Online,
              offline: Disabled,
-    -        tls_ca_stores: Bundled,
-    +        tls_ca_stores: System,
-             custom_certificates: [CERTIFICATES],
+             certificates: CertificateSettings {
+                 custom: [CERTIFICATES],
+    -            stores: Bundled,
+    +            stores: System,
+             },
              http_proxy: None,
              https_proxy: None,
-    ...
-             malware_check_url: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `native-tls` setting is deprecated and will be removed in a future release. Use `tls-ca-store = "system"` instead.
     ...
     "#);
 
@@ -5330,13 +5475,14 @@ fn tls_ca_store_precedence_across_three_files() -> anyhow::Result<()> {
     let mut command = add_shared_args(context.version());
     command
         .arg("--show-settings")
+        .env_remove(EnvVars::UV_SYSTEM_CERTS)
         .env(EnvVars::XDG_CONFIG_DIRS, system_dir.path())
         .env_remove(EnvVars::UV_NO_SYSTEM_CONFIG);
     diff_uv_snapshot!(context.filters(), &project_selection, &mut command, @"");
 
-    // With only legacy settings, `system-certs` wins even in a lower-priority file.
+    // The project selection also takes precedence over the same key in the user file.
     user.write_str("system-certs = false")?;
-    diff_uv_snapshot!(context.filters(), &bundled, &mut command, @"");
+    diff_uv_snapshot!(context.filters(), &project_selection, &mut command, @"");
 
     // The project must still win if the last file is the first to set `tls-ca-store`.
     system.write_str(r#"tls-ca-store = "bundled""#)?;
@@ -5412,6 +5558,184 @@ fn tls_ca_store_invalid_env_store() {
     ----- stderr -----
     error: Failed to parse environment variable `UV_TLS_CA_STORE` with invalid value `system,unknown`: unknown CA store `unknown`, expected `system` or `bundled` (aliases `webpki` and `mozilla`)
     ");
+}
+
+#[test]
+fn pip_tree_ignores_build_environment() {
+    let context = uv_test::test_context!("3.12");
+
+    context
+        .pip_tree()
+        .arg("--show-settings")
+        .env(EnvVars::UV_NO_BINARY, "invalid")
+        .env(EnvVars::UV_NO_BUILD, "invalid")
+        .assert()
+        .success();
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "Configuration tests are not yet supported on Windows"
+)]
+fn pip_build_env_false_overrides_config() -> anyhow::Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.pip_sync()).args(["--show-settings", "requirements.txt"])
+    );
+
+    let config = context.temp_dir.child("uv.toml");
+    config.write_str(indoc::indoc! {r#"
+        no-binary = true
+        no-build = true
+
+        [pip]
+        no-binary = [":all:"]
+        only-binary = [":all:"]
+    "#})?;
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.pip_sync())
+        .args(["--show-settings", "requirements.txt"])
+        .env(EnvVars::UV_NO_BINARY, "0")
+        .env(EnvVars::UV_NO_BINARY_PACKAGE, "a")
+        .env(EnvVars::UV_NO_BUILD, "0")
+        .env(EnvVars::UV_NO_BUILD_PACKAGE, "b"), @"");
+
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "Configuration tests are not yet supported on Windows"
+)]
+fn pip_build_cli_overrides_environment() -> anyhow::Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.pip_install()).args(["--show-settings", "-r", "requirements.in"])
+    );
+
+    let config = context.temp_dir.child("uv.toml");
+    config.write_str(indoc::indoc! {r#"
+        no-binary-package = ["a"]
+
+        [pip]
+        only-binary = ["b"]
+    "#})?;
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.pip_install())
+        .args(["--show-settings", "-r", "requirements.in"])
+        .args(["--no-binary", ":none:", "--only-binary", ":none:"])
+        .env(EnvVars::UV_NO_BINARY, "1")
+        .env(EnvVars::UV_NO_BUILD, "1"), @"");
+
+    config.write_str("[pip]\nno-build = true\n")?;
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.pip_install())
+        .args(["--show-settings", "-r", "requirements.in", "--build"])
+        .env(EnvVars::UV_NO_BUILD, "invalid")
+        .env(EnvVars::UV_NO_BUILD_PACKAGE, "a"), @"");
+
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "Configuration tests are not yet supported on Windows"
+)]
+fn build_policy_package_lists_extend_environment_and_config() -> anyhow::Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.sync()).arg("--show-settings")
+    );
+
+    let config = context.temp_dir.child("uv.toml");
+    config.write_str(indoc::indoc! {r#"
+        no-binary-package = ["configured-binary"]
+        no-build-package = ["configured-build"]
+    "#})?;
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.sync())
+        .arg("--show-settings")
+        .args(["--no-binary-package", "cli-binary other-binary"])
+        .args(["--no-build-package", "cli-build"])
+        .env(EnvVars::UV_NO_BINARY_PACKAGE, "env-binary")
+        .env(EnvVars::UV_NO_BUILD_PACKAGE, "env-build"), @r#"
+    ...
+         settings: ResolverInstallerSettings {
+             resolver: ResolverSettings {
+                 build_options: BuildOptions {
+    -                no_binary: None,
+    -                no_build: None,
+    +                no_binary: Packages(
+    +                    [
+    +                        PackageName(
+    +                            "cli-binary",
+    +                        ),
+    +                        PackageName(
+    +                            "other-binary",
+    +                        ),
+    +                        PackageName(
+    +                            "env-binary",
+    +                        ),
+    +                        PackageName(
+    +                            "configured-binary",
+    +                        ),
+    +                    ],
+    +                ),
+    +                no_build: Packages(
+    +                    [
+    +                        PackageName(
+    +                            "cli-build",
+    +                        ),
+    +                        PackageName(
+    +                            "env-build",
+    +                        ),
+    +                        PackageName(
+    +                            "configured-build",
+    +                        ),
+    +                    ],
+    +                ),
+                 },
+                 config_setting: ConfigSettings(
+                     {},
+    ...
+    "#);
+
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "Configuration tests are not yet supported on Windows"
+)]
+fn build_policy_package_lists_clear_environment_and_config() -> anyhow::Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let baseline = capture_uv_snapshot!(
+        context.filters(),
+        add_shared_args(context.sync())
+            .arg("--show-settings")
+            .args(["--no-binary-package", "kept"])
+    );
+
+    let config = context.temp_dir.child("uv.toml");
+    config.write_str(indoc::indoc! {r#"
+        no-binary-package = ["configured-binary"]
+        no-build-package = ["configured-build"]
+    "#})?;
+
+    diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.sync())
+        .arg("--show-settings")
+        .args(["--no-binary-package", "discarded", "--no-binary-package", ":none:,kept"])
+        .args(["--no-build-package", ":none:"])
+        .env(EnvVars::UV_NO_BINARY_PACKAGE, "env-binary")
+        .env(EnvVars::UV_NO_BUILD_PACKAGE, "env-build"), @"");
+
+    Ok(())
 }
 
 /// Track the interactions between `upgrade` and `upgrade-package` across the `uv pip` CLI and a

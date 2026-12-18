@@ -411,6 +411,14 @@ ZonedDateTime(\"2023-10-29 01:15:00+01:00[Europe/London]\")
 >>> ZonedDateTime(datetime(2020, 8, 15, 23, 12, tzinfo=ZoneInfo(\"Europe/London\")))
 ZonedDateTime(\"2020-08-15 23:12:00+01:00[Europe/London]\")
 
+The constructor takes no offset: the time zone and ``disambiguation=``
+determine it. If you have an offset, build an :class:`OffsetDateTime`
+and call :meth:`~OffsetDateTime.assume_tz`, which checks the offset
+against the time zone:
+
+>>> OffsetDateTime(2023, 10, 29, 1, 15, offset=hours(1)).assume_tz(\"Europe/London\")
+ZonedDateTime(\"2023-10-29 01:15:00+01:00[Europe/London]\")
+
 Convert to other types to discard time zone information:
 
 >>> d = ZonedDateTime(2024, 7, 1, 12, tz=\"Europe/Amsterdam\")
@@ -1803,8 +1811,9 @@ The total duration in the given unit.
 Parameters
 ----------
 unit
-    The unit to sum into. ``\"nanoseconds\"`` gives an ``int``, any
-    other unit a ``float``.
+    The unit to sum into. ``\"nanoseconds\"`` gives an exact ``int``.
+    Any other unit gives the nearest ``float``, which can't resolve
+    every nanosecond of a delta longer than about 104 days.
 relative_to
     The reference the calendar units are resolved against. Required
     for years and months, whose length depends on the date. Without
@@ -2144,8 +2153,10 @@ local time stays on its side of the transition, whatever
 ``disambiguation=`` says. A skipped local time, a changed ``tz=``,
 or an offset that no longer applies falls to ``disambiguation=``,
 which is ``\"compatible\"`` with :class:`ImplicitDisambiguationWarning`
-when omitted. A stated ``tz=`` keeps the local fields and moves the
-instant; :meth:`to_tz` keeps the instant. See
+when omitted. So ``disambiguation=\"raise\"`` raises only where the
+offset settles nothing. To resolve the new local time from scratch,
+go through :meth:`to_plain`. A stated ``tz=`` keeps the local fields
+and moves the instant; :meth:`to_tz` keeps the instant. See
 :ref:`offset-preserving`.
 
 >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz=\"Europe/Paris\", disambiguation=\"later\")
@@ -2153,6 +2164,12 @@ instant; :meth:`to_tz` keeps the instant. See
 ZonedDateTime(\"2023-10-29 02:45:00+01:00[Europe/Paris]\")
 >>> d.replace(minute=45, disambiguation=\"earlier\")  # the offset still decides
 ZonedDateTime(\"2023-10-29 02:45:00+01:00[Europe/Paris]\")
+>>> d.replace(minute=45, disambiguation=\"raise\")  # so this doesn't raise
+ZonedDateTime(\"2023-10-29 02:45:00+01:00[Europe/Paris]\")
+>>> d.to_plain().replace(minute=45).assume_tz(d.tz_id, disambiguation=\"raise\")
+Traceback (most recent call last):
+  ...
+whenever.RepeatedTime: 2023-10-29 02:45:00 is repeated in time zone 'Europe/Paris'
 
 Pass ``SYSTEM_TZ`` as ``tz=`` for the system time zone.
 
@@ -2171,7 +2188,8 @@ Create a new instance with the date replaced
 
 See :meth:`replace`: the current offset is kept while it applies to
 the new local time; otherwise ``disambiguation=`` decides, with
-:class:`ImplicitDisambiguationWarning` when omitted.
+:class:`ImplicitDisambiguationWarning` when omitted. To resolve the
+new local time from scratch, go through :meth:`to_plain`.
 
 >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz=\"Europe/Paris\", disambiguation=\"later\")
 >>> d.replace_date(Date(2023, 10, 30))
@@ -2185,11 +2203,18 @@ Create a new instance with the time replaced
 
 See :meth:`replace`: the current offset is kept while it applies to
 the new local time; otherwise ``disambiguation=`` decides, with
-:class:`ImplicitDisambiguationWarning` when omitted.
+:class:`ImplicitDisambiguationWarning` when omitted. To resolve the
+new local time from scratch, go through :meth:`to_plain`.
 
 >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz=\"Europe/Paris\", disambiguation=\"later\")
 >>> d.replace_time(Time(12))
 ZonedDateTime(\"2023-10-29 12:00:00+01:00[Europe/Paris]\")
+>>> d.replace_time(Time(2, 45), disambiguation=\"raise\")  # the offset decides
+ZonedDateTime(\"2023-10-29 02:45:00+01:00[Europe/Paris]\")
+>>> d.to_plain().replace_time(Time(2, 45)).assume_tz(d.tz_id, disambiguation=\"raise\")
+Traceback (most recent call last):
+  ...
+whenever.RepeatedTime: 2023-10-29 02:45:00 is repeated in time zone 'Europe/Paris'
 ";
 pub(crate) const ZONEDDATETIME_ROUND: &CStr = c"\
 round($self, unit='second', /, *, increment=..., mode='half_even')
@@ -2532,7 +2557,7 @@ ZonedDateTime(\"2021-01-02 03:04:05+01:00[Europe/Paris]\")
 pub(crate) const LOCALTIME_YEAR: &CStr = c"\
 The year component of the datetime";
 pub(crate) const CANNOT_ROUND_DAY_MSG: &CStr = c"cannot round an Instant to a day: an Instant has no calendar; use 'hour' with increment=24 for exactly 24 hours";
-pub(crate) const DAYS_NOT_ALWAYS_24H_MSG: &CStr = c"You are using days or weeks as exact time, so Whenever will treat each day as exactly 24 hours. A calendar day can be 23 or 25 hours during a DST transition, so this may differ from calendar arithmetic. If you mean calendar days, perform the operation on a ZonedDateTime or pass `relative_to=...` where supported. If fixed 24-hour periods are intentional, pass `days_assumed_24h_ok=True`. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
+pub(crate) const DAYS_NOT_ALWAYS_24H_MSG: &CStr = c"You are using days or weeks as exact time, so `whenever` will treat each day as exactly 24 hours. A calendar day can be 23 or 25 hours during a DST transition, so this may differ from calendar arithmetic. If you mean calendar days, perform the operation on a ZonedDateTime or pass `relative_to=...` where supported. If fixed 24-hour periods are intentional, pass `days_assumed_24h_ok=True`. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
 pub(crate) const FORMAT_ISO_NO_TZ_MSG: &CStr = c"the time zone has no ID; use tz_id_display='if_available' or 'omit'";
 pub(crate) const IMPLICIT_DISAMBIGUATION_MSG: &CStr = c"resolving a local datetime that is repeated or skipped by a time zone transition without an explicit disambiguation policy can silently select the wrong instant; pass disambiguation='compatible', 'earlier', 'later', or 'raise'. See https://whenever.readthedocs.io/en/latest/guide/resolving-local-times.html";
 pub(crate) const INTEGER_OFFSET_DEPRECATION_MSG: &CStr = c"integer offsets are deprecated because their unit is implicit; pass a TimeDelta instead, for example hours(2)";
@@ -2548,7 +2573,7 @@ pub(crate) const PLAIN_DIFF_UNAWARE_MSG: &CStr = c"Calculating the difference be
 pub(crate) const PLAIN_RELATIVE_TO_UNAWARE_MSG: &CStr = c"Using a PlainDateTime as reference does not account for time zone transitions: without a time zone, converting between calendar units (months, days) and exact time units (hours, seconds) is ambiguous across DST boundaries. Use .assume_tz('<tz>') for results that account for the time zone. If time zone transitions are intentionally irrelevant here, pass `naive_arithmetic_ok=True`. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
 pub(crate) const PLAIN_SHIFT_UNAWARE_MSG: &CStr = c"Shifting a PlainDateTime by exact time units does not account for time zone transitions that may occur in the interval (e.g. adding 2 hours to 2023-03-26 01:30 in Amsterdam crosses the spring-forward transition, so only 1 real hour has passed). Use .assume_tz('<tz>') + delta if you know the time zone. If time zone transitions are intentionally irrelevant here, pass `naive_arithmetic_ok=True` to `add()`, `subtract()`, `difference()`, `since()`, or `until()`; `+` and `-` take no keyword. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
 pub(crate) const RANGE_MSG: &CStr = c"value or calculation out of range";
-pub(crate) const STALE_OFFSET_CALENDAR_MSG: &CStr = c"You are calculating calendar units relative to an OffsetDateTime. Because it contains only a fixed offset, Whenever must assume that the offset remains constant throughout the calculation. That offset may be stale relative to the source time zone during part of the period if the value represents a region that crosses a DST or other rule change. Use a ZonedDateTime for calendar arithmetic that accounts for the time zone. If the fixed-offset assumption is intentional, pass `stale_offset_ok=True`. For comprehensive OffsetDateTime guidance, see https://whenever.readthedocs.io/en/latest/guide/choosing-a-type.html#offset-datetime-guidance for details and examples. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
+pub(crate) const STALE_OFFSET_CALENDAR_MSG: &CStr = c"You are calculating calendar units relative to an OffsetDateTime. Because it contains only a fixed offset, `whenever` must assume that the offset remains constant throughout the calculation. That offset may be stale relative to the source time zone during part of the period if the value represents a region that crosses a DST or other rule change. Use a ZonedDateTime for calendar arithmetic that accounts for the time zone. If the fixed-offset assumption is intentional, pass `stale_offset_ok=True`. For comprehensive OffsetDateTime guidance, see https://whenever.readthedocs.io/en/latest/guide/choosing-a-type.html#offset-datetime-guidance for details and examples. For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
 pub(crate) const WARNING_HANDLING_DOCS_MSG: &CStr = c"For project-wide warning configuration, see https://whenever.readthedocs.io/en/latest/guide/warnings.html";
 pub(crate) const WEEK_UNIT_MSG: &CStr = c"invalid unit: 'week', use 'week_mon' or 'week_sun'";
 pub(crate) const ZONEINFO_NO_KEY_MSG: &CStr = c"tzinfo has no time zone ID (ZoneInfo.key is None); pass key= to ZoneInfo.from_file(), or use OffsetDateTime() to keep only the offset";

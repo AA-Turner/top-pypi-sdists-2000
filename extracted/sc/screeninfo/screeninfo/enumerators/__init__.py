@@ -1,6 +1,23 @@
-import screeninfo.enumerators.cygwin
-import screeninfo.enumerators.drm
-import screeninfo.enumerators.osx
-import screeninfo.enumerators.windows
-import screeninfo.enumerators.xinerama
-import screeninfo.enumerators.xrandr
+"""One module per way of listing monitors, each with enumerate_monitors()."""
+
+from screeninfo.enumerators import (
+    browser,
+    cygwin,
+    drm,
+    osx,
+    windows,
+    wsl,
+    xinerama,
+    xrandr,
+)
+
+__all__ = [
+    "browser",
+    "cygwin",
+    "drm",
+    "osx",
+    "windows",
+    "wsl",
+    "xinerama",
+    "xrandr",
+]

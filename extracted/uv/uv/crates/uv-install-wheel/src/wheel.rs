@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::io;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -25,7 +24,8 @@ use uv_shell::escape_posix_for_single_quotes;
 use uv_trampoline_builder::windows_script_launcher;
 use uv_warnings::warn_user_once;
 
-use crate::record::RecordEntry;
+use crate::record::{RecordEntry, read_record, write_record};
+use crate::requested::remove_requested_entries;
 use crate::script::{EntryPoints, Script};
 use crate::{Error, FormatError, Layout};
 
@@ -360,16 +360,15 @@ impl<'script> ValidatedScript<'script> {
     }
 }
 
-/// Create the wrapper scripts in the bin folder of the venv for launching console scripts.
+/// Create the console and GUI wrappers in the virtual environment's scripts directory.
 pub(crate) fn write_script_entrypoints(
     layout: &Layout,
     relocatable: bool,
     site_packages: &Path,
-    entrypoints: &[Script],
+    entry_points: &EntryPoints,
     record: &mut Vec<RecordEntry>,
-    is_gui: bool,
 ) -> Result<(), Error> {
-    for script in entrypoints {
+    for (script, is_gui) in entry_points.iter() {
         let script = ValidatedScript::try_from_script(script, layout)?;
         let entrypoint_relative = script.relative_to_site_package(site_packages)?;
 
@@ -497,6 +496,17 @@ fn move_folder_recorded(
     site_packages: &Path,
     record: &mut [RecordEntry],
 ) -> Result<(), Error> {
+    // Index only the subtree we relocate. Scanning the entire RECORD for every file
+    // is quadratic for wheels that ship many files in .data.
+    let prefix = src_dir
+        .strip_prefix(site_packages)
+        .expect("prefix must not change");
+    let mut entries = FxHashMap::default();
+    for entry in record {
+        if let Ok(relative) = Path::new(&entry.path).strip_prefix(prefix) {
+            entries.entry(relative.to_path_buf()).or_insert(entry);
+        }
+    }
     let mut rename_or_copy = RenameOrCopy::default();
     for entry in WalkDir::new(src_dir) {
         let entry = entry?;
@@ -506,31 +516,23 @@ fn move_folder_recorded(
         let relative_to_data = src
             .strip_prefix(src_dir)
             .expect("walkdir prefix must not change");
-        // This is the path stored in RECORD
-        // e.g. for data it's with .data/data/
-        let relative_to_site_packages = src
-            .strip_prefix(site_packages)
-            .expect("prefix must not change");
         let target = dest_dir.join(relative_to_data);
         if entry.file_type().is_dir() {
             fs::create_dir_all(&target)?;
         } else if entry.depth() == 0 {
             // The root maps to the destination directory itself. Copying a file there would
             // stage it in the destination's parent, potentially outside the environment.
-            return Err(FormatError::WheelDataNotDirectory(
-                relative_to_site_packages.to_path_buf(),
-            )
-            .into());
+            return Err(FormatError::WheelDataNotDirectory(prefix.to_path_buf()).into());
         } else {
             validate_data_script_destination(&target, scripts)?;
             rename_or_copy.rename_or_copy(src, &target)?;
-            let entry = record
-                .iter_mut()
-                .find(|entry| Path::new(&entry.path) == relative_to_site_packages)
-                .ok_or_else(|| FormatError::RecordFile {
-                    relative: relative_to_site_packages.to_path_buf(),
-                    absolute: src.to_path_buf(),
-                })?;
+            let entry =
+                entries
+                    .remove(relative_to_data)
+                    .ok_or_else(|| FormatError::RecordFile {
+                        relative: prefix.join(relative_to_data),
+                        absolute: src.to_path_buf(),
+                    })?;
             entry.path = relative_to(&target, site_packages)?
                 .portable_display()
                 .to_string();
@@ -764,8 +766,7 @@ pub(crate) fn install_data(
     site_packages: &Path,
     data_dir: &Path,
     dist_name: &PackageName,
-    console_scripts: &[Script],
-    gui_scripts: &[Script],
+    entry_points: &EntryPoints,
     record: &mut [RecordEntry],
 ) -> Result<(), Error> {
     for entry in fs::read_dir(data_dir)? {
@@ -807,10 +808,9 @@ pub(crate) fn install_data(
                         .or_else(|| name.strip_suffix("-script.py"))
                         .or_else(|| name.strip_suffix(".pya"))
                         .unwrap_or(&name);
-                    if console_scripts
+                    if entry_points
                         .iter()
-                        .chain(gui_scripts)
-                        .any(|script| script.name == match_name)
+                        .any(|(script, _)| script.name == match_name)
                     {
                         continue;
                     }
@@ -882,10 +882,7 @@ pub(crate) fn install_data(
     Ok(())
 }
 
-/// Write the content to a file and add the hash to the RECORD list
-///
-/// We still the path in the absolute path to the site packages and the relative path in the
-/// site packages because we must only record the relative path in RECORD
+/// Write a file under `site_packages` and record its relative path and hash in `RECORD`.
 fn write_file_recorded(
     site_packages: &Path,
     relative_path: &Path,
@@ -900,17 +897,11 @@ fn write_file_recorded(
 
     uv_fs::write_atomic_sync(site_packages.join(relative_path), content.as_ref())?;
 
-    let hash = Sha256::new().chain_update(content.as_ref()).finalize();
-    let encoded_hash = format!("sha256={}", BASE64URL_NOPAD.encode(&hash));
-    record.push(RecordEntry {
-        path: relative_path.portable_display().to_string(),
-        hash: Some(encoded_hash),
-        size: Some(content.as_ref().len() as u64),
-    });
+    record.push(RecordEntry::from_bytes(relative_path, content.as_ref()));
     Ok(())
 }
 
-/// Adds `INSTALLER`, `REQUESTED` and `direct_url.json` to the .dist-info dir
+/// Write installer metadata to the wheel's `.dist-info` directory and update its `RECORD` entries.
 pub(crate) fn write_installer_metadata<Cache: serde::Serialize, Build: serde::Serialize>(
     site_packages: &Path,
     dist_info_prefix: &str,
@@ -922,8 +913,15 @@ pub(crate) fn write_installer_metadata<Cache: serde::Serialize, Build: serde::Se
     record: &mut Vec<RecordEntry>,
 ) -> Result<(), Error> {
     let dist_info_dir = PathBuf::from(format!("{dist_info_prefix}.dist-info"));
+    // A marker can come from the wheel or an earlier installation into the same directory.
+    let relative = dist_info_dir.join("REQUESTED");
+    remove_requested_entries(record, site_packages, &relative);
     if requested {
-        write_file_recorded(site_packages, &dist_info_dir.join("REQUESTED"), "", record)?;
+        write_file_recorded(site_packages, &relative, "", record)?;
+    } else if let Err(err) = fs::remove_file(site_packages.join(relative))
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        return Err(err.into());
     }
     if let Some(direct_url) = direct_url {
         write_file_recorded(
@@ -982,54 +980,6 @@ fn get_relocatable_executable(
     })
 }
 
-/// Reads the record file
-/// <https://www.python.org/dev/peps/pep-0376/#record>
-pub fn read_record_into_iter(
-    record: impl Read,
-) -> impl Iterator<Item = Result<RecordEntry, Error>> {
-    csv::ReaderBuilder::new()
-        .has_headers(false)
-        .escape(Some(b'"'))
-        .from_reader(record)
-        .into_deserialize()
-        .map(|entry| {
-            let entry: RecordEntry = entry?;
-            Ok(RecordEntry {
-                // selenium uses absolute paths for some reason
-                path: entry.path.trim_start_matches('/').to_string(),
-                ..entry
-            })
-        })
-}
-
-pub fn read_record(record: impl Read) -> Result<Vec<RecordEntry>, Error> {
-    read_record_into_iter(record).collect()
-}
-
-pub(crate) fn write_record(
-    site_packages: &Path,
-    dist_info_prefix: &str,
-    mut record: Vec<RecordEntry>,
-) -> Result<(), Error> {
-    // A file relocated from `.data` can link the installed RECORD back to the wheel cache.
-    // Write a new file in the same directory so we can replace the link atomically.
-    let dist_info = site_packages.join(format!("{dist_info_prefix}.dist-info"));
-    let temp_file = uv_fs::tempfile_in(&dist_info)?;
-    let mut record_writer = csv::WriterBuilder::new()
-        .has_headers(false)
-        .escape(b'"')
-        .from_writer(temp_file);
-    record.sort();
-    for entry in record {
-        record_writer.serialize(entry)?;
-    }
-    let temp_file = record_writer
-        .into_inner()
-        .map_err(csv::IntoInnerError::into_error)?;
-    persist_with_retry_sync(temp_file, dist_info.join("RECORD"))?;
-    Ok(())
-}
-
 /// Validate the RECORD and heal missing or invalid RECORD files.
 ///
 /// The [wheel specification] (currently) requires `RECORD` in the `.dist-info` directory.
@@ -1052,7 +1002,7 @@ pub fn validate_and_heal_record<'a>(
     dist: impl Display,
 ) -> Result<Option<PathBuf>, Error> {
     // On the filesystem: The unpacked files of the wheel.
-    let mut files: BTreeMap<&Path, u64> = unpacked_wheel.into_iter().collect();
+    let mut files: FxHashMap<&Path, u64> = unpacked_wheel.into_iter().collect();
 
     // In the record: The files we expect in the wheel.
     let dist_info_prefix = find_dist_info(wheel_dir)?;
@@ -1112,6 +1062,7 @@ pub fn validate_and_heal_record<'a>(
                 "Files `{}` are in the wheel archive for `{dist}` but missing from `RECORD`",
                 files
                     .keys()
+                    .sorted_unstable()
                     .map(Simplified::simplified_display)
                     .join("`, `")
             );
@@ -1217,28 +1168,6 @@ pub(crate) fn dist_info_metadata(
     Ok(fs::read(metadata_file)?)
 }
 
-/// Parses the `entry_points.txt` entry in the wheel for console scripts
-///
-/// Returns (`script_name`, module, function)
-///
-/// Extras declared by an entry point are accepted but ignored.
-pub(crate) fn parse_scripts(
-    wheel: impl AsRef<Path>,
-    dist_info_prefix: &str,
-    python_minor: u8,
-) -> Result<(Vec<Script>, Vec<Script>), Error> {
-    let entry_points_path = wheel
-        .as_ref()
-        .join(format!("{dist_info_prefix}.dist-info/entry_points.txt"));
-
-    let EntryPoints {
-        console_scripts,
-        gui_scripts,
-    } = EntryPoints::read(entry_points_path, python_minor)?;
-
-    Ok((console_scripts, gui_scripts))
-}
-
 /// Rename a file with a fallback to copy that switches over on the first failure.
 #[derive(Default, Copy, Clone)]
 enum RenameOrCopy {
@@ -1270,7 +1199,7 @@ impl RenameOrCopy {
 #[cfg(test)]
 mod test {
     use std::assert_matches;
-    use std::io::{self, BufReader, Cursor, ErrorKind, Seek};
+    use std::io::{BufReader, Cursor, ErrorKind, Seek};
     use std::path::Path;
 
     use anyhow::Result;
@@ -1280,9 +1209,9 @@ mod test {
     #[cfg(unix)]
     use super::RenameOrCopy;
     use super::{
-        Error, RecordEntry, Script, WheelFile, find_script_encoding, format_shebang,
-        get_script_executable, parse_email_message_file, parse_scripts, read_record,
-        write_installer_metadata, write_record,
+        EntryPoints, Error, RecordEntry, Script, WheelFile, find_script_encoding, format_shebang,
+        get_script_executable, parse_email_message_file, read_record, write_installer_metadata,
+        write_record,
     };
 
     #[test]
@@ -1400,11 +1329,10 @@ mod test {
     #[test]
     fn invalid_utf8_entry_points() -> Result<()> {
         let wheel = assert_fs::TempDir::new()?;
-        wheel
-            .child("example-1.0.0.dist-info/entry_points.txt")
-            .write_binary(&[0xff])?;
+        let path = wheel.child("example-1.0.0.dist-info/entry_points.txt");
+        path.write_binary(&[0xff])?;
 
-        let error = parse_scripts(&wheel, "example-1.0.0", 13)
+        let error = EntryPoints::read(&path, 13)
             .err()
             .ok_or_else(|| anyhow::anyhow!("invalid UTF-8 should fail to parse"))?;
 
@@ -1414,37 +1342,6 @@ mod test {
         );
 
         Ok(())
-    }
-
-    #[test]
-    fn record_io_error_is_unexpected() {
-        let error = csv::Error::from(io::Error::from(ErrorKind::PermissionDenied));
-        assert!(!Error::RecordCsv(error).is_user_failure());
-    }
-
-    #[test]
-    fn record_with_absolute_paths() {
-        let record: &str = indoc! {"
-            /selenium/__init__.py,sha256=l8nEsTP4D2dZVula_p4ZuCe8AGnxOq7MxMeAWNvR0Qc,811
-            /selenium/common/exceptions.py,sha256=oZx2PS-g1gYLqJA_oqzE4Rq4ngplqlwwRBZDofiqni0,9309
-            selenium-4.1.0.dist-info/METADATA,sha256=jqvBEwtJJ2zh6CljTfTXmpF1aiFs-gvOVikxGbVyX40,6468
-            selenium-4.1.0.dist-info/RECORD,,
-        "};
-
-        let entries = read_record(&mut record.as_bytes()).unwrap();
-        let expected = [
-            "selenium/__init__.py",
-            "selenium/common/exceptions.py",
-            "selenium-4.1.0.dist-info/METADATA",
-            "selenium-4.1.0.dist-info/RECORD",
-        ]
-        .map(ToString::to_string)
-        .to_vec();
-        let actual = entries
-            .into_iter()
-            .map(|entry| entry.path)
-            .collect::<Vec<String>>();
-        assert_eq!(expected, actual);
     }
 
     #[test]

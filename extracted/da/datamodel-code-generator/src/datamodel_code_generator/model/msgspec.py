@@ -9,6 +9,7 @@ from ast import literal_eval
 from fractions import Fraction
 from functools import wraps
 from itertools import chain
+from math import gcd, lcm
 from operator import is_not, itemgetter
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple, Optional, TypeVar, cast
@@ -24,10 +25,16 @@ from datamodel_code_generator._mro import resolve_members
 from datamodel_code_generator._python_syntax import holds_lone_surrogate, keyword_argument, subscript_text
 from datamodel_code_generator._records import record
 from datamodel_code_generator._reference_graph import EdgeKind
+from datamodel_code_generator._regex_syntax import conjoin_patterns as _conjoin_patterns
 from datamodel_code_generator._shared_types import Error
 from datamodel_code_generator._target_unicode import is_identifier
 from datamodel_code_generator.imports import IMPORT_UNION, Import
-from datamodel_code_generator.model import DataModel, DataModelFieldBase, _rebuild_model_with_datamodel_namespace
+from datamodel_code_generator.model import (
+    DataModel,
+    DataModelFieldBase,
+    _field_imports,
+    _rebuild_model_with_datamodel_namespace,
+)
 from datamodel_code_generator.model._constraints import PatternConstraints as _Constraints
 from datamodel_code_generator.model._decisions.assignment import (
     MsgspecWritten,
@@ -70,7 +77,6 @@ from datamodel_code_generator.model._render_plan import (
 from datamodel_code_generator.model.base import (
     _IMPORT_CAST,
     _UNBUILT_CAST,
-    UNDEFINED,
     BaseLayoutView,
     _apply_literal_default,
     _base_walk,
@@ -93,6 +99,7 @@ from datamodel_code_generator.model.base import (
     _ValueFactory,
     linearize_data_models,
 )
+from datamodel_code_generator.model.base import UNDEFINED as UNDEFINED
 from datamodel_code_generator.model.field_name import MsgspecFieldNameResolver
 from datamodel_code_generator.model.imports import (
     IMPORT_MSGSPEC_CONVERT,
@@ -255,6 +262,7 @@ _ITEMS_AS_LENGTH = RuleId("D2.msgspec.items-as-length")
 _LITERAL_DECIDED = RuleId("D2.msgspec.literal-decided")
 """The values of the field's ``Literal`` decide the constraint (``_applicability.literal_check``)."""
 _INEXACT = RuleId("D2.msgspec.inexact-float-divisor")
+_UNJOINED_PATTERN = RuleId("D2.msgspec.unjoined-alias-pattern")
 _INT64_LIMIT = RuleId("D2.msgspec.int64-limit")
 """msgspec takes the number constraints of an int only within the 64-bit range (``MSGSPEC_OUTPUT.int_values``)."""
 _NONE_VALUE = Why(RuleId("D11.msgspec.none-unset"))
@@ -417,15 +425,17 @@ class _LeafRead(NamedTuple):
 
 
 if TYPE_CHECKING:
-    from collections import defaultdict
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from pathlib import Path
+
+    from typing_extensions import Unpack
 
     from datamodel_code_generator._constraint_applicability import ConstraintOptions
     from datamodel_code_generator._model_keys import ModelKey
     from datamodel_code_generator.model._decisions.assignment import AssignmentRow
     from datamodel_code_generator.model._decisions.hashability import SetItemHash
     from datamodel_code_generator.model._render_plan import OmitReason
+    from datamodel_code_generator.model.base import DataModelArguments
     from datamodel_code_generator.reference import Reference
     from datamodel_code_generator.types import UnionIntFloat
 
@@ -744,41 +754,10 @@ class Struct(DataModel):
         ("use_attribute_docstrings", True): None,
     }
 
-    def __init__(
-        self,
-        *,
-        reference: Reference,
-        fields: list[DataModelFieldBase],
-        decorators: list[str] | None = None,
-        base_classes: list[Reference] | None = None,
-        custom_base_class: str | list[str] | None = None,
-        custom_template_dir: Path | None = None,
-        extra_template_data: defaultdict[str, dict[str, Any]] | None = None,
-        methods: list[str] | None = None,
-        path: Path | None = None,
-        description: str | None = None,
-        default: Any = UNDEFINED,
-        nullable: bool = False,
-        keyword_only: bool = False,
-        treat_dot_as_module: bool | None = None,
-    ) -> None:
+    def __init__(self, **arguments: Unpack[DataModelArguments]) -> None:
         """Initialize msgspec Struct with fields sorted by field assignment requirement."""
-        super().__init__(
-            reference=reference,
-            fields=self.order_fields_for_construction(fields),
-            decorators=decorators,
-            base_classes=base_classes,
-            custom_base_class=custom_base_class,
-            custom_template_dir=custom_template_dir,
-            extra_template_data=extra_template_data,
-            methods=methods,
-            path=path,
-            description=description,
-            default=default,
-            nullable=nullable,
-            keyword_only=keyword_only,
-            treat_dot_as_module=treat_dot_as_module,
-        )
+        arguments["fields"] = self.order_fields_for_construction(arguments["fields"])
+        super().__init__(**arguments)
         self.extra_template_data.setdefault("base_class_kwargs", {})
         self._set_internal_template_data("base_class_kwargs", {})
         if self.keyword_only:
@@ -1303,12 +1282,13 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
     def _data_type_is_plain_union(data_type: DataType) -> bool:
         return bool(union_members(data_type))
 
-    def _data_type_spreads_members(self, data_type: DataType) -> bool:
+    @staticmethod
+    def _data_type_spreads_members(data_type: DataType) -> bool:
         """Return whether a field's unset union writes the members of its union type one by one.
 
         A union none of whose members writes anything renders ``Any`` whole, as every other hint of it does.
         """
-        return any(self._data_type_writes_hint(member) for member in union_members(data_type))
+        return any(_field_imports.data_type_writes_hint(member) for member in union_members(data_type))
 
     @staticmethod
     def _copy_data_type(data_type: DataType) -> DataType:
@@ -1339,7 +1319,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
         has_none = self._field_has_top_level_none()
         if not has_none and self._data_type_spreads_members(written):
             data_types = [self._copy_data_type(child) for child in written.data_types]
-        elif self._data_type_has_renderable_structure(
+        elif _field_imports.data_type_has_renderable_structure(
             base_data_type := self._annotated_base_data_type()
         ) and not self._data_type_renders_none(base_data_type):
             data_types = [base_data_type]
@@ -1348,8 +1328,13 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
             data_types = []
         return self._ordered_union_data_type(data_types, null=has_none, unset=True)
 
-    def _annotated_base_data_type(self) -> DataType:
-        """Copy the type the hint writes (``_hint_data_type``), without its top-level None where the field writes it."""
+    def _annotated_base_data_type(self, *, joint: bool = True) -> DataType:
+        """Copy the type the hint writes (``_hint_data_type``), without its top-level None where the field writes it.
+
+        ``joint`` copies the end of an alias chain whose constraints the field's ``Meta`` joins (``_join_alias_chain``).
+        """
+        if joint and (end := self._join_alias_chain()) is not None:
+            return self._copy_data_type(end)
         if not self._field_has_top_level_none():
             return self._copy_data_type(self._hint_data_type())
         return self._copy_data_type_without_top_level_none(self._hint_data_type())
@@ -1413,7 +1398,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
             or data_type.is_func
         ):
             return None
-        if self._has_explicit_typing_import_requirements(data_type) or self.type_has_null is True:
+        if _field_imports.has_explicit_typing_import_requirements(data_type) or self.type_has_null is True:
             return None
         if type_hint == NONE:
             return None
@@ -1748,11 +1733,11 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
             omitted.extend(Omitted(item, entry.value, reason, why, warns=warns) for item in entry.items)
         return args, dropped
 
-    def _declared_meta_arguments(self, omitted: list[Omitted]) -> CallArguments:
+    def _declared_meta_arguments(self, omitted: list[Omitted], *, joint: bool = True) -> CallArguments:
         """Return the ``Meta(...)`` arguments of the field's metadata and constraints, before the type decides them.
 
-        Number bounds are normalized for the field's numeric type, the weaker of two bounds of one side goes, and
-        item counts are written as lengths.
+        Number bounds are normalized for the field's numeric type, item counts become lengths, ``joint`` joins the
+        constraints of the alias chain (``_join_alias_chain``), and the weaker of two bounds of one side goes.
         """
         args = CallArguments(omitted)
         for key, value in self.extras.items():
@@ -1773,15 +1758,73 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
                 for key, argument in self._normalized_meta_constraints(declared, omitted).items():
                     args.put(key, argument.value, argument.why, argument.items)
 
+        for items_key, length_key in (("min_items", "min_length"), ("max_items", "max_length")):
+            if (entry := args.take(items_key)) is not None:
+                args.put(length_key, entry.value, Why(_ITEMS_AS_LENGTH, items_key), entry.items)
+        if joint:
+            self._join_alias_chain(args)
+
         if (gt := args.get("gt")) is not None and (ge := args.get("ge")) is not None:
             args.pop("ge" if gt >= ge else "gt", "superseded", Why(_STRONGER_BOUND, "gt"))
         if (lt := args.get("lt")) is not None and (le := args.get("le")) is not None:
             args.pop("le" if lt <= le else "lt", "superseded", Why(_STRONGER_BOUND, "lt"))
-
-        for items_key, length_key in (("min_items", "min_length"), ("max_items", "max_length")):
-            if (entry := args.take(items_key)) is not None:
-                args.put(length_key, entry.value, Why(_ITEMS_AS_LENGTH, items_key), entry.items)
         return args
+
+    def _join_alias_chain(self, args: CallArguments | None = None) -> DataType | None:
+        """Join the ``Meta`` constraints of the alias chain the field's type names into ``args``; return its end.
+
+        msgspec refuses a constraint set twice on one type (``gt`` and ``ge`` share a side): each shared one goes at
+        the value that checks all (the tighter bound or length, the conjoined pattern or the field's with a warning,
+        the least common multiple). None where they share none, or where an alias lives in another module.
+        """
+        constrained = self.constraints is not None and self.constraints.has_constraints
+        if not self.use_annotated or not (constrained or self.extras.keys() & _applicability.META_SCHEMA_KEYWORDS):
+            return None
+        hint = self._hint_data_type()
+        members = self._non_none_members(hint) if self._field_has_top_level_none() else [hint]
+        end, aliases = self._constraint_chain(members[0]) if len(members) == 1 else (None, ())
+        if len({field.parent.module_name if field.parent else None for field in (self, *aliases)}) > 1:
+            return None
+        taken = self._meta_keywords(end) if end is not None and end.reference is None else frozenset()
+        chain = [
+            (key, value)
+            for alias in aliases
+            if isinstance(alias, DataModelField) and alias.use_annotated
+            for key, value in DataModelField._declared_meta_arguments(alias, [], joint=False).data().items()
+            if key in taken and not (key == "multiple_of" and _applicability.inexact_float_divisor(value))
+        ]
+        if not chain:
+            return None
+        args = self._declared_meta_arguments([], joint=False) if args is None else args
+        own = {
+            key: value
+            for key, value in args.data().items()
+            if key in taken and not (key == "multiple_of" and _applicability.inexact_float_divisor(value))
+        }
+        if not {_BOUND_SIDES.get(key, key) for key in own} & {_BOUND_SIDES.get(key, key) for key, _ in chain}:
+            return None
+        joint, untaken = dict(own), list[str]()
+        if len(patterns := [value for key, value in (*own.items(), *chain) if key == "pattern"]) > 1:
+            conjunction = _conjoin_patterns(patterns)
+            joint["pattern"] = conjunction.pattern
+            untaken.extend(conjunction.untaken)
+        for key, value in chain:
+            if (held := joint.get(key)) is None:
+                joint[key] = value
+            elif key == "multiple_of":
+                a, b = Fraction(str(held)), Fraction(str(value))
+                step = Fraction(lcm(a.numerator, b.numerator), gcd(a.denominator, b.denominator))
+                joint[key] = int(step) if isinstance(held, int) and isinstance(value, int) else float(step)
+            elif key != "pattern":
+                joint[key] = max(held, value) if key in {"ge", "gt", "min_length"} else min(held, value)
+        for key, value in joint.items():
+            if value != own.get(key):
+                (args.update if key in own else args.put)(key, value, Why(_STRONGER_BOUND, key))
+        args.omitted.extend(
+            Omitted("constraint:pattern", p, "backend-cannot-express", Why(_UNJOINED_PATTERN, "pattern"), warns=True)
+            for p in untaken
+        )
+        return end
 
     def _normalized_meta_constraints(self, declared: dict[str, Any], omitted: list[Omitted]) -> dict[str, Kwarg]:
         """Return the constraints ``Meta(...)`` writes, normalized for the field's numeric type, merging collisions.
@@ -1796,7 +1839,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
         annotates_int = (
             has_integer_constraints
             and self.use_annotated
-            and (target := self.constrained_value_type(self._annotated_base_data_type())) is not None
+            and (target := self.constrained_value_type(self._annotated_base_data_type(joint=False))) is not None
             and self._names_int(target)
         )
 
@@ -2168,6 +2211,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
         untaken = frozenset(cast("str", o.why.keyword) for o in omitted if o.reason == "untaken-by-type" and o.warns)
         inexact = next((o for o in omitted if o.reason == "inexact-float-divisor" and o.warns), None)
         beyond = {cast("str", o.why.keyword): o.value for o in omitted if o.why.rule == _INT64_LIMIT}
+        unjoined = [o.value for o in omitted if o.why.rule == _UNJOINED_PATTERN]
         if untaken:
             reasons.append(
                 f"msgspec.Meta does not take {', '.join(sorted(untaken))} on "
@@ -2177,6 +2221,11 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
             reasons.append(
                 "msgspec.Meta takes the number constraints of an int only within the 64-bit range, not "
                 + _meta_keywords_text(beyond.items())
+            )
+        if unjoined:
+            reasons.append(
+                f"msgspec.Meta takes one pattern, and no single pattern checks {', '.join(map(repr, unjoined))} of the "
+                "aliases it names with its own"
             )
         if inexact is not None:
             reasons.append(
@@ -2204,6 +2253,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
         return self._generated_without_constraints(
             "; ".join(reasons),
             len(untaken | frozenset(beyond) | union_keywords | integer_keywords)
+            + len(unjoined)
             + (inexact is not None)
             + (0 if overridden is None else cast("int", overridden.value)),
         )
@@ -2414,6 +2464,7 @@ class DataTypeManager(_DataTypeManager):
     LITERALS_TAKE_CONSTRAINTS: ClassVar[bool] = _applicability.MSGSPEC_OUTPUT.literals_take
     REFUSED_LITERAL_TYPES: ClassVar[tuple[type, ...]] = _applicability.MSGSPEC_OUTPUT.refused_literal_types
     MAPPING_CLASS_PATHS: ClassVar[frozenset[str]] = _applicability.MSGSPEC_OUTPUT.mapping_classes
+    OPTION_MAPPING_CLASS_PATHS: ClassVar[frozenset[str]] = _applicability.MSGSPEC_OUTPUT.option_mapping_classes
     REGEX_ENGINES: ClassVar[frozenset[str]] = _applicability.MSGSPEC_OUTPUT.regex_engines
     WRITES_UNTYPED_VALUE_TYPE: ClassVar[bool] = False
     """msgspec decodes neither ``pydantic.JsonValue`` nor a recursive alias, and decodes ``Any`` into JSON values."""

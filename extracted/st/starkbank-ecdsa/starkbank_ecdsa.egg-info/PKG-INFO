@@ -1,13 +1,12 @@
 Metadata-Version: 2.1
 Name: starkbank-ecdsa
-Version: 2.3.1
+Version: 3.0.1
 Summary: A lightweight and fast pure python ECDSA library
 Home-page: https://github.com/starkbank/ecdsa-python.git
 Author: Stark Bank
 Author-email: developers@starkbank.com
 License: MIT License
 Keywords: ecdsa,elliptic curve,elliptic,curve,stark bank,starkbank,cryptograph,secp256k1,prime256v1
-Platform: UNKNOWN
 Requires-Python: >=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*
 Description-Content-Type: text/markdown
 License-File: LICENSE
@@ -41,7 +40,15 @@ pip install starkbank-ecdsa
 
 ### Curves
 
-We currently support `secp256k1` and `prime256v1` (P-256), but you can add more curves to the project. You just need to use the curve.add() function.
+We currently support the following curves, but you can add more curves to the project. You just need to use the curve.add() function.
+
+| Curve        | NIST name | Default hash |
+|--------------|-----------|--------------|
+| `secp256k1`  |           | SHA-256      |
+| `prime256v1` | P-256     | SHA-256      |
+| `secp384r1`  | P-384     | SHA-384      |
+
+An explicit `hashfunc` passed to `Ecdsa.sign()` or `Ecdsa.verify()` always wins over the default.
 
 ### Speed
 
@@ -65,19 +72,11 @@ How to sign a json message for [Stark Bank]:
 from json import dumps
 from ellipticcurve.ecdsa import Ecdsa
 from ellipticcurve.privateKey import PrivateKey
+from ellipticcurve.utils.file import File
 
 
-# Generate privateKey from PEM string
-privateKey = PrivateKey.fromPem("""
-    -----BEGIN EC PARAMETERS-----
-    BgUrgQQACg==
-    -----END EC PARAMETERS-----
-    -----BEGIN EC PRIVATE KEY-----
-    MHQCAQEEIODvZuS34wFbt0X53+P5EnSj6tMjfVK01dD1dgDH02RzoAcGBSuBBAAK
-    oUQDQgAE/nvHu/SQQaos9TUljQsUuKI15Zr5SabPrbwtbfT/408rkVVzq8vAisbB
-    RmpeRREXj5aog/Mq8RrdYy75W9q/Ig==
-    -----END EC PRIVATE KEY-----
-""")
+# Read the private key you registered with Stark Bank from its PEM file
+privateKey = PrivateKey.fromPem(File.read("privateKey.pem"))
 
 # Create message from json
 message = dumps({
@@ -257,5 +256,3 @@ python2 benchmark.py
 [python-ecdsa]: https://github.com/tlsfuzzer/python-ecdsa
 [fast-ecdsa]: https://github.com/AntonKueltz/fastecdsa
 [Stark Bank]: https://starkbank.com
-
-

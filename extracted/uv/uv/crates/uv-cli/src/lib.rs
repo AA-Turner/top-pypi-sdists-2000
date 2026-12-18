@@ -30,9 +30,9 @@ use uv_normalize::{ExtraName, GroupName, PackageName, PipGroupName};
 use uv_pep508::{MarkerTree, Requirement, VerbatimUrl};
 use uv_preview::{MaybePreviewFeature, PreviewFeature};
 use uv_pypi_types::VerbatimParsedUrl;
-use uv_python_types::{PythonDownloads, PythonPreference, PythonVersion};
+use uv_python_types::{PythonPreference, PythonVersion};
 use uv_redacted::SafeUrl;
-use uv_settings::{PythonInstallMirrors, TlsCaStore};
+use uv_settings::{BuildPackageList, PythonInstallMirrors, TlsCaStore};
 use uv_static::EnvVars;
 use uv_torch::TorchMode;
 use uv_warnings::warn_user_once;
@@ -174,10 +174,6 @@ pub struct GlobalArgs {
     #[arg(global = true, long, help_heading = "Python options")]
     pub no_python_downloads: bool,
 
-    /// Deprecated option for configuring automatic Python downloads.
-    #[arg(global = true, long, hide = true)]
-    pub python_fetch: Option<PythonDownloads>,
-
     /// Use quiet output.
     ///
     /// Repeating this option, e.g., `-qq`, will enable a silent mode in which
@@ -210,32 +206,25 @@ pub struct GlobalArgs {
     )]
     pub color: Option<ColorChoice>,
 
-    /// (Deprecated: use `--tls-ca-store system` instead.) Load TLS certificates from the
-    /// system store [env: UV_NATIVE_TLS=]
-    #[arg(global = true, long, value_parser = clap::builder::BoolishValueParser::new(), overrides_with_all = ["no_native_tls", "system_certs", "no_system_certs"], hide = true)]
-    pub native_tls: bool,
-
-    /// (Deprecated: use `--tls-ca-store bundled` instead.) Use bundled Mozilla root certificates.
-    #[arg(global = true, long, overrides_with_all = ["native_tls", "system_certs", "no_system_certs"], hide = true)]
-    pub no_native_tls: bool,
-
     /// Load TLS certificates from the system store [env: UV_SYSTEM_CERTS=]
     ///
     /// Equivalent to `--tls-ca-store system`. Use `--tls-ca-store bundled` for the Mozilla root
     /// certificates included with uv.
-    #[arg(global = true, long, value_parser = clap::builder::BoolishValueParser::new(), overrides_with_all = ["no_system_certs", "native_tls", "no_native_tls"])]
+    #[arg(global = true, long, value_parser = clap::builder::BoolishValueParser::new(), overrides_with("no_system_certs"))]
     pub system_certs: bool,
 
-    #[arg(global = true, long, overrides_with_all = ["system_certs", "native_tls", "no_native_tls"], hide = true)]
+    #[arg(global = true, long, overrides_with("system_certs"), hide = true)]
     pub no_system_certs: bool,
 
     /// Choose CA stores for TLS [env: UV_TLS_CA_STORE=]
     ///
-    /// By default, uv uses bundled Mozilla root certificates (`bundled`). These let uv verify
-    /// HTTPS connections even in minimal containers without a system CA store.
-    ///
     /// Use `system` to trust root certificates in the system store, such as those installed by
-    /// your organization for a corporate proxy.
+    /// your organization for a corporate proxy. This is the default on macOS and Windows.
+    ///
+    /// On Linux, uv uses bundled Mozilla root certificates (`bundled`) by default. These let
+    /// uv verify HTTPS connections even in minimal containers without a system CA store.
+    /// A future release will prefer the system store on Linux. To try the new default,
+    /// enable the `system-certs-default` preview feature.
     ///
     /// To trust both stores, separate them with a comma (`--tls-ca-store system,bundled`).
     /// Use this combination with caution, as it can restore trust in roots removed from the
@@ -323,15 +312,6 @@ pub struct GlobalArgs {
         hide = true,
     )]
     pub variants_target: Option<PathBuf>,
-
-    /// Avoid discovering a `pyproject.toml` or `uv.toml` file [env: UV_ISOLATED=]
-    ///
-    /// Normally, configuration files are discovered in the current directory,
-    /// parent directories, or user configuration directories.
-    ///
-    /// This option is deprecated in favor of `--no-config`.
-    #[arg(global = true, long, hide = true, value_parser = clap::builder::BoolishValueParser::new())]
-    pub isolated: bool,
 
     /// Show the resolved settings for the current command.
     ///
@@ -629,7 +609,7 @@ pub struct VersionArgs {
     refresh: RefreshArgs,
 
     /// Update the version of a specific package in the workspace.
-    #[arg(long, conflicts_with = "isolated", value_hint = ValueHint::Other)]
+    #[arg(long, value_hint = ValueHint::Other)]
     package: Option<PackageName>,
 
     /// The Python interpreter to use for resolving and syncing.
@@ -755,10 +735,10 @@ pub struct CleanArgs {
     #[arg(value_hint = ValueHint::Other)]
     pub package: Vec<PackageName>,
 
-    /// Force removal of the cache, ignoring in-use checks.
+    /// Proceed without waiting for the cache lock or checking `CACHEDIR.TAG`.
     ///
-    /// By default, `uv cache clean` will block until no process is reading the cache. When
-    /// `--force` is used, `uv cache clean` will proceed without taking a lock.
+    /// By default, `uv cache clean` waits for other processes to finish using the cache and
+    /// requires a valid `CACHEDIR.TAG` file before removing contents from a nonempty directory.
     #[arg(long)]
     pub force: bool,
 }
@@ -781,10 +761,10 @@ pub struct PruneArgs {
     #[arg(long)]
     pub ci: bool,
 
-    /// Force removal of the cache, ignoring in-use checks.
+    /// Proceed without waiting for the cache lock or checking `CACHEDIR.TAG`.
     ///
-    /// By default, `uv cache prune` will block until no process is reading the cache. When
-    /// `--force` is used, `uv cache prune` will proceed without taking a lock.
+    /// By default, `uv cache prune` waits for other processes to finish using the cache and
+    /// requires a valid `CACHEDIR.TAG` file before removing contents from a nonempty directory.
     #[arg(long)]
     pub force: bool,
 }
@@ -1559,18 +1539,13 @@ pub struct PipCompileArgs {
     )]
     pub python: Option<Maybe<String>>,
 
-    /// Install packages into the system Python environment.
+    /// Install packages into the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// By default, uv uses the virtual environment in the current working directory or any parent
     /// directory, falling back to searching for a Python executable in `PATH`. The `--system`
     /// option instructs uv to avoid using a virtual environment Python and restrict its search to
     /// the system path.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -1809,7 +1784,7 @@ pub struct PipSyncArgs {
     )]
     pub python: Option<Maybe<String>>,
 
-    /// Install packages into the system Python environment.
+    /// Install packages into the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// By default, uv installs into the virtual environment in the current working directory or any
     /// parent directory. The `--system` option instructs uv to instead use the first Python found
@@ -1817,12 +1792,7 @@ pub struct PipSyncArgs {
     ///
     /// WARNING: `--system` is intended for use in continuous integration (CI) environments and
     /// should be used with caution, as it can modify the system Python installation.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2056,7 +2026,7 @@ pub struct PipInstallArgs {
     )]
     pub python: Option<Maybe<String>>,
 
-    /// Install packages into the system Python environment.
+    /// Install packages into the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// By default, uv installs into the virtual environment in the current working directory or any
     /// parent directory. The `--system` option instructs uv to instead use the first Python found
@@ -2064,12 +2034,7 @@ pub struct PipInstallArgs {
     ///
     /// WARNING: `--system` is intended for use in continuous integration (CI) environments and
     /// should be used with caution, as it can modify the system Python installation.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2234,7 +2199,7 @@ pub struct PipUninstallArgs {
     #[arg(long, value_enum, env = EnvVars::UV_KEYRING_PROVIDER)]
     pub keyring_provider: Option<KeyringProviderType>,
 
-    /// Use the system Python to uninstall packages.
+    /// Use the system Python to uninstall packages [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// By default, uv uninstalls from the virtual environment in the current working directory or
     /// any parent directory. The `--system` option instructs uv to instead use the first Python
@@ -2242,12 +2207,7 @@ pub struct PipUninstallArgs {
     ///
     /// WARNING: `--system` is intended for use in continuous integration (CI) environments and
     /// should be used with caution, as it can modify the system Python installation.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2310,17 +2270,12 @@ pub struct PipFreezeArgs {
     #[arg(long("path"), value_parser = parse_file_path, value_hint = ValueHint::DirPath)]
     paths: Option<Vec<PathBuf>>,
 
-    /// List packages in the system Python environment.
+    /// List packages in the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// Disables discovery of virtual environments.
     ///
     /// See `uv help python` for details on Python discovery.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2393,17 +2348,12 @@ pub struct PipListArgs {
     )]
     pub python: Option<Maybe<String>>,
 
-    /// List packages in the system Python environment.
+    /// List packages in the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// Disables discovery of virtual environments.
     ///
     /// See `uv help python` for details on Python discovery.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2439,17 +2389,12 @@ pub struct PipCheckArgs {
     )]
     python: Option<Maybe<String>>,
 
-    /// Check packages in the system Python environment.
+    /// Check packages in the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// Disables discovery of virtual environments.
     ///
     /// See `uv help python` for details on Python discovery.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2517,17 +2462,12 @@ pub struct PipShowArgs {
     )]
     python: Option<Maybe<String>>,
 
-    /// Show a package in the system Python environment.
+    /// Show a package in the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// Disables discovery of virtual environments.
     ///
     /// See `uv help python` for details on Python discovery.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2581,17 +2521,12 @@ pub struct PipTreeArgs {
     )]
     python: Option<Maybe<String>>,
 
-    /// List packages in the system Python environment.
+    /// List packages in the system Python environment [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// Disables discovery of virtual environments.
     ///
     /// See `uv help python` for details on Python discovery.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -2768,25 +2703,6 @@ pub struct VenvArgs {
         value_hint = ValueHint::Other,
     )]
     pub python: Option<Maybe<String>>,
-
-    /// Ignore virtual environments when searching for the Python interpreter.
-    ///
-    /// This is the default behavior and has no effect.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system"),
-        hide = true,
-    )]
-    pub system: bool,
-
-    /// This flag is included for compatibility only, it has no effect.
-    ///
-    /// uv will never search for interpreters in virtual environments when creating a virtual
-    /// environment.
-    #[arg(long, overrides_with("system"), hide = true)]
-    pub no_system: bool,
 
     /// Avoid discovering a project or workspace.
     ///
@@ -2981,12 +2897,6 @@ pub struct InitArgs {
     /// When combined with `--script`, the script will only contain the inline metadata header.
     #[arg(long)]
     bare: bool,
-
-    /// Create a virtual project, rather than a package.
-    ///
-    /// This option is deprecated and will be removed in a future release.
-    #[arg(long, hide = true, conflicts_with = "package")]
-    r#virtual: bool,
 
     /// Set up the project to be built as a Python package.
     ///
@@ -3981,7 +3891,7 @@ pub struct AddArgs {
     pub refresh: RefreshArgs,
 
     /// Add the dependency to a specific package in the workspace.
-    #[arg(long, conflicts_with = "isolated", value_hint = ValueHint::Other)]
+    #[arg(long, value_hint = ValueHint::Other)]
     pub package: Option<PackageName>,
 
     /// Add the dependency to the specified Python script, rather than to a project.
@@ -4226,7 +4136,7 @@ pub struct RemoveArgs {
     pub refresh: RefreshArgs,
 
     /// Remove the dependencies from a specific package in the workspace.
-    #[arg(long, conflicts_with = "isolated", value_hint = ValueHint::Other)]
+    #[arg(long, value_hint = ValueHint::Other)]
     pub package: Option<PackageName>,
 
     /// Remove the dependency from the specified Python script, rather than from a project.
@@ -6141,7 +6051,7 @@ pub struct PythonFindArgs {
     )]
     pub no_project: bool,
 
-    /// Only find system Python interpreters.
+    /// Only find system Python interpreters [env: UV_PIP_SYSTEM_PYTHON=]
     ///
     /// By default, uv will report the first Python interpreter it would use, including those in an
     /// active virtual environment or a virtual environment in the current working directory or any
@@ -6149,12 +6059,7 @@ pub struct PythonFindArgs {
     ///
     /// The `--system` option instructs uv to skip virtual environment Python interpreters and
     /// restrict its search to the system path.
-    #[arg(
-        long,
-        env = EnvVars::UV_SYSTEM_PYTHON,
-        value_parser = clap::builder::BoolishValueParser::new(),
-        overrides_with("no_system")
-    )]
+    #[arg(long, overrides_with("no_system"))]
     pub system: bool,
 
     #[arg(long, overrides_with("system"), hide = true)]
@@ -6359,8 +6264,6 @@ pub struct GenerateShellCompletionArgs {
     pub verbose: u8,
     #[arg(long, conflicts_with = "no_color", hide = true)]
     pub color: Option<ColorChoice>,
-    #[arg(long, hide = true)]
-    pub native_tls: bool,
     #[arg(long, hide = true)]
     pub offline: bool,
     #[arg(long, hide = true)]
@@ -6867,7 +6770,7 @@ pub struct PipBuildOptionsArgs {
     /// Multiple packages may be provided. Disable binaries for all packages with `:all:`. Clear
     /// previously specified packages with `:none:`.
     #[arg(long, value_delimiter = ',', conflicts_with = "no_build")]
-    no_binary: Option<Vec<PackageNameSpecifier>>,
+    no_binary: Vec<PackageNameSpecifier>,
 
     /// Only use pre-built wheels; don't build source distributions.
     ///
@@ -6876,10 +6779,10 @@ pub struct PipBuildOptionsArgs {
     /// with an error. uv may still build editable requirements, and their build backends may run
     /// arbitrary Python code.
     ///
-    /// Multiple packages may be provided. Disable binaries for all packages with `:all:`. Clear
+    /// Multiple packages may be provided. Require wheels for all packages with `:all:`. Clear
     /// previously specified packages with `:none:`.
     #[arg(long, value_delimiter = ',', conflicts_with = "no_build")]
-    only_binary: Option<Vec<PackageNameSpecifier>>,
+    only_binary: Vec<PackageNameSpecifier>,
 }
 
 #[derive(Args)]
@@ -6910,13 +6813,16 @@ pub struct BuildOptionsArgs {
     /// Don't build source distributions for a specific package [env: `UV_NO_BUILD_PACKAGE`=]
     ///
     /// First-party packages, such as projects in the workspace, will still be built.
+    ///
+    /// Package names extend the lists from the environment and configuration. Use `:none:` to
+    /// clear those lists and any package names given earlier on the command line.
     #[arg(
         long,
         help_heading = "Build options",
         value_delimiter = ' ',
         value_hint = ValueHint::Other,
     )]
-    no_build_package: Vec<PackageName>,
+    no_build_package: Vec<BuildPackageList>,
 
     /// Don't install pre-built wheels.
     ///
@@ -6940,13 +6846,16 @@ pub struct BuildOptionsArgs {
     binary: bool,
 
     /// Don't install pre-built wheels for a specific package [env: `UV_NO_BINARY_PACKAGE`=]
+    ///
+    /// Package names extend the lists from the environment and configuration. Use `:none:` to
+    /// clear those lists and any package names given earlier on the command line.
     #[arg(
         long,
         help_heading = "Build options",
         value_delimiter = ' ',
         value_hint = ValueHint::Other,
     )]
-    no_binary_package: Vec<PackageName>,
+    no_binary_package: Vec<BuildPackageList>,
 
     /// Require hashes for all build dependencies.
     ///

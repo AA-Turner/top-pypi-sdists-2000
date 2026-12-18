@@ -7,7 +7,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use futures::{FutureExt, TryStreamExt};
+use futures::{FutureExt, TryFutureExt, TryStreamExt};
 use http_content_range::{ContentRange, ContentRangeBytes, ContentRangeUnbound};
 use rayon::in_place_scope;
 use rayon::prelude::*;
@@ -21,8 +21,9 @@ use tracing::{Instrument, debug, info_span, instrument, warn};
 use uv_cache::{ArchiveFileId, ArchiveId, Cache, CacheBucket, CacheEntry, WheelCache};
 use uv_cache_info::{CacheInfo, Timestamp};
 use uv_client::{
-    CacheControl, CachedClientError, Connectivity, DataWithCachePolicy,
-    ErrorKind as ClientErrorKind, ProblemDetails, RegistryClient, RequestBuilder, RetryState,
+    BoundedDownload, CacheControl, CachedClientError, Connectivity, DataWithCachePolicy,
+    DownloadTooLarge, ErrorKind as ClientErrorKind, ProblemDetails, RegistryClient, RequestBuilder,
+    RetryState,
 };
 use uv_distribution_filename::WheelFilename;
 use uv_distribution_types::{
@@ -31,15 +32,14 @@ use uv_distribution_types::{
     InstalledDist, Name, ResolutionRecorder, SourceDist, SourceUrl, VariantsJsonContent,
     parse_url_hashes,
 };
-use uv_extract::dirhash::{DirectoryDigest, HashedFile};
-use uv_extract::hash::Hasher;
+use uv_extract::dirhash::{ArchiveDigest, HashedFile};
+use uv_extract::hash::{HashReader, Hasher};
 use uv_fs::{LockedFile, write_atomic};
 use uv_git::Fetch;
 use uv_metadata::read_archive_wheel_variant;
 use uv_normalize::PackageName;
 use uv_pep440::Version;
 use uv_platform_tags::Tags;
-use uv_preview::PreviewFeature;
 use uv_pypi_types::{HashAlgorithm, HashDigest, HashDigests, PyProjectToml, ResolutionMetadata};
 use uv_python_types::PythonVariant;
 use uv_redacted::SafeUrl;
@@ -89,8 +89,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
         // When ZIP validation is disabled, the extracted tree can contain files that aren't
         // represented in the central directory and therefore aren't included in its digest.
         // Avoid using an incomplete digest as a content-addressed archive ID.
-        let content_addressed_cache = uv_preview::is_enabled(PreviewFeature::ContentAddressedCache)
-            && !uv_extract::insecure_no_validate();
+        let content_addressed_cache = !uv_extract::insecure_no_validate();
         Self {
             recorder: None,
             build_context,
@@ -353,7 +352,6 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                     &wheel.file.location,
                     self.client.index_locations(),
                 )?;
-                let size = wheel.file.size;
                 // Create a cache entry for the wheel.
                 let wheel_entry = self.build_context.cache().entry(
                     CacheBucket::Wheels,
@@ -380,6 +378,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 }
 
                 // Download and unzip.
+                let download_limit = wheel.download_limit(self.build_context.locations());
                 let hashes = ArtifactHashPolicy::for_registry(
                     hashes,
                     request.is_proxy,
@@ -390,7 +389,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                         request.url.clone(),
                         Some(request.index),
                         &wheel.filename,
-                        size,
+                        download_limit,
                         &wheel_entry,
                         dist,
                         hashes.clone(),
@@ -430,7 +429,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                                 request.url,
                                 Some(request.index),
                                 &wheel.filename,
-                                size,
+                                download_limit,
                                 &wheel_entry,
                                 dist,
                                 hashes,
@@ -858,29 +857,18 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
     }
 
     /// Stream a wheel from a URL, unzipping it into the cache as it's downloaded.
-    ///
-    /// Note that `progress_size_hint` is a size hint for the progress reporter,
-    /// and is not guaranteed to be the true size of the wheel if/when fetched from the
-    /// origin.
     async fn stream_wheel(
         &self,
         url: SafeUrl,
         index: Option<&IndexUrl>,
         filename: &WheelFilename,
-        progress_size_hint: Option<u64>,
+        download_limit: Option<u64>,
         wheel_entry: &CacheEntry,
         dist: &BuiltDist,
         hashes: ArtifactHashPolicy<'_>,
         output_hash: Option<HashAlgorithm>,
     ) -> Result<Archive, Error> {
-        // Sometimes we can promote the size hint to a trusted effective size.
-        let expected_size = match dist {
-            BuiltDist::Registry(dist) if dist.best_wheel().size_is_authoritative => {
-                progress_size_hint
-            }
-            BuiltDist::DirectUrl(_) => progress_size_hint,
-            _ => None,
-        };
+        let expected_size = dist.required_size();
 
         // Acquire an advisory lock, to guard against concurrent writes.
         let _lock = Self::lock_wheel(wheel_entry, filename).await?;
@@ -892,7 +880,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
             async {
                 let verifier = hashes.for_download(wheel_index_hashes(dist));
 
-                let progress_size_hint = progress_size_hint.or_else(|| content_length(&response));
+                let progress_size_hint = download_limit.or_else(|| content_length(&response));
 
                 let progress = self.reporter.as_ref().map(|reporter| {
                     (
@@ -909,7 +897,6 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 // Create a hasher for each hash algorithm.
                 let algorithms = verifier.algorithms_with(HTTP_DEFAULT_HASH_ALGORITHMS);
                 let mut hashers = algorithms.into_iter().map(Hasher::from).collect::<Vec<_>>();
-                let mut hasher = uv_extract::hash::HashReader::new(reader.compat(), &mut hashers);
 
                 // Download and unzip the wheel to a temporary directory.
                 let extractor = WheelExtractor::new(
@@ -918,20 +905,17 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 )
                 .map_err(Error::CacheWrite)?;
 
+                let reader = BoundedDownload::new(reader, download_limit);
+                let mut hasher = HashReader::new(reader.compat(), &mut hashers);
                 let mut extracted = match progress {
                     Some((reporter, progress)) => {
                         let mut reader = ProgressReader::new(&mut hasher, progress, &**reporter);
-                        extractor
-                            .extract_streaming(&mut reader)
-                            .await
-                            .map_err(|err| Error::Extract(filename.to_string(), err))?
+                        extractor.extract_streaming(&mut reader).await
                     }
-                    None => extractor
-                        .extract_streaming(&mut hasher)
-                        .await
-                        .map_err(|err| Error::Extract(filename.to_string(), err))?,
-                };
-                // Exhaust the reader to compute the hashes.
+                    None => extractor.extract_streaming(&mut hasher).await,
+                }
+                .map_err(|err| Error::Extract(filename.to_string(), err))?;
+                // The ZIP reader may leave trailing bytes outside the last entry.
                 hasher.finish().await.map_err(Error::HashExhaustion)?;
                 let actual_size = hasher.bytes_read();
                 Self::validate_size(dist, expected_size, actual_size)?;
@@ -957,6 +941,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                     Some(actual_size),
                 ))
             }
+            .map_err(|err| DownloadTooLarge::from_error(&err).map_or(err, Error::DownloadTooLarge))
             .instrument(info_span!("wheel", wheel = %dist))
         };
 
@@ -1028,29 +1013,18 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
     }
 
     /// Download a wheel from a URL, then unzip it into the cache.
-    ///
-    /// Note that, like [`Self::stream_wheel`], `progress_size_hint` is
-    /// a size hint for the progress reporter, and is not guaranteed to be the size
-    /// of the wheel if/when fetched from the origin.
     async fn download_wheel(
         &self,
         url: SafeUrl,
         index: Option<&IndexUrl>,
         filename: &WheelFilename,
-        progress_size_hint: Option<u64>,
+        download_limit: Option<u64>,
         wheel_entry: &CacheEntry,
         dist: &BuiltDist,
         hashes: ArtifactHashPolicy<'_>,
         output_hash: Option<HashAlgorithm>,
     ) -> Result<Archive, Error> {
-        // Sometimes we can promote the size hint to a trusted effective size.
-        let expected_size = match dist {
-            BuiltDist::Registry(dist) if dist.best_wheel().size_is_authoritative => {
-                progress_size_hint
-            }
-            BuiltDist::DirectUrl(_) => progress_size_hint,
-            _ => None,
-        };
+        let expected_size = dist.required_size();
 
         // Acquire an advisory lock, to guard against concurrent writes.
         let _lock = Self::lock_wheel(wheel_entry, filename).await?;
@@ -1066,7 +1040,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 &download_url,
                 retry_state,
                 filename,
-                progress_size_hint,
+                download_limit,
                 expected_size,
                 wheel_entry,
                 dist,
@@ -1156,7 +1130,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
         url: &SafeUrl,
         retry_state: &mut RetryState,
         filename: &WheelFilename,
-        progress_size_hint: Option<u64>,
+        download_limit: Option<u64>,
         expected_size: Option<u64>,
         wheel_entry: &CacheEntry,
         dist: &BuiltDist,
@@ -1174,7 +1148,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
 
         let verifier = hashes.for_download(wheel_index_hashes(dist));
 
-        let progress_size_hint = progress_size_hint.or_else(|| content_length(&response));
+        let progress_size_hint = download_limit.or_else(|| content_length(&response));
         let mut download_size = content_length(&response).or(expected_size);
         let strong_etag = response
             .headers()
@@ -1258,7 +1232,8 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                 .bytes_stream()
                 .map_err(|err| self.handle_response_errors(err))
                 .into_async_read();
-            let mut hasher = uv_extract::hash::HashReader::new(reader.compat(), &mut hashers);
+            let reader = BoundedDownload::with_offset(reader, download_limit, bytes_retrieved);
+            let mut hasher = HashReader::new(reader.compat(), &mut hashers);
 
             // Drain the response. This could be a partial response or a full one.
             // Note that the partial response here can take several forms: it can be an interrupted
@@ -1269,13 +1244,9 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                     // progress once the download is complete, before the wheel is unzipped.
                     let mut reader = ProgressReader::new(&mut hasher, progress, &**reporter);
 
-                    tokio::io::copy(&mut reader, &mut writer)
-                        .await
-                        .map_err(Error::CacheWrite)
+                    tokio::io::copy(&mut reader, &mut writer).await
                 }
-                None => tokio::io::copy(&mut hasher, &mut writer)
-                    .await
-                    .map_err(Error::CacheWrite),
+                None => tokio::io::copy(&mut hasher, &mut writer).await,
             };
 
             bytes_retrieved += hasher.bytes_read();
@@ -1319,9 +1290,11 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
                         "Range response did not complete the download",
                     ))
                 }
-                // Draining the response failed, potentially because the connection was interrupted.
-                // Like above, we don't return this error until we know how we want to treat it.
-                Err(err) => err,
+                // A size mismatch is final, but an interrupted copy may still be resumable.
+                Err(err) => match err.downcast::<DownloadTooLarge>() {
+                    Ok(err) => return Err(Error::DownloadTooLarge(err)),
+                    Err(err) => Error::CacheWrite(err),
+                },
             };
 
             // At this point we have *some* error state: either a synthetic error (from a
@@ -1548,7 +1521,7 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
             let verifier = hash_policy.for_download(index_hashes);
             let algorithms = verifier.algorithms_with(output_hash);
             let mut hashers = algorithms.into_iter().map(Hasher::from).collect::<Vec<_>>();
-            let mut hasher = uv_extract::hash::HashReader::new(file, &mut hashers);
+            let mut hasher = HashReader::new(file, &mut hashers);
 
             // Unzip the wheel to a temporary directory.
             let mut extracted = extractor
@@ -1639,23 +1612,40 @@ impl<'a, Context: BuildContext> DistributionDatabase<'a, Context> {
     ) -> Result<ArchiveId, Error> {
         let (temp_dir, hashed_wheel) = extracted.into_parts();
         let cache = self.build_context.cache();
-        let (temp_dir, id) = if let Some(HashedWheel { files, tree }) = hashed_wheel {
-            let digest = DirectoryDigest::from(tree.hash());
-            let id = ArchiveId::from_digest(digest.into());
-            let cache = cache.clone();
-            let temp_dir = tokio::task::spawn_blocking(move || {
-                persist_archive_files(&cache, temp_dir.path(), &files)
+        let Some(HashedWheel { files, tree }) = hashed_wheel else {
+            return cache
+                .persist(temp_dir.path(), target)
+                .await
+                .map_err(Error::CacheWrite);
+        };
+
+        let digest = ArchiveDigest::new(tree.hash(), &files);
+        let id = ArchiveId::from_digest(digest.into());
+        // A partial cache restore can leave just the directories. We create `RECORD`
+        // if the wheel omits it, so its absence means the cached archive is incomplete.
+        let can_reuse = |archive: &Path| {
+            tree.directories()
+                .map(Path::new)
+                .find(|dir| dir.extension().is_some_and(|ext| ext == "dist-info"))
+                .is_some_and(|dir| archive.join(dir).join("RECORD").is_file())
+        };
+
+        // Avoid relinking a temporary tree we are about to discard. The extraction
+        // remains complete and persist_with_id rechecks before reusing the archive.
+        let temp_dir = if can_reuse(&cache.archive(&id)) {
+            temp_dir
+        } else {
+            let file_cache = cache.clone();
+            tokio::task::spawn_blocking(move || {
+                persist_archive_files(&file_cache, temp_dir.path(), &files)
                     .map_err(Error::CacheWrite)?;
                 Ok::<_, Error>(temp_dir)
             })
-            .await??;
-            (temp_dir, id)
-        } else {
-            (temp_dir, ArchiveId::default())
+            .await??
         };
 
         cache
-            .persist_with_id(temp_dir, target, id)
+            .persist_with_id(temp_dir, target, id, can_reuse)
             .await
             .map_err(Error::CacheWrite)
     }
@@ -1728,13 +1718,26 @@ fn wheel_index_hashes(dist: &BuiltDist) -> &[HashDigest] {
     }
 }
 
-/// Share extracted files other than `RECORD` while keeping the unpublished archive complete.
+/// Share wheel payloads while keeping the unpublished archive complete.
 fn persist_archive_files(cache: &Cache, archive: &Path, files: &[HashedFile]) -> io::Result<()> {
+    const MIN_FILE_SIZE: u64 = 1024;
+
     initialize_rayon_once();
     let targets = files
         .par_iter()
-        // Keep RECORD private, since it may have been healed after hashing.
-        .filter(|file| !file.path().ends_with("RECORD"))
+        // Sharing tiny files like empty `__init__.py` files saves little space and can
+        // exhaust the filesystem's hardlink limit.
+        .filter(|file| file.size() >= MIN_FILE_SIZE)
+        // Healing `RECORD` can change the bytes of an alias like `record` after hashing.
+        // Keep the wheel's entire `.dist-info` directory private to the archive.
+        .filter(|file| {
+            !file
+                .path()
+                .parent()
+                .and_then(|parent| parent.iter().next())
+                .and_then(|root| Path::new(root).extension())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("dist-info"))
+        })
         .map(|file| {
             let id = ArchiveFileId::from_digest(&file.object_digest_hex());
             (archive.join(file.path()), cache.archive_file(&id))

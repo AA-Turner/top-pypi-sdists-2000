@@ -34,8 +34,8 @@ static scs_int ldl_prepare(ScsLinSysWork *p) {
     return nzmax;
   }
 
-  L->x = (scs_float *)scs_calloc(nzmax, sizeof(scs_float));
-  L->i = (scs_int *)scs_calloc(nzmax, sizeof(scs_int));
+  L->x = (scs_float *)scs_calloc(MAX(nzmax, 1), sizeof(scs_float));
+  L->i = (scs_int *)scs_calloc(MAX(nzmax, 1), sizeof(scs_int));
   p->Dinv = (scs_float *)scs_calloc(n, sizeof(scs_float));
   p->D = (scs_float *)scs_calloc(n, sizeof(scs_float));
   p->bwork = (QDLDL_bool *)scs_calloc(n, sizeof(QDLDL_bool));
@@ -186,6 +186,7 @@ static ScsMatrix *permute_kkt(const ScsMatrix *A, const ScsMatrix *P,
   if (!Pinv || !idx_mapping) {
     SCS(cs_spfree)(kkt);
     scs_free(Pinv);
+    scs_free(idx_mapping);
     scs_free(info);
     return SCS_NULL;
   }
@@ -208,6 +209,9 @@ static ScsMatrix *permute_kkt(const ScsMatrix *A, const ScsMatrix *P,
 }
 
 /* ======================== Public API ======================== */
+
+static scs_int plain_solve(ScsLinSysWork *p, scs_float *b, const scs_float *s,
+                           scs_float tol);
 
 const char *scs_get_lin_sys_method(void) {
   return "sparse-direct-amd-qdldl";
@@ -247,15 +251,29 @@ ScsLinSysWork *scs_init_lin_sys_work(const ScsMatrix *A, const ScsMatrix *P,
     scs_free_lin_sys_work(p);
     return SCS_NULL;
   }
+  if (SCS(lin_sys_shared_init)(&p->sh, A, P, diag_r, 0, plain_solve,
+                               SCS_NULL, SCS_NULL) != 0) {
+    scs_free_lin_sys_work(p);
+    return SCS_NULL;
+  }
   return p;
 }
 
-scs_int scs_solve_lin_sys(ScsLinSysWork *p, scs_float *b, const scs_float *s,
-                          scs_float tol) {
-  /* returns solution to linear system */
-  /* Ax = b with solution stored in b */
+/* the plain solve K x = b, solution stored in b (s and tol unused) */
+static scs_int plain_solve(ScsLinSysWork *p, scs_float *b, const scs_float *s,
+                           scs_float tol) {
+  (void)s;
+  (void)tol;
   _ldl_solve(b, p->L, p->Dinv, p->perm, p->bp);
   return 0;
+}
+
+/* the warm start, refinement and residual around plain_solve, see linsys.h */
+scs_int scs_solve_lin_sys(ScsLinSysWork *p, scs_float *b, const scs_float *s,
+                          scs_float tol, scs_int max_refine_steps,
+                          scs_float *res) {
+  return SCS(lin_sys_shared_solve)(&p->sh, p, b, s, tol, max_refine_steps,
+                                   res);
 }
 
 scs_int scs_update_lin_sys_diag_r(ScsLinSysWork *p, const scs_float *diag_r) {
@@ -291,6 +309,7 @@ void scs_free_lin_sys_work(ScsLinSysWork *p) {
     scs_free(p->D);
     scs_free(p->bwork);
     scs_free(p->fwork);
+    SCS(lin_sys_shared_free)(&p->sh);
     scs_free(p);
   }
 }

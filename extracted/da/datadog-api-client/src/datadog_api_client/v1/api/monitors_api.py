@@ -427,7 +427,6 @@ class MonitorsApi:
 
         To use a dynamic threshold on a metric monitor with a formula query, replace ``#`` with the ``threshold`` keyword
         (for example, ``... > threshold`` ) and provide the threshold as a query via ``critical_query`` on ``options.thresholds``.
-        This feature is in preview.
 
         If you are using the ``_change_`` or ``_pct_change_`` time aggregator, instead use ``change_aggr(time_aggr(time_window),
         timeshift):space_aggr:metric{tags} [by {key}] operator #`` with:
@@ -682,7 +681,8 @@ class MonitorsApi:
     ) -> Monitor:
         """Get a monitor's details.
 
-        Get details about the specified monitor from your organization.
+        Get a monitor’s configuration and current status. To see when it alerted, recovered, or recorded a
+        re-notification, use the Search events endpoint and filter by ``@monitor.id``.
 
         :param monitor_id: The ID of the monitor
         :type monitor_id: int

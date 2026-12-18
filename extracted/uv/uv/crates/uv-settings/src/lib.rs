@@ -7,22 +7,29 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use clap::ValueEnum;
+use serde::de::IntoDeserializer;
 use serde::{Deserialize, Deserializer};
 use serde_ignored::Path as IgnoredPath;
+use toml::de::DeTable;
 use toml_writer::{TomlKeyBuilder, TomlWrite};
 use tracing::info_span;
 use uv_client::{
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT, DEFAULT_READ_TIMEOUT_UPLOAD, TlsCaStores,
 };
 use uv_configuration::{
-    ProjectBuildBackend, RequiredVersion, RequirementsInput, RequirementsInputError,
+    ExcludeNewerPackage, ProjectBuildBackend, RequiredVersion, RequirementsInput,
+    RequirementsInputError,
 };
 use uv_dirs::{system_config_file, user_config_dir};
-use uv_distribution_types::{IndexUrlError, Origin, SupportedVariantProperties};
+use uv_distribution_types::{
+    ExcludeNewerOverride, IndexUrlError, MissingExcludeNewerOffset, Origin,
+    SupportedVariantProperties,
+};
 use uv_flags::EnvironmentFlags;
 use uv_fs::Simplified;
 use uv_normalize::{GroupName, PackageName};
 use uv_pep440::Version;
+use uv_preview::{Preview, PreviewFeature};
 use uv_python_types::PythonArchitecture;
 use uv_redacted::SafeUrl;
 use uv_static::{EnvVars, InvalidEnvironmentVariable, parse_boolish_environment_variable};
@@ -102,7 +109,15 @@ impl<W: fmt::Write> fmt::Write for DiagnosticKeyWriter<W> {
 impl<'de> Deserialize<'de> for ParsedOptions {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut unknown = Vec::new();
-        let options = serde_ignored::deserialize(deserializer, |path| {
+        let options =
+            serde_ignored::deserialize(deserializer, Self::collect_unknown(&mut unknown))?;
+        Ok(Self { options, unknown })
+    }
+}
+
+impl ParsedOptions {
+    fn collect_unknown(unknown: &mut Vec<UnknownSetting>) -> impl FnMut(IgnoredPath<'_>) {
+        move |path| {
             // We only want to collect unknown settings, but `serde_ignored` also reports
             // settings we recognize and parse elsewhere. For example, if `[tool.uv]`
             // contains `unknown` and `sources`, we get these paths.
@@ -134,12 +149,9 @@ impl<'de> Deserialize<'de> for ParsedOptions {
                     key,
                 });
             }
-        })?;
-        Ok(Self { options, unknown })
+        }
     }
-}
 
-impl ParsedOptions {
     fn warn_unknown(&self, path: &Path, prefix: &[&str]) {
         for key in &self.unknown {
             warn_user!(
@@ -159,6 +171,43 @@ impl FilesystemOptions {
     /// Convert the [`FilesystemOptions`] into [`Options`].
     pub fn into_options(self) -> Options {
         self.0
+    }
+
+    /// Validate the configured cutoffs before command-line and environment overrides are applied.
+    pub fn validate_exclude_newer(
+        &mut self,
+        preview: Preview,
+    ) -> Result<(), MissingExcludeNewerOffset> {
+        let require_offset = preview.is_enabled(PreviewFeature::LocalDateExcludeNewer);
+        let options = &mut self.0.top_level;
+        let top_level = (
+            &mut options.exclude_newer,
+            options.exclude_newer_package.as_deref_mut(),
+        );
+        let pip = self.0.pip.as_mut().map(|pip| {
+            (
+                &mut pip.exclude_newer,
+                pip.exclude_newer_package.as_deref_mut(),
+            )
+        });
+        let indexes = options.index.iter_mut().flatten().map(|index| {
+            (
+                &mut index.exclude_newer,
+                Some(&mut index.exclude_newer_package),
+            )
+        });
+
+        for (global, packages) in iter::once(top_level).chain(pip).chain(indexes) {
+            if let Some(global) = global {
+                global.validate_offset(require_offset)?;
+            }
+            if let Some(packages) = packages {
+                for cutoff in packages.values_mut() {
+                    cutoff.validate_offset(require_offset)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Resolve the [`FilesystemOptions`] relative to the given root directory.
@@ -240,10 +289,7 @@ impl FilesystemOptions {
                         textwrap::indent(&err.to_string(), "  ")
                     );
                 }
-                Err(err) => {
-                    // Otherwise, warn and stop.
-                    return Err(err);
-                }
+                Err(err) => return Err(err),
             }
         }
         Ok(None)
@@ -285,9 +331,7 @@ impl FilesystemOptions {
                 let pyproject =
                     info_span!("toml::from_str filesystem options pyproject.toml", path = %path.display())
                         .in_scope(|| toml::from_str::<PyProjectToml>(&content))
-                        .map_err(|err| {
-                            check_pyproject_required_version(&path, &content, err)
-                        })?;
+                        .map_err(|err| pyproject_parse_error(&path, &content, err))?;
                 let Some(tool) = pyproject.tool else {
                     tracing::debug!(
                         "Skipping `pyproject.toml` in `{}` (no `[tool]` section)",
@@ -374,23 +418,52 @@ fn required_version_mismatch(required_version: Option<RequiredVersion>) -> Optio
     }
 }
 
-/// On a `pyproject.toml` settings parse error, check whether `tool.uv.required-version` should
-/// take precedence over that error.
-fn check_pyproject_required_version(path: &Path, content: &str, source: toml::de::Error) -> Error {
-    let fallback = || Error::PyprojectToml(path.to_path_buf(), Box::new(source));
-    let Ok(pyproject) = info_span!(
-        "toml::from_str filesystem required-version pyproject.toml",
-        path = %path.display()
-    )
-    .in_scope(|| toml::from_str::<PyProjectRequiredVersionToml>(content)) else {
-        return fallback();
-    };
+/// Validate cutoffs independently so another invalid setting cannot mask a malformed cutoff.
+fn validate_exclude_newer_syntax(options: &DeTable<'_>) -> Result<(), toml::de::Error> {
+    let pip = options.get("pip").and_then(|pip| pip.get_ref().as_table());
+    let indexes = options
+        .get("index")
+        .and_then(|value| value.get_ref().as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|index| index.get_ref().as_table());
 
-    let required_version = pyproject
-        .tool
-        .and_then(|tool| tool.uv)
-        .and_then(|uv| uv.required_version);
-    required_version_mismatch(required_version).unwrap_or_else(fallback)
+    for table in iter::once(options).chain(pip).chain(indexes) {
+        if let Some(value) = table.get("exclude-newer") {
+            ExcludeNewerOverride::deserialize(value.clone().into_deserializer())?;
+        }
+        if let Some(value) = table.get("exclude-newer-package") {
+            ExcludeNewerPackage::deserialize(value.clone().into_deserializer())?;
+        }
+    }
+    Ok(())
+}
+
+/// A version mismatch or invalid cutoff takes precedence over other settings errors.
+fn pyproject_parse_error(path: &Path, content: &str, source: toml::de::Error) -> Error {
+    let pyproject = info_span!("toml::de::DeTable::parse pyproject.toml", path = %path.display())
+        .in_scope(|| DeTable::parse(content));
+    if let Ok(pyproject) = pyproject
+        && let Some(options) = pyproject
+            .get_ref()
+            .get("tool")
+            .and_then(|tool| tool.get_ref().get("uv"))
+            .and_then(|uv| uv.get_ref().as_table())
+    {
+        let required_version = options
+            .get("required-version")
+            .and_then(|value| RequiredVersion::deserialize(value.clone().into_deserializer()).ok());
+        if let Some(err) = required_version_mismatch(required_version) {
+            return err;
+        }
+
+        if let Err(mut err) = validate_exclude_newer_syntax(options) {
+            err.set_input(Some(content));
+            return Error::FatalPyprojectToml(path.to_path_buf(), Box::new(err));
+        }
+    }
+
+    Error::PyprojectToml(path.to_path_buf(), Box::new(source))
 }
 
 /// On a `uv.toml` settings parse or schema error, check whether top-level `required-version`
@@ -515,7 +588,6 @@ fn validate_uv_toml(path: &Path, parsed: ParsedOptions) -> Result<Options, Error
 /// Validate that an [`Options`] contains no fields that `uv.toml` would mask
 ///
 /// This is essentially the inverse of [`validate_uv_toml`].
-#[allow(deprecated)]
 fn warn_uv_toml_masked_fields(options: &Options) {
     let Options {
         globals:
@@ -523,10 +595,8 @@ fn warn_uv_toml_masked_fields(options: &Options) {
                 required_version,
                 tls:
                     TlsOptions {
-                        first: _,
                         tls_ca_store,
                         system_certs,
-                        native_tls,
                     },
                 offline,
                 no_cache,
@@ -627,9 +697,6 @@ fn warn_uv_toml_masked_fields(options: &Options) {
     }
     if system_certs.is_some() {
         masked_fields.push("system-certs");
-    }
-    if native_tls.is_some() {
-        masked_fields.push("native-tls");
     }
     if offline.is_some() {
         masked_fields.push("offline");
@@ -842,6 +909,10 @@ pub enum Error {
     #[error("Failed to parse: {}", _0.user_display())]
     PyprojectToml(PathBuf, #[source] Box<toml::de::Error>),
 
+    /// A `pyproject.toml` parse error that stops settings discovery.
+    #[error("Failed to parse: {}", _0.user_display())]
+    FatalPyprojectToml(PathBuf, #[source] Box<toml::de::Error>),
+
     #[error("Failed to parse: {}", _0.user_display())]
     UvToml(PathBuf, #[source] Box<toml::de::Error>),
 
@@ -954,7 +1025,6 @@ pub struct EnvironmentOptions {
     pub no_sync: EnvFlag,
     pub managed_python: EnvFlag,
     pub no_managed_python: EnvFlag,
-    pub native_tls: Option<bool>,
     pub system_certs: Option<bool>,
     pub tls_ca_store: Option<String>,
     pub preview: EnvFlag,
@@ -1011,16 +1081,10 @@ impl EnvironmentOptions {
         )?)
         .map(Duration::from_secs);
 
-        // Skip lower-priority variables so a malformed value in e.g. `UV_NATIVE_TLS`
-        // cannot prevent a higher-priority setting from taking effect.
+        // Ignore a malformed `UV_SYSTEM_CERTS` when `UV_TLS_CA_STORE` takes precedence.
         let tls_ca_store = parse_string_environment_variable(EnvVars::UV_TLS_CA_STORE)?;
         let system_certs = if tls_ca_store.is_none() {
             parse_boolish_environment_variable(EnvVars::UV_SYSTEM_CERTS)?
-        } else {
-            None
-        };
-        let native_tls = if tls_ca_store.is_none() && system_certs.is_none() {
-            parse_boolish_environment_variable(EnvVars::UV_NATIVE_TLS)?
         } else {
             None
         };
@@ -1118,7 +1182,6 @@ impl EnvironmentOptions {
             no_sync: EnvFlag::new(EnvVars::UV_NO_SYNC)?,
             managed_python: EnvFlag::new(EnvVars::UV_MANAGED_PYTHON)?,
             no_managed_python: EnvFlag::new(EnvVars::UV_NO_MANAGED_PYTHON)?,
-            native_tls,
             system_certs,
             tls_ca_store,
             preview: EnvFlag::new(EnvVars::UV_PREVIEW)?,
@@ -1188,10 +1251,7 @@ impl EnvironmentOptions {
     /// Resolve the environment's CA stores only when the command line does not select a store.
     pub fn tls_ca_stores(&self) -> Result<Option<TlsCaStores>, Error> {
         let Some(value) = &self.tls_ca_store else {
-            return Ok(self
-                .system_certs
-                .or(self.native_tls)
-                .map(TlsCaStores::from_system_certs));
+            return Ok(self.system_certs.map(TlsCaStores::from_system_certs));
         };
         let stores = value
             .split(',')

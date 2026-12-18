@@ -127,6 +127,31 @@ def test_main_asyncapi_3_json(output_file: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("option", ["default", "option"])
+def test_held_root_ids_late_asyncapi(option: str, output_dir: Path) -> None:
+    """Read the input that declares the `$id` a component of another AsyncAPI input refers to, parsed later.
+
+    `MyFacet` of `afacet.yaml` refers to `BaseFacet` of `zbase.yaml` by its `$id` URL, which no request reads under
+    --no-allow-remote-refs. Every input is read before the first is parsed, so `MyFacet` imports `BaseFacet`; up to
+    0.111.0 the run failed on the refused read, as `zbase.yaml` was parsed later, also under
+    --read-refs-in-their-resources.
+    """
+    run_main_and_assert(
+        input_path=ASYNC_API_DATA_PATH / "held_root_ids_late",
+        output_path=output_dir,
+        input_file_type="asyncapi",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+            *(["--read-refs-in-their-resources"] if option == "option" else []),
+        ],
+    )
+
+
 def test_main_asyncapi_discriminator_state_isolated_per_document(output_dir: Path) -> None:
     """Reset document-local discriminator metadata for directory inputs."""
     run_main_and_assert(
@@ -540,6 +565,17 @@ def test_main_asyncapi_xml_schema_temporal_defaults_as_text(output_file: Path) -
     assert_output(f"{rendered}\n")
 
 
+def test_main_asyncapi_xml_schema_union_member_default(output_file: Path) -> None:
+    """Give the root model of a union member of an embedded XML Schema the date default of its element (#7925)."""
+    run_main_and_assert(
+        input_path=ASYNC_API_DATA_PATH / "xml-schema-union-member-default.yaml",
+        output_path=output_file,
+        input_file_type="asyncapi",
+        extra_args=[*PY310_TARGET_ARGS, "--formatters", "builtin", "--field-constraints"],
+        force_exec_validation=True,
+    )
+
+
 def test_main_asyncapi_v2_message_schema_format(output_file: Path) -> None:
     """Apply AsyncAPI 2.x message-level schemaFormat to the payload schema."""
     run_main_and_assert(
@@ -931,6 +967,146 @@ def test_main_asyncapi_merge_message_trait_headers_in_schema_format_wrapper_of_a
         valid_json='{"id": 1, "traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         invalid_json='{"traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         expected_error_type="missing",
+    )
+
+
+@pytest.mark.parametrize(
+    ("input_name", "extra_args"),
+    [
+        pytest.param("api.yaml", ["--merge-message-trait-headers"], id="merged-headers-and-payload"),
+        pytest.param("unreferenced.yaml", [], id="unreferenced"),
+    ],
+)
+def test_main_asyncapi_schema_format_wrapper_components_of_another_document(
+    output_file: Path, input_name: str, extra_args: list[str]
+) -> None:
+    """Read a wrapper component of a shared file as the schema it holds, as that of the input document (#7874).
+
+    A message's headers merged with its trait's and another message's payload name the same wrapper, which is one
+    class with the fields of its schema and its `$ref` to a sibling component; a wrapper the input names nowhere is
+    written the same way when the shared file is loaded for another component.
+    """
+    run_main_and_assert(
+        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "shared_wrapper" / input_name,
+        output_path=output_file,
+        input_file_type="asyncapi",
+        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel", *extra_args],
+    )
+    assert_generated_model_json_validation(
+        output_file,
+        module_name=f"asyncapi_schema_format_wrapper_components_of_another_document_{input_name[:-5]}",
+        model_name="Trace",
+        valid_json='{"span": {"spanId": "a1"}}',
+        invalid_json='{"span": {}}',
+        expected_error_type="missing",
+    )
+
+
+def test_main_asyncapi_merge_message_trait_headers_in_avro(output_file: Path) -> None:
+    """Merge headers given in Avro as the JSON Schema they convert to (#7873).
+
+    An inline trait's Avro record with a nested record, an enum and an optional union, a message's own Avro headers
+    under a JSON Schema trait, and a shared Avro trait of two messages keep the other side's fields; the nested record
+    and the enum are written once, as when the Avro headers are read alone.
+    """
+    run_main_and_assert(
+        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "avro.yaml",
+        output_path=output_file,
+        input_file_type="asyncapi",
+        extra_args=[
+            *PY310_TARGET_ARGS,
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--merge-message-trait-headers",
+        ],
+    )
+    assert_generated_model_json_validation(
+        output_file,
+        module_name="asyncapi_merge_message_trait_headers_in_avro",
+        model_name="OrdersOrderCreatedHeaders",
+        valid_json='{"tenant": "acme", "traceId": "t1", "span": {"id": 1}, "kind": "PRODUCER"}',
+        invalid_json='{"tenant": "acme", "span": {}}',
+        expected_error_type="missing",
+    )
+
+
+@pytest.mark.parametrize(
+    "input_name",
+    [
+        pytest.param("recursive_avro.yaml", id="avro"),
+        pytest.param("recursive_json_schema.yaml", id="json-schema"),
+    ],
+)
+def test_main_asyncapi_merge_message_trait_headers_of_recursive_schemas(output_file: Path, input_name: str) -> None:
+    """Merge two header layers that both hold a recursive schema, an Avro record or a JSON Schema `$ref` (#7873).
+
+    The records of the two layers name each other's `children` again where they recurse, so the merge keeps that
+    reference instead of merging the same two schemas once more; a nested `children` value validates.
+    """
+    run_main_and_assert(
+        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / input_name,
+        output_path=output_file,
+        input_file_type="asyncapi",
+        extra_args=[
+            *PY310_TARGET_ARGS,
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--merge-message-trait-headers",
+        ],
+    )
+    assert_generated_model_json_validation(
+        output_file,
+        module_name=f"asyncapi_merge_message_trait_headers_of_recursive_schemas_{input_name[:-5]}",
+        model_name="TreeNodeAddedHeaders",
+        valid_json='{"label": "root", "children": [{"label": "leaf", "children": [{"label": "deep", "children": []}]}]}'
+        if input_name == "recursive_avro.yaml"
+        else '{"label": "root", "children": [{"children": [{"children": []}]}]}',
+        invalid_json='{"label": "root", "children": [{"children": "no"}]}',
+        expected_error_type="list_type",
+    )
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "expected_stderr_contains"),
+    [
+        pytest.param(
+            "merged-protobuf-trait-headers.yaml",
+            "AsyncAPI headers in schemaFormat 'application/vnd.google.protobuf;version=3' at "
+            "merged-protobuf-trait-headers.yaml/#/channels/orders/messages/orderCreated/traits/0/headers cannot be "
+            "merged",
+            id="protobuf",
+        ),
+        pytest.param(
+            "merged-xml-schema-trait-headers.yaml",
+            "AsyncAPI headers in schemaFormat 'application/xml' at "
+            "merged-xml-schema-trait-headers.yaml/#/channels/orders/messages/orderCreated/traits/0/headers cannot be "
+            "merged",
+            id="xml-schema",
+        ),
+        pytest.param(
+            "merged-raml-trait-headers.yaml",
+            "Unsupported AsyncAPI schemaFormat 'application/raml+yaml;version=1.0' at "
+            "merged-raml-trait-headers.yaml/#/channels/orders/messages/orderCreated/headers/schema.",
+            id="raml",
+        ),
+    ],
+)
+def test_main_asyncapi_merge_message_trait_headers_refuses_converted_layers(
+    fixture_name: str, expected_stderr_contains: str, output_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Refuse to merge trait headers in Protocol Buffers or XML Schema with other headers (#7873).
+
+    They convert to a schema per message or element, not to one schema of the headers. Headers in a format dcg does
+    not read merge as written and are refused where the merged headers are read, as they were before.
+    """
+    run_main_and_assert(
+        input_path=DATA_PATH / "asyncapi_invalid" / fixture_name,
+        output_path=output_file,
+        input_file_type="asyncapi",
+        extra_args=["--merge-message-trait-headers"],
+        expected_exit=Exit.ERROR,
+        expected_stderr_contains=expected_stderr_contains,
+        capsys=capsys,
     )
 
 

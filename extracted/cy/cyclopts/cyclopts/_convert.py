@@ -2,6 +2,7 @@ import collections.abc
 import inspect
 import math
 import operator
+import os
 import re
 import sys
 import typing
@@ -11,6 +12,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from enum import Enum, Flag
 from functools import lru_cache, partial, reduce
+from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -86,6 +88,7 @@ _abstract_to_concrete_type_mapping: dict[Any, type] = {
     collections.abc.Reversible: list,
     collections.abc.Mapping: dict,
     collections.abc.MutableMapping: dict,
+    os.PathLike: Path,
 }
 
 NestedCliArgs = dict[str, Union[Sequence[str], "NestedCliArgs"]]
@@ -360,6 +363,15 @@ def _zoneinfo(type_: Any, s: str):
         raise ValueError(str(e)) from e
 
 
+def _pattern(type_: Any, s: str) -> re.Pattern:
+    """Compile a regular expression; ``re.Pattern[bytes]`` compiles the UTF-8 encoded value."""
+    try:
+        return re.compile(s.encode("utf8") if get_args(type_) == (bytes,) else s)
+    except re.error as e:
+        # ``re.error`` doesn't subclass ``ValueError``; bad input is reported via ``ValueError``.
+        raise ValueError(str(e)) from e
+
+
 def _any(type_: Any, s: str) -> Any:
     return s if type_ is Any else type_(s)
 
@@ -384,6 +396,7 @@ _converters: dict[Any, Callable] = {
     timedelta: _timedelta,
     NoneType: _none,
     slice: _slice,
+    re.Pattern: _pattern,
     Any: _any,
     # Keyed by ``"module.qualname"`` to avoid importing the module at cyclopts import time.
     "zoneinfo.ZoneInfo": _zoneinfo,
@@ -778,6 +791,9 @@ def _convert(
         concrete_type = _abstract_to_concrete_type_mapping[type_]
         default_param = _implicit_iterable_type_mapping.get(concrete_type, concrete_type)
         out = convert(default_param, token)
+    elif get_origin(type_) in _abstract_to_concrete_type_mapping and origin_type not in _implicit_iterable_type_mapping:
+        # The concrete stand-in isn't generic (e.g. ``os.PathLike[str]`` -> ``Path``), so drop the type arguments.
+        out = convert(origin_type, token)
     elif TypeAliasType is not None and isinstance(type_, TypeAliasType):
         out = convert(type_.__value__, token)
     elif is_union(origin_type):

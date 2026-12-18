@@ -103,6 +103,9 @@ if TYPE_CHECKING:
     from datadog_api_client.v2.model.observability_pipeline_databricks_zerobus_destination import (
         ObservabilityPipelineDatabricksZerobusDestination,
     )
+    from datadog_api_client.v2.model.observability_pipeline_xsiam_destination import (
+        ObservabilityPipelineXsiamDestination,
+    )
     from datadog_api_client.v2.model.observability_pipeline_datadog_metrics_destination import (
         ObservabilityPipelineDatadogMetricsDestination,
     )
@@ -191,6 +194,7 @@ class ObservabilityPipelineConfig(ModelNormal):
             "processor_groups": ([ObservabilityPipelineConfigProcessorGroup],),
             "processors": ([ObservabilityPipelineConfigProcessorGroup],),
             "sources": ([ObservabilityPipelineConfigSourceItem],),
+            "ui_metadata": (str,),
             "use_legacy_search_syntax": (bool,),
         }
 
@@ -202,6 +206,7 @@ class ObservabilityPipelineConfig(ModelNormal):
         "processor_groups": "processor_groups",
         "processors": "processors",
         "sources": "sources",
+        "ui_metadata": "ui_metadata",
         "use_legacy_search_syntax": "use_legacy_search_syntax",
     }
 
@@ -236,6 +241,7 @@ class ObservabilityPipelineConfig(ModelNormal):
                 ObservabilityPipelineSumoLogicDestination,
                 ObservabilityPipelineSyslogNgDestination,
                 ObservabilityPipelineDatabricksZerobusDestination,
+                ObservabilityPipelineXsiamDestination,
                 ObservabilityPipelineDatadogMetricsDestination,
                 ObservabilityPipelinePrometheusRemoteWriteDestination,
                 ObservabilityPipelineSplunkHecMetricsDestination,
@@ -273,6 +279,7 @@ class ObservabilityPipelineConfig(ModelNormal):
         pipeline_type: Union[ObservabilityPipelineConfigPipelineType, UnsetType] = unset,
         processor_groups: Union[List[ObservabilityPipelineConfigProcessorGroup], UnsetType] = unset,
         processors: Union[List[ObservabilityPipelineConfigProcessorGroup], UnsetType] = unset,
+        ui_metadata: Union[str, UnsetType] = unset,
         use_legacy_search_syntax: Union[bool, UnsetType] = unset,
         **kwargs,
     ):
@@ -304,6 +311,11 @@ class ObservabilityPipelineConfig(ModelNormal):
         :param sources: A list of configured data sources for the pipeline.
         :type sources: [ObservabilityPipelineConfigSourceItem]
 
+        :param ui_metadata: Optional base64-encoded metadata used for UI rendering. Treat this value as opaque and do not edit it manually.
+            Preserve the exact value returned by the API when updating a pipeline. Omit it to remove the UI rendering hints.
+            The decoded JSON object must not exceed 10,240 bytes. Invalid metadata is discarded without rejecting an otherwise valid pipeline.
+        :type ui_metadata: str, optional
+
         :param use_legacy_search_syntax: Set to ``true`` to continue using the legacy search syntax while migrating filter queries. After migrating all queries to the new syntax, set to ``false``.
             The legacy syntax is deprecated and will eventually be removed.
             Requires Observability Pipelines Worker 2.11 or later.
@@ -321,6 +333,8 @@ class ObservabilityPipelineConfig(ModelNormal):
             kwargs["processor_groups"] = processor_groups
         if processors is not unset:
             kwargs["processors"] = processors
+        if ui_metadata is not unset:
+            kwargs["ui_metadata"] = ui_metadata
         if use_legacy_search_syntax is not unset:
             kwargs["use_legacy_search_syntax"] = use_legacy_search_syntax
         super().__init__(kwargs)

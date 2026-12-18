@@ -19,7 +19,7 @@ use uv_cache::Cache;
 use uv_client::RegistryClient;
 use uv_configuration::{
     BuildKind, BuildOptions, Constraints, DependencyModifiers, HashCheckingMode, IndexStrategy,
-    NoSources, Reinstall,
+    Modifications, NoSources, Reinstall,
 };
 use uv_configuration::{BuildOutput, Concurrency};
 use uv_distribution::DistributionDatabase;
@@ -30,7 +30,10 @@ use uv_distribution_types::{
     PackageConfigSettings, Requirement, Resolution, SupportedVariantProperties, VersionOrUrlRef,
 };
 use uv_git::GitResolver;
-use uv_installer::{InstallationStrategy, Installer, Plan, Planner, Preparer, SitePackages};
+use uv_installer::{
+    InstallationStrategy, Installer, PackageChanges, Planner, Preparer, RequestedPackages,
+    SitePackages,
+};
 use uv_preview::Preview;
 use uv_pypi_types::Conflicts;
 use uv_python_interpreter::{Interpreter, PythonEnvironment};
@@ -39,7 +42,6 @@ use uv_resolver::{
     ExcludeNewer, FlatIndex, Flexibility, InMemoryIndex, Manifest, OptionsBuilder,
     PythonRequirement, Resolver, ResolverEnvironment,
 };
-use uv_static::TarBackend;
 use uv_types::{
     AnyErrorBuild, BuildArena, BuildContext, BuildIsolation, BuildStack, EmptyInstalledPackages,
     HashStrategy, HashVerification, InFlight, ResolvedRequirements, SourceTreeEditablePolicy,
@@ -178,7 +180,6 @@ pub struct BuildDispatch<'a> {
     workspace_cache: WorkspaceCache,
     concurrency: Concurrency,
     preview: Preview,
-    tar_backend: TarBackend,
 }
 
 impl<'a> BuildDispatch<'a> {
@@ -243,7 +244,6 @@ impl<'a> BuildDispatch<'a> {
             workspace_cache,
             concurrency,
             preview,
-            tar_backend: TarBackend::from_env(),
         }
     }
 
@@ -298,10 +298,6 @@ impl<'a> BuildDispatch<'a> {
 #[allow(refining_impl_trait)]
 impl BuildContext for BuildDispatch<'_> {
     type SourceDistBuilder = SourceBuild;
-
-    fn tar_backend(&self) -> TarBackend {
-        self.tar_backend
-    }
 
     fn interpreter(&self) -> impl Future<Output = &Interpreter> + '_ {
         future::ready(self.interpreter)
@@ -491,12 +487,18 @@ impl BuildContext for BuildDispatch<'_> {
         // Determine the set of installed packages.
         let site_packages = SitePackages::from_environment(venv)?;
 
-        let Plan {
+        // Build environments are temporary. Only write metadata for newly installed wheels.
+        let PackageChanges {
             cached,
             remote,
             reinstalls,
             extraneous: _,
-        } = Planner::new(resolution).build(
+        } = Planner::new(
+            resolution,
+            Modifications::Sufficient,
+            &RequestedPackages::Disabled,
+        )
+        .build(
             site_packages,
             InstallationStrategy::Permissive,
             &Reinstall::default(),
@@ -511,7 +513,8 @@ impl BuildContext for BuildDispatch<'_> {
             venv,
             tags,
             self.variants_target,
-        )?;
+        )?
+        .packages;
 
         // Nothing to do.
         if remote.is_empty() && cached.is_empty() && reinstalls.is_empty() {
@@ -586,7 +589,7 @@ impl BuildContext for BuildDispatch<'_> {
             wheels = Installer::new(venv, self.preview)
                 .with_link_mode(self.link_mode)
                 .with_cache(self.cache)
-                .install(wheels)
+                .install(wheels, RequestedPackages::from_resolution(resolution, true))
                 .await
                 .map_err(BuildDispatchError::InstallBuildDependencies)?;
         }
@@ -704,7 +707,6 @@ impl BuildContext for BuildDispatch<'_> {
         debug!("Performing direct build for {identifier}");
 
         let output_dir = output_dir.to_path_buf();
-        let tar_backend = self.tar_backend;
         let filename = tokio::task::spawn_blocking(move || -> Result<_, BuildBackendError> {
             let filename = match build_kind {
                 BuildKind::Wheel => {
@@ -723,7 +725,6 @@ impl BuildContext for BuildDispatch<'_> {
                         &output_dir,
                         uv_version::version(),
                         sources.is_none(),
-                        tar_backend,
                     )?;
                     DistFilename::SourceDistFilename(source_dist)
                 }

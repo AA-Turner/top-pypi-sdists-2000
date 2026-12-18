@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tox.pytest import ToxProjectCreator
+    from tox.util.json_types import JsonValue
 
 _FORMATS: Final[list[pytest.ParameterSet]] = [
     pytest.param("json", json.loads, id="json"),
@@ -81,6 +82,18 @@ def test_key_filtering(
     assert "env_name" in env
     assert "commands" in env
     assert "type" not in env
+
+
+@pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
+def test_key_filter_runner_type(
+    tox_project: ToxProjectCreator,
+    fmt: str,
+    loader: Callable[[str], JsonValue],
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip"})
+    result = project.run("c", "-e", "py", "--format", fmt, "-k", "type", "--core")
+    result.assert_success()
+    assert loader(result.out) == {"env": {"py": {"type": "VirtualEnvRunner"}}, "tox": {}}
 
 
 @pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
@@ -249,3 +262,18 @@ def testcolorize_toml() -> None:
     result = colorize_toml("[env.py]\nname = true")
     assert "\x1b[" in result
     assert "env.py" in result
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("2ND", id="leading-digit"),
+        pytest.param("-option", id="leading-hyphen"),
+        pytest.param('"UI.THEME"', id="quoted"),
+        pytest.param(r'"quoted\"key"', id="escaped-quote"),
+        pytest.param('""', id="empty"),
+    ],
+)
+def test_colorize_toml_keys(key: str) -> None:
+    result = colorize_toml(f'{key} = "value"')
+    assert result == f'{Fore.GREEN}{key}{Fore.RESET} = "value"'

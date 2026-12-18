@@ -3,6 +3,7 @@
 #include "scs_blas.h"
 #include "scs_types.h"
 #include "util.h"
+#include "util_spectral_cones.h"
 
 #include <string.h>
 
@@ -39,13 +40,9 @@ void BLAS(gemm)(const char *transa, const char *transb, blas_int *m,
 }
 #endif
 
-/* forward declaration */
-scs_int proj_sum_largest_cone_sorted(scs_float *t, scs_float *x, scs_int n,
-                                     scs_int k);
-
-void flip(scs_float *x, int n) {
+static void flip(scs_float *x, scs_int n) {
   scs_float temp;
-  int i;
+  scs_int i;
   for (i = 0; i < n / 2; i++) {
     temp = x[i];
     x[i] = x[n - i - 1];
@@ -73,7 +70,7 @@ scs_int SCS(proj_sum_largest_evals)(scs_float *tX, scs_int n, scs_int k,
   scs_float *e = c->psd_tw->e;
   scs_float *Z = c->psd_tw->Z;
   scs_float *work = c->psd_tw->work;
-  blas_int lwork = c->psd_tw->lwork;
+  blas_int lwork = c->lwork_syev; /* see set_up_psd_work in cones.c */
   blas_int info = 0;
   scs_int status;
   char transN;
@@ -113,7 +110,7 @@ scs_int SCS(proj_sum_largest_evals)(scs_float *tX, scs_int n, scs_int k,
   tX[0] *= sqrt2;
   SPECTRAL_TIMING(SCS(timer) _timer; SCS(tic)(&_timer);)
   flip(e, n);
-  status = proj_sum_largest_cone_sorted(&tX[0], e, n, k);
+  status = SCS(proj_sum_largest_cone_sorted)(&tX[0], e, n, k);
   flip(e, n);
   SPECTRAL_TIMING(c->tot_time_vec_cone_proj += SCS(tocq)(&_timer);)
 

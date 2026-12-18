@@ -441,8 +441,9 @@ def test_heki_reports_the_imports_that_cross_a_layer(tmp_path: Path) -> None:
     findings, through ``getattr`` and ``hasattr`` too, and on a value heki cannot tie to a class by name. An import
     counts in a function, under ``TYPE_CHECKING``, guarded and by name (``importlib.import_module`` with a constant,
     an alias, a relative name and its package, ``__import__``); a by-name import of a name the code does not fix is
-    ``IMP202``. The ``allowed.py`` fixtures and the composition root give none; a name bound to ``importlib`` on one
-    branch and to another module on the other is no import heki can name.
+    ``IMP202``. The ``allowed.py`` fixtures and the composition root give none; a call of a name bound to
+    ``importlib`` on one branch and to another module on the other may be
+    ``importlib.import_module``: an ``IMP202`` too.
     """
     found = _layer_import_reports(tmp_path, SEEDED_LAYER_STUBS, SEEDED_LAYERS)
 
@@ -1233,18 +1234,6 @@ def test_the_held_parse_methods_are_the_entries_of_the_tables() -> None:
     held = [f"{package_classes.module_name(h.path)}.{h.name}" for h in held_parse_methods(repo)]
 
     assert named == sorted({target for name in held for target in protocols.targets(name)})
-
-
-@pytest.mark.allow_direct_assert("a run-state class the when boundary misses must fail the test, not be stored")
-def test_pass_when_state_names_the_classes_of_the_run_state() -> None:
-    """``pass-when-state`` of pass_when.toml names every class of ``parser/_passes/_state.py`` but the two views."""
-    state = f"{PACKAGE_NAME}.parser._passes._state"
-    classes = package_classes.Classes(default_repo()).modules[state]
-    document = tomllib.loads((HAND_WRITTEN / "pass_when.toml").read_text(encoding="utf-8"))
-
-    assert sorted(document["groups"]["pass-when-state"]["entries"]) == sorted(
-        f"{state}.{name}.*" for name in classes if name not in {"_ParseArgs", "ParseConfigView"}
-    )
 
 
 @pytest.mark.allow_direct_assert("a fact write the glue contract misses must fail the test, not be stored")

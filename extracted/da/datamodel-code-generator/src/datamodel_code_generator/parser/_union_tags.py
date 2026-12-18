@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Union
 from typing_extensions import Protocol, final
 
 from datamodel_code_generator._json_pointer import is_pointer_fragment
+from datamodel_code_generator._json_schema import admits_only_null
 from datamodel_code_generator._records import record
 from datamodel_code_generator._url_redaction import is_url
 from datamodel_code_generator.model._decisions.tag_value import (
@@ -40,29 +41,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import SchemaLocation
     from datamodel_code_generator.types import DataType
 
-__all__ = [
-    "InferredDiscriminators",
-    "TaggedUnionValue",
-    "UnionTagReading",
-    "UnionTagsHost",
-    "all_of_adds_properties",
-    "discriminator_inference",
-    "discriminator_mapping_refs",
-    "get_referenced_single_literal_value",
-    "get_single_literal_value",
-    "get_tagged_union_field_values",
-    "get_union_variant_class_name",
-    "get_union_variant_literal_values",
-    "get_union_variant_tag_keys",
-    "infer_union_variant_literal_names",
-    "infer_union_variant_names",
-    "is_null_only_schema",
-    "is_single_literal_schema",
-    "iter_union_variant_literal_field_names",
-    "located_mapping_paths",
-    "parse_combined_schema_items",
-    "set_tagged_union_discriminator",
-]
 
 TaggedUnionValue = Union[int, str]  # noqa: UP007
 InferredDiscriminators: TypeAlias = "dict[int, tuple[Mapping[str, object], Mapping[str, object]]]"
@@ -254,7 +232,7 @@ def is_null_only_schema(
     parser: UnionTagsHost, obj: JsonSchemaObject, seen_refs: frozenset[_TargetNode] = frozenset()
 ) -> bool:
     """Return whether a schema, or the schema its `$ref` chain reaches, admits only null by type, const, or enum."""
-    if obj.type in ("null", ["null"]) or obj.enum == [None] or ("const" in obj.extras and obj.extras["const"] is None):
+    if admits_only_null(obj.type, obj.enum, obj.extras):
         return True
     if not obj.ref or (target := _schema_refs.unmapped_ref_target(parser, obj.ref, seen_refs)) is None:
         return False

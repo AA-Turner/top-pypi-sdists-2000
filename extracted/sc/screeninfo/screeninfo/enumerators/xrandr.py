@@ -1,17 +1,34 @@
+"""Monitors from the RandR extension of an X server."""
+
+import ctypes
 import sys
-import typing as T
+from collections.abc import Iterable
 
-from screeninfo.common import Monitor, ScreenInfoError
+from screeninfo.common import Monitor
+from screeninfo.utils.library import load_library
+from screeninfo.utils.timing import refresh_rate
+from screeninfo.utils.xlib import open_display
+
+RR_CONNECTED = 0
+RR_INTERLACE = 0x10
+RR_DOUBLE_SCAN = 0x20
+
+# Can list the outputs that are connected but have no CRTC.
+SUPPORTS_INACTIVE = True
 
 
-def enumerate_monitors() -> T.Iterable[Monitor]:
-    import ctypes
-    import ctypes.util
+def enumerate_monitors(*, include_inactive: bool = False) -> Iterable[Monitor]:
+    """List the monitors that RandR reports.
 
-    from screeninfo.util import load_library
+    With include_inactive, also the outputs that are connected but have
+    no CRTC, as Monitors that are not active.
+    """
+    # List under the Xlib lock, yield after releasing it.
+    monitors = list(_enumerate_monitors(include_inactive=include_inactive))
+    yield from monitors
 
-    RR_Connected = 0
 
+def _enumerate_monitors(*, include_inactive: bool) -> Iterable[Monitor]:
     class XRRCrtcInfo(ctypes.Structure):
         _fields_ = [
             ("timestamp", ctypes.c_ulong),
@@ -28,6 +45,24 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
             ("possible", ctypes.POINTER(ctypes.c_long)),
         ]
 
+    class XRRModeInfo(ctypes.Structure):
+        _fields_ = [
+            ("id", ctypes.c_ulong),
+            ("width", ctypes.c_uint),
+            ("height", ctypes.c_uint),
+            ("dotClock", ctypes.c_ulong),
+            ("hSyncStart", ctypes.c_uint),
+            ("hSyncEnd", ctypes.c_uint),
+            ("hTotal", ctypes.c_uint),
+            ("hSkew", ctypes.c_uint),
+            ("vSyncStart", ctypes.c_uint),
+            ("vSyncEnd", ctypes.c_uint),
+            ("vTotal", ctypes.c_uint),
+            ("name", ctypes.c_char_p),
+            ("nameLength", ctypes.c_uint),
+            ("modeFlags", ctypes.c_ulong),
+        ]
+
     class XRRScreenResources(ctypes.Structure):
         _fields_ = [
             ("timestamp", ctypes.c_ulong),
@@ -37,7 +72,7 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
             ("noutput", ctypes.c_int),
             ("outputs", ctypes.POINTER(ctypes.c_ulong)),
             ("nmode", ctypes.c_int),
-            ("modes", ctypes.c_void_p),  # ctypes.POINTER(XRRModeInfo)
+            ("modes", ctypes.POINTER(XRRModeInfo)),
         ]
 
     class XRROutputInfo(ctypes.Structure):
@@ -62,9 +97,21 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
     def check_primary(display_id: int, crtc: XRRCrtcInfo) -> bool:
         return display_id == crtc.contents.outputs.contents.value
 
-    xlib = load_library("X11")
-    xlib.XOpenDisplay.argtypes = [ctypes.c_char_p]
-    xlib.XOpenDisplay.restype = ctypes.POINTER(ctypes.c_void_p)
+    def get_refresh_rate(
+        resources: XRRScreenResources, crtc: XRRCrtcInfo
+    ) -> float | None:
+        # The mode of a CRTC is one of the modes of the resources, by id.
+        for i in range(resources.contents.nmode):
+            mode = resources.contents.modes[i]
+            if mode.id == crtc.contents.mode:
+                return refresh_rate(
+                    mode.dotClock,
+                    mode.hTotal,
+                    mode.vTotal,
+                    interlaced=bool(mode.modeFlags & RR_INTERLACE),
+                    line_repeat=2 if mode.modeFlags & RR_DOUBLE_SCAN else 1,
+                )
+        return None
 
     xrandr = load_library("Xrandr")
     xrandr.XRRGetScreenResourcesCurrent.restype = ctypes.POINTER(
@@ -73,11 +120,7 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
     xrandr.XRRGetOutputInfo.restype = ctypes.POINTER(XRROutputInfo)
     xrandr.XRRGetCrtcInfo.restype = ctypes.POINTER(XRRCrtcInfo)
 
-    display = xlib.XOpenDisplay(b"")
-    if not display:
-        raise ScreenInfoError("Could not open display")
-
-    try:
+    with open_display() as (xlib, display):
         root_window = xlib.XDefaultRootWindow(display)
         screen_resources = xrandr.XRRGetScreenResourcesCurrent(
             display, root_window
@@ -88,16 +131,36 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
                 display, screen_resources, screen_resources.contents.outputs[i]
             )
 
-            if output_info.contents.connection != RR_Connected:
+            if output_info.contents.connection != RR_CONNECTED:
+                xrandr.XRRFreeOutputInfo(output_info)
                 continue
 
+            name = output_info.contents.name.decode(
+                sys.getfilesystemencoding()
+            )
+
             if not output_info.contents.crtc:
+                try:
+                    if include_inactive:
+                        yield Monitor(
+                            x=0,
+                            y=0,
+                            width=0,
+                            height=0,
+                            width_mm=output_info.contents.mm_width,
+                            height_mm=output_info.contents.mm_height,
+                            name=name,
+                            is_primary=False,
+                            is_active=False,
+                        )
+                finally:
+                    xrandr.XRRFreeOutputInfo(output_info)
                 continue
 
             try:
                 crtc_info = xrandr.XRRGetCrtcInfo(
                     display,
-                    ctypes.byref(output_info),
+                    screen_resources,
                     output_info.contents.crtc,
                 )
 
@@ -111,10 +174,11 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
                         height=crtc_info.contents.height,
                         width_mm=output_info.contents.mm_width,
                         height_mm=output_info.contents.mm_height,
-                        name=output_info.contents.name.decode(
-                            sys.getfilesystemencoding()
-                        ),
+                        name=name,
                         is_primary=check_primary(primary_id, crtc_info),
+                        refresh_rate=get_refresh_rate(
+                            screen_resources, crtc_info
+                        ),
                     )
 
                 finally:
@@ -122,6 +186,3 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
 
             finally:
                 xrandr.XRRFreeOutputInfo(output_info)
-
-    finally:
-        xlib.XCloseDisplay(display)

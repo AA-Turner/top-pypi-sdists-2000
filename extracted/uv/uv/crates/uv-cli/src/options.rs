@@ -12,8 +12,12 @@ use uv_configuration::{
 use uv_distribution_types::{ConfigSettings, Index, PackageConfigSettings, Requirement};
 use uv_normalize::PackageName;
 use uv_python_types::SystemPythonRequest;
-use uv_settings::{Combine, EnvFlag, IndexOptions, PipOptions, ResolverInstallerOptions};
+use uv_settings::{
+    BuildPackageList, Combine, EnvFlag, IndexOptions, PipOptions, ResolverInstallerOptions,
+};
+use uv_static::{EnvVars, parse_boolish_environment_variable};
 use uv_warnings::owo_colors::OwoColorize;
+use uv_warnings::warn_user_once;
 
 use crate::{
     BuildIsolationArgs, BuildOptionsArgs, CompileBytecodeArgs, ExcludeNewerArgs, FetchArgs,
@@ -60,7 +64,7 @@ pub(crate) fn flag(yes: bool, no: bool, name: &str) -> anyhow::Result<Option<boo
 /// The `--system` and `--no-system` flags.
 ///
 /// Each command defines these flags in `clap` to customize their help text and conflicts.
-/// For example, `uv venv` hides both flags and `uv python find` rejects them with `--script`.
+/// For example, `uv python find` rejects these flags with `--script`.
 /// Commands use this type to share the resolution logic after parsing.
 pub(crate) struct SystemPythonArgs {
     pub(crate) system: bool,
@@ -69,7 +73,22 @@ pub(crate) struct SystemPythonArgs {
 
 impl SystemPythonArgs {
     pub(crate) fn resolve(self) -> anyhow::Result<Option<SystemPythonRequest>> {
-        Ok(flag(self.system, self.no_system, "system")?.map(SystemPythonRequest::from))
+        if let Some(value) = flag(self.system, self.no_system, "system")? {
+            return Ok(Some(value.into()));
+        }
+
+        // Ignore the old name when the new one is set so mixed uv versions can share both.
+        if let Some(value) = parse_boolish_environment_variable(EnvVars::UV_PIP_SYSTEM_PYTHON)? {
+            return Ok(Some(value.into()));
+        }
+
+        let legacy = parse_boolish_environment_variable(EnvVars::UV_SYSTEM_PYTHON)?;
+        if legacy.is_some() {
+            warn_user_once!(
+                "The `UV_SYSTEM_PYTHON` environment variable is deprecated and will be removed in a future release. Use `UV_PIP_SYSTEM_PYTHON` instead."
+            );
+        }
+        Ok(legacy.map(SystemPythonRequest::from))
     }
 }
 
@@ -263,8 +282,11 @@ impl TryFrom<PipBuildOptionsArgs> for PipOptions {
 
         Ok(Self {
             no_build: flag(no_build, build, "build")?,
-            no_binary,
-            only_binary,
+            // An empty list lets the environment supply defaults when the user omits the flags.
+            // Commands without build flags leave both fields unset, so e.g. `UV_NO_BUILD=invalid`
+            // doesn't prevent `uv pip tree` from reading installed package metadata.
+            no_binary: Some(no_binary),
+            only_binary: Some(only_binary),
             ..Self::default()
         })
     }
@@ -704,17 +726,9 @@ pub(crate) fn resolver_options(
         link_mode,
         compile_bytecode: None,
         no_build: flag(no_build, build, "build")?,
-        no_build_package: if no_build_package.is_empty() {
-            None
-        } else {
-            Some(no_build_package)
-        },
+        no_build_package: BuildPackageList::from_args(no_build_package),
         no_binary: flag(no_binary, binary, "binary")?,
-        no_binary_package: if no_binary_package.is_empty() {
-            None
-        } else {
-            Some(no_binary_package)
-        },
+        no_binary_package: BuildPackageList::from_args(no_binary_package),
         no_sources: if no_sources { Some(true) } else { None },
         no_sources_package: if no_sources_package.is_empty() {
             None

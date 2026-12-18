@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sphinx_rtd_theme
-Version: 3.1.0
+Version: 3.1.1
 Summary: Read the Docs theme for Sphinx
 Home-page: https://github.com/readthedocs/sphinx_rtd_theme
 Author: Dave Snider, Read the Docs, Inc. & contributors
@@ -25,13 +25,14 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Operating System :: OS Independent
 Classifier: Topic :: Documentation
 Classifier: Topic :: Software Development :: Documentation
 Requires-Python: >=3.8
 License-File: LICENSE
 Requires-Dist: sphinx<10,>=6
-Requires-Dist: docutils<0.23,>0.18
+Requires-Dist: docutils<0.24,>0.18
 Requires-Dist: sphinxcontrib-jquery<5,>=4
 Provides-Extra: dev
 Requires-Dist: transifex-client; extra == "dev"

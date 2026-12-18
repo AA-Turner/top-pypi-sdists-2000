@@ -37,6 +37,7 @@ import weakref
 
 from tornado import ioloop
 
+from ._asyncio_tasks import cancel_tasks, run_and_raise, take_failure
 from .abstract_loop import EventLoop, ExitMainLoop
 
 if typing.TYPE_CHECKING:
@@ -98,6 +99,8 @@ class TornadoEventLoop(EventLoop):
         self._watch_handles: dict[int, int] = {}  # {<watch_handle> : <file_descriptor>}
         self._max_watch_handle: int = 0
         self._exc: BaseException | None = None
+        # Runs in progress, nested ones included: outside a run, a callback's failure is the loop owner's.
+        self._runs = 0
 
         self._idle_asyncio_handle: object | None = None
         self._idle_handle: int = 0
@@ -115,6 +118,8 @@ class TornadoEventLoop(EventLoop):
           so that looking up the current loop does not create one.
 
         Otherwise the loop is left open.
+        Before it is closed, its pending tasks are cancelled and run until they finish,
+        as :meth:`asyncio.Runner.close` does.
         While the loop is still the thread's current loop, the thread is left with no current loop first,
         as :meth:`asyncio.Runner.close` does.
         ``IOLoop.current()`` and :func:`asyncio.get_event_loop` then do not return a closed loop.
@@ -132,13 +137,46 @@ class TornadoEventLoop(EventLoop):
             pass
         else:
             return
-        try:
-            # With the policy that set it, no loop is created on this thread: the call returns the loop or raises.
-            current = asyncio.get_event_loop()
-        except RuntimeError:
-            current = None
-        if current is owned:
-            asyncio.set_event_loop(None)
+        self._close_owned(owned)
+
+    def close(self) -> None:
+        """Close the asyncio loop this instance created, as the finalizer does, but where it is called.
+
+        Its pending tasks are cancelled and run until they finish first, as :meth:`asyncio.Runner.close` does.
+        A loop that was passed in, or found running, is left to its owner.
+        A second call does nothing.
+
+        :raises RuntimeError: called on a thread other than the one the loop was made current on,
+            or the loop is running, or another asyncio loop is running in this thread.
+        """
+        owned = self._owned_asyncio_loop
+        if owned is None or owned.is_closed():
+            return
+        if threading.get_ident() != self._owner_thread:
+            msg = "The event loop is closed on the thread it was made current on"
+            raise RuntimeError(msg)
+        if owned.is_running():
+            # Also inside a nested run, which _check_run() lets through.
+            msg = "Cannot close a running event loop"
+            raise RuntimeError(msg)
+        self._check_run()
+        self._close_owned(owned)
+
+    def _close_owned(self, owned: asyncio.AbstractEventLoop) -> None:
+        """Cancel the tasks of the asyncio loop this instance created, and close it.
+
+        The thread is left with no current loop if the loop is still its current one,
+        unless the asyncio policy was replaced before Python 3.14: a lookup could then create a loop.
+        """
+        cancel_tasks(owned, started=self._background_tasks)
+        if sys.version_info >= (3, 14) or asyncio.get_event_loop_policy() is self._owner_policy:
+            try:
+                # With the policy that set it, no loop is created on this thread: the call returns the loop or raises.
+                current = asyncio.get_event_loop()
+            except RuntimeError:
+                current = None
+            if current is owned:
+                asyncio.set_event_loop(None)
         # Tornado's close also drops its record of the asyncio loop, which it would keep until it next wraps a loop.
         self._loop.close()
 
@@ -164,7 +202,6 @@ class TornadoEventLoop(EventLoop):
         if inspect.iscoroutinefunction(callback):
             task = asyncio.get_running_loop().create_task(callback(*args, **kwargs))
             self._background_tasks.add(task)
-            task.add_done_callback(self._background_tasks.discard)
             task.add_done_callback(self._handle_task_exception)
             return None
         return callback(*args, **kwargs)
@@ -293,9 +330,23 @@ class TornadoEventLoop(EventLoop):
     def _stop_after_error(self, exc: BaseException | None) -> None:
         """Stop the IOLoop after a callback failed, the same way a synchronous callback's would.
 
+        A callback that fails after the run ended neither stops the loop nor fails the next run:
+        its failure goes to the exception handler of the asyncio loop, as any other callback's does.
+
         :param exc: exception the callback raised; recorded unless it is an :exc:`ExitMainLoop`,
             or ``None`` for a clean :exc:`ExitMainLoop`
         """
+        if not self._runs:
+            if exc is not None and not isinstance(exc, ExitMainLoop):
+                # Every IOLoop of the supported Tornado releases runs on an asyncio loop.
+                asyncio_loop = typing.cast("BaseAsyncIOLoop", self._loop).asyncio_loop
+                asyncio_loop.call_exception_handler(
+                    {
+                        "message": "an exception in an urwid callback after the run of its event loop ended",
+                        "exception": exc,
+                    }
+                )
+            return
         if exc is not None and not isinstance(exc, ExitMainLoop):
             self._exc = exc
 
@@ -310,11 +361,11 @@ class TornadoEventLoop(EventLoop):
     def _handle_task_exception(self, task: asyncio.Task[typing.Any]) -> None:
         """Stop the loop if a background task scheduled from an ``async def`` callback failed.
 
+        A task no longer in :attr:`_background_tasks` was handled when the run ended, while this callback was queued.
+
         :param task: finished background task scheduled by :meth:`_run_callback`
         """
-        if task.cancelled():
-            return
-        if (exc := task.exception()) is not None:
+        if (exc := take_failure(self._background_tasks, task)) is not None:
             self._stop_after_error(exc)
 
     def handle_exit(self, f: Callable[_Spec, _T]) -> Callable[_Spec, _T | Literal[False] | None]:
@@ -339,10 +390,26 @@ class TornadoEventLoop(EventLoop):
 
         :raises BaseException: the exception that stopped the loop, once the loop has been left.
         """
-        self._loop.start()
-        if self._exc:
-            exc, self._exc = self._exc, None
-            raise exc.with_traceback(exc.__traceback__)
+        run_and_raise(
+            self._start,
+            # Every IOLoop of the supported Tornado releases runs on an asyncio loop.
+            typing.cast("BaseAsyncIOLoop", self._loop).asyncio_loop,
+            started=self._background_tasks,
+            take_recorded=self._take_exc,
+        )
+
+    def _start(self) -> None:
+        """Run the IOLoop until it is stopped, counted as a run of this instance."""
+        self._runs += 1
+        try:
+            self._loop.start()
+        finally:
+            self._runs -= 1
+
+    def _take_exc(self) -> BaseException | None:
+        """Return the recorded failure and forget it."""
+        exc, self._exc = self._exc, None
+        return exc
 
     def _check_run(self) -> None:
         """Raise the error :mod:`asyncio` raises for a run of the IOLoop's asyncio loop while a loop is running.

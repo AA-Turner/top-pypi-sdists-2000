@@ -33,6 +33,7 @@ _units = microsec_units+millisec_units+sec_units+min_units+hr_units+day_units
 _calendars = ['standard', 'gregorian', 'proleptic_gregorian', 'tai',
               'noleap', 'julian', 'all_leap', '365_day', '366_day', '360_day']
 _idealized_calendars= ['all_leap','noleap','366_day','365_day','360_day']
+CALENDARS = _calendars
 # Following are number of days per month
 cdef int[12] _dayspermonth      = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 cdef int[12] _dayspermonth_leap = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
@@ -45,12 +46,12 @@ cdef int[13] _cumdayspermonth_leap = [0, 31, 60, 91, 121, 152, 182, 213, 244, 27
 #       For example, the TZ spec "+01:0" will still work even though the minutes value is only one character long.
 ISO8601_REGEX = re.compile(r"(?P<year>[+-]?[0-9]+)(-(?P<month>[0-9]{1,2})(-(?P<day>[0-9]{1,2})"
                            r"(((?P<separator1>.)(?P<hour>[0-9]{1,2}):(?P<minute>[0-9]{1,2})(:(?P<second>[0-9]{1,2})(\.(?P<fraction>[0-9]+))?)?)?"
-                           r"((?P<separator2>.?)(?P<timezone>Z|(([-+])([0-9]{2})((:([0-9]{2}))|([0-9]{2}))?)))?)?)?)?"
+                           r"((?P<separator2>.?)(?P<timezone>Z|([-+]([0-9]{1,2}:[0-9]{2}|[0-9]{1,4}))))?)?)?)?"
                            )
-# Note: The re module apparently does not support branch reset groups that allow redefinition of the same group name in alternative branches as PCRE does.
-#       Using two different group names is also somewhat ugly, but other solutions might hugely inflate the expression. feel free to contribute a better solution.
+# CF (section 4.4) and UDUNITS allow the offset as "-6:00", or without a colon
+# using one or two digits (hours) or three or four digits (hours and minutes).
 TIMEZONE_REGEX = re.compile(
-    "(?P<prefix>[+-])(?P<hours>[0-9]{2})(?:(?::(?P<minutes1>[0-9]{2}))|(?P<minutes2>[0-9]{2}))?")
+    "(?P<prefix>[+-])(?:(?P<hours>[0-9]{1,2}):(?P<minutes>[0-9]{2})|(?P<packed>[0-9]{1,4}))")
 
 class real_datetime(datetime_python):
     """add dayofwk, dayofyr, daysinmonth attributes to python datetime instance"""
@@ -134,7 +135,7 @@ def _can_use_python_datetime(date,calendar):
     #       (calendar in ['gregorian','standard'] and date > gregorian and date.year <= MAXYEAR))
     return  (calendar == 'proleptic_gregorian' and date.year >= MINYEAR and date.year <= MAXYEAR) or \
             ((calendar in ['gregorian','standard'] and date.year <= MAXYEAR) and (date.year > 1582 or \
-            (date.year == 1582 and date.month >= 10 and date.day > 15)))
+            (date.year == 1582 and (date.month > 10 or (date.month == 10 and date.day > 15)))))
 
 @cython.embedsignature(True)
 def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
@@ -164,7 +165,7 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
     Valid calendars **'standard', 'gregorian', 'proleptic_gregorian', 'tai',
     'noleap', '365_day', '360_day', 'julian', 'all_leap', '366_day'**.
     Default is `None` which means the calendar associated with the first
-    input datetime instance will be used.
+    unmasked input datetime instance will be used.
 
     **has_year_zero**: If set to True, astronomical year numbering
     is used and the year zero exists.  If set to False for real-world
@@ -198,7 +199,7 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
     try:
         dates[0]
     except:
-        if not dates:
+        if np.asanyarray(dates).size == 0:
             # if empty list or array input, return empty array (issue #315)
             return np.array([],dtype=float)
         else:
@@ -213,23 +214,38 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
     # Convert numpy.datetime64 to a list to convert them to datetime instances.
     if hasattr(dates, "dtype"):
         if np.issubdtype(dates.dtype, np.datetime64):
-            dates = dates.tolist()
+            # Normalize to microsecond precision, the finest resolution cftime
+            # supports, before calling tolist(): it returns integers for the
+            # sub-microsecond precisions (ns, ps, fs, as) and date objects for
+            # the date precisions (D, W, M, Y), and neither can be converted to
+            # a datetime instance further down.
+            dates = dates.astype("datetime64[us]").tolist()
 
     # are all input dates 'real' python datetime objects?
     dates = np.asanyarray(dates) # convert to numpy array
     shape = dates.shape # save shape of input
     all_python_datetimes = True
-    for date in dates.flat:
-        if not isinstance(date,datetime_python):
-           all_python_datetimes = False
-           break
+    first_index = None
+    for n, date in enumerate(dates.flat):
+        if ismasked and mask.flat[n]:
+            continue
+        if first_index is None:
+            first_index = n
+        if not isinstance(date, datetime_python):
+            all_python_datetimes = False
+            break
+
+    if first_index is None:
+        # Keep using the underlying first date for fully masked arrays.
+        first_index = 0
+        all_python_datetimes = False
 
     # if has_year_zero is None and calendar is None, use first input cftime.datetime instance
     # to determine if year zero is to be included.
     # If calendar is specified, use calendar specific defaults
     if has_year_zero is None:
         if calendar is None:
-            d0 = dates.item(0)
+            d0 = dates.item(first_index)
             if isinstance(d0,datetime_python):
                 has_year_zero = False
             else:
@@ -246,7 +262,7 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
         if all_python_datetimes:
             calendar = 'proleptic_gregorian'
         else:
-            d0 = dates.item(0)
+            d0 = dates.item(first_index)
             if isinstance(d0,datetime_python):
                 calendar = 'proleptic_gregorian' 
             else:
@@ -283,7 +299,7 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
     times = []
     for n, date in enumerate(dates.flat):
         if ismasked and mask.flat[n]:
-            times.append(None)
+            times.append(0)
             continue
 
         # use python datetime if possible.
@@ -314,14 +330,16 @@ def date2num(dates, units, calendar=None, has_year_zero=None, longdouble=False):
                 munit = (unit_timedelta.days * 86400000000 +
                          unit_timedelta.seconds * 1000000 +
                          unit_timedelta.microseconds)
-                quotient = np.longdouble(mtd) / np.longdouble(munit)
+                # Cast through np.int64: np.longdouble(<python int>) parses the
+                # decimal string with strtold_l, and where that is unavailable
+                # (e.g. OpenBSD) numpy falls back to strtod (double precision).
+                quotient = np.longdouble(np.int64(mtd)) / np.longdouble(np.int64(munit))
             else:
                 quotient = td / unit_timedelta
             times.append(quotient)
 
     if ismasked: # convert to masked array if input was masked array
-        times = np.array(times, dtype=float)  # None -> nan
-        times = np.ma.masked_invalid(times)
+        times = np.ma.array(times, mask=mask.ravel())
         if isscalar:
             return times[0]
         else:
@@ -419,7 +437,7 @@ _MAX_INT64 = np.iinfo("int64").max
 _MIN_INT64 = np.iinfo("int64").min
 
 
-def cast_to_int(num, units=None):
+def cast_to_int(num, units=None, rounding_correction=True):
     if num.dtype.kind in "iu":
         return num
     else:
@@ -431,14 +449,14 @@ def cast_to_int(num, units=None):
             int_num = np.ma.masked_array(np.rint(num), dtype=np.int64)
             # use ceil instead of rint if 1 microsec less than a second
             # or floor if 1 microsec greater than a second (issue #187)
-            if units not in microsec_units and units not in millisec_units:
+            if rounding_correction and units not in microsec_units and units not in millisec_units:
                 int_num = np.ma.where(int_num%1000000 == 1, \
                           np.ma.masked_array(np.floor(num),dtype=np.int64), int_num)
                 int_num = np.ma.where(int_num%1000000 == 999999, \
                           np.ma.masked_array(np.ceil(num),dtype=np.int64), int_num)
         else:
             int_num = np.array(np.rint(num), dtype=np.int64)
-            if units not in microsec_units and units not in millisec_units:
+            if rounding_correction and units not in microsec_units and units not in millisec_units:
                 int_num = np.where(int_num%1000000 == 1, \
                           np.array(np.floor(num),dtype=np.int64), int_num)
                 int_num = np.where(int_num%1000000 == 999999, \
@@ -628,12 +646,17 @@ def num2date(
 
     factor = UNIT_CONVERSION_FACTORS[unit]
     times = np.asanyarray(times)  # Allow list as input
+    # The near-second correction compensates for float64 precision loss.
+    # Extended-precision inputs must retain genuine microseconds next to a second.
+    rounding_correction = (times.dtype.kind != "f" or
+                          np.finfo(times.dtype).eps >= np.finfo(np.float64).eps)
     times = upcast_times(times)
     # convert to masked array if any nan or inf values present
     if not np.isfinite(times).all():
         times = np.ma.masked_invalid(times)
     scaled_times = scale_times(times, factor)
-    scaled_times = cast_to_int(scaled_times,units=unit)
+    scaled_times = cast_to_int(scaled_times,units=unit,
+                               rounding_correction=rounding_correction)
 
     if scaled_times.ndim == 0 or scaled_times.size == 0:
         return decode_date_from_scalar(scaled_times, basedate)
@@ -755,11 +778,15 @@ cdef _parse_timezone(tzstring):
     if tzstring is None:
         return 0
     m = TIMEZONE_REGEX.match(tzstring)
-    prefix, hours, minutes1, minutes2 = m.groups()
+    prefix, hours, minutes, packed = m.groups()
+    if packed is not None:
+        # one or two digits are hours, three or four digits are hours and minutes
+        if len(packed) <= 2:
+            hours, minutes = packed, 0
+        else:
+            hours, minutes = packed[:-2], packed[-2:]
     hours = int(hours)
-    # Note: Minutes don't have to be specified in tzstring, so if the group is not found it means minutes is 0.
-    #       Also, due to the timezone regex definition, there are two mutually exclusive groups that might hold the minutes value, so check both.
-    minutes = int(minutes1) if minutes1 is not None else int(minutes2) if minutes2 is not None else 0
+    minutes = int(minutes)
     if prefix == "-":
         hours = -hours
         minutes = -minutes
@@ -785,6 +812,10 @@ cpdef _parse_date(datestring):
     if not m:
         raise ValueError("Unable to parse date string %r" % datestring)
     groups = m.groupdict()
+    if groups["month"] is None or groups["day"] is None:
+        raise ValueError(
+            "Unable to parse date string %r, a year, month and day are "
+            "required (e.g. '2000-01-01')" % datestring)
     tzoffset_mins = _parse_timezone(groups["timezone"])
     if groups["hour"] is None:
         groups["hour"] = 0
@@ -795,7 +826,7 @@ cpdef _parse_date(datestring):
     if groups["fraction"] is None:
         groups["fraction"] = 0
     else:
-        groups["fraction"] = int(float("0.%s" % groups["fraction"]) * 1e6)
+        groups["fraction"] = int(groups["fraction"][:6].ljust(6, "0"))
     iyear = int(groups["year"])
     return iyear, int(groups["month"]), int(groups["day"]),\
         int(groups["hour"]), int(groups["minute"]), int(groups["second"]),\
@@ -860,7 +891,11 @@ cdef _check_index(indices, times, nctime, select):
         delta_after = ta - t
         delta_before = t - tb
         delta_check = np.abs(times - t)
-        return np.all(delta_check <= delta_after) and np.all(delta_check <= delta_before)
+        # Keep the existing shortcut at ties, but reject any closer neighbor.
+        return (np.all(delta_check <= delta_after) and
+                np.all(delta_check <= delta_before) and
+                np.all(delta_check <= np.abs(ta - times)) and
+                np.all(delta_check <= np.abs(times - tb)))
 
 
 def _date2index(dates, nctime, calendar=None, select='exact', has_year_zero=None):
@@ -948,14 +983,25 @@ def time2index(times, nctime, calendar=None, select='exact'):
         # 'after' == 'exact'+1
         try:
             index = time2index(times, nctime, calendar=calendar, select='exact')
+        except ValueError:
+            pass
+        else:
+            # the shifted index must still lie on the time axis (issue #452).
+            # Raise outside the try block, so the error is not swallowed.
             if select == 'nearest':
                 return index
             elif select == 'before':
-                return index-1
+                index = index-1
+                if np.any(index < 0):
+                    raise ValueError(
+                        'There is no time in **nctime** before some of the times given.')
+                return index
             else:
-                return index+1
-        except ValueError:
-            pass
+                index = index+1
+                if np.any(index >= len(nctime)):
+                    raise ValueError(
+                        'There is no time in **nctime** after some of the times given.')
+                return index
 
     num = np.atleast_1d(times)
     N = len(nctime)
@@ -1245,6 +1291,10 @@ The default format of the string produced by strftime is controlled by self.form
                     dayofyr = _cumdayspermonth_leap[self.month-1]+self.day
                 else:
                     dayofyr = _cumdayspermonth[self.month-1]+self.day
+                # the mixed Julian/Gregorian calendar skips 1582-10-05 to 1582-10-14
+                if self.calendar in ['standard', 'gregorian'] and self.year == 1582 and \
+                   (self.month, self.day) > (10, 4):
+                    dayofyr -= 10
             # cache results for dayofyr
             self._dayofyr = dayofyr
             return dayofyr
@@ -1255,6 +1305,9 @@ The default format of the string produced by strftime is controlled by self.form
     def daysinmonth(self):
         if self.calendar == '360_day':
             return 30
+        elif self.calendar in ['standard', 'gregorian'] and self.year == 1582 and self.month == 10:
+            # the mixed Julian/Gregorian calendar skips 1582-10-05 to 1582-10-14
+            return 21
         else:
             if _is_leap(self.year,self.calendar,
                     has_year_zero=self.has_year_zero):
@@ -1414,6 +1467,9 @@ The default format of the string produced by strftime is controlled by self.form
             second = '{:02d}'.format(self.second)
             if timespec == 'milliseconds':
                 millisecs = int(round(self.microsecond / 1000, 0))
+                if millisecs == 1000 and self.calendar:
+                    rounded = self + timedelta(microseconds=1000000 - self.microsecond)
+                    return rounded.isoformat(sep=sep, timespec=timespec)
                 second += '.{:03d}'.format(millisecs)
             elif timespec == 'microseconds':
                 second += '.{:06d}'.format(self.microsecond)
@@ -1427,6 +1483,16 @@ The default format of the string produced by strftime is controlled by self.form
             raise ValueError('illegal timespec')
 
     def __hash__(self):
+        if self.calendar and self.calendar not in _idealized_calendars:
+            ordinal = self.toordinal()
+            try:
+                # Python ordinal 1 is Julian day 1721426 (0001-01-01).
+                d = datetime_python.fromordinal(ordinal - 1721425)
+            except (ValueError, OverflowError):
+                return hash((ordinal, self.hour, self.minute,
+                             self.second, self.microsecond))
+            return hash(d.replace(hour=self.hour, minute=self.minute,
+                                  second=self.second, microsecond=self.microsecond))
         try:
             d = self._to_real_datetime()
         except ValueError:
@@ -1674,84 +1740,82 @@ datetime object."""
 _illegal_s = re.compile(r"((^|[^%])(%%)*%s)")
 
 
-cdef _findall(text, substr):
-    # Also finds overlaps
-    sites = []
-    i = 0
-    while 1:
-        j = text.find(substr, i)
-        if j == -1:
-            break
-        sites.append(j)
-        i = j + 1
-    return sites
+# Split at complete strftime conversions, including %% and platform modifiers.
+_strftime_directives = re.compile(r"(%[-_0^#]*[0-9]*[EO]?.)", re.DOTALL)
 
-# Every 28 years the calendar repeats, except through century leap
-# years where it's 6 years.  But only if you're using the Gregorian
-# calendar.  ;)
-# Make also 4-digit negative years
-# Allow .%f for microseconds
+
+cdef _strftime_extended(fmt, timetuple):
+    year = timetuple[0]
+    # A full Gregorian cycle preserves leap years and ISO week boundaries.
+    # Keep the weekday and day of year supplied by the CF calendar.
+    proxy = 2000 + year % 400
+    tt = (proxy,) + timetuple[1:]
+    # A second rendering identifies year digits inside locale-specific formats.
+    # Both the century and each digit of the two-digit year differ.
+    probe = 1900 + (proxy + 55) % 100
+    probe_tt = (probe,) + timetuple[1:]
+    sign = "-" if year < 0 else ""
+    full = sign + "%04d" % abs(year)
+    short = sign + "%02d" % (abs(year) % 100)
+    fields = [(str(proxy), str(probe), full),
+              ("%02d" % (proxy % 100), "%02d" % (probe % 100), short),
+              (str(proxy // 100), str(probe // 100), sign + "%02d" % (abs(year) // 100))]
+    pieces = []
+    for i, part in enumerate(_strftime_directives.split(fmt)):
+        # Era names and alternative digits belong to the actual date whenever
+        # the platform can represent it.
+        if i % 2 and ("E" in part or "O" in part):
+            try:
+                pieces.append(time.strftime(part, timetuple))
+                continue
+            except (ValueError, OverflowError):
+                pass
+        rendered = time.strftime(part, tt)
+        if i % 2 and part != "%%":
+            if part.endswith(("G", "g")) and rendered.isdigit():
+                # A date near New Year can belong to the adjacent ISO year.
+                delta = (int(rendered) - proxy + 1) % 100 - 1
+                iso = year + delta
+                rendered = (("-" if iso < 0 else "") +
+                            ("%04d" % abs(iso) if part.endswith("G") else "%02d" % (abs(iso) % 100)))
+            else:
+                other = time.strftime(part, probe_tt)
+                if other != rendered:
+                    # All the digits of the stand-in fields differ, so the
+                    # common prefix ends where the year or century starts.
+                    pos = 0
+                    limit = min(len(rendered), len(other))
+                    while pos < limit and rendered[pos] == other[pos]:
+                        pos += 1
+                    for old, comparison, actual in fields:
+                        end = pos + len(old)
+                        if (rendered.startswith(old, pos) and
+                                other == rendered[:pos] + comparison + rendered[end:]):
+                            rendered = rendered[:pos] + actual + rendered[end:]
+                            break
+        pieces.append(rendered)
+    return "".join(pieces)
+
+
 cdef _strftime(datetime dt, fmt):
     if _illegal_s.search(fmt):
         raise TypeError("This strftime implementation does not handle %s")
-    # don't use strftime method at all.
-    # if dt.year > 1900:
-    #    return dt.strftime(fmt)
     if '%f' in fmt:
-        if not fmt.endswith('.%f'):
-            raise TypeError('If %f is used for microseconds it must be the'
-                            ' at the end as .%f')
-        else:
-            ihavems = True
-            fmt1 = fmt[:-3]
-    else:
-        ihavems = False
-        fmt1 = fmt
+        # time.strftime has no %f; fill in the microseconds wherever %f appears,
+        # as datetime.strftime does, leaving an escaped %%f as it is.
+        microsecond = '{:06d}'.format(dt.microsecond)
+        fmt = ''.join(microsecond if i % 2 and part == '%f' else part
+                      for i, part in enumerate(_strftime_directives.split(fmt)))
 
-    year = dt.year
-    # For every non-leap year century, advance by
-    # 6 years to get into the 28-year repeat cycle
-    delta = 2000 - year
-    off = 6 * (delta // 100 + delta // 400)
-    year = year + off
-
-    # Move to around the year 2000
-    year = year + ((2000 - year) // 28) * 28
     timetuple = dt.timetuple()
-    s1 = time.strftime(fmt1, (year,) + timetuple[1:])
-    twodigityear = '%y' in fmt1
-    if twodigityear:
-        sites1 = _findall(s1, str(year)[-2:])
-    else:
-        sites1 = _findall(s1, str(year))
-
-    s2 = time.strftime(fmt1, (year + 28,) + timetuple[1:])
-    if twodigityear:
-       sites2 = _findall(s2, str(year + 28)[-2:])
-    else:
-       sites2 = _findall(s2, str(year + 28))
-
-    sites = []
-    for site in sites1:
-        if site in sites2:
-            sites.append(site)
-
-    s = s1
-    if dt.year < 0:
-        syear = "%05d" % (dt.year,)
-    else:
-        syear = "%04d" % (dt.year,)
-    n=4
-    if twodigityear:
-        syear = syear[-2:]
-        if dt.year < 0:
-            syear = '-'+syear
-        n=2
-    for site in sites:
-        s = s[:site] + syear + s[site + n:]
-    if ihavems:
-        s = s + '.{:06d}'.format(dt.microsecond)
-    return s
+    if 1000 <= dt.year <= 9999:
+        try:
+            return time.strftime(fmt, timetuple)
+        except ValueError:
+            # Some platforms reject %y before 1900.
+            if dt.year >= 1900:
+                raise
+    return _strftime_extended(fmt, timetuple)
 
 cdef bint is_leap_julian(int year, bint has_year_zero):
     "Return 1 if year is a leap year in the Julian calendar, 0 otherwise."

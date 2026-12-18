@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: auth0-python
-Version: 6.12.0
+Version: 6.12.1
 Summary: Auth0 Python SDK - Management and Authentication APIs
 License: MIT
 License-File: LICENSE

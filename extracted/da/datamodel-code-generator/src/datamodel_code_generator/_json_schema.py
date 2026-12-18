@@ -206,6 +206,11 @@ LiteralValueKind: TypeAlias = Literal["none", "bool", "int", "float", "str", "ot
 """The kind of a JSON value, named like the Python type of the value."""
 
 
+def admits_only_null(schema_type: object, enum: object, keywords: Mapping[str, object]) -> bool:
+    """Return whether a schema's `type`, `enum` or `const` (read from ``keywords``) admits only null."""
+    return schema_type in ("null", ["null"]) or enum == [None] or ("const" in keywords and keywords["const"] is None)
+
+
 def literal_value_kind(value: object, /) -> LiteralValueKind:
     """Return the kind of a JSON value; a bool is no int."""
     if value is None:
@@ -453,41 +458,3 @@ def _rewrite_schema_refs(
     if isinstance(value, list):
         return [_rewrite_schema_refs(item, ref_map, references) for item in value]
     return value
-
-
-__all__ = [
-    "COMBINATOR_POSITIONS",
-    "DEFINITION_KEYS",
-    "INSTANCE_DATA_KEYWORDS",
-    "ITEM_POSITIONS",
-    "MODELED_SCHEMA_MAPS",
-    "MODEL_VALUE_POSITIONS",
-    "NAMED_SCHEMA_MAPS",
-    "NAMESPACE_DEFINITION_KEYS",
-    "REF_PRE_PASS_FIELDS",
-    "REF_PRE_PASS_POSITIONS",
-    "SCHEMA_MAP_KEYS",
-    "SCHEMA_POSITIONS",
-    "SCHEMA_SHAPES",
-    "SCHEMA_VALUE_KEYS",
-    "SCHEMA_VALUE_SHAPES",
-    "SEQUENCE_SCHEMA_SHAPES",
-    "SINGLE_SCHEMA_SHAPES",
-    "DefinitionKey",
-    "LiteralValueKind",
-    "SchemaPosition",
-    "SchemaRole",
-    "SchemaShape",
-    "admitted_types",
-    "declared_types",
-    "definition_ref",
-    "json_nodes",
-    "json_type",
-    "json_value_key",
-    "json_value_type",
-    "json_values_equal",
-    "literal_value_kind",
-    "non_null_types",
-    "schema_positions",
-    "subschema_entries",
-]

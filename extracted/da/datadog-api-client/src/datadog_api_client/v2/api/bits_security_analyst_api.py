@@ -8,17 +8,25 @@ from typing import Any, Dict, List, Union
 from datadog_api_client.api_client import ApiClient, Endpoint as _Endpoint
 from datadog_api_client.configuration import Configuration
 from datadog_api_client.model_utils import (
+    datetime,
     UnsetType,
     unset,
 )
+from datadog_api_client.v2.model.security_agent_global_knowledge_response import SecurityAgentGlobalKnowledgeResponse
+from datadog_api_client.v2.model.security_agent_global_knowledge_update_request import (
+    SecurityAgentGlobalKnowledgeUpdateRequest,
+)
 from datadog_api_client.v2.model.security_agent_investigations_list_response import (
     SecurityAgentInvestigationsListResponse,
+)
+from datadog_api_client.v2.model.security_agent_investigation_response import SecurityAgentInvestigationResponse
+from datadog_api_client.v2.model.security_agent_investigation_create_request import (
+    SecurityAgentInvestigationCreateRequest,
 )
 from datadog_api_client.v2.model.security_agent_investigation_counts_response import (
     SecurityAgentInvestigationCountsResponse,
 )
 from datadog_api_client.v2.model.security_agent_investigation_count_field import SecurityAgentInvestigationCountField
-from datadog_api_client.v2.model.security_agent_investigation_response import SecurityAgentInvestigationResponse
 from datadog_api_client.v2.model.security_agent_investigation_field import SecurityAgentInvestigationField
 from datadog_api_client.v2.model.security_agent_outreach_policy_response import SecurityAgentOutreachPolicyResponse
 from datadog_api_client.v2.model.security_agent_outreach_mode_response import SecurityAgentOutreachModeResponse
@@ -29,12 +37,34 @@ from datadog_api_client.v2.model.security_agent_outreach_domain_add_request impo
 from datadog_api_client.v2.model.security_agent_outreach_rules_update_request import (
     SecurityAgentOutreachRulesUpdateRequest,
 )
+from datadog_api_client.v2.model.security_agent_situational_knowledge_list_response import (
+    SecurityAgentSituationalKnowledgeListResponse,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_status import (
+    SecurityAgentSituationalKnowledgeStatus,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_sort import SecurityAgentSituationalKnowledgeSort
+from datadog_api_client.v2.model.security_agent_situational_knowledge_response import (
+    SecurityAgentSituationalKnowledgeResponse,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_create_request import (
+    SecurityAgentSituationalKnowledgeCreateRequest,
+)
+from datadog_api_client.v2.model.security_agent_situational_knowledge_update_request import (
+    SecurityAgentSituationalKnowledgeUpdateRequest,
+)
+from datadog_api_client.v2.model.security_agent_skill_list_response import SecurityAgentSkillListResponse
+from datadog_api_client.v2.model.security_agent_skill_status import SecurityAgentSkillStatus
+from datadog_api_client.v2.model.security_agent_skill_response import SecurityAgentSkillResponse
+from datadog_api_client.v2.model.security_agent_skill_create_request import SecurityAgentSkillCreateRequest
+from datadog_api_client.v2.model.security_agent_skill_update_request import SecurityAgentSkillUpdateRequest
 
 
 class BitsSecurityAnalystApi:
     """
-    Use the Bits Security Analyst endpoints to find the investigations of your Cloud SIEM signals, read an
-    investigation's verdict and findings, and count investigations.
+    Use the Bits Security Analyst endpoints to start investigations of your Cloud SIEM signals, find their
+    investigations, read an investigation's verdict and findings, and count investigations. Manage the
+    organization context Bits Security Analyst reads in every investigation.
     """
 
     def __init__(self, api_client=None):
@@ -135,6 +165,128 @@ class BitsSecurityAnalystApi:
             api_client=api_client,
         )
 
+        self._create_security_agent_investigation_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentInvestigationResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/investigations",
+                "operation_id": "create_security_agent_investigation",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentInvestigationCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_security_agent_situational_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSituationalKnowledgeResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/situational_knowledge",
+                "operation_id": "create_security_agent_situational_knowledge",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentSituationalKnowledgeCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._create_security_agent_skill_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSkillResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/skills",
+                "operation_id": "create_security_agent_skill",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentSkillCreateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._delete_security_agent_situational_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/situational_knowledge/{knowledge_id}",
+                "operation_id": "delete_security_agent_situational_knowledge",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_security_agent_skill_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/skills/{knowledge_id}",
+                "operation_id": "delete_security_agent_skill",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_security_agent_global_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentGlobalKnowledgeResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/global_knowledge",
+                "operation_id": "get_security_agent_global_knowledge",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={},
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._get_security_agent_investigation_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityAgentInvestigationResponse,),
@@ -174,6 +326,52 @@ class BitsSecurityAnalystApi:
                 "version": "v2",
             },
             params_map={},
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_security_agent_situational_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSituationalKnowledgeResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/situational_knowledge/{knowledge_id}",
+                "operation_id": "get_security_agent_situational_knowledge",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_security_agent_skill_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSkillResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/skills/{knowledge_id}",
+                "operation_id": "get_security_agent_skill",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+            },
             headers_map={
                 "accept": ["application/json"],
             },
@@ -279,6 +477,126 @@ class BitsSecurityAnalystApi:
             api_client=api_client,
         )
 
+        self._list_security_agent_situational_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSituationalKnowledgeListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/situational_knowledge",
+                "operation_id": "list_security_agent_situational_knowledge",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_query": {
+                    "validation": {
+                        "max_length": 256,
+                        "min_length": 1,
+                    },
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "filter_status": {
+                    "openapi_types": (SecurityAgentSituationalKnowledgeStatus,),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                },
+                "filter_id": {
+                    "validation": {
+                        "max_items": 100,
+                    },
+                    "openapi_types": ([str],),
+                    "attribute": "filter[id]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_author_uuid": {
+                    "validation": {
+                        "max_items": 100,
+                    },
+                    "openapi_types": ([str],),
+                    "attribute": "filter[author_uuid]",
+                    "location": "query",
+                    "collection_format": "multi",
+                },
+                "filter_expires_before": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[expires_before]",
+                    "location": "query",
+                },
+                "filter_expires_after": {
+                    "openapi_types": (datetime,),
+                    "attribute": "filter[expires_after]",
+                    "location": "query",
+                },
+                "sort": {
+                    "openapi_types": (SecurityAgentSituationalKnowledgeSort,),
+                    "attribute": "sort",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_security_agent_skills_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSkillListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/skills",
+                "operation_id": "list_security_agent_skills",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_status": {
+                    "openapi_types": (SecurityAgentSkillStatus,),
+                    "attribute": "filter[status]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 50,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._remove_security_agent_outreach_policy_domain_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityAgentOutreachPolicyResponse,),
@@ -299,6 +617,26 @@ class BitsSecurityAnalystApi:
             headers_map={
                 "accept": ["application/json"],
             },
+            api_client=api_client,
+        )
+
+        self._update_security_agent_global_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentGlobalKnowledgeResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/global_knowledge",
+                "operation_id": "update_security_agent_global_knowledge",
+                "http_method": "PUT",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentGlobalKnowledgeUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
             api_client=api_client,
         )
 
@@ -335,6 +673,58 @@ class BitsSecurityAnalystApi:
                 "body": {
                     "required": True,
                     "openapi_types": (SecurityAgentOutreachRulesUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._update_security_agent_situational_knowledge_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSituationalKnowledgeResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/situational_knowledge/{knowledge_id}",
+                "operation_id": "update_security_agent_situational_knowledge",
+                "http_method": "PUT",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentSituationalKnowledgeUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
+        self._update_security_agent_skill_endpoint = _Endpoint(
+            settings={
+                "response_type": (SecurityAgentSkillResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security_monitoring/security_agent/skills/{knowledge_id}",
+                "operation_id": "update_security_agent_skill",
+                "http_method": "PUT",
+                "version": "v2",
+            },
+            params_map={
+                "knowledge_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "knowledge_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (SecurityAgentSkillUpdateRequest,),
                     "location": "body",
                 },
             },
@@ -449,6 +839,117 @@ class BitsSecurityAnalystApi:
 
         return self._count_security_agent_investigations_endpoint.call_with_http_info(**kwargs)
 
+    def create_security_agent_investigation(
+        self,
+        body: SecurityAgentInvestigationCreateRequest,
+    ) -> SecurityAgentInvestigationResponse:
+        """Create a Bits Security Analyst investigation.
+
+        Start a Bits Security Analyst investigation of a signal, or get its investigation if it already has one.
+
+        If the signal already has an investigation, in any state, the response has its latest investigation.
+        Otherwise, an investigation starts, and the response has the new investigation in the ``investigating`` state.
+        Set ``rerun`` to ``true`` to start a new investigation of a signal that already has one. If the signal's
+        investigation is still running, the response has that investigation, and no new one starts.
+        While the investigation is ``investigating`` , the response has a ``Retry-After`` header.
+        The investigation is available right away from ``GET /api/v2/security_monitoring/security_agent/investigations/{investigation_id}``.
+
+        The response doesn't have the investigation's content: ``conclusion`` , ``signal`` , ``key_entities`` , ``key_evidence`` ,
+        ``steps`` , and ``response_suggestions``. To get these attributes, get the investigation by its ID.
+
+        This endpoint is rate limited to 30 requests per minute per organization. Every investigation it starts,
+        including a rerun, counts toward the organization's monthly investigation limit. Starting an investigation
+        returns ``429`` with the code ``monthly_limit_reached`` after the organization reaches that limit.
+
+        :type body: SecurityAgentInvestigationCreateRequest
+        :rtype: SecurityAgentInvestigationResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_security_agent_investigation_endpoint.call_with_http_info(**kwargs)
+
+    def create_security_agent_situational_knowledge(
+        self,
+        body: SecurityAgentSituationalKnowledgeCreateRequest,
+    ) -> SecurityAgentSituationalKnowledgeResponse:
+        """Create a situational knowledge entry.
+
+        Create a situational knowledge entry (a context entry, shown as Situational Context in Datadog).
+
+        :param body: The entry to create.
+        :type body: SecurityAgentSituationalKnowledgeCreateRequest
+        :rtype: SecurityAgentSituationalKnowledgeResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_security_agent_situational_knowledge_endpoint.call_with_http_info(**kwargs)
+
+    def create_security_agent_skill(
+        self,
+        body: SecurityAgentSkillCreateRequest,
+    ) -> SecurityAgentSkillResponse:
+        """Create a skill.
+
+        Create a skill (also called a playbook).
+
+        :param body: The skill to create.
+        :type body: SecurityAgentSkillCreateRequest
+        :rtype: SecurityAgentSkillResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_security_agent_skill_endpoint.call_with_http_info(**kwargs)
+
+    def delete_security_agent_situational_knowledge(
+        self,
+        knowledge_id: str,
+    ) -> None:
+        """Delete a situational knowledge entry.
+
+        Delete a situational knowledge entry (a context entry, shown as Situational Context in Datadog).
+
+        :param knowledge_id: The ID of the situational knowledge entry.
+        :type knowledge_id: str
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        return self._delete_security_agent_situational_knowledge_endpoint.call_with_http_info(**kwargs)
+
+    def delete_security_agent_skill(
+        self,
+        knowledge_id: str,
+    ) -> None:
+        """Delete a skill.
+
+        Delete a skill (also called a playbook).
+
+        :param knowledge_id: The ID of the skill.
+        :type knowledge_id: str
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        return self._delete_security_agent_skill_endpoint.call_with_http_info(**kwargs)
+
+    def get_security_agent_global_knowledge(
+        self,
+    ) -> SecurityAgentGlobalKnowledgeResponse:
+        """Get the global knowledge.
+
+        Get the organization's global knowledge, shown as General Org Context in Datadog: one free-text document that
+        Bits Security Analyst reads in every investigation.
+
+        :rtype: SecurityAgentGlobalKnowledgeResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        return self._get_security_agent_global_knowledge_endpoint.call_with_http_info(**kwargs)
+
     def get_security_agent_investigation(
         self,
         investigation_id: str,
@@ -458,11 +959,15 @@ class BitsSecurityAnalystApi:
         """Get a Bits Security Analyst investigation.
 
         Get a Bits Security Analyst investigation by its ID, with its verdict, conclusion, evidence, steps, and
-        response suggestions. While the investigation is running, the response has a ``Retry-After`` header.
+        response suggestions. To also get the full reasoning behind the verdict, the analysis of each step, the
+        process trees, or the context knowledge the verdict used, request ``verdict_reasoning`` , ``step_details`` ,
+        ``process_lineage`` , or ``context_knowledge`` in ``fields[investigations]``. While the investigation is running,
+        the response has a ``Retry-After`` header.
 
         :param investigation_id: The ID of the investigation, as returned by the list.
         :type investigation_id: str
-        :param fields_investigations: Attributes to return, comma-separated. Defaults to all attributes.
+        :param fields_investigations: Attributes to return, comma-separated. Defaults to every attribute except ``verdict_reasoning`` ,
+            ``step_details`` , ``process_lineage`` , and ``context_knowledge`` , which are only returned when requested.
         :type fields_investigations: [SecurityAgentInvestigationField], optional
         :rtype: SecurityAgentInvestigationResponse
         """
@@ -487,6 +992,40 @@ class BitsSecurityAnalystApi:
         """
         kwargs: Dict[str, Any] = {}
         return self._get_security_agent_outreach_policy_endpoint.call_with_http_info(**kwargs)
+
+    def get_security_agent_situational_knowledge(
+        self,
+        knowledge_id: str,
+    ) -> SecurityAgentSituationalKnowledgeResponse:
+        """Get a situational knowledge entry.
+
+        Get a situational knowledge entry (a context entry, shown as Situational Context in Datadog) by its ID.
+
+        :param knowledge_id: The ID of the situational knowledge entry.
+        :type knowledge_id: str
+        :rtype: SecurityAgentSituationalKnowledgeResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        return self._get_security_agent_situational_knowledge_endpoint.call_with_http_info(**kwargs)
+
+    def get_security_agent_skill(
+        self,
+        knowledge_id: str,
+    ) -> SecurityAgentSkillResponse:
+        """Get a skill.
+
+        Get a skill (also called a playbook) by its ID.
+
+        :param knowledge_id: The ID of the skill.
+        :type knowledge_id: str
+        :rtype: SecurityAgentSkillResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        return self._get_security_agent_skill_endpoint.call_with_http_info(**kwargs)
 
     def list_security_agent_investigations(
         self,
@@ -608,6 +1147,108 @@ class BitsSecurityAnalystApi:
 
         return self._list_security_agent_investigations_endpoint.call_with_http_info(**kwargs)
 
+    def list_security_agent_situational_knowledge(
+        self,
+        *,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_status: Union[SecurityAgentSituationalKnowledgeStatus, UnsetType] = unset,
+        filter_id: Union[List[str], UnsetType] = unset,
+        filter_author_uuid: Union[List[str], UnsetType] = unset,
+        filter_expires_before: Union[datetime, UnsetType] = unset,
+        filter_expires_after: Union[datetime, UnsetType] = unset,
+        sort: Union[SecurityAgentSituationalKnowledgeSort, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+    ) -> SecurityAgentSituationalKnowledgeListResponse:
+        """List situational knowledge.
+
+        List the organization's situational knowledge (context entries, shown as Situational Context in Datadog):
+        short notes Bits Security Analyst reads when they apply to an investigation.
+
+        :param filter_query: Keyword filter on title and content, at most 256 characters. An empty value returns ``400``. A whitespace-only
+            value is read as no keyword filter.
+        :type filter_query: str, optional
+        :param filter_status: Only return entries with this status.
+        :type filter_status: SecurityAgentSituationalKnowledgeStatus, optional
+        :param filter_id: Only return the entries with these IDs. Repeat the parameter for several entries, at most 100. An empty value returns ``400``.
+        :type filter_id: [str], optional
+        :param filter_author_uuid: Only return entries whose current version was saved by one of these users. Repeat the parameter for several users, at most 100. An empty value returns ``400``.
+        :type filter_author_uuid: [str], optional
+        :param filter_expires_before: Only return entries that expire before this time. Entries that never expire are left out.
+        :type filter_expires_before: datetime, optional
+        :param filter_expires_after: Only return entries that expire at or after this time, and entries that never expire.
+        :type filter_expires_after: datetime, optional
+        :param sort: Sort field, prefixed with ``-`` for descending. ``title`` sorts by title, or by content for entries without a
+            title.
+        :type sort: SecurityAgentSituationalKnowledgeSort, optional
+        :param page_number: Page number, starting at 1.
+        :type page_number: int, optional
+        :param page_size: Number of entries per page, at most 50. Larger values return ``400``.
+        :type page_size: int, optional
+        :rtype: SecurityAgentSituationalKnowledgeListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if filter_id is not unset:
+            kwargs["filter_id"] = filter_id
+
+        if filter_author_uuid is not unset:
+            kwargs["filter_author_uuid"] = filter_author_uuid
+
+        if filter_expires_before is not unset:
+            kwargs["filter_expires_before"] = filter_expires_before
+
+        if filter_expires_after is not unset:
+            kwargs["filter_expires_after"] = filter_expires_after
+
+        if sort is not unset:
+            kwargs["sort"] = sort
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        return self._list_security_agent_situational_knowledge_endpoint.call_with_http_info(**kwargs)
+
+    def list_security_agent_skills(
+        self,
+        *,
+        filter_status: Union[SecurityAgentSkillStatus, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+        page_size: Union[int, UnsetType] = unset,
+    ) -> SecurityAgentSkillListResponse:
+        """List skills.
+
+        List the organization's skills: step-by-step guidance, also called playbooks, that Bits
+        Security Analyst follows in the investigations their tags match.
+
+        :param filter_status: Only return skills with this status.
+        :type filter_status: SecurityAgentSkillStatus, optional
+        :param page_number: Page number, starting at 1.
+        :type page_number: int, optional
+        :param page_size: Number of skills per page, at most 50. Larger values return ``400``.
+        :type page_size: int, optional
+        :rtype: SecurityAgentSkillListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_status is not unset:
+            kwargs["filter_status"] = filter_status
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        return self._list_security_agent_skills_endpoint.call_with_http_info(**kwargs)
+
     def remove_security_agent_outreach_policy_domain(
         self,
         domain: str,
@@ -624,6 +1265,24 @@ class BitsSecurityAnalystApi:
         kwargs["domain"] = domain
 
         return self._remove_security_agent_outreach_policy_domain_endpoint.call_with_http_info(**kwargs)
+
+    def update_security_agent_global_knowledge(
+        self,
+        body: SecurityAgentGlobalKnowledgeUpdateRequest,
+    ) -> SecurityAgentGlobalKnowledgeResponse:
+        """Update the global knowledge.
+
+        Replace the whole global knowledge document, shown as General Org Context in Datadog. To change part of it,
+        get it first and send the full new text.
+
+        :param body: The new global knowledge.
+        :type body: SecurityAgentGlobalKnowledgeUpdateRequest
+        :rtype: SecurityAgentGlobalKnowledgeResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._update_security_agent_global_knowledge_endpoint.call_with_http_info(**kwargs)
 
     def update_security_agent_outreach_mode(
         self,
@@ -662,3 +1321,51 @@ class BitsSecurityAnalystApi:
         kwargs["body"] = body
 
         return self._update_security_agent_outreach_policy_rules_endpoint.call_with_http_info(**kwargs)
+
+    def update_security_agent_situational_knowledge(
+        self,
+        knowledge_id: str,
+        body: SecurityAgentSituationalKnowledgeUpdateRequest,
+    ) -> SecurityAgentSituationalKnowledgeResponse:
+        """Update a situational knowledge entry.
+
+        Replace a situational knowledge entry (a context entry, shown as Situational Context in Datadog). The request
+        replaces the whole entry: send ``content`` , ``status`` , and the optional attributes to keep, and omit the ones
+        that are unset or that you want to clear. The entry keeps its ID and gets a new version.
+
+        :param knowledge_id: The ID of the situational knowledge entry.
+        :type knowledge_id: str
+        :param body: The new entry.
+        :type body: SecurityAgentSituationalKnowledgeUpdateRequest
+        :rtype: SecurityAgentSituationalKnowledgeResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        kwargs["body"] = body
+
+        return self._update_security_agent_situational_knowledge_endpoint.call_with_http_info(**kwargs)
+
+    def update_security_agent_skill(
+        self,
+        knowledge_id: str,
+        body: SecurityAgentSkillUpdateRequest,
+    ) -> SecurityAgentSkillResponse:
+        """Update a skill.
+
+        Replace a skill (also called a playbook). The request replaces the whole skill: send ``name`` ,
+        ``content`` , ``status`` , and the tags to keep, and omit ``tags`` to clear them. The skill keeps its ID and gets
+        a new version.
+
+        :param knowledge_id: The ID of the skill.
+        :type knowledge_id: str
+        :param body: The new skill.
+        :type body: SecurityAgentSkillUpdateRequest
+        :rtype: SecurityAgentSkillResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["knowledge_id"] = knowledge_id
+
+        kwargs["body"] = body
+
+        return self._update_security_agent_skill_endpoint.call_with_http_info(**kwargs)

@@ -1699,6 +1699,30 @@ def test_palette_nonrgb(base_factory, hival, bits, palette, expect_type, expect_
     assert pim.mode == expect_mode
 
 
+@pytest.mark.parametrize(
+    'bits, packed',
+    [(2, bytes([0x18, 0xE4])), (4, bytes([0x01, 0x20, 0x32, 0x10]))],
+)
+def test_palette_cmyk_padded_rows(bits, packed):
+    # Each three-pixel row ends with an unused sample at the byte boundary.
+    pdf = pikepdf.new()
+    imobj = Stream(
+        pdf,
+        packed,
+        BitsPerComponent=bits,
+        ColorSpace=Array([Name.Indexed, Name.DeviceCMYK, 3, CMYK_PALETTE]),
+        Width=3,
+        Height=2,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    im = PdfImage(imobj).as_pil_image()
+    assert im.mode == 'CMYK'
+    assert im.tobytes() == (
+        CMYK_RED + CMYK_GREEN + CMYK_BLUE + CMYK_PINK + CMYK_BLUE + CMYK_GREEN
+    )
+
+
 def test_palette_1bit_cmyk():
     # A 1-bit /Indexed image over a /DeviceCMYK base must apply its palette.
     # 8x1 pixels alternating index 0,1 packed MSB-first (0b01010101) into one
@@ -1721,6 +1745,26 @@ def test_palette_1bit_cmyk():
     assert im.mode == 'CMYK'
     assert im.getpixel((0, 0)) == tuple(CMYK_RED)
     assert im.getpixel((1, 0)) == tuple(CMYK_GREEN)
+
+
+def test_palette_1bit_gray():
+    # A 1-bit /Indexed /DeviceGray image must apply both palette entries, not
+    # only entry 0. 8x1 pixels alternating index 0,1 packed MSB-first.
+    pdf = pikepdf.new()
+    palette = bytes([0x20, 0xE0])
+    imobj = Stream(
+        pdf,
+        bytes([0b01010101]),
+        BitsPerComponent=1,
+        ColorSpace=Array([Name.Indexed, Name.DeviceGray, 1, palette]),
+        Width=8,
+        Height=1,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    im = pikepdf.PdfImage(imobj).as_pil_image().convert('RGB')
+    assert im.getpixel((0, 0)) == (0x20, 0x20, 0x20)
+    assert im.getpixel((1, 0)) == (0xE0, 0xE0, 0xE0)
 
 
 def test_palette_1bit_rgb_single_color():
@@ -2918,3 +2962,134 @@ def test_image_classes_report_public_module(name):
     cls = getattr(image_module, name)
     assert cls.__module__ == 'pikepdf.models.image'
     assert repr(cls) == f"<class 'pikepdf.models.image.{name}'>"
+
+
+# An Encapsulated PostScript header. Pillow's format sniffer identifies these
+# bytes as EPS, and its EPS plugin hands the PostScript to Ghostscript when the
+# image is loaded. EPS is not an image encoding a PDF can contain, so no image
+# stream may be decoded as one, whatever its bytes claim.
+_EPS_PAYLOAD = (
+    b'%!PS-Adobe-3.0 EPSF-3.0\n'
+    b'%%BoundingBox: 0 0 32 32\n'
+    b'%%EndComments\n'
+    b'0 0 moveto 32 32 lineto stroke\n'
+    b'showpage\n'
+)
+
+
+def test_eps_payload_is_identified_by_pillow():
+    # Guards the tests below: if Pillow ever stopped recognizing the payload,
+    # they would pass without proving anything.
+    with Image.open(BytesIO(_EPS_PAYLOAD)) as im:
+        assert im.format == 'EPS'
+
+
+def test_eps_bytes_declared_dctdecode_not_opened_as_eps(congress):
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    pim = PdfImage(xobj)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_dctdecode_with_smask_not_opened_as_eps(congress):
+    xobj, pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    xobj.SMask = pdf.make_stream(
+        b'\xff' * (xobj.Width * xobj.Height),
+        Type=Name.XObject,
+        Subtype=Name.Image,
+        Width=xobj.Width,
+        Height=xobj.Height,
+        ColorSpace=Name.DeviceGray,
+        BitsPerComponent=8,
+    )
+    pim = PdfImage(xobj)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_dctdecode_transcoded_not_opened_as_eps(congress):
+    # A non-default /ColorTransform routes the JPEG through the transcoding
+    # path, which has its own Image.open.
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    xobj.DecodeParms = Dictionary(ColorTransform=0)
+    pim = PdfImage(xobj)
+    assert pim._extract_direct(stream=BytesIO()) is None
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_jpxdecode_not_opened_as_eps(congress):
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.JPXDecode)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        PdfImage(xobj)
+
+
+def _png_up_predict(raw: bytes, stride: int) -> bytes:
+    # Encode rows with PNG filter type 2 (Up): each byte minus the byte above.
+    out = bytearray()
+    prev = bytes(stride)
+    for y in range(len(raw) // stride):
+        row = raw[y * stride : (y + 1) * stride]
+        out.append(2)
+        out += bytes((a - b) & 0xFF for a, b in zip(row, prev, strict=True))
+        prev = row
+    return bytes(out)
+
+
+@pytest.mark.parametrize('predictor', [False, True])
+@pytest.mark.parametrize(
+    'mode,colorspace,bpc,colors',
+    [
+        ('RGB', Name.DeviceRGB, 8, 3),
+        ('L', Name.DeviceGray, 8, 1),
+        ('1', Name.DeviceGray, 1, 1),
+    ],
+)
+def test_flate_image_roundtrip(mode, colorspace, bpc, colors, predictor):
+    # FlateDecode images are not extracted directly; they are transcoded from
+    # raw pixels and must not be routed through a format-pinned Image.open.
+    width, height = 37, 23
+    src = Image.effect_noise((width, height), 80).convert(mode)
+    raw = src.tobytes()
+    stride = ceil(width * colors * bpc / 8)
+
+    pdf = pikepdf.new()
+    xobj = Stream(
+        pdf,
+        b'',
+        Type=Name.XObject,
+        Subtype=Name.Image,
+        Width=width,
+        Height=height,
+        BitsPerComponent=bpc,
+        ColorSpace=colorspace,
+    )
+    if predictor:
+        xobj.write(
+            zlib.compress(_png_up_predict(raw, stride)),
+            filter=Name.FlateDecode,
+            decode_parms=Dictionary(
+                Predictor=15, Colors=colors, BitsPerComponent=bpc, Columns=width
+            ),
+        )
+    else:
+        xobj.write(zlib.compress(raw), filter=Name.FlateDecode)
+
+    pim = PdfImage(xobj)
+    assert pim._extract_direct(stream=BytesIO()) is None
+
+    with pim.as_pil_image() as im:
+        assert im.mode == mode
+        assert im.size == (width, height)
+        assert im.tobytes() == raw
+
+    bio = BytesIO()
+    assert pim.extract_to(stream=bio) == '.png'
+    bio.seek(0)
+    with Image.open(bio) as reopened:
+        assert reopened.format == 'PNG'
+        assert reopened.convert(mode).tobytes() == raw

@@ -57,11 +57,12 @@ use uv_workspace::pyproject::ExtraBuildDependencies;
 use uv_command_support::Printer;
 use uv_command_support::{ExitStatus, OutputStyle, OutputWriter, UvError};
 use uv_python_discovery::PythonDownloadReporter;
+use uv_resolve_operations::Error as ResolveError;
 use uv_resolve_operations::locked_requirements::{
     LockedRequirements, read_pylock_toml_requirements, read_requirements_txt,
 };
 use uv_resolve_operations::loggers::DefaultResolveLogger;
-use uv_resolve_operations::{resolution_markers, resolution_tags};
+use uv_resolve_operations::{ResolveResult, resolution_markers, resolution_tags};
 
 /// Resolve a set of requirements into a set of pinned versions.
 #[expect(clippy::fn_params_excessive_bools)]
@@ -233,7 +234,9 @@ pub async fn pip_compile(
         Some(&groups),
         &client_builder,
     )
-    .await?;
+    .await
+    .map_err(ResolveError::Requirements)
+    .map_err(UvError::from)?;
 
     override_dependencies.extend(overrides_from_workspace);
 
@@ -262,7 +265,8 @@ pub async fn pip_compile(
     // Read build constraints.
     let build_constraints = Constraints::from_specifications(
         uv_resolve_operations::read_constraints(build_constraints, &client_builder)
-            .await?
+            .await
+            .map_err(UvError::from)?
             .into_iter()
             .chain(build_constraints_from_workspace),
     );
@@ -326,7 +330,8 @@ pub async fn pip_compile(
             install_mirrors.python_downloads_json_url.as_deref(),
         )
         .await
-    }?
+    }
+    .map_err(UvError::from)?
     .into_interpreter();
 
     debug!(
@@ -449,7 +454,8 @@ pub async fn pip_compile(
         .torch_backend(torch_backend.clone())
         .markers(interpreter.markers())
         .platform(interpreter.platform())
-        .build()?;
+        .build()
+        .map_err(UvError::from)?;
 
     // Read the lockfile, if present.
     let LockedRequirements { preferences, git } =
@@ -559,7 +565,11 @@ pub async fn pip_compile(
         .build();
 
     // Resolve the requirements.
-    let mut resolution = match uv_resolve_operations::resolve(
+    let ResolveResult {
+        mut resolution,
+        omitted_markers,
+        ..
+    } = uv_resolve_operations::resolve(
         requirements,
         constraints,
         overrides,
@@ -591,12 +601,7 @@ pub async fn pip_compile(
         printer,
     )
     .await
-    {
-        Ok((resolution, _)) => resolution,
-        Err(err) => {
-            return Err(UvError::from(err).into());
-        }
-    };
+    .map_err(UvError::from)?;
 
     if generate_hashes && preview.is_enabled(PreviewFeature::ArtifactHashFiltering) {
         resolution.retain_allowed_distribution_hashes(&build_options);
@@ -634,8 +639,11 @@ pub async fn pip_compile(
         PipCompileFormat::RequirementsTxt => {
             if include_marker_expression {
                 if let Some(marker_env) = resolver_env.marker_environment() {
-                    let relevant_markers =
-                        resolution.marker_tree(top_level_index.distributions(), marker_env)?;
+                    let relevant_markers = resolution.marker_tree(
+                        top_level_index.distributions(),
+                        marker_env,
+                        &omitted_markers,
+                    )?;
                     if let Some(relevant_markers) = relevant_markers.contents() {
                         writeln!(
                             writer,
@@ -672,32 +680,27 @@ pub async fn pip_compile(
                 }
             }
 
-            // If necessary, include the `--no-binary` and `--only-binary` options.
             if include_build_options {
-                match build_options.no_binary() {
-                    NoBinary::None => {}
-                    NoBinary::All => {
-                        writeln!(writer, "--no-binary :all:")?;
+                // pip clears earlier exceptions when it reads `:all:`, so emit global
+                // restrictions before any package names.
+                if let NoBinary::All = build_options.no_binary() {
+                    writeln!(writer, "--no-binary :all:")?;
+                    wrote_preamble = true;
+                }
+                if let NoBuild::All = build_options.no_build() {
+                    writeln!(writer, "--only-binary :all:")?;
+                    wrote_preamble = true;
+                }
+                if let NoBinary::Packages(packages) = build_options.no_binary() {
+                    for package in packages {
+                        writeln!(writer, "--no-binary {package}")?;
                         wrote_preamble = true;
-                    }
-                    NoBinary::Packages(packages) => {
-                        for package in packages {
-                            writeln!(writer, "--no-binary {package}")?;
-                            wrote_preamble = true;
-                        }
                     }
                 }
-                match build_options.no_build() {
-                    NoBuild::None => {}
-                    NoBuild::All => {
-                        writeln!(writer, "--only-binary :all:")?;
+                if let NoBuild::Packages(packages) = build_options.no_build() {
+                    for package in packages {
+                        writeln!(writer, "--only-binary {package}")?;
                         wrote_preamble = true;
-                    }
-                    NoBuild::Packages(packages) => {
-                        for package in packages {
-                            writeln!(writer, "--only-binary {package}")?;
-                            wrote_preamble = true;
-                        }
                     }
                 }
             }
@@ -896,12 +899,6 @@ fn cmd(
 
             // Always skip the `--no-progress` flag.
             if arg == "--no-progress" {
-                *skip_next = None;
-                return Some(None);
-            }
-
-            // Always skip the `--native-tls` flag.
-            if arg == "--native-tls" {
                 *skip_next = None;
                 return Some(None);
             }

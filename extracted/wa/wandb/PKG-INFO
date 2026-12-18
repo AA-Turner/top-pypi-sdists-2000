@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: wandb
-Version: 0.31.3
+Version: 0.32.0
 Summary: A CLI and library for interacting with the Weights & Biases API.
 Project-URL: Source, https://github.com/wandb/wandb
 Project-URL: Bug Reports, https://github.com/wandb/wandb/issues

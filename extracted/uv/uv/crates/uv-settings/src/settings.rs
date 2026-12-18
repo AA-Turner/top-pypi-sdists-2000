@@ -1,6 +1,6 @@
 #[cfg(feature = "schemars")]
 use std::borrow::Cow;
-use std::{fmt::Debug, num::NonZeroUsize, path::Path, path::PathBuf};
+use std::{fmt::Debug, num::NonZeroUsize, path::Path, path::PathBuf, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +21,7 @@ use uv_distribution_types::{
 };
 use uv_install_wheel::LinkMode;
 use uv_macros::{CombineOptions, DeserializeUntagged, OptionsMetadata};
-use uv_normalize::{ExtraName, PackageName, PipGroupName};
+use uv_normalize::{ExtraName, InvalidNameError, PackageName, PipGroupName};
 use uv_pep508::Requirement;
 use uv_preview::{MaybePreviewFeature, Preview};
 use uv_pypi_types::{SupportedEnvironments, VerbatimParsedUrl};
@@ -30,13 +30,14 @@ use uv_python_types::{
 };
 use uv_redacted::SafeUrl;
 use uv_torch::TorchMode;
-use uv_warnings::warn_user_once;
 use uv_workspace::pyproject::{
     BuildConstraintDependency, ExtraBuildDependencies, OverrideDependency,
 };
 
 use crate::index_environment::{apply_artifact_base_urls, default_index_is_proxy};
-use crate::{EnvironmentOptions, FilesystemOptions, IndexSettingsError, ParsedOptions, TlsCaStore};
+use crate::{
+    Combine, EnvironmentOptions, FilesystemOptions, IndexSettingsError, ParsedOptions, TlsCaStore,
+};
 
 /// A `pyproject.toml` with an (optional) `[tool.uv]` section.
 #[allow(dead_code)]
@@ -50,25 +51,6 @@ pub(crate) struct PyProjectToml {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Tools {
     pub(crate) uv: Option<ParsedOptions>,
-}
-
-/// A `pyproject.toml` with an (optional) `[tool.uv.required-version]`.
-#[derive(Debug, Clone, Default, Deserialize)]
-pub(crate) struct PyProjectRequiredVersionToml {
-    pub(crate) tool: Option<RequiredVersionTools>,
-}
-
-/// A `[tool]` section containing only the fields required for `required-version` discovery.
-#[derive(Debug, Clone, Default, Deserialize)]
-pub(crate) struct RequiredVersionTools {
-    pub(crate) uv: Option<RequiredVersionOptions>,
-}
-
-/// The minimal `[tool.uv]` subset required to enforce `required-version` before full parsing.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) struct RequiredVersionOptions {
-    pub(crate) required_version: Option<RequiredVersion>,
 }
 
 /// A `uv.toml` containing only the fields required for `required-version` discovery.
@@ -259,14 +241,6 @@ impl Options {
     }
 }
 
-/// The setting selected within a single file, in order of precedence.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum TlsSetting {
-    TlsCaStore,
-    SystemCerts,
-    NativeTls,
-}
-
 /// The CA stores selected by configuration files.
 #[derive(Debug, Clone, Default, OptionsMetadata)]
 #[cfg_attr(
@@ -275,27 +249,22 @@ pub(crate) enum TlsSetting {
     schemars(rename_all = "kebab-case")
 )]
 pub struct TlsOptions {
-    /// The winning key in the highest-priority file that configures TLS.
-    #[cfg_attr(feature = "schemars", schemars(skip))]
-    pub(crate) first: Option<TlsSetting>,
     /// The certificate authority (CA) stores to trust when verifying TLS certificates.
     ///
     /// Use `"system"` for the operating system's certificate store or `"bundled"` for
     /// the Mozilla roots bundled with uv. To trust both, specify a list. Including
     /// `"bundled"` can restore trust in roots removed from the system store.
     ///
-    /// Within a single file, uv prefers `tls-ca-store` over [`system-certs`](#system-certs)
-    /// and `system-certs` over the deprecated [`native-tls`](#native-tls).
+    /// On macOS and Windows, uv uses the system store by default. On Linux, uv uses bundled
+    /// Mozilla roots by default. A future release will prefer the system store on Linux.
+    /// To try the new default, enable the `system-certs-default` preview feature.
     ///
-    /// If any file sets `tls-ca-store`, the highest-priority file that sets any of these
-    /// three options determines the entire selection. For example, `system-certs = true`
-    /// or `native-tls = true` in the project's `uv.toml` overrides `tls-ca-store = "bundled"`
-    /// in the user's `uv.toml`.
-    ///
-    /// If no file sets `tls-ca-store`, `system-certs` takes precedence over `native-tls`
-    /// even when `system-certs` comes from a lower-priority file.
+    /// Within a single file, uv prefers `tls-ca-store` over [`system-certs`](#system-certs).
+    /// Across files, the highest-priority file that sets either option determines the
+    /// selection. For example, `system-certs = true` in the project's `uv.toml` overrides
+    /// `tls-ca-store = "bundled"` in the user's `uv.toml`.
     #[option(
-        default = "\"bundled\"",
+        default = "\"system\" (macOS and Windows) or \"bundled\" (Linux)",
         value_type = "str | list[str]",
         uv_toml_only = true,
         example = r#"
@@ -309,7 +278,7 @@ pub struct TlsOptions {
     /// Enabling this setting selects the same roots as setting [`tls-ca-store`](#tls-ca-store)
     /// to `"system"`. When disabled, uv uses the bundled Mozilla roots (`"bundled"`).
     #[option(
-        default = "false",
+        default = "true (macOS and Windows) or false (Linux)",
         value_type = "bool",
         uv_toml_only = true,
         example = r#"
@@ -317,20 +286,6 @@ pub struct TlsOptions {
         "#
     )]
     pub(crate) system_certs: Option<bool>,
-    /// Whether to load TLS certificates from the platform's native certificate store.
-    ///
-    /// Set [`tls-ca-store`](#tls-ca-store) to `"system"` in place of `native-tls = true`
-    /// or `"bundled"` in place of `native-tls = false`.
-    #[deprecated(note = "Use `tls-ca-store` instead.")]
-    #[option(
-        default = "false",
-        value_type = "bool",
-        uv_toml_only = true,
-        example = r#"
-            native-tls = true
-        "#
-    )]
-    pub(crate) native_tls: Option<bool>,
 }
 
 #[derive(Debug, Clone, DeserializeUntagged)]
@@ -344,11 +299,9 @@ enum TlsCaStoreOption {
 }
 
 impl TlsOptions {
-    #[expect(deprecated)]
     fn new(
         tls_ca_store: Option<TlsCaStoreOption>,
         system_certs: Option<bool>,
-        native_tls: Option<bool>,
     ) -> Result<Self, &'static str> {
         let tls_ca_store = match tls_ca_store {
             Some(TlsCaStoreOption::Store(store)) => Some(TlsCaStore::resolve(&[store])),
@@ -360,42 +313,16 @@ impl TlsOptions {
             }
             None => None,
         };
-        let first = match (tls_ca_store, system_certs, native_tls) {
-            (Some(_), _, _) => Some(TlsSetting::TlsCaStore),
-            (None, Some(_), _) => Some(TlsSetting::SystemCerts),
-            (None, None, Some(_)) => Some(TlsSetting::NativeTls),
-            (None, None, None) => None,
-        };
         Ok(Self {
-            first,
             tls_ca_store,
             system_certs,
-            native_tls,
         })
     }
 
-    /// Resolve the configured stores, warning when the deprecated setting is used.
-    #[expect(deprecated)]
+    /// Resolve the CA stores selected in the highest-priority configuration file.
     pub fn resolve(&self) -> Option<TlsCaStores> {
-        // With only legacy settings, `system-certs` takes precedence over `native-tls`
-        // even when it comes from a lower-priority file.
-        let setting = if self.tls_ca_store.is_none() && self.system_certs.is_some() {
-            TlsSetting::SystemCerts
-        } else {
-            self.first?
-        };
-        match setting {
-            TlsSetting::TlsCaStore => self.tls_ca_store,
-            TlsSetting::SystemCerts => self.system_certs.map(TlsCaStores::from_system_certs),
-            TlsSetting::NativeTls => {
-                let native_tls = self.native_tls?;
-                let store = if native_tls { "system" } else { "bundled" };
-                warn_user_once!(
-                    r#"The `native-tls` setting is deprecated and will be removed in a future release. Use `tls-ca-store = "{store}"` instead."#
-                );
-                Some(TlsCaStores::from_system_certs(native_tls))
-            }
-        }
+        self.tls_ca_store
+            .or_else(|| self.system_certs.map(TlsCaStores::from_system_certs))
     }
 }
 
@@ -568,7 +495,6 @@ struct GlobalOptionsWire {
     required_version: Option<RequiredVersion>,
     tls_ca_store: Option<TlsCaStoreOption>,
     system_certs: Option<bool>,
-    native_tls: Option<bool>,
     offline: Option<bool>,
     no_cache: Option<bool>,
     cache_dir: Option<PathBuf>,
@@ -595,7 +521,6 @@ impl TryFrom<GlobalOptionsWire> for GlobalOptions {
             required_version,
             tls_ca_store,
             system_certs,
-            native_tls,
             offline,
             no_cache,
             cache_dir,
@@ -614,7 +539,7 @@ impl TryFrom<GlobalOptionsWire> for GlobalOptions {
 
         Ok(Self {
             required_version,
-            tls: TlsOptions::new(tls_ca_store, system_certs, native_tls)?,
+            tls: TlsOptions::new(tls_ca_store, system_certs)?,
             offline,
             no_cache,
             cache_dir,
@@ -793,6 +718,71 @@ impl From<IndexOptions> for PipOptions {
     }
 }
 
+/// Package names for `--no-build-package` or `--no-binary-package`.
+#[derive(Debug, Clone)]
+pub struct BuildPackageList {
+    pub(crate) packages: Vec<PackageName>,
+    reset: bool,
+}
+
+impl From<Vec<PackageName>> for BuildPackageList {
+    fn from(packages: Vec<PackageName>) -> Self {
+        Self {
+            packages,
+            reset: false,
+        }
+    }
+}
+
+impl FromStr for BuildPackageList {
+    type Err = InvalidNameError;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        let mut list = Self::from(Vec::new());
+        for name in input.split(',') {
+            if name == ":none:" {
+                list.packages.clear();
+                list.reset = true;
+            } else {
+                list.packages.push(name.parse()?);
+            }
+        }
+        Ok(list)
+    }
+}
+
+impl BuildPackageList {
+    /// Process repeated flags in command-line order. A later reset discards earlier names.
+    pub fn from_args(args: Vec<Self>) -> Option<Self> {
+        args.into_iter().reduce(|mut list, next| {
+            if next.reset {
+                return next;
+            }
+            list.packages.extend(next.packages);
+            list
+        })
+    }
+
+    fn into_packages(self) -> Option<Vec<PackageName>> {
+        (!self.reset || !self.packages.is_empty()).then_some(self.packages)
+    }
+}
+
+impl Combine for Option<BuildPackageList> {
+    fn combine(self, other: Self) -> Self {
+        // A `:none:` reset applies to every lower-priority source, including a tool receipt
+        // that may be merged after the environment.
+        match (self, other) {
+            (Some(mut list), Some(other)) if !list.reset => {
+                list.packages.extend(other.packages);
+                list.reset = other.reset;
+                Some(list)
+            }
+            (a, b) => a.or(b),
+        }
+    }
+}
+
 /// Shared options for resolving and installing dependencies.
 #[derive(Debug, Clone, Default, CombineOptions)]
 pub struct ResolverInstallerOptions {
@@ -821,9 +811,9 @@ pub struct ResolverInstallerOptions {
     pub upgrade: Option<Upgrade>,
     pub reinstall: Option<Reinstall>,
     pub no_build: Option<bool>,
-    pub no_build_package: Option<Vec<PackageName>>,
+    pub no_build_package: Option<BuildPackageList>,
     pub no_binary: Option<bool>,
-    pub no_binary_package: Option<Vec<PackageName>>,
+    pub no_binary_package: Option<BuildPackageList>,
 }
 
 impl ResolverInstallerOptions {
@@ -917,9 +907,9 @@ impl From<ResolverInstallerSchema> for ResolverInstallerOptions {
             ),
             reinstall: Reinstall::from_args(reinstall, reinstall_package.unwrap_or_default()),
             no_build,
-            no_build_package,
+            no_build_package: no_build_package.map(Into::into),
             no_binary,
-            no_binary_package,
+            no_binary_package: no_binary_package.map(Into::into),
         }
     }
 }
@@ -1281,6 +1271,9 @@ pub struct ResolverInstallerSchema {
     /// number of seconds assuming that a day is 24 hours (e.g., DST transitions are ignored).
     /// Calendar units such as months and years are not allowed.
     ///
+    /// uv warns about dates and datetimes without a UTC offset. Enabling the
+    /// `local-date-exclude-newer` preview feature turns this warning into an error.
+    ///
     /// Set to `false` to disable `exclude-newer`.
     #[option(
         default = "None",
@@ -1300,6 +1293,9 @@ pub struct ResolverInstallerSchema {
     /// Durations do not respect semantics of the local time zone and are always resolved to a fixed
     /// number of seconds assuming that a day is 24 hours (e.g., DST transitions are ignored).
     /// Calendar units such as months and years are not allowed.
+    ///
+    /// uv warns about dates and datetimes without a UTC offset. Enabling the
+    /// `local-date-exclude-newer` preview feature turns this warning into an error.
     ///
     /// Set a package to `false` to exempt it from the global [`exclude-newer`](#exclude-newer)
     /// constraint entirely.
@@ -1801,7 +1797,7 @@ pub struct PipOptions {
     /// with an error. uv may still build editable requirements, and their build backends may run
     /// arbitrary Python code.
     ///
-    /// Multiple packages may be provided. Disable binaries for all packages with `:all:`.
+    /// Multiple packages may be provided. Require wheels for all packages with `:all:`.
     /// Clear previously specified packages with `:none:`.
     #[option(
         default = "[]",
@@ -2165,6 +2161,9 @@ pub struct PipOptions {
     /// number of seconds assuming that a day is 24 hours (e.g., DST transitions are ignored).
     /// Calendar units such as months and years are not allowed.
     ///
+    /// uv warns about dates and datetimes without a UTC offset. Enabling the
+    /// `local-date-exclude-newer` preview feature turns this warning into an error.
+    ///
     /// Set to `false` to disable `exclude-newer`.
     #[option(
         default = "None",
@@ -2183,6 +2182,9 @@ pub struct PipOptions {
     /// Durations do not respect semantics of the local time zone and are always resolved to a fixed
     /// number of seconds assuming that a day is 24 hours (e.g., DST transitions are ignored).
     /// Calendar units such as months and years are not allowed.
+    ///
+    /// uv warns about dates and datetimes without a UTC offset. Enabling the
+    /// `local-date-exclude-newer` preview feature turns this warning into an error.
     ///
     /// Set a package to `false` to exempt it from the global [`exclude-newer`](#exclude-newer)
     /// constraint entirely.
@@ -2594,9 +2596,13 @@ impl ToolOptions {
             no_sources: value.no_sources,
             no_sources_package: value.no_sources_package,
             no_build: value.no_build,
-            no_build_package: value.no_build_package,
+            no_build_package: value
+                .no_build_package
+                .and_then(BuildPackageList::into_packages),
             no_binary: value.no_binary,
-            no_binary_package: value.no_binary_package,
+            no_binary_package: value
+                .no_binary_package
+                .and_then(BuildPackageList::into_packages),
             torch_backend: value.torch_backend,
         }
     }
@@ -2740,9 +2746,9 @@ impl From<ToolOptions> for ResolverInstallerOptions {
             upgrade: None,
             reinstall: None,
             no_build: value.no_build,
-            no_build_package: value.no_build_package,
+            no_build_package: value.no_build_package.map(Into::into),
             no_binary: value.no_binary,
-            no_binary_package: value.no_binary_package,
+            no_binary_package: value.no_binary_package.map(Into::into),
             torch_backend: value.torch_backend,
         }
     }
@@ -2758,7 +2764,6 @@ struct OptionsWire {
     required_version: Option<RequiredVersion>,
     tls_ca_store: Option<TlsCaStoreOption>,
     system_certs: Option<bool>,
-    native_tls: Option<bool>,
     offline: Option<bool>,
     no_cache: Option<bool>,
     cache_dir: Option<PathBuf>,
@@ -2870,7 +2875,6 @@ impl TryFrom<OptionsWire> for Options {
             required_version,
             tls_ca_store,
             system_certs,
-            native_tls,
             offline,
             no_cache,
             cache_dir,
@@ -2955,7 +2959,7 @@ impl TryFrom<OptionsWire> for Options {
         Ok(Self {
             globals: GlobalOptions {
                 required_version,
-                tls: TlsOptions::new(tls_ca_store, system_certs, native_tls)?,
+                tls: TlsOptions::new(tls_ca_store, system_certs)?,
                 offline,
                 no_cache,
                 cache_dir,

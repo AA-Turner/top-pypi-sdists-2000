@@ -92,8 +92,8 @@ class TermModes:
     keypad_application: bool = False
     # the backarrow key sends BS rather than DEL (DECBKM)
     backarrow_sends_backspace: bool = False
-    # the cursor style DECSCUSR set, 1 to 6, which the canvas draws itself in place of the display's cursor; None
-    # before a DECSCUSR and after DECSTR or RIS, while the display's cursor is shown
+    # the cursor style DECSCUSR set, 1 to 6, which the canvas draws itself in place of the display's cursor, or reports
+    # as its cursor shape; None before a DECSCUSR and after DECSTR or RIS, while the display's cursor is shown
     cursor_style: int | None = None
     # SPA selected ISO protection, until DECSCA, DECSTR or RIS: ED, EL and ECH keep the protected characters too, and
     # DECSERA erases them
@@ -107,6 +107,8 @@ class TermModes:
     left_right_margins: bool = False
     # win32-input-mode (9001), which only the "conpty" terminal type sets: keys are sent as console input records
     win32_input: bool = False
+    # xterm's modifyOtherKeys level, which CSI > 4 ; Pv m sets: modified keys are sent as CSI 27 ; m ; code ~ from 1 on
+    modify_other_keys: int = 0
 
     def reset(self) -> None:
         """Reset every mode flag to its terminal-startup default."""
@@ -133,6 +135,7 @@ class TermModes:
         self.iso_protection = False
         self.left_right_margins = False
         self.win32_input = False
+        self.modify_other_keys = 0
 
         self.keyboard_flags = []
 

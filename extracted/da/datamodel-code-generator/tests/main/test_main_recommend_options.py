@@ -326,7 +326,35 @@ def test_recommend_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
         pytest.param("headers_encoding.yaml", ["--openapi-scopes", "api"], id="headers-encoding-api"),
         pytest.param("headers_encoding_response.yaml", ["--openapi-scopes", "api"], id="headers-encoding-response-api"),
         pytest.param(
-            "headers_invalid_media_type.yaml", ["--openapi-scopes", "api"], id="headers-invalid-media-type-api"
+            "paths_bodies_boolean_schema.yaml",
+            ["--openapi-scopes", "schemas", "paths"],
+            id="paths-bodies-boolean-schema",
+        ),
+        pytest.param(
+            "model_name_map_class_key.yaml",
+            ["--openapi-scopes", "api", "--model-name-map", '{"Pet": "Animal"}'],
+            id="model-name-map-class-key-api",
+        ),
+        pytest.param("components_boolean_schema.yaml", ["--openapi-scopes", "schemas"], id="components-boolean-schema"),
+        pytest.param(
+            "parameters_content_item_schema.yaml",
+            ["--openapi-scopes", "paths"],
+            id="parameters-content-item-schema-paths",
+        ),
+        pytest.param(
+            "parameters_content_ref.yaml",
+            ["--openapi-scopes", "paths", "parameters"],
+            id="parameters-content-ref",
+        ),
+        pytest.param(
+            "parameters_content_ref.yaml",
+            ["--openapi-scopes", "paths", "parameters", "--keep-content-parameter-refs"],
+            id="parameters-content-ref-kept",
+        ),
+        pytest.param(
+            "schema_outside_components.yaml",
+            ["--openapi-scopes", "schemas", "paths"],
+            id="schema-outside-components",
         ),
         pytest.param("callbacks.yaml", ["--openapi-scopes", "api"], id="callbacks-api"),
         pytest.param("item_schema_media.yaml", ["--openapi-scopes", "api"], id="item-schema-media-api"),
@@ -341,6 +369,20 @@ def test_recommend_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
             ["--openapi-scopes", "schemas", "webhooks"],
             id="webhooks-shared-path-item-webhooks",
         ),
+        pytest.param(
+            "const_object_root_closed.json", ["--preset", "standard-py314-20261216"], id="const-object-root-closed"
+        ),
+        pytest.param(
+            "const_object_roots_open.json", ["--preset", "standard-py314-20261216"], id="const-object-roots-open"
+        ),
+        pytest.param(
+            "const_payload_roots.yaml", ["--preset", "standard-py314-20261216"], id="asyncapi-const-payload-roots"
+        ),
+        pytest.param(
+            "const_object_roots_open.json",
+            ["--preset", "standard-py314-20261217", "--target-python-version", "3.14"],
+            id="const-object-roots-read",
+        ),
     ],
 )
 def test_recommend_options_for_schemas(
@@ -348,6 +390,7 @@ def test_recommend_options_for_schemas(
 ) -> None:
     """Recommend options for each supported schema format, keeping the options the command sets.
 
+    Of OpenAPI, what counts is what a generation of the configuration parses, by the parser's record of it.
     Optional validation and policy options are listed apart from the command, unless the command sets them.
     Keywords beside a ``$ref`` count where the document's version applies them (not in draft-07), and a
     patternProperties map with one pattern and no other keys needs no validators. A path item, a request body and a
@@ -363,30 +406,54 @@ def test_recommend_options_for_schemas(
     operations of a path item as its walk does: the ``query`` operation and ``additionalOperations`` from OpenAPI 3.2,
     and no ``x-`` key of ``paths``; the paths scope reads the methods before OpenAPI 3.2 and an ``x-`` key that holds
     an object. The api scope counts only the operations of the paths ``--openapi-include-paths`` selects, so an excluded
-    path whose operations generation never reads is no error. A discriminator mapping value that names a schema of
-    another document tags no variant, and the values after it still tag theirs. Formats whose Pydantic types need an
-    extra package or dump a mask suggest reading formats as annotations for Pydantic output only. A union of a number
-    and a boolean, by a type list or by anyOf members, suggests writing bool before float only for
-    ``--target-pydantic-version 2``, which reaches the Pydantic releases whose union serializer dumps such a bool as a
-    float. An allOf, anyOf or oneOf of one schema, beside no property, reference or discriminator, is a one-member
-    site, which suggests reading it as its member for a preset that does not set that. The component schemas
+    path whose operations generation never reads is no error. A discriminator mapping value that names a schema by a
+    document reference, not a local pointer, tags no variant, and the values after it still tag theirs. Formats whose
+    Pydantic types need an extra package or dump a mask suggest reading formats as annotations for Pydantic output
+    only. A union of a number and a boolean, by a type list or by anyOf members, suggests writing bool before float
+    only for ``--target-pydantic-version 2``, which reaches the Pydantic releases whose union serializer dumps such a
+    bool as a float. An allOf, anyOf or oneOf of one schema, beside no property, reference or discriminator, is a
+    one-member site, which suggests reading it as its member for a preset that does not set that. The component schemas
     ``--openapi-include-schemas`` selects count, with those they and the declarations of the api scope (operations and
     the parameters, request bodies, responses, headers, path items and callbacks of the components) reference, and no
     other. The parameters of an operation count as its scope's walk reads them: with those of its path item it does not
     override, a local reference resolved, the schema of their content, each schema once; the api scope reads all but a
-    header OpenAPI ignores, the paths scope query parameters and path parameters with ``--include-path-parameters``.
-    The api scope also counts headers as its walk reads them: those of responses and of header components, and those
-    of the encodings of a multipart request body, or response from OpenAPI 3.2, but Content-Type; a medium whose media
-    type generation refuses holds none. The paths and request bodies scopes read no header. Under api a parameter or a
-    header is named by its path whatever ``--naming-strategy`` says, so its name is no property name.
-    The api scope reads the operations of the callbacks of each operation it reads, depth first, and of the path items
-    and callbacks of the components, each path item once (two webhooks naming one path item hold one operation; under
-    the webhooks scope they hold two) and no ``x-`` key of a callback; the paths scope reads no callback. A media type
-    object's ``itemSchema`` counts from OpenAPI 3.2, without a ``schema``, as the array of its items that generation
-    reads, once for a node several bodies name, and is no inline object body.
+    header OpenAPI ignores, the paths scope query parameters and path parameters with ``--include-path-parameters``. The
+    api scope also counts headers as its walk reads them: those of responses and of header components, and those of the
+    encodings of a multipart request body, or response from OpenAPI 3.2, but Content-Type. The paths and request bodies
+    scopes read no header. Under api a parameter or a header is named by its path whatever ``--naming-strategy`` says,
+    so its name is no property name. The api scope reads the operations of the callbacks of each operation it reads,
+    depth first, and of the path items and callbacks of the components, each path item once (two webhooks naming one
+    path item hold one operation; under the webhooks scope they hold two) and no ``x-`` key of a callback; the paths
+    scope reads no callback. A media type object's ``itemSchema`` counts from OpenAPI 3.2, without a ``schema``, as the
+    array of its items that generation reads, once for a node several bodies name, and is no inline object body. A
+    generation that parses the input twice, because ``--model-name-map`` holds a class name, counts each operation once,
+    and a boolean component counts like ``{}``. A content parameter with an ``itemSchema`` counts its schema. A
+    content parameter whose schema is a ``$ref`` counts the target generation copies, or with
+    ``--keep-content-parameter-refs`` the component the ``$ref`` names, once. A schema generation parses as a model
+    outside the components, the target of a reference such as ``#/x-value`` from a component or a body, or of a
+    pointer into a component, counts as the schema it is. A root counts as one whose const decides its type where the
+    parser's row for it says so, in every input kind and whether the configuration reads the const or leaves the root
+    any value (a preset that sets ``--read-const-at-roots`` already sets it): a const object closed by
+    ``additionalProperties: false``, or open by ``true`` or a schema, counts; a map of typed values does not. Where
+    that generation fails, as for one_member_sites.json, the counts that read its record are not measured and the rules
+    that read them do not apply.
     """
     extra = [] if "--preset" in args else ["--target-python-version", "3.14"]
     _recommend(tmp_path, capsys, ["--input", source, *extra, *args], inputs=_inputs(INPUT_PATH / source))
+
+
+def test_recommend_options_reads_consts_at_roots(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Suggest --read-const-at-roots for the definitions that hold a const and no type (#7714).
+
+    The count has no `type`, `$ref`, `enum`, array, combinator or map keyword beside the const: the string const of a
+    definition counts too, since a msgspec model writes it as any value without the option.
+    """
+    _recommend(
+        tmp_path,
+        capsys,
+        ["--input", "const_roots.json", "--preset", "standard-py314-20261216"],
+        inputs={"const_roots.json": DATA_PATH / "jsonschema" / "const_roots.json"},
+    )
 
 
 def test_recommend_options_quotes_arguments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -412,78 +479,50 @@ def test_recommend_options_reads_each_container_once(tmp_path: Path, capsys: pyt
 
 
 @pytest.mark.parametrize(
-    ("source", "args", "expected_stderr"),
+    ("source", "args"),
     [
-        pytest.param(
-            "integer_component_schema.yaml",
-            [],
-            "Error at schema path '#/components/schemas/1': component name 1 is not a string\n",
-            id="component",
-        ),
-        pytest.param(
-            "integer_path.yaml",
-            ["--openapi-scopes", "paths"],
-            "Error at schema path '#/paths/1': path 1 is not a string\n",
-            id="path",
-        ),
-        pytest.param(
-            "integer_webhook.yaml",
-            ["--openapi-scopes", "webhooks"],
-            "Error at schema path '#/webhooks/1': webhook name 1 is not a string\n",
-            id="webhook",
-        ),
-        pytest.param(
-            "integer_asyncapi_component.yaml",
-            [],
-            "Error at schema path '#/components/schemas/1': name 1 is not a string\n",
-            id="asyncapi-component",
-        ),
+        pytest.param("integer_component_schema.yaml", [], id="component"),
+        pytest.param("integer_path.yaml", ["--openapi-scopes", "paths"], id="path"),
+        pytest.param("integer_webhook.yaml", ["--openapi-scopes", "webhooks"], id="webhook"),
     ],
 )
-def test_recommend_options_rejects_keys_that_are_no_strings(
-    source: str, args: list[str], expected_stderr: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_recommend_options_reports_keys_that_are_no_strings_as_not_measured(
+    source: str, args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """End in the error generation gives for a component, path or webhook name that is no string."""
+    """Report the signals left unmeasured when generation fails on a component, path or webhook name, no string."""
+    _recommend(tmp_path, capsys, ["--input", source, *args], inputs={source: DATA_PATH / "malformed" / source})
+
+
+def test_recommend_options_rejects_asyncapi_component_keys_that_are_no_strings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """End in the error of a component name that is no string, which the AsyncAPI walk reads itself."""
+    source = "integer_asyncapi_component.yaml"
     shutil.copy(DATA_PATH / "malformed" / source, tmp_path / source)
     with chdir(tmp_path):
         run_main_with_args(
-            ["--input", source, *args, "--recommend-options"],
+            ["--input", source, "--recommend-options"],
             expected_exit=Exit.ERROR,
             capsys=capsys,
-            expected_stderr=expected_stderr,
+            expected_stderr="Error at schema path '#/components/schemas/1': name 1 is not a string\n",
             use_builtin_default_formatter=False,
         )
 
 
 @pytest.mark.parametrize(
-    ("source", "expected_stderr"),
+    "source",
     [
+        pytest.param(DATA_PATH / "malformed" / "additional_operations_list.yaml", id="not-a-mapping"),
         pytest.param(
-            DATA_PATH / "malformed" / "additional_operations_list.yaml",
-            "Error at schema path '#/paths/~1pets/additionalOperations': API_INVALID_OBJECT: expected an object\n",
-            id="not-a-mapping",
-        ),
-        pytest.param(
-            DATA_PATH / "generation_platform" / "api_scope" / "reserved-additional-method.json",
-            "Error at schema path '#/paths/~1/additionalOperations/POST': "
-            "API_INVALID_OBJECT: fixed methods cannot appear in additionalOperations\n",
-            id="fixed-method",
+            DATA_PATH / "generation_platform" / "api_scope" / "reserved-additional-method.json", id="fixed-method"
         ),
     ],
 )
-def test_recommend_options_rejects_invalid_additional_operations(
-    source: Path, expected_stderr: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_recommend_options_reports_invalid_additional_operations_as_not_measured(
+    source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """End in the error generation gives for additionalOperations that are no mapping or name a fixed method."""
-    shutil.copy(source, tmp_path / source.name)
-    with chdir(tmp_path):
-        run_main_with_args(
-            ["--input", source.name, "--openapi-scopes", "api", "--recommend-options"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr=expected_stderr,
-            use_builtin_default_formatter=False,
-        )
+    """Report the signals left unmeasured when generation fails on additionalOperations that are no mapping or fixed."""
+    _recommend(tmp_path, capsys, ["--input", source.name, "--openapi-scopes", "api"], inputs={source.name: source})
 
 
 @pytest.mark.parametrize(
@@ -494,19 +533,11 @@ def test_recommend_options_rejects_invalid_additional_operations(
         pytest.param("schema_alias_cycle_all_of.yaml", id="all-of"),
     ],
 )
-def test_recommend_options_rejects_schemas_that_hold_themselves(
+def test_recommend_options_reports_schemas_that_hold_themselves_as_not_measured(
     source: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """End in the error generation gives for a schema that holds itself through a YAML alias, not in a traceback."""
-    shutil.copy(DATA_PATH / "malformed" / source, tmp_path / source)
-    with chdir(tmp_path):
-        run_main_with_args(
-            ["--input", source, "--recommend-options"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="Schema nesting is too deep to generate",
-            use_builtin_default_formatter=False,
-        )
+    """Report the signals left unmeasured when generation fails on a schema that holds itself through a YAML alias."""
+    _recommend(tmp_path, capsys, ["--input", source], inputs={source: DATA_PATH / "malformed" / source})
 
 
 def test_recommend_options_rejects_unknown_modes(capsys: pytest.CaptureFixture[str]) -> None:
@@ -1317,6 +1348,58 @@ def test_recommend_options_full_reports_generation_errors(
             expected_exit=Exit.ERROR,
             capsys=capsys,
             expected_stderr_contains=expected_stderr,
+            use_builtin_default_formatter=False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("documents", "args", "error"),
+    [
+        pytest.param(
+            (INPUT_PATH / "store.yaml", INPUT_PATH / "store_previous_missing_ref.yaml"),
+            ["--openapi-scopes", "schemas", "paths"],
+            "$ref file not found: ",
+            id="openapi",
+        ),
+        pytest.param(
+            (INPUT_PATH / "catalog.json", INPUT_PATH / "numeric_title.json"),
+            [],
+            "title='2024' is invalid class name.",
+            id="jsonschema",
+        ),
+        pytest.param(
+            (INPUT_PATH / "events.yaml", DATA_PATH / "asyncapi" / "external-message-ref.yaml"),
+            [],
+            "$ref file not found: ",
+            id="asyncapi",
+        ),
+    ],
+)
+def test_recommend_options_names_the_diff_against_document_generation_refuses(
+    documents: tuple[Path, Path], args: list[str], error: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Measure --diff-against by a generation of it, and say it is that document whose generation failed.
+
+    Every input kind ends so when no mode is given; full mode reports the failure on each candidate instead.
+    """
+    current, previous = documents
+    for path in documents:
+        shutil.copy(path, tmp_path / path.name)
+    with chdir(tmp_path):
+        run_main_with_args(
+            [
+                "--input",
+                current.name,
+                "--diff-against",
+                previous.name,
+                "--output",
+                "models.py",
+                *args,
+                "--recommend-options",
+            ],
+            expected_exit=Exit.ERROR,
+            capsys=capsys,
+            expected_stderr_contains=f"Generation of --diff-against {previous.name} failed: {error}",
             use_builtin_default_formatter=False,
         )
 

@@ -25,6 +25,7 @@ class OIDCCloudAuthIntakeMappingAttributesResponse(ModelNormal):
         from datadog_api_client.v2.model.oidc_cloud_auth_claim_matcher import OIDCCloudAuthClaimMatcher
 
         return {
+            "capabilities": ([str],),
             "claim_matchers": ([OIDCCloudAuthClaimMatcher],),
             "created_at": (datetime,),
             "created_by": (UUID,),
@@ -35,6 +36,7 @@ class OIDCCloudAuthIntakeMappingAttributesResponse(ModelNormal):
         }
 
     attribute_map = {
+        "capabilities": "capabilities",
         "claim_matchers": "claim_matchers",
         "created_at": "created_at",
         "created_by": "created_by",
@@ -52,6 +54,7 @@ class OIDCCloudAuthIntakeMappingAttributesResponse(ModelNormal):
 
     def __init__(
         self_,
+        capabilities: Union[List[str], UnsetType] = unset,
         claim_matchers: Union[List[OIDCCloudAuthClaimMatcher], UnsetType] = unset,
         created_at: Union[datetime, UnsetType] = unset,
         created_by: Union[UUID, UnsetType] = unset,
@@ -63,6 +66,9 @@ class OIDCCloudAuthIntakeMappingAttributesResponse(ModelNormal):
     ):
         """
         Stored Custom OIDC intake mapping attributes.
+
+        :param capabilities: Workload capabilities enabled on the intake mapping. Supported values are ``par_enrollment`` (Private Action Runner enrollment; adding or removing it requires the ``on_prem_runner_write`` permission in addition to the permission to edit the mapping) and ``remote_config`` (ordinary Agent Remote Configuration, distinct from Remote Configuration Secrets; adding or removing it requires the permission to edit the mapping only). Private Action Runner requires Remote Configuration, so include ``remote_config`` when enabling ``par_enrollment``. Removing a capability stops new workload token issuance for that capability once observed, while already-issued workload tokens for that capability remain valid until expiry (up to 5 minutes). If you omit this field when you create a mapping, no capabilities are enabled. The API rejects unknown and duplicate values.
+        :type capabilities: [str], optional
 
         :param claim_matchers: Claim conditions that a token must match. A mapping uses either ``claim_matchers`` or ``identity_pattern``.
         :type claim_matchers: [OIDCCloudAuthClaimMatcher], optional
@@ -86,6 +92,8 @@ class OIDCCloudAuthIntakeMappingAttributesResponse(ModelNormal):
         :param updated_by: UUID of the user who last updated the configuration.
         :type updated_by: UUID, optional
         """
+        if capabilities is not unset:
+            kwargs["capabilities"] = capabilities
         if claim_matchers is not unset:
             kwargs["claim_matchers"] = claim_matchers
         if created_at is not unset:

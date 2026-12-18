@@ -1951,8 +1951,9 @@ class TimeDelta(_Base):
         Parameters
         ----------
         unit
-            The unit to sum into. ``"nanoseconds"`` gives an ``int``, any
-            other unit a ``float``.
+            The unit to sum into. ``"nanoseconds"`` gives an exact ``int``.
+            Any other unit gives the nearest ``float``, which can't resolve
+            every nanosecond of a delta longer than about 104 days.
         relative_to
             The reference the calendar units are resolved against. Required
             for years and months, whose length depends on the date. Without
@@ -2601,7 +2602,8 @@ class TimeDelta(_Base):
 
         Dividing by a number rounds half-even to the nearest nanosecond; an
         integer operand is exact, a ``float`` operand carries float
-        precision. Dividing by another delta gives a ``float``.
+        precision. Dividing by another delta gives the nearest ``float``;
+        ``//`` and ``%`` give an exact quotient and remainder.
 
         >>> d = TimeDelta(hours=1, minutes=30)
         >>> d / 2.5
@@ -4832,6 +4834,14 @@ class ZonedDateTime(_ExactAndLocalTime):
     >>> ZonedDateTime(datetime(2020, 8, 15, 23, 12, tzinfo=ZoneInfo("Europe/London")))
     ZonedDateTime("2020-08-15 23:12:00+01:00[Europe/London]")
 
+    The constructor takes no offset: the time zone and ``disambiguation=``
+    determine it. If you have an offset, build an :class:`OffsetDateTime`
+    and call :meth:`~OffsetDateTime.assume_tz`, which checks the offset
+    against the time zone:
+
+    >>> OffsetDateTime(2023, 10, 29, 1, 15, offset=hours(1)).assume_tz("Europe/London")
+    ZonedDateTime("2023-10-29 01:15:00+01:00[Europe/London]")
+
     Convert to other types to discard time zone information:
 
     >>> d = ZonedDateTime(2024, 7, 1, 12, tz="Europe/Amsterdam")
@@ -5463,7 +5473,8 @@ class ZonedDateTime(_ExactAndLocalTime):
 
         See :meth:`replace`: the current offset is kept while it applies to
         the new local time; otherwise ``disambiguation=`` decides, with
-        :class:`ImplicitDisambiguationWarning` when omitted.
+        :class:`ImplicitDisambiguationWarning` when omitted. To resolve the
+        new local time from scratch, go through :meth:`to_plain`.
 
         >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz="Europe/Paris", disambiguation="later")
         >>> d.replace_date(Date(2023, 10, 30))
@@ -5516,11 +5527,18 @@ class ZonedDateTime(_ExactAndLocalTime):
 
         See :meth:`replace`: the current offset is kept while it applies to
         the new local time; otherwise ``disambiguation=`` decides, with
-        :class:`ImplicitDisambiguationWarning` when omitted.
+        :class:`ImplicitDisambiguationWarning` when omitted. To resolve the
+        new local time from scratch, go through :meth:`to_plain`.
 
         >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz="Europe/Paris", disambiguation="later")
         >>> d.replace_time(Time(12))
         ZonedDateTime("2023-10-29 12:00:00+01:00[Europe/Paris]")
+        >>> d.replace_time(Time(2, 45), disambiguation="raise")  # the offset decides
+        ZonedDateTime("2023-10-29 02:45:00+01:00[Europe/Paris]")
+        >>> d.to_plain().replace_time(Time(2, 45)).assume_tz(d.tz_id, disambiguation="raise")
+        Traceback (most recent call last):
+          ...
+        whenever.RepeatedTime: 2023-10-29 02:45:00 is repeated in time zone 'Europe/Paris'
         """
         if not isinstance(time, Time):
             raise TypeError("replace_time() argument must be a Time")
@@ -5583,8 +5601,10 @@ class ZonedDateTime(_ExactAndLocalTime):
         ``disambiguation=`` says. A skipped local time, a changed ``tz=``,
         or an offset that no longer applies falls to ``disambiguation=``,
         which is ``"compatible"`` with :class:`ImplicitDisambiguationWarning`
-        when omitted. A stated ``tz=`` keeps the local fields and moves the
-        instant; :meth:`to_tz` keeps the instant. See
+        when omitted. So ``disambiguation="raise"`` raises only where the
+        offset settles nothing. To resolve the new local time from scratch,
+        go through :meth:`to_plain`. A stated ``tz=`` keeps the local fields
+        and moves the instant; :meth:`to_tz` keeps the instant. See
         :ref:`offset-preserving`.
 
         >>> d = ZonedDateTime(2023, 10, 29, 2, 30, tz="Europe/Paris", disambiguation="later")
@@ -5592,6 +5612,12 @@ class ZonedDateTime(_ExactAndLocalTime):
         ZonedDateTime("2023-10-29 02:45:00+01:00[Europe/Paris]")
         >>> d.replace(minute=45, disambiguation="earlier")  # the offset still decides
         ZonedDateTime("2023-10-29 02:45:00+01:00[Europe/Paris]")
+        >>> d.replace(minute=45, disambiguation="raise")  # so this doesn't raise
+        ZonedDateTime("2023-10-29 02:45:00+01:00[Europe/Paris]")
+        >>> d.to_plain().replace(minute=45).assume_tz(d.tz_id, disambiguation="raise")
+        Traceback (most recent call last):
+          ...
+        whenever.RepeatedTime: 2023-10-29 02:45:00 is repeated in time zone 'Europe/Paris'
 
         Pass ``SYSTEM_TZ`` as ``tz=`` for the system time zone.
 
@@ -8170,8 +8196,7 @@ def _zoned_difference_in_units(
             )
             if endpoint != a and (endpoint > a) == (sign == 1):
                 rounded_up = endpoint
-    # Round is expensive, so only do it if needed
-    elif round_mode != "trunc":
+    else:
         b_date = b._py_dt.date()
 
         def at(d: InterimDate) -> ZonedDateTime:
@@ -8191,20 +8216,18 @@ def _zoned_difference_in_units(
             expand = at(expand_date)
         span = abs((expand - trunc)._total_ns)
         remainder = abs((a - trunc)._total_ns)
-        if span and remainder == span:
-            # A skipped day resolved the expanded endpoint onto ``a``, which
-            # the calendar counts a day short of it: round by the days
-            # between the dates, as on the wall clock (and in Temporal)
-            trunc_day = resolve_leap_day(trunc_date)
-            remainder = abs((target_date._py_date - trunc_day).days)
-            span = abs((resolve_leap_day(expand_date) - trunc_day).days)
-        # The endpoints coincide only where ``a`` is the truncated value
-        if span and rounds_up(
-            round_mode,
-            remainder,
-            span,
-            result[smallest_unit] // round_increment % 2 == 1,
-            sign,
+        # The endpoints coincide only where ``a`` is the truncated value.
+        # A skipped day can resolve the expanded endpoint onto ``a``:
+        # that result is exact, so every mode takes it, as in Temporal.
+        if span and (
+            remainder == span
+            or rounds_up(
+                round_mode,
+                remainder,
+                span,
+                result[smallest_unit] // round_increment % 2 == 1,
+                sign,
+            )
         ):
             # The larger units take the carry, and the smallest stays a
             # multiple of the increment. Counted on the dates, and stepped

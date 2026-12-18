@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import logging
 import os
 import platform
 import selectors
@@ -36,22 +37,22 @@ import time
 import typing
 import weakref
 
-from urwid import _deprecation, event_loop
+from urwid import _deprecation, event_loop, signals
 from urwid.display import RealTerminal
+from urwid.display.common import STARTED_SCREENS_CHANGED, BaseScreen
 from urwid.display.escape import window_size_report
 from urwid.vterm import _conpty, _pty
 from urwid.vterm._transport import InputClosedError, SessionClosedError, TerminalTransport
 from urwid.widget import Widget
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Callable, Hashable
+    from collections.abc import Callable, Hashable, Iterable, Iterator
 
     from urwid.canvas.term import (
         TermCanvas,
         TermModes,
     )
     from urwid.canvas.term._state import TermType
-    from urwid.display.common._screen import _SignalKeys as _KeptKeys
 
     class _WatchLoop(typing.Protocol):
         """Loop the pty is watched on: an event loop or a :class:`urwid.MainLoop`."""
@@ -127,6 +128,8 @@ class _MasterView(TerminalTransport):
         """Do nothing: :meth:`Terminal.terminate` ends the child and closes the master."""
 
 
+_LOGGER: typing.Final = logging.getLogger(__name__)
+
 #: the Linux ioctl TIOCGDEV, _IOR('T', 0x32, unsigned int), which returns the device of the terminal a descriptor is
 #: open on; the machines whose ioctl numbers mark a read with 2 rather than 1 encode it differently
 _TIOCGDEV: typing.Final = (
@@ -137,31 +140,44 @@ _TIOCGDEV: typing.Final = (
 class _SignalKeys:
     """The signal keys of each tty a screen reads, taken from it while a Terminal widget on it has the focus.
 
-    A widget takes them through a screen that is a :class:`RealTerminal`, or ``None`` for the tty :data:`sys.stdin`
-    is on. Screens and ``None`` that read one tty share its keys: they are saved when the first widget takes them,
+    A widget takes them through screens that are a :class:`RealTerminal`, or ``None`` for the tty :data:`sys.stdin`
+    is on, and can hold several, one per take.
+    Screens and ``None`` that read one tty share its keys: they are saved when the first widget takes them,
     and given back when the last one does.
     A widget collected while it has the keys gives nothing back, so its screen keeps turning them off at each start
     until another widget takes and gives back keys through it.
+    A widget that took them through a screen sending ``STARTED_SCREENS_CHANGED``, such as a
+    :class:`~urwid.display.multi.Screen`, follows it: a terminal that starts under it gives its keys up,
+    and one that is detached has its take given back.
     """
 
-    __slots__ = ("_holders", "_kept", "_lock", "_saved")
+    __slots__ = ("_connected", "_followed", "_holders", "_lock", "_saved")
 
     def __init__(self) -> None:
         """Start with no widget holding keys and none saved."""
         # widgets on different threads change their focus; the lock is also held across the termios calls, which
         # return at once unless the tty's output is stopped, so that a save and a change happen as one step
         self._lock = threading.Lock()
-        # each widget that has the keys taken, with the tty and the screen it took them through (None for stdin);
+        # each widget that has the keys taken, with the tty and the screen of each take (the screen None for stdin);
         # one collected while it has them gives nothing back, since giving the keys back from a finaliser would change
         # the tty wherever garbage collection runs
         self._holders: weakref.WeakKeyDictionary[
             _TerminalSession,
-            tuple[Hashable, weakref.ref[RealTerminal] | None],
+            tuple[tuple[Hashable, weakref.ref[RealTerminal] | None], ...],
         ] = weakref.WeakKeyDictionary()
         # the keys of each tty before the first widget took them, kept until the last one gives them back
         self._saved: dict[Hashable, tuple[bytes, bytes, bytes, bytes, bytes] | None] = {}
-        # what each screen kept for the application before the first widget took keys through it
-        self._kept: weakref.WeakKeyDictionary[RealTerminal, _KeptKeys] = weakref.WeakKeyDictionary()
+        # the screen each widget follows, connected to its STARTED_SCREENS_CHANGED while one widget follows it
+        self._followed: weakref.WeakKeyDictionary[_TerminalSession, weakref.ref[BaseScreen]] = (
+            weakref.WeakKeyDictionary()
+        )
+        # the screens connected to, recorded apart from the followers, which a collected widget leaves without notice
+        self._connected: weakref.WeakSet[BaseScreen] = weakref.WeakSet()
+
+    def _held(self) -> Iterator[tuple[Hashable, weakref.ref[RealTerminal] | None]]:
+        """Yield the tty and the screen of every take that a widget still holds."""
+        for takes in self._holders.values():
+            yield from takes
 
     @staticmethod
     def _tty(terminal: RealTerminal) -> Hashable:
@@ -193,70 +209,205 @@ class _SignalKeys:
         widget: _TerminalSession,
         terminal: RealTerminal | None,
     ) -> tuple[bytes, bytes, bytes, bytes, bytes] | None:
-        """Take the keys of the tty of *terminal* for *widget*.
+        """Take the keys of the tty of *terminal* for *widget*, in addition to those it already holds.
 
         The keys are saved when no widget has taken them before, and turned off each time.
-        Through a screen they are turned off with ``keep=True``, so the screen turns them off again each time it
-        starts while the widget has them.
+        Through a screen the take is recorded on it, so the screen turns them all off again each time it starts
+        while the widget has them.
         Keys saved earlier are kept, so a widget collected while it had them does not make the next one save
         the taken keys as the original ones.
 
         :returns: the keys from before the first widget took them, ``None`` when there is no tty.
         """
         with self._lock:
-            real = terminal if terminal is not None else RealTerminal()
-            tty = self._tty(real)
-            if tty not in self._saved:
-                self._saved[tty] = real.tty_signal_keys()
-            if terminal is not None and terminal not in self._kept:
-                self._kept[terminal] = terminal._kept_signal_keys  # pylint: disable=protected-access
-            try:
-                real.tty_signal_keys(
-                    *(["undefined"] * 5),  # type: ignore[arg-type]
-                    keep=True if terminal is not None else None,
-                )
-            except BaseException:
-                # a failed change left the keys as they were; with no holder, nothing would give back what was saved
-                if not any(held == tty for held, _ in self._holders.values()):
-                    del self._saved[tty]
-                # nor what the screen kept, which a failed change leaves as it was
-                if terminal is not None and not any(
-                    ref is not None and ref() is terminal for _, ref in self._holders.values()
-                ):
-                    del self._kept[terminal]
-                raise
-            self._holders[widget] = (tty, weakref.ref(terminal) if terminal is not None else None)
-            return self._saved[tty]
+            return self._take_locked(widget, terminal)
+
+    def _take_locked(
+        self,
+        widget: _TerminalSession,
+        terminal: RealTerminal | None,
+    ) -> tuple[bytes, bytes, bytes, bytes, bytes] | None:
+        """Do :meth:`take` with the lock held."""
+        real = terminal if terminal is not None else RealTerminal()
+        tty = self._tty(real)
+        if tty not in self._saved:
+            self._saved[tty] = real.tty_signal_keys()
+        try:
+            if terminal is not None:
+                terminal._take_signal_keys()  # pylint: disable=protected-access
+            else:
+                real.tty_signal_keys(*(["undefined"] * 5))  # type: ignore[arg-type]
+        except BaseException:
+            # a failed change left the keys as they were; with no holder, nothing would give back what was saved
+            if not any(held == tty for held, _ in self._held()):
+                del self._saved[tty]
+            raise
+        take = (tty, weakref.ref(terminal) if terminal is not None else None)
+        self._holders[widget] = (*self._holders.get(widget, ()), take)
+        return self._saved[tty]
 
     def give_back(self, widget: _TerminalSession) -> None:
-        """Give the keys back for *widget*.
+        """Give back every key *widget* took.
 
         They go back to the tty when no other widget has them and they are still turned off, as the takes left them.
         Keys a screen put back when it stopped, or set since, are left as they are.
-        The screen the widget took them through stops turning them off at its starts once no widget holds them
+        Each screen the widget took them through stops turning them off at its starts once no widget holds them
         through it.
-        Nothing happens for a widget without the keys.
+        Each tty is given its keys back even when another one fails.
+        The widget stops following the screen it took them through, and once no widget follows that screen,
+        the registry disconnects from it.
+        Nothing happens for a widget that neither holds keys nor follows a screen.
+
+        :raises Exception: the error of the one tty that could not be read or changed, such as ``termios.error``.
+        :raises ExceptionGroup: the errors, when more than one tty failed.
         """
         with self._lock:
-            if widget not in self._holders:
-                return
-            tty, screen_ref = self._holders.pop(widget)
+            followed = self._followed.pop(widget, None)
+            screen = None if followed is None else followed()
+            if screen is not None:
+                self._disconnect_unfollowed(screen)
+            errors = self._give_back_locked(self._holders.pop(widget, ()))
+        if len(errors) == 1:
+            raise errors[0]
+        if errors:
+            raise ExceptionGroup("ttys failed to get their signal keys back", errors)
+
+    def _give_back_locked(self, takes: Iterable[tuple[Hashable, weakref.ref[RealTerminal] | None]]) -> list[Exception]:
+        """Give back the keys of *takes*, which no widget holds any longer, with the lock held.
+
+        :returns: the error of each tty that could not be read or changed.
+        """
+        takes = tuple(takes)
+        # what gives each tty its keys back: a live screen of one of the takes on it, or stdin's terminal
+        restorers: dict[Hashable, RealTerminal | None] = {}
+        for tty, screen_ref in takes:
+            if restorers.get(tty) is None:
+                restorers[tty] = RealTerminal() if screen_ref is None else screen_ref()
+        errors: list[Exception] = []
+        for tty, screen_ref in reversed(takes):
             screen = None if screen_ref is None else screen_ref()
-            if screen is not None and not any(ref is not None and ref() is screen for _, ref in self._holders.values()):
-                # what the application kept itself; the keys on the tty are given back below, or by the screen's stop
-                screen._restore_kept_signal_keys(self._kept.pop(screen))  # pylint: disable=protected-access
-            if any(held == tty for held, _ in self._holders.values()):
-                return
+            if screen is not None and not any(ref is not None and ref() is screen for _, ref in self._held()):
+                # its starts set what the application keeps again; the keys on the tty go back below, or by its stop
+                screen._give_back_signal_keys()  # pylint: disable=protected-access
+            if any(held == tty for held, _ in self._held()):
+                continue
             saved = self._saved.pop(tty, None)
-            real = RealTerminal() if screen_ref is None else screen
-            if not saved or real is None:  # no tty, or the screen is gone together with its input
-                return
-            current = real.tty_signal_keys()
-            if current and all(key in {b"\x00", 0} for key in current):
-                real.tty_signal_keys(*saved)
+            real = restorers[tty]
+            if not saved or real is None:  # no tty, or every screen on it is gone together with its input
+                continue
+            try:
+                current = real.tty_signal_keys()
+                if not current:
+                    continue
+                if not isinstance(real, BaseScreen) or real.started:
+                    # each key still off gets back the value it had when the screen started, before what the
+                    # application keeps, or else the one saved at the take; one set otherwise since stays as it is
+                    # pylint: disable-next=protected-access  # the display package's record
+                    own = (real._old_signal_keys if isinstance(real, BaseScreen) else None) or saved
+                    back = typing.cast(
+                        "tuple[bytes | None, bytes | None, bytes | None, bytes | None, bytes | None]",
+                        tuple(old if key in {b"\x00", 0} else None for key, old in zip(current, own, strict=True)),
+                    )
+                    real.tty_signal_keys(*back)
+                    if isinstance(real, BaseScreen):
+                        # then what the application keeps, also what it kept while the keys were taken
+                        real._set_kept_signal_keys()  # pylint: disable=protected-access
+                elif all(key in {b"\x00", 0} for key in current):
+                    # a stopped screen put back the keys of its start, unless the tty still has them all off
+                    real.tty_signal_keys(*saved)
+            except Exception as exc:  # noqa: BLE001  # every tty gets its keys back first
+                errors.append(exc)
+        return errors
+
+    def take_through(
+        self,
+        widget: _TerminalSession,
+        screen: BaseScreen,
+    ) -> tuple[tuple[bytes, bytes, bytes, bytes, bytes] | None, ...]:
+        """Take the keys of every terminal under *screen* for *widget*, and follow *screen* when it tells of changes.
+
+        The takes and the follow are one step, so a change *screen* tells of from another thread is not missed.
+        A screen that sends ``STARTED_SCREENS_CHANGED`` is followed until :meth:`give_back`.
+        A widget that ended takes nothing, so keys taken after its last give-back are not left off.
+        When one take fails, the takes before it are given back.
+
+        :returns: what :meth:`take` returns, for each terminal in order.
+        :raises BaseException: the failure to take a terminal's keys, such as ``termios.error``, or an interrupt.
+            A failure to give back the keys already taken is added to it as a note.
+        """
+        with self._lock:
+            if widget.terminated:
+                return ()
+            try:
+                # a protected member of the display package, which urwid.vterm is part of
+                terminals = screen._real_terminals()  # pylint: disable=protected-access
+                saved = tuple(self._take_locked(widget, terminal) for terminal in terminals)
+            except BaseException as exc:
+                for failed in self._give_back_locked(self._holders.pop(widget, ())):
+                    exc.add_note(f"Giving back the signal keys already taken failed too: {failed!r}")
+                raise
+            if STARTED_SCREENS_CHANGED in getattr(type(screen), "signals", ()):
+                if screen not in self._connected:
+                    # a weak argument: the registry keeps nothing of the screen alive
+                    signals.connect_signal(
+                        screen, STARTED_SCREENS_CHANGED, _followed_screen_changed, weak_args=(screen,)
+                    )
+                    self._connected.add(screen)
+                self._followed[widget] = weakref.ref(screen)
+            return saved
+
+    def _disconnect_unfollowed(self, screen: BaseScreen) -> None:
+        """Disconnect from *screen* when no widget follows it any longer, with the lock held."""
+        if screen in self._connected and not any(ref() is screen for ref in self._followed.values()):
+            signals.disconnect_signal(screen, STARTED_SCREENS_CHANGED, _followed_screen_changed, weak_args=(screen,))
+            self._connected.discard(screen)
+
+    def refresh(self, screen: BaseScreen) -> None:
+        """Take the keys of the terminals that started under *screen*, and give back those detached from it.
+
+        This is done for each widget that follows *screen*.
+        A terminal that stopped and is still attached keeps its take, so it turns its keys off again as it starts.
+        A failure is logged, and the other terminals and widgets are still served.
+        """
+        with self._lock:
+            # a widget collected while it followed *screen* leaves the connection for this call to drop
+            self._disconnect_unfollowed(screen)
+            # a protected member of the display package, which urwid.vterm is part of
+            started = screen._real_terminals()  # pylint: disable=protected-access
+            attached = screen._real_terminals(started=False)  # pylint: disable=protected-access
+            errors: list[Exception] = []
+            for widget, followed in tuple(self._followed.items()):
+                if followed() is not screen:
+                    continue
+                takes = self._holders.get(widget, ())
+                kept = tuple(take for take in takes if (ref := take[1]) is not None and ref() in attached)
+                gone = tuple(take for take in takes if take not in kept)
+                if kept:
+                    self._holders[widget] = kept
+                else:
+                    self._holders.pop(widget, None)
+                errors.extend(self._give_back_locked(gone))
+                held = [ref() for _, ref in kept if ref is not None]
+                for terminal in started:
+                    if terminal in held:
+                        continue
+                    try:
+                        self._take_locked(widget, terminal)
+                    except Exception as exc:  # noqa: BLE001  # the other terminals still give their keys up
+                        errors.append(exc)
+        for error in errors:
+            _LOGGER.error("Following the terminals under %r failed", screen, exc_info=error)
 
 
 SIGNAL_KEYS: typing.Final = _SignalKeys()
+
+
+def _followed_screen_changed(screen: BaseScreen) -> None:
+    """Follow the terminals under *screen*, which sent ``STARTED_SCREENS_CHANGED``.
+
+    A module-level function with a weak argument, so that the registry keeps nothing of *screen* alive.
+    """
+    SIGNAL_KEYS.refresh(screen)
 
 
 class _TerminalSession(Widget):  # pylint: disable=abstract-method  # _TerminalView implements render()
@@ -869,7 +1020,14 @@ class _TerminalSession(Widget):  # pylint: disable=abstract-method  # _TerminalV
         self._watch_loop = self._watch_handle = self._watch_activation = self._watch_stop_handle = None
 
     def wait_and_feed(self, timeout: float = 1.0) -> None:
-        """Block up to *timeout* seconds for pty output, then read and process whatever has arrived."""
+        """Block up to *timeout* seconds for pty output, then read and process whatever has arrived.
+
+        A terminated widget returns at once, as :meth:`feed` does, since its transport is closed.
+        So a loop that waits for output checks :attr:`terminated`, or it would not wait.
+        """
+        if self.terminated:
+            self.feed()
+            return
         with selectors.DefaultSelector() as selector:
             selector.register(self._io().fileno(), selectors.EVENT_READ)
 

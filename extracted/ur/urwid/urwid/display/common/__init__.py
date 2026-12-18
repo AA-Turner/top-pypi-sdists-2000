@@ -144,6 +144,8 @@ from urwid.display.common._mouse_event import PixelMouseEvent
 from urwid.display.common._screen import (
     INPUT_DESCRIPTORS_CHANGED,
     IS_WINDOWS,
+    MOUSE_DRAG_INTERRUPTED,
+    STARTED_SCREENS_CHANGED,
     UNPRINTABLE_C1_TRANS_TABLE,
     UNPRINTABLE_TRANS_TABLE,
     UPDATE_PALETTE_ENTRY,
@@ -154,6 +156,7 @@ from urwid.display.common._screen import (
     ScreenError,
 )
 from urwid.display.common._screen import _layered as _layered
+from urwid.display.common._terminal_properties import TerminalProperties
 
 if typing.TYPE_CHECKING:
     from urwid.display.common._screen import PaletteEntry as PaletteEntry
@@ -177,7 +180,9 @@ __all__ = (
     "LIGHT_GREEN",
     "LIGHT_MAGENTA",
     "LIGHT_RED",
+    "MOUSE_DRAG_INTERRUPTED",
     "NO_HYPERLINK",
+    "STARTED_SCREENS_CHANGED",
     "UNPRINTABLE_C1_TRANS_TABLE",
     "UNPRINTABLE_TRANS_TABLE",
     "UPDATE_PALETTE_ENTRY",
@@ -192,5 +197,6 @@ __all__ = (
     "PixelMouseEvent",
     "RealTerminal",
     "ScreenError",
+    "TerminalProperties",
     "attr_spec_to_css",
 )

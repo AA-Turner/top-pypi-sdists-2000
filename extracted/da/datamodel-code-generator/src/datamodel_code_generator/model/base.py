@@ -36,13 +36,14 @@ from typing import (
     Optional,
     Protocol,
     TypeAlias,
+    TypedDict,
     TypeVar,
     cast,
 )
 from warnings import warn
 
 from pydantic import ConfigDict, Field
-from typing_extensions import Self, Sentinel, deprecated, final, override
+from typing_extensions import Required, Self, Sentinel, deprecated, final, override
 
 from datamodel_code_generator import _mro
 from datamodel_code_generator._caches import BoundedLru, cached_path_exists
@@ -124,7 +125,7 @@ from datamodel_code_generator.model._decisions.hashability import (
 )
 from datamodel_code_generator.model._decisions.literal_default import const_type, decide_literal_default
 from datamodel_code_generator.model._field_imports import (
-    _TypingImportNames,  # noqa: TC001  # Preserve the established model.base export.
+    _TypingImportNames as _TypingImportNames,
 )
 from datamodel_code_generator.model._render_plan import (
     DEFAULT_VALUE,
@@ -1046,36 +1047,6 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     def _import_state_target(self, *, needs_annotated: bool, data_type: DataType) -> DataType | None:
         return _field_imports.import_state_target(self, needs_annotated=needs_annotated, data_type=data_type)
 
-    @staticmethod
-    def _import_key(import_: Import | None) -> tuple[str, str | None, str | None, str | None] | None:
-        return _field_imports.import_key(import_)
-
-    @staticmethod
-    def _reference_source_import_key(reference: Reference | None) -> tuple[bool, bool] | None:
-        return _field_imports.reference_source_import_key(reference)
-
-    @staticmethod
-    def _has_explicit_typing_import_requirements(data_type: DataType) -> bool:
-        return _field_imports.has_explicit_typing_import_requirements(data_type)
-
-    @staticmethod
-    def _add_explicit_typing_import_names(data_type: DataType, names: _TypingImportNames) -> None:
-        _field_imports.add_explicit_typing_import_names(data_type, names)
-
-    @classmethod
-    def _data_type_writes_hint(cls, data_type: DataType) -> bool:
-        """Return whether a data type writes a hint: a renderable structure or a hint of its own."""
-        return _field_imports.data_type_writes_hint(cls, data_type)
-
-    @classmethod
-    def _mapping_writes_value(cls, data_type: DataType) -> bool:
-        """Return whether a mapping writes a value type of its own; one with a key type writes ``Any`` otherwise."""
-        return _field_imports.mapping_writes_value(cls, data_type)
-
-    @staticmethod
-    def _data_type_has_renderable_structure(data_type: DataType) -> bool:
-        return _field_imports.data_type_has_renderable_structure(data_type)
-
     def _data_type_renders_none(self, data_type: DataType) -> bool:  # noqa: PLR6301
         return data_type._renders_none  # noqa: SLF001
 
@@ -1230,8 +1201,14 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         alias of its own, and an alias without a field, stand for themselves; a type whose shape decides its keywords
         itself (``_stops_constraint_walk``) stands for itself.
         """
+        return self._constraint_chain(data_type, seen)[0]
+
+    def _constraint_chain(
+        self, data_type: DataType, seen: frozenset[int] = frozenset()
+    ) -> tuple[DataType | None, tuple[DataModelFieldBase, ...]]:
+        """Return ``constrained_value_type`` of ``data_type`` and the root fields of the aliases it passes."""
         if self._stops_constraint_walk(data_type):
-            return data_type
+            return data_type, ()
         if (
             (reference := data_type.reference) is not None
             and (source := reference.source) is not None
@@ -1241,13 +1218,14 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
             if source.fields or not is_alias:
                 alias_field = source.fields[0] if is_alias else None
                 if alias_field is None or self._alias_value_admits_null(alias_field):
-                    return None
-                return self.constrained_value_type(alias_field.data_type, seen | {id(source)})
+                    return None, ()
+                end, passed = self._constraint_chain(alias_field.data_type, seen | {id(source)})
+                return end, (alias_field, *passed)
         if len(data_type.data_types) == 1 and not (
             data_type.type or data_type.reference or data_type.python_type or data_type._is_container  # noqa: SLF001
         ):
-            return self.constrained_value_type(data_type.data_types[0], seen)
-        return data_type
+            return self._constraint_chain(data_type.data_types[0], seen)
+        return data_type, ()
 
     def _stops_constraint_walk(self, data_type: DataType) -> bool:  # noqa: ARG002, PLR6301
         """Return whether ``constrained_value_type`` takes ``data_type`` as it is: none here."""
@@ -2472,6 +2450,32 @@ def _get_field_default_info(field: DataModelFieldBase) -> tuple[bool, bool]:
 
 def _field_participates_in_constructor(field: DataModelFieldBase) -> bool:
     return participates_in_constructor("model", init_excluded=excluded_from_init(field), class_var=field.is_class_var)
+
+
+class DataModelArgumentsWithoutMethods(TypedDict, total=False):
+    """The keyword arguments of ``DataModel.__init__`` but ``methods``, for subclasses that pass them on."""
+
+    reference: Required[Reference]
+    fields: Required[list[DataModelFieldBase]]
+    decorators: list[str] | None
+    base_classes: list[Reference] | None
+    custom_base_class: str | list[str] | None
+    custom_template_dir: Path | None
+    extra_template_data: defaultdict[str, dict[str, Any]] | None
+    path: Path | None
+    description: str | None
+    default: Any
+    nullable: bool
+    keyword_only: bool
+    frozen: bool
+    treat_dot_as_module: bool | None
+    dataclass_arguments: DataclassArguments | None
+
+
+class DataModelArguments(DataModelArgumentsWithoutMethods, total=False):
+    """The keyword arguments of ``DataModel.__init__``, for subclasses that pass them on."""
+
+    methods: list[str] | None
 
 
 class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904

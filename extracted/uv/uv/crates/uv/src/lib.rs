@@ -43,6 +43,7 @@ use uv_command_support::{ExitStatus, Printer, Stderr, UvError};
 use uv_configuration::{PythonUpgrade, PythonUpgradeSource, ToolRunCommand};
 use uv_flags::EnvironmentFlags;
 use uv_fs::{CWD, Simplified, normalize_path};
+use uv_lock_operations::LockfileDowngrade;
 #[cfg(feature = "self-update")]
 use uv_pep440::release_specifiers_to_ranges;
 use uv_pep508::VersionOrUrl;
@@ -68,9 +69,10 @@ mod logging;
 
 /// Construct the shared HTTP client builder from the resolved global settings.
 fn base_client_builder<'a>(globals: &GlobalSettings) -> BaseClientBuilder<'a> {
+    let certificates = &globals.network_settings.certificates;
     let client_builder = BaseClientBuilder::new(
         globals.network_settings.connectivity,
-        globals.network_settings.tls_ca_stores,
+        certificates.stores,
         globals.network_settings.allow_insecure_host.clone(),
         globals.preview,
         globals.network_settings.read_timeout,
@@ -83,8 +85,8 @@ fn base_client_builder<'a>(globals: &GlobalSettings) -> BaseClientBuilder<'a> {
     .https_proxy(globals.network_settings.https_proxy.clone())
     .no_proxy(globals.network_settings.no_proxy.clone());
 
-    if let Some(certificates) = &globals.network_settings.custom_certificates {
-        client_builder.custom_certificates(certificates.clone())
+    if let Some(custom) = &certificates.custom {
+        client_builder.custom_certificates(custom.clone())
     } else {
         client_builder
     }
@@ -254,49 +256,6 @@ pub async fn run(cli: Cli, global_initialization: GlobalInitialization) -> Resul
         }
     }
 
-    // The `--isolated` argument is deprecated on preview APIs, and warns on non-preview APIs.
-    let deprecated_isolated = if cli.top_level.global_args.isolated {
-        match &*cli.command {
-            // Supports `--isolated` as its own argument, so we can't warn either way.
-            Commands::Tool(ToolNamespace {
-                command: ToolCommand::Uvx(_) | ToolCommand::Run(_),
-            }) => false,
-
-            // Supports `--isolated` as its own argument, so we can't warn either way.
-            Commands::Project(command)
-                if matches!(**command, ProjectCommand::Run(_) | ProjectCommand::Check(_)) =>
-            {
-                false
-            }
-
-            // `--isolated` moved to `--no-workspace`.
-            Commands::Project(command) if matches!(**command, ProjectCommand::Init(_)) => {
-                warn_user!(
-                    "The `--isolated` flag is deprecated and has no effect. Instead, use `--no-config` to prevent uv from discovering configuration files or `--no-workspace` to prevent uv from adding the initialized project to the containing workspace."
-                );
-                false
-            }
-
-            // Preview APIs. Ignore `--isolated` and warn.
-            Commands::Project(_) | Commands::Tool(_) | Commands::Python(_) => {
-                warn_user!(
-                    "The `--isolated` flag is deprecated and has no effect. Instead, use `--no-config` to prevent uv from discovering configuration files."
-                );
-                false
-            }
-
-            // Non-preview APIs. Continue to support `--isolated`, but warn.
-            _ => {
-                warn_user!(
-                    "The `--isolated` flag is deprecated. Instead, use `--no-config` to prevent uv from discovering configuration files."
-                );
-                true
-            }
-        }
-    } else {
-        false
-    };
-
     // Load configuration from the filesystem, prioritizing (in order):
     // 1. The configuration file specified on the command-line.
     // 2. The nearest configuration file (`uv.toml` or `pyproject.toml`) above the workspace root.
@@ -320,7 +279,7 @@ pub async fn run(cli: Cli, global_initialization: GlobalInitialization) -> Resul
             );
         }
         Some(FilesystemOptions::from_file(config_file).map_err(map_settings_error)?)
-    } else if deprecated_isolated || !config_discovery.enabled() {
+    } else if !config_discovery.enabled() {
         None
     } else if matches!(&*cli.command, Commands::Tool(_) | Commands::Self_(_)) {
         // For commands that operate at the user-level, ignore local configuration.
@@ -496,7 +455,7 @@ pub async fn run(cli: Cli, global_initialization: GlobalInitialization) -> Resul
     } else {
         script_filesystem
     };
-    let filesystem = script_filesystem.combine(filesystem);
+    let mut filesystem = script_filesystem.combine(filesystem);
 
     let custom_certificate_file = match &*cli.command {
         Commands::Pip(PipNamespace { cert, .. }) => cert.as_deref(),
@@ -584,6 +543,10 @@ pub async fn run(cli: Cli, global_initialization: GlobalInitialization) -> Resul
     }
 
     anstream::ColorChoice::write_global(globals.color.into());
+
+    if let Some(filesystem) = &mut filesystem {
+        filesystem.validate_exclude_newer(globals.preview)?;
+    }
 
     // Don't initialize the rayon threadpool yet, this is too costly when we're doing a noop sync.
     RAYON_PARALLELISM.store(globals.concurrency.installs, Ordering::Relaxed);
@@ -2344,6 +2307,7 @@ async fn run_project(
                 .check_refresh_conflict(&args.refresh)?;
 
             // Initialize the cache.
+            let lockfile_downgrade = LockfileDowngrade::from_refresh(&args.refresh);
             let cache = cache.init().await?.with_refresh(
                 args.refresh
                     .combine(Refresh::from(args.settings.reinstall.clone()))
@@ -2374,6 +2338,7 @@ async fn run_project(
                 args.show_resolution || globals.verbose > 0,
                 args.lock_check,
                 args.frozen,
+                lockfile_downgrade,
                 args.active,
                 args.no_sync,
                 args.isolated,
@@ -2419,7 +2384,7 @@ async fn run_project(
                 .check_refresh_conflict(&args.refresh)?;
 
             // Initialize the cache.
-            let allow_preview_downgrade = matches!(args.refresh, Refresh::All(_));
+            let lockfile_downgrade = LockfileDowngrade::from_refresh(&args.refresh);
             let cache = cache.init().await?.with_refresh(
                 args.refresh
                     .combine(Refresh::from(args.settings.reinstall.clone()))
@@ -2438,7 +2403,7 @@ async fn run_project(
                 args.lock_check,
                 args.frozen,
                 args.dry_run,
-                allow_preview_downgrade,
+                lockfile_downgrade,
                 args.active,
                 args.all_packages,
                 args.package,

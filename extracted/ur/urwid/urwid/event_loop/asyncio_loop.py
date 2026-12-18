@@ -31,6 +31,7 @@ import threading
 import typing
 import weakref
 
+from ._asyncio_tasks import run_and_raise, take_failure
 from .abstract_loop import EventLoop, ExitMainLoop
 
 if typing.TYPE_CHECKING:
@@ -83,6 +84,8 @@ class AsyncioEventLoop(EventLoop):
                 self._runner = runner
 
         self._exc: BaseException | None = None
+        # Runs in progress, nested ones included: outside a run, a callback's failure is the loop owner's.
+        self._runs = 0
 
         self._idle_asyncio_handle: asyncio.TimerHandle | None = None
         self._idle_handle: int = 0
@@ -98,6 +101,7 @@ class AsyncioEventLoop(EventLoop):
         Elsewhere, such as in a cycle collection on another thread, only the owned loop is closed, without waiting.
         Its pending tasks are then not cancelled, and asyncio logs them as destroyed while pending,
         and its async generators are not finalized.
+        :meth:`close` does the full cleanup on the thread an application calls it on.
         """
         # In a reference cycle the loop's own finalizer can run first and close the loop already.
         if self._runner is None or self._loop.is_closed():
@@ -106,9 +110,33 @@ class AsyncioEventLoop(EventLoop):
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
+                # Runner.close() reports the failures of the tasks it cancels; the done callbacks leave them to it.
+                self._background_tasks.clear()
                 self._runner.close()
                 return
         self._loop.close()
+
+    def close(self) -> None:
+        """Close the asyncio loop this instance created, on the calling thread.
+
+        ``Runner.close()`` cancels its pending tasks and runs them until they finish,
+        finalizes its async generators and waits for the jobs of its default executor.
+        The finalizer does that only on the thread that ran the loop last.
+        A loop that was passed in, or found running, is left to its owner.
+        A second call does nothing.
+
+        :raises RuntimeError: the loop is running, or another asyncio loop is running in this thread.
+        """
+        if self._runner is None or self._loop.is_closed():
+            return
+        if self._loop.is_running():
+            # Also inside a nested run, which _check_run() lets through.
+            msg = "Cannot close a running event loop"
+            raise RuntimeError(msg)
+        self._check_run()
+        # Runner.close() reports the failures of the tasks it cancels; the done callbacks leave them to it.
+        self._background_tasks.clear()
+        self._runner.close()
 
     def _also_call_idle(self, callback: Callable[_Spec, _T]) -> Callable[_Spec, _T | None]:
         """Wrap the callback to also call _entering_idle."""
@@ -132,7 +160,6 @@ class AsyncioEventLoop(EventLoop):
         if inspect.iscoroutinefunction(callback):
             task = self._loop.create_task(callback(*args, **kwargs))
             self._background_tasks.add(task)
-            task.add_done_callback(self._background_tasks.discard)
             task.add_done_callback(self._background_task_done)
             return None
         return callback(*args, **kwargs)
@@ -147,11 +174,23 @@ class AsyncioEventLoop(EventLoop):
         so that finalizer runs at an unpredictable time (if at all before the process exits),
         leaving :meth:`run` blocked forever on an exception that already happened,
         including a plain :exc:`ExitMainLoop`.
+
+        A task no longer in :attr:`_background_tasks` was handled when the run ended, while this callback was queued.
+        A task that fails after the run ended neither stops the loop nor fails the next run:
+        its failure goes to the loop's exception handler, as any other task's does.
         """
-        if task.cancelled():
+        if (exc := take_failure(self._background_tasks, task)) is None:
             return
-        if exc := task.exception():
+        if self._runs:
             self._exception_handler(self._loop, {"exception": exc})
+        elif not isinstance(exc, ExitMainLoop):
+            self._loop.call_exception_handler(
+                {
+                    "message": "an exception in an urwid callback after the run of its event loop ended",
+                    "exception": exc,
+                    "task": task,
+                }
+            )
 
     def _entering_idle(self) -> None:
         """Call all the registered idle callbacks."""
@@ -283,14 +322,26 @@ class AsyncioEventLoop(EventLoop):
         previous_handler = self._loop.get_exception_handler()
         self._loop.set_exception_handler(self._exception_handler)
         self._thread = weakref.ref(threading.current_thread())
-        try:
-            self._loop.run_forever()
-        finally:
-            self._loop.set_exception_handler(previous_handler)
-        if self._exc:
-            exc = self._exc
-            self._exc = None
-            raise exc.with_traceback(exc.__traceback__)
+
+        def run_forever() -> None:
+            self._runs += 1
+            try:
+                self._loop.run_forever()
+            finally:
+                self._loop.set_exception_handler(previous_handler)
+                self._runs -= 1
+
+        run_and_raise(
+            run_forever,
+            self._loop,
+            started=self._background_tasks,
+            take_recorded=self._take_exc,
+        )
+
+    def _take_exc(self) -> BaseException | None:
+        """Return the recorded failure and forget it."""
+        exc, self._exc = self._exc, None
+        return exc
 
     def _check_run(self) -> None:
         """Raise the error :mod:`asyncio` raises for a run of the loop while a loop is running.

@@ -321,6 +321,171 @@ class CleanerTest(unittest.TestCase):
         self.assertIn('from="0"', out)
         self.assertIn('to="10"', out)
 
+    # --- XML-parsed (XHTML) trees keep the original case and namespaces of
+    # names, which browsers read case-insensitively after HTML serialization.
+    # The cleaner must normalize names before its on*/link/tag comparisons
+    # (GHSA-3f64-pc2w-pr3h, which subsumes GHSA-vjxv-5pfx-4p7f). ---
+
+    XHTML_NS = 'xmlns="http://www.w3.org/1999/xhtml"'
+
+    def _clean_xhtml(self, xml, **options):
+        element = lxml.etree.fromstring(xml, lxml.html.xhtml_parser)
+        Cleaner(**options)(element)
+        return lxml.html.tostring(element, encoding='unicode')
+
+    def test_uppercase_event_attribute_removed_in_xhtml(self):
+        for name in ('OnError', 'ONERROR', 'OnClick', 'ONTOGGLE'):
+            xml = ('<div %s><img src="x" %s="document.title=1"/></div>'
+                   % (self.XHTML_NS, name))
+            # safe_attrs_only=False is the fixed case; the default Cleaner was
+            # already safe (its allow-list drops the attribute).
+            for options in ({'safe_attrs_only': False}, {}):
+                out = self._clean_xhtml(xml, **options)
+                self.assertNotIn(name, out, (name, options))
+                self.assertNotIn('document.title', out, (name, options))
+
+    def test_uppercase_and_prefixed_link_attribute_scrubbed_in_xhtml(self):
+        out = self._clean_xhtml(
+            '<div %s><a HREF="javascript:alert(1)">x</a>'
+            '<img SRC="y"/></div>' % self.XHTML_NS,
+            safe_attrs_only=False)
+        self.assertNotIn('javascript', out)
+        self.assertIn('SRC="y"', out)  # harmless link attribute preserved
+        # xlink:HREF (upper case, prefixed) on an SVG <a>
+        ns = (self.XHTML_NS +
+              ' xmlns:xlink="http://www.w3.org/1999/xlink"')
+        out = self._clean_xhtml(
+            '<svg %s><a xlink:HREF="javascript:alert(1)"><text>x</text>'
+            '</a></svg>' % ns,
+            safe_attrs_only=False, remove_unknown_tags=False)
+        self.assertNotIn('javascript', out)
+
+    def test_uppercase_and_namespaced_script_killed_in_xhtml(self):
+        for xml in (
+            '<div %s><SCRIPT>alert(1)</SCRIPT></div>' % self.XHTML_NS,
+            '<div %s><Script>alert(1)</Script></div>' % self.XHTML_NS,
+            '<div %s><script xmlns="http://www.w3.org/2000/svg">'
+            'alert(1)</script></div>' % self.XHTML_NS,
+        ):
+            out = self._clean_xhtml(xml, remove_unknown_tags=False)
+            self.assertNotIn('alert(1)', out, xml)
+            # default config removes it too
+            self.assertNotIn('<SCRIPT', self._clean_xhtml(xml))
+
+    def test_uppercase_removed_tag_unwrapped_in_xhtml(self):
+        # FORM is in remove_tags by default; its upper-case spelling must be
+        # unwrapped (content kept, tag gone) like the lower-case form.
+        out = self._clean_xhtml(
+            '<div %s><FORM><p>keep</p></FORM></div>' % self.XHTML_NS)
+        self.assertNotIn('FORM', out)
+        self.assertIn('keep', out)
+
+    def test_comment_shaped_attribute_breakout_in_noscript(self):
+        # Some libxml2 versions serialize a <!-- ... --> attribute value
+        # without escaping < and >. Inside <noscript> such a value containing
+        # </noscript> breaks out of the element in the browser and runs the
+        # following markup, even under the default Cleaner (GHSA-3323-fw74-8g2x).
+        handler = "<img src=x onerror='window.x=1'>"
+        payload = '<!--</noscript>%s-->' % handler
+        for attr, markup in (
+            ('title', '<p %s="%s">x</p>'),
+            ('alt', '<img %s="%s"/>'),
+            ('class', '<div><span %s="%s">y</span></div>'),  # two levels deep
+        ):
+            html = '<noscript>%s</noscript>' % (markup % (attr, payload))
+            # default Cleaner, and with javascript=False (which cannot help,
+            # since the browser builds the <img> from attribute text)
+            for cleaner in (Cleaner(), Cleaner(javascript=False)):
+                out = cleaner.clean_html(html)
+                self.assertNotIn('</noscript><img', out, (attr, cleaner))
+                self.assertNotIn('onerror', out, (attr, cleaner))
+
+    def test_comment_shaped_attribute_kept_when_inert(self):
+        # The same value is inert outside a raw-text element (the browser reads
+        # it as ordinary attribute data), so it must be preserved.
+        payload = "<!--</noscript><img src=x onerror='window.x=1'>-->"
+        out = clean_html('<div><p title="%s">x</p></div>' % payload)
+        self.assertIn('onerror', out)  # untouched
+        # An ordinary comment-shaped attribute (no raw-text ancestor, no
+        # ancestor end tag) must never be dropped, however libxml2 serializes
+        # it.
+        self.assertIn(
+            'note',
+            clean_html('<div title="&lt;!-- note --&gt;">x</div>'))
+        # A plain attribute inside <noscript> that cannot break out is kept.
+        self.assertIn(
+            'hello',
+            clean_html('<noscript><p title="hello">x</p></noscript>'))
+
+    def test_processing_instruction_breakout_dropped(self):
+        # libxml2 writes a PI verbatim as <?target data>, but a browser ends the
+        # bogus comment at the first > (or at a raw-text ancestor's end tag), so
+        # PI data containing > or </noscript> becomes live markup. With PIs kept
+        # (processing_instructions=False) these must be dropped.
+        for xml in (
+            '<div %s><p>a<?x ><img src=x onerror=alert(1)>?></p></div>'
+            % self.XHTML_NS,
+            '<div %s><noscript><?x </noscript><img src=x onerror=alert(1)>?>'
+            '</noscript></div>' % self.XHTML_NS,
+        ):
+            out = self._clean_xhtml(xml, processing_instructions=False)
+            self.assertNotIn('onerror', out, xml)
+            self.assertNotIn('<img', out, xml)
+
+    def test_benign_processing_instruction_kept(self):
+        # A PI whose data has no > cannot break out and must be preserved when
+        # PIs are kept.
+        out = self._clean_xhtml(
+            '<div %s><?xml-stylesheet type="text/css"?>x</div>'
+            % self.XHTML_NS,
+            processing_instructions=False)
+        self.assertIn('xml-stylesheet', out)
+
+    def test_namespaced_or_uppercase_style_text_sanitized(self):
+        # libxml2 serializes any element whose local name is "style" (any case,
+        # any namespace) as raw text, so its content must be sanitized. The
+        # style loop matches by local name, not doc.iter('style')
+        # (GHSA-3f64 follow-up, also covers GHSA-h92m-gjx3-6mcc).
+        payload = '&lt;img src=x onerror=alert(1)&gt;'
+        for markup in (
+            '<STYLE>%s</STYLE>' % payload,
+            '<x:style xmlns:x="urn:x">%s</x:style>' % payload,
+            '<svg xmlns="http://www.w3.org/2000/svg"><style>%s</style></svg>'
+            % payload,
+        ):
+            out = self._clean_xhtml('<div %s>%s</div>'
+                                    % (self.XHTML_NS, markup),
+                                    remove_unknown_tags=False)
+            self.assertNotIn('onerror', out, markup)
+            self.assertNotIn('<img', out, markup)
+
+    def test_style_child_tail_breakout_in_xhtml(self):
+        # In an XML-parsed tree <style> can have children; the text after a
+        # child (its tail) was emitted unescaped and could break out of
+        # <style> when serialized as HTML (GHSA-gv9m-3q9p-xh36). The default
+        # Cleaner must neutralize it for every child kind.
+        break_out = '&lt;/style&gt;&lt;img src=x onerror=alert(1)&gt;'
+        for kind, child in (
+            ('unknown', '<x/>'),
+            ('comment', '<!--c-->'),
+            ('kept', '<b>x</b>'),
+            ('nested', '<b><i/>t</b>'),
+            # </style> smuggled in a child's attribute rather than its tail
+            ('attribute', '<b title="%s">y</b>' % break_out),
+        ):
+            tail = '' if kind == 'attribute' else break_out
+            xml = ('<div %s><style>a{}%s%s</style></div>'
+                   % (self.XHTML_NS, child, tail))
+            out = self._clean_xhtml(xml)
+            self.assertNotIn('onerror', out, kind)
+            self.assertNotIn('<img', out, kind)
+
+    def test_style_without_children_unchanged_in_xhtml(self):
+        # A plain <style> (no child elements) must be preserved as before.
+        out = self._clean_xhtml(
+            '<div %s><style>p {color: red;}</style></div>' % self.XHTML_NS)
+        self.assertIn('color: red', out)
+
     def test_sneaky_import_in_style(self):
         # Prevent "@@importimport" -> "@import" replacement etc.
         style_codes = [
@@ -345,6 +510,77 @@ class CleanerTest(unittest.TestCase):
                 b'<style>/* deleted */</style>',
                 cleaned,
                 "%s  ->  %s" % (style_code, cleaned))
+
+    def test_import_hidden_between_css_strings(self):
+        # A "/*" inside a CSS string literal is not a comment; the escaped
+        # @import between two such strings must still be detected and the
+        # whole style dropped (GHSA-v9qw-6h72-8f88).
+        payloads = [
+            '@charset "/*";@\\69mport url("https://attacker.example/x.css");a{content:"*/"}',
+            "@charset '/*';@\\49MPORT url('https://attacker.example/x.css');a{content:'*/'}",
+            '@charset "/*";@\\000069mport url("https://attacker.example/x.css");a{content:"*/"}',
+            # two imports hidden the same way
+            'a{content:"/*"}@\\69mport url("u1");@\\69mport url("u2");b{content:"*/"}',
+        ]
+        for code in payloads:
+            html = '<style>%s</style>' % code
+            s = lxml.html.fragment_fromstring(html)
+            cleaned = lxml.html.tostring(clean_html(s))
+            self.assertEqual(
+                b'<style>/* deleted */</style>',
+                cleaned,
+                "%s  ->  %s" % (code, cleaned))
+
+    def test_import_survives_css_tokenizer_disagreement(self):
+        # Matching the CSS tokenizer exactly is fragile; these shapes make the
+        # comment scanner and the browser disagree about where a comment is, so
+        # _has_sneaky_javascript must fail closed and still drop the escaped
+        # @import (GHSA-v9qw follow-up).
+        imp = '@\\69mport url("https://attacker.example/x.css")'
+        payloads = [
+            '@x \\";@y "/*";%s;a{content:"*/"}' % imp,   # backslash-quote outside a string
+            '@x url(/*);%s;a{content:"*/"}' % imp,        # unquoted url() token with /*
+            '\n{}@charset "/*";%s;a{content:"*/"}' % imp,  # newline-terminated string
+        ]
+        for code in payloads:
+            out = clean_html('<style>%s</style>' % code)
+            self.assertNotIn('69mport', out, code)
+            self.assertNotIn('@import', out.lower(), code)
+
+    def test_comment_mentioning_scheme_keeps_the_rule(self):
+        # A comment that merely mentions a scheme or an (escaped) at-rule must
+        # only have the comment deleted, not the whole stylesheet (regression
+        # from the earlier fail-closed dual-view).
+        out = clean_html('<style>/* inline icons use data: URIs */'
+                         ' a{color:red}</style>')
+        self.assertIn('color:red', out)
+        self.assertIn('/* deleted */', out)
+        out = clean_html('<style>a{color:red} /* @\\69mport */</style>')
+        self.assertIn('color:red', out)
+
+    def test_benign_at_rules_are_preserved(self):
+        # The fail-closed @import check must not nuke ordinary stylesheets.
+        for css in ('@media screen{a{color:red}}',
+                    '@font-face{font-family:x;src:url(y.woff)}',
+                    'a{background:url(/img/x.png)}'):
+            out = clean_html('<style>%s</style>' % css)
+            self.assertNotIn('/* deleted */', out, css)
+
+    def test_css_string_delimiters_do_not_break_comment_scan(self):
+        # A real comment that merely contains a quote character must still be
+        # recognised and dropped when it holds tag-like content.
+        html = '<style>a{}/* a "quote \' here <img src=x onerror=1> */b{}</style>'
+        s = lxml.html.fragment_fromstring(html)
+        self.assertEqual(
+            b'<style>a{}/* deleted */b{}</style>',
+            lxml.html.tostring(clean_html(s)))
+        # A benign stylesheet whose string values contain comment delimiters
+        # must be preserved unchanged.
+        benign = '<style>a{content:"/* not a comment */"}</style>'
+        s2 = lxml.html.fragment_fromstring(benign)
+        self.assertEqual(
+            b'<style>a{content:"/* not a comment */"}</style>',
+            lxml.html.tostring(clean_html(s2)))
 
     def test_sneaky_schemes_in_style(self):
         style_codes = [
@@ -834,6 +1070,95 @@ class CleanerTest(unittest.TestCase):
         start = time.time()
         clean_html(html)
         self.assertLess(time.time() - start, 2.0, 'CSS comment strip is quadratic')
+
+    def test_quadratic_drop_tag_removal(self):
+        # Unwrapping removed/unknown tags called drop_tag() once per element,
+        # which is O(n^2) in the number of siblings (GHSA-p56g-5pvh-xcj2).
+        for unit in ('<form></form>', '<x></x>', '<blink>a</blink>'):
+            html = unit * 40000
+            start = time.time()
+            clean_html(html)
+            self.assertLess(time.time() - start, 2.0,
+                            'tag removal is quadratic for %r' % unit)
+
+    def test_bulk_removal_preserves_host_whitelist(self):
+        # The linear bulk removal must still honor allow_element: a whitelisted
+        # embedded element is kept, a non-whitelisted one of the same tag is
+        # removed.
+        cleaner = Cleaner(host_whitelist=['good.example'])
+        out = cleaner.clean_html(
+            '<div><iframe src="https://good.example/a"></iframe>'
+            '<iframe src="https://evil.example/b"></iframe></div>')
+        self.assertIn('good.example/a', out)
+        self.assertNotIn('evil.example', out)
+
+    def test_host_whitelist_removal_is_linear(self):
+        # Non-whitelisted elements must not fall back to per-element drop_tree,
+        # which was quadratic with host_whitelist set (GHSA-p56g follow-up).
+        # The elements carry tail text ("x"), which is what made per-element
+        # drop_tree() quadratic (it rebuilds parent.text each time).
+        cleaner = Cleaner(host_whitelist=['good.example'])
+        html = ('<div>'
+                + '<iframe src="https://evil.example/x"></iframe>x' * 40000
+                + '</div>')
+        start = time.time()
+        cleaner.clean_html(html)
+        self.assertLess(time.time() - start, 2.0,
+                        'host_whitelist removal is quadratic')
+
+    def test_kill_with_tail_text_is_linear(self):
+        # drop_tree() is O(1) only without a tail; with tail text and no
+        # previous sibling it rebuilds parent.text, so a per-element loop is
+        # quadratic in the default config. Kill must be batched (GHSA-p56g
+        # follow-up). Each killed element below carries a tail ("x").
+        for unit in ('<script></script>x',       # kill via scripts=True
+                     '<input>x',                  # kill via forms=True
+                     '<!--c-->x',                 # kill via comments=True
+                     '<style type="text/javascript"></style>x',  # style-js loop
+                     '<link rel="stylesheet">x',  # link loop
+                     '<param>x'):                 # stray-param loop
+            html = '<div>' + unit * 40000 + '</div>'
+            start = time.time()
+            clean_html(html)
+            self.assertLess(time.time() - start, 2.0,
+                            'kill is quadratic for %r' % unit)
+
+    def test_nested_kill_elements_do_not_crash(self):
+        # A killed element nested in another killed element must not crash the
+        # removal (the detached-node case behind GHSA-4qrv-ph4h-32cc).
+        for html in ('<form><input><button><script>x</script></button></form>',
+                     '<textarea><script>x</script></textarea>',
+                     '<applet><applet>x</applet></applet>'):
+            out = clean_html(html)
+            self.assertNotIn('<script', out, html)
+
+    def test_allow_element_subclass_sparing_is_honored(self):
+        # Only rejected elements are removed, so a subclass that spares an
+        # element via allow_element keeps it, as 0.4.7 did (GHSA-p56g follow-up).
+        class Keep(Cleaner):
+            def allow_element(self, el):
+                if el.tag == 'blink' and el.get('class') == 'keep':
+                    return True
+                return super().allow_element(el)
+
+        out = Keep().clean_html(
+            '<div><blink class="keep">A</blink><blink>B</blink></div>')
+        self.assertIn('<blink class="keep">A</blink>', out)
+        self.assertNotIn('>B</blink>', out)  # the un-spared blink was unwrapped
+        self.assertIn('B', out)              # its content kept
+
+    def test_redos_sneaky_css_comment_replacement(self):
+        # Quadratic: _remove_sneaky_css_comments() used str.replace() per
+        # flagged comment, each scanning/copying the whole stylesheet, so a
+        # <style> with many distinct dangerous comments was O(n^2)
+        # (GHSA-gmqm-frhc-gchq / GHSA-g79m-65xp-2gf2).
+        comments = ''.join('/*<img onerror=%d>*/' % i for i in range(40000))
+        html = f'<style>{comments}</style>'
+        start = time.time()
+        result = clean_html(html)
+        self.assertLess(time.time() - start, 2.0,
+                        'sneaky CSS comment replacement is quadratic')
+        self.assertNotIn('onerror', result)
 
     def test_css_comments_dangerous_content_still_caught(self):
         # Dangerous content inside CSS comments must still be detected.

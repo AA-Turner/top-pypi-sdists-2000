@@ -37,13 +37,16 @@ from urwid.display.escape import (
     PrivateMode,
     _mouse_button,
 )
+from urwid.util import _WHEEL_BUTTONS
 from urwid.vterm._keys import (
     _C1_KEYS,
     _KITTY_KEYBOARD_REPORTING_FLAGS,
     _LEGACY_KEYS,
+    _MODIFY_OTHER_KEYS_LEVEL_1,
     KEY_TRANSLATIONS,
     KEY_TRANSLATIONS_DECCKM,
     _kitty_key_report,
+    _modify_other_keys_report,
     _xterm_key_sequence,
 )
 from urwid.vterm._view import _TerminalView
@@ -68,8 +71,6 @@ _MOUSE_BUTTON_CODES: typing.Final = {
         *(MouseBit.EXTRA_BUTTON + n for n in range(4)),
     )
 }
-#: the wheel buttons, whose release xterm does not report
-_MOUSE_WHEEL_BUTTONS: typing.Final = frozenset(range(MouseButton.WHEEL_UP, MouseButton.BACK))
 #: the keys that frame pasted text, which is sent as typed in a legacy terminal whatever the keyboard flags
 _PASTE_KEYS: typing.Final = frozenset(("begin paste", "end paste"))
 
@@ -275,7 +276,7 @@ class _TerminalInput(_TerminalView):
                 if button not in _MOUSE_X10_BUTTONS:
                     return True
                 code = 0
-            elif button not in _MOUSE_WHEEL_BUTTONS:
+            elif button not in _WHEEL_BUTTONS:
                 self._pressed_button = button
         elif action == "mouse drag":
             if x10 or modes.mouse_tracking == PrivateMode.MOUSE_REPORTING:
@@ -286,7 +287,7 @@ class _TerminalInput(_TerminalView):
             # an X10 report from the parent's terminal does not say which button was released
             button = button or self._pressed_button
             self._pressed_button = 0
-            if x10 or button in _MOUSE_WHEEL_BUTTONS:
+            if x10 or button in _WHEEL_BUTTONS:
                 return True
         else:
             return False
@@ -307,6 +308,8 @@ class _TerminalInput(_TerminalView):
 
         While the flags the child set with the kitty keyboard protocol change key reports, the keys are sent in that
         protocol, except for pasted text, which is sent as a legacy terminal sends it.
+        Otherwise, while the child set xterm's modifyOtherKeys, a modified key is sent as xterm sends it:
+        at level 1 only when its legacy form is missing or loses the modifier, from level 2 on always.
         Otherwise, while a pseudoconsole has win32-input-mode set, the named keys and the modifier combinations no
         legacy key carries are sent as console input records, and pasted text again as a legacy terminal sends it.
         """
@@ -320,7 +323,11 @@ class _TerminalInput(_TerminalView):
             sent = _kitty_key_report(key, flags)
         else:
             sent = self._legacy_key_sequence(key)
-            if self.term_modes.win32_input and typed:
+            level = self.term_modes.modify_other_keys
+            reported = level > 1 or (level == 1 and (sent is None or key in _MODIFY_OTHER_KEYS_LEVEL_1))
+            if reported and typed and (report := _modify_other_keys_report(key)) is not None:
+                sent = report
+            elif self.term_modes.win32_input and typed:
                 sent = _win32_key_records(key, sent)
 
         # ENTER transmits both a carriage return and linefeed in LF/NL mode.

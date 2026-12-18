@@ -20,8 +20,8 @@ use uv_warnings::warn_user;
 
 use crate::proxy_index::{build_routes, select_proxy};
 use crate::{
-    ExcludeNewerOverride, Index, IndexName, IndexRequestPolicy, ProxyIndex, ProxyIndexConfigError,
-    ProxyIndexUpstream, ProxyRoute, Verbatim,
+    ExcludeNewerOverride, File, Index, IndexName, IndexRequestPolicy, ProxyIndex,
+    ProxyIndexConfigError, ProxyIndexUpstream, ProxyRoute, Verbatim,
 };
 
 pub static PYPI_URL: LazyLock<SafeUrl> =
@@ -54,6 +54,18 @@ impl IndexUrl {
     pub fn parse(path: &str, root_dir: Option<&Path>) -> Result<Self, IndexUrlError> {
         let url = VerbatimUrl::from_url_or_path(path, root_dir)?;
         Ok(Self::from(url))
+    }
+
+    /// Resolve a relative path to a local index against `root_dir`.
+    pub fn relative_to(self, root_dir: &Path) -> Result<Self, IndexUrlError> {
+        // Use `given()` to recover the original path, since parsing may have made it
+        // absolute in a different working directory.
+        if let Self::Path(ref url) = self
+            && let Some(given) = url.given()
+        {
+            return Self::parse(given, Some(root_dir));
+        }
+        Ok(self)
     }
 
     /// Return whether this URL and `other` refer to the same package index.
@@ -635,6 +647,17 @@ impl<'a> IndexLocations {
             })
             .map(Index::request_policy)
             .unwrap_or_default()
+    }
+
+    /// Return the usable size of a file advertised by this canonical index.
+    pub fn file_size(&self, url: &IndexUrl, file: &File) -> Option<u64> {
+        // A distribution cannot be empty, so treat zero as an unknown size.
+        file.size.filter(|&size| {
+            size != 0
+                && self
+                    .index_for_url(url)
+                    .is_none_or(|index| !index.ignore_file_sizes)
+        })
     }
 
     /// Return the hash algorithm required for distributions resolved from a canonical index.

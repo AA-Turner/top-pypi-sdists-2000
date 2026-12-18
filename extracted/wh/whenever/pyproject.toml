@@ -7,7 +7,7 @@ maintainers = [
     {name = "Arie Bovenberg", email = "a.c.bovenberg@gmail.com"},
 ]
 readme = "README.md"
-version = "0.11.0"
+version = "0.11.1"
 license = "MIT"
 description = "Type-safe datetimes for Python that get DST right, in Rust or pure Python"
 requires-python = ">=3.10"
@@ -59,19 +59,22 @@ integrations = [
     "pydantic>=2.10,<3",
 ]
 dev-extra = [
-    "ruff>=0.16,<0.17",
+    "ruff>=0.16,<0.18",
     "slotscheck>=0.21.0,<0.22",
     "build",
     "packaging>=26.2",
     "setuptools-rust",
     "twine>=7,<8",
+    "zizmor>=1.30,<2",
+    "actionlint-py>=1.7.12,<2",
+    "shellcheck-py>=0.11,<0.12",
 ]
 benchmark = [
     "arrow>=1.4,<2",
     "matplotlib>=3.10,<4",
     "pendulum>=3.2,<4",
     "pyperf>=2.10,<3",
-    "python-dateutil>=2.9,<3",
+    "python-dateutil>=2.9,<4",
     "setuptools-rust",
 ]
 docs = [

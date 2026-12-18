@@ -165,6 +165,49 @@ static scs_float cone_dist_tol(const ScsCone *k) {
   (PRODUCT_ROUND((d)->A, x, n) + 1e-5 * NORM(s, m))
 #define UNBDD_P_ROUND(d, x, n) ((d)->P ? PRODUCT_ROUND((d)->P, x, n) : 0.)
 
+/* Tolerance on |s'y| of a solved problem.
+ *
+ * s and y come from one projection (Moreau), so s'y is zero in exact
+ * arithmetic, and its rounding is that projection's: each part is off by some
+ * unit roundoffs u of the vector projected, which is about as large as the
+ * larger of ||s||_2 and ||y||_2. So |s'y| is a number of u times the square
+ * of that, whatever the problem and its scaling: at most 40 u in single
+ * precision and 60 u in double over the whole suite (Mac: QDLDL, CG, dense
+ * and Accelerate, with and without FMA contraction; x86-64 with OpenBLAS:
+ * -march=native and -march=x86-64 builds on Zen 3, Zen 4, Cascade Lake and
+ * Granite Rapids).
+ *
+ * Single precision checks |s'y| against 1e-4 (the tolerance the harness
+ * raises single-precision solves to) times max(||s||_2, ||y||_2)^2, about
+ * 40 times the largest rounding seen. It was 1e-4 max(||s||_inf,
+ * ||y||_inf), which grows like one of the vectors where s'y grows like both:
+ * on test_complex_psd_multiplet_solve (||s||_2 = 10, ||y||_2 = 0.16) it was
+ * 370 u of ||s||_2 ||y||_2, below the projection's rounding there (up to
+ * 440 u on x86 hosts), and correct solves failed it.
+ *
+ * What it catches: an error of relative size e in s or y moves s'y by up to
+ * e ||s||_2 ||y||_2 (projecting onto the second-order cone with t 0.1% too
+ * large gave 1.6 times the tolerance on test_mixed_cones). Where it does not
+ * work: when one of s and y is k times smaller than the other, an error in
+ * the smaller one shows only above 1e-4 k of its size (complex_PSD, k = 27,
+ * with the PSD projection's eigenvalues 1% too large: 3% of the tolerance;
+ * the cone distance check caught it). Not ||s||_2 ||y||_2 instead: where s or
+ * y is zero at the solution, its computed value is rounding alone and can lie
+ * along the other (lp_update: ||s||_2 = 2e-6 and s'y = ||s||_2 ||y||_2). Not
+ * inf-norms: |s'y| <= ||s||_2 ||y||_2, but only m ||s||_inf ||y||_inf.
+ *
+ * Double precision keeps 5e-8 max(||s||_inf, ||y||_inf), at least 7,000
+ * times its rounding over the suite. */
+static scs_float comp_slack_tol(const scs_float *s, const scs_float *y,
+                                scs_int m) {
+#ifdef SFLOAT
+  scs_float sz = MAX(SCS(norm_2)(s, m), SCS(norm_2)(y, m));
+  return 1e-4 * sz * sz;
+#else
+  return 5e-8 * MAX(NORM(s, m), NORM(y, m));
+#endif
+}
+
 static scs_float get_dual_cone_dist(const scs_float *y, ScsConeWork *c,
                                     scs_int m) {
   scs_float dist;
@@ -307,9 +350,8 @@ const char *verify_solution_correct(ScsData *d, ScsCone *k, ScsSettings *stgs,
                    VERIFY_TOL(1e-9, 1e-4) * (1 + ABS(pobj)));
     mu_assert_less("Dual obj ERROR", ABS(dobj - info->dobj),
                    VERIFY_TOL(1e-9, 1e-4) * (1 + ABS(dobj)));
-    /* slightly looser tol */
     mu_assert_less("Complementary slackness ERROR", ABS(sty),
-                   VERIFY_TOL(5e-8, 1e-4) * MAX(NORM(s, m), NORM(y, m)));
+                   comp_slack_tol(s, y, m));
     mu_assert_less("s cone dist ERROR", ABS(sdist), CONE_DIST_TOL(k, s, m));
     mu_assert_less("y cone dist ERROR", ABS(ydist), CONE_DIST_TOL(k, y, m));
 
@@ -352,6 +394,90 @@ const char *verify_solution_correct(ScsData *d, ScsCone *k, ScsSettings *stgs,
     return "INVALID STATUS";
   }
   return 0;
+}
+
+/* Warm-start check: a warm start makes SCS start from the (x, y, s) it is
+ * given, so the first iterate of a solve warm-started from a solution is close
+ * to that solution, and the first iterate of a cold start is not. For each of
+ * the blocks x, y and s this compares the two first iterates' distances from
+ * sol, ||x1 - x||_inf and so on, and returns the largest ratio, warm over
+ * cold. Both solves use stgs with max_iters = 1, so the result does not
+ * depend on where a solve happens to stop; sol is not changed.
+ *
+ * A test asserts that the ratio is at most WARM_START_FIRST_ITER_TOL, set
+ * between what a working warm start and a broken one give. Measured on
+ * hs21_tiny_qp (Mac clang and Spark gcc, double and single precision, QDLDL,
+ * CG, dense LAPACK and Accelerate, 2,000 starting scales around the default,
+ * also with the box cone's t weighted like the other rows of the cone), a
+ * working warm start gives at most 1.6e-2: its first iterate moves off the
+ * solution by up to 1.6% of a cold start's distance where the solve it starts
+ * from stopped mid-swing (see hs21_tiny_qp).
+ * Deliberately broken warm starts in SCS give at least 1 when it is ignored
+ * (a cold start), 0.95 with x left at zero, 1.1 with s dropped from
+ * v = (x, y + R^{-1} s, 1), 4.0 when v is not normalized, 750 with s scaled
+ * by R instead of R^{-1}, and 0.12 and 0.24 with y dropped or negated, the
+ * subtlest since hs21's y is small. A block where a cold start's first
+ * iterate is already at sol cannot tell the two apart; it fails the check
+ * unless the warm start's is there too. */
+#define WARM_START_FIRST_ITER_TOL (5e-2)
+
+/* max(a, b), except that it is NaN if a or b is NaN, so once a running
+ * maximum has met a NaN it stays NaN whatever is compared after it */
+static scs_float warm_start_nan_max(scs_float a, scs_float b) {
+  if (isnan(a)) {
+    return a;
+  }
+  return (isnan(b) || b > a) ? b : a;
+}
+
+scs_float warm_start_first_iterate_ratio(const ScsData *d, const ScsCone *k,
+                                         const ScsSettings *stgs,
+                                         const ScsSolution *sol) {
+  scs_int n = d->n, m = d->m, i, b, warm, len[3];
+  scs_float dist[2][3] = {{0.}}, ratio = 0., e;
+  const scs_float *ref[3];
+  scs_float *it[3];
+  ScsSettings st = *stgs;
+  ScsSolution first = {SCS_NULL, SCS_NULL, SCS_NULL};
+  ScsInfo info = {0};
+  first.x = (scs_float *)scs_calloc(n, sizeof(scs_float));
+  first.y = (scs_float *)scs_calloc(m, sizeof(scs_float));
+  first.s = (scs_float *)scs_calloc(m, sizeof(scs_float));
+  ref[0] = sol->x;
+  ref[1] = sol->y;
+  ref[2] = sol->s;
+  it[0] = first.x;
+  it[1] = first.y;
+  it[2] = first.s;
+  len[0] = n;
+  len[1] = len[2] = m;
+  st.max_iters = 1;
+  for (warm = 0; warm < 2; ++warm) {
+    st.warm_start = warm;
+    for (b = 0; b < 3; ++b) {
+      memcpy(it[b], ref[b], len[b] * sizeof(scs_float));
+    }
+    scs(d, k, &st, &first, &info);
+    /* a NaN anywhere in a block makes its distance NaN */
+    for (b = 0; b < 3; ++b) {
+      for (i = 0; i < len[b]; ++i) {
+        dist[warm][b] =
+            warm_start_nan_max(dist[warm][b], ABS(it[b][i] - ref[b][i]));
+      }
+    }
+  }
+  /* a NaN distance in any block, warm or cold, makes the ratio NaN, which
+   * fails a ratio <= tolerance check */
+  for (b = 0; b < 3; ++b) {
+    e = (dist[1][b] == 0. && !isnan(dist[0][b]))
+            ? 0.
+            : dist[1][b] / dist[0][b];
+    ratio = warm_start_nan_max(ratio, e);
+  }
+  scs_free(first.x);
+  scs_free(first.y);
+  scs_free(first.s);
+  return ratio;
 }
 
 #endif

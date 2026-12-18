@@ -3958,6 +3958,62 @@ class DataTypeUrn(_SpecificUrn):
         return self._entity_ids[0]
 
 if TYPE_CHECKING:
+    from datahub.metadata.schema_classes import RelationshipTypeKeyClass
+
+class RelationshipTypeUrn(_SpecificUrn):
+    ENTITY_TYPE: ClassVar[Literal["relationshipType"]] = "relationshipType"
+    _URN_PARTS: ClassVar[int] = 1
+
+    def __init__(self, id: Union["RelationshipTypeUrn", str], *, _allow_coercion: bool = True) -> None:
+        if _allow_coercion:
+            # Field coercion logic (if any is required).
+            if isinstance(id, str):
+                if id.startswith('urn:li:'):
+                    try:
+                        id = RelationshipTypeUrn.from_string(id)
+                    except InvalidUrnError:
+                        raise InvalidUrnError(f'Expecting a RelationshipTypeUrn but got {id}')
+                else:
+                    id = UrnEncoder.encode_string(id)
+
+        # Validation logic.
+        if not id:
+            raise InvalidUrnError("RelationshipTypeUrn id cannot be empty")
+        if isinstance(id, RelationshipTypeUrn):
+            id = id.id
+        elif isinstance(id, Urn):
+            raise InvalidUrnError(f'Expecting a RelationshipTypeUrn but got {id}')
+        if UrnEncoder.contains_reserved_char(id):
+            raise InvalidUrnError(f'RelationshipTypeUrn id contains reserved characters')
+
+        super().__init__(self.ENTITY_TYPE, [id])
+
+    @classmethod
+    def _parse_ids(cls, entity_ids: List[str]) -> "RelationshipTypeUrn":
+        if len(entity_ids) != cls._URN_PARTS:
+            raise InvalidUrnError(f"RelationshipTypeUrn should have {cls._URN_PARTS} parts, got {len(entity_ids)}: {entity_ids}")
+        return cls(id=entity_ids[0], _allow_coercion=False)
+
+    @classmethod
+    def underlying_key_aspect_type(cls) -> Type["RelationshipTypeKeyClass"]:
+        from datahub.metadata.schema_classes import RelationshipTypeKeyClass
+
+        return RelationshipTypeKeyClass
+
+    def to_key_aspect(self) -> "RelationshipTypeKeyClass":
+        from datahub.metadata.schema_classes import RelationshipTypeKeyClass
+
+        return RelationshipTypeKeyClass(id=self.id)
+
+    @classmethod
+    def from_key_aspect(cls, key_aspect: "RelationshipTypeKeyClass") -> "RelationshipTypeUrn":
+        return cls(id=key_aspect.id)
+
+    @property
+    def id(self) -> str:
+        return self._entity_ids[0]
+
+if TYPE_CHECKING:
     from datahub.metadata.schema_classes import BusinessAttributeKeyClass
 
 class BusinessAttributeUrn(_SpecificUrn):

@@ -1037,7 +1037,8 @@ async fn get_or_create_environment(
         None,
         client_builder,
     )
-    .await?;
+    .await
+    .map_err(ToolError::ReadRequirements)?;
     let exclusions = Excludes::from_entries(spec.excludes.iter().cloned());
 
     // Resolve the `--from` and `--with` requirements.
@@ -1166,7 +1167,7 @@ async fn get_or_create_environment(
                                 extra_build_variables,
                             }),
                         ),
-                        Ok(SatisfiesResult::Fresh { .. })
+                        Ok(SatisfiesResult::Fresh(_))
                     ) {
                         debug!("Using existing tool `{}`", requirement.name);
                         return Ok((from, environment.into_environment()));

@@ -10,6 +10,7 @@ use std::path::Path;
 
 use tracing::debug;
 use uv_fs::PhysicalSpaceError;
+use uv_fs::cachedir::has_cachedir_tag;
 
 use crate::CleanReporter;
 
@@ -50,10 +51,10 @@ impl Remover {
     pub(crate) fn rm_rf(
         &self,
         path: impl AsRef<Path>,
-        skip_locked_file: bool,
+        preserve_cache_root: bool,
     ) -> io::Result<Removal> {
         let mut removal = Removal::new(self.removal_accounting);
-        removal.rm_rf(path.as_ref(), self.reporter.as_deref(), skip_locked_file)?;
+        removal.rm_rf(path.as_ref(), self.reporter.as_deref(), preserve_cache_root)?;
         Ok(removal)
     }
 }
@@ -166,7 +167,7 @@ impl Removal {
         &mut self,
         path: &Path,
         reporter: Option<&dyn CleanReporter>,
-        skip_locked_file: bool,
+        preserve_cache_root: bool,
     ) -> io::Result<()> {
         let path = uv_fs::verbatim_path(path);
 
@@ -216,7 +217,7 @@ impl Removal {
                         if set_readable(dir).unwrap_or(false) {
                             // Retry the operation; if we _just_ `self.rm_rf(dir)` and continue,
                             // `walkdir` may give us duplicate entries for the directory.
-                            return self.rm_rf(&path, reporter, skip_locked_file);
+                            return self.rm_rf(&path, reporter, preserve_cache_root);
                         }
                     }
                 }
@@ -224,15 +225,17 @@ impl Removal {
 
             let entry = entry?;
 
-            // Keep the root lock in place for other uv processes.
-            if skip_locked_file
-                && entry.file_name() == ".lock"
-                && entry
-                    .path()
-                    .strip_prefix(&path)
-                    .is_ok_and(|suffix| suffix == Path::new(".lock"))
-            {
-                continue;
+            if preserve_cache_root && entry.depth() == 1 {
+                // Waiters need the same lock.
+                if entry.file_name() == ".lock" {
+                    continue;
+                }
+                // Cache initialization only creates a cache directory tag if it's missing,
+                // so we have to remove invalid tags. On I/O errors, leave the tag in place
+                // since we can't tell whether it's valid.
+                if entry.file_name() == "CACHEDIR.TAG" && has_cachedir_tag(&path).unwrap_or(true) {
+                    continue;
+                }
             }
 
             if entry.file_type().is_symlink() && {
@@ -250,7 +253,7 @@ impl Removal {
                 remove_dir(entry.path())?;
             } else if entry.file_type().is_dir() {
                 // Keep the root directory containing the lock, too.
-                if skip_locked_file && entry.path() == path.as_ref() {
+                if preserve_cache_root && entry.path() == path.as_ref() {
                     continue;
                 }
 

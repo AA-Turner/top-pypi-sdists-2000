@@ -9,6 +9,7 @@ use futures::{StreamExt, TryStreamExt};
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::{Offset, TimeZone};
+use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use toml::Table as TomlTable;
 use toml_edit::{Array, ArrayOfTables, Item, Table, Value, value};
@@ -1040,7 +1041,7 @@ impl<'lock> PylockToml {
                     archive.path.as_ref(),
                     install_path,
                 )?;
-                jobs.push((&mut archive.hashes, source));
+                jobs.push((&mut archive.hashes, source, archive.size));
             }
             if let Some(sdist) = &mut package.sdist
                 && sdist.hashes.is_empty()
@@ -1052,7 +1053,7 @@ impl<'lock> PylockToml {
                     sdist.path.as_ref(),
                     install_path,
                 )?;
-                jobs.push((&mut sdist.hashes, source));
+                jobs.push((&mut sdist.hashes, source, sdist.size));
             }
             for wheel in package.wheels.iter_mut().flatten() {
                 if wheel.hashes.is_empty() {
@@ -1063,15 +1064,15 @@ impl<'lock> PylockToml {
                         wheel.path.as_ref(),
                         install_path,
                     )?;
-                    jobs.push((&mut wheel.hashes, source));
+                    jobs.push((&mut wheel.hashes, source, wheel.size));
                 }
             }
         }
 
         // Fetch and hash the files.
         let hashed = futures::stream::iter(jobs)
-            .map(|(destination, source)| async move {
-                let hashes = Hashes::from(client.hash_file(&source).await?);
+            .map(|(destination, source, size)| async move {
+                let hashes = Hashes::from(client.hash_file(&source, size).await?);
                 Ok::<_, PylockTomlErrorKind>((destination, hashes))
             })
             .buffer_unordered(concurrency)
@@ -1193,6 +1194,7 @@ impl<'lock> PylockToml {
 
         // Add the root node.
         let root = graph.add_node(Node::Root);
+        let mut direct = FxHashSet::default();
         let mut active_packages = HashSet::new();
 
         for package in self.packages {
@@ -1377,9 +1379,10 @@ impl<'lock> PylockToml {
 
             let index = graph.add_node(dist);
             graph.add_edge(root, index, Edge::Prod);
+            direct.insert(index);
         }
 
-        Ok(Resolution::new(graph))
+        Ok(Resolution::new(graph, direct))
     }
 }
 
@@ -1566,7 +1569,7 @@ impl PylockTomlWheel {
                 .transpose()?,
             url: Some(url.with_policy(Raw)),
             path: None,
-            size: wheel.file.size,
+            size: index_locations.file_size(&wheel.index, &wheel.file),
             hashes: Hashes::from(&wheel.file.hashes),
         })
     }
@@ -1759,7 +1762,7 @@ impl PylockTomlSdist {
                 .transpose()?,
             url: Some(url.with_policy(Raw)),
             path: None,
-            size: sdist.file.size,
+            size: index_locations.file_size(&sdist.index, &sdist.file),
             hashes: Hashes::from(&sdist.file.hashes),
         })
     }

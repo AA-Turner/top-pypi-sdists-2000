@@ -11,6 +11,9 @@ from datadog_api_client.model_utils import (
     UnsetType,
     unset,
 )
+from datadog_api_client.v2.model.error_tracking_skip_reasons_response import ErrorTrackingSkipReasonsResponse
+from datadog_api_client.v2.model.error_tracking_ingestion_source import ErrorTrackingIngestionSource
+from datadog_api_client.v2.model.error_tracking_ingestion_summary_response import ErrorTrackingIngestionSummaryResponse
 from datadog_api_client.v2.model.issues_search_response import IssuesSearchResponse
 from datadog_api_client.v2.model.search_issues_include_query_parameter_item import SearchIssuesIncludeQueryParameterItem
 from datadog_api_client.v2.model.issues_search_request import IssuesSearchRequest
@@ -21,6 +24,7 @@ from datadog_api_client.v2.model.issue_update_assignee_request import IssueUpdat
 from datadog_api_client.v2.model.issue_impact_response import IssueImpactResponse
 from datadog_api_client.v2.model.issue_snooze_request import IssueSnoozeRequest
 from datadog_api_client.v2.model.issue_update_state_request import IssueUpdateStateRequest
+from datadog_api_client.v2.model.issue_add_team_owner_request import IssueAddTeamOwnerRequest
 
 
 class ErrorTrackingApi:
@@ -32,6 +36,32 @@ class ErrorTrackingApi:
         if api_client is None:
             api_client = ApiClient(Configuration())
         self.api_client = api_client
+
+        self._add_error_tracking_issue_team_owner_endpoint = _Endpoint(
+            settings={
+                "response_type": (IssueResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/error-tracking/issues/{issue_id}/team_owners",
+                "operation_id": "add_error_tracking_issue_team_owner",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "issue_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "issue_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (IssueAddTeamOwnerRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
 
         self._delete_issue_assignee_endpoint = _Endpoint(
             settings={
@@ -52,6 +82,46 @@ class ErrorTrackingApi:
             },
             headers_map={
                 "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_error_tracking_ingestion_summary_endpoint = _Endpoint(
+            settings={
+                "response_type": (ErrorTrackingIngestionSummaryResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/error-tracking/ingestion/summary",
+                "operation_id": "get_error_tracking_ingestion_summary",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_from": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "filter[from]",
+                    "location": "query",
+                },
+                "filter_to": {
+                    "required": True,
+                    "openapi_types": (int,),
+                    "attribute": "filter[to]",
+                    "location": "query",
+                },
+                "filter_query": {
+                    "openapi_types": (str,),
+                    "attribute": "filter[query]",
+                    "location": "query",
+                },
+                "filter_source": {
+                    "openapi_types": ([ErrorTrackingIngestionSource],),
+                    "attribute": "filter[source]",
+                    "location": "query",
+                    "collection_format": "csv",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
             },
             api_client=api_client,
         )
@@ -122,6 +192,64 @@ class ErrorTrackingApi:
             },
             headers_map={
                 "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._list_error_tracking_skip_reasons_endpoint = _Endpoint(
+            settings={
+                "response_type": (ErrorTrackingSkipReasonsResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/error-tracking/ingestion/skip_reasons",
+                "operation_id": "list_error_tracking_skip_reasons",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "filter_id": {
+                    "openapi_types": ([str],),
+                    "attribute": "filter[id]",
+                    "location": "query",
+                    "collection_format": "csv",
+                },
+                "filter_source": {
+                    "openapi_types": ([ErrorTrackingIngestionSource],),
+                    "attribute": "filter[source]",
+                    "location": "query",
+                    "collection_format": "csv",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._remove_error_tracking_issue_team_owner_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/error-tracking/issues/{issue_id}/team_owners/{team_id}",
+                "operation_id": "remove_error_tracking_issue_team_owner",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "issue_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "issue_id",
+                    "location": "path",
+                },
+                "team_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "team_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
             },
             api_client=api_client,
         )
@@ -230,6 +358,29 @@ class ErrorTrackingApi:
             api_client=api_client,
         )
 
+    def add_error_tracking_issue_team_owner(
+        self,
+        issue_id: str,
+        body: IssueAddTeamOwnerRequest,
+    ) -> IssueResponse:
+        """Add a team owner to an issue.
+
+        Add a team as an owner of an issue by ``issue_id`` , with the ``manual`` reason. Adding a team that already owns the
+        issue keeps its current reason. The response includes the issue's team owners.
+
+        :param issue_id: The identifier of the issue.
+        :type issue_id: str
+        :param body: Team to add as an owner of the issue.
+        :type body: IssueAddTeamOwnerRequest
+        :rtype: IssueResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["issue_id"] = issue_id
+
+        kwargs["body"] = body
+
+        return self._add_error_tracking_issue_team_owner_endpoint.call_with_http_info(**kwargs)
+
     def delete_issue_assignee(
         self,
         issue_id: str,
@@ -246,6 +397,43 @@ class ErrorTrackingApi:
         kwargs["issue_id"] = issue_id
 
         return self._delete_issue_assignee_endpoint.call_with_http_info(**kwargs)
+
+    def get_error_tracking_ingestion_summary(
+        self,
+        filter_from: int,
+        filter_to: int,
+        *,
+        filter_query: Union[str, UnsetType] = unset,
+        filter_source: Union[List[ErrorTrackingIngestionSource], UnsetType] = unset,
+    ) -> ErrorTrackingIngestionSummaryResponse:
+        """Get the Error Tracking ingestion summary.
+
+        Get counts of tracked and skipped errors per source over a time window, along with top breakdowns and event
+        search queries for each entry.
+        The response omits sources that you don't have read access to.
+
+        :param filter_from: Start of the time window, in milliseconds since the Unix epoch. Must be before ``filter[to]``.
+        :type filter_from: int
+        :param filter_to: End of the time window, in milliseconds since the Unix epoch.
+        :type filter_to: int
+        :param filter_query: Event search query to scope the ingestion summary.
+        :type filter_query: str, optional
+        :param filter_source: Comma-separated list of sources to include. Allowed values are ``apm`` , ``logs`` , ``rum`` , and ``llmobs``.
+        :type filter_source: [ErrorTrackingIngestionSource], optional
+        :rtype: ErrorTrackingIngestionSummaryResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["filter_from"] = filter_from
+
+        kwargs["filter_to"] = filter_to
+
+        if filter_query is not unset:
+            kwargs["filter_query"] = filter_query
+
+        if filter_source is not unset:
+            kwargs["filter_source"] = filter_source
+
+        return self._get_error_tracking_ingestion_summary_endpoint.call_with_http_info(**kwargs)
 
     def get_issue(
         self,
@@ -265,6 +453,7 @@ class ErrorTrackingApi:
             Possible values are ``assignee`` , ``bits_investigation`` , ``case`` , ``lifecycle`` , ``pull_requests`` , ``samples`` ,
             ``team_owners`` , and ``watches``.
             Values must not contain spaces. ``case`` and ``assignee`` return nothing, without an error, if the caller lacks the ``cases_read`` permission.
+            ``case`` doesn't include the case's comments: read them with the Case Management ``ListCaseTimeline`` endpoint, using the case ID.
         :type include: [GetIssueIncludeQueryParameterItem], optional
         :param filter_samples_biases: Comma-separated list of biases used to pick the samples returned with ``include=samples``.
             Requires ``include=samples``. Defaults to all biases.
@@ -297,10 +486,13 @@ class ErrorTrackingApi:
 
         :param issue_id: The identifier of the issue.
         :type issue_id: str
-        :param filter_from: Start of the time window, in milliseconds since the Unix epoch. Must be before ``filter[to]``.
+        :param filter_from: Start of the time window, inclusive, in milliseconds since the Unix epoch. The window is evaluated in whole
+            seconds: ``filter[from]`` is rounded down to the second. Must be in an earlier second than ``filter[to]`` ,
+            otherwise the request returns 400.
         :type filter_from: int
-        :param filter_to: End of the time window, in milliseconds since the Unix epoch. Use the issue's ``last_seen`` to end the window at
-            its latest error.
+        :param filter_to: End of the time window, exclusive, in milliseconds since the Unix epoch. The window is evaluated in whole
+            seconds: ``filter[to]`` is rounded down to the second. To include the issue's latest error, use its ``last_seen``
+            plus 1000.
         :type filter_to: int
         :rtype: IssueImpactResponse
         """
@@ -312,6 +504,55 @@ class ErrorTrackingApi:
         kwargs["filter_to"] = filter_to
 
         return self._get_issue_impact_endpoint.call_with_http_info(**kwargs)
+
+    def list_error_tracking_skip_reasons(
+        self,
+        *,
+        filter_id: Union[List[str], UnsetType] = unset,
+        filter_source: Union[List[ErrorTrackingIngestionSource], UnsetType] = unset,
+    ) -> ErrorTrackingSkipReasonsResponse:
+        """List Error Tracking skip reasons.
+
+        List the reasons Error Tracking can skip errors. Each skip reason includes its category, severity, the settings page
+        where it's managed, and per-source explanations, resolutions, and links.
+
+        :param filter_id: Comma-separated list of skip reason IDs to return.
+        :type filter_id: [str], optional
+        :param filter_source: Comma-separated list of sources to include. Allowed values are ``apm`` , ``logs`` , ``rum`` , and ``llmobs``.
+        :type filter_source: [ErrorTrackingIngestionSource], optional
+        :rtype: ErrorTrackingSkipReasonsResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if filter_id is not unset:
+            kwargs["filter_id"] = filter_id
+
+        if filter_source is not unset:
+            kwargs["filter_source"] = filter_source
+
+        return self._list_error_tracking_skip_reasons_endpoint.call_with_http_info(**kwargs)
+
+    def remove_error_tracking_issue_team_owner(
+        self,
+        issue_id: str,
+        team_id: str,
+    ) -> None:
+        """Remove a team owner from an issue.
+
+        Remove a team from the owners of an issue by ``issue_id`` and ``team_id`` , whatever its ownership reason. Automatic
+        ownership does not add the team back. Removing a team that does not own the issue succeeds.
+
+        :param issue_id: The identifier of the issue.
+        :type issue_id: str
+        :param team_id: ID of the team to remove from the issue's owners.
+        :type team_id: str
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["issue_id"] = issue_id
+
+        kwargs["team_id"] = team_id
+
+        return self._remove_error_tracking_issue_team_owner_endpoint.call_with_http_info(**kwargs)
 
     def search_issues(
         self,

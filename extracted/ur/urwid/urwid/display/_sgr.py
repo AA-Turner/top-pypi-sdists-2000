@@ -343,9 +343,10 @@ def sgi_params_to_attrspec(
         'default' for the terminal default, 'inherit' for the color of the enclosing attribute.
         With 'inherit', SGR 22/23/24/25/27/29/55 turn their settings off ('no-bold') rather than leaving them to the
         enclosing attribute, and SGR 0 leaves every setting to it again.
-    :param bright_is_bold: whether bold also selects the bright variant of a basic foreground when the attribute
-        uses only the 16 basic colors, as on a terminal that draws bold text in bright colors; if false, bold stays
-        a setting of its own.
+    :param bright_is_bold: whether bold also selects the bright variant of a foreground SGR 30-37 set,
+        as on a terminal that draws bold text in bright colors, whatever the other colors are.
+        A palette entry SGR 38;5 set stays as it is, as in xterm.
+        If false, bold stays a setting of its own.
     :returns: the resulting :class:`~urwid.AttrSpec`, or ``None`` for "no attributes".
 
     >>> sgi_params_to_attrspec([31], None)
@@ -370,12 +371,12 @@ def sgi_params_to_attrspec(
     attributes: set[str] = set()
     # settings an SGR reset turned off; with 'inherit' colors they stay off over the enclosing attribute
     turned_off: set[str] = set()
-    # fg/bg hold a palette index (0-255), or a 0xRRGGBB value when fg_rgb/bg_rgb is set.
-    fg_rgb = bg_rgb = False
+    # fg/bg hold a palette index (0-255), or a 0xRRGGBB value when fg_rgb/bg_rgb is set;
+    # fg_index/bg_index mark an entry of the 256-color palette, as SGR 38;5 and 48;5 give it.
+    fg_rgb = bg_rgb = fg_index = bg_index = False
     if previous is None:
         fg: int | None = None
         bg: int | None = None
-        colors: int = 1
     else:
         for name in _SGR_ATTR_NAMES:
             if getattr(previous, name):
@@ -388,21 +389,20 @@ def sgi_params_to_attrspec(
             if part.startswith(_SETTING_OFF_PREFIX)
         )
 
-        # an 88-color entry above 15 is no 256-color entry, so it is taken as its RGB value
-        previous_fg, previous_bg, _previous_line = (_depth.promote(channel) for channel in _depth.channels(previous))
+        # an 88-color entry above 15 is no 256-color entry, so it is taken as its RGB value;
+        # the bold brightening applied below is undone, so it is reapplied or dropped with the new bold state,
+        # while a bright color SGR 90-97 set stays
+        previous_fg, previous_bg, _previous_line = (
+            _depth.promote(channel) for channel in _depth.channels(previous, bold_undone=True)
+        )
         unset_kinds = {_depth.Kind.DEFAULT, _depth.Kind.INHERIT}
         fg = None if previous_fg.kind in unset_kinds else previous_fg.number
         fg_rgb = previous_fg.kind is _depth.Kind.RGB
-        # undo the bold brightening applied below, so it can be reapplied or dropped with the new bold state
-        if bright_is_bold and fg is not None and fg >= 8 and previous.colors == 16 and "bold" in attributes:
-            fg -= 8
+        fg_index = previous_fg.kind is _depth.Kind.INDEX_256
 
         bg = None if previous_bg.kind in unset_kinds else previous_bg.number
         bg_rgb = previous_bg.kind is _depth.Kind.RGB
-
-        colors = previous.colors
-        if fg_rgb or bg_rgb or underline_color.kind is _depth.Kind.RGB:
-            colors = 16777216  # 2 ** 24
+        bg_index = previous_bg.kind is _depth.Kind.INDEX_256
 
     for code in split_sgr_parameters(params):
         attr = code[0]
@@ -410,17 +410,13 @@ def sgi_params_to_attrspec(
             # a group parse_sgr_parameters drops, given by the caller
             continue
         if 30 <= attr <= 37:
-            fg, fg_rgb = attr - 30, False
-            colors = max(16, colors)
+            fg, fg_rgb, fg_index = attr - 30, False, False
         elif 40 <= attr <= 47:
-            bg, bg_rgb = attr - 40, False
-            colors = max(16, colors)
+            bg, bg_rgb, bg_index = attr - 40, False, False
         elif 90 <= attr <= 97:
-            fg, fg_rgb = attr - 90 + 8, False
-            colors = max(16, colors)
+            fg, fg_rgb, fg_index = attr - 90 + 8, False, False
         elif 100 <= attr <= 107:
-            bg, bg_rgb = attr - 100 + 8, False
-            colors = max(16, colors)
+            bg, bg_rgb, bg_index = attr - 100 + 8, False, False
         elif attr == _DOUBLE_UNDERLINE_SGR or (
             attr == _UNDERLINE_SGR and (len(code) == 1 or (len(code) == 2 and code[1] in _UNDERLINE_STYLES[1:]))
         ):
@@ -436,30 +432,26 @@ def sgi_params_to_attrspec(
             if (color := code[2]) in _BYTE_VALUES:
                 basic = color < len(BASIC_COLORS)
                 underline_color = _depth.Channel(_depth.Kind.BASIC if basic else _depth.Kind.INDEX_256, color)
-                colors = max(len(BASIC_COLORS) if basic else 256, colors)
         elif attr == _UNDERLINE_COLOR_SGR and code[1:2] == (_RGB_COLOR_MODEL,) and len(code) == _RGB_LENGTH:
             if all(component in _BYTE_VALUES for component in code[2:]):
                 underline_color = _depth.rgb(*code[2:])
-                colors = 16777216  # 2 ** 24
         elif attr == _DEFAULT_UNDERLINE_COLOR_SGR:
             # the underline in the text color: over an enclosing attribute that says so, else as the terminal starts
             underline_color = _depth.DEFAULT_CHANNEL if unset_color == "inherit" else _depth.INHERIT_CHANNEL
         elif attr in {38, 48} and code[1:2] == (_PALETTE_COLOR_MODEL,) and len(code) == _PALETTE_LENGTH:
             color = code[2]
             if 0 <= color <= 255:
-                colors = max(256, colors)
                 if attr == 38:
-                    fg, fg_rgb = color, False
+                    fg, fg_rgb, fg_index = color, False, True
                 else:
-                    bg, bg_rgb = color, False
+                    bg, bg_rgb, bg_index = color, False, True
         elif attr in {38, 48} and code[1:2] == (_RGB_COLOR_MODEL,) and len(code) == _RGB_LENGTH:
             if all(0 <= component <= 255 for component in code[2:]):
                 color = (code[2] << 16) + (code[3] << 8) + code[4]
-                colors = 16777216  # 2 ** 24
                 if attr == 38:
-                    fg, fg_rgb = color, True
+                    fg, fg_rgb, fg_index = color, True, False
                 else:
-                    bg, bg_rgb = color, True
+                    bg, bg_rgb, bg_index = color, True, False
         elif attr == 39:
             fg = None
         elif attr == 49:
@@ -477,26 +469,26 @@ def sgi_params_to_attrspec(
         elif attr == 0:
             fg = bg = None
             underline_color = _depth.INHERIT_CHANNEL
-            fg_rgb = bg_rgb = False
-            colors = 1
+            fg_rgb = bg_rgb = fg_index = bg_index = False
             attributes.clear()
             turned_off.clear()
 
-    if bright_is_bold and "bold" in attributes and colors == 16 and fg is not None and fg < 8:
+    brightened = False
+    if bright_is_bold and "bold" in attributes and not (fg_rgb or fg_index) and fg is not None and fg < 8:
         fg += 8
+        brightened = True
 
-    def _channel(req_color: int | None, rgb: bool) -> _depth.Channel:
+    def _channel(req_color: int | None, rgb: bool, index: bool) -> _depth.Channel:
         if req_color is None:
             return _depth.INHERIT_CHANNEL if unset_color == "inherit" else _depth.DEFAULT_CHANNEL
         if rgb:
             return _depth.Channel(_depth.Kind.RGB, req_color)
-        # a palette entry 0-15 is a basic color while the attribute uses only the basic colors
-        if req_color > 15 or colors == 256:
+        if index:
             return _depth.Channel(_depth.Kind.INDEX_256, req_color)
         return _depth.Channel(_depth.Kind.BASIC, req_color)
 
-    foreground = _channel(fg, fg_rgb)
-    background = _channel(bg, bg_rgb)
+    foreground = _channel(fg, fg_rgb, fg_index)
+    background = _channel(bg, bg_rgb, bg_index)
 
     if unset_color == "inherit":
         attributes.update(f"{_SETTING_OFF_PREFIX}{name}" for name in turned_off)
@@ -513,11 +505,13 @@ def sgi_params_to_attrspec(
     ):
         return None
 
-    # the settings, parsed once; the colors are set as channels, so no color mode changes them
-    settings = AttrSpec(
-        ",".join((unset_color, *sorted(attributes))),
-        unset_color,
-        16777216 if colors == 16777216 else 256,  # 2 ** 24
-        hyperlink=hyperlink,
+    # the settings, parsed once; the colors are set as channels, so no color mode changes them,
+    # and an RGB channel left set makes the result a true color specification
+    settings = AttrSpec(",".join((unset_color, *sorted(attributes))), unset_color, hyperlink=hyperlink)
+    return _depth.replace_channels(
+        settings,
+        foreground=foreground,
+        background=background,
+        underline=underline_color,
+        bold_brightened=brightened,
     )
-    return _depth.replace_channels(settings, foreground=foreground, background=background, underline=underline_color)

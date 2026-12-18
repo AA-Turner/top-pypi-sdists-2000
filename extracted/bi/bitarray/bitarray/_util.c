@@ -35,17 +35,11 @@ ensure_bitarray(PyObject *obj)
 static bitarrayobject *
 new_bitarray(Py_ssize_t nbits, PyObject *endian, int c)
 {
-    PyObject *args;             /* args for bitarray() */
     bitarrayobject *res;
 
-    args = Py_BuildValue("nOO", nbits, endian, Py_Ellipsis);
-    if (args == NULL)
-        return NULL;
-
     /* equivalent to: res = bitarray(nbits, endian, Ellipsis) */
-    res = (bitarrayobject *) PyObject_CallObject((PyObject *) bitarray_type,
-                                                 args);
-    Py_DECREF(args);
+    res = (bitarrayobject *) PyObject_CallFunction((PyObject *) bitarray_type,
+            "nOO", nbits, endian, Py_Ellipsis);
     if (res == NULL)
         return NULL;
 
@@ -299,11 +293,36 @@ Return parity of bitarray `a`.\n\
 `parity(a)` is equivalent to `a.count() % 2` but more efficient.");
 
 
+static void
+setup_prefix_xor(char table[2][256])
+{
+    int k;
+
+    for (k = 0; k < 256; k++) {
+        unsigned int x;
+
+        /* little-endian bit order */
+        x = k;
+        x ^= x << 1;
+        x ^= x << 2;
+        x ^= x << 4;
+        table[0][k] = (char) x;
+
+        /* big-endian bit order */
+        x = k;
+        x ^= x >> 1;
+        x ^= x >> 2;
+        x ^= x >> 4;
+        table[1][k] = (char) x;
+    }
+}
+
 static char count_table[256];
 static char parity_table[256];
 static char sum_table[2][256];
 static char sum_sqr_table[2][256];
 static char xor_table[2][256];
+static char prefix_xor_table[2][256];
 
 static void
 setup_misc_tables(void)
@@ -316,7 +335,108 @@ setup_misc_tables(void)
     setup_table(sum_sqr_table[1], 'S');
     setup_table(xor_table[0], 'x');
     setup_table(xor_table[1], 'X');
+    setup_prefix_xor(prefix_xor_table);
 }
+
+
+static bitarrayobject *
+adjacent_xor_lock_held(bitarrayobject *a)
+{
+    const int be = IS_BE(a);
+    const unsigned char first = be ? 0x80 : 0x01;
+    const unsigned char last = be ? 0x01 : 0x80;
+    bitarrayobject *res;
+    Py_ssize_t i;
+    unsigned char carry = 0;
+
+    res = new_bitarray(a->nbits, Py_None, -1);
+    if (res == NULL)
+        return NULL;
+    res->endian = a->endian;
+
+    for (i = 0; i < Py_SIZE(a); i++) {
+        unsigned char x = a->ob_item[i];
+        unsigned char c = be ? x ^ (x >> 1) : x ^ (x << 1);
+        if (carry)
+            c ^= first;
+        res->ob_item[i] = (char) c;
+        carry = x & last;
+    }
+    set_padbits(res);
+    return res;
+}
+
+static PyObject *
+adjacent_xor(PyObject *module, PyObject *obj)
+{
+    bitarrayobject *res;
+
+    if (ensure_bitarray(obj) < 0)
+        return NULL;
+
+    Py_BEGIN_CRITICAL_SECTION(obj);
+    res = adjacent_xor_lock_held((bitarrayobject *) obj);
+    Py_END_CRITICAL_SECTION();
+
+    return (PyObject *) res;
+}
+
+PyDoc_STRVAR(adjacent_xor_doc,
+"adjacent_xor(a, /) -> bitarray\n\
+\n\
+Return a bitarray in which each bit is the XOR of the corresponding bit in\n\
+`a` and the preceding bit, assuming a zero precedes `a[0]`.\n\
+Equivalent to `(a >> 1) ^ a`; its inverse is `prefix_xor()`.");
+
+
+static bitarrayobject *
+prefix_xor_lock_held(bitarrayobject *a)
+{
+    const int be = IS_BE(a);
+    const unsigned char last = be ? 0x01 : 0x80;
+    bitarrayobject *res;
+    Py_ssize_t i;
+    unsigned char carry = 0;
+
+    res = new_bitarray(a->nbits, Py_None, -1);
+    if (res == NULL)
+        return NULL;
+    res->endian = a->endian;
+
+    for (i = 0; i < Py_SIZE(a); i++) {
+        unsigned char x = a->ob_item[i];
+        unsigned char c = prefix_xor_table[be][x];
+        if (carry)
+            c = ~c;
+        res->ob_item[i] = (char) c;
+        carry = c & last;
+    }
+    set_padbits(res);
+    return res;
+}
+
+static PyObject *
+prefix_xor(PyObject *module, PyObject *obj)
+{
+    bitarrayobject *res;
+
+    if (ensure_bitarray(obj) < 0)
+        return NULL;
+
+    Py_BEGIN_CRITICAL_SECTION(obj);
+    res = prefix_xor_lock_held((bitarrayobject *) obj);
+    Py_END_CRITICAL_SECTION();
+
+    return (PyObject *) res;
+}
+
+PyDoc_STRVAR(prefix_xor_doc,
+"prefix_xor(a, /) -> bitarray\n\
+\n\
+Return the cumulative XOR of the bits in bitarray `a`.  The value at index\n\
+`i` in the result equals the XOR of all bits in `a` through index `i`.\n\
+Its inverse is `adjacent_xor()`.");
+
 
 /* Internal function, similar to sum_indices(), but bitarrays are limited
    in size.  For details see: devel/test_sum_indices.py
@@ -738,7 +858,7 @@ static PyObject *
 deserialize(PyObject *module, PyObject *buffer)
 {
     Py_buffer view;
-    bitarrayobject *a;
+    bitarrayobject *a = NULL;
     unsigned char head;
     Py_ssize_t nbits;
 
@@ -748,7 +868,7 @@ deserialize(PyObject *module, PyObject *buffer)
     if (view.len == 0) {
         PyErr_SetString(PyExc_ValueError,
                         "non-empty bytes-like object expected");
-        goto error;
+        goto finish;
     }
 
     Py_BEGIN_CRITICAL_SECTION(view.obj);
@@ -757,16 +877,16 @@ deserialize(PyObject *module, PyObject *buffer)
 
     if (head & 0xe8 || (view.len == 1 && head & 0xef)) {
         PyErr_Format(PyExc_ValueError, "invalid header byte: 0x%02x", head);
-        goto error;
+        goto finish;
     }
     nbits = bytes2bits(view.len - 1, head & 0x07);
     if (nbits < 0)
-        goto error;
+        goto finish;
 
     /* create bitarray of desired length */
     a = new_bitarray(nbits, Py_None, -1);
     if (a == NULL)
-        goto error;
+        goto finish;
 
     /* set bit-endianness and buffer */
     a->endian = (head & 0x10) ? ENDIAN_BIG : ENDIAN_LITTLE;
@@ -776,12 +896,10 @@ deserialize(PyObject *module, PyObject *buffer)
         memcpy(a->ob_item, ((char *) view.buf) + 1, (size_t) view.len - 1);
         Py_END_CRITICAL_SECTION();
     }
+
+ finish:
     PyBuffer_Release(&view);
     return (PyObject *) a;
-
- error:
-    PyBuffer_Release(&view);
-    return NULL;
 }
 
 PyDoc_STRVAR(deserialize_doc,
@@ -1103,9 +1221,10 @@ ba2base(PyObject *module, PyObject *args, PyObject *kwds)
     Py_BEGIN_CRITICAL_SECTION(a);
     nbits = a->nbits;
     if (nbits % m == 0) {
-        str = (m == 4)
-            ? ba2hex_lock_held(a, group, sep)
-            : ba2base_lock_held(a, m, group, sep);
+        if (m == 4)
+            str = ba2hex_lock_held(a, group, sep);
+        else
+            str = ba2base_lock_held(a, m, group, sep);
     }
     Py_END_CRITICAL_SECTION();
 
@@ -1194,9 +1313,10 @@ base2ba(PyObject *module, PyObject *args, PyObject *kwds)
         goto error;
 
     Py_BEGIN_CRITICAL_SECTION(asciistr.obj);
-    ret = (m == 4)
-        ? hex2ba_lock_held(a, asciistr)
-        : base2ba_lock_held(a, asciistr, m);
+    if (m == 4)
+        ret = hex2ba_lock_held(a, asciistr);
+    else
+        ret = base2ba_lock_held(a, asciistr, m);
     Py_END_CRITICAL_SECTION();
 
     if (ret < 0)
@@ -1237,7 +1357,7 @@ next_char(PyObject *iter)
         return -1;
     }
 
-    v = PyNumber_AsSsize_t(item, NULL);
+    v = PyNumber_AsSsize_t(item, PyExc_OverflowError);
     Py_DECREF(item);
     if (v == -1 && PyErr_Occurred())
         return -1;
@@ -2829,6 +2949,10 @@ static PyMethodDef module_functions[] = {
      count_n_doc},
     {"parity",           (PyCFunction) parity,           METH_O,
      parity_doc},
+    {"adjacent_xor",     (PyCFunction) adjacent_xor,     METH_O,
+     adjacent_xor_doc},
+    {"prefix_xor",       (PyCFunction) prefix_xor,       METH_O,
+     prefix_xor_doc},
     {"xor_indices",      (PyCFunction) xor_indices,      METH_O,
      xor_indices_doc},
     {"count_and",        (PyCFunction) count_and,        METH_VARARGS,

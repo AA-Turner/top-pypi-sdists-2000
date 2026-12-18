@@ -69,6 +69,7 @@ from datamodel_code_generator._module_paths import (
 from datamodel_code_generator._mro import c3_merge as c3_merge
 from datamodel_code_generator._name_words import pascal_words
 from datamodel_code_generator._parse_memo import PARSE_MEMO, MemoTable
+from datamodel_code_generator._parsed_roots import parsed_roots_restarted
 from datamodel_code_generator._parser_context import ParserSourceContext
 from datamodel_code_generator._paths import absolute_form, input_files_under, working_directory
 from datamodel_code_generator._python_syntax import normalize_newlines as normalize_newlines
@@ -1546,6 +1547,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         self.type_overrides: dict[str, str] = config.type_overrides or {}
         self.type_overrides_replace_whole_type: bool = config.type_overrides_replace_whole_type
         self.use_x_python_type_as_written: bool = config.use_x_python_type_as_written
+        self.use_x_python_type_for_every_object: bool = config.use_x_python_type_for_every_object
         self.use_bytes_for_content_media_type: bool = config.use_bytes_for_content_media_type
         self.use_bounds_for_float_const: bool = config.use_bounds_for_float_const
         self._unavailable_imports: dict[tuple[str | None, str], str] = {}
@@ -2582,14 +2584,26 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         contexts: list[ModuleContext],
         model_imports: dict[DataModel, tuple[Import, ...]],
     ) -> None:
-        """Merge producer-registered imports only on the runtime-expression path."""
+        """Merge producer-registered imports only on the runtime-expression path.
+
+        A model whose output takes no deserialized default value (``SUPPORTS_DESERIALIZED_DEFAULT_VALUES``, a
+        TypedDict) and a type alias (``IS_ALIAS``) write no field default, so they add none of the imports that only a
+        default of their fields names.
+        """
         if not self._has_runtime_expressions:
             return
         for ctx in contexts:
             for model in ctx.models:
                 runtime_imports: list[Import] = []
                 for field, hint_type in _hint_data_types(model):
-                    runtime_imports.extend(field.runtime_expression_imports)
+                    unwritten = (
+                        ()
+                        if model.SUPPORTS_DESERIALIZED_DEFAULT_VALUES and not model.IS_ALIAS
+                        else runtime_expression_imports(field.default)
+                    )
+                    runtime_imports.extend(
+                        import_ for import_ in field.runtime_expression_imports if import_ not in unwritten
+                    )
                     for data_type in hint_type.all_data_types:
                         runtime_imports.extend(data_type.runtime_expression_imports)
                 if runtime_imports:
@@ -3027,6 +3041,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         collect_model_metadata: bool = False,  # noqa: FBT001, FBT002
     ) -> str | dict[tuple[str, ...], Result]:
         """Parse schema and generate code, returning single file or module dict."""
+        parsed_roots_restarted()
         suppress_parse_warnings = self.run_context.suppress_parse_warnings
         run: _PipelineRun[ParseConfig, ModuleContext, Result] = _PipelineRun(
             _ParseArgs(

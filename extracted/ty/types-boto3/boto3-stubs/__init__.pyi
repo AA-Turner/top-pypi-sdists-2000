@@ -222,7 +222,7 @@ from types_boto3_health.client import HealthClient
 from types_boto3_healthlake.client import HealthLakeClient
 from types_boto3_iam.client import IAMClient
 from types_boto3_iam.service_resource import IAMServiceResource
-from types_boto3_iam_toolbox.client import IAMToolboxPreviewClient
+from types_boto3_iam_toolbox.client import IAMToolboxClient
 from types_boto3_identitystore.client import IdentityStoreClient
 from types_boto3_imagebuilder.client import ImagebuilderClient
 from types_boto3_importexport.client import ImportExportClient
@@ -4134,9 +4134,9 @@ def client(
     aws_session_token: str | None = ...,
     config: Config | None = ...,
     aws_account_id: str | None = ...,
-) -> IAMToolboxPreviewClient:
+) -> IAMToolboxClient:
     """
-    Create client for IAMToolboxPreview service.
+    Create client for IAMToolbox service.
     """
 
 @overload

@@ -21,11 +21,11 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 use tracing::{Instrument, debug, info_span, instrument, warn};
 
 use uv_auth::CredentialsCache;
-use uv_cache::{Cache, CacheBucket, CacheEntry, CacheShard, Removal, WheelCache};
+use uv_cache::{Cache, CacheBucket, CacheCleanup, CacheEntry, CacheShard, Removal, WheelCache};
 use uv_cache_info::CacheInfo;
 use uv_client::{
-    BaseClientBuilder, CacheControl, CachedClientError, Connectivity, DataWithCachePolicy,
-    RegistryClient, RetryState,
+    BaseClientBuilder, BoundedDownload, CacheControl, CachedClientError, Connectivity,
+    DataWithCachePolicy, DownloadTooLarge, RegistryClient, RetryState,
 };
 use uv_configuration::{BuildKind, BuildOutput, NoSources};
 use uv_distribution_filename::{SourceDistExtension, WheelFilename};
@@ -2576,12 +2576,18 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             _ => None,
         };
 
+        let download_limit = match source {
+            BuildableSource::Dist(SourceDist::Registry(dist)) => {
+                dist.download_limit(self.build_context.locations())
+            }
+            _ => expected_size,
+        };
+        let reader = BoundedDownload::new(reader, download_limit);
         let archive = ValidatedSourceArchive::extract(
             reader.compat(),
             source,
             ext,
             self.build_context.cache(),
-            self.build_context.tar_backend(),
             ArchiveValidation {
                 extra_algorithms: &HTTP_DEFAULT_HASH_ALGORITHMS,
                 hash_policy,
@@ -2590,7 +2596,8 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             },
         )
         .instrument(info_span!("download_source_dist", source_dist = %source))
-        .await?;
+        .await
+        .map_err(|err| DownloadTooLarge::from_error(&err).map_or(err, Error::DownloadTooLarge))?;
         let metadata = archive.persist(target).await?;
         Ok((metadata.hashes, metadata.size))
     }
@@ -2613,7 +2620,6 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
             source,
             archive.ext(),
             self.build_context.cache(),
-            self.build_context.tar_backend(),
             ArchiveValidation {
                 extra_algorithms: self.output_hash.as_slice(),
                 hash_policy: ArtifactHashPolicy::required(hash_policy),
@@ -3003,7 +3009,7 @@ impl<'a, T: BuildContext> SourceDistributionBuilder<'a, T> {
 }
 
 /// Prune any unused source distributions from the cache.
-pub fn prune(cache: &Cache) -> Result<Removal, Error> {
+pub fn prune(cache: &CacheCleanup) -> Result<Removal, Error> {
     let mut removal = cache.removal();
 
     let bucket = cache.bucket(CacheBucket::SourceDistributions);

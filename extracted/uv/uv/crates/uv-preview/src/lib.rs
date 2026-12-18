@@ -425,10 +425,6 @@ pub enum PreviewFeature {
     /// allowed by the selected binary and build policies. For example, when source builds are
     /// disabled, hashes for source distributions are omitted.
     ArtifactHashFiltering,
-    /// uv identifies cached wheel archives by a digest of their contents. Matching archive contents
-    /// can share a cache entry, reducing duplication when the same wheel contents are encountered
-    /// more than once.
-    ContentAddressedCache,
     /// uv omits `exclude-newer-package` entries from the lockfile when the corresponding packages
     /// are absent from the resolved dependencies. This keeps cutoffs for unrelated packages out of
     /// `uv.lock`.
@@ -482,6 +478,12 @@ pub enum PreviewFeature {
     /// Add support for publish attestations with `uv publish`. Generating attestations requires
     /// trusted publishing.
     PypiAttestations,
+    /// In configuration files, `exclude-newer` and `exclude-newer-package` reject dates and
+    /// datetimes without a UTC offset. The command line and `UV_EXCLUDE_NEWER` still accept
+    /// local dates and use the system time zone.
+    LocalDateExcludeNewer,
+    /// Enables [system certificates](../concepts/authentication/certificates.md) by default on Linux.
+    SystemCertsDefault,
 }
 
 impl Display for PreviewFeature {

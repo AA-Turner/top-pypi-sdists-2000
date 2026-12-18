@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: stripe
-Version: 17.1.0
+Version: 17.2.0
 Summary: Python bindings for the Stripe API
 Keywords: stripe,api,payments
 Author-email: Stripe <support@stripe.com>

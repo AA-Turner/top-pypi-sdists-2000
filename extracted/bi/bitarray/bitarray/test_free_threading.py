@@ -28,9 +28,9 @@ assert sysconfig.get_config_var("Py_GIL_DISABLED")
 
 from bitarray import bitarray, decodetree, frozenbitarray
 from bitarray.util import (
-    any_and, ba2base, ba2hex, base2ba, byteswap,
+    adjacent_xor, any_and, ba2base, ba2hex, base2ba, byteswap,
     canonical_decode, correspond_all, count_and, count_n,
-    count_or, count_xor, deserialize, hex2ba, parity,
+    count_or, count_xor, deserialize, hex2ba, parity, prefix_xor,
     rl_encode, rl_decode,
     sc_decode, sc_encode, serialize, subset,
     vl_decode, vl_encode, xor_indices,
@@ -264,6 +264,8 @@ class FreeThreadedStressTests(unittest.TestCase):
                 lambda: operator.invert(a),
                 lambda: operator.mul(a, 2),
                 lambda: a.buffer_info(),
+                lambda: adjacent_xor(a),
+                lambda: prefix_xor(a),
                 lambda: serialize(a),
                 lambda: sc_encode(a),
                 lambda: rl_encode(a),
@@ -472,6 +474,61 @@ class FreeThreadedStressTests(unittest.TestCase):
         self.run_workers(holder, holder, resizer)
         self.assert_invariants(a)
 
+    def test_release_imported_buffer_concurrently(self):
+        "Concurrent release calls expose either the imported or empty state."
+        nbytes = min(NBITS // 8, 128)
+        payload = b"\x69" * nbytes
+        backing = bytearray(payload)
+        a = bitarray(buffer=backing)
+
+        def releaser():
+            for i in range(ROUNDS * 2):
+                a._release()
+                self.yield_periodically(i)
+
+        def reader():
+            for i in range(ROUNDS * 2):
+                self.assertIn(a.tobytes(), (payload, b""))
+                info = a.buffer_info()
+                self.assertIn((info.nbytes, info.imported),
+                              ((nbytes, True), (0, False)))
+                self.yield_periodically(i)
+
+        self.run_workers(releaser, releaser, reader, reader)
+        self.assertEqual(a, bitarray())
+        backing.extend(b"x")
+
+    def test_release_with_concurrent_exports(self):
+        "Release must not invalidate memoryviews acquired concurrently."
+        nbytes = min(NBITS // 8, 128)
+        payload = b"\x69" * nbytes
+        backing = bytearray(payload)
+        a = bitarray(buffer=backing)
+
+        def exporter():
+            for i in range(ROUNDS * 2):
+                view = memoryview(a)
+                try:
+                    self.assertIn(view.nbytes, (0, nbytes))
+                    if view.nbytes:
+                        self.assertEqual(view.tobytes(), payload)
+                    self.yield_periodically(i)
+                finally:
+                    view.release()
+
+        def releaser():
+            for i in range(ROUNDS * 3):
+                try:
+                    a._release()
+                except BufferError:
+                    pass
+                self.yield_periodically(i)
+
+        self.run_workers(exporter, exporter, releaser, releaser)
+        a._release()
+        self.assertEqual(a, bitarray())
+        backing.extend(b"x")
+
     def test_unrelated_buffer_aliases_do_not_crash(self):
         "Independent locks cannot ensure coherent aliases, only memory safety."
         nbytes = min(NBITS // 8, 128)
@@ -596,6 +653,25 @@ class FreeThreadedStressTests(unittest.TestCase):
             self.assertLess(position, nbits)
             self.assertEqual(a[position], 1)
 
+        # Force concurrent setup and use of the tables cached by a shared
+        # search iterator.  The match lies beyond the initial scalar search.
+        table_a = bitarray(8192)
+        table_a.setall(0)
+        table_sub = bitarray("11")
+        table_pos = 4096
+        table_a[table_pos:table_pos + len(table_sub)] = table_sub
+        search = table_a.search(table_sub)
+        search_results = [[] for _ in range(4)]
+        self.run_workers(
+            *(lambda result=result: consume(search, result)
+              for result in search_results)
+        )
+        positions = [
+            position for result in search_results for position in result
+        ]
+        self.assertTrue(positions)
+        self.assertEqual(set(positions), {table_pos})
+
         decode = a.decode(code)
         decode_results = [[] for _ in range(4)]
         self.run_workers(
@@ -661,6 +737,12 @@ class FreeThreadedStressTests(unittest.TestCase):
         hex_one = "f" * (nbits // 4)
         base_zero = "0" * nbits
         base_one = "1" * nbits
+        prefix_zero = bitarray(nbits, a.endian)
+        prefix_zero.setall(0)
+        prefix_one = bitarray("10" * (nbits // 2), a.endian)
+        adjacent_one = bitarray(nbits, a.endian)
+        adjacent_one.setall(0)
+        adjacent_one[0] = 1
 
         def writer():
             for i in range(ROUNDS * 2):
@@ -672,6 +754,8 @@ class FreeThreadedStressTests(unittest.TestCase):
                 self.assertIn(ba2hex(a), (hex_zero, hex_one))
                 self.assertIn(ba2base(2, a), (base_zero, base_one))
                 self.assertIn(parity(a), (0, 1))
+                self.assertIn(adjacent_xor(a), (prefix_zero, adjacent_one))
+                self.assertIn(prefix_xor(a), (prefix_zero, prefix_one))
                 self.assertIsInstance(xor_indices(a), int)
                 self.assertIsInstance(ssqi(a), int)
                 self.assertIsInstance(ssqi(a, 2), int)

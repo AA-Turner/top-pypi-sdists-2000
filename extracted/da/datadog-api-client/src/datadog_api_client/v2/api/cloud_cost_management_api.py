@@ -3,12 +3,15 @@
 # Copyright 2019-Present Datadog, Inc.
 from __future__ import annotations
 
+import collections
 from typing import Any, Dict, List, Union
 import warnings
 
 from datadog_api_client.api_client import ApiClient, Endpoint as _Endpoint
 from datadog_api_client.configuration import Configuration
 from datadog_api_client.model_utils import (
+    set_attribute_from_path,
+    get_attribute_from_path,
     UnsetType,
     unset,
     UUID,
@@ -66,6 +69,9 @@ from datadog_api_client.v2.model.gcp_usage_cost_config_patch_request import GCPU
 from datadog_api_client.v2.model.oci_configs_response import OCIConfigsResponse
 from datadog_api_client.v2.model.cost_recommendation_array import CostRecommendationArray
 from datadog_api_client.v2.model.recommendations_filter_request import RecommendationsFilterRequest
+from datadog_api_client.v2.model.cost_recommendation_data import CostRecommendationData
+from datadog_api_client.v2.model.recommendations_aggregate_response import RecommendationsAggregateResponse
+from datadog_api_client.v2.model.recommendations_aggregate_request import RecommendationsAggregateRequest
 from datadog_api_client.v2.model.cost_tag_descriptions_response import CostTagDescriptionsResponse
 from datadog_api_client.v2.model.cost_tag_description_response import CostTagDescriptionResponse
 from datadog_api_client.v2.model.cost_tag_description_upsert_request import CostTagDescriptionUpsertRequest
@@ -103,6 +109,26 @@ class CloudCostManagementApi:
         if api_client is None:
             api_client = ApiClient(Configuration())
         self.api_client = api_client
+
+        self._aggregate_cost_recommendations_endpoint = _Endpoint(
+            settings={
+                "response_type": (RecommendationsAggregateResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/cost/recommendations/aggregate",
+                "operation_id": "aggregate_cost_recommendations",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (RecommendationsAggregateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
 
         self._create_cost_awscur_config_endpoint = _Endpoint(
             settings={
@@ -2216,6 +2242,55 @@ class CloudCostManagementApi:
             api_client=api_client,
         )
 
+    def aggregate_cost_recommendations(
+        self,
+        body: RecommendationsAggregateRequest,
+    ) -> RecommendationsAggregateResponse:
+        """Aggregate cost recommendations.
+
+        Compute counts, sums, and other aggregations over cost recommendations, grouped by fields and
+        optionally over time. Use it for totals and breakdowns, and ``SearchCostRecommendations`` to list
+        the recommendations themselves.
+
+        Recommendations are generated once a day for each organization. Each run, called a generation,
+        is a complete snapshot of the organization's recommendations, and all of its events carry the
+        time of the run. The request aggregates the events with ``from`` <= timestamp < ``to`` (returned in
+        ``meta.window`` ). Any 24-hour range holds exactly one generation, so the default range, the last
+        24 hours, aggregates the current recommendations. A compute without ``type`` is a ``total`` , one value
+        per bucket, unless it sets ``interval`` or the range holds more than one generation; then it is a
+        ``timeseries``. With ``interval: 1d`` , the default, each point is one generation, and its ``time`` is
+        00:00 UTC on the day of that generation. ``interval`` is a whole number of days, and a timeseries can have
+        at most 100 points. A ``type: total`` compute over more than one generation aggregates every
+        generation in the range, so ``count`` counts each recommendation once per generation it is in;
+        use ``cardinality`` of ``@id`` to count distinct recommendations.
+
+        ``@a.b`` refers to the recommendation attribute ``a.b`` ( ``custom.a.b`` in a search ``projection`` ), and a
+        bare ``a`` refers to the tag ``a`` ( ``tag.a`` in a search ``projection`` ). Group by ``@cloud_provider``
+        along with ``@resource_type`` , because a resource type name isn't unique across cloud providers.
+
+        Savings and costs are daily amounts, so a ``sum`` over one generation, such as the default range or a
+        point with ``interval: 1d`` , is a daily total: multiply it by 30 for a monthly amount or by 365 for a
+        yearly amount. A ``sum`` over several generations adds up each generation's daily amount.
+        Any compute on ``@potential_daily_savings`` or ``@daily_cost`` , except ``count`` and ``cardinality`` , is
+        monetary. Datadog never combines amounts in different currencies, so the response also groups the
+        buckets by currency and gives it in each bucket's ``currency``. Computes on other money attributes
+        aren't grouped by currency; add their currency attribute to ``group_by`` yourself.
+
+        Buckets use the status recorded with each recommendation, which can take up to about 3 minutes to
+        reflect a dismissal or work item change. ``meta.recently_changed`` says how many matching
+        recommendations changed status in that time, so may be counted under their previous status.
+
+        The response isn't paginated: each ``group_by`` field returns at most its ``limit`` buckets. A request
+        that doesn't complete in time returns a 504 error; retry it later.
+
+        :type body: RecommendationsAggregateRequest
+        :rtype: RecommendationsAggregateResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._aggregate_cost_recommendations_endpoint.call_with_http_info(**kwargs)
+
     def create_cost_awscur_config(
         self,
         body: AwsCURConfigPostRequest,
@@ -3696,6 +3771,37 @@ class CloudCostManagementApi:
 
         List cost recommendations matching a filter, with pagination and sorting.
 
+        Recommendations are generated once a day for each organization. Each run, called a generation,
+        is a complete snapshot of the organization's recommendations, and all of its events carry the
+        time of the run. The request reads the events with ``from`` <= timestamp < ``to`` (returned in
+        ``meta.window`` ). Any 24-hour range holds exactly one generation, so the default range, the last
+        24 hours, returns the current recommendations. A longer range returns every generation in it:
+        each recommendation appears once per generation, and each row's ``timestamp`` is the time of its
+        generation. For example, to get a resource's recommendation history, filter on
+        ``@dd_resource_key:<key>`` , set ``from`` to ``now-30d`` , and sort by ``timestamp`` in ascending order.
+        Leave out ``from`` and ``to`` to get only the current recommendations.
+
+        In ``filter`` , ``sort`` , and ``projection`` , ``@a.b`` refers to the recommendation attribute ``a.b`` , which
+        ``projection`` returns in ``custom.a.b`` , and a bare ``a`` refers to the tag ``a`` , which ``projection``
+        returns in ``tag.a``.
+
+        Savings and costs are daily amounts in the organization's Cloud Cost Management display currency,
+        the same amounts as the ``@potential_daily_savings`` and ``@daily_cost`` attributes and the monetary
+        computes of ``AggregateCostRecommendations``. Multiply them by 30 for a monthly amount or by 365 for
+        a yearly amount.
+
+        Status is live when the time range holds only the latest generation, as the default range does:
+        the ``status`` attribute, ``view`` , and a projected ``@status`` include dismissals and work item
+        changes made in the last few minutes, which the ``@status`` attribute can take up to about
+        3 minutes to reflect. Otherwise, for any range that includes an older generation (even one alone),
+        every row, including those of the latest generation, is returned as stored: ``status`` , a projected
+        ``@status`` , and ``view`` use the stored status.
+
+        To get the next page, send the same request with ``page[token]`` set to ``meta.page.next_page_token``.
+        With absolute ``from`` and ``to`` , the pages are stable. Without them, or with relative times such as
+        ``now-7d`` , the time range moves with the current time, so a paging loop that runs while a
+        generation enters or leaves the range can skip or repeat rows.
+
         :type body: RecommendationsFilterRequest
         :param page_size: Number of results per page, from 1 to 5000. Defaults to 50.
         :type page_size: int, optional
@@ -3713,6 +3819,48 @@ class CloudCostManagementApi:
         kwargs["body"] = body
 
         return self._search_cost_recommendations_endpoint.call_with_http_info(**kwargs)
+
+    def search_cost_recommendations_with_pagination(
+        self,
+        body: RecommendationsFilterRequest,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_token: Union[str, UnsetType] = unset,
+    ) -> collections.abc.Iterable[CostRecommendationData]:
+        """Search cost recommendations.
+
+        Provide a paginated version of :meth:`search_cost_recommendations`, returning all items.
+
+        :type body: RecommendationsFilterRequest
+        :param page_size: Number of results per page, from 1 to 5000. Defaults to 50.
+        :type page_size: int, optional
+        :param page_token: Pagination token from a previous response.
+        :type page_token: str, optional
+
+        :return: A generator of paginated results.
+        :rtype: collections.abc.Iterable[CostRecommendationData]
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_token is not unset:
+            kwargs["page_token"] = page_token
+
+        kwargs["body"] = body
+
+        local_page_size = get_attribute_from_path(kwargs, "page_size", 50)
+        endpoint = self._search_cost_recommendations_endpoint
+        set_attribute_from_path(kwargs, "page_size", local_page_size, endpoint.params_map)
+        pagination = {
+            "limit_value": local_page_size,
+            "results_path": "data",
+            "cursor_param": "page_token",
+            "cursor_path": "meta.page.next_page_token",
+            "endpoint": endpoint,
+            "kwargs": kwargs,
+        }
+        return endpoint.call_with_http_info_paginated(pagination)
 
     def update_cost_account_filters(
         self,

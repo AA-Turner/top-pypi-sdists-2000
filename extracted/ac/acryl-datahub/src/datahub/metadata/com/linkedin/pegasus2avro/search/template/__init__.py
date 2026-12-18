@@ -44,6 +44,7 @@ from ......schema_classes import SearchTemplateRouteMatchClass
 from ......schema_classes import SearchTemplateScopeClass
 from ......schema_classes import SearchTemplateScoreModeClass
 from ......schema_classes import SearchTemplateSearchTypeClass
+from ......schema_classes import SearchTemplateTypeClass
 from ......schema_classes import StructuredPropertyClauseClass
 from ......schema_classes import StructuredPropertyOperatorClass
 from ......schema_classes import StructuredPropertyQueryClass
@@ -87,6 +88,7 @@ SearchTemplateRouteMatch = SearchTemplateRouteMatchClass
 SearchTemplateScope = SearchTemplateScopeClass
 SearchTemplateScoreMode = SearchTemplateScoreModeClass
 SearchTemplateSearchType = SearchTemplateSearchTypeClass
+SearchTemplateType = SearchTemplateTypeClass
 StructuredPropertyClause = StructuredPropertyClauseClass
 StructuredPropertyOperator = StructuredPropertyOperatorClass
 StructuredPropertyQuery = StructuredPropertyQueryClass

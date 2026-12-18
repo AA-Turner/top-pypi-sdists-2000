@@ -25,14 +25,13 @@ use uv_publish::{
 };
 use uv_redacted::SafeUrl;
 use uv_settings::EnvironmentOptions;
-use uv_static::TarBackend;
 use uv_warnings::{warn_user, warn_user_once};
 
 use crate::reporters::PublishReporter;
 
 /// Publish distributions to a package index.
 pub async fn publish(
-    paths: Vec<String>,
+    paths: impl IntoIterator<Item = String>,
     publish_url: SafeUrl,
     trusted_publishing: TrustedPublishing,
     keyring_provider: KeyringProviderType,
@@ -133,14 +132,16 @@ pub async fn publish(
         .read_timeout(environment.http_read_timeout_upload)
         .connect_timeout(environment.http_connect_timeout)
         .client_name("upload")
-        .build()?;
+        .build()
+        .map_err(UvError::from)?;
     // For OIDC (trusted publishing), we need retries (GitHub's networking is unreliable)
     // and default timeouts.
     let oidc_client = client_builder
         .clone()
         .auth_integration(AuthIntegration::NoAuthMiddleware)
         .client_name("oidc")
-        .build()?;
+        .build()
+        .map_err(UvError::from)?;
 
     // Required signing needs a trusted publisher. Don't fall back to other credentials on error.
     let trusted_publishing = match (trusted_publishing, attestations) {
@@ -172,7 +173,6 @@ pub async fn publish(
         &upload_client,
         &oidc_client,
         client_builder.retry_policy(),
-        TarBackend::from_env(),
     )
     .with_credentials_prompt(credentials_prompt.clone());
     if let Some(index_url) = check_url {

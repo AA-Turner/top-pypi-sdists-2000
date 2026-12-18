@@ -20,6 +20,7 @@ import io
 import math
 import os
 import pathlib
+import random
 import re
 import string
 import sys
@@ -334,6 +335,13 @@ class _Globals:
         self.small_glyph_heights = 0
         self.subset_fontnames = 0
         self.skip_quad_corrections = 0
+        
+        # We default to making Annot.rect fallback to Annot.bounds if
+        # pdf_annot_rect() raises an exception.
+        #
+        # However this is set to false when running tests, so that we don't
+        # rely on it in our code (see conftest.py).
+        self.annot_rect_fallback = True
 
 _globals = _Globals()
 
@@ -900,6 +908,14 @@ class Annot:
         ao = mupdf.pdf_annot_obj(self.this)
         ret = JM_annot_border(ao)
         return ret
+    
+    @property
+    def bounds(self):
+        val = mupdf.pdf_bound_annot(self.this)
+        val = Rect(val)
+        p = self.get_parent()
+        val *= p.derotation_matrix
+        return val
 
     def clean_contents(self, sanitize=1):
         """Clean appearance contents stream."""
@@ -1279,11 +1295,18 @@ class Annot:
     @property
     def rect(self):
         """annotation rectangle"""
-        if g_use_extra:
-            val = extra.Annot_rect3( self.this)
-        else:
-            val = mupdf.pdf_bound_annot(self.this)
-        val = Rect(val)
+        try:
+            if g_use_extra:
+                val = extra.Annot_rect3( self.this)
+            else:
+                val = mupdf.pdf_annot_rect(self.this)
+            val = Rect(val)
+        except Exception as e:
+            if _globals.annot_rect_fallback:
+                warnings.warn(f'Annot.rect: using annot bounds because no rect available: {e}')
+                return self.bounds
+            else:
+                raise
         
         # Caching self.parent_() reduces 1000x from 0.07 to 0.04.
         #
@@ -1816,7 +1839,7 @@ class Annot:
                         TOOLS._le_slash)
             le_funcs_range = range(1, len(le_funcs))
             d = 2 * max(1, self.border["width"])
-            rect = self.rect + (-d, -d, d, d)
+            rect = self.bounds + (-d, -d, d, d)
             ap_updated = True
             points = self.vertices
             if line_end_le in le_funcs_range:
@@ -1858,18 +1881,18 @@ class Annot:
         if rot == -1:  # nothing to change
             return
 
-        M = (self.rect.tl + self.rect.br) / 2  # center of annot rect
+        M = (self.bounds.tl + self.bounds.br) / 2  # center of annot rect
 
         if rot == 0:  # undo rotations
             if abs(apnmat - Matrix(1, 1)) < 1e-5:
                 return  # matrix already is a no-op
-            quad = self.rect.morph(M, ~apnmat)  # derotate rect
+            quad = self.bounds.morph(M, ~apnmat)  # derotate rect
             self.set_rect(quad.rect)
             self.set_apn_matrix(Matrix(1, 1))  # appearance matrix = no-op
             return
 
         mat = Matrix(rot)
-        quad = self.rect.morph(M, mat)
+        quad = self.bounds.morph(M, mat)
         self.set_rect(quad.rect)
         self.set_apn_matrix(apnmat * mat)
 
@@ -3511,7 +3534,7 @@ class Document:
                 tar_co = acro.pdf_dict_put_array(PDF_NAME("CO"), 5)
         else:
             # target is no Form PDF, so copy over source AcroForm
-            acro = mupdf.pdf_deep_copy_obj(get_acroform(src))  # make a copy
+            acro = mupdf.pdf_deep_copy_obj(mupdf.pdf_resolve_indirect(get_acroform(src)))  # make a copy
 
             # Clear "Fields" and "CO" arrays: will be populated by page fields.
             # This is required to avoid copying unneeded objects.
@@ -4176,7 +4199,7 @@ class Document:
                     i = i * (-1)
                     mupdf.pdf_dict_put_int( item, PDF_NAME('Count'), i)
 
-    def get_form_fields(self, repair=False, verbose=False):
+    def get_form_fields(self, *, repair=False, verbose=False):
         """Return a FormFields object."""
         from .unified_field_model import FormFields
         return FormFields(self, repair=repair, verbose=verbose)
@@ -5572,25 +5595,54 @@ class Document:
         #log( 'insert_pdf(): returning')
 
     def recalculate_form(self):
-        """Recalculate the PDF form fields having /AA/C JavaScripts.
+        """Recalculate fields having /AA/C JavaScript actions.
 
-        We first remove all existing appearance dictionaries to
-        enforce their regeneration via JavaScript code."""
-
+        Locate all widgets belonging to fields in the AcroForm /CO array,
+        remove their existing appearances, execute the calculations, and
+        regenerate the widget appearances from the calculated values.
+        """
         pdfdoc = _as_pdf_document(self)  # underlying PDF document
+        visited = set()  # keep track of visited objects to avoid cycles
 
-        def drop_appearances(obj, visited):
-            """Recursively remove /AP objects."""
+        # for each page xref collect widget xrefs of CO fields
+        pages = collections.defaultdict(set)
+        page_missing = set()  # xrefs of widgets without a /P (page reference)
+
+        def collect_co_widgets(obj, visited, pages, page_missing):
+            """Recursively collect widgets belonging to a /CO field."""
             xref = obj.pdf_to_num()
             if xref in visited:  # avoid any cycles
                 return
             visited.add(xref)
 
-            obj.pdf_dict_del(PDF_NAME("AP"))  # is a no-op if not found
+            if obj.pdf_dict_get(PDF_NAME("Subtype")).pdf_to_name() == "Widget":
+                page_xref = obj.pdf_dict_get(PDF_NAME("P")).pdf_to_num()
+                if page_xref:
+                    pages[page_xref].add(obj.pdf_to_num())
+                else:
+                    page_missing.add(obj.pdf_to_num())
 
             kids = obj.pdf_dict_get(PDF_NAME("Kids"))
             for i in range(kids.pdf_array_len()):
-                drop_appearances(kids.pdf_array_get(i), visited)
+                collect_co_widgets(kids.pdf_array_get(i), visited, pages, page_missing)
+
+        def find_missing_pages(page_missing, pages):
+            """Find page xrefs for widgets missing a /P (page reference)."""
+            for i in range(self.page_count):
+                if not page_missing:
+                    break
+                page_obj = mupdf.pdf_lookup_page_obj(pdfdoc, i)
+                page_xref = page_obj.pdf_to_num()
+                annots = mupdf.pdf_dict_get(page_obj, PDF_NAME("Annots"))
+                for j in range(annots.pdf_array_len()):
+                    widget_obj = annots.pdf_array_get(j)
+                    widget_xref = widget_obj.pdf_to_num()
+                    if widget_xref in page_missing:
+                        page_missing.discard(widget_xref)
+                        pages[page_xref].add(widget_xref)
+                        widget_obj.pdf_dict_put_indirect(PDF_NAME("P"), page_xref)
+                        if not page_missing:
+                            break
 
         # relevant fields are in the following global array
         CO = mupdf.pdf_dict_getl(
@@ -5599,10 +5651,24 @@ class Document:
             PDF_NAME("AcroForm"),
             PDF_NAME("CO"),
         )
-        visited = set()
+        CO_len = CO.pdf_array_len()
+        if not CO_len:  # no cross-field calculations found
+            return
 
-        for i in range(CO.pdf_array_len()):
-            drop_appearances(CO.pdf_array_get(i), visited)
+        for i in range(CO_len):
+            collect_co_widgets(CO.pdf_array_get(i), visited, pages, page_missing)
+
+        if page_missing:
+            # some widgets had no /P (page reference), so we must scan all
+            # /Annots arrays of all pages
+            find_missing_pages(page_missing, pages)
+            if page_missing:  # still some widgets without a page reference
+                raise RuntimeError(f"Cannot find pages for widgets: {page_missing}")
+
+        for page_xref in pages.keys():
+            for widget_xref in pages[page_xref]:
+                obj = mupdf.pdf_load_object(pdfdoc, widget_xref)
+                obj.pdf_dict_del(PDF_NAME("AP"))
 
         # enable JavaScript and regenerate all cross-calculated fields
         try:
@@ -5610,9 +5676,18 @@ class Document:
             if not mupdf.pdf_js_supported(pdfdoc):
                 raise RuntimeError("JavaScript engine failure")
             mupdf.pdf_calculate_form(pdfdoc)
+
+            # regenerate /AP/N for all Widgets of CO fields
+            for page_xref in pages.keys():
+                page_obj = mupdf.pdf_load_object(pdfdoc, page_xref)
+                pno = mupdf.pdf_lookup_page_number(pdfdoc, page_obj)
+                page = self.load_page(pno)
+                for widget_xref in pages[page_xref]:
+                    widget = page.load_widget(widget_xref)
+                    widget.update()
+
         except Exception as e:
             raise RuntimeError(f"cannot recalculate the PDF") from e
-            return
 
     @property
     def is_dirty(self):
@@ -12557,7 +12632,7 @@ class Page:
             state = {
                 "annot": annot,
                 "type": annot_type,
-                "rect": Rect(annot.rect),
+                "rect": Rect(annot.bounds),
                 "apn_matrix": Matrix(annot.apn_matrix),
             }
             if annot_type == mupdf.PDF_ANNOT_FREE_TEXT:
@@ -13315,15 +13390,7 @@ class Page:
         clip = r * ~page.transformation_matrix
 
         # Create a unique image reference name.
-        ilst = [i[7] for i in doc.get_page_images(page.number)]
-        ilst += [i[1] for i in doc.get_page_xobjects(page.number)]
-        ilst += [i[4] for i in doc.get_page_fonts(page.number)]
-        n = "fzImg"  # 'pymupdf image'
-        i = 0
-        _imgname = n + "0"  # first name candidate
-        while _imgname in ilst:
-            i += 1
-            _imgname = n + str(i)  # try new name
+        _imgname = f'fzImg-{_make_unique_id()}'
 
         if overlay:
             page.wrap_contents()  # ensure a balanced graphics state
@@ -13840,18 +13907,8 @@ class Page:
 
         matrix = calc_matrix(src_rect, tar_rect, keep=keep_proportion, rotate=rotate)
 
-        # list of existing /Form /XObjects
-        ilst = [i[1] for i in doc.get_page_xobjects(page.number)]
-        ilst += [i[7] for i in doc.get_page_images(page.number)]
-        ilst += [i[4] for i in doc.get_page_fonts(page.number)]
-
-        # create a name not in that list
-        n = "fzFrm"
-        i = 0
-        _imgname = n + "0"
-        while _imgname in ilst:
-            i += 1
-            _imgname = n + str(i)
+        # Make a unique name.
+        _imgname = f'fzFrm-{_make_unique_id()}'
 
         isrc = docsrc._graft_id  # used as key for graftmaps
         if doc._graft_id == isrc:
@@ -19231,8 +19288,15 @@ def _remove_dest_range(pdf, numbers):
                 target = mupdf.pdf_array_get( dest, 0)
                 pno = mupdf.pdf_lookup_page_number( pdf, target)
             elif mupdf.pdf_is_string( dest):
-                location, _, _ = mupdf.fz_resolve_link( pdf.super(), mupdf.pdf_to_text_string( dest))
-                pno = location.page
+                try:
+                    location, _, _ = mupdf.fz_resolve_link( pdf.super(), mupdf.pdf_to_text_string( dest))
+                except Exception:
+                    # We're only looking for links that are definitely to
+                    # one of the deleted pages, so we don't care if we can't
+                    # resolve the link.
+                    pass
+                else:
+                    pno = location.page
             if pno < 0: # page number lookup did not work
                 continue
             n1 = pno
@@ -19445,13 +19509,7 @@ def JM_add_annot_id(annot, stem):
     assert isinstance(annot, mupdf.PdfAnnot)
     page = _pdf_annot_page(annot)
     annot_obj = mupdf.pdf_annot_obj( annot)
-    names = JM_get_annot_id_list(page)
-    i = 0
-    while 1:
-        stem_id = f'{JM_annot_id_stem}-{stem}{i}'
-        if stem_id not in names:
-            break
-        i += 1
+    stem_id = f'{JM_annot_id_stem}-{stem}-{_make_unique_id()}'
     response = JM_StrAsChar(stem_id)
     name = mupdf.pdf_new_string( response, len(response))
     mupdf.pdf_dict_puts(annot_obj, "NM", name)
@@ -21597,8 +21655,8 @@ def _make_image_dict(img, img_dict):
                     mupdf.FzColorParams(mupdf.fz_default_color_params),
               )
         ext = "png"
-    elif ext == "jpeg" and img.n() == 4:
-        # JPEG with CMYK: invert colors
+    elif ext == "jpeg" and img.n() == 4 and not img.mask().fz_image_size():
+        # JPEG with CMYK, no mask: invert colors
         res = mupdf.fz_new_buffer_from_image_as_jpeg(
                     img,
                     mupdf.FzColorParams(mupdf.fz_default_color_params),
@@ -26381,6 +26439,36 @@ class TOOLS:
     JM_annot_id_stem = 'fitz'
 
     fitz_config = JM_fitz_config()
+
+
+def _make_unique_id_base():
+    '''
+    Returns a short string representation of current time in seconds with three
+    decimal places, and a random int.
+    
+    For example `FNogB3y-Tcj`.
+    '''
+    chars = string.ascii_letters + string.digits
+    def to_str(n):
+        ret = ''
+        while n:
+            n, r = divmod(n, len(chars))
+            ret = chars[r] + ret
+        return ret
+    t = int(time.time() * 1000)
+    ret_t = to_str(t)
+    ret_r = to_str(random.randrange(len(chars)**3))
+    ret = f'{ret_t}-{ret_r}'
+    return ret
+
+g_unique_id_base = _make_unique_id_base()
+
+def _make_unique_id():
+    '''
+    Generates a short unique string id.
+    '''
+    i = TOOLS.gen_id()
+    return f'{g_unique_id_base}-{i}'
 
 
 # Callbacks not yet supported with cppyy.

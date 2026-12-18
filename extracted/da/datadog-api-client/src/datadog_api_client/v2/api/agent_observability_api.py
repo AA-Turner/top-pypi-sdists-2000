@@ -16,9 +16,6 @@ from datadog_api_client.model_utils import (
     UnsetType,
     unset,
 )
-from datadog_api_client.v2.model.llm_obs_custom_eval_config_list_response import LLMObsCustomEvalConfigListResponse
-from datadog_api_client.v2.model.llm_obs_custom_eval_config_response import LLMObsCustomEvalConfigResponse
-from datadog_api_client.v2.model.llm_obs_custom_eval_config_update_request import LLMObsCustomEvalConfigUpdateRequest
 from datadog_api_client.v2.model.llm_obs_annotated_interactions_by_trace_response import (
     LLMObsAnnotatedInteractionsByTraceResponse,
 )
@@ -48,6 +45,9 @@ from datadog_api_client.v2.model.llm_obs_annotation_queue_label_schema_response 
 from datadog_api_client.v2.model.llm_obs_annotation_queue_label_schema_update_request import (
     LLMObsAnnotationQueueLabelSchemaUpdateRequest,
 )
+from datadog_api_client.v2.model.llm_obs_custom_eval_config_list_response import LLMObsCustomEvalConfigListResponse
+from datadog_api_client.v2.model.llm_obs_custom_eval_config_response import LLMObsCustomEvalConfigResponse
+from datadog_api_client.v2.model.llm_obs_custom_eval_config_update_request import LLMObsCustomEvalConfigUpdateRequest
 from datadog_api_client.v2.model.llm_obs_experimentation_analytics_response import (
     LLMObsExperimentationAnalyticsResponse,
 )
@@ -543,7 +543,7 @@ class AgentObservabilityApi:
             settings={
                 "response_type": None,
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
-                "endpoint_path": "/api/unstable/llm-obs/config/evaluators/custom/{eval_name}",
+                "endpoint_path": "/api/v2/llm-obs/v1/evaluators/custom/{eval_name}",
                 "operation_id": "delete_llm_obs_custom_eval_config",
                 "http_method": "DELETE",
                 "version": "v2",
@@ -883,7 +883,7 @@ class AgentObservabilityApi:
             settings={
                 "response_type": (LLMObsCustomEvalConfigResponse,),
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
-                "endpoint_path": "/api/unstable/llm-obs/config/evaluators/custom/{eval_name}",
+                "endpoint_path": "/api/v2/llm-obs/v1/evaluators/custom/{eval_name}",
                 "operation_id": "get_llm_obs_custom_eval_config",
                 "http_method": "GET",
                 "version": "v2",
@@ -1062,7 +1062,7 @@ class AgentObservabilityApi:
             settings={
                 "response_type": (LLMObsCustomEvalConfigListResponse,),
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
-                "endpoint_path": "/api/unstable/llm-obs/config/evaluators/custom",
+                "endpoint_path": "/api/v2/llm-obs/v1/evaluators/custom",
                 "operation_id": "list_llm_obs_custom_eval_configs",
                 "http_method": "GET",
                 "version": "v2",
@@ -1935,7 +1935,7 @@ class AgentObservabilityApi:
             settings={
                 "response_type": None,
                 "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
-                "endpoint_path": "/api/unstable/llm-obs/config/evaluators/custom/{eval_name}",
+                "endpoint_path": "/api/v2/llm-obs/v1/evaluators/custom/{eval_name}",
                 "operation_id": "update_llm_obs_custom_eval_config",
                 "http_method": "PUT",
                 "version": "v2",
@@ -3590,7 +3590,7 @@ class AgentObservabilityApi:
     ) -> LLMObsSpansResponse:
         """List Agent Observability spans.
 
-        List Agent Observability spans matching the specified filters.
+        List Agent Observability spans matching the specified filters. To count, sum, rank, or join spans across many traces, avoid paging through this list when possible: use DDSQL ( ``ExecuteDdsqlTabularQuery`` with the ``dd.llm_observability`` table function; a scoped application key needs ``timeseries_query`` ) for counts, sums, joins, order within a trace, and time buckets.
 
         :param filter_from: Start of the time range. Accepts ISO 8601 or relative format (e.g., ``now-15m`` ). Defaults to ``now-15m``.
         :type filter_from: str, optional
@@ -3733,7 +3733,7 @@ class AgentObservabilityApi:
     ) -> LLMObsSpansResponse:
         """Search Agent Observability spans.
 
-        Search Agent Observability spans using structured filters in the request body.
+        Search Agent Observability spans using structured filters in the request body. Use it to read specific spans or traces. To count, sum, rank, or join spans across many traces (for example, conversations with a failed tool call and what they cost), avoid paging through results when possible: use DDSQL ( ``ExecuteDdsqlTabularQuery`` with the ``dd.llm_observability`` table function; a scoped application key needs ``timeseries_query`` ) for counts, sums, joins, order within a trace, and time buckets. Queryable text fields, including those DDSQL reads, are truncated at 25,600 characters; this endpoint returns the full input and output.
 
         :param body: Search spans payload.
         :type body: LLMObsSearchSpansRequest

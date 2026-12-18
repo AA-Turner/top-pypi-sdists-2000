@@ -1340,6 +1340,21 @@ OPTIONS: Final[tuple[Option, ...]] = (
     ),
     toggle(
         Section.TYPING,
+        "--read-const-at-roots",
+        help="Read the `const` of a schema that has no `type` and sits where a model is built, such as a `$defs` or "
+        "components entry reused by `$ref`, and of a document root, as a property reads it: the root is typed by the "
+        "const's value (`list[int]` for `[1, 2]`, `dict[str, str | int]` for an object, `float`, a Literal or None "
+        "where the output model type writes one) instead of any value; without it such a root accepts any value, as "
+        "in 0.113.0",
+        preset=PresetJoin(
+            "20261217",
+            {"read_const_at_roots": True},
+            title="Const of a root",
+            description="A root whose schema holds a `const` and no `type` is typed by the const, as a property is.",
+        ),
+    ),
+    toggle(
+        Section.TYPING,
         "--filter-literal-values",
         help="Keep only the values of a `const` or an `enum` that meet the `minLength`, `maxLength`, `pattern`, bound "
         "and `multipleOf` constraints beside them in its `Literal` or Enum, as JSON Schema validates them; a schema "
@@ -1987,6 +2002,22 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "item, key and value types; without it such a union is ignored where the schema declares one type, and the "
         "field takes the schema's type, and such a container is written as list, Sequence, set, frozenset or Mapping, "
         "as in 0.90.0",
+    ),
+    toggle(
+        (Section.TYPING, _G.TYPE_MAPPING),
+        "--use-x-python-type-for-every-object",
+        help="Type an object schema whose x-python-type is no type of its own, such as OrderedDict[str, int] or "
+        "collections.Counter, by that class wherever the object is built: a definition that is a map, an "
+        "additionalProperties value of an open TypedDict, and its minProperties and maxProperties count the keys of "
+        "the field or root where the output checks the length of that class (Pydantic checks it on dict, Mapping, "
+        "OrderedDict, Counter and defaultdict, msgspec on dict and Mapping); without it such a definition is a "
+        "dict root that drops the x-python-type and such a class takes no count of the keys, as in 0.113.0",
+        preset=PresetJoin(
+            "20261217",
+            {"use_x_python_type_for_every_object": True},
+            title="Object x-python-type",
+            description="An object whose x-python-type names a map class is typed by that class on every site.",
+        ),
     ),
     toggle(
         (Section.TYPING, _G.TYPE_MAPPING),
@@ -2641,7 +2672,8 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "anchor of another document names the schema that declares it, and a $ref to a resource the run holds is never "
         "fetched. Without it a $defs member without schema keywords is read for its entries alone, only "
         "components/schemas are OpenAPI resources, an anchor of another document is found by the released search, and "
-        "a URL another document of the run declares is fetched where that succeeds, as in 0.100.0.",
+        "a URL another document of the run declares is fetched where that succeeds and read where it serves another "
+        "schema than the declaring document, as in 0.100.0.",
         preset=PresetJoin(
             "20261123",
             {"read_refs_in_their_resources": True},

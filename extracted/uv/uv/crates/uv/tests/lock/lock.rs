@@ -1,4 +1,5 @@
 #[cfg(feature = "test-universal")]
+use std::fmt::Write;
 #[cfg(all(feature = "test-universal", feature = "test-git"))]
 use std::process::Command;
 
@@ -13582,6 +13583,70 @@ async fn lock_core_metadata_hash() -> Result<()> {
     Ok(())
 }
 
+/// Changing the download limit for an index does not require a new lockfile.
+#[cfg(feature = "test-universal")]
+#[tokio::test]
+async fn lock_index_ignore_file_sizes() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let server = PackageServer::new(&"ok".parse()?).await;
+    let filename = "ok-1.0.0-py3-none-any.whl";
+    let wheel = context.read_bytes(context.workspace_root.join("test/links").join(filename));
+    let hash = hex::encode(Sha256::digest(&wheel));
+    server
+        .serve_with(
+            filename,
+            &wheel,
+            Some(&hash),
+            json!({ "size": 1, "core-metadata": true }),
+        )
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{filename}.metadata")))
+        .respond_with(ResponseTemplate::new(200).set_body_string(indoc! {"
+            Metadata-Version: 2.1
+            Name: ok
+            Version: 1.0.0
+        "}))
+        .mount(server.mock_server())
+        .await;
+
+    let pyproject = formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["ok==1.0.0"]
+
+        [[tool.uv.index]]
+        name = "internal"
+        url = "{}"
+        default = true
+    "#, server.index_url()};
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(&pyproject)?;
+    context.lock().assert().success();
+    let original = context.read("uv.lock");
+
+    pyproject_toml.write_str(&format!("{pyproject}ignore-file-sizes = true\n"))?;
+    context.sync().arg("--locked").assert().success();
+
+    // Re-resolve with the opt-out enabled to check that the index size is still recorded.
+    context.lock().arg("--refresh").assert().success();
+    assert_eq!(context.read("uv.lock"), original);
+
+    pyproject_toml.write_str(&pyproject)?;
+    context.reset_venv();
+    uv_snapshot!(context.filters(), context.sync().arg("--frozen").arg("--no-cache"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `ok==1.0.0`
+      cause: Size mismatch: expected 1 byte, but downloaded more
+
+    hint: `ok` (v1.0.0) was included because `project` (v0.1.0) depends on `ok`
+    ");
+    Ok(())
+}
+
 /// Lock with an index that advertises multiple hashes, then require SHA256 for that index.
 /// The CPython 3.12 wheel only advertises SHA512 and is excluded by `requires-python`.
 #[cfg(feature = "test-universal")]
@@ -22409,6 +22474,41 @@ fn lock_reuses_newer_exclude_newer_timestamp() -> Result<()> {
     version = "0.1.0"
     source = { virtual = "." }
     "#);
+
+    Ok(())
+}
+
+/// `--refresh` forces a fresh resolution, so `--check` compares the local date
+/// on the command line with the absolute timestamp read from the lockfile.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_check_refresh_exclude_newer_local_date() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+    "#})?;
+
+    context
+        .lock()
+        .arg("--exclude-newer")
+        .arg("2024-01-01")
+        .assert()
+        .success();
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--check")
+        .arg("--refresh")
+        .arg("--exclude-newer")
+        .arg("2024-01-01"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
 
     Ok(())
 }
@@ -33899,6 +33999,75 @@ fn lock_unsupported_version() -> Result<()> {
     Ok(())
 }
 
+/// A newer revision can be reused, but rewriting it would discard fields uv doesn't understand.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_newer_revision() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject = context.temp_dir.child("pyproject.toml");
+    pyproject.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+    "#})?;
+    let locked = indoc! {r#"
+        version = 1
+        revision = 999
+        requires-python = ">=3.12"
+        future-field = true
+
+        [options]
+        exclude-newer = "2024-03-25T00:00:00Z"
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = { virtual = "." }
+    "#};
+    context.temp_dir.child("uv.lock").write_str(locked)?;
+
+    context.lock().assert().success();
+    assert_eq!(context.read("uv.lock"), locked);
+
+    pyproject.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.2.0"
+        requires-python = ">=3.12"
+    "#})?;
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    error: The lockfile change would downgrade `uv.lock` from revision 999 to revision 5
+
+    hint: Update uv to a newer version, or run `uv lock --refresh` to allow the downgrade.
+    ");
+    assert_eq!(context.read("uv.lock"), locked);
+
+    uv_snapshot!(context.filters(), context.lock().arg("--refresh"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Updated project v0.1.0 -> v0.2.0
+    ");
+    assert_snapshot!(context.read("uv.lock"), @r#"
+    version = 1
+    revision = 5
+    requires-python = ">=3.12"
+
+    [options]
+    exclude-newer = "2024-03-25T00:00:00Z"
+
+    [[package]]
+    name = "project"
+    version = "0.2.0"
+    source = { virtual = "." }
+    "#);
+    Ok(())
+}
+
 /// See: <https://github.com/astral-sh/uv/issues/7618>
 #[cfg(feature = "test-universal")]
 #[test]
@@ -35826,12 +35995,11 @@ fn lock_multiple_index_with_absent_group() -> Result<()> {
 /// Linux pin must still leave the base dependency on the default index elsewhere.
 #[cfg(feature = "test-universal")]
 #[test]
-fn lock_metadata_free_group_index_platform() -> Result<()> {
+fn lock_group_index_platform() -> Result<()> {
     let default = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0"]"#)?;
     let cpu = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0+cpu"]"#)?;
-    let context = uv_test::test_context!("3.13")
-        .with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url())
-        .with_env(EnvVars::UV_PREVIEW_FEATURES, "lock-without-metadata");
+    let context =
+        uv_test::test_context!("3.13").with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url());
 
     context
         .temp_dir
@@ -35880,12 +36048,11 @@ fn lock_metadata_free_group_index_platform() -> Result<()> {
 /// a local dependency must still leave the group's macOS request on the default index.
 #[cfg(feature = "test-universal")]
 #[test]
-fn lock_metadata_free_index_without_workspace_members() -> Result<()> {
+fn lock_index_without_workspace_members() -> Result<()> {
     let default = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0"]"#)?;
     let cpu = PackseServer::from_inline_toml(r#"[packages.torch.versions."1.0.0+cpu"]"#)?;
-    let context = uv_test::test_context!("3.13")
-        .with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url())
-        .with_env(EnvVars::UV_PREVIEW_FEATURES, "lock-without-metadata");
+    let context =
+        uv_test::test_context!("3.13").with_env(EnvVars::UV_DEFAULT_INDEX, default.index_url());
 
     context
         .temp_dir
@@ -36821,6 +36988,45 @@ fn lock_group_include_cycle() -> Result<()> {
     ----- stderr -----
     error: Project `project` has malformed dependency groups
       cause: Detected a cycle in `dependency-groups`: `bar` -> `foobar` -> `foo` -> `bar`
+    ");
+
+    Ok(())
+}
+
+/// A long chain of group inclusions should fail before overflowing the stack.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_group_include_depth() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let mut pyproject = indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+
+        [dependency-groups]
+    "#}
+    .to_string();
+    // Zero-pad the names so uv resolves the outermost group first, before caching any includes.
+    for index in 0..33 {
+        writeln!(
+            pyproject,
+            "group{index:02} = [{{ include-group = \"group{:02}\" }}]",
+            index + 1
+        )?;
+    }
+    pyproject.push_str("group33 = []\n");
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(&pyproject)?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Project `project` has malformed dependency groups
+      cause: Exceeded the maximum recursion depth of 32 while including group `group33`
     ");
 
     Ok(())
@@ -41193,6 +41399,66 @@ fn lock_script() -> Result<()> {
     Ok(())
 }
 
+/// Refreshing a script lockfile must not downgrade the enclosing project's lockfile.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_script_newer_revision() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject = context.temp_dir.child("pyproject.toml");
+    pyproject.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+    "#})?;
+    let script = context.temp_dir.child("tools/script.py");
+    script.write_str(indoc! {r#"
+        # /// script
+        # requires-python = ">=3.12"
+        # dependencies = []
+        # ///
+    "#})?;
+    let locked = indoc! {r#"
+        version = 1
+        revision = 999
+        requires-python = ">=3.11"
+
+        [options]
+        exclude-newer = "2024-03-25T00:00:00Z"
+    "#};
+    context.temp_dir.child("uv.lock").write_str(locked)?;
+    context
+        .temp_dir
+        .child("tools/script.py.lock")
+        .write_str(locked)?;
+
+    uv_snapshot!(context.filters(), context.lock().args(["--script", "tools/script.py"]), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolved in [TIME]
+    error: The lockfile change would downgrade `script.py.lock` from revision 999 to revision 5
+
+    hint: Update uv to a newer version, or run `uv lock --script tools/script.py --refresh` to allow the downgrade.
+    ");
+    assert_eq!(context.read("tools/script.py.lock"), locked);
+
+    context
+        .lock()
+        .args(["--script", "tools/script.py", "--refresh"])
+        .assert()
+        .success();
+    assert_snapshot!(context.read("tools/script.py.lock"), @r#"
+    version = 1
+    revision = 5
+    requires-python = ">=3.12"
+
+    [options]
+    exclude-newer = "2024-03-25T00:00:00Z"
+    "#);
+    assert_eq!(context.read("uv.lock"), locked);
+    Ok(())
+}
+
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_script_index_config_file_hint() -> Result<()> {
@@ -44997,6 +45263,108 @@ fn test_tilde_equals_python_version() -> Result<()> {
     Ok(())
 }
 
+/// Without an offset, uv falls back to parsing just the date. The hint must
+/// match the following local midnight that uv writes to the lockfile.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_exclude_newer_datetime_without_offset() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+
+        [tool.uv]
+        exclude-newer = "2024-01-01T12:34:56"
+    "#})?;
+
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .env("TZ", "America/New_York"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    warning: The `exclude-newer` value `2024-01-01T12:34:56` in your configuration has no UTC offset.
+      hint: Use `2024-01-02T05:00:00Z` to keep this cutoff.
+      hint: Pass `--preview-features local-date-exclude-newer` to turn this warning into an error.
+    Resolved 1 package in [TIME]
+    ");
+
+    assert_snapshot!(context.read("uv.lock"), @r#"
+    version = 1
+    revision = 5
+    requires-python = ">=3.12"
+
+    [options]
+    exclude-newer = "2024-01-02T05:00:00Z"
+
+    [[package]]
+    name = "project"
+    version = "0.1.0"
+    source = { virtual = "." }
+    "#);
+
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .env("TZ", "America/New_York")
+        .arg("--preview-features")
+        .arg("local-date-exclude-newer"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: The `exclude-newer` value `2024-01-01T12:34:56` in your configuration has no UTC offset.
+
+    hint: Use `2024-01-02T05:00:00Z` to keep this cutoff.
+    ");
+
+    Ok(())
+}
+
+/// A date supplied on the command line can still use the local time zone under preview.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_exclude_newer_local_date_cli_preview() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+    "#})?;
+    context.temp_dir.child("uv.toml").write_str(indoc! {r#"
+        exclude-newer = "2024-01-02T05:00:00Z"
+    "#})?;
+
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .env_remove(EnvVars::UV_EXCLUDE_NEWER)
+        .arg("--preview-features")
+        .arg("local-date-exclude-newer"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
+
+    // Midnight after January 1 in New York matches the configured UTC cutoff.
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .env("TZ", "America/New_York")
+        .arg("--locked")
+        .arg("--preview-features")
+        .arg("local-date-exclude-newer")
+        .arg("--exclude-newer")
+        .arg("2024-01-01"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    ");
+
+    Ok(())
+}
+
 /// Test that a configured exclude-newer value can be disabled via the CLI.
 #[cfg(feature = "test-universal")]
 #[test]
@@ -45847,6 +46215,46 @@ async fn lock_exclude_newer_index_package_disable() -> Result<()> {
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 2 packages in [TIME]
+    ");
+
+    Ok(())
+}
+
+/// A package cutoff in the index configuration warns even if no dependencies use the index.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_exclude_newer_index_package_date_without_offset() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+
+        [[tool.uv.index]]
+        url = "https://example.com/simple"
+        exclude-newer-package = { iniconfig = "2023-12-31" }
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.lock().env("TZ", "UTC"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    warning: The `exclude-newer` value `2023-12-31` in your configuration has no UTC offset.
+      hint: Use `2024-01-01T00:00:00Z` to keep this cutoff.
+      hint: Pass `--preview-features local-date-exclude-newer` to turn this warning into an error.
+    Resolved 1 package in [TIME]
+    ");
+
+    uv_snapshot!(context.filters(), context
+        .lock()
+        .env("TZ", "UTC")
+        .env(EnvVars::UV_PREVIEW_FEATURES, "local-date-exclude-newer"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: The `exclude-newer` value `2023-12-31` in your configuration has no UTC offset.
+
+    hint: Use `2024-01-01T00:00:00Z` to keep this cutoff.
     ");
 
     Ok(())

@@ -33,7 +33,6 @@ import typing
 from urwid import _socketpair, signals
 from urwid.display import escape
 from urwid.display._raw_display_base._detection import (
-    TerminalProperties,
     _ColorCount,
     _environment_colors,
     detect_terminal_properties,
@@ -43,6 +42,7 @@ from urwid.display.common import (
     AttrSpec,
     BaseScreen,
     RealTerminal,
+    TerminalProperties,
 )
 
 if typing.TYPE_CHECKING:
@@ -286,6 +286,7 @@ class _ScreenBase(BaseScreen, RealTerminal):
         "_mouse_pixels_requested",
         "_mouse_tracking_enabled",
         "_notification_sequence",
+        "_notification_through_tmux",
         "_notifications_sent",
         "_origin_requests",
         "_origin_requests_lost",
@@ -356,6 +357,25 @@ class _ScreenBase(BaseScreen, RealTerminal):
     underline_styles = _TerminalProperty[bool]()
 
     hyperlinks = _TerminalProperty[bool]()
+
+    @property
+    def terminal_properties(self) -> TerminalProperties:
+        """The properties of the terminal the screen draws for.
+
+        Before the start they are what the environment and the terminfo entry say.
+        :meth:`set_terminal_properties`, an assigned field attribute such as :attr:`colors`,
+        and the terminal's replies after the start change them.
+        The object is frozen and the screen replaces it on every change,
+        so a value read is a record of that moment: a frame written with it keeps the colors it was drawn in.
+        Pass it to :func:`urwid.display.canvas_to_ansi` to write text as this screen draws it.
+
+        >>> import io, urwid
+        >>> screen = urwid.display.raw.Screen(input=io.StringIO(), output=io.StringIO())
+        >>> screen.set_terminal_properties(colors=256)
+        >>> screen.terminal_properties.colors
+        256
+        """
+        return self._terminal_properties
 
     @property
     def cell_size(self) -> tuple[int, int] | None:
@@ -495,6 +515,9 @@ class _ScreenBase(BaseScreen, RealTerminal):
         self._notification_sequence: Literal["osc99", "osc9", "osc777"] = (
             "osc9" if os.environ.get("TERM_PROGRAM") == "iTerm.app" else "osc777"
         )
+        # whether the terminal's version reply named tmux, so notify() wraps its sequence in tmux's passthrough;
+        # None until a reply came, and TERM decides meanwhile
+        self._notification_through_tmux: bool | None = None
         # the notifications sent with OSC 99, which numbers each one, so a new one does not replace the last
         self._notifications_sent = 0
         # the terminal properties the application set, which no terminal reply changes

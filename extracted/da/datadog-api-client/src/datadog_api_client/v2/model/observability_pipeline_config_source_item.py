@@ -30,6 +30,10 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         :param grpc_address_key: Environment variable name containing the gRPC server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
         :type grpc_address_key: str, optional
 
+        :param http: Settings for the HTTP listener of the `opentelemetry` source. Only supported in logs pipelines;
+            does not apply to OTLP over gRPC. Requires Observability Pipelines Worker 2.27.0 or later.
+        :type http: ObservabilityPipelineOpentelemetrySourceHttp, optional
+
         :param http_address_key: Environment variable name containing the HTTP server address for receiving OTLP data. Must be a valid environment variable name (alphanumeric characters and underscores only).
         :type http_address_key: str, optional
 
@@ -58,7 +62,7 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
         :param secret_access_key_key: Name of the environment variable or secret that holds the AWS secret access key that CrowdStrike generated for the FDR feed.
         :type secret_access_key_key: str, optional
 
-        :param visibility_timeout_secs: Number of seconds a received SQS message is hidden from other consumers. Set it higher than the time needed to download and process the largest FDR file. Defaults to 300.
+        :param visibility_timeout_secs: Number of seconds a received SQS message is hidden from other consumers. Set it higher than the time needed to download and process the largest FDR file. `0` makes a message visible to other consumers right away, which can cause duplicate logs. Defaults to `600` (10 minutes) for Worker version 2.27.0 and later, and `300` (5 minutes) for earlier supported versions.
         :type visibility_timeout_secs: int, optional
 
         :param decoding: The decoding format used to interpret incoming logs.
@@ -93,6 +97,15 @@ class ObservabilityPipelineConfigSourceItem(ModelComposed):
 
         :param username_key: Name of the environment variable or secret that holds the username (used when `auth_strategy` is `basic`).
         :type username_key: str, optional
+
+        :param headers: Exact HTTP request header names whose values are copied onto each log event, as top-level fields
+            named after the header. Names are matched case-insensitively. A field that already exists on the
+            event is kept, and a header missing from the request sets its field to `null`.
+
+            Header values become event data: they are sent to downstream destinations and appear in Live
+            Capture samples. Credential headers, such as `Authorization` and the source's own token headers,
+            are rejected.
+        :type headers: [str], optional
 
         :param valid_tokens: A list of tokens that are accepted for authenticating incoming HTTP requests. When set,
             the source rejects any request whose token does not match an enabled entry in this list.

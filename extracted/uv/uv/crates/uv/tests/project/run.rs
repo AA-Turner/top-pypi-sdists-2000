@@ -405,21 +405,35 @@ fn run_pep723_script() -> Result<()> {
     Hello, world!
     ");
 
-    // Running a script with `--locked` should error.
+    // The project's `uv.lock` doesn't cover the script, even when it omits `dependencies`.
     uv_snapshot!(context.filters(), context.run().arg("--locked").arg("main.py"), @"
     exit_code: 1 (failure)
     ----- stderr -----
-    error: Unable to find lockfile for Python script, but `--locked` was provided. To create a lockfile, run `uv lock --script`.
+    error: Unable to find lockfile for Python script, but `--locked` was provided.
+
+    hint: To create a lockfile, run `uv lock --script`.
     ");
 
-    // Running a script with `UV_LOCKED` should warn (not error).
-    uv_snapshot!(context.filters(), context.run().env("UV_LOCKED", "1").arg("main.py"), @"
-    exit_code: 0 (success)
-    ----- stdout -----
-    Hello, world!
-
+    uv_snapshot!(context.filters(), context.run()
+        .arg("--script")
+        .arg("main.py")
+        .env(EnvVars::UV_LOCKED, "1"), @"
+    exit_code: 1 (failure)
     ----- stderr -----
-    warning: No lockfile found for Python script (ignoring `UV_LOCKED=1`); run `uv lock --script` to generate a lockfile
+    error: Unable to find lockfile for Python script, but `UV_LOCKED=1` was provided.
+
+    hint: To create a lockfile, run `uv lock --script`.
+    ");
+
+    uv_snapshot!(context.filters(), context.run()
+        .arg("--script")
+        .arg("main.py")
+        .env(EnvVars::UV_FROZEN, "1"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Unable to find lockfile for Python script, but `UV_FROZEN=1` was provided.
+
+    hint: To create a lockfile, run `uv lock --script`.
     ");
 
     // If the script can't be resolved, we should reference the script.
@@ -1165,6 +1179,41 @@ fn run_pep723_script_build_constraints() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn run_pep723_script_refresh_newer_revision() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    context.temp_dir.child("main.py").write_str(indoc! {r#"
+        # /// script
+        # requires-python = ">=3.12"
+        # dependencies = []
+        # ///
+    "#})?;
+    let lockfile = context.temp_dir.child("main.py.lock");
+    lockfile.write_str(indoc! {r#"
+        version = 1
+        revision = 999
+        requires-python = ">=3.11"
+
+        [options]
+        exclude-newer = "2024-03-25T00:00:00Z"
+    "#})?;
+
+    context
+        .run()
+        .args(["--refresh", "main.py"])
+        .assert()
+        .success();
+    assert_snapshot!(context.read("main.py.lock"), @r#"
+    version = 1
+    revision = 5
+    requires-python = ">=3.12"
+
+    [options]
+    exclude-newer = "2024-03-25T00:00:00Z"
+    "#);
+    Ok(())
+}
+
 /// Run a PEP 723-compatible script with a lockfile.
 #[test]
 fn run_pep723_script_lock() -> Result<()> {
@@ -1189,13 +1238,17 @@ fn run_pep723_script_lock() -> Result<()> {
     uv_snapshot!(context.filters(), context.run().arg("--locked").arg("main.py"), @"
     exit_code: 1 (failure)
     ----- stderr -----
-    error: Unable to find lockfile for Python script, but `--locked` was provided. To create a lockfile, run `uv lock --script`.
+    error: Unable to find lockfile for Python script, but `--locked` was provided.
+
+    hint: To create a lockfile, run `uv lock --script`.
     ");
 
     uv_snapshot!(context.filters(), context.run().arg("--frozen").arg("main.py"), @"
     exit_code: 1 (failure)
     ----- stderr -----
-    error: Unable to find lockfile for Python script, but `--frozen` was provided. To create a lockfile, run `uv lock --script`.
+    error: Unable to find lockfile for Python script, but `--frozen` was provided.
+
+    hint: To create a lockfile, run `uv lock --script`.
     ");
 
     // Explicitly lock the script.
@@ -1279,6 +1332,19 @@ fn run_pep723_script_lock() -> Result<()> {
     ----- stderr -----
     Resolved 3 packages in [TIME]
     error: The lockfile at `main.py.lock` needs to be updated, but `--locked` was provided.
+      cause: Requirements changed from `iniconfig` to `anyio`
+
+    hint: To update the lockfile, run `uv lock`.
+    ");
+
+    uv_snapshot!(context.filters(), context.run()
+        .arg("--script")
+        .arg("main.py")
+        .env(EnvVars::UV_LOCKED, "1"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolved 3 packages in [TIME]
+    error: The lockfile at `main.py.lock` needs to be updated, but `UV_LOCKED=1` was provided.
       cause: Requirements changed from `iniconfig` to `anyio`
 
     hint: To update the lockfile, run `uv lock`.
@@ -2592,6 +2658,63 @@ fn run_dev_overrides_uv_no_dev() -> Result<()> {
      + iniconfig==2.0.0
     ");
 
+    Ok(())
+}
+
+/// Only an explicit `--refresh` allows a downgrade, even though `--upgrade` also refreshes the cache.
+#[test]
+fn run_refresh_newer_revision() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let pyproject = context.temp_dir.child("pyproject.toml");
+    pyproject.write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.2.0"
+        requires-python = ">=3.12"
+    "#})?;
+    let locked = indoc! {r#"
+        version = 1
+        revision = 999
+        requires-python = ">=3.12"
+
+        [options]
+        exclude-newer = "2024-03-25T00:00:00Z"
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = { virtual = "." }
+    "#};
+    context.temp_dir.child("uv.lock").write_str(locked)?;
+
+    uv_snapshot!(context.filters(), context.run().args(["--upgrade", "python", "-c", "pass"]), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    error: The lockfile change would downgrade `uv.lock` from revision 999 to revision 5
+
+    hint: Update uv to a newer version, or run `uv lock --refresh` to allow the downgrade.
+    ");
+    assert_eq!(context.read("uv.lock"), locked);
+
+    context
+        .run()
+        .args(["--refresh", "python", "-c", "pass"])
+        .assert()
+        .success();
+    assert_snapshot!(context.read("uv.lock"), @r#"
+    version = 1
+    revision = 5
+    requires-python = ">=3.12"
+
+    [options]
+    exclude-newer = "2024-03-25T00:00:00Z"
+
+    [[package]]
+    name = "project"
+    version = "0.2.0"
+    source = { virtual = "." }
+    "#);
     Ok(())
 }
 
@@ -4939,7 +5062,6 @@ fn run_remote_pep723_script_with_nonexistent_ssl_cert_file() {
         .env(EnvVars::SSL_CERT_FILE, context.temp_dir.join("missing.pem"))
         .env(EnvVars::UV_HTTP_RETRIES, "0")
         .env_remove(EnvVars::SSL_CERT_DIR)
-        .env_remove(EnvVars::UV_NATIVE_TLS)
         .env_remove(EnvVars::UV_SYSTEM_CERTS)
         .env_remove(EnvVars::UV_TLS_CA_STORE), @"
     exit_code: 2 (failure)
@@ -5873,6 +5995,69 @@ fn exit_status_signal() -> Result<()> {
     let status = context.run().arg(script.path()).status()?;
     assert_eq!(status.code().expect("a status code"), 139);
     Ok(())
+}
+
+/// An unlocked script can request a transitive dependency without needing a resolution.
+#[test]
+fn run_script_requested_metadata() -> Result<()> {
+    let index = PackseServer::new("indexes/default.toml");
+    let context =
+        uv_test::test_context!("3.12").with_env(EnvVars::UV_DEFAULT_INDEX, index.index_url());
+
+    context.pip_install().arg("anyio==3.0.0").assert().success();
+
+    let marker = context.site_packages().join("idna-3.6.dist-info/REQUESTED");
+    assert!(!marker.exists());
+
+    let script = context.temp_dir.child("main.py");
+    script.write_str(indoc! {r#"
+        # /// script
+        # dependencies = ["idna"]
+        # ///
+    "#})?;
+
+    uv_snapshot!(context.filters(), context.run().args(["--active", "--no-index", "main.py"]), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Checked 1 package in [TIME]
+    ");
+
+    assert!(marker.is_file());
+
+    Ok(())
+}
+
+/// Cached environments with identical wheels can have different direct requirements.
+#[test]
+fn run_with_requested_metadata() {
+    let index = PackseServer::new("indexes/default.toml");
+    let context =
+        uv_test::test_context!("3.12").with_env(EnvVars::UV_DEFAULT_INDEX, index.index_url());
+
+    let script = indoc! {r#"
+        from importlib.metadata import distribution
+
+        for name in ("anyio", "idna"):
+            if distribution(name).read_text("REQUESTED") is not None:
+                print(name)
+    "#};
+
+    uv_snapshot!(context.filters(), context.run()
+        .args(["--quiet", "--no-project", "--with", "anyio==3.0.0"])
+        .args(["python", "-c", script]), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    anyio
+    ");
+
+    uv_snapshot!(context.filters(), context.run()
+        .args(["--quiet", "--no-project", "--with", "anyio==3.0.0,idna"])
+        .args(["python", "-c", script]), @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    anyio
+    idna
+    ");
 }
 
 #[test]

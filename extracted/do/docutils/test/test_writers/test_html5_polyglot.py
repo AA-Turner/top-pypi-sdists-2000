@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-# $Id: test_html5_polyglot.py 10414 2026-11-24 17:27:16Z milde $
+# $Id: test_html5_polyglot.py 10421 2026-12-16 12:30:04Z milde $
 # Author: reggie dugard <reggie@users.sourceforge.net>
 # Maintainer: docutils-develop@lists.sourceforge.net
 # Copyright: This module has been placed in the public domain.
@@ -644,6 +644,16 @@ f"""\
   Could not get size from &quot;dummy.mp4&quot;:{REQUIRES_PIL}
   PIL cannot read video images.</p>
 </aside>
+""",
+],
+["""\
+.. image:: strange<path>&"name".mp4
+   :height: 150
+""",
+"""\
+<video height="150" src="strange&lt;path&gt;&amp;&quot;name&quot;.mp4" title="strange&lt;path&gt;&amp;&quot;name&quot;.mp4">
+<a href="strange&lt;path&gt;&amp;&quot;name&quot;.mp4">strange&lt;path&gt;&amp;&quot;name&quot;.mp4</a>
+</video>
 """,
 ],
 ["""\

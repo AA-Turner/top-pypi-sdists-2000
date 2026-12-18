@@ -25,8 +25,8 @@ static void binaryLogicalOpInference(InferenceContext& ctx) {
   // Shape inference
   if (hasNInputShapes(ctx, 2))
     bidirectionalBroadcastShapeInference(
-        ctx.getInputType(0)->tensor_type().shape(),
-        ctx.getInputType(1)->tensor_type().shape(),
+        ctx.getInputTypeOrFail(0).tensor_type().shape(),
+        ctx.getInputTypeOrFail(1).tensor_type().shape(),
         *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
 }
 
@@ -131,15 +131,11 @@ ONNX_OPERATOR_SET_SCHEMA(
             "Constrain input types to all (non-complex) tensors.")
         .TypeConstraint("T1", {types::Bool}, "Constrain output to boolean tensor."));
 
-static constexpr const char* Not_ver1_doc = R"DOC(
-Returns the negation of the input tensor element-wise.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     Not,
     1,
     OpSchema()
-        .SetDoc(Not_ver1_doc)
+        .SetDoc(kDoc_Not_ver1)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .TypeConstraint("T", {types::Bool}, "Constrain input/output to boolean tensors.")
@@ -183,8 +179,8 @@ ONNX_OPERATOR_SET_SCHEMA(
           // Shape inference
           if (hasNInputShapes(ctx, 2))
             bidirectionalBroadcastShapeInference(
-                ctx.getInputType(0)->tensor_type().shape(),
-                ctx.getInputType(1)->tensor_type().shape(),
+                ctx.getInputTypeOrFail(0).tensor_type().shape(),
+                ctx.getInputTypeOrFail(1).tensor_type().shape(),
                 *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
         }));
 
@@ -220,15 +216,11 @@ ONNX_OPERATOR_SET_SCHEMA(
         }
         )ONNX"));
 
-static constexpr const char* BitwiseNot_ver18_doc = R"DOC(
-Returns the bitwise not of the input tensor element-wise.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     BitwiseNot,
     18,
     OpSchema()
-        .SetDoc(BitwiseNot_ver18_doc)
+        .SetDoc(kDoc_BitwiseNot_ver18)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .TypeConstraint(
@@ -282,8 +274,8 @@ elementwise on the input tensors `A` and `B` (with Numpy-style broadcasting supp
       // Shape inference
       if (hasNInputShapes(ctx, 2))
         bidirectionalBroadcastShapeInference(
-            ctx.getInputType(0)->tensor_type().shape(),
-            ctx.getInputType(1)->tensor_type().shape(),
+            ctx.getInputTypeOrFail(0).tensor_type().shape(),
+            ctx.getInputTypeOrFail(1).tensor_type().shape(),
             *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
     });
   };

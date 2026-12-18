@@ -37,6 +37,7 @@ use walkdir::WalkDir;
 
 use uv_cache::{Cache, CacheBucket};
 use uv_fs::Simplified;
+use uv_fs::cachedir::ensure_cachedir_tag;
 use uv_python_discovery::PythonInstallation;
 use uv_python_types::{EnvironmentPreference, PythonPreference, PythonRequest, PythonVersion};
 use uv_static::EnvVars;
@@ -118,7 +119,7 @@ pub const INSTA_FILTERS: &[(&str, &str)] = &[
     (r"([^\s])[ \t]+(\r?\n)", "$1$2"),
     // Certificate overrides and their contents depend on the host environment.
     (
-        r"(?ms)^([ \t]*custom_certificates: )(?:None|Some\(\n.*?^[ \t]*\),\n[ \t]*\)),",
+        r"(?ms)^([ \t]*certificates: CertificateSettings \{\n[ \t]*custom: )(?:None|Some\(\n.*?^[ \t]*\),\n[ \t]*\)),",
         "${1}[CERTIFICATES],",
     ),
 ];
@@ -897,6 +898,7 @@ impl TestContext {
         let tmp = tempfile::TempDir::new_in(dir)?;
         self.cache_dir = ChildPath::new(tmp.path()).child("cache");
         fs_err::create_dir_all(&self.cache_dir)?;
+        ensure_cachedir_tag(&self.cache_dir)?;
         let replacement = format!("[{name}]/[CACHE_DIR]/");
         for pattern in Self::path_patterns(&self.cache_dir) {
             self.filters.insert(0, (pattern, replacement.clone()));
@@ -2129,7 +2131,6 @@ impl TestContext {
             EnvVars::NO_PROXY,
             EnvVars::SSL_CERT_DIR,
             EnvVars::SSL_CERT_FILE,
-            EnvVars::UV_NATIVE_TLS,
             EnvVars::UV_SYSTEM_CERTS,
             EnvVars::UV_TLS_CA_STORE,
         ];

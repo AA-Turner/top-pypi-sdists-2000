@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: daytona
-Version: 2.15.0
+Version: 2.16.0
 Summary: Daytona Python SDK.
 Project-URL: Homepage, https://github.com/daytona/clients
 Project-URL: Repository, https://github.com/daytona/clients
@@ -41,12 +41,12 @@ Requires-Dist: opentelemetry-api<2,>=1.27; extra == 'otel'
 Provides-Extra: v0-sdk
 Requires-Dist: aiofiles<26.0.0,>=24.1.0; extra == 'v0-sdk'
 Requires-Dist: aiohttp<4.0.0,>=3.14.4; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client-async==0.241.0; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client==0.241.0; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client-async==0.241.0; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client==0.241.0; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client-async==0.241.0; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client==0.241.0; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client-async==0.242.0; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client==0.242.0; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client-async==0.242.0; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client==0.242.0; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client-async==0.242.0; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client==0.242.0; extra == 'v0-sdk'
 Requires-Dist: deprecated<4.0.0,>=1.2.13; extra == 'v0-sdk'
 Requires-Dist: httpx-ws<1.0.0,>=0.7.0; extra == 'v0-sdk'
 Requires-Dist: httpx<0.30.0,>=0.26.0; extra == 'v0-sdk'
@@ -701,7 +701,7 @@ Every fetched sandbox exposes its metadata, read-only:
 `labels`, `cpu` / `cpu_max` (cores; 1 core = 2 vCPUs; a macOS core is one Mac CPU),
 `memory_mib` / `memory_max_mib`, `disk_mib` / `disk_max_mib` (integer MiB),
 `sandbox_class` / `raw_sandbox_class`, `region`,
-`persistent`, `spot`, `spot_evicted_at`,
+`persistent`, `kvm`, `spot`, `spot_evicted_at`,
 `lifecycle_policy`, `forked_from`, `user`, `error`, and the `created_at` / `updated_at` /
 `started_at` / `stopped_at` timestamps (aware `datetime`s; network policy is read through `get_network_policy()`),
 and `ssh_gateway_host` / `ssh_gateway_port`, the SSH gateway of the sandbox's region (reported by
@@ -733,7 +733,12 @@ with (from the create response, a token you pass as
 minted); it is `None` until one is known and never serialized. Toolbox calls
 (files, processes, git, ...) are sent this token only, never your API key or
 project token: when the handle holds no valid token and cannot mint one, the
-call raises the mint's error.
+call raises the mint's error. The toolbox URL the API returns is used over
+`https` only (plain `http` only for `localhost`, `127.0.0.1` and `[::1]`, or
+when your API URL itself uses `http`); any other raises `BadRequestError` on
+the toolbox call, `fs.presigned_*_url()` and `mcp.endpoint()`, before
+anything is sent. Build-context part URLs follow the same rule. A
+`toolbox_url` you pass yourself is used as given.
 
 `sandbox.to_json()` returns a `SandboxHandleJSON` (exported from `daytona.v2`):
 the handle's metadata as camelCase JSON, exactly what the TypeScript SDK's
@@ -1029,6 +1034,25 @@ without a desktop, and on a `create*()` or `fork()` handle until it is read
 (`refresh_data()`), since those responses have no such field. A wait's
 batched read omits it and keeps the value the handle has.
 
+`kvm=True` on `create()` or `create_from_build()` creates the sandbox with
+nested virtualization: it boots with `/dev/kvm`, so it can run virtual
+machines of its own (an Android emulator, a nested hypervisor). Omitted, the
+server default (false) applies.
+
+```python
+sandbox = d.v2.create("py312", kvm=True)
+print(sandbox.kvm)  # True
+```
+
+The organization must have kvm sandboxes enabled; otherwise the create raises
+`FeatureNotEnabledError` (403 `FEATURE_NOT_ENABLED`). A kvm sandbox cannot be
+persistent and cannot have volumes, project secrets, a desktop or a network
+policy; the API refuses such a create with `BadRequestError` (400
+`BAD_REQUEST`). `sandbox.kvm`
+holds the requested value on the `create*()` handle (`None` when the create
+left it to the default) and is read from `get()`, `refresh_data()` and
+`list()` / `search()` items.
+
 `d.v2.create_from_build()` is the slow path: it builds an anonymous image
 first, always waits for that image to become ready, then creates the sandbox
 from the image id. The build submission is an ordinary request, bounded by
@@ -1158,7 +1182,25 @@ restart's acceptance: 60 by default, and `0` (or a value above about 24.8
 days) waits with no deadline; there is no option to return without waiting.
 How the wait ends:
 
-- It counts `started` only after it has seen the sandbox leave it
+- A GPU sandbox that runs in a virtual machine reboots in place instead,
+  keeping its GPUs, address and disk (not its running processes or memory).
+  The API answers the restart with `running`, and the sandbox stays `started`
+  throughout, so the wait does not look for a state change: it asks the
+  sandbox's toolbox for its version, at most every half second, until it
+  answers (the rebooted guest is up; its own setup, such as the sandbox user
+  and environment, may still be finishing for a moment). A failure in transit (no response, a
+  client timeout, HTTP 429 other than `LIMIT_EXCEEDED`, a 5xx other than
+  501) is asked again with back-off within the budget, and the timeout then
+  carries the last failure as its cause. A toolbox that answers that the
+  sandbox is not running (`SandboxNotRunningError`) or that it failed to
+  start (`SandboxStartFailedError`, the answer after a reboot that failed) is
+  checked with one read of the sandbox: a state other than `started` (a
+  reboot that failed leaves it `error`) raises `SandboxTerminalStateError`
+  with the sandbox's reason, else the toolbox's error is raised. Any other
+  failure is raised at once.
+- An answer without a `status` string raises `BadRequestError` (source `SDK`) before
+  any wait: it does not say which restart was accepted.
+- For a stop and a start, it counts `started` only after it has seen the sandbox leave it
   (`stopping`, `stopped` or a start state), so the `started` before the
   restart never ends it.
 - Each step waits as [How waits work](#how-waits-work) describes; a target
@@ -1174,10 +1216,14 @@ How the wait ends:
   again between two of the wait's observations (reads or events). Reads are
   not always in order: a read that shows a start state before the stop can
   let the `started` before the restart end the wait.
-- Refusals: a macOS sandbox raises `NotSupportedForClassError`, a sandbox
-  that is not persistent or not running `ConflictError`, a suspended
+- Refusals: a macOS sandbox, or a GPU sandbox that does not run in a virtual
+  machine, raises `NotSupportedForClassError`, a sandbox that is not
+  persistent, not running or already restarting `ConflictError`, a suspended
   organization `OrgSuspendedError`, and a project at its monthly budget
-  `ProjectBudgetExceededError`.
+  `ProjectBudgetExceededError`. `ServiceUnavailableError` (503) means the
+  platform could not start the restart or, for a GPU sandbox, that a restart
+  is still under way: check the sandbox (its toolbox answers again once the
+  reboot is done) before retrying, since a retry reboots it again.
 
 When neither a per-create policy nor a project lifecycle default overrides it,
 the platform lifetime timeout pauses persistent Linux sandboxes after 300 seconds;
@@ -1755,14 +1801,20 @@ partial-success contract and reports those entries in the returned `errors`
 
 `sandbox.run_code()` is the root alias of `interpreter.run()`. Runs without an
 explicit context share one per-language interpreter state inside the sandbox,
-and that state's `env` is fixed when it is first created. Pass `isolated=True`
+and that state's `env` is fixed when it is first created (a later run with a
+different non-empty `env` raises `UnsupportedOperationError`). Pass `isolated=True`
 for a throwaway run or use `create_context(language=..., context_id=None,
 cwd=None, env=None)` / `connect_context()` / `list_contexts()` for an
 independent named context. Select a context with `run(..., context=...)`: a
 handle, its `to_json()` identity (an `InterpreterContextJSON`) or a context
 id with `language=`.
 A context's `run(code, *, cwd=None, timeout=None)` takes no `env`: set it when
-the context is created. If an explicit named
+the context is created. A context's working directory is fixed when it is
+created too: a run's `cwd` sets it only for an `isolated=True` run and for the
+context-free run that starts the language's shared state; against a context
+that already exists, a `cwd` other than the context's own directory raises
+`UnsupportedOperationError` and the code does not run (create a context with
+`create_context(cwd=...)` for another directory). If an explicit named
 context vanished, `interpreter.run(..., context=...)` / `context.run()` surface
 the typed `SessionNotFoundError`; recreate the context yourself and decide what
 to rerun. `timeout=` is enforced client-side **(seconds)** and covers the
@@ -1775,16 +1827,30 @@ and an isolated run whose context creation used up the budget raises
 `RequestTimeoutError` without running the code (both 408, `REQUEST_TIMEOUT`;
 the throwaway context is deleted, best effort, either way). When the budget
 runs out during the run, the SDK interrupts the kernel (like ^C) and waits up
-to about 10 more seconds for the run to stop before returning the interrupted
-result, so a run can take up to about 10 seconds longer than `timeout` (up to
-about 20 when the sandbox cannot take the interrupt at once and the SDK keeps
-retrying it). Cancelling the task that awaits a run (`AsyncDaytona`) closes the request in flight without
+to about 15 more seconds for the run to stop before returning the interrupted
+result, so a run can take up to about 15 seconds longer than `timeout` (up to
+about 25 when an older sandbox cannot take the interrupt at once and the SDK
+keeps retrying it). A run already submitted to the sandbox but interrupted
+before it reached its kernel (the kernel still starting, or the run waiting in
+the sandbox behind a run from another client) ends at once with `process.reason == "signaled"` and does
+not run; a TypeScript or JavaScript kernel that ignores the interrupt for 10
+seconds is killed, and the run normally ends `signaled` with the kernel's
+state lost (it can still return `timed_out` when the sandbox is slow to clean
+up the killed kernel).
+Cancelling the task that awaits a run (`AsyncDaytona`) closes the request in flight without
 interrupting the kernel, so code that started keeps running there; a run
 waiting behind another in the same context leaves the queue without starting.
 Results are split into `results[]`, `logs{stdout,stderr}`,
 `error`, and `process`. That rich result shape comes from the interpreter run
 path itself; reconnecting a serialized code-process handle later does not
 recreate it.
+Each rich output (a plot, an HTML table, a large `execute_result`) is one
+entry of `results`, up to 32 MiB; a larger one is left out and reported like
+the outputs below. One whose log was cut short (a run that
+timed out before its whole log was read, or a log the sandbox no longer holds
+from the start) cannot be decoded: it is left out of `results` and reported
+with a `RuntimeWarning`. When the sandbox no longer holds the start of the
+log, the outputs after the lost part are kept.
 
 The first run of a language in a sandbox starts its kernel and installs it when
 the image does not ship it, which adds a few seconds: Python installs
@@ -1806,8 +1872,21 @@ except KernelUnavailableError as error:
 ```
 
 A kernel that stops during a run returns the output produced so far with
-`result.process.reason == "lost"`; its state is gone, and the next run starts a
-new kernel.
+`result.process.reason == "lost"`; its state is gone. Context-free runs start a
+new kernel on the next run. An explicit context has ended: every later run in
+it, including one already waiting behind the lost run, raises
+`SessionEndedError` (410, `SESSION_ENDED`) until you delete the context and
+create it again:
+
+```python
+from daytona.v2 import SessionEndedError
+
+try:
+    context.run("print(state)")
+except SessionEndedError:
+    context.close()
+    context = sandbox.interpreter.create_context(language="python")
+```
 
 ### Git
 

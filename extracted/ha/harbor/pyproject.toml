@@ -1,13 +1,13 @@
 [project]
 name = "harbor"
-version = "0.28.0"
+version = "0.29.0"
 description = "A framework for evaluating and optimizing agents and models using sandboxed environments."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    "harbor-framework-client[tus]>=0.3.0,<0.4.0",
+    "harbor-framework-client[tus]>=0.11.0,<0.12.0",
     "certifi>=2026.10.19",
     "pydantic>=2.14.0",
     "shortuuid>=1.0.13",
@@ -48,25 +48,25 @@ cua = ["cua-train>=0.1.0"]
 adapter = ["claude-agent-sdk>=0.1.17"]
 langsmith = [
     "harbor-langsmith",
-    "langsmith[sandbox]>=0.14.14",
+    "langsmith[sandbox]>=0.14.17",
 ]
 fabric = [
-    "nemo-fabric-runtime>=0.7.0,<0.8",
-    "nemo-fabric-adapter-catalog>=0.7.0,<0.8",
-    "nemo-fabric-evidence>=0.7.0,<0.8",
+    "nemo-fabric-runtime>=0.8.0,<0.9",
+    "nemo-fabric-adapter-catalog>=0.8.0,<0.9",
+    "nemo-fabric-evidence>=0.8.0,<0.9",
 ]
 e2b = [
     "e2b>=2.55.0",
     "dockerfile-parse>=2.0.1",
 ]
-daytona = ["daytona>=0.210.0,<1"]
+daytona = ["daytona[v0-sdk]>=0.217.0,<3,!=2.0.*,!=2.1.*,!=2.2.*,!=2.3.*,!=2.4.*,!=2.5.*"]
 sbx = ["python-multipart>=0.0.32"]
 islo = [
     "islo>=0.3.3",
     "dockerfile-parse>=2.0.1",
 ]
 modal = [
-    "modal>=1.6.0",
+    "modal>=1.7.0",
     "dockerfile-parse>=2.0.1",
 ]
 runloop = [
@@ -92,7 +92,7 @@ beam = [
     "dockerfile-parse>=2.0.1",
 ]
 hyperbrowser = [
-    "hyperbrowser>=1.5.0",
+    "hyperbrowser>=1.15.7",
     "dockerfile-parse>=2.0.1",
 ]
 skypilot = [
@@ -115,6 +115,10 @@ computer-1 = [
 ]
 hf-sandbox = ["huggingface-hub>=1.22.0"]
 runta = ["runta-sdk>=0.2.6,<0.3.0"]
+thunder = [
+    "thunder-sandbox>=1.0.3",
+    "dockerfile-parse>=2.0.1",
+]
 mosaic = [
     "mosaic-sandbox>=0.14.0",
     "dockerfile-parse>=2.0.1",
@@ -156,6 +160,7 @@ cloud = [
     "harbor[prime]",
     "harbor[sail]",
     "harbor[kernel]",
+    "harbor[thunder]",
     "harbor[boxd]",
     "harbor[superserve]",
     "harbor[aca-sandbox]",

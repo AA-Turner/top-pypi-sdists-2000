@@ -1,6 +1,6 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: snowplow-tracker
-Version: 1.1.0
+Version: 1.1.1
 Summary: Snowplow event tracker for Python. Add analytics to your Python and Django apps, webapps and games
 Home-page: http://snowplow.io
 Author: Anuj More, Alexander Dean, Fred Blundun, Paul Boocock, Matus Tomlein, Jack Keene
@@ -25,6 +25,17 @@ Requires-Dist: typing_extensions>=3.7.4
 Provides-Extra: typing
 Requires-Dist: mypy>=0.971; extra == "typing"
 Requires-Dist: types-requests<3.0,>=2.25.1; extra == "typing"
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: description-content-type
+Dynamic: home-page
+Dynamic: license
+Dynamic: license-file
+Dynamic: provides-extra
+Dynamic: requires-dist
+Dynamic: summary
 
 Python Analytics for Snowplow
 =============================

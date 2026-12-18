@@ -17,6 +17,7 @@ from datadog_api_client.v2.api.app_builder_api import AppBuilderApi
 from datadog_api_client.v2.api.application_security_api import ApplicationSecurityApi
 from datadog_api_client.v2.api.audit_api import AuditApi
 from datadog_api_client.v2.api.authn_mappings_api import AuthNMappingsApi
+from datadog_api_client.v2.api.azure_open_ai_integration_api import AzureOpenAIIntegrationApi
 from datadog_api_client.v2.api.bits_ai_api import BitsAIApi
 from datadog_api_client.v2.api.bits_security_analyst_api import BitsSecurityAnalystApi
 from datadog_api_client.v2.api.ci_visibility_git_hub_accounts_api import CIVisibilityGitHubAccountsApi
@@ -31,7 +32,6 @@ from datadog_api_client.v2.api.csm_threats_api import CSMThreatsApi
 from datadog_api_client.v2.api.case_management_api import CaseManagementApi
 from datadog_api_client.v2.api.case_management_attribute_api import CaseManagementAttributeApi
 from datadog_api_client.v2.api.case_management_type_api import CaseManagementTypeApi
-from datadog_api_client.v2.api.change_management_api import ChangeManagementApi
 from datadog_api_client.v2.api.chat_gpt_enterprise_integration_api import ChatGPTEnterpriseIntegrationApi
 from datadog_api_client.v2.api.claude_compliance_integration_api import ClaudeComplianceIntegrationApi
 from datadog_api_client.v2.api.cloud_authentication_api import CloudAuthenticationApi
@@ -65,6 +65,7 @@ from datadog_api_client.v2.api.end_user_device_monitoring_api import EndUserDevi
 from datadog_api_client.v2.api.entity_integration_configs_api import EntityIntegrationConfigsApi
 from datadog_api_client.v2.api.entity_risk_scores_api import EntityRiskScoresApi
 from datadog_api_client.v2.api.error_tracking_api import ErrorTrackingApi
+from datadog_api_client.v2.api.event_pipelines_api import EventPipelinesApi
 from datadog_api_client.v2.api.events_api import EventsApi
 from datadog_api_client.v2.api.execution_policy_api import ExecutionPolicyApi
 from datadog_api_client.v2.api.experiments_api import ExperimentsApi
@@ -73,6 +74,7 @@ from datadog_api_client.v2.api.feature_flags_api import FeatureFlagsApi
 from datadog_api_client.v2.api.fleet_automation_api import FleetAutomationApi
 from datadog_api_client.v2.api.forms_api import FormsApi
 from datadog_api_client.v2.api.gcp_integration_api import GCPIntegrationApi
+from datadog_api_client.v2.api.gpu_benchmarks_api import GPUBenchmarksApi
 from datadog_api_client.v2.api.git_hub_costs_integration_api import GitHubCostsIntegrationApi
 from datadog_api_client.v2.api.google_chat_integration_api import GoogleChatIntegrationApi
 from datadog_api_client.v2.api.governance_console_api import GovernanceConsoleApi
@@ -101,8 +103,12 @@ from datadog_api_client.v2.api.observability_pipelines_api import ObservabilityP
 from datadog_api_client.v2.api.okta_integration_api import OktaIntegrationApi
 from datadog_api_client.v2.api.on_call_api import OnCallApi
 from datadog_api_client.v2.api.on_call_paging_api import OnCallPagingApi
+from datadog_api_client.v2.api.open_ai_audit_logs_integration_api import OpenAIAuditLogsIntegrationApi
 from datadog_api_client.v2.api.open_ai_codex_integration_api import OpenAICodexIntegrationApi
+from datadog_api_client.v2.api.open_ai_model_inference_integration_api import OpenAIModelInferenceIntegrationApi
+from datadog_api_client.v2.api.open_ai_usage_and_costs_integration_api import OpenAIUsageAndCostsIntegrationApi
 from datadog_api_client.v2.api.opsgenie_integration_api import OpsgenieIntegrationApi
+from datadog_api_client.v2.api.orchestration_api import OrchestrationApi
 from datadog_api_client.v2.api.org_authorized_clients_api import OrgAuthorizedClientsApi
 from datadog_api_client.v2.api.org_connections_api import OrgConnectionsApi
 from datadog_api_client.v2.api.org_groups_api import OrgGroupsApi
@@ -112,26 +118,26 @@ from datadog_api_client.v2.api.processes_api import ProcessesApi
 from datadog_api_client.v2.api.product_analytics_api import ProductAnalyticsApi
 from datadog_api_client.v2.api.product_catalog_api import ProductCatalogApi
 from datadog_api_client.v2.api.rum_api import RUMApi
+from datadog_api_client.v2.api.rum_audience_management_api import RUMAudienceManagementApi
 from datadog_api_client.v2.api.rum_config_api import RUMConfigApi
 from datadog_api_client.v2.api.rum_insights_api import RUMInsightsApi
 from datadog_api_client.v2.api.rum_managed_archives_api import RUMManagedArchivesApi
+from datadog_api_client.v2.api.rum_metrics_api import RUMMetricsApi
 from datadog_api_client.v2.api.rum_operations_api import RUMOperationsApi
 from datadog_api_client.v2.api.rum_recovery_api import RUMRecoveryApi
 from datadog_api_client.v2.api.rum_remote_config_api import RUMRemoteConfigApi
+from datadog_api_client.v2.api.rum_replay_heatmaps_api import RUMReplayHeatmapsApi
+from datadog_api_client.v2.api.rum_replay_playlists_api import RUMReplayPlaylistsApi
+from datadog_api_client.v2.api.rum_replay_sessions_api import RUMReplaySessionsApi
+from datadog_api_client.v2.api.rum_replay_viewership_api import RUMReplayViewershipApi
+from datadog_api_client.v2.api.rum_retention_filters_api import RUMRetentionFiltersApi
 from datadog_api_client.v2.api.rum_retention_quotas_api import RUMRetentionQuotasApi
+from datadog_api_client.v2.api.rum_teams_ownership_api import RUMTeamsOwnershipApi
 from datadog_api_client.v2.api.reference_tables_api import ReferenceTablesApi
 from datadog_api_client.v2.api.report_schedules_api import ReportSchedulesApi
 from datadog_api_client.v2.api.reporting_and_sharing_api import ReportingAndSharingApi
 from datadog_api_client.v2.api.restriction_policies_api import RestrictionPoliciesApi
 from datadog_api_client.v2.api.roles_api import RolesApi
-from datadog_api_client.v2.api.rum_audience_management_api import RumAudienceManagementApi
-from datadog_api_client.v2.api.rum_metrics_api import RumMetricsApi
-from datadog_api_client.v2.api.rum_replay_heatmaps_api import RumReplayHeatmapsApi
-from datadog_api_client.v2.api.rum_replay_playlists_api import RumReplayPlaylistsApi
-from datadog_api_client.v2.api.rum_replay_sessions_api import RumReplaySessionsApi
-from datadog_api_client.v2.api.rum_replay_viewership_api import RumReplayViewershipApi
-from datadog_api_client.v2.api.rum_retention_filters_api import RumRetentionFiltersApi
-from datadog_api_client.v2.api.rum_teams_ownership_api import RumTeamsOwnershipApi
 from datadog_api_client.v2.api.scorecards_api import ScorecardsApi
 from datadog_api_client.v2.api.seats_api import SeatsApi
 from datadog_api_client.v2.api.security_monitoring_api import SecurityMonitoringApi
@@ -187,6 +193,7 @@ __all__ = [
     "ApplicationSecurityApi",
     "AuditApi",
     "AuthNMappingsApi",
+    "AzureOpenAIIntegrationApi",
     "BitsAIApi",
     "BitsSecurityAnalystApi",
     "CIVisibilityGitHubAccountsApi",
@@ -201,7 +208,6 @@ __all__ = [
     "CaseManagementApi",
     "CaseManagementAttributeApi",
     "CaseManagementTypeApi",
-    "ChangeManagementApi",
     "ChatGPTEnterpriseIntegrationApi",
     "ClaudeComplianceIntegrationApi",
     "CloudAuthenticationApi",
@@ -235,6 +241,7 @@ __all__ = [
     "EntityIntegrationConfigsApi",
     "EntityRiskScoresApi",
     "ErrorTrackingApi",
+    "EventPipelinesApi",
     "EventsApi",
     "ExecutionPolicyApi",
     "ExperimentsApi",
@@ -243,6 +250,7 @@ __all__ = [
     "FleetAutomationApi",
     "FormsApi",
     "GCPIntegrationApi",
+    "GPUBenchmarksApi",
     "GitHubCostsIntegrationApi",
     "GoogleChatIntegrationApi",
     "GovernanceConsoleApi",
@@ -271,8 +279,12 @@ __all__ = [
     "OktaIntegrationApi",
     "OnCallApi",
     "OnCallPagingApi",
+    "OpenAIAuditLogsIntegrationApi",
     "OpenAICodexIntegrationApi",
+    "OpenAIModelInferenceIntegrationApi",
+    "OpenAIUsageAndCostsIntegrationApi",
     "OpsgenieIntegrationApi",
+    "OrchestrationApi",
     "OrgAuthorizedClientsApi",
     "OrgConnectionsApi",
     "OrgGroupsApi",
@@ -282,26 +294,26 @@ __all__ = [
     "ProductAnalyticsApi",
     "ProductCatalogApi",
     "RUMApi",
+    "RUMAudienceManagementApi",
     "RUMConfigApi",
     "RUMInsightsApi",
     "RUMManagedArchivesApi",
+    "RUMMetricsApi",
     "RUMOperationsApi",
     "RUMRecoveryApi",
     "RUMRemoteConfigApi",
+    "RUMReplayHeatmapsApi",
+    "RUMReplayPlaylistsApi",
+    "RUMReplaySessionsApi",
+    "RUMReplayViewershipApi",
+    "RUMRetentionFiltersApi",
     "RUMRetentionQuotasApi",
+    "RUMTeamsOwnershipApi",
     "ReferenceTablesApi",
     "ReportSchedulesApi",
     "ReportingAndSharingApi",
     "RestrictionPoliciesApi",
     "RolesApi",
-    "RumAudienceManagementApi",
-    "RumMetricsApi",
-    "RumReplayHeatmapsApi",
-    "RumReplayPlaylistsApi",
-    "RumReplaySessionsApi",
-    "RumReplayViewershipApi",
-    "RumRetentionFiltersApi",
-    "RumTeamsOwnershipApi",
     "ScorecardsApi",
     "SeatsApi",
     "SecurityMonitoringApi",

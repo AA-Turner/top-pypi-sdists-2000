@@ -1,30 +1,28 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: screeninfo
-Version: 0.8.1
+Version: 0.9.0
 Summary: Fetch location and size of physical screens.
-Home-page: https://github.com/rr-/screeninfo
-License: MIT
-Author: Marcin Kurczewski
-Author-email: rr-@sakuya.pl
-Requires-Python: >=3.6.2,<4.0.0
+Author: Laura Kurczewska
+Author-email: Laura Kurczewska <dash@bad.pink>
+License-Expression: MIT
+License-File: LICENSE.md
 Classifier: Development Status :: 4 - Beta
 Classifier: Intended Audience :: Developers
-Classifier: License :: OSI Approved :: MIT License
 Classifier: Natural Language :: English
 Classifier: Operating System :: MacOS :: MacOS X
 Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: POSIX :: Linux
-Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
-Classifier: Programming Language :: Python :: 3.7
-Classifier: Programming Language :: Python :: 3.8
-Classifier: Programming Language :: Python :: 3.9
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Desktop Environment
 Classifier: Topic :: System :: Operating System
 Classifier: Typing :: Typed
-Requires-Dist: Cython; sys_platform == "darwin"
-Requires-Dist: dataclasses; python_version < "3.7"
-Requires-Dist: pyobjc-framework-Cocoa; sys_platform == "darwin"
+Requires-Dist: pyobjc-framework-cocoa ; sys_platform == 'darwin'
+Requires-Dist: pyobjc-framework-quartz ; sys_platform == 'darwin'
+Requires-Python: >=3.11
 Project-URL: Repository, https://github.com/rr-/screeninfo
 Description-Content-Type: text/markdown
 
@@ -42,6 +40,8 @@ Fetch location and size of physical screens.
 - GNU/Linux: X11 (through Xinerama)
 - GNU/Linux: DRM (experimental)
 - OSX: (through AppKit)
+- WSL without an X server (through powershell.exe)
+- Browser: Python in Pyodide or pygbag (the one screen of the page)
 
 I don't plan on testing OSX or other environments myself. For this reason,
 I strongly encourage pull requests.
@@ -56,15 +56,26 @@ pip install screeninfo
 
 ```python
 from screeninfo import get_monitors
+
 for m in get_monitors():
     print(str(m))
 ```
 
+```python
+from screeninfo import get_primary_monitor
+
+print(str(get_primary_monitor()))
+```
+
 **Output**:
 
-```python console
-Monitor(x=3840, y=0, width=3840, height=2160, width_mm=1420, height_mm=800, name='HDMI-0', is_primary=False)
-Monitor(x=0, y=0, width=3840, height=2160, width_mm=708, height_mm=399, name='DP-0', is_primary=True)
+```text
+Monitor(x=3840, y=0, width=3840, height=2160, width_mm=1420, height_mm=800, name='HDMI-0', is_primary=False, model=None, refresh_rate=None, is_active=True)
+Monitor(x=0, y=0, width=3840, height=2160, width_mm=708, height_mm=399, name='DP-0', is_primary=True, model=None, refresh_rate=None, is_active=True)
+```
+
+```text
+Monitor(x=0, y=0, width=3840, height=2160, width_mm=708, height_mm=399, name='DP-0', is_primary=True, model=None, refresh_rate=None, is_active=True)
 ```
 
 ### Forcing environment
@@ -75,11 +86,21 @@ like this:
 
 ```python
 from screeninfo import get_monitors, Enumerator
+
 for m in get_monitors(Enumerator.OSX):
     print(str(m))
 ```
 
-Available drivers: `windows`, `cygwin`, `x11`, `osx`.
+Available drivers:
+
+- `windows`: Windows
+- `cygwin`: Windows, from Cygwin
+- `xrandr`: X11 with the RandR extension
+- `xinerama`: X11 with the Xinerama extension
+- `drm`: Linux kernel modesetting, without a display server
+- `osx`: macOS
+- `wsl`: WSL without WSLg, through `powershell.exe`
+- `browser`: Python in a browser through Emscripten (Pyodide, pygbag)
 
 # Contributing
 
@@ -87,11 +108,10 @@ Available drivers: `windows`, `cygwin`, `x11`, `osx`.
 ```sh
 git clone https://github.com/rr-/screeninfo.git # clone this repo
 cd screeninfo
-poetry install # to install the local venv
-poetry run pre-commit install # to setup pre-commit hooks
-poetry shell # to enter the venv
+uv sync # to install the local venv
+uv run prek install # to set up the git hooks
+uv run pytest # to run the tests
 ```
 
-This project uses [poetry](https://python-poetry.org/) for packaging,
-install instructions at [poetry#installation](https://python-poetry.org/docs/#installation)
-
+This project uses [uv](https://docs.astral.sh/uv/) for packaging,
+install instructions at [uv#installation](https://docs.astral.sh/uv/getting-started/installation/)

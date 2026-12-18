@@ -12,6 +12,7 @@ import array
 import base64
 import binascii
 import operator
+import shutil
 import struct
 import tempfile
 import unittest
@@ -29,7 +30,8 @@ from bitarray.test_bitarray import (Util, is_pypy, is_sparc, urandom_2,
 
 from bitarray.util import (
     zeros, ones, urandom, random_k, random_p, pprint, strip, count_n,
-    parity, gen_primes, sum_indices, xor_indices,
+    parity, gen_primes, sum_indices, adjacent_xor, prefix_xor, xor_indices,
+    mmap_bitarray,
     count_and, count_or, count_xor, any_and, subset,
     correspond_all, byteswap, intervals,
     serialize, deserialize, ba2hex, hex2ba, ba2base, base2ba,
@@ -303,6 +305,50 @@ class Random_P_Tests(unittest.TestCase):
             self.assertNotEqual(item0, item1)
         # initialize seed with current system time again
         seed()
+
+# ---------------------------  mmap_bitarray  -------------------------------
+
+class MmapBitarrayTests(unittest.TestCase):
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.tmppath = os.path.join(self.tmpdir, 'mmap.bin')
+        with open(self.tmppath, 'wb') as fo:
+            fo.write(100 * b'ABC')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir)
+
+    def test_read_only(self):
+        for endian in ENDIANS:
+            with mmap_bitarray(self.tmppath, 'rb', endian) as a:
+                self.assertEqual(len(a), 2400)
+                self.assertEqual(a.endian, endian)
+                self.assertEqual(bytes(a[1200:1224]), b'ABC')
+                self.assertEqual(a.count(), 100 * (2 + 3 + 2))
+                self.assertTrue(a.readonly)
+                self.assertRaises(TypeError, a.__setitem__, 10, 1)
+                self.assertRaises(TypeError, a.append, 1)
+
+            self.assertEqual(len(a), 0)
+            self.assertEqual(a.endian, endian)
+
+    def test_read_write(self):
+        with mmap_bitarray(self.tmppath, endian='big') as a:
+            self.assertIs(type(a), bitarray)
+            self.assertEqual(len(a), 2400)
+            self.assertEqual(bytes(a[1200:1224]), b'ABC')
+            self.assertFalse(a.readonly)
+            a[1::8] = 0
+            self.assertEqual(a.count(), 100 * (1 + 2 + 1))
+            self.assertRaises(BufferError, a.append, 1)
+
+        self.assertEqual(len(a), 0)
+
+    def test_errors(self):
+        self.assertRaises(TypeError, mmap_bitarray)
+        cm = mmap_bitarray(self.tmppath, 'rbb')
+        self.assertRaises(ValueError, cm.__enter__)
 
 
 # ----------------------------  gen_primes()  -------------------------------
@@ -1186,7 +1232,80 @@ class SumIndicesTests(unittest.TestCase):
             mode = randint(1, 2)
             self.check_sparse(n, k, mode)
 
-# ---------------------------------------------------------------------------
+# ---------------------  adjacent_xor() / prefix_xor() ----------------------
+
+class AdjacentPrefixXorTests(unittest.TestCase, Util):
+
+    @staticmethod
+    def prefix_reference(a):
+        b = bitarray(endian=a.endian)
+        value = 0
+        for bit in a:
+            value ^= bit
+            b.append(value)
+        return b
+
+    @staticmethod
+    def adjacent_reference(a):
+        b = bitarray(endian=a.endian)
+        previous = 0
+        for bit in a:
+            b.append(previous ^ bit)
+            previous = bit
+        return b
+
+    def check_result(self, a):
+        aa = a.copy()
+        b = adjacent_xor(a)
+        self.assertEQUAL(b, self.adjacent_reference(a))
+        self.assertIs(type(b), bitarray)
+
+        b = prefix_xor(a)
+        self.assertEQUAL(b, self.prefix_reference(a))
+        self.assertIs(type(b), bitarray)
+
+        self.assertEQUAL(prefix_xor(adjacent_xor(a)), a)
+        self.assertEQUAL(adjacent_xor(prefix_xor(a)), a)
+        self.assertEQUAL(a, aa)
+
+    def test_explicit(self):
+        for s, r in [("", ""), ("0", "0"), ("1", "1"),
+                     ("00", "00"), ("01", "01"),
+                     ("10", "11"), ("11", "10"),
+                     ("10110", "11011")]:
+            for endian in ENDIANS:
+                for cls in bitarray, frozenbitarray:
+                    a = cls(s, endian)
+                    b = cls(r, endian)
+                    self.assertEQUAL(prefix_xor(a), b)
+                    self.assertEQUAL(adjacent_xor(b), a)
+
+    def test_bytes(self):
+        for endian in ENDIANS:
+            for i in range(256):
+                self.check_result(bitarray(bytes([i]), endian))
+
+    def test_partial_bytes(self):
+        for n in range(1, 40):
+            for endian in ENDIANS:
+                self.check_result(urandom_2(n, endian))
+
+    def test_random(self):
+        for a in self.randombitarrays():
+            self.check_result(a)
+            self.check_result(frozenbitarray(a))
+
+        for endian in ENDIANS:
+            self.check_result(urandom_2(100_000, endian))
+
+    def test_wrong_args(self):
+        for func in adjacent_xor, prefix_xor:
+            self.assertRaises(TypeError, func)
+            self.assertRaises(TypeError, func, "")
+            self.assertRaises(TypeError, func, 1)
+            self.assertRaises(TypeError, func, bitarray(), 1)
+
+# ------------------------------  xor_indices()  ----------------------------
 
 class XoredIndicesTests(unittest.TestCase, Util):
 

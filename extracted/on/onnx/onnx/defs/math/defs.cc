@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <string>
 #include <unordered_set>
@@ -13,12 +14,13 @@
 #include "onnx/defs/doc_strings.h"
 #include "onnx/defs/function.h"
 #include "onnx/defs/math/utils.h"
+#include "onnx/defs/printer.h"
 #include "onnx/defs/schema.h"
 #include "onnx/defs/type_builders.h"
 
 namespace ONNX_NAMESPACE {
 
-static void MathOpDataPropagator(DataPropagationContext& ctx, const std::string& op_type) {
+static void MathOpDataPropagator(DataPropagationContext& ctx, std::string_view op_type) {
   const auto* const input_0 = ctx.getInputData(0);
   const auto* const input_1 = ctx.getInputData(1);
   if (input_0 == nullptr || input_1 == nullptr) {
@@ -56,7 +58,7 @@ Performs element-wise binary {name} (with Numpy-style broadcasting support).
 
 {broadcast_doc}
 
-For integer inputs, the result is computed using truncating division (rounding toward zero).
+For integer inputs, the result is computed using truncating division (rounding toward zero). For example, `-11 / 3` yields `-3`.
 (Opset 14 change): Extend supported types to include uint8, int8, uint16, and int16.
 )DOC";
           ReplaceAll(doc, "{name}", name);
@@ -91,8 +93,8 @@ Performs element-wise binary {name} (with Numpy-style broadcasting support).
       propagateElemTypeFromInputToOutput(ctx, 0, 0);
       if (hasNInputShapes(ctx, 2))
         bidirectionalBroadcastShapeInference(
-            ctx.getInputType(0)->tensor_type().shape(),
-            ctx.getInputType(1)->tensor_type().shape(),
+            ctx.getInputTypeOrFail(0).tensor_type().shape(),
+            ctx.getInputTypeOrFail(1).tensor_type().shape(),
             *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
     });
   };
@@ -130,8 +132,8 @@ ONNX_OPERATOR_SET_SCHEMA(
           propagateElemTypeFromInputToOutput(ctx, 0, 0);
           if (hasNInputShapes(ctx, 2))
             bidirectionalBroadcastShapeInference(
-                ctx.getInputType(0)->tensor_type().shape(),
-                ctx.getInputType(1)->tensor_type().shape(),
+                ctx.getInputTypeOrFail(0).tensor_type().shape(),
+                ctx.getInputTypeOrFail(1).tensor_type().shape(),
                 *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
         }));
 
@@ -164,17 +166,11 @@ ONNX_OPERATOR_SET_SCHEMA(
             "Constrain input and output types to signed numeric tensors.")
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
 
-static constexpr const char* Abs_ver13_doc = R"DOC(
-Absolute takes one input data (Tensor<T>) and produces one output data
-(Tensor<T>) where absolute value, y = abs(x), is applied to
-the tensor elementwise.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     Abs,
     13,
     OpSchema()
-        .SetDoc(Abs_ver13_doc)
+        .SetDoc(kDoc_Abs_ver13)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .TypeConstraint(
@@ -196,17 +192,11 @@ ONNX_OPERATOR_SET_SCHEMA(
             "Constrain input and output types to float tensors.")
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
 
-static constexpr const char* Floor_ver13_doc = R"DOC(
-Floor takes one input data (Tensor<T>) and produces one output data
-(Tensor<T>) where the floor is, y = floor(x), is applied to
-the tensor elementwise. If x is integral, +0, -0, NaN,  or infinite, x itself is returned.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     Floor,
     13,
     OpSchema()
-        .SetDoc(Floor_ver13_doc)
+        .SetDoc(kDoc_Floor_ver13)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .TypeConstraint(
@@ -215,17 +205,11 @@ ONNX_OPERATOR_SET_SCHEMA(
             "Constrain input and output types to float tensors.")
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
 
-static constexpr const char* Ceil_ver13_doc = R"DOC(
-Ceil takes one input data (Tensor<T>) and produces one output data
-(Tensor<T>) where the ceil is, y = ceil(x), is applied to
-the tensor elementwise. If x is integral, +0, -0, NaN,  or infinite, x itself is returned.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     Ceil,
     13,
     OpSchema()
-        .SetDoc(Ceil_ver13_doc)
+        .SetDoc(kDoc_Ceil_ver13)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .TypeConstraint(
@@ -341,6 +325,7 @@ ONNX_OPERATOR_SET_SCHEMA(
             AttributeProto::FLOAT,
             1.05070102214813232421875f)
         .SetDoc(kDoc_Selu_ver6)
+        .SetNodeDeterminism(OpSchema::NodeDeterminism::Deterministic)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .TypeConstraint("T", OpSchema::all_float_types_ir4(), "Constrain input and output types to float tensors.")
@@ -363,7 +348,75 @@ ONNX_OPERATOR_SET_SCHEMA(
             Y = Where(XLessThanZero, Neg, Pos)
           }
         )ONNX",
-            18));
+            18)
+        // Factoring out a zero or infinite alpha would change signed zeros or
+        // turn an indeterminate subtraction into infinity.
+        .FunctionBody(
+            R"ONNX(
+          {
+            Alpha = Constant <value_float: float = @alpha>()
+            AlphaCast = CastLike (Alpha, X)
+            Gamma = Constant <value_float: float = @gamma>()
+            GammaCast = CastLike (Gamma, X)
+            Zero = Constant <value = float {0.0}>()
+            ZeroCast = CastLike (Zero, X)
+            AlphaZero = Equal (AlphaCast, ZeroCast)
+            AlphaInfinite = IsInf (AlphaCast)
+            Unfactored = Or (AlphaZero, AlphaInfinite)
+            X_acc = Cast <to = 11> (X)
+            Alpha_acc = Cast <to = 11> (AlphaCast)
+            Gamma_acc = Cast <to = 11> (GammaCast)
+            Negative = If (Unfactored) <
+              then_branch = unfactored () => (Difference) {
+                ExpX = Exp (X)
+                AlphaMulExpX = Mul (AlphaCast, ExpX)
+                DifferenceNarrow = Sub (AlphaMulExpX, AlphaCast)
+                Difference = Cast <to = 11> (DifferenceNarrow)
+              },
+              else_branch = factored () => (Product) {
+                ExpXSubOne = Expm1 (X_acc)
+                Product = Mul (Alpha_acc, ExpXSubOne)
+              }
+            >
+            XLessThanZero = Less (X, ZeroCast)
+            Selected = Where (XLessThanZero, Negative, X_acc)
+            Y_acc = Mul (Gamma_acc, Selected)
+            Y = CastLike (Y_acc, X)
+          }
+        )ONNX",
+            29));
+
+static std::vector<NodeProto> BuildEluFunctionBody(bool with_celu) {
+  FunctionProto function;
+  FunctionBuilder builder(function);
+  builder.Add(R"ONNX(
+    Alpha = Constant <value_float: float = @alpha>()
+    AlphaCast = CastLike (Alpha, X)
+    Zero = Constant <value = float {0.0}>()
+    ZeroCast = CastLike (Zero, X)
+  )ONNX");
+  if (with_celu) {
+    builder.Add("XScaled = Div (X, AlphaCast)");
+  }
+  std::string body = R"ONNX(
+    XLessThanZero = Less ({X}, ZeroCast)
+    ExpXSubOne = Expm1 ({X})
+  )ONNX";
+  ReplaceAll(body, "{X}", with_celu ? "XScaled" : "X");
+  builder.Add(body.c_str());
+  if (with_celu) {
+    builder.Add(R"ONNX(
+      EluResult = Where (XLessThanZero, ExpXSubOne, XScaled)
+      Y = Mul (AlphaCast, EluResult)
+    )ONNX");
+  } else {
+    builder.Add(R"ONNX(
+      AlphaMulExpXSubOne = Mul (AlphaCast, ExpXSubOne)
+      Y = Where (XLessThanZero, AlphaMulExpXSubOne, X)
+    )ONNX");
+  }
+  return {function.node().begin(), function.node().end()};
+}
 
 ONNX_OPERATOR_SET_SCHEMA(
     Elu,
@@ -391,7 +444,34 @@ ONNX_OPERATOR_SET_SCHEMA(
             Y = Where(XLessThanZero, AlphaMulExpXSubOne, X)
           }
         )ONNX",
-            18));
+            18)
+        .FunctionBody(BuildEluFunctionBody(false), 29));
+
+// Share the promoted core without round-trip casts through a nested Softplus.
+static std::vector<NodeProto> BuildStableSoftplusFunctionBody(bool with_mish) {
+  FunctionProto function;
+  FunctionBuilder builder(function);
+  builder.Add(R"ONNX(
+    X_acc = Cast <to = 11> (X)
+    Zero = Constant <value = double {0.0}>()
+    Positive = Max (X_acc, Zero)
+    Absolute = Abs (X_acc)
+    NegativeAbsolute = Neg (Absolute)
+    Exponential = Exp (NegativeAbsolute)
+    Correction = Log1p (Exponential)
+    Softplus_X = Add (Positive, Correction)
+  )ONNX");
+  if (with_mish) {
+    builder.Add(R"ONNX(
+      TanHSoftplusX = Tanh (Softplus_X)
+      Y_acc = Mul (X_acc, TanHSoftplusX)
+      Y = CastLike (Y_acc, X)
+    )ONNX");
+  } else {
+    builder.Add("Y = CastLike (Softplus_X, X)");
+  }
+  return {function.node().begin(), function.node().end()};
+}
 
 ONNX_OPERATOR_SET_SCHEMA(
     Mish,
@@ -408,23 +488,14 @@ ONNX_OPERATOR_SET_SCHEMA(
             Y = Mul (X, TanHSoftplusX)
            }
         )ONNX")
+        .FunctionBody(BuildStableSoftplusFunctionBody(true), 29)
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
-
-static constexpr const char* celu_ver28_doc = R"DOC(
-Continuously Differentiable Exponential Linear Units:
-Perform the linear unit element-wise on the input tensor X
-using formula:
-
-```
-max(0,x) + min(0,alpha*(exp(x/alpha)-1))
-```
-)DOC";
 
 ONNX_OPERATOR_SET_SCHEMA(
     Celu,
     28,
     OpSchema()
-        .SetDoc(celu_ver28_doc)
+        .SetDoc(kDoc_celu_ver28)
         .Attr(
             "alpha",
             "The Alpha value in Celu formula which control the shape of "
@@ -445,17 +516,8 @@ ONNX_OPERATOR_SET_SCHEMA(
             EluResult = Elu <alpha = 1.0> (XScaled)
             Y = Mul (AlphaCast, EluResult)
           }
-        )ONNX"));
-
-static constexpr const char* gelu_ver20_doc = R"DOC(
-Gelu takes one input data (Tensor<T>) and produces one
-output data (Tensor<T>) where the gaussian error linear units function,
-$y = 0.5 * x * (1 + erf(x/sqrt(2)))$ is applied to the tensor elementwise.
-If the attribute "approximate" is set to "tanh", the function estimation,
-$y = 0.5 * x * (1 + Tanh(sqrt(2/\pi) * (x + 0.044715 * x^3)))$ is used and applied
-to the tensor elementwise.
-
-)DOC";
+        )ONNX")
+        .FunctionBody(BuildEluFunctionBody(true), 29));
 
 static constexpr const char* gelu_default_approx = "none";
 
@@ -469,12 +531,15 @@ static bool BuildContextDependentFunctionBodyGelu(
   FunctionBuilder builder(functionProto);
 
   if (approximate == "tanh") {
-    builder.Add(R"(
+    builder
+        .Add(R"(
               Half = Constant <value = float {0.5}>()
               HalfCast = CastLike (Half, X)
               One = Constant <value = float {1.0}>()
               OneCast = CastLike (One, X)
-              TwoOverPi = Constant <value = float {0.63661977236}>()
+              )")
+        .Add(defs::math::utils::FloatConstantNode("TwoOverPi", 2.0 / defs::math::utils::kPi).c_str())
+        .Add(R"(
               TwoOverPiCast = CastLike (TwoOverPi, X)
               C0 = Constant <value = float {0.044715}>()
               C0Cast = CastLike (C0, X)
@@ -514,7 +579,7 @@ ONNX_OPERATOR_SET_SCHEMA(
     Gelu,
     20,
     OpSchema()
-        .SetDoc(gelu_ver20_doc)
+        .SetDoc(kDoc_gelu_ver20)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .Attr(
@@ -532,17 +597,12 @@ ONNX_OPERATOR_SET_SCHEMA(
         .SetContextDependentFunctionBodyBuilder(BuildContextDependentFunctionBodyGelu)
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
 
-static constexpr const char* Swish_ver24_doc = R"DOC(
-Swish function takes one input data (Tensor<T>) and produces one output data (Tensor<T>) of the same shape,
-where $Swish(x) = x * sigmoid(alpha * x)$.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     Swish,
     24,
     OpSchema()
         .Attr("alpha", "Coefficient to multiply with input before sigmoid.", AttributeProto::FLOAT, 1.0f)
-        .SetDoc(Swish_ver24_doc)
+        .SetDoc(kDoc_Swish_ver24)
         .Input(0, "X", "Input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .TypeConstraint(
@@ -561,28 +621,9 @@ ONNX_OPERATOR_SET_SCHEMA(
             }
             )ONNX"));
 
-static constexpr const char* SwiGLU_ver28_doc = R"DOC(
-SwiGLU is a gated activation that takes two inputs, a gate `A` and a linear (value)
-input `B`, and produces one output `Y`. It applies the Swish activation to the gate
-and multiplies the result elementwise by the linear input:
-
-```
-Y = Swish_alpha(A) * B
-```
-
-The gate activation `Swish_alpha` is exactly the `Swish` operator with the same
-`alpha`, i.e. `Swish_alpha(a) = a * Sigmoid(alpha * a)`. Inputs `A` and `B` must
-have identical shapes; broadcasting is not applied and the output `Y` has the same
-shape as the inputs.
-
-Exporters typically produce `A` and `B` in one of two ways: for the common
-two-projection form (e.g. Llama's `gate_proj`/`up_proj`) wire the two projection
-outputs directly to `A` (gate) and `B` (value); for a fused/packed single
-projection, split it upstream into `A` and `B` with `Split` (contiguous layout)
-or `Slice`/`Gather` (interleaved layout).
-)DOC";
-
-static void SwiGLUShapeInference(InferenceContext& ctx) {
+// Shared by the two-input gated activations (SwiGLU, GeGLU), which have an
+// identical gate/value shape contract.
+static void GatedActivationShapeInference(InferenceContext& ctx) {
   propagateElemTypeFromInputToOutput(ctx, 0, 0);
   if (!hasNInputShapes(ctx, 2)) {
     return;
@@ -592,15 +633,15 @@ static void SwiGLUShapeInference(InferenceContext& ctx) {
   // fails on any rank mismatch or conflicting static dimension while merging
   // symbolic/unknown dimensions toward the more-specified one.
   auto* output_type = ctx.getOutputType(0)->mutable_tensor_type();
-  *output_type->mutable_shape() = ctx.getInputType(0)->tensor_type().shape();
-  mergeInShapeInfo(ctx.getInputType(1)->tensor_type(), *output_type);
+  *output_type->mutable_shape() = ctx.getInputTypeOrFail(0).tensor_type().shape();
+  mergeInShapeInfo(ctx.getInputTypeOrFail(1).tensor_type(), *output_type);
 }
 
 ONNX_OPERATOR_SET_SCHEMA(
     SwiGLU,
     28,
     OpSchema()
-        .SetDoc(SwiGLU_ver28_doc)
+        .SetDoc(kDoc_SwiGLU_ver28)
         .Attr(
             "alpha",
             "Coefficient that scales the gate input inside the sigmoid of the Swish activation. "
@@ -612,7 +653,7 @@ ONNX_OPERATOR_SET_SCHEMA(
         .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .TypeConstraint("T", OpSchema::all_float_types_ir4(), "Constrain input and output types to float tensors.")
         .SetNodeDeterminism(OpSchema::NodeDeterminism::Deterministic)
-        .TypeAndShapeInferenceFunction(SwiGLUShapeInference)
+        .TypeAndShapeInferenceFunction(GatedActivationShapeInference)
         .FunctionBody(
             R"ONNX(
           {
@@ -620,6 +661,65 @@ ONNX_OPERATOR_SET_SCHEMA(
             Y = Mul (SwishGate, B)
           }
         )ONNX"));
+
+static std::string GetGeGLUApproximate(const AttributeProto* approx_attr_proto) {
+  return approx_attr_proto != nullptr && approx_attr_proto->has_s() ? approx_attr_proto->s() : gelu_default_approx;
+}
+
+static void GeGLUShapeInference(InferenceContext& ctx) {
+  const std::string approximate = GetGeGLUApproximate(ctx.getAttribute("approximate"));
+  if (approximate != "none" && approximate != "tanh") {
+    fail_shape_inference("GeGLU: 'approximate' must be \"none\" or \"tanh\", got \"", approximate, "\".");
+  }
+  GatedActivationShapeInference(ctx);
+}
+
+// Gelu's body computes in T. In float16 its 1 + Erf(A / sqrt(2)) term loses
+// nearly all precision for negative A (about 8% error at A = -3, zero below
+// about -4), so float16 and bfloat16 inputs are computed in float32 here.
+static bool BuildContextDependentFunctionBodyGeGLU(
+    const FunctionBodyBuildContext& ctx,
+    const OpSchema& schema,
+    FunctionProto& functionProto) {
+  const auto* const tp = ctx.getInputType(0);
+  if ((tp == nullptr) || (!tp->has_tensor_type())) {
+    return false;
+  }
+  const int64_t T = tp->tensor_type().elem_type();
+
+  FunctionBuilder builder(functionProto);
+  if (T == TensorProto_DataType_FLOAT16 || T == TensorProto_DataType_BFLOAT16) {
+    const int64_t U = TensorProto_DataType_FLOAT;
+    builder.Add("A32 = Cast (A)", "to", U)
+        .Add("B32 = Cast (B)", "to", U)
+        .Add("GeluGate = Gelu <approximate: string = @approximate> (A32)")
+        .Add("Y32 = Mul (GeluGate, B32)")
+        .Add("Y = Cast (Y32)", "to", T);
+  } else {
+    builder.Add("GeluGate = Gelu <approximate: string = @approximate> (A)").Add("Y = Mul (GeluGate, B)");
+  }
+  schema.BuildFunction(functionProto);
+  return true;
+}
+
+ONNX_OPERATOR_SET_SCHEMA(
+    GeGLU,
+    29,
+    OpSchema()
+        .SetDoc(kDoc_GeGLU_ver29)
+        .Attr(
+            "approximate",
+            "Gelu approximation algorithm used for the gate: `\"none\"` (default) or `\"tanh\"`. "
+            "Any other value is invalid.",
+            AttributeProto::STRING,
+            gelu_default_approx)
+        .Input(0, "A", "Gate input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
+        .Input(1, "B", "Linear (value) input tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
+        .Output(0, "Y", "Output tensor", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
+        .TypeConstraint("T", OpSchema::all_float_types_ir4(), "Constrain input and output types to float tensors.")
+        .SetNodeDeterminism(OpSchema::NodeDeterminism::Deterministic)
+        .TypeAndShapeInferenceFunction(GeGLUShapeInference)
+        .SetContextDependentFunctionBodyBuilder(BuildContextDependentFunctionBodyGeGLU));
 
 ONNX_OPERATOR_SET_SCHEMA(
     Exp,
@@ -650,6 +750,75 @@ ONNX_OPERATOR_SET_SCHEMA(
             {types::Float16, types::Float, types::Double, types::BFloat16},
             "Constrain input and output types to float tensors.")
         .TypeAndShapeInferenceFunction(propagateShapeAndTypeFromFirstInput));
+
+static constexpr const char* kDoc_Expm1_ver29 = R"DOC(
+Computes `exp(x) - 1` element-wise, where `exp` is the exponential to base `e`.
+The input may have any shape, including a scalar or an empty tensor. The output
+has the same shape and element type as the input.
+
+For finite nonzero `x`, the output is a floating-point approximation of the
+real-valued function `exp(x) - 1` at the exact value represented by `x`.
+The computation must preserve nonzero results representable in the output type
+when an intermediate floating-point `exp(x)` would round to `1`. For example,
+a FLOAT input `1e-8` produces a result approximately equal to `1e-8`, rather
+than zero.
+
+Special values are defined element-wise as follows:
+
+| Input `x` | Output `y` |
+| --- | --- |
+| Positive zero | Positive zero |
+| Negative zero | Negative zero |
+| Negative infinity | `-1` |
+| Positive infinity | Positive infinity |
+| NaN | NaN |
+
+The sign and payload of an output NaN are unspecified. Finite positive inputs
+whose results overflow the output type produce positive infinity.
+
+)DOC";
+
+ONNX_OPERATOR_SET_SCHEMA(
+    Expm1,
+    29,
+    OpSchema().FillUsing(
+        defs::math::utils::UnaryFloatMathOpGenerator(
+            kDoc_Expm1_ver29,
+            "The exponential of the input minus one, computed element-wise")));
+
+static constexpr const char* kDoc_Log1p_ver29 = R"DOC(
+Computes `y = ln(1 + x)` element-wise, where `ln` is the natural logarithm.
+The output has the same shape and element type as the input, including for
+scalar and empty inputs.
+
+For finite `x > -1`, the result is a floating-point approximation of `ln(1 + x)`,
+with `1 + x` evaluated as an exact real sum. Small nonzero results representable
+in the output type must be preserved even when floating-point addition would
+round `1 + x` to `1`. For example, a FLOAT input of `1e-8` produces approximately
+`1e-8`.
+
+Special values are defined element-wise as follows:
+
+| Input `x` | Output `y` |
+| --- | --- |
+| Positive zero | Positive zero |
+| Negative zero | Negative zero |
+| `-1` | Negative infinity |
+| Finite `x < -1` | NaN |
+| Negative infinity | NaN |
+| Positive infinity | Positive infinity |
+| NaN | NaN |
+
+The sign and payload of an output NaN are unspecified.
+)DOC";
+
+ONNX_OPERATOR_SET_SCHEMA(
+    Log1p,
+    29,
+    OpSchema().FillUsing(
+        defs::math::utils::UnaryFloatMathOpGenerator(
+            kDoc_Log1p_ver29,
+            "The natural logarithm of one plus the input, computed element-wise")));
 
 ONNX_OPERATOR_SET_SCHEMA(
     Tanh,
@@ -698,8 +867,8 @@ ONNX_OPERATOR_SET_SCHEMA(
           propagateElemTypeFromInputToOutput(ctx, 0, 0);
           if (hasNInputShapes(ctx, 2))
             bidirectionalBroadcastShapeInference(
-                ctx.getInputType(0)->tensor_type().shape(),
-                ctx.getInputType(1)->tensor_type().shape(),
+                ctx.getInputTypeOrFail(0).tensor_type().shape(),
+                ctx.getInputTypeOrFail(1).tensor_type().shape(),
                 *ctx.getOutputType(0)->mutable_tensor_type()->mutable_shape());
         }));
 
@@ -884,14 +1053,6 @@ ONNX_OPERATOR_SET_SCHEMA(
             {types::Float16, types::Float, types::Double, types::BFloat16},
             "Constrain input and output types to float tensors."));
 
-static constexpr const char* Clip_ver13_doc = R"DOC(
-Clip operator limits the given input within an interval. The interval is
-specified by the inputs 'min' and 'max'. They default to
-numeric_limits::lowest() and numeric_limits::max(), respectively.
-When 'min' is greater than 'max', the clip operator sets all the 'input' values to
-the value of 'max'. Thus, this is equivalent to 'Min(max, Max(input, min))'.
-)DOC";
-
 static bool BuildContextDependentFunctionBodyClip(
     const FunctionBodyBuildContext& ctx,
     const OpSchema& schema,
@@ -923,7 +1084,7 @@ ONNX_OPERATOR_SET_SCHEMA(
     Clip,
     13,
     OpSchema()
-        .SetDoc(Clip_ver13_doc)
+        .SetDoc(kDoc_Clip_ver13)
         .Input(
             0,
             "input",
@@ -1022,7 +1183,7 @@ from the back. Accepted range is [-r, r-1] where r = rank(input).
       }
 
       // Validate the value of 'axis'
-      const TensorShapeProto& input_shape = ctx.getInputType(0)->tensor_type().shape();
+      const TensorShapeProto& input_shape = ctx.getInputTypeOrFail(0).tensor_type().shape();
       int r = input_shape.dim_size();
       if (r == 0) {
         fail_shape_inference("Input rank must be >= 1 for ", name, ".");
@@ -1085,6 +1246,53 @@ ONNX_OPERATOR_SET_SCHEMA(
             },
             18));
 
+// An opset 29 decomposition can use Log1p without rounding away the small
+// normalization term. Earlier function bodies retain their original dependencies.
+static bool BuildContextDependentFunctionBodyLogSoftmax29(
+    const FunctionBodyBuildContext& ctx,
+    const OpSchema& schema,
+    FunctionProto& functionProto) {
+  const auto* input_type = ctx.getInputType(0);
+  if (input_type == nullptr) {
+    return false;
+  }
+  const auto elem_type = input_type->tensor_type().elem_type();
+  const bool promote = elem_type == TensorProto::FLOAT16 || elem_type == TensorProto::BFLOAT16;
+  const int64_t axis = ctx.getAttribute("axis") != nullptr ? ctx.getAttribute("axis")->i() : -1;
+  FunctionBuilder builder(functionProto);
+  // Keep 16-bit inputs in float through exponentiation and normalization.
+  if (promote) {
+    builder.Add("X = Cast <to = 1> (input)");
+  }
+  builder.Const1D("axes", axis).Const("OneInt", static_cast<int64_t>(1)).Const("ZeroFloat", 0.0f);
+  // Remove all maxima before summation, then restore all but one. Subtracting
+  // one from the full exponential sum would lose the small normalization term.
+  std::string body = R"(
+        Zero = CastLike (ZeroFloat, {X})
+        MaxLogit = ReduceMax <keepdims = 1> ({X}, axes)
+        Shifted = Sub ({X}, MaxLogit)
+        Exponentials = Exp (Shifted)
+        IsMax = Equal (Shifted, Zero)
+        Others = Where (IsMax, Zero, Exponentials)
+        IsMaxInt = Cast <to = 7> (IsMax)
+        MaxCount = ReduceSum <keepdims = 1> (IsMaxInt, axes)
+        RemainingMaxCount = Sub (MaxCount, OneInt)
+        TiedMaxima = CastLike (RemainingMaxCount, {X})
+        OtherSum = ReduceSum <keepdims = 1> (Others, axes)
+        NormalizerInput = Add (OtherSum, TiedMaxima)
+        Normalizer = Log1p (NormalizerInput)
+        {output} = Sub (Shifted, Normalizer)
+      )";
+  ReplaceAll(body, "{X}", promote ? "X" : "input");
+  ReplaceAll(body, "{output}", promote ? "OutputWide" : "output");
+  builder.Add(body.c_str());
+  if (promote) {
+    builder.Add("output = CastLike (OutputWide, input)");
+  }
+  schema.BuildFunction(functionProto);
+  return true;
+}
+
 ONNX_OPERATOR_SET_SCHEMA(
     LogSoftmax,
     13,
@@ -1129,7 +1337,8 @@ ONNX_OPERATOR_SET_SCHEMA(
               schema.BuildFunction(functionProto);
               return true;
             },
-            18));
+            18)
+        .SetContextDependentFunctionBodyBuilder(BuildContextDependentFunctionBodyLogSoftmax29, 29));
 
 ONNX_OPERATOR_SET_SCHEMA(
     Hardmax,
@@ -1187,33 +1396,159 @@ ONNX_OPERATOR_SET_SCHEMA(
               Y = Log (exp_x_add_one)
             }
             )ONNX",
-            18));
+            18)
+        .FunctionBody(BuildStableSoftplusFunctionBody(false), 29));
 
-static constexpr const char* Gemm_ver13_doc = R"DOC(General Matrix multiplication:
-https://en.wikipedia.org/wiki/Basic_Linear_Algebra_Subprograms#Level_3
+static void GemmShapeInference(InferenceContext& ctx) {
+  propagateElemTypeFromInputToOutput(ctx, 0, 0);
+  const bool transA = getAttribute(ctx, "transA", int64_t{0}) != 0;
+  const bool transB = getAttribute(ctx, "transB", int64_t{0}) != 0;
+  if (hasInputShape(ctx, 1) && getInputShape(ctx, 1).dim_size() != 2) {
+    const auto& b_shape = getInputShape(ctx, 1);
+    fail_shape_inference(
+        "Gemm input B must have rank 2, but has rank ", b_shape.dim_size(), " and shape ", b_shape, ".");
+  }
+  Dim K, N;
+  if (transB) {
+    ctx.unifyInputShape(1, {N, K});
+  } else {
+    ctx.unifyInputShape(1, {K, N});
+  }
+  if (!hasInputShape(ctx, 0)) {
+    return;
+  }
+  auto shape = getInputShape(ctx, 0);
+  const int rank = shape.dim_size();
+  if (rank == 0) {
+    fail_shape_inference("Gemm input A must have rank at least 1, but has rank 0 and shape ", shape, ".");
+  }
+  if (transA && rank > 1) {
+    shape.mutable_dim()->SwapElements(rank - 2, rank - 1);
+  }
+  const auto& a_k = shape.dim(rank - 1);
+  if (a_k.has_dim_value() && K.has_dim_value() && a_k.dim_value() != K.dim_value()) {
+    fail_shape_inference(
+        "Gemm inputs have incompatible contraction dimensions: A has shape ",
+        getInputShape(ctx, 0),
+        " with transA=",
+        transA,
+        ", B has shape ",
+        getInputShape(ctx, 1),
+        " with transB=",
+        transB,
+        ". After transposition, A's last dimension is ",
+        a_k.dim_value(),
+        " but B's first dimension is ",
+        K.dim_value(),
+        "; these dimensions must match.");
+  }
+  *shape.mutable_dim(rank - 1) = N;
+  if (hasInputShape(ctx, 2)) {
+    const auto& bias = getInputShape(ctx, 2);
+    if (bias.dim_size() > rank) {
+      fail_shape_inference(
+          "Gemm input C with shape ",
+          bias,
+          " must be unidirectionally broadcastable to output shape ",
+          shape,
+          ", but C has rank ",
+          bias.dim_size(),
+          " greater than output rank ",
+          rank,
+          ".");
+    }
+    for (int i = 0; i < bias.dim_size(); ++i) {
+      const auto& c_dim = bias.dim(i);
+      const auto& y_dim = shape.dim(rank - bias.dim_size() + i);
+      if (c_dim.has_dim_value() && y_dim.has_dim_value() && c_dim.dim_value() != 1 &&
+          c_dim.dim_value() != y_dim.dim_value()) {
+        fail_shape_inference(
+            "Gemm input C with shape ",
+            bias,
+            " must be unidirectionally broadcastable to output shape ",
+            shape,
+            ", but C dimension ",
+            i,
+            " has size ",
+            c_dim.dim_value(),
+            " instead of 1 or ",
+            y_dim.dim_value(),
+            " (output dimension ",
+            rank - bias.dim_size() + i,
+            ").");
+      }
+    }
+  }
+  updateOutputShape(ctx, 0, shape);
+}
 
-* A' = transpose(A) if transA else A
-* B' = transpose(B) if transB else B
-
-Compute Y = alpha * A' * B' + beta * C, where input tensor A has shape (M, K) or (K, M),
-input tensor B has shape (K, N) or (N, K), input tensor C is broadcastable to shape (M, N),
-and output tensor Y has shape (M, N). A will be transposed before doing the
-computation if attribute transA is non-zero, same for B and transB.
-)DOC";
+static bool BuildContextDependentFunctionBodyGemm(
+    const FunctionBodyBuildContext& ctx,
+    const OpSchema& schema,
+    FunctionProto& functionProto) {
+  const auto* a_type = ctx.getInputType(0);
+  if (a_type == nullptr) {
+    return false;
+  }
+  const auto elem_type = a_type->tensor_type().elem_type();
+  if (elem_type != TensorProto::FLOAT && elem_type != TensorProto::DOUBLE && elem_type != TensorProto::FLOAT16 &&
+      elem_type != TensorProto::BFLOAT16) {
+    return false;
+  }
+  const auto* transA = ctx.getAttribute("transA");
+  const auto* transB = ctx.getAttribute("transB");
+  FunctionBuilder builder(functionProto);
+  if (transA != nullptr && transA->i() != 0) {
+    if (!a_type->tensor_type().has_shape()) {
+      return false;
+    }
+    const int rank = a_type->tensor_type().shape().dim_size();
+    std::vector<int64_t> perm;
+    perm.reserve(rank);
+    for (int i = 0; i < rank; ++i) {
+      perm.push_back(i);
+    }
+    if (rank > 1) {
+      std::swap(perm[rank - 2], perm[rank - 1]);
+    }
+    builder.Add("AT = Transpose (A)", "perm", perm);
+  } else {
+    builder.Add("AT = Identity (A)");
+  }
+  builder.Add(transB != nullptr && transB->i() != 0 ? "BT = Transpose <perm = [1, 0]> (B)" : "BT = Identity (B)");
+  builder.Add(R"ONNX(
+    Product = MatMul (AT, BT)
+    Alpha = Constant <value_float: float = @alpha> ()
+    AlphaCast = CastLike (Alpha, A)
+    ScaledProduct = Mul (Product, AlphaCast)
+  )ONNX");
+  const auto* beta = ctx.getAttribute("beta");
+  if (ctx.hasInput(2) && (beta == nullptr || beta->f() != 0.0f)) {
+    builder.Add(R"ONNX(
+      Beta = Constant <value_float: float = @beta> ()
+      BetaCast = CastLike (Beta, A)
+      ScaledBias = Mul (C, BetaCast)
+      Y = Add (ScaledProduct, ScaledBias)
+    )ONNX");
+  } else {
+    builder.Add("Y = Identity (ScaledProduct)");
+  }
+  schema.BuildFunction(functionProto);
+  return true;
+}
 
 ONNX_OPERATOR_SET_SCHEMA(
     Gemm,
-    13,
+    29,
     OpSchema()
         .SetDoc(GET_OP_DOC_STR(
-            std::string(Gemm_ver13_doc) + GenerateBroadcastingDocUni("tensor C", "tensor A * B") + "\n" +
+            std::string(kDoc_Gemm_ver29) + GenerateBroadcastingDocUni("tensor C", "tensor A' * B'") + "\n" +
             GenerateOptionalArgumentsDoc()))
         .Input(
             0,
             "A",
             "Input tensor A. "
-            "The shape of A should be (M, K) if transA is 0, "
-            "or (K, M) if transA is non-zero.",
+            "Rank >= 1 tensor. After applying transA, its shape is (..., K).",
             "T",
             OpSchema::Single,
             true,
@@ -1235,13 +1570,13 @@ ONNX_OPERATOR_SET_SCHEMA(
             "C",
             "Optional input tensor C. "
             "If not specified, the computation is done as if C is a scalar 0. "
-            "The shape of C should be unidirectional broadcastable to (M, N).",
+            "The shape of C must be unidirectionally broadcastable to the output shape (..., N).",
             "T",
             OpSchema::Optional,
             true,
             1,
             OpSchema::Differentiable)
-        .Output(0, "Y", "Output tensor of shape (M, N).", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
+        .Output(0, "Y", "Output tensor of shape (..., N).", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
         .TypeConstraint(
             "T",
             {types::Float16,
@@ -1253,32 +1588,16 @@ ONNX_OPERATOR_SET_SCHEMA(
              types::Int64,
              types::BFloat16},
             "Constrain input and output types to float/int tensors.")
-        .Attr("transA", "Whether A should be transposed", AttributeProto::INT, static_cast<int64_t>(0))
+        .Attr(
+            "transA",
+            "Whether to swap the last two axes of A. Has no effect on rank-1 A.",
+            AttributeProto::INT,
+            static_cast<int64_t>(0))
         .Attr("transB", "Whether B should be transposed", AttributeProto::INT, static_cast<int64_t>(0))
         .Attr("alpha", "Scalar multiplier for the product of input tensors A * B.", AttributeProto::FLOAT, 1.0f)
         .Attr("beta", "Scalar multiplier for input tensor C.", AttributeProto::FLOAT, 1.0f)
-        .TypeAndShapeInferenceFunction([](InferenceContext& ctx) {
-          propagateElemTypeFromInputToOutput(ctx, 0, 0);
-          auto transAAttr = ctx.getAttribute("transA");
-          bool transA = transAAttr ? static_cast<int>(transAAttr->i()) != 0 : false;
-          auto transBAttr = ctx.getAttribute("transB");
-          bool transB = transBAttr ? static_cast<int>(transBAttr->i()) != 0 : false;
-          // Gemm computes Y = alpha * A' * B' + beta * C
-          // A' is A or A^T depending on transA; B' is B or B^T depending on transB
-          Dim M, N, K;
-          if (transA) {
-            ctx.unifyInputShape(0, {K, M});
-          } else {
-            ctx.unifyInputShape(0, {M, K});
-          }
-          if (transB) {
-            ctx.unifyInputShape(1, {N, K});
-          } else {
-            ctx.unifyInputShape(1, {K, N});
-          }
-          // Output shape is (M, N)
-          updateOutputShape(ctx, 0, {M, N});
-        }));
+        .TypeAndShapeInferenceFunction(GemmShapeInference)
+        .SetContextDependentFunctionBodyBuilder(BuildContextDependentFunctionBodyGemm));
 
 ONNX_OPERATOR_SET_SCHEMA(
     MatMul,
@@ -1303,6 +1622,132 @@ ONNX_OPERATOR_SET_SCHEMA(
           propagateElemTypeFromInputToOutput(ctx, 0, 0);
           defs::math::utils::MatMulShapeInference(ctx, 0, 1);
         }));
+
+static void GroupedMatMulShapeInference(InferenceContext& ctx) {
+  propagateElemTypeFromInputToOutput(ctx, 0, 0);
+
+  Dim M, K, G, N, S;
+  ctx.unifyInputShape(0, {M, K});
+  if (getAttribute(ctx, "transB", int64_t{0}) != 0) {
+    ctx.unifyInputShape(1, {G, N, K});
+  } else {
+    ctx.unifyInputShape(1, {G, K, N});
+  }
+  ctx.unifyInputShape(2, {M, S});
+  if (ctx.hasInput(3)) {
+    ctx.unifyInputShape(3, {G, N});
+  }
+  updateOutputShape(ctx, 0, {M, S, N});
+}
+
+static bool BuildContextDependentFunctionBodyGroupedMatMul(
+    const FunctionBodyBuildContext& ctx,
+    const OpSchema& schema,
+    FunctionProto& functionProto) {
+  const auto* transB_attr = ctx.getAttribute("transB");
+  if (transB_attr != nullptr && !transB_attr->ref_attr_name().empty()) {
+    return false;
+  }
+  const bool transB = transB_attr != nullptr && transB_attr->i() != 0;
+  FunctionBuilder builder(functionProto);
+  builder.Const1D("index_zero", int64_t{0})
+      .Const1D("index_one", int64_t{1})
+      .Const1D("index_two", int64_t{2})
+      .Add("input_shape = Shape (input)")
+      .Add("weights_shape = Shape (weights)")
+      .Add("indices_shape = Shape (group_indices)")
+      .Add("M = Gather <axis = 0> (input_shape, index_zero)")
+      .Add("K = Gather <axis = 0> (input_shape, index_one)")
+      .Add(
+          transB ? "N = Gather <axis = 0> (weights_shape, index_one)"
+                 : "N = Gather <axis = 0> (weights_shape, index_two)")
+      .Add("S = Gather <axis = 0> (indices_shape, index_one)")
+      .Add("MS = Mul (M, S)")
+      .Add("indices_flat = Reshape <allowzero = 1> (group_indices, MS)");
+  if (transB) {
+    builder.Add("gathered_weights = Gather <axis = 0> (weights, indices_flat)")
+        .Add("selected_weights = Transpose <perm = [0, 2, 1]> (gathered_weights)");
+  } else {
+    builder.Add("selected_weights = Gather <axis = 0> (weights, indices_flat)");
+  }
+  builder.Add("input_unsqueezed = Unsqueeze (input, index_one)")
+      .Add("expanded_shape = Concat <axis = 0> (M, S, K)")
+      .Add("input_expanded = Expand (input_unsqueezed, expanded_shape)")
+      .Add("matmul_input_shape = Concat <axis = 0> (MS, index_one, K)")
+      .Add("matmul_input = Reshape <allowzero = 1> (input_expanded, matmul_input_shape)")
+      .Add("matmul_result = MatMul (matmul_input, selected_weights)")
+      .Add("output_shape = Concat <axis = 0> (M, S, N)")
+      .Add("result = Reshape <allowzero = 1> (matmul_result, output_shape)");
+
+  if (ctx.hasInput(3)) {
+    builder.Add("selected_bias = Gather <axis = 0> (bias, indices_flat)")
+        .Add("reshaped_bias = Reshape <allowzero = 1> (selected_bias, output_shape)")
+        .Add("output = Add (result, reshaped_bias)");
+  } else {
+    builder.Add("output = Identity (result)");
+  }
+
+  schema.BuildFunction(functionProto);
+  return true;
+}
+
+ONNX_OPERATOR_SET_SCHEMA(
+    GroupedMatMul,
+    29,
+    OpSchema()
+        .SetDoc(kDoc_GroupedMatMul_ver29)
+        .Attr(
+            "transB",
+            "Whether to transpose the last two axes of weights before multiplication. "
+            "If zero, weights has shape [G, K, N]; if non-zero, weights has shape [G, N, K].",
+            AttributeProto::INT,
+            int64_t{0})
+        .Input(0, "input", "Token matrix with shape [M, K].", "T", OpSchema::Single, true, 1, OpSchema::Differentiable)
+        .Input(
+            1,
+            "weights",
+            "Stack of G group weight matrices with shape [G, K, N] if transB is zero, "
+            "or [G, N, K] if transB is non-zero.",
+            "T",
+            OpSchema::Single,
+            true,
+            1,
+            OpSchema::Differentiable)
+        .Input(
+            2,
+            "group_indices",
+            "Group index for each token and selection, with shape [M, S]. Values outside [0, G) are invalid input.",
+            "Tind",
+            OpSchema::Single,
+            true,
+            1,
+            OpSchema::NonDifferentiable)
+        .Input(
+            3,
+            "bias",
+            "Optional per-group bias with shape [G, N].",
+            "T",
+            OpSchema::Optional,
+            true,
+            1,
+            OpSchema::Differentiable)
+        .Output(
+            0,
+            "output",
+            "Per-group matrix multiplication results with shape [M, S, N].",
+            "T",
+            OpSchema::Single,
+            true,
+            1,
+            OpSchema::Differentiable)
+        .TypeConstraint(
+            "T",
+            {types::Float16, types::Float, types::Double, types::BFloat16},
+            "Constrain input, weights, bias, and output to floating-point tensors.")
+        .TypeConstraint("Tind", {types::Int32, types::Int64}, "Constrain group indices to int32 or int64 tensors.")
+        .SetNodeDeterminism(OpSchema::NodeDeterminism::Deterministic)
+        .TypeAndShapeInferenceFunction(GroupedMatMulShapeInference)
+        .SetContextDependentFunctionBodyBuilder(BuildContextDependentFunctionBodyGroupedMatMul));
 
 ONNX_OPERATOR_SET_SCHEMA(
     TopK,
@@ -1381,7 +1826,7 @@ ONNX_OPERATOR_SET_SCHEMA(
           // Shape inference
           // For shape inference, we need both input shape
           if (hasNInputShapes(ctx, 2)) {
-            const auto& input_shape = ctx.getInputType(0)->tensor_type().shape();
+            const auto& input_shape = ctx.getInputTypeOrFail(0).tensor_type().shape();
             bool found = false;
             TensorShapeProto second_shape = getShapeInput(ctx, 1, found);
             if (found) {
@@ -1545,16 +1990,11 @@ ONNX_OPERATOR_SET_SCHEMA(
             "The type of the output and its zeropoint.")
         .TypeAndShapeInferenceFunction(defs::math::utils::QLinearMatMulShapeInference));
 
-static constexpr const char* MatMulInteger_ver10_doc = R"DOC(
-Matrix product that behaves like [numpy.matmul](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html).
-The production MUST never overflow. The accumulation may overflow if and only if in 32 bits.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     MatMulInteger,
     10,
     OpSchema()
-        .SetDoc(MatMulInteger_ver10_doc)
+        .SetDoc(kDoc_MatMulInteger_ver10)
         .Input(0, "A", "N-dimensional matrix A", "T1", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Input(1, "B", "N-dimensional matrix B", "T2", OpSchema::Single, true, 1, OpSchema::NonDifferentiable)
         .Input(
@@ -1609,33 +2049,11 @@ ONNX_OPERATOR_SET_SCHEMA(
           defs::math::utils::MatMulShapeInference(ctx, 0, 1);
         }));
 
-static const char* const CumProd_ver26_doc = R"DOC(
-Performs cumulative product of the input elements along the given axis.
-By default, it will do the product inclusively meaning the first element is copied as is.
-Through an `exclusive` attribute, this behavior can change to exclude the first element.
-It can also perform product in the opposite direction of the axis. For that, set `reverse` attribute to 1.
-
-Example:
-```
-input_x = [1, 2, 3]
-axis=0
-output = [1, 2, 6]
-exclusive=1
-output = [1, 1, 2]
-exclusive=0
-reverse=1
-output = [6, 6, 3]
-exclusive=1
-reverse=1
-output = [6, 3, 1]
-```
- )DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     CumProd,
     26,
     OpSchema()
-        .SetDoc(CumProd_ver26_doc)
+        .SetDoc(kDoc_CumProd_ver26)
         .Attr(
             "exclusive",
             "If set to 1 will return exclusive product in which the top element is not included."
@@ -1735,6 +2153,185 @@ ONNX_OPERATOR_SET_SCHEMA(
         .TypeConstraint("T2", {types::Int32, types::Int64}, "axis tensor can be int32 or int64 only")
         .TypeAndShapeInferenceFunction(ONNX_NAMESPACE::propagateShapeAndTypeFromFirstInput));
 
+static void LogCumSumExpShapeInference(InferenceContext& ctx) {
+  propagateShapeAndTypeFromFirstInput(ctx);
+  if (!hasNInputShapes(ctx, 1)) {
+    return;
+  }
+  const auto rank = getInputShape(ctx, 0).dim_size();
+  const auto axis = getAttribute(ctx, "axis", int64_t{0});
+  if (rank == 0) {
+    fail_shape_inference("LogCumSumExp requires rank >= 1; reshape scalar X to a one-element tensor.");
+  }
+  if (axis < -rank || axis >= rank) {
+    fail_shape_inference("LogCumSumExp axis ", axis, " is outside [-", rank, ", ", rank - 1, "] for X.");
+  }
+}
+
+static bool
+BuildLogCumSumExpFunction(const FunctionBodyBuildContext& ctx, const OpSchema& schema, FunctionProto& functionProto) {
+  const auto* input_type = ctx.getInputType(0);
+  if (input_type == nullptr || !input_type->has_tensor_type()) {
+    return false;
+  }
+  const auto elem_type = input_type->tensor_type().elem_type();
+  if (elem_type != TensorProto::FLOAT16 && elem_type != TensorProto::BFLOAT16 && elem_type != TensorProto::FLOAT &&
+      elem_type != TensorProto::DOUBLE) {
+    return false;
+  }
+  const bool use_double = elem_type == TensorProto::DOUBLE;
+  const bool promote = elem_type == TensorProto::FLOAT16 || elem_type == TensorProto::BFLOAT16;
+  FunctionBuilder builder(functionProto);
+  if (promote) {
+    builder.Add("X_acc = Cast <to = 1> (X)");
+  }
+  if (use_double) {
+    builder.Const("negative_infinity", -std::numeric_limits<double>::infinity()).Const("zero_t", 0.0);
+  } else {
+    builder.Const("negative_infinity", -std::numeric_limits<float>::infinity()).Const("zero_t", 0.0f);
+  }
+  if (ctx.getAttribute("axis") == nullptr) {
+    builder.Const("axis_value", int64_t{0});
+  } else {
+    builder.Add("axis_value = Constant <value_int: int = @axis> ()");
+  }
+  const std::string prefix = R"ONNX(
+        scalar_zero = Constant <value = int64 {0}> ()
+        zero = Constant <value = int64[1] {0}> ()
+        one = Constant <value = int64[1] {1}> ()
+        end = Constant <value = int64[1] {9223372036854775807}> ()
+        X_shape = Shape (X)
+        rank = Size (X_shape)
+        axis_negative = Less (axis_value, zero)
+        axis_from_end = Add (axis_value, rank)
+        axis_normalized = Where (axis_negative, axis_from_end, axis_value)
+        size = Size (X)
+        empty = Equal (size, scalar_zero)
+        {Y} = If (empty) <
+          then_branch = empty_input () => (empty_output) {
+            empty_output = Identity ({X})
+          },
+          else_branch = nonempty_input () => (nonempty_output) {
+            axis_end = Add (axis_normalized, one)
+            before_shape = Slice (X_shape, zero, axis_normalized)
+            after_shape = Slice (X_shape, axis_end, end)
+            before = ReduceProd <keepdims = 1> (before_shape)
+            after = ReduceProd <keepdims = 1> (after_shape)
+            length = Gather <axis = 0> (X_shape, axis_normalized)
+            scan_shape = Concat <axis = 0> (before, length, after)
+            state_shape = Concat <axis = 0> (before, after)
+            reshaped = Reshape ({X}, scan_shape)
+            scan_input = Transpose <perm = [1, 0, 2]> (reshaped)
+            initial = Expand (negative_infinity, state_shape)
+      )ONNX";
+  // Flatten the dimensions before and after the axis so the Scan always uses axis 0,
+  // including when X's rank is unknown at function-building time.
+  const std::string acc_type = use_double ? "double" : "float";
+  std::string body = prefix + R"ONNX(
+            final_state, scanned = Scan (initial, scan_input) <
+              num_scan_inputs = 1,
+              body = prefix ()ONNX" +
+      acc_type + "[?, ?] previous, " + acc_type + "[?, ?] current) => (" + acc_type + "[?, ?] next, " + acc_type +
+      R"ONNX([?, ?] output) {
+                maximum = Max (previous, current)
+                minimum = Min (previous, current)
+                infinite = IsInf (maximum)
+                safe_maximum = Where (infinite, zero_t, maximum)
+                safe_minimum = Where (infinite, zero_t, minimum)
+                difference = Sub (safe_minimum, safe_maximum)
+                exponential = Exp (difference)
+                log_one_plus = Log1p (exponential)
+                finite_result = Add (safe_maximum, log_one_plus)
+                result = Where (infinite, maximum, finite_result)
+                previous_nan = IsNaN (previous)
+                current_nan = IsNaN (current)
+                any_nan = Or (previous_nan, current_nan)
+                nan_value = Where (previous_nan, previous, current)
+                next = Where (any_nan, nan_value, result)
+                output = Identity (next)
+              }
+            >
+            restored = Transpose <perm = [1, 0, 2]> (scanned)
+            nonempty_output = Reshape <allowzero = 1> (restored, X_shape)
+          }
+        >
+      )ONNX";
+  ReplaceAll(body, "{X}", promote ? "X_acc" : "X");
+  ReplaceAll(body, "{Y}", promote ? "Y_acc" : "Y");
+  builder.Add(body.c_str());
+  if (promote) {
+    builder.Add("Y = CastLike (Y_acc, X)");
+  }
+  schema.BuildFunction(functionProto);
+  return true;
+}
+
+static constexpr const char* LogCumSumExp_doc = R"DOC(
+Computes the inclusive, forward cumulative log-sum-exp of `X` along `axis`.
+Let `r = rank(X)`, where `r >= 1`. The attribute `axis` defaults to 0 and must
+be in `[-r, r-1]`. The normalized axis is `a = axis` if `axis >= 0`, and
+`a = axis + r` otherwise.
+
+For each fixed choice of indices in the dimensions other than `a`, let
+`x[0], ..., x[n-1]` be the input slice along `a`, where `n = X.shape[a]`.
+The corresponding output slice is defined by
+`y[j] = log(sum(exp(x[k]), k = 0, ..., j))` for `0 <= j < n`.
+Thus, each prefix includes the current element and all preceding elements,
+and excludes subsequent elements. The output `Y` has the same shape and
+element type as `X`. If any dimension of `X` is zero, `Y` is empty.
+
+The following rules apply independently to each prefix, in order:
+
+* If the prefix contains NaN, its output is NaN.
+* Otherwise, if the prefix contains positive infinity, its output is positive infinity.
+* Otherwise, if every element in the prefix is negative infinity, its output is negative infinity.
+
+Negative infinity contributes zero to the sum of exponentials.
+
+Accumulation must be numerically stable and use at least float32 precision
+for float16, bfloat16 and float32 inputs, and at least float64 precision for
+float64 inputs. Each prefix result is converted to the element type of `X`
+to form `Y`; this conversion must not reduce the precision of the intermediate
+accumulation for subsequent prefixes. The floating-point accumulation order
+is unspecified, and different orders may produce different rounding.
+)DOC";
+
+ONNX_OPERATOR_SET_SCHEMA(
+    LogCumSumExp,
+    29,
+    OpSchema()
+        .SetDoc(LogCumSumExp_doc)
+        .Attr(
+            "axis",
+            "Axis along which to compute inclusive prefixes, defaulting to 0. "
+            "Must be in [-rank(X), rank(X)-1]. A negative value is normalized by adding rank(X).",
+            AttributeProto::INT,
+            int64_t{0})
+        .Input(
+            0,
+            "X",
+            "Floating-point input tensor of rank at least one. Dimensions may be zero.",
+            "T",
+            OpSchema::Single,
+            true,
+            1,
+            OpSchema::Differentiable)
+        .Output(
+            0,
+            "Y",
+            "Tensor with the same shape and element type as X, containing inclusive cumulative log-sum-exp values.",
+            "T",
+            OpSchema::Single,
+            true,
+            1,
+            OpSchema::Differentiable)
+        .TypeConstraint(
+            "T",
+            {types::Float16, types::BFloat16, types::Float, types::Double},
+            "Input and output have the same floating-point element type.")
+        .TypeAndShapeInferenceFunction(LogCumSumExpShapeInference)
+        .SetContextDependentFunctionBodyBuilder(BuildLogCumSumExpFunction));
+
 ONNX_OPERATOR_SET_SCHEMA(
     Round,
     22,
@@ -1762,7 +2359,7 @@ ONNX_OPERATOR_SET_SCHEMA(
 
           // Shape inference: input [..., M, M] -> output [...]
           if (hasInputShape(ctx, 0)) {
-            const TensorShapeProto& input_shape = ctx.getInputType(0)->tensor_type().shape();
+            const TensorShapeProto& input_shape = ctx.getInputTypeOrFail(0).tensor_type().shape();
             const int rank = static_cast<int>(input_shape.dim_size());
 
             if (rank < 2) {
@@ -1962,7 +2559,7 @@ ONNX_OPERATOR_SET_SCHEMA(
             return;
           }
 
-          const TensorShapeProto& input_shape = ctx.getInputType(0)->tensor_type().shape();
+          const TensorShapeProto& input_shape = ctx.getInputTypeOrFail(0).tensor_type().shape();
 
           const int input_rank = static_cast<int>(input_shape.dim_size());
           const int target_rank = input_rank - 1;
@@ -2014,49 +2611,6 @@ static constexpr const char* reduction_doc_sce =
     "'mean': the sum of the output will be divided by the number of "
     "elements in the output.";
 
-static constexpr const char* SoftmaxCrossEntropyLoss_ver13_doc =
-    R"DOC(Loss function that measures the softmax cross entropy
-between 'scores' and 'labels'.
-This operator first computes a loss tensor whose shape is identical to the labels input.
-If the input is 2-D with shape (N, C), the loss tensor may be a N-element vector L = (l_1, l_2, ..., l_N).
-If the input is N-D tensor with shape (N, C, D1, D2, ..., Dk),
-the loss tensor L may have (N, D1, D2, ..., Dk) as its shape and L[i,][j_1][j_2]...[j_k] denotes a scalar element in L.
-After L is available, this operator can optionally do a reduction operator.
-
-* shape(scores): (N, C) where C is the number of classes, or (N, C, D1, D2,..., Dk),
-  with K >= 1 in case of K-dimensional loss.
-* shape(labels): (N) where each value is 0 <= labels[i] <= C-1, or (N, D1, D2,..., Dk),
-  with K >= 1 in case of K-dimensional loss.
-
-The loss for one sample, l_i, can calculated as follows:
-```
-l[i][d1][d2]...[dk] = -y[i][c][d1][d2]..[dk], where i is the index of classes.
-```
-or
-```
-l[i][d1][d2]...[dk] = -y[i][c][d1][d2]..[dk] * weights[c], if 'weights' is provided.
-```
-
-loss is zero for the case when label-value equals ignore_index.
-```
-l[i][d1][d2]...[dk]  = 0, when labels[n][d1][d2]...[dk] = ignore_index
-```
-
-where:
-```
-p = Softmax(scores)
-y = Log(p)
-c = labels[i][d1][d2]...[dk]
-```
-
-Finally, L is optionally reduced:
-
-* If reduction = 'none', the output is L with shape (N, D1, D2, ..., Dk).
-* If reduction = 'sum', the output is scalar: Sum(L).
-* If reduction = 'mean', the output is scalar: ReduceMean(L), or if weight is provided: `ReduceSum(L) / ReduceSum(W)`,
-  where tensor W is of shape `(N, D1, D2, ..., Dk)` and `W[n][d1][d2]...[dk] = weights[labels[i][d1][d2]...[dk]]`.
-)DOC";
-
 static bool BuildContextDependentFunctionBodySCE(
     const FunctionBodyBuildContext& ctx,
     const OpSchema& schema,
@@ -2098,7 +2652,7 @@ ONNX_OPERATOR_SET_SCHEMA(
     SoftmaxCrossEntropyLoss,
     13,
     OpSchema()
-        .SetDoc(SoftmaxCrossEntropyLoss_ver13_doc)
+        .SetDoc(kDoc_SoftmaxCrossEntropyLoss_ver13)
         .Attr("reduction", reduction_doc_sce, AttributeProto::STRING, std::string("mean"))
         .Attr(
             "ignore_index",
@@ -2183,31 +2737,11 @@ ONNX_OPERATOR_SET_SCHEMA(
           }
         }));
 
-static constexpr const char* DFT_ver20_doc =
-    R"DOC(Computes the discrete Fourier Transform (DFT) of the input.
-
-Assuming the input has shape `[M, N]`, where `N` is the dimension over which the
-DFT is computed and `M` denotes the conceptual "all other dimensions,"
-the DFT `y[m, k]` of shape `[M, N]` is defined as
-
-$$y[m, k] = \sum_{n=0}^{N-1} e^{-2 \pi j \frac{k n}{N} } x[m, n] ,$$
-
-and the inverse transform is defined as
-
-$$x[m, n] = \frac{1}{N} \sum_{k=0}^{N-1} e^{2 \pi j \frac{k n}{N} } y[m, k] ,$$
-
-where $j$ is the imaginary unit.
-
-The actual shape of the output is specified in the "output" section.
-
-Reference: https://docs.scipy.org/doc/scipy/tutorial/fft.html
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     DFT,
     20,
     OpSchema()
-        .SetDoc(DFT_ver20_doc)
+        .SetDoc(kDoc_DFT_ver20)
         .Attr(
             "onesided",
             "If `onesided` is `1`, only values for `k` in `[0, 1, 2, ..., floor(n_fft/2) + 1]` are used or returned "
@@ -2393,7 +2927,7 @@ ONNX_OPERATOR_SET_SCHEMA(
               // For RFFT, output size on signal axis is floor(dft_length/2) + 1
               if (is_onesided && !inverse) {
                 // RFFT: one-sided output
-                auto half_signal_size = (dft_length_value >> 1) + 1;
+                auto half_signal_size = (dft_length_value / 2) + 1;
                 result_shape_proto.mutable_dim(axis_idx)->set_dim_value(half_signal_size);
               } else {
                 // Standard FFT/IFFT and IRFFT: full length
@@ -2411,7 +2945,7 @@ ONNX_OPERATOR_SET_SCHEMA(
                 result_shape_proto.mutable_dim(axis_idx)->set_dim_value(full_signal_size);
               } else {
                 // RFFT without explicit dft_length: infer one-sided output size from input
-                auto half_signal_size = (axis_dimension_value >> 1) + 1;
+                auto half_signal_size = (axis_dimension_value / 2) + 1;
                 result_shape_proto.mutable_dim(axis_idx)->set_dim_value(half_signal_size);
               }
             } else {
@@ -2432,82 +2966,14 @@ ONNX_OPERATOR_SET_SCHEMA(
           updateOutputShape(ctx, output_index, result_shape_proto);
         }));
 
-static std::function<void(OpSchema&)> CosineSumWindowOpDocGenerator(const char* name) {
-  return [=](OpSchema& schema) {
-    std::string doc;
-    POPULATE_OP_DOC_STR(
-        doc = R"DOC(
-Generates a {name} window as described in the paper https://ieeexplore.ieee.org/document/1455106.
-)DOC";
-        ReplaceAll(doc, "{name}", name););
-
-    schema.SetDoc(doc);
-    schema.Attr(
-        "output_datatype",
-        "The data type of the output tensor. "
-        "Strictly must be one of the values from DataType enum in TensorProto whose values correspond to T2. "
-        "The default value is 1 = FLOAT. ",
-        AttributeProto::INT,
-        static_cast<int64_t>(TensorProto_DataType_FLOAT));
-    schema.Attr(
-        "periodic",
-        "If 1, returns a window to be used as periodic function. If 0, return a symmetric window. "
-        "When 'periodic' is specified, hann computes a window of length size + 1 and returns the first size points. "
-        "The default value is 1. ",
-        AttributeProto::INT,
-        static_cast<int64_t>(1));
-    schema.Input(
-        0,
-        "size",
-        "A scalar value indicating the length of the window.",
-        "T1",
-        OpSchema::Single,
-        true,
-        1,
-        OpSchema::NonDifferentiable);
-    std::string output_doc("A {name} window with length: size. The output has the shape: [size].");
-    ReplaceAll(output_doc, "{name}", name);
-    schema.Output(0, "output", output_doc, "T2", OpSchema::Single, true, 1, OpSchema::NonDifferentiable);
-    schema.TypeAndShapeInferenceFunction([](ONNX_NAMESPACE::InferenceContext& ctx) {
-      // Update the output data type to the output_datatype
-      auto output_datatype = getAttribute(ctx, "output_datatype", static_cast<int64_t>(TensorProto_DataType_FLOAT));
-      updateOutputElemType(ctx, 0, narrow<int32_t>(output_datatype));
-
-      if (!hasInputShape(ctx, 0)) {
-        // If no shape is available for the input, skip shape inference.
-        return;
-      }
-
-      const auto* const size = ctx.getInputData(0);
-      if (size == nullptr) {
-        // Size is not available, so return early
-        return;
-      }
-
-      if (size->dims_size() != 0) {
-        fail_shape_inference("size input must be a scalar.");
-      }
-
-      auto size_value = defs::math::utils::GetScalarValueFromTensor<int64_t>(size);
-      if (size_value <= 0) {
-        fail_shape_inference("size input must be greater than 0.");
-      }
-
-      ONNX_NAMESPACE::TensorShapeProto result_shape;
-      result_shape.add_dim()->set_dim_value(size_value);
-      updateOutputShape(ctx, 0, result_shape);
-    });
-  };
-}
-
 ONNX_OPERATOR_SET_SCHEMA(
     HannWindow,
     17,
     OpSchema()
-        .FillUsing(CosineSumWindowOpDocGenerator("Hann"))
+        .FillUsing(defs::math::utils::CosineSumWindowOpDocGenerator("Hann"))
         .TypeConstraint("T1", {types::Int32, types::Int64}, "Constrain the input size to int32_t or int64_t.")
         .TypeConstraint("T2", OpSchema::all_numeric_types_ir4(), "Constrain output types to numeric tensors.")
-        .FunctionBody(R"ONNX(
+        .FunctionBody((std::string(R"ONNX(
         {
           A0 = Constant <value = float {0.5}>()
           A1 = Constant <value = float {0.5}>()
@@ -2515,7 +2981,8 @@ ONNX_OPERATOR_SET_SCHEMA(
           Zero = Constant <value = float {0.0}>()
           One = Constant <value = float {1.0}>()
           Two = Constant <value = float {2.0}>()
-          Tau = Constant <value = float {6.2831853}>()
+          )ONNX") + defs::math::utils::FloatConstantNode("Tau", defs::math::utils::kTau) +
+                       R"ONNX(
           Periodic_Size_FP = Cast <to = 1> (size)
           Symmetric_Size_FP = Sub(Periodic_Size_FP, One)
           IsPeriodic = Constant <value_int : int = @periodic>()
@@ -2536,24 +3003,55 @@ ONNX_OPERATOR_SET_SCHEMA(
           Temp1 = Add (Temp0, A2_Component)
           output = Cast <to : int = @output_datatype> (Temp1)
         }
-        )ONNX"));
+        )ONNX")
+                          .c_str()));
 
 ONNX_OPERATOR_SET_SCHEMA(
     HammingWindow,
-    17,
+    29,
     OpSchema()
-        .FillUsing(CosineSumWindowOpDocGenerator("Hamming"))
+        .FillUsing(defs::math::utils::CosineSumWindowOpDocGenerator("Hamming"))
+        .SetDoc(R"DOC(
+Generates a one-dimensional Hamming window of length `N`, where `N` is the
+positive integer specified by the scalar input `size`.
+
+For each integer index `n` with `0 <= n < N`, the window value is
+
+```
+w[n] = alpha - beta * cos(2 * pi * n / D)
+```
+
+where `D = N` when `periodic = 1`, and `D = N - 1` when `periodic = 0`.
+A periodic window is equivalent to the first `N` elements of a symmetric window
+of length `N + 1`.
+
+The window values are cast to `output_datatype`. The output tensor has shape `[N]`.
+
+The default coefficients `alpha = 0.54` and `beta = 0.46` follow equation (30b),
+Section V-D of [Harris (1978)](https://ieeexplore.ieee.org/document/1455106).
+Setting `alpha = 25/46` and `beta = 21/46` gives the coefficients used by
+HammingWindow-17.
+)DOC")
+        .Attr(
+            "alpha",
+            "The constant coefficient `alpha` of the window. The default value is 0.54.",
+            AttributeProto::FLOAT,
+            0.54f)
+        .Attr(
+            "beta",
+            "The cosine coefficient `beta` of the window. The default value is 0.46.",
+            AttributeProto::FLOAT,
+            0.46f)
         .TypeConstraint("T1", {types::Int32, types::Int64}, "Constrain the input size to int32_t or int64_t.")
         .TypeConstraint("T2", OpSchema::all_numeric_types_ir4(), "Constrain output types to numeric tensors.")
-        .FunctionBody(R"ONNX(
+        .FunctionBody((std::string(R"ONNX(
         {
-          A0 = Constant <value = float {0.54347826087}>()
-          A1 = Constant <value = float {0.45652173913}>()
-          A2 = Constant <value = float {0.0}>()
+          A0 = Constant <value_float : float = @alpha>()
+          A1 = Constant <value_float : float = @beta>()
           Zero = Constant <value = float {0.0}>()
           One = Constant <value = float {1.0}>()
-          Two = Constant <value = float {2.0}>()
-          Tau = Constant <value = float {6.2831853}>()
+          )ONNX") + defs::math::utils::FloatConstantNode("Tau", defs::math::utils::kTau) +
+                       R"ONNX(
           Periodic_Size_FP = Cast <to = 1> (size)
           Symmetric_Size_FP = Sub(Periodic_Size_FP, One)
           IsPeriodic = Constant <value_int : int = @periodic>()
@@ -2565,25 +3063,22 @@ ONNX_OPERATOR_SET_SCHEMA(
           AngularIncrement = Div (Tau, Size_FP)
           Range = Range (Zero, Periodic_Size_FP, One)
           RangeAngular = Mul (Range, AngularIncrement)
-          TwoRangeAngular = Mul (RangeAngular, Two)
-          CosTwoRangeAngular = Cos (TwoRangeAngular)
-          A2_Component = Mul (A2, CosTwoRangeAngular)
           CosRangeAngular = Cos (RangeAngular)
           A1_Component = Mul (A1, CosRangeAngular)
-          Temp0 = Sub (A0, A1_Component)
-          Temp1 = Add (Temp0, A2_Component)
-          output = Cast <to : int = @output_datatype> (Temp1)
+          Window = Sub (A0, A1_Component)
+          output = Cast <to : int = @output_datatype> (Window)
         }
-        )ONNX"));
+        )ONNX")
+                          .c_str()));
 
 ONNX_OPERATOR_SET_SCHEMA(
     BlackmanWindow,
     17,
     OpSchema()
-        .FillUsing(CosineSumWindowOpDocGenerator("Blackman"))
+        .FillUsing(defs::math::utils::CosineSumWindowOpDocGenerator("Blackman"))
         .TypeConstraint("T1", {types::Int32, types::Int64}, "Constrain the input size to int32_t or int64_t.")
         .TypeConstraint("T2", OpSchema::all_numeric_types_ir4(), "Constrain output types to numeric tensors.")
-        .FunctionBody(R"ONNX(
+        .FunctionBody((std::string(R"ONNX(
         {
           A0 = Constant <value = float {0.42}>()
           A1 = Constant <value = float {0.5}>()
@@ -2591,7 +3086,8 @@ ONNX_OPERATOR_SET_SCHEMA(
           Zero = Constant <value = float {0.0}>()
           One = Constant <value = float {1.0}>()
           Two = Constant <value = float {2.0}>()
-          Tau = Constant <value = float {6.2831853}>()
+          )ONNX") + defs::math::utils::FloatConstantNode("Tau", defs::math::utils::kTau) +
+                       R"ONNX(
           Periodic_Size_FP = Cast <to = 1> (size)
           Symmetric_Size_FP = Sub(Periodic_Size_FP, One)
           IsPeriodic = Constant <value_int : int = @periodic>()
@@ -2612,24 +3108,14 @@ ONNX_OPERATOR_SET_SCHEMA(
           Temp1 = Add (Temp0, A2_Component)
           output = Cast <to : int = @output_datatype> (Temp1)
         }
-        )ONNX"));
-
-static constexpr const char* MelWeightMatrix_ver17_doc = R"DOC(
-Generate a MelWeightMatrix that can be used to re-weight a Tensor containing a linearly sampled frequency spectra (from DFT or STFT) into num_mel_bins frequency information based on the [lower_edge_hertz, upper_edge_hertz] range on the mel scale.
-This function defines the mel scale in terms of a frequency in hertz according to the following formula:
-
-    mel(f) = 2595 * log10(1 + f/700)
-
-In the returned matrix, all the triangles (filterbanks) have a peak value of 1.0.
-
-The returned MelWeightMatrix can be used to right-multiply a spectrogram S of shape [frames, num_spectrogram_bins] of linear scale spectrum values (e.g. STFT magnitudes) to generate a "mel spectrogram" M of shape [frames, num_mel_bins].
-)DOC";
+        )ONNX")
+                          .c_str()));
 
 ONNX_OPERATOR_SET_SCHEMA(
     MelWeightMatrix,
     17,
     OpSchema()
-        .SetDoc(MelWeightMatrix_ver17_doc)
+        .SetDoc(kDoc_MelWeightMatrix_ver17)
         .Attr(
             "output_datatype",
             "The data type of the output tensor. "
@@ -2727,36 +3213,17 @@ ONNX_OPERATOR_SET_SCHEMA(
 
           if (num_mel_bins_value > 0 && dft_length_value > 0) {
             ONNX_NAMESPACE::TensorShapeProto result_shape;
-            result_shape.add_dim()->set_dim_value(static_cast<int64_t>((dft_length_value >> 1) + 1));
+            result_shape.add_dim()->set_dim_value(static_cast<int64_t>((dft_length_value / 2) + 1));
             result_shape.add_dim()->set_dim_value(num_mel_bins_value);
             updateOutputShape(ctx, 0, result_shape);
           }
         }));
 
-static constexpr const char* STFT_ver17_doc = R"DOC(Computes the Short-time Fourier Transform of the signal.
-
-The STFT is computed by sliding a window of length `frame_length` over the signal with a
-step size of `frame_step`, computing a DFT of each windowed frame.
-
-The number of frames in the output is computed as:
-
-  `frames = floor((signal_length - frame_length) / frame_step) + 1`
-
-Constraints on inputs:
-- `frame_step` must be a scalar.
-- `frame_length` must be a scalar. When omitted and `window` is provided, `frame_length`
-  is inferred from `window.shape[0]`. When both `window` and `frame_length` are omitted,
-  `frame_length` defaults to `signal_length`.
-- `window` must be a 1-D tensor. When omitted, a rectangular (all-ones) window of length
-  `frame_length` is used. When both `window` and `frame_length` are provided, the length
-  of the `window` tensor must equal `frame_length`.
-)DOC";
-
 ONNX_OPERATOR_SET_SCHEMA(
     STFT,
     17,
     OpSchema()
-        .SetDoc(STFT_ver17_doc)
+        .SetDoc(kDoc_STFT_ver17)
         .Attr(
             "onesided",
             "If onesided is 1, only values for w in [0, 1, 2, ..., floor(n_fft/2) + 1] are returned because "
@@ -2833,113 +3300,115 @@ ONNX_OPERATOR_SET_SCHEMA(
         .TypeConstraint("T2", {types::Int32, types::Int64}, "Constrain scalar length types to int64_t.")
         .TypeAndShapeInferenceFunction([](ONNX_NAMESPACE::InferenceContext& ctx) {
           propagateElemTypeFromInputToOutput(ctx, 0, 0);
-
-          // Get signal size
-          // The signal size is needed to perform inference because the size of the signal
-          // is needed to compute the number of DFTs in the output.
-          //
-          // 1) Check if shape exists, return if not
-          // 2) Get the shape
-          // 3) Check if signal dim value exists, return if not
           if (!hasInputShape(ctx, 0)) {
             return;
           }
 
           auto& input_shape = getInputShape(ctx, 0);
-          if (input_shape.dim_size() < 2) {
-            fail_shape_inference("First input should have at least 2 dimensions in ", ctx.getDisplayName(), ".");
+          if (input_shape.dim_size() != 3) {
+            fail_shape_inference("Input 0 (signal) must have rank 3.");
           }
-          auto signal_dim = input_shape.dim(1);
-          if (!signal_dim.has_dim_value()) {
-            return;
-          }
-          auto signal_size = signal_dim.dim_value();
 
-          // The frame step is a required input.
-          // Its value is needed to compute the number output nDFTs, so return early is missing.
-          const auto frame_step = ctx.getInputData(1);
-          if (nullptr == frame_step) {
-            return;
+          const auto& complex_dim = input_shape.dim(2);
+          if (complex_dim.has_dim_value() && complex_dim.dim_value() != 1 && complex_dim.dim_value() != 2) {
+            fail_shape_inference("The last dimension of signal must have size 1 (real) or 2 (complex).");
           }
-          auto frame_step_value = defs::math::utils::GetScalarValueFromTensor<int64_t>(frame_step);
 
-          // Determine the size of the DFT based on the 2 optional inputs window and frame_length.
-          // One must be set.
-          int64_t dft_size = -1;
-          const TensorProto* frame_length = nullptr;
-          if (ctx.hasInput(3)) {
-            frame_length = ctx.getInputData(3);
-            if (frame_length == nullptr) {
-              // If we cannot read the frame_length, we cannot infer shape
-              // return...
-              return;
+          const int64_t onesided = getAttribute(ctx, "onesided", 1);
+          if (onesided != 0 && onesided != 1) {
+            fail_shape_inference("Attribute onesided must be 0 or 1.");
+          }
+          if (onesided == 1 && complex_dim.has_dim_value() && complex_dim.dim_value() != 1) {
+            fail_shape_inference("One-sided STFT requires real input (signal's last dimension must be 1).");
+          }
+
+          const auto& signal_dim = input_shape.dim(1);
+          const int64_t signal_size = signal_dim.has_dim_value() ? signal_dim.dim_value() : -1;
+
+          // Preserve compatibility with existing models that use a single-element vector.
+          if (hasInputShape(ctx, 1)) {
+            const auto& frame_step_shape = getInputShape(ctx, 1);
+            if (frame_step_shape.dim_size() > 1 ||
+                (frame_step_shape.dim_size() == 1 && frame_step_shape.dim(0).has_dim_value() &&
+                 frame_step_shape.dim(0).dim_value() != 1)) {
+              fail_shape_inference("Input 1 (frame_step) must be a scalar or a single-element vector.");
             }
           }
 
-          const TensorShapeProto* window_shape = nullptr;
-          if (ctx.getNumInputs() >= 3) {
-            window_shape = getOptionalInputShape(ctx, 2);
-          } else {
-            window_shape = nullptr;
+          const auto* frame_step = ctx.getInputData(1);
+          int64_t frame_step_value = -1;
+          if (frame_step != nullptr) {
+            if (frame_step->dims_size() > 1 || (frame_step->dims_size() == 1 && frame_step->dims(0) != 1)) {
+              fail_shape_inference("Input 1 (frame_step) must be a scalar or a single-element vector.");
+            }
+            frame_step_value = defs::math::utils::GetScalarValueFromTensor<int64_t>(frame_step);
+            if (frame_step_value <= 0) {
+              fail_shape_inference("frame_step must be greater than 0.");
+            }
           }
 
-          if (window_shape == nullptr && frame_length == nullptr) {
-            // STFT expects to have at least one of these inputs set: [window, frame_length],
-            // but they may not be available at shape inference time
-            return;
-          } else if (window_shape != nullptr && frame_length != nullptr) {
-            if (frame_length->dims_size() != 0) {
-              fail_shape_inference("frame_length input must be scalar.");
-            }
-            auto frame_length_value = defs::math::utils::GetScalarValueFromTensor<int64_t>(frame_length);
-
-            // Ensure that the window length and the dft_length match.
+          const bool has_window = ctx.hasInput(2);
+          const auto* window_shape = has_window ? getOptionalInputShape(ctx, 2) : nullptr;
+          int64_t window_length = -1;
+          if (window_shape != nullptr) {
             if (window_shape->dim_size() != 1) {
-              fail_shape_inference("window input must have rank = 1.");
+              fail_shape_inference("Input 2 (window) must have rank 1.");
             }
             if (window_shape->dim(0).has_dim_value()) {
-              auto window_length = window_shape->dim(0).dim_value();
-              if (window_length != frame_length_value) {
-                fail_type_inference(
-                    "If STFT has both a window input and frame_length specified, the dimension of the window must match the frame_length specified!");
+              window_length = window_shape->dim(0).dim_value();
+              if (window_length <= 0) {
+                fail_shape_inference("window must have a positive length.");
               }
             }
-
-            dft_size = frame_length_value;
-          } else if (window_shape != nullptr) {
-            // Ensure that the window length and the dft_length match.
-            if (window_shape->dim_size() != 1) {
-              fail_shape_inference("window input must have rank = 1.");
-            }
-            if (window_shape->dim(0).has_dim_value()) {
-              dft_size = window_shape->dim(0).dim_value();
-            } else {
-              // Cannot determine the window size, and there is no frame_length,
-              // So shape inference cannot proceed.
-              return;
-            }
-          } else if (frame_length != nullptr) {
-            if (frame_length->dims_size() != 0) {
-              fail_shape_inference("frame_length input must be scalar.");
-            }
-            dft_size = defs::math::utils::GetScalarValueFromTensor<int64_t>(frame_length);
           }
 
-          bool is_onesided = static_cast<bool>(getAttribute(ctx, "onesided", 0));
-          int64_t dft_unique_bins = is_onesided ? ((dft_size >> 1) + 1) : dft_size;
+          const bool has_frame_length = ctx.hasInput(3);
+          if (has_frame_length && hasInputShape(ctx, 3) && getInputShape(ctx, 3).dim_size() != 0) {
+            fail_shape_inference("Input 3 (frame_length) must be a scalar.");
+          }
 
-          auto n_dfts = static_cast<int64_t>((signal_size - dft_size) / static_cast<float>(frame_step_value)) + 1;
+          const auto* frame_length = has_frame_length ? ctx.getInputData(3) : nullptr;
+          int64_t frame_length_value = -1;
+          if (frame_length != nullptr) {
+            if (frame_length->dims_size() != 0) {
+              fail_shape_inference("Input 3 (frame_length) must be a scalar.");
+            }
+            frame_length_value = defs::math::utils::GetScalarValueFromTensor<int64_t>(frame_length);
+            if (frame_length_value <= 0) {
+              fail_shape_inference("frame_length must be greater than 0.");
+            }
+            if (window_length >= 0 && window_length != frame_length_value) {
+              fail_type_inference(
+                  "If STFT has both a window input and frame_length specified, the dimension of the window "
+                  "must match the frame_length specified.");
+            }
+          }
+
+          const bool frame_length_defaults_to_signal = !has_window && !has_frame_length;
+          int64_t dft_size = frame_length_value;
+          if (dft_size < 0 && window_length >= 0) {
+            dft_size = window_length;
+          } else if (dft_size < 0 && frame_length_defaults_to_signal) {
+            dft_size = signal_size;
+          }
 
           // The output has the following shape: [batch_size][frames][dft_unique_bins][2]
           ONNX_NAMESPACE::TensorShapeProto result_shape_proto;
-          auto batch_dim = result_shape_proto.add_dim();
+          *result_shape_proto.add_dim() = input_shape.dim(0);
 
-          if (input_shape.dim(0).has_dim_value()) {
-            batch_dim->set_dim_value(input_shape.dim(0).dim_value()); // batch size
+          if (frame_length_defaults_to_signal) {
+            result_shape_proto.add_dim()->set_dim_value(1);
+          } else if (frame_step_value > 0 && signal_size >= dft_size && dft_size > 0) {
+            result_shape_proto.add_dim()->set_dim_value(((signal_size - dft_size) / frame_step_value) + 1);
+          } else {
+            result_shape_proto.add_dim();
           }
 
-          result_shape_proto.add_dim()->set_dim_value(n_dfts);
-          result_shape_proto.add_dim()->set_dim_value(dft_unique_bins);
+          if (dft_size > 0) {
+            result_shape_proto.add_dim()->set_dim_value(onesided == 1 ? ((dft_size / 2) + 1) : dft_size);
+          } else {
+            result_shape_proto.add_dim();
+          }
           result_shape_proto.add_dim()->set_dim_value(2);
           updateOutputShape(ctx, 0, result_shape_proto);
         }));

@@ -24,14 +24,16 @@ import time
 from collections.abc import Generator, Iterable, Sequence
 from typing import TYPE_CHECKING, Literal
 
-from opentelemetry._logs import SeverityNumber
 from typing_extensions import Any, Protocol
 
 import wandb
 import wandb.env
 from wandb import env, trigger
 from wandb.analytics import TelemetryRecorder, get_telemetry_recorder
-from wandb.analytics.opentelemetry.opentelemetry_proxy import OpenTelemetryProxy
+from wandb.analytics.opentelemetry.opentelemetry_proxy import (
+    OpenTelemetryProxy,
+    SeverityNumber,
+)
 from wandb.errors import Error, UsageError
 from wandb.errors.links import url_registry
 from wandb.errors.util import ProtobufErrorHandler
@@ -195,7 +197,7 @@ class _WandbInit:
         #
         # Calling login() may change settings on the singleton,
         # so these may not be the final run settings.
-        run_settings = self._wl.settings.model_copy()
+        run_settings = self._wl.settings.clone()
         run_settings.update_from_settings(init_settings)
 
         # NOTE: _noop or _offline can become true after _login().
@@ -296,7 +298,7 @@ class _WandbInit:
         ]
 
         # Inherit global settings.
-        settings = self._wl.settings.model_copy()
+        settings = self._wl.settings.clone()
 
         # Apply settings from wandb.init() call.
         settings.update_from_settings(init_settings)
@@ -764,18 +766,18 @@ class _WandbInit:
         """
         run_id = settings.run_id or runid.generate_id()
         project = settings.project if settings.project != "uncategorized" else "dummy"
-        disabled_settings = settings.model_copy(
-            update={
-                "mode": "disabled",
-                "run_id": run_id,
-                "run_name": settings.run_name or f"dummy-{run_id}",
-                "project": project,
-                "entity": settings.entity or "dummy",
-                "root_dir": tempfile.gettempdir(),
-            }
-        )
+        settings.mode = "disabled"
+        settings.run_id = run_id
+        settings.project = project
+        settings.root_dir = tempfile.gettempdir()
+
+        if not settings.run_name:
+            settings.run_name = f"dummy-{run_id}"
+        if not settings.entity:
+            settings.entity = "dummy"
+
         return noop_run.init_noop_run(
-            settings=disabled_settings,
+            settings=settings,
             config={**config.base_no_artifacts, **config.sweep_no_artifacts},
         )
 
@@ -1047,12 +1049,22 @@ def _attach(
     except Exception as e:
         raise UsageError(f"Unable to attach to run {attach_id}") from e
 
-    settings = _wl.settings.model_copy()
+    settings = _wl.settings.clone()
     settings.update_from_dict(
         {
             "run_id": attach_id,
             "x_start_time": attach_settings.x_start_time.value,
             "mode": attach_settings.mode.value,
+            "x_history_value_encoding_json": (
+                attach_settings.x_history_value_encoding_json.value
+                if attach_settings.HasField("x_history_value_encoding_json")
+                else True
+            ),
+            "x_history_value_encoding_typed": (
+                attach_settings.x_history_value_encoding_typed.value
+                if attach_settings.HasField("x_history_value_encoding_typed")
+                else False
+            ),
         }
     )
 
@@ -1400,7 +1412,7 @@ def init(  # noqa: C901
     if isinstance(settings, dict):
         init_settings = Settings(**settings)
     elif isinstance(settings, Settings):
-        init_settings = settings
+        init_settings = settings.clone()
 
     # Explicit function arguments take precedence over settings
     if job_type is not None:

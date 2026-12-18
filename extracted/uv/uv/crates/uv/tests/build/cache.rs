@@ -1,5 +1,7 @@
 use std::fmt::Write;
-use std::path::PathBuf;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result};
@@ -16,6 +18,7 @@ use sha2::{Digest, Sha256};
 use uv_cache::CacheBucket;
 #[cfg(unix)]
 use uv_fs::create_symlink;
+use uv_static::EnvVars;
 use uv_test::archive::generate_source_archive;
 use uv_test::package_server::PackageServer;
 use uv_test::packse::WheelBuilder;
@@ -609,10 +612,74 @@ fn cached_index_wheel_hash() -> Result<()> {
 }
 
 #[test]
-fn binary_payloads_stay_in_archive_without_preview_local() -> Result<()> {
+fn binary_payloads_stay_in_archive_without_zip_validation_local() -> Result<()> {
     let context = uv_test::test_context!("3.12");
     let wheel = binary_payload_wheel(&context)?;
 
+    uv_snapshot!(context.filters(), context.pip_install()
+        .env(EnvVars::UV_INSECURE_NO_ZIP_VALIDATION, "1")
+        .arg(&wheel), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
+    ");
+
+    assert!(!context.cache_bucket(CacheBucket::Files).exists());
+    let archive_files = context.cache_files(CacheBucket::Archive)?;
+    let archive_binary = archive_files
+        .iter()
+        .find(|path| path.ends_with("binary_payload/native.so"))
+        .context("binary payload is missing from the archive")?;
+    assert_eq!(context.read_bytes(archive_binary), BINARY_PAYLOAD_CONTENTS);
+    assert_eq!(
+        context.read_bytes(context.site_packages().join("binary_payload/native.so")),
+        BINARY_PAYLOAD_CONTENTS,
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn binary_payloads_stay_in_archive_without_zip_validation_streaming() -> Result<()> {
+    let server = PackageServer::new(&"binary-payload".parse()?).await;
+    let filename = "binary_payload-0.1.0-py3-none-any.whl";
+    let context = uv_test::test_context!("3.12");
+    let wheel = binary_payload_wheel(&context)?;
+    server
+        .serve(filename, &context.read_bytes(&wheel), None)
+        .await;
+
+    uv_snapshot!(context.filters(), context.pip_install()
+        .env(EnvVars::UV_INSECURE_NO_ZIP_VALIDATION, "1")
+        .arg(server.file_url(filename)), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from http://[LOCALHOST]/binary_payload-0.1.0-py3-none-any.whl)
+    ");
+
+    assert!(!context.cache_bucket(CacheBucket::Files).exists());
+    let archive_files = context.cache_files(CacheBucket::Archive)?;
+    let archive_binary = archive_files
+        .iter()
+        .find(|path| path.ends_with("binary_payload/native.so"))
+        .context("binary payload is missing from the archive")?;
+    assert_eq!(context.read_bytes(archive_binary), BINARY_PAYLOAD_CONTENTS);
+    assert_eq!(
+        context.read_bytes(context.site_packages().join("binary_payload/native.so")),
+        BINARY_PAYLOAD_CONTENTS,
+    );
+    Ok(())
+}
+
+#[test]
+fn only_payload_files_use_archive_file_store_local_serial() -> Result<()> {
+    let context = uv_test::test_context!("3.12").with_concurrent_installs("1");
+    let wheel = binary_payload_wheel(&context)?;
     uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
@@ -622,30 +689,56 @@ fn binary_payloads_stay_in_archive_without_preview_local() -> Result<()> {
      + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
     ");
 
-    assert!(!context.cache_bucket(CacheBucket::Files).exists());
-    let archive_files = context.cache_files(CacheBucket::Archive)?;
-    let archive_binary = archive_files
-        .iter()
-        .find(|path| path.ends_with("binary_payload/native.so"))
-        .context("binary payload is missing from the archive")?;
-    assert_eq!(context.read_bytes(archive_binary), BINARY_PAYLOAD_CONTENTS);
-    assert_eq!(
-        context.read_bytes(context.site_packages().join("binary_payload/native.so")),
-        BINARY_PAYLOAD_CONTENTS,
-    );
-    Ok(())
+    let objects = context.cache_files(CacheBucket::Files)?;
+    // Identical contents still need separate executable and non-executable objects.
+    let mut snapshot = String::new();
+    for object in &objects {
+        writeln!(snapshot, "{}", object.display())?;
+    }
+    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
+    [CACHE_DIR]/files-[VERSION]/10/10f68be043e443de704e6996792fdf16470115530f3bc499f6dc27b6995e76ae
+    [CACHE_DIR]/files-[VERSION]/52/52d121637d6c43b5bf24a8e30067a3eb13542b73d4d583d23de25d33cb61be21
+    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
+    ");
+    assert_private_archive_files(&context, &objects)
+}
+
+#[test]
+fn only_payload_files_use_archive_file_store_local_concurrent() -> Result<()> {
+    let context = uv_test::test_context!("3.12").with_concurrent_installs("4");
+    let wheel = binary_payload_wheel(&context)?;
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
+    ");
+
+    let objects = context.cache_files(CacheBucket::Files)?;
+    // Identical contents still need separate executable and non-executable objects.
+    let mut snapshot = String::new();
+    for object in &objects {
+        writeln!(snapshot, "{}", object.display())?;
+    }
+    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
+    [CACHE_DIR]/files-[VERSION]/10/10f68be043e443de704e6996792fdf16470115530f3bc499f6dc27b6995e76ae
+    [CACHE_DIR]/files-[VERSION]/52/52d121637d6c43b5bf24a8e30067a3eb13542b73d4d583d23de25d33cb61be21
+    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
+    ");
+    assert_private_archive_files(&context, &objects)
 }
 
 #[tokio::test]
-async fn binary_payloads_stay_in_archive_without_preview_streaming() -> Result<()> {
+async fn only_payload_files_use_archive_file_store_streaming_serial() -> Result<()> {
     let server = PackageServer::new(&"binary-payload".parse()?).await;
     let filename = "binary_payload-0.1.0-py3-none-any.whl";
-    let context = uv_test::test_context!("3.12");
+    let context = uv_test::test_context!("3.12").with_concurrent_installs("1");
     let wheel = binary_payload_wheel(&context)?;
     server
         .serve(filename, &context.read_bytes(&wheel), None)
         .await;
-
     uv_snapshot!(context.filters(), context.pip_install().arg(server.file_url(filename)), @"
     exit_code: 0 (success)
     ----- stderr -----
@@ -655,25 +748,97 @@ async fn binary_payloads_stay_in_archive_without_preview_streaming() -> Result<(
      + binary-payload==0.1.0 (from http://[LOCALHOST]/binary_payload-0.1.0-py3-none-any.whl)
     ");
 
+    let objects = context.cache_files(CacheBucket::Files)?;
+    // Identical contents still need separate executable and non-executable objects.
+    let mut snapshot = String::new();
+    for object in &objects {
+        writeln!(snapshot, "{}", object.display())?;
+    }
+    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
+    [CACHE_DIR]/files-[VERSION]/10/10f68be043e443de704e6996792fdf16470115530f3bc499f6dc27b6995e76ae
+    [CACHE_DIR]/files-[VERSION]/52/52d121637d6c43b5bf24a8e30067a3eb13542b73d4d583d23de25d33cb61be21
+    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
+    ");
+    assert_private_archive_files(&context, &objects)
+}
+
+#[tokio::test]
+async fn only_payload_files_use_archive_file_store_streaming_concurrent() -> Result<()> {
+    let server = PackageServer::new(&"binary-payload".parse()?).await;
+    let filename = "binary_payload-0.1.0-py3-none-any.whl";
+    let context = uv_test::test_context!("3.12").with_concurrent_installs("4");
+    let wheel = binary_payload_wheel(&context)?;
+    server
+        .serve(filename, &context.read_bytes(&wheel), None)
+        .await;
+    uv_snapshot!(context.filters(), context.pip_install().arg(server.file_url(filename)), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from http://[LOCALHOST]/binary_payload-0.1.0-py3-none-any.whl)
+    ");
+
+    let objects = context.cache_files(CacheBucket::Files)?;
+    // Identical contents still need separate executable and non-executable objects.
+    let mut snapshot = String::new();
+    for object in &objects {
+        writeln!(snapshot, "{}", object.display())?;
+    }
+    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
+    [CACHE_DIR]/files-[VERSION]/10/10f68be043e443de704e6996792fdf16470115530f3bc499f6dc27b6995e76ae
+    [CACHE_DIR]/files-[VERSION]/52/52d121637d6c43b5bf24a8e30067a3eb13542b73d4d583d23de25d33cb61be21
+    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
+    ");
+    assert_private_archive_files(&context, &objects)
+}
+
+/// A new wheel URL needs a fresh extraction, but a complete archive with the same
+/// digest can be reused without repopulating missing objects in the file store.
+#[test]
+fn reuse_archive_without_relinking_files() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let wheel = binary_payload_wheel(&context)?;
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
+    ");
+
+    context.reset_venv();
+    fs_err::remove_dir_all(context.cache_bucket(CacheBucket::Files).path())?;
+
+    let mirror = context
+        .temp_dir
+        .child("mirror/binary_payload-0.1.0-py3-none-any.whl");
+    mirror.write_binary(&context.read_bytes(&wheel))?;
+    uv_snapshot!(context.filters(), context.pip_install().arg(mirror.path()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from file://[TEMP_DIR]/mirror/binary_payload-0.1.0-py3-none-any.whl)
+    ");
     assert!(!context.cache_bucket(CacheBucket::Files).exists());
-    let archive_files = context.cache_files(CacheBucket::Archive)?;
-    let archive_binary = archive_files
-        .iter()
-        .find(|path| path.ends_with("binary_payload/native.so"))
-        .context("binary payload is missing from the archive")?;
-    assert_eq!(context.read_bytes(archive_binary), BINARY_PAYLOAD_CONTENTS);
     assert_eq!(
         context.read_bytes(context.site_packages().join("binary_payload/native.so")),
-        BINARY_PAYLOAD_CONTENTS,
+        BINARY_PAYLOAD_CONTENTS
     );
     Ok(())
 }
 
+/// Installing the same wheel from another path forces a fresh extraction. If the cached
+/// archive is missing `RECORD`, use that extraction and leave the shared archive alone.
 #[test]
-fn all_files_except_record_use_archive_file_store_local_serial() -> Result<()> {
-    let context = uv_test::test_context!("3.12").with_concurrent_installs("1");
+fn skip_archive_missing_record() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
     let wheel = binary_payload_wheel(&context)?;
-    uv_snapshot!(context.filters(), context.pip_install().args(["--preview-features", "content-addressed-cache"]).arg(&wheel), @"
+    uv_snapshot!(context.filters(), context.pip_install().arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
     Resolved 1 package in [TIME]
@@ -682,184 +847,68 @@ fn all_files_except_record_use_archive_file_store_local_serial() -> Result<()> {
      + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
     ");
 
-    let objects = context.cache_files(CacheBucket::Files)?;
-    // Identical contents still need separate executable and non-executable objects.
-    let mut snapshot = String::new();
-    for object in &objects {
-        writeln!(snapshot, "{}", object.display())?;
-    }
-    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
-    [CACHE_DIR]/files-[VERSION]/0c/0c8d68fa16e023b913e926be9b281c5a133c33291b3e60a54c310376f5602a45
-    [CACHE_DIR]/files-[VERSION]/2f/2f4d468b80be8a639ba0bdcfc738be8d912c35dd686a1eb15272e8f56096358c
-    [CACHE_DIR]/files-[VERSION]/4a/4a3f63865c29c673794f181932bc0e2c4779275f22e03a896d3d6ca3ac447332
-    [CACHE_DIR]/files-[VERSION]/80/8043c55c494befd8bb44cf59c112ae6a944da98d04b550ff4fd055e2ebfabeb8
-    [CACHE_DIR]/files-[VERSION]/92/920a0fbc7cd79a94ab2adabfaa8b93804bf6e3e858c454d45958cc9902554248
-    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
-    [CACHE_DIR]/files-[VERSION]/fa/fad1ac6fba02614a6ee120fbb397cd676f48c101afee95ab29d146c76df03596
+    context.reset_venv();
+    let archive = fs_err::read_dir(context.cache_bucket(CacheBucket::Archive).path())?
+        .next()
+        .transpose()?
+        .context("missing cached archive")?
+        .path();
+    let record = "binary_payload-0.1.0.dist-info/RECORD";
+    fs_err::remove_file(archive.join(record))?;
+
+    let mirror = context
+        .temp_dir
+        .child("mirror/binary_payload-0.1.0-py3-none-any.whl");
+    mirror.write_binary(&context.read_bytes(&wheel))?;
+    uv_snapshot!(context.filters(), context.pip_install().arg(mirror.path()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 1 package in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + binary-payload==0.1.0 (from file://[TEMP_DIR]/mirror/binary_payload-0.1.0-py3-none-any.whl)
     ");
-    let paths = context.cache_files(CacheBucket::Archive)?;
-    let shared_paths = paths
-        .iter()
-        .filter(|path| {
-            objects
-                .iter()
-                .any(|object| uv_fs::is_same_file_allow_missing(path, object) == Some(true))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let paths = paths
-        .into_iter()
-        .filter(|path| !path.ends_with("RECORD"))
-        .collect::<Vec<_>>();
-    assert_eq!(shared_paths, paths);
+    assert!(context.site_packages().join(record).is_file());
+    assert!(
+        archive
+            .join("binary_payload-0.1.0.dist-info/WHEEL")
+            .is_file()
+    );
+    assert!(!archive.join(record).exists());
     Ok(())
 }
 
+/// Swapping the executable bit between two identical files leaves the wheel's paths,
+/// file contents, and set of executable file digests unchanged.
+#[cfg(unix)]
 #[test]
-fn all_files_except_record_use_archive_file_store_local_concurrent() -> Result<()> {
-    let context = uv_test::test_context!("3.12").with_concurrent_installs("4");
-    let wheel = binary_payload_wheel(&context)?;
-    uv_snapshot!(context.filters(), context.pip_install().args(["--preview-features", "content-addressed-cache"]).arg(&wheel), @"
-    exit_code: 0 (success)
-    ----- stderr -----
-    Resolved 1 package in [TIME]
-    Prepared 1 package in [TIME]
-    Installed 1 package in [TIME]
-     + binary-payload==0.1.0 (from file://[TEMP_DIR]/binary_payload-0.1.0-py3-none-any.whl)
-    ");
+fn archive_cache_distinguishes_executable_bits() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+    let native = "binary_payload/native.so";
+    let plain = "binary_payload/plain.so";
+    let wheel = binary_payload_wheel_in(context.temp_dir.path(), native)?;
+    let mirror = context.temp_dir.child("mirror");
+    mirror.create_dir_all()?;
+    let mirrored_wheel = binary_payload_wheel_in(mirror.path(), plain)?;
 
-    let objects = context.cache_files(CacheBucket::Files)?;
-    // Identical contents still need separate executable and non-executable objects.
-    let mut snapshot = String::new();
-    for object in &objects {
-        writeln!(snapshot, "{}", object.display())?;
-    }
-    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
-    [CACHE_DIR]/files-[VERSION]/0c/0c8d68fa16e023b913e926be9b281c5a133c33291b3e60a54c310376f5602a45
-    [CACHE_DIR]/files-[VERSION]/2f/2f4d468b80be8a639ba0bdcfc738be8d912c35dd686a1eb15272e8f56096358c
-    [CACHE_DIR]/files-[VERSION]/4a/4a3f63865c29c673794f181932bc0e2c4779275f22e03a896d3d6ca3ac447332
-    [CACHE_DIR]/files-[VERSION]/80/8043c55c494befd8bb44cf59c112ae6a944da98d04b550ff4fd055e2ebfabeb8
-    [CACHE_DIR]/files-[VERSION]/92/920a0fbc7cd79a94ab2adabfaa8b93804bf6e3e858c454d45958cc9902554248
-    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
-    [CACHE_DIR]/files-[VERSION]/fa/fad1ac6fba02614a6ee120fbb397cd676f48c101afee95ab29d146c76df03596
-    ");
-    let paths = context.cache_files(CacheBucket::Archive)?;
-    let shared_paths = paths
-        .iter()
-        .filter(|path| {
-            objects
-                .iter()
-                .any(|object| uv_fs::is_same_file_allow_missing(path, object) == Some(true))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let paths = paths
-        .into_iter()
-        .filter(|path| !path.ends_with("RECORD"))
-        .collect::<Vec<_>>();
-    assert_eq!(shared_paths, paths);
-    Ok(())
-}
+    context.pip_install().arg(&wheel).assert().success();
+    let first = context.site_packages();
+    let second = context.temp_dir.join("target");
+    context
+        .pip_install()
+        .arg(&mirrored_wheel)
+        .arg("--target")
+        .arg(&second)
+        .assert()
+        .success();
 
-#[tokio::test]
-async fn all_files_except_record_use_archive_file_store_streaming_serial() -> Result<()> {
-    let server = PackageServer::new(&"binary-payload".parse()?).await;
-    let filename = "binary_payload-0.1.0-py3-none-any.whl";
-    let context = uv_test::test_context!("3.12").with_concurrent_installs("1");
-    let wheel = binary_payload_wheel(&context)?;
-    server
-        .serve(filename, &context.read_bytes(&wheel), None)
-        .await;
-    uv_snapshot!(context.filters(), context.pip_install().args(["--preview-features", "content-addressed-cache"]).arg(server.file_url(filename)), @"
-    exit_code: 0 (success)
-    ----- stderr -----
-    Resolved 1 package in [TIME]
-    Prepared 1 package in [TIME]
-    Installed 1 package in [TIME]
-     + binary-payload==0.1.0 (from http://[LOCALHOST]/binary_payload-0.1.0-py3-none-any.whl)
-    ");
-
-    let objects = context.cache_files(CacheBucket::Files)?;
-    // Identical contents still need separate executable and non-executable objects.
-    let mut snapshot = String::new();
-    for object in &objects {
-        writeln!(snapshot, "{}", object.display())?;
-    }
-    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
-    [CACHE_DIR]/files-[VERSION]/0c/0c8d68fa16e023b913e926be9b281c5a133c33291b3e60a54c310376f5602a45
-    [CACHE_DIR]/files-[VERSION]/2f/2f4d468b80be8a639ba0bdcfc738be8d912c35dd686a1eb15272e8f56096358c
-    [CACHE_DIR]/files-[VERSION]/4a/4a3f63865c29c673794f181932bc0e2c4779275f22e03a896d3d6ca3ac447332
-    [CACHE_DIR]/files-[VERSION]/80/8043c55c494befd8bb44cf59c112ae6a944da98d04b550ff4fd055e2ebfabeb8
-    [CACHE_DIR]/files-[VERSION]/92/920a0fbc7cd79a94ab2adabfaa8b93804bf6e3e858c454d45958cc9902554248
-    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
-    [CACHE_DIR]/files-[VERSION]/fa/fad1ac6fba02614a6ee120fbb397cd676f48c101afee95ab29d146c76df03596
-    ");
-    let paths = context.cache_files(CacheBucket::Archive)?;
-    let shared_paths = paths
-        .iter()
-        .filter(|path| {
-            objects
-                .iter()
-                .any(|object| uv_fs::is_same_file_allow_missing(path, object) == Some(true))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let paths = paths
-        .into_iter()
-        .filter(|path| !path.ends_with("RECORD"))
-        .collect::<Vec<_>>();
-    assert_eq!(shared_paths, paths);
-    Ok(())
-}
-
-#[tokio::test]
-async fn all_files_except_record_use_archive_file_store_streaming_concurrent() -> Result<()> {
-    let server = PackageServer::new(&"binary-payload".parse()?).await;
-    let filename = "binary_payload-0.1.0-py3-none-any.whl";
-    let context = uv_test::test_context!("3.12").with_concurrent_installs("4");
-    let wheel = binary_payload_wheel(&context)?;
-    server
-        .serve(filename, &context.read_bytes(&wheel), None)
-        .await;
-    uv_snapshot!(context.filters(), context.pip_install().args(["--preview-features", "content-addressed-cache"]).arg(server.file_url(filename)), @"
-    exit_code: 0 (success)
-    ----- stderr -----
-    Resolved 1 package in [TIME]
-    Prepared 1 package in [TIME]
-    Installed 1 package in [TIME]
-     + binary-payload==0.1.0 (from http://[LOCALHOST]/binary_payload-0.1.0-py3-none-any.whl)
-    ");
-
-    let objects = context.cache_files(CacheBucket::Files)?;
-    // Identical contents still need separate executable and non-executable objects.
-    let mut snapshot = String::new();
-    for object in &objects {
-        writeln!(snapshot, "{}", object.display())?;
-    }
-    assert_snapshot!(apply_filters(snapshot, context.filters()), @"
-    [CACHE_DIR]/files-[VERSION]/0c/0c8d68fa16e023b913e926be9b281c5a133c33291b3e60a54c310376f5602a45
-    [CACHE_DIR]/files-[VERSION]/2f/2f4d468b80be8a639ba0bdcfc738be8d912c35dd686a1eb15272e8f56096358c
-    [CACHE_DIR]/files-[VERSION]/4a/4a3f63865c29c673794f181932bc0e2c4779275f22e03a896d3d6ca3ac447332
-    [CACHE_DIR]/files-[VERSION]/80/8043c55c494befd8bb44cf59c112ae6a944da98d04b550ff4fd055e2ebfabeb8
-    [CACHE_DIR]/files-[VERSION]/92/920a0fbc7cd79a94ab2adabfaa8b93804bf6e3e858c454d45958cc9902554248
-    [CACHE_DIR]/files-[VERSION]/bf/bf13d7b1c373edcb8588b94aae048664a6684f665fa4a7e8cd814360e537a049
-    [CACHE_DIR]/files-[VERSION]/fa/fad1ac6fba02614a6ee120fbb397cd676f48c101afee95ab29d146c76df03596
-    ");
-    let paths = context.cache_files(CacheBucket::Archive)?;
-    let shared_paths = paths
-        .iter()
-        .filter(|path| {
-            objects
-                .iter()
-                .any(|object| uv_fs::is_same_file_allow_missing(path, object) == Some(true))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let paths = paths
-        .into_iter()
-        .filter(|path| !path.ends_with("RECORD"))
-        .collect::<Vec<_>>();
-    assert_eq!(shared_paths, paths);
+    let executable_bits = |path: PathBuf| {
+        fs_err::metadata(path).map(|metadata| metadata.permissions().mode() & 0o111)
+    };
+    assert_eq!(executable_bits(first.join(native))?, 0o111);
+    assert_eq!(executable_bits(first.join(plain))?, 0);
+    assert_eq!(executable_bits(second.join(native))?, 0);
+    assert_eq!(executable_bits(second.join(plain))?, 0o111);
     Ok(())
 }
 
@@ -873,7 +922,7 @@ fn binary_payloads_use_archive_file_store() -> Result<()> {
     let wheel = binary_payload_wheel(&context)?;
 
     uv_snapshot!(context.filters(), context.pip_install()
-        .args(["--preview-features", "content-addressed-cache", "--link-mode", "copy"])
+        .args(["--link-mode", "copy"])
         .arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
@@ -907,7 +956,7 @@ fn binary_payloads_use_archive_file_store() -> Result<()> {
     fs_err::remove_file(object)?;
     let target = context.temp_dir.child("retained-target");
     uv_snapshot!(context.filters(), context.pip_install()
-        .args(["--preview-features", "content-addressed-cache", "--link-mode", "copy"])
+        .args(["--link-mode", "copy"])
         .arg("--target")
         .arg(target.path())
         .arg(&wheel), @"
@@ -967,8 +1016,6 @@ fn binary_payload_copy_fallback_uses_archive_file_store() -> Result<()> {
     let wheel = binary_payload_wheel(&context)?;
 
     uv_snapshot!(context.filters(), context.pip_install()
-        .arg("--preview-features")
-        .arg("content-addressed-cache")
         .arg(&wheel), @"
     exit_code: 0 (success)
     ----- stderr -----
@@ -982,12 +1029,10 @@ fn binary_payload_copy_fallback_uses_archive_file_store() -> Result<()> {
     ");
 
     let archive_files = context.cache_files(CacheBucket::Files)?;
-    assert_eq!(archive_files.len(), 7);
+    assert_eq!(archive_files.len(), 3);
 
     let target = context.temp_dir.child("fallback-target");
     uv_snapshot!(context.filters(), context.pip_install()
-        .arg("--preview-features")
-        .arg("content-addressed-cache")
         .arg("--target")
         .arg(target.path())
         .arg(&wheel), @"
@@ -1010,9 +1055,50 @@ fn binary_payload_copy_fallback_uses_archive_file_store() -> Result<()> {
     Ok(())
 }
 
-const BINARY_PAYLOAD_CONTENTS: &[u8] = b"binary payload contents\n";
+fn assert_private_archive_files(context: &TestContext, objects: &[PathBuf]) -> Result<()> {
+    let archive = fs_err::read_dir(context.cache_bucket(CacheBucket::Archive).path())?
+        .next()
+        .transpose()?
+        .context("missing cached archive")?
+        .path();
+    let private_files = context
+        .cache_files(CacheBucket::Archive)?
+        .into_iter()
+        .filter(|path| {
+            !objects
+                .iter()
+                .any(|object| uv_fs::is_same_file_allow_missing(path, object) == Some(true))
+        })
+        .collect::<Vec<_>>();
+    let mut expected = [
+        "binary_payload/__init__.py",
+        "binary_payload/module.py",
+        "binary_payload-0.1.0.dist-info/METADATA",
+        "binary_payload-0.1.0.dist-info/RECORD",
+        "binary_payload-0.1.0.dist-info/WHEEL",
+        "binary_payload-0.1.0.dist-info/ignored.so",
+        "binary_payload-0.1.0.dist-info/licenses/LICENSE",
+        "other.DiSt-InFo/record",
+    ]
+    .map(|path| archive.join(path));
+    expected.sort();
+    assert_eq!(private_files, expected);
+    assert_eq!(
+        context.read_bytes(context.site_packages().join("binary_payload/module.py")),
+        MODULE_CONTENTS,
+    );
+    Ok(())
+}
+
+// Exercise the file store's 1 KiB threshold on both sides.
+const MODULE_CONTENTS: &[u8] = &[b' '; 1023];
+const BINARY_PAYLOAD_CONTENTS: &[u8] = &[b'x'; 1024];
 
 fn binary_payload_wheel(context: &TestContext) -> Result<PathBuf> {
+    binary_payload_wheel_in(context.temp_dir.path(), "binary_payload/native.so")
+}
+
+fn binary_payload_wheel_in(directory: &Path, executable_library: &str) -> Result<PathBuf> {
     const METADATA: &[u8] = indoc! {b"
         Metadata-Version: 2.1
         Name: binary-payload
@@ -1036,23 +1122,22 @@ fn binary_payload_wheel(context: &TestContext) -> Result<PathBuf> {
         binary_payload/native.pyd,,
         binary_payload/tool,,
         binary_payload/large.dat,,
+        binary_payload/RECORD,,
+        binary_payload/nested.dist-info/data,,
         binary_payload-0.1.0.dist-info/ignored.so,,
+        binary_payload-0.1.0.dist-info/licenses/LICENSE,,
+        other.DiSt-InFo/record,,
         binary_payload-0.1.0.dist-info/METADATA,,
         binary_payload-0.1.0.dist-info/WHEEL,,
         binary_payload-0.1.0.dist-info/RECORD,,
     "};
 
-    let wheel = context
-        .temp_dir
-        .join("binary_payload-0.1.0-py3-none-any.whl");
+    let wheel = directory.join("binary_payload-0.1.0-py3-none-any.whl");
     let mut writer = ZipFileWriter::new(Vec::new());
     let large_file = vec![0; 2 * 1024 * 1024];
     for (name, contents) in [
         ("binary_payload/__init__.py", &[][..]),
-        (
-            "binary_payload/module.py",
-            b"VALUE = 'not binary'\n" as &[u8],
-        ),
+        ("binary_payload/module.py", MODULE_CONTENTS),
         ("binary_payload/native.so", BINARY_PAYLOAD_CONTENTS),
         ("binary_payload/plain.so", BINARY_PAYLOAD_CONTENTS),
         ("binary_payload/versioned.so.1", BINARY_PAYLOAD_CONTENTS),
@@ -1062,16 +1147,27 @@ fn binary_payload_wheel(context: &TestContext) -> Result<PathBuf> {
         ("binary_payload/native.pyd", BINARY_PAYLOAD_CONTENTS),
         ("binary_payload/tool", BINARY_PAYLOAD_CONTENTS),
         ("binary_payload/large.dat", large_file.as_slice()),
+        ("binary_payload/RECORD", BINARY_PAYLOAD_CONTENTS),
+        (
+            "binary_payload/nested.dist-info/data",
+            BINARY_PAYLOAD_CONTENTS,
+        ),
+        // Give the private files the same bytes as a shared object to test link identity.
         (
             "binary_payload-0.1.0.dist-info/ignored.so",
             BINARY_PAYLOAD_CONTENTS,
         ),
+        (
+            "binary_payload-0.1.0.dist-info/licenses/LICENSE",
+            BINARY_PAYLOAD_CONTENTS,
+        ),
+        ("other.DiSt-InFo/record", BINARY_PAYLOAD_CONTENTS),
         ("binary_payload-0.1.0.dist-info/METADATA", METADATA),
         ("binary_payload-0.1.0.dist-info/WHEEL", WHEEL),
         ("binary_payload-0.1.0.dist-info/RECORD", RECORD),
     ] {
         let entry = ZipEntryBuilder::new(name.into(), Compression::Stored).unix_permissions(
-            if matches!(name, "binary_payload/native.so" | "binary_payload/tool") {
+            if name == executable_library || name == "binary_payload/tool" {
                 0o755
             } else {
                 0o644

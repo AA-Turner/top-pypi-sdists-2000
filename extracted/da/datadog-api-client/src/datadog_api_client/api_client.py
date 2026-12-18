@@ -581,8 +581,6 @@ class AsyncApiClient(ApiClient):
         return self
 
     async def __aexit__(self, exc_type, exc, tb):
-        if exc:
-            raise exc
         await self.rest_client._client.__aexit__(exc_type, exc, tb)
 
     def close(self):
@@ -912,14 +910,44 @@ class Endpoint:
                         raise ApiValueError("Authentication token must be in `query` or `header`")
 
 
+def _agent_user_agent_comment() -> str:
+    rules = (
+        ("claude-code", ("CLAUDECODE", "CLAUDE_CODE"), ()),
+        ("cursor", ("CURSOR_AGENT",), ("CURSOR_TRACE_ID",)),
+        (
+            "codex",
+            ("CODEX", "OPENAI_CODEX"),
+            ("CODEX_SESSION_ID", "CODEX_THREAD_ID", "CODEX_VERSION", "CODEX_SANDBOX", "CODEX_CI"),
+        ),
+        ("opencode", ("OPENCODE",), ()),
+        ("aider", ("AIDER",), ()),
+        ("cline", ("CLINE",), ()),
+        ("windsurf", ("WINDSURF_AGENT",), ()),
+        ("github-copilot", ("GITHUB_COPILOT", "COPILOT_CLI"), ("COPILOT_AGENT_SESSION_ID",)),
+        ("amazon-q", ("AMAZON_Q", "AWS_Q_DEVELOPER"), ()),
+        ("gemini-code", ("GEMINI_CODE_ASSIST",), ()),
+        ("gemini-cli", ("GEMINI_CLI",), ()),
+        ("sourcegraph-cody", ("SRC_CODY",), ()),
+        ("pi-dev", ("PI_CODING_AGENT",), ()),
+        ("devin", (), ("DEVIN_SESSION_ID",)),
+        ("hermes", ("HERMES_AGENT",), ()),
+        ("generic-agent", ("AGENT",), ()),
+    )
+    for name, truthy, present in rules:
+        if any(os.getenv(key, "").lower() in ("1", "true") for key in truthy) or any(os.getenv(key) for key in present):
+            return f"; ai-agent {name}"
+    return ""
+
+
 def user_agent() -> str:
     """Generate default User-Agent header."""
     import platform
     from datadog_api_client.version import __version__
 
-    return "datadog-api-client-python/{version} (python {py}; os {os}; arch {arch})".format(
+    return "datadog-api-client-python/{version} (python {py}; os {os}; arch {arch}{agent_comment})".format(
         version=__version__,
         py=platform.python_version(),
         os=platform.system(),
         arch=platform.machine(),
+        agent_comment=_agent_user_agent_comment(),
     )

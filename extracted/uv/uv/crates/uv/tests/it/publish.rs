@@ -8,7 +8,7 @@ use std::env::current_dir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use uv_static::EnvVars;
-use uv_test::{uv_snapshot, venv_bin_path};
+use uv_test::{capture_uv_snapshot, uv_snapshot, venv_bin_path};
 use wiremock::matchers::{basic_auth, body_json, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -1631,6 +1631,88 @@ async fn dry_run_does_not_upload() {
     Checking ok-1.0.0-py3-none-any.whl ([SIZE]B)
     "
     );
+}
+
+/// Python's `tarfile` omits the NUL terminator when a group name fills the 32-byte header field.
+#[cfg(feature = "test-python")]
+#[test]
+fn dry_run_sdist_with_full_group_name() {
+    let context = uv_test::test_context!("3.12").with_filtered_sizes();
+    let sdist = context.temp_dir.child("example-1.0.tar.gz");
+    context
+        .python_command()
+        .arg("-c")
+        .arg(indoc! {r#"
+            import io
+            import sys
+            import tarfile
+
+            data = b"Metadata-Version: 2.3\nName: example\nVersion: 1.0\n"
+            with tarfile.open(sys.argv[1], "w:gz", format=tarfile.PAX_FORMAT) as archive:
+                info = tarfile.TarInfo("example-1.0/PKG-INFO")
+                info.size = len(data)
+                info.gname = "g" * 32
+                archive.addfile(info, io.BytesIO(data))
+        "#})
+        .arg(sdist.path())
+        .assert()
+        .success();
+
+    uv_snapshot!(context.filters(), context.publish()
+        .arg("--dry-run")
+        .arg("--publish-url")
+        .arg("https://test.pypi.org/legacy/")
+        .arg("--token")
+        .arg("dummy")
+        .arg(sdist.path()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Checking 1 file against https://test.pypi.org/legacy/
+    Checking example-1.0.tar.gz ([SIZE]B)
+    ");
+}
+
+/// Only the index under `work` lists the wheel. Both `--check-url` and
+/// `UV_PUBLISH_CHECK_URL` must honor `--directory` to skip the upload.
+#[test]
+fn relative_check_url_with_directory() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let sha256 = hex::encode(Sha256::digest(context.read_bytes(dummy_wheel())));
+    context
+        .temp_dir
+        .child("work/simple/ok/index.html")
+        .write_str(&format!(
+            r#"<a href="ok-1.0.0-py3-none-any.whl#sha256={sha256}">ok-1.0.0-py3-none-any.whl</a>"#
+        ))?;
+
+    let cli = capture_uv_snapshot!(context.filters(), context.publish()
+        .arg("--dry-run")
+        .arg("--directory")
+        .arg("work")
+        .arg("--token")
+        .arg("dummy")
+        .arg(dummy_wheel())
+        .arg("--check-url")
+        .arg("./simple"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Checking 1 file against https://upload.pypi.org/legacy/
+    File ok-1.0.0-py3-none-any.whl already exists, skipping
+    ");
+    let env = capture_uv_snapshot!(
+        context.filters(),
+        context
+            .publish()
+            .arg("--dry-run")
+            .arg("--directory")
+            .arg("work")
+            .arg("--token")
+            .arg("dummy")
+            .arg(dummy_wheel())
+            .env(EnvVars::UV_PUBLISH_CHECK_URL, "./simple")
+    );
+    assert_eq!(cli, env);
+    Ok(())
 }
 
 /// An unavailable check URL takes precedence over a later invalid distribution.

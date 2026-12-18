@@ -11,7 +11,7 @@ from datadog_api_client.model_utils import (
 )
 
 
-class RumRecoverySessionInput(ModelNormal):
+class RUMRecoverySessionInput(ModelNormal):
     @cached_property
     def openapi_types(_):
         return {
@@ -28,7 +28,7 @@ class RumRecoverySessionInput(ModelNormal):
         """
         Archived session to recover.
 
-        :param application_id: Application UUID.
+        :param application_id: RUM application ID.
         :type application_id: UUID
 
         :param session_id: Session UUID.

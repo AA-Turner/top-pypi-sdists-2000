@@ -85,6 +85,12 @@ from datadog_api_client.v2.model.attach_linear_issue_request import AttachLinear
 from datadog_api_client.v2.model.create_linear_issue_request_array import CreateLinearIssueRequestArray
 from datadog_api_client.v2.model.mute_findings_response import MuteFindingsResponse
 from datadog_api_client.v2.model.mute_findings_request import MuteFindingsRequest
+from datadog_api_client.v2.model.finding_notification_rule_list_response import FindingNotificationRuleListResponse
+from datadog_api_client.v2.model.finding_notification_rule_response import FindingNotificationRuleResponse
+from datadog_api_client.v2.model.create_finding_notification_rule_request import CreateFindingNotificationRuleRequest
+from datadog_api_client.v2.model.finding_notification_preview_response import FindingNotificationPreviewResponse
+from datadog_api_client.v2.model.preview_finding_notification_rule_request import PreviewFindingNotificationRuleRequest
+from datadog_api_client.v2.model.update_finding_notification_rule_request import UpdateFindingNotificationRuleRequest
 from datadog_api_client.v2.model.security_findings_search_request import SecurityFindingsSearchRequest
 from datadog_api_client.v2.model.attach_service_now_ticket_request import AttachServiceNowTicketRequest
 from datadog_api_client.v2.model.create_service_now_ticket_request_array import CreateServiceNowTicketRequestArray
@@ -95,6 +101,7 @@ from datadog_api_client.v2.model.remediation_group_finding_type import Remediati
 from datadog_api_client.v2.model.remediation_group_status import RemediationGroupStatus
 from datadog_api_client.v2.model.remediation_group_include import RemediationGroupInclude
 from datadog_api_client.v2.model.remediation_group_data import RemediationGroupData
+from datadog_api_client.v2.model.get_remediation_group_response import GetRemediationGroupResponse
 from datadog_api_client.v2.model.list_assets_sbo_ms_response import ListAssetsSBOMsResponse
 from datadog_api_client.v2.model.asset_type import AssetType
 from datadog_api_client.v2.model.sbom_component_license_type import SBOMComponentLicenseType
@@ -1071,6 +1078,26 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._create_security_findings_notification_rule_endpoint = _Endpoint(
+            settings={
+                "response_type": (FindingNotificationRuleResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules",
+                "operation_id": "create_security_findings_notification_rule",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (CreateFindingNotificationRuleRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._create_security_monitoring_batch_migration_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringBatchMigrationResponse,),
@@ -1567,6 +1594,29 @@ class SecurityMonitoringApi:
                     "required": True,
                     "openapi_types": (UUID,),
                     "attribute": "rule_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["*/*"],
+            },
+            api_client=api_client,
+        )
+
+        self._delete_security_findings_notification_rule_endpoint = _Endpoint(
+            settings={
+                "response_type": None,
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules/{notification_rule_id}",
+                "operation_id": "delete_security_findings_notification_rule",
+                "http_method": "DELETE",
+                "version": "v2",
+            },
+            params_map={
+                "notification_rule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "notification_rule_id",
                     "location": "path",
                 },
             },
@@ -2344,6 +2394,29 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._get_remediation_group_endpoint = _Endpoint(
+            settings={
+                "response_type": (GetRemediationGroupResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/remediation_groups/{remediation_group_id}",
+                "operation_id": "get_remediation_group",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "remediation_group_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "remediation_group_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._get_resource_evaluation_filters_endpoint = _Endpoint(
             settings={
                 "response_type": (GetResourceEvaluationFiltersResponse,),
@@ -2616,6 +2689,29 @@ class SecurityMonitoringApi:
                     "required": True,
                     "openapi_types": (UUID,),
                     "attribute": "rule_id",
+                    "location": "path",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
+        self._get_security_findings_notification_rule_endpoint = _Endpoint(
+            settings={
+                "response_type": (FindingNotificationRuleResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules/{notification_rule_id}",
+                "operation_id": "get_security_findings_notification_rule",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "notification_rule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "notification_rule_id",
                     "location": "path",
                 },
             },
@@ -3921,6 +4017,40 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._list_security_findings_notification_rules_endpoint = _Endpoint(
+            settings={
+                "response_type": (FindingNotificationRuleListResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules",
+                "operation_id": "list_security_findings_notification_rules",
+                "http_method": "GET",
+                "version": "v2",
+            },
+            params_map={
+                "page_size": {
+                    "validation": {
+                        "inclusive_maximum": 1000,
+                        "inclusive_minimum": 1,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[size]",
+                    "location": "query",
+                },
+                "page_number": {
+                    "validation": {
+                        "inclusive_minimum": 0,
+                    },
+                    "openapi_types": (int,),
+                    "attribute": "page[number]",
+                    "location": "query",
+                },
+            },
+            headers_map={
+                "accept": ["application/json"],
+            },
+            api_client=api_client,
+        )
+
         self._list_security_monitoring_batch_migration_resources_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringBatchMigrationResourcesListResponse,),
@@ -4998,6 +5128,26 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._send_security_findings_notification_preview_endpoint = _Endpoint(
+            settings={
+                "response_type": (FindingNotificationPreviewResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules/preview",
+                "operation_id": "send_security_findings_notification_preview",
+                "http_method": "POST",
+                "version": "v2",
+            },
+            params_map={
+                "body": {
+                    "required": True,
+                    "openapi_types": (PreviewFindingNotificationRuleRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._send_security_monitoring_notification_preview_endpoint = _Endpoint(
             settings={
                 "response_type": (NotificationRulePreviewResponse,),
@@ -5355,6 +5505,32 @@ class SecurityMonitoringApi:
             api_client=api_client,
         )
 
+        self._update_security_findings_notification_rule_endpoint = _Endpoint(
+            settings={
+                "response_type": (FindingNotificationRuleResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/security/findings/notification_rules/{notification_rule_id}",
+                "operation_id": "update_security_findings_notification_rule",
+                "http_method": "PUT",
+                "version": "v2",
+            },
+            params_map={
+                "notification_rule_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "notification_rule_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (UpdateFindingNotificationRuleRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
         self._update_security_monitoring_batch_migration_endpoint = _Endpoint(
             settings={
                 "response_type": (SecurityMonitoringBatchMigrationResponse,),
@@ -5680,7 +5856,7 @@ class SecurityMonitoringApi:
 
         Attach security findings to a case.
         Identify the existing Case Management case with the ``case_id`` path parameter, using the case ``id`` or ``key`` that ``SearchCases`` or ``CreateCases`` returns. To open a new case for security findings, use ``CreateCases`` instead.
-        You can attach up to 50 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the specified case.
+        You can attach up to 100 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the specified case.
 
         :param case_id: Unique identifier (UUID) or key (for example, ``PROJ-123`` ) of the case to attach security findings to.
         :type case_id: str
@@ -5701,7 +5877,7 @@ class SecurityMonitoringApi:
         """Attach security findings to a Jira issue.
 
         Attach security findings to a Jira issue by providing the Jira issue URL.
-        You can attach up to 50 security findings per Jira issue. If the Jira issue is not linked to any case, this operation will create a case for the security findings and link the Jira issue to the newly created case. To configure the Jira integration, see `Bidirectional ticket syncing with Jira <https://docs.datadoghq.com/security/ticketing_integrations/#bidirectional-ticket-syncing-with-jira>`_. Security findings that are already attached to another Jira issue will be detached from their previous Jira issue and attached to the specified Jira issue.
+        You can attach up to 100 security findings per Jira issue. If the Jira issue is not linked to any case, this operation will create a case for the security findings and link the Jira issue to the newly created case. To configure the Jira integration, see `Bidirectional ticket syncing with Jira <https://docs.datadoghq.com/security/ticketing_integrations/#bidirectional-ticket-syncing-with-jira>`_. Security findings that are already attached to another Jira issue will be detached from their previous Jira issue and attached to the specified Jira issue.
 
         :type body: AttachJiraIssueRequest
         :rtype: FindingCaseResponse
@@ -5718,7 +5894,7 @@ class SecurityMonitoringApi:
         """Attach security findings to a Linear issue.
 
         Attach security findings to a Linear issue by providing the Linear issue URL.
-        You can attach up to 50 security findings per Linear issue. If the Linear issue is not linked to any case, this operation will create a case for the security findings and link the Linear issue to the newly created case. Security findings that are already attached to another Linear issue will be detached from their previous Linear issue and attached to the specified Linear issue.
+        You can attach up to 100 security findings per Linear issue. If the Linear issue is not linked to any case, this operation will create a case for the security findings and link the Linear issue to the newly created case. Security findings that are already attached to another Linear issue will be detached from their previous Linear issue and attached to the specified Linear issue.
 
         :type body: AttachLinearIssueRequest
         :rtype: FindingCaseResponse
@@ -5735,7 +5911,7 @@ class SecurityMonitoringApi:
         """Attach security findings to a ServiceNow ticket.
 
         Attach security findings to a ServiceNow ticket by providing the ServiceNow ticket URL.
-        You can attach up to 50 security findings per ServiceNow ticket. If the ServiceNow ticket is not linked to any case, this operation will create a case for the security findings and link the ServiceNow ticket to the newly created case. Security findings that are already attached to another ServiceNow ticket will be detached from their previous ServiceNow ticket and attached to the specified ServiceNow ticket.
+        You can attach up to 100 security findings per ServiceNow ticket. If the ServiceNow ticket is not linked to any case, this operation will create a case for the security findings and link the ServiceNow ticket to the newly created case. Security findings that are already attached to another ServiceNow ticket will be detached from their previous ServiceNow ticket and attached to the specified ServiceNow ticket.
 
         :type body: AttachServiceNowTicketRequest
         :rtype: FindingCaseResponse
@@ -6058,7 +6234,7 @@ class SecurityMonitoringApi:
 
         Create cases for security findings.
         To add security findings to a case that already exists, use ``AttachCase`` instead.
-        You can create up to 50 cases per request and associate up to 50 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the newly created case.
+        You can create up to 50 cases per request and associate up to 100 security findings per case. Security findings that are already attached to another case will be detached from their previous case and attached to the newly created case.
 
         :type body: CreateCaseRequestArray
         :rtype: FindingCaseResponseArray
@@ -6109,7 +6285,7 @@ class SecurityMonitoringApi:
         """Create Jira issues for security findings.
 
         Create Jira issues for security findings.
-        This operation creates a case in Datadog and a Jira issue linked to that case for bidirectional sync between Datadog and Jira. To configure the Jira integration, see `Bidirectional ticket syncing with Jira <https://docs.datadoghq.com/security/ticketing_integrations/#bidirectional-ticket-syncing-with-jira>`_. You can create up to 50 Jira issues per request and associate up to 50 security findings per Jira issue. Security findings that are already attached to another Jira issue will be detached from their previous Jira issue and attached to the newly created Jira issue.
+        This operation creates a case in Datadog and a Jira issue linked to that case for bidirectional sync between Datadog and Jira. To configure the Jira integration, see `Bidirectional ticket syncing with Jira <https://docs.datadoghq.com/security/ticketing_integrations/#bidirectional-ticket-syncing-with-jira>`_. You can create up to 50 Jira issues per request and associate up to 100 security findings per Jira issue. Security findings that are already attached to another Jira issue will be detached from their previous Jira issue and attached to the newly created Jira issue.
 
         :type body: CreateJiraIssueRequestArray
         :rtype: FindingCaseResponseArray
@@ -6126,7 +6302,7 @@ class SecurityMonitoringApi:
         """Create Linear issues for security findings.
 
         Create Linear issues for security findings.
-        This operation creates a case in Datadog and a Linear issue linked to that case for bidirectional sync between Datadog and Linear. You can create up to 50 Linear issues per request and associate up to 50 security findings per Linear issue. Security findings that are already attached to another Linear issue will be detached from their previous Linear issue and attached to the newly created Linear issue.
+        This operation creates a case in Datadog and a Linear issue linked to that case for bidirectional sync between Datadog and Linear. You can create up to 50 Linear issues per request and associate up to 100 security findings per Linear issue. Security findings that are already attached to another Linear issue will be detached from their previous Linear issue and attached to the newly created Linear issue.
 
         :type body: CreateLinearIssueRequestArray
         :rtype: FindingCaseResponseArray
@@ -6298,6 +6474,22 @@ class SecurityMonitoringApi:
 
         return self._create_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def create_security_findings_notification_rule(
+        self,
+        body: CreateFindingNotificationRuleRequest,
+    ) -> FindingNotificationRuleResponse:
+        """Create a findings notification rule.
+
+        Create a notification rule for security findings and return the created rule. An organization can have at most 1,000 findings notification rules; past that, the request returns 429. Rule names must be unique in the organization (case-insensitive); a duplicate name returns 409. Trial organizations can't use email address targets: the request returns 400.
+
+        :type body: CreateFindingNotificationRuleRequest
+        :rtype: FindingNotificationRuleResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._create_security_findings_notification_rule_endpoint.call_with_http_info(**kwargs)
+
     def create_security_monitoring_batch_migration(
         self,
         body: SecurityMonitoringBatchMigrationCreateRequest,
@@ -6440,7 +6632,7 @@ class SecurityMonitoringApi:
         """Create ServiceNow tickets for security findings.
 
         Create ServiceNow tickets for security findings.
-        This operation creates a case in Datadog and a ServiceNow ticket linked to that case for bidirectional sync between Datadog and ServiceNow. You can create up to 50 ServiceNow tickets per request and associate up to 50 security findings per ServiceNow ticket. Security findings that are already attached to another ServiceNow ticket will be detached from their previous ServiceNow ticket and attached to the newly created ServiceNow ticket.
+        This operation creates a case in Datadog and a ServiceNow ticket linked to that case for bidirectional sync between Datadog and ServiceNow. You can create up to 50 ServiceNow tickets per request and associate up to 100 security findings per ServiceNow ticket. Security findings that are already attached to another ServiceNow ticket will be detached from their previous ServiceNow ticket and attached to the newly created ServiceNow ticket.
 
         :type body: CreateServiceNowTicketRequestArray
         :rtype: FindingCaseResponseArray
@@ -6767,6 +6959,23 @@ class SecurityMonitoringApi:
 
         return self._delete_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
 
+    def delete_security_findings_notification_rule(
+        self,
+        notification_rule_id: str,
+    ) -> None:
+        """Delete a findings notification rule.
+
+        Delete a notification rule for security findings.
+
+        :param notification_rule_id: The ID of the notification rule, as returned in ``data[].id`` by ``ListSecurityFindingsNotificationRules`` or ``CreateSecurityFindingsNotificationRule``.
+        :type notification_rule_id: str
+        :rtype: None
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["notification_rule_id"] = notification_rule_id
+
+        return self._delete_security_findings_notification_rule_endpoint.call_with_http_info(**kwargs)
+
     def delete_security_monitoring_batch_migration(
         self,
         batch_id: UUID,
@@ -6947,7 +7156,7 @@ class SecurityMonitoringApi:
         """Detach security findings from their case.
 
         Detach security findings from their case.
-        This operation dissociates security findings from their associated cases without deleting the cases themselves. List the security findings to detach in ``data.relationships.findings``. The API detaches each one from its current case, so you don't need to pass a case ID. You can detach security findings from multiple different cases in a single request, with a limit of 50 security findings per request. Security findings that are not currently attached to any case will be ignored.
+        This operation dissociates security findings from their associated cases without deleting the cases themselves. List the security findings to detach in ``data.relationships.findings``. The API detaches each one from its current case, so you don't need to pass a case ID. You can detach security findings from multiple different cases in a single request, with a limit of 100 security findings per request. Security findings that are not currently attached to any case will be ignored.
 
         :type body: DetachCaseRequest
         :rtype: None
@@ -7136,6 +7345,9 @@ class SecurityMonitoringApi:
         AWS IAM Identity Center entity context sync configuration. The accounts include AWS Organization management
         accounts and any accounts that users were collected from.
 
+        This endpoint requires the ``aws_configuration_read`` permission and either the ``siem_entities_read`` or
+        ``siem_entities_admin`` permission.
+
         :rtype: SecurityMonitoringAWSIdentityCenterAWSAccountsResponse
         """
         kwargs: Dict[str, Any] = {}
@@ -7319,6 +7531,9 @@ class SecurityMonitoringApi:
         Get the Azure App Registrations discovered for the organization and whether at least one of them has
         resource collection enabled, which is a prerequisite for activating the Entra ID entity context sync integration.
 
+        This endpoint requires the ``azure_configuration_read`` permission and either the ``siem_entities_read`` or
+        ``siem_entities_admin`` permission.
+
         :rtype: SecurityMonitoringEntraIdAzureAppRegistrationsResponse
         """
         kwargs: Dict[str, Any] = {}
@@ -7445,6 +7660,36 @@ class SecurityMonitoringApi:
         kwargs["track"] = track
 
         return self._get_matching_signals_endpoint.call_with_http_info(**kwargs)
+
+    def get_remediation_group(
+        self,
+        remediation_group_id: str,
+    ) -> GetRemediationGroupResponse:
+        """Get a remediation group.
+
+        Get a remediation group of your organization. A remediation group gathers the security findings that one
+        change fixes, such as updating a package in a repository or upgrading an image.
+
+        The group has the same attributes as in a search, with these differences:
+
+        * The group's case is always added to ``included``.
+        * Its owner lists list up to 100 owners instead of 5.
+        * When the group has no open findings left, its counts and its kind object cover its auto-closed findings.
+        * When the group has no findings left, open or auto-closed, but has a case, it is returned with zero counts.
+          Its kind object has zero counts and no ``target_version``.
+        * When the group has neither findings nor a case, the request returns 404.
+
+        This endpoint requires the ``cases_read`` permission and one of the permissions listed below.
+
+        :param remediation_group_id: ID of the remediation group, the ``id`` that the search remediation groups endpoint returns in ``data[].id``.
+            Treat it as an opaque string.
+        :type remediation_group_id: str
+        :rtype: GetRemediationGroupResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["remediation_group_id"] = remediation_group_id
+
+        return self._get_remediation_group_endpoint.call_with_http_info(**kwargs)
 
     def get_resource_evaluation_filters(
         self,
@@ -7683,6 +7928,23 @@ class SecurityMonitoringApi:
         kwargs["rule_id"] = rule_id
 
         return self._get_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
+
+    def get_security_findings_notification_rule(
+        self,
+        notification_rule_id: str,
+    ) -> FindingNotificationRuleResponse:
+        """Get a findings notification rule.
+
+        Get the details of a notification rule for security findings.
+
+        :param notification_rule_id: The ID of the notification rule, as returned in ``data[].id`` by ``ListSecurityFindingsNotificationRules`` or ``CreateSecurityFindingsNotificationRule``.
+        :type notification_rule_id: str
+        :rtype: FindingNotificationRuleResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["notification_rule_id"] = notification_rule_id
+
+        return self._get_security_findings_notification_rule_endpoint.call_with_http_info(**kwargs)
 
     def get_security_monitoring_critical_asset(
         self,
@@ -8301,7 +8563,7 @@ class SecurityMonitoringApi:
 
         The ``filter[asset_type]`` parameter is required for initial requests (when no ``page[token]`` is provided).
         Subsequent pages encode the asset type in the pagination token, so ``filter[asset_type]`` is not required
-        for paginated requests. Mixing infrastructure asset types ( ``Host`` , ``HostImage`` , ``Image`` , ``ServerlessFunction`` )
+        for paginated requests. Mixing infrastructure asset types ( ``Host`` , ``HostImage`` , ``Image`` , ``ServerlessFunctionCode`` )
         with code asset types ( ``Repository`` , ``Service`` ) in the same request is not supported and returns a 400 error.
 
         **Pagination**
@@ -8320,7 +8582,7 @@ class SecurityMonitoringApi:
         :type page_token: str, optional
         :param page_number: The page number to be retrieved. It should be equal to or greater than 1.
         :type page_number: int, optional
-        :param filter_asset_type: The type of the assets for the SBOM request. Required for initial requests (when no ``page[token]`` is provided). Infrastructure types ( ``Host`` , ``HostImage`` , ``Image`` , ``ServerlessFunction`` ) and code types ( ``Repository`` , ``Service`` ) cannot be mixed in the same request.
+        :param filter_asset_type: The type of the assets for the SBOM request. Required for initial requests (when no ``page[token]`` is provided). Infrastructure types ( ``Host`` , ``HostImage`` , ``Image`` , ``ServerlessFunctionCode`` ) and code types ( ``Repository`` , ``Service`` ) cannot be mixed in the same request.
         :type filter_asset_type: AssetType, optional
         :param filter_asset_name: The name of the asset for the SBOM request.
         :type filter_asset_name: str, optional
@@ -9142,7 +9404,8 @@ class SecurityMonitoringApi:
         mute, due date, inbox, and ticket creation rules, so those rules see the modified severity.
         To override the severity of specific findings by ID, use ``UpdateFindingsSeverity`` instead.
         The response lists rules in evaluation order: Datadog checks each finding against the severity modifier
-        rules in this order and applies the first one that would change the finding's severity. To change the order, use
+        rules in this order and applies the first one that would change the severity of the finding.
+        To change the order, use
         ``ReorderSecurityFindingsAutomationSeverityModifierRules``.
 
         :param page_size: The number of rules per page. Maximum is 1,000.
@@ -9193,6 +9456,31 @@ class SecurityMonitoringApi:
             kwargs["page_number"] = page_number
 
         return self._list_security_findings_automation_ticket_creation_rules_endpoint.call_with_http_info(**kwargs)
+
+    def list_security_findings_notification_rules(
+        self,
+        *,
+        page_size: Union[int, UnsetType] = unset,
+        page_number: Union[int, UnsetType] = unset,
+    ) -> FindingNotificationRuleListResponse:
+        """Get all findings notification rules.
+
+        Returns the list of notification rules for security findings. Invalid ``page[number]`` or ``page[size]`` values return a 400.
+
+        :param page_size: The number of notification rules per page. Maximum is 1000.
+        :type page_size: int, optional
+        :param page_number: The page number to return, starting at 0.
+        :type page_number: int, optional
+        :rtype: FindingNotificationRuleListResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        if page_size is not unset:
+            kwargs["page_size"] = page_size
+
+        if page_number is not unset:
+            kwargs["page_number"] = page_number
+
+        return self._list_security_findings_notification_rules_endpoint.call_with_http_info(**kwargs)
 
     def list_security_monitoring_batch_migration_resources(
         self,
@@ -10289,7 +10577,8 @@ class SecurityMonitoringApi:
         """Reorder severity modifier rules.
 
         Set the order in which severity modifier rules are evaluated for the current organization.
-        Datadog checks each finding against the severity modifier rules in this order and applies only the first rule that would change the finding's severity.
+        Datadog checks each finding against the severity modifier rules in this order and applies only
+        the first rule that would change the severity of the finding.
         The first item in ``data`` is evaluated first.
         ``data`` must list every severity modifier rule exactly once, using the IDs that
         ``ListSecurityFindingsAutomationSeverityModifierRules`` returns. If a rule is missing, unknown, or listed twice, the
@@ -10679,6 +10968,22 @@ class SecurityMonitoringApi:
         }
         return endpoint.call_with_http_info_paginated(pagination)
 
+    def send_security_findings_notification_preview(
+        self,
+        body: PreviewFindingNotificationRuleRequest,
+    ) -> FindingNotificationPreviewResponse:
+        """Send a findings notification preview.
+
+        Send a test notification for an unsaved notification rule, to check that its targets are configured correctly. No rule is saved. Trial organizations can't use email address targets: the request returns 400. For dynamic routing, the test notification is sent to the fallback target. The response has one preview result per finding type in the rule. ``success`` means a matching finding was found and the test notification was queued. ``default`` means no matching finding was found and a placeholder test notification was queued instead. ``error`` means the test notification couldn't be built or queued. A queued notification can still fail to reach its target later, for example when the target's integration isn't configured, and the response doesn't report it.
+
+        :type body: PreviewFindingNotificationRuleRequest
+        :rtype: FindingNotificationPreviewResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["body"] = body
+
+        return self._send_security_findings_notification_preview_endpoint.call_with_http_info(**kwargs)
+
     def send_security_monitoring_notification_preview(
         self,
         body: CreateNotificationRuleParameters,
@@ -11051,6 +11356,27 @@ class SecurityMonitoringApi:
         kwargs["body"] = body
 
         return self._update_security_findings_automation_ticket_creation_rule_endpoint.call_with_http_info(**kwargs)
+
+    def update_security_findings_notification_rule(
+        self,
+        notification_rule_id: str,
+        body: UpdateFindingNotificationRuleRequest,
+    ) -> FindingNotificationRuleResponse:
+        """Update a findings notification rule.
+
+        Update a notification rule for security findings by replacing all of its attributes. Rule names must be unique in the organization (case-insensitive); a duplicate name returns 409. Trial organizations can't use email address targets: the request returns 400.
+
+        :param notification_rule_id: The ID of the notification rule, as returned in ``data[].id`` by ``ListSecurityFindingsNotificationRules`` or ``CreateSecurityFindingsNotificationRule``.
+        :type notification_rule_id: str
+        :type body: UpdateFindingNotificationRuleRequest
+        :rtype: FindingNotificationRuleResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["notification_rule_id"] = notification_rule_id
+
+        kwargs["body"] = body
+
+        return self._update_security_findings_notification_rule_endpoint.call_with_http_info(**kwargs)
 
     def update_security_monitoring_batch_migration(
         self,

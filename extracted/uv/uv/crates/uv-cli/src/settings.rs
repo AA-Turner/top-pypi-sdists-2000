@@ -1,6 +1,6 @@
 //! Resolve command settings from CLI arguments, environment variables, and configuration files.
 
-use std::env::VarError;
+use std::env::{VarError, current_dir};
 use std::ffi::OsString;
 use std::fmt;
 use std::num::NonZeroUsize;
@@ -23,10 +23,10 @@ use uv_configuration::{
     ExcludeNewerPackage, ExportFormat, ExtrasSpecification, ForkStrategy, GitLfsSetting,
     HashCheckingMode, IndexStrategy, InitKind, InitProjectKind, InstallOptions,
     KeyringProviderType, MetadataOutputVersion, Modifications, NoBinary, NoBuild, NoSources,
-    Override, PackageOverride, PipCompileFormat, Prerelease, ProjectBuildBackend, ProxyUrl,
-    PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion, RequirementsInput,
-    ResolutionMode, TargetTriple, ToolRunCommand, TrustedHost, TrustedPublishing, Upgrade,
-    VersionControlSystem,
+    Override, PackageNameSpecifier, PackageOverride, PipCompileFormat, Prerelease,
+    ProjectBuildBackend, ProxyUrl, PythonUpgrade, PythonUpgradeSource, Reinstall, RequiredVersion,
+    RequirementsInput, ResolutionMode, TargetTriple, ToolRunCommand, TrustedHost,
+    TrustedPublishing, Upgrade, VersionControlSystem,
 };
 use uv_distribution_types::{
     ConfigSettings, DependencyMetadata, ExcludeNewerOverride, ExtraBuildVariables, Index,
@@ -52,7 +52,7 @@ use uv_settings::{
     ResolverInstallerSettings, ResolverSettings, TlsCaStore, resolve_build_hash_checking,
     resolve_prerelease,
 };
-use uv_static::EnvVars;
+use uv_static::{EnvVars, parse_boolish_environment_variable};
 use uv_torch::{AmdGpuArchitecture, TorchMode};
 use uv_warnings::warn_user_once;
 use uv_workspace::pyproject::{DependencyType, ExtraBuildDependencies, OverrideDependency};
@@ -108,8 +108,14 @@ impl GlobalSettings {
         environment: &EnvironmentOptions,
         custom_certificate_file: Option<&Path>,
     ) -> anyhow::Result<Self> {
-        let network_settings =
-            NetworkSettings::resolve(args, workspace, environment, custom_certificate_file)?;
+        let preview = resolve_preview(args, workspace, environment)?;
+        let network_settings = NetworkSettings::resolve(
+            args,
+            workspace,
+            environment,
+            preview,
+            custom_certificate_file,
+        )?;
         let python_preference = resolve_python_preference(args, workspace, environment)?;
         let color = resolve_color(args);
         Ok(Self {
@@ -145,7 +151,7 @@ impl GlobalSettings {
                     .unwrap_or(Concurrency::DEFAULT_CACHE_READS),
             ),
             show_settings: args.show_settings,
-            preview: resolve_preview(args, workspace, environment)?,
+            preview,
             python_preference,
             python_arch: environment.python_arch,
             python_downloads: flag(
@@ -283,8 +289,7 @@ pub fn resolve_preview(
 pub struct NetworkSettings {
     pub connectivity: Connectivity,
     offline: Flag,
-    pub tls_ca_stores: TlsCaStores,
-    pub custom_certificates: Option<Certificates>,
+    pub certificates: CertificateSettings,
     pub http_proxy: Option<ProxyUrl>,
     pub https_proxy: Option<ProxyUrl>,
     pub no_proxy: Option<Vec<String>>,
@@ -300,6 +305,7 @@ impl NetworkSettings {
         args: &GlobalArgs,
         workspace: Option<&FilesystemOptions>,
         environment: &EnvironmentOptions,
+        preview: Preview,
         custom_certificate_file: Option<&Path>,
     ) -> anyhow::Result<Self> {
         // Resolve offline flag from CLI, environment variable, and workspace config.
@@ -330,7 +336,13 @@ impl NetworkSettings {
             Connectivity::Online
         };
 
-        let tls_ca_stores = resolve_tls_ca_stores(args, workspace, environment)?;
+        let certificates = CertificateSettings::resolve(
+            args,
+            workspace,
+            environment,
+            preview,
+            custom_certificate_file,
+        )?;
 
         let allow_insecure_host = args
             .allow_insecure_host
@@ -353,16 +365,10 @@ impl NetworkSettings {
         let https_proxy = workspace.and_then(|workspace| workspace.globals.https_proxy.clone());
         let no_proxy = workspace.and_then(|workspace| workspace.globals.no_proxy.clone());
 
-        let custom_certificates = custom_certificate_file
-            .map(Certificates::from_file)
-            .transpose()?
-            .or_else(Certificates::from_env);
-
         Ok(Self {
             connectivity,
             offline,
-            tls_ca_stores,
-            custom_certificates,
+            certificates,
             http_proxy,
             https_proxy,
             no_proxy,
@@ -392,27 +398,38 @@ impl NetworkSettings {
     }
 }
 
+/// The certificate sources used for TLS verification.
+#[derive(Debug, Clone)]
+pub struct CertificateSettings {
+    /// A custom CA bundle overrides both the system and bundled roots.
+    pub custom: Option<Certificates>,
+    pub stores: TlsCaStores,
+}
+
+impl CertificateSettings {
+    fn resolve(
+        args: &GlobalArgs,
+        workspace: Option<&FilesystemOptions>,
+        environment: &EnvironmentOptions,
+        preview: Preview,
+        custom_certificate_file: Option<&Path>,
+    ) -> anyhow::Result<Self> {
+        let stores = resolve_tls_ca_stores(args, workspace, environment, preview)?;
+        let custom = custom_certificate_file
+            .map(Certificates::from_file)
+            .transpose()?
+            .or_else(Certificates::from_env);
+
+        Ok(Self { custom, stores })
+    }
+}
+
 fn resolve_tls_ca_stores(
     args: &GlobalArgs,
     workspace: Option<&FilesystemOptions>,
     environment: &EnvironmentOptions,
+    preview: Preview,
 ) -> anyhow::Result<TlsCaStores> {
-    if args.native_tls {
-        warn_user_once!(
-            "The `--native-tls` flag is deprecated and will be removed in a future release. Use `--tls-ca-store system` instead."
-        );
-    }
-    if args.no_native_tls {
-        warn_user_once!(
-            "The `--no-native-tls` flag is deprecated and will be removed in a future release. Use `--tls-ca-store bundled` instead."
-        );
-    }
-    if let Some(native_tls) = environment.native_tls {
-        let store = if native_tls { "system" } else { "bundled" };
-        warn_user_once!(
-            "The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_TLS_CA_STORE={store}` instead."
-        );
-    }
     let configured = workspace.and_then(|workspace| workspace.globals.tls.resolve());
 
     // Global flags can appear on either side of a subcommand. Clap only checks
@@ -421,8 +438,6 @@ fn resolve_tls_ca_stores(
         for (enabled, name) in [
             (args.system_certs, "system-certs"),
             (args.no_system_certs, "no-system-certs"),
-            (args.native_tls, "native-tls"),
-            (args.no_native_tls, "no-native-tls"),
         ] {
             if enabled {
                 check_conflicts(Flag::from_cli("tls-ca-store"), Flag::from_cli(name))?;
@@ -434,13 +449,10 @@ fn resolve_tls_ca_stores(
     if let Some(system) = flag(args.system_certs, args.no_system_certs, "system-certs")? {
         return Ok(TlsCaStores::from_system_certs(system));
     }
-    if let Some(system) = flag(args.native_tls, args.no_native_tls, "native-tls")? {
-        return Ok(TlsCaStores::from_system_certs(system));
-    }
     Ok(environment
         .tls_ca_stores()?
         .or(configured)
-        .unwrap_or(TlsCaStores::Bundled))
+        .unwrap_or_else(|| TlsCaStores::platform_default(preview)))
 }
 
 /// The resolved cache settings to use for any invocation of the CLI.
@@ -500,7 +512,6 @@ impl InitSettings {
         let InitArgs {
             path,
             name,
-            r#virtual,
             package,
             no_package,
             bare,
@@ -530,22 +541,11 @@ impl InitSettings {
         // `--script` instead of conflicting with them like `--build-backend` does.
         let build_backend = match build_backend {
             Some(build_backend) => Some(build_backend),
-            None if script || no_package || r#virtual => None,
+            None if script || no_package => None,
             None => environment.init_build_backend,
         };
 
-        if r#virtual && lib {
-            bail!("`--virtual` and `--lib` are mutually exclusive");
-        }
-        if r#virtual && build_backend.is_some() {
-            bail!("`--virtual` and `--build-backend` are mutually exclusive");
-        }
-
-        let package = flag(
-            package || build_backend.is_some(),
-            no_package || r#virtual,
-            "virtual",
-        )?;
+        let package = flag(package || build_backend.is_some(), no_package, "package")?;
 
         let kind = if script {
             InitKind::Script
@@ -1666,7 +1666,7 @@ impl PythonFindSettings {
             no_project,
             system,
             no_system,
-            script: _,
+            script,
             python_downloads_json_url,
         } = args;
 
@@ -1692,9 +1692,14 @@ impl PythonFindSettings {
             show_version,
             resolve_links,
             no_project,
-            system: SystemPythonArgs { system, no_system }
-                .resolve()?
-                .unwrap_or_default(),
+            // Script discovery uses the script's environment, not the interpreter search mode.
+            system: if script.is_some() {
+                SystemPythonRequest::default()
+            } else {
+                SystemPythonArgs { system, no_system }
+                    .resolve()?
+                    .unwrap_or_default()
+            },
             python_downloads_json_url,
         })
     }
@@ -4240,8 +4245,6 @@ impl VenvSettings {
     ) -> anyhow::Result<Self> {
         let VenvArgs {
             python,
-            system,
-            no_system,
             seed,
             allow_existing,
             clear,
@@ -4268,19 +4271,6 @@ impl VenvSettings {
             refresh,
             compat_args: _,
         } = args;
-
-        let system = SystemPythonArgs { system, no_system }.resolve()?;
-        if let Some(system) = system {
-            if system.is_enabled() {
-                warn_user_once!(
-                    "The `--system` flag has no effect, `uv venv` always ignores virtual environments when finding a Python interpreter; did you mean `--no-managed-python`?"
-                );
-            } else {
-                warn_user_once!(
-                    "The `--no-system` flag has no effect, `uv venv` always ignores virtual environments when finding a Python interpreter; did you mean `--managed-python`?"
-                );
-            }
-        }
 
         // Resolve flags from CLI and environment variables.
         let seed = seed || environment.venv_seed.value == Some(true);
@@ -4317,7 +4307,6 @@ impl VenvSettings {
             settings: PipSettings::combine(
                 PipOptions {
                     python: python.and_then(Maybe::into_option),
-                    system,
                     index_strategy,
                     keyring_provider,
                     exclude_newer,
@@ -4376,6 +4365,69 @@ fn resolve_pip_build_hash_checking(
             .or(environment.require_build_hashes)
             .or(configured),
     )
+}
+
+/// Return whether the CLI overrides the defaults for `--no-binary` or `--only-binary`.
+///
+/// `:all:` and `:none:` replace the defaults from the environment and configuration.
+/// Package names alone extend them.
+fn overrides_pip_build_defaults(specifiers: &[PackageNameSpecifier]) -> bool {
+    specifiers.iter().any(|specifier| match specifier {
+        PackageNameSpecifier::All | PackageNameSpecifier::None => true,
+        PackageNameSpecifier::Package(_) => false,
+    })
+}
+
+fn resolve_pip_no_binary(
+    no_binary: Option<Vec<PackageNameSpecifier>>,
+    environment_packages: Option<Vec<PackageName>>,
+    configured: NoBinary,
+) -> Result<NoBinary> {
+    let Some(specifiers) = no_binary else {
+        return Ok(configured);
+    };
+    // With `UV_NO_BINARY_PACKAGE=foo`, `--no-binary bar` keeps the wheel ban for `foo`,
+    // but `--no-binary :none:,bar` clears it. Check for the reset before
+    // `NoBinary::from_pip_args` turns both arguments into the same list.
+    let defaults = if overrides_pip_build_defaults(&specifiers) {
+        NoBinary::None
+    } else {
+        match parse_boolish_environment_variable(EnvVars::UV_NO_BINARY)? {
+            Some(true) => NoBinary::All,
+            Some(false) => NoBinary::None,
+            None => NoBinary::from_args(None, environment_packages.unwrap_or_default())
+                .combine(configured),
+        }
+    };
+    Ok(NoBinary::from_pip_args(specifiers).combine(defaults))
+}
+
+fn resolve_pip_no_build(
+    no_build: Option<bool>,
+    only_binary: Option<Vec<PackageNameSpecifier>>,
+    environment_packages: Option<Vec<PackageName>>,
+    configured: NoBuild,
+) -> Result<NoBuild> {
+    if let Some(no_build) = no_build {
+        return Ok(NoBuild::from_pip_args(
+            only_binary.unwrap_or_default(),
+            no_build,
+        ));
+    }
+    let Some(specifiers) = only_binary else {
+        return Ok(configured);
+    };
+    let defaults = if overrides_pip_build_defaults(&specifiers) {
+        NoBuild::None
+    } else {
+        match parse_boolish_environment_variable(EnvVars::UV_NO_BUILD)? {
+            Some(true) => NoBuild::All,
+            Some(false) => NoBuild::None,
+            None => NoBuild::from_args(None, environment_packages.unwrap_or_default())
+                .combine(configured),
+        }
+    };
+    Ok(NoBuild::from_pip_args(specifiers, false).combine(defaults))
 }
 
 /// Return the indexes from the effective filesystem configuration.
@@ -4464,10 +4516,10 @@ fn apply_resolver_installer_env_defaults(
         .or(environment.require_build_hashes);
     options.no_binary_package = options
         .no_binary_package
-        .or(environment.no_binary_package.clone());
+        .combine(environment.no_binary_package.clone().map(Into::into));
     options.no_build_package = options
         .no_build_package
-        .or(environment.no_build_package.clone());
+        .combine(environment.no_build_package.clone().map(Into::into));
     options.no_sources_package = options
         .no_sources_package
         .or(environment.no_sources_package.clone());
@@ -4535,7 +4587,7 @@ pub struct PipSettings {
 }
 
 impl PipSettings {
-    /// Resolve the [`PipSettings`] from the CLI and filesystem configuration.
+    /// Resolve the [`PipSettings`] from the CLI, environment, and filesystem configuration.
     fn combine(
         args: PipOptions,
         filesystem: Option<FilesystemOptions>,
@@ -4696,6 +4748,19 @@ impl PipSettings {
             .unwrap_or_default();
         let link_mode = link_mode.combine(top_level_link_mode);
         let compile_bytecode = compile_bytecode.combine(top_level_compile_bytecode);
+        let no_binary =
+            NoBinary::from_pip_args(no_binary.unwrap_or_default()).combine(NoBinary::from_args(
+                top_level_no_binary,
+                top_level_no_binary_package.unwrap_or_default(),
+            ));
+        let no_build = NoBuild::from_pip_args(
+            only_binary.unwrap_or_default(),
+            no_build.unwrap_or_default(),
+        )
+        .combine(NoBuild::from_args(
+            top_level_no_build,
+            top_level_no_build_package.unwrap_or_default(),
+        ));
         let no_sources = no_sources.combine(top_level_no_sources);
         let no_sources_package = no_sources_package.combine(top_level_no_sources_package);
         let upgrade = upgrade.combine(top_level_upgrade);
@@ -4902,19 +4967,13 @@ impl PipSettings {
             ))
             .unwrap_or_default(),
             build_options: BuildOptions::new(
-                NoBinary::from_pip_args(args.no_binary.combine(no_binary).unwrap_or_default())
-                    .combine(NoBinary::from_args(
-                        top_level_no_binary,
-                        top_level_no_binary_package.unwrap_or_default(),
-                    )),
-                NoBuild::from_pip_args(
-                    args.only_binary.combine(only_binary).unwrap_or_default(),
-                    args.no_build.combine(no_build).unwrap_or_default(),
-                )
-                .combine(NoBuild::from_args(
-                    top_level_no_build,
-                    top_level_no_build_package.unwrap_or_default(),
-                )),
+                resolve_pip_no_binary(args.no_binary, environment.no_binary_package, no_binary)?,
+                resolve_pip_no_build(
+                    args.no_build,
+                    args.only_binary,
+                    environment.no_build_package,
+                    no_build,
+                )?,
             ),
             install_mirrors: environment
                 .install_mirrors
@@ -5038,7 +5097,13 @@ impl PublishSettings {
                 .keyring_provider
                 .combine(keyring_provider)
                 .unwrap_or_default(),
-            check_url: args.check_url.combine(check_url),
+            // `--check-url` and `UV_PUBLISH_CHECK_URL` are parsed before `--directory` takes
+            // effect, so resolve local paths again in the new working directory.
+            check_url: args
+                .check_url
+                .map(|url| url.relative_to(&current_dir()?))
+                .transpose()?
+                .combine(check_url),
             index: args.index,
             index_locations: environment.resolve_index_locations(indexes)?,
         })

@@ -31096,8 +31096,15 @@ if/then/else branches that sit beside the `$ref`, where the referenced schema
 does not hold them itself. The names are the input names of the referenced class
 once it is generated, else the names of the schema; with
 `--allow-population-by-field-name`, `--alias-generator` or
-`--use-serialization-alias` such a site gets no check. A site in a union that
+`--use-serialization-alias` such a site gets no check and a warning that names it. A site in a union that
 has another object branch is not checked either.
+An object that lists no properties and so has no model of its own (a property,
+array item, map or pattern property value, a `$defs` entry written as a
+`RootModel` of a mapping, or the root) is checked the same way for its own
+required names, oneOf, anyOf and `not` groups and if/then/else branches, by the
+names of the input; with the three options above one typed as a union of models
+(its oneOf or anyOf branches are classes, however they are composed) is left
+unchecked in the same way.
 The minContains (1 when absent) and maxContains of a contains are checked by
 counting the items the contains schema accepts, read as JSON Schema reads it,
 where that schema, its subschemas and the schemas it references hold only type,
@@ -44734,17 +44741,17 @@ def test_local_document_entered_from_remote(document: str, output_file: Path) ->
 def test_held_root_ids_named_by_url(
     order: str, option: str, mock_httpx_get: HttpxGetMockFactory, output_dir: Path
 ) -> None:
-    """Read the input that declares the `$id` URL another input of the directory refers to, without fetching it.
+    """Read the input that declares the `$id` URL another input of the directory refers to where the URL answers 404.
 
-    `owner.json` refers to the `$id` of a sibling input by its absolute URL, which answers 404. Up to 0.100.0 the run
-    fetched the URL and failed. Without the option the sibling is read where it is parsed first (`before`) and the
-    URL is still requested; where it is parsed later (`after`) the run fails as before (row
-    `legacy-inputs-prepared-as-parsed`). Under --read-refs-in-their-resources every input is read first and nothing
-    is requested.
+    `owner.json` refers to the `$id` of a sibling input by its absolute URL. Up to 0.100.0 the run fetched the URL
+    and failed. Every input is read before the first is parsed, so the sibling is read whether it is parsed before
+    `owner.json` (`before`) or after it (`after`, which failed up to 0.111.0). Without the option the URL is still
+    requested and warned about, as released (row `legacy-held-resource-fetched`); under
+    --read-refs-in-their-resources nothing is requested.
     """
     url = f"https://example.com/schemas/{'pet' if order == 'before' else 'animal'}.json"
     fetches = option == "default"
-    httpx_get_mock = mock_httpx_get(*([MockHttpxResponse(url, "", 404)] * 2 if fetches else []))
+    httpx_get_mock = mock_httpx_get(*([MockHttpxResponse(url, "", 404)] if fetches else []))
     with pytest.warns(FutureWarning, match="Remote \\$ref fetching") if fetches else nullcontext():
         run_main_and_assert(
             input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids" / order,
@@ -44758,9 +44765,265 @@ def test_held_root_ids_named_by_url(
                 "builtin",
                 *(["--read-refs-in-their-resources"] if option == "option" else []),
             ],
-            expected_exit=Exit.ERROR if fetches and order == "after" else Exit.OK,
         )
     assert_httpx_get_kwargs(httpx_get_mock, called=fetches)
+
+
+@pytest.mark.parametrize("copy", ["differs", "equal"])
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_held_root_ids_published_copy(
+    order: str, copy: str, mock_httpx_get: HttpxGetMockFactory, output_dir: Path
+) -> None:
+    """Read the copy the `$id` URL of a sibling input serves only where it differs from the sibling.
+
+    The URL of the sibling's `$id` serves a copy under --allow-remote-refs, in both file orders. A copy with one more
+    property (`differs`) is read as released: `owner.py` holds a second model with that property (row
+    `legacy-held-resource-fetched`). An equal copy (`equal`) names the sibling's schema, so `owner.json` imports the
+    sibling's model, where up to 0.111.0 it wrote a second model from the copy.
+    """
+    name = "pet" if order == "before" else "animal"
+    sibling = "a_pet.json" if order == "before" else "z_animal.json"
+    published = (JSON_SCHEMA_DATA_PATH / "held_root_ids" / order / sibling).read_text()
+    if copy == "differs":
+        published = published.replace('"properties": {', '"properties": {"published": {"type": "integer"}, ', 1)
+    httpx_get_mock = mock_httpx_get(*[MockHttpxResponse(f"https://example.com/schemas/{name}.json", published)] * 2)
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids" / order,
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=True)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "pointer",
+        "trailing_hash",
+        "whole_document",
+        "nested_id",
+        "draft4_id",
+        "yaml",
+        "relative_to_id",
+        "anchor",
+    ],
+)
+def test_held_root_ids_late(shape: str, mock_httpx_get: HttpxGetMockFactory, output_dir: Path) -> None:
+    """Read the input that declares the `$id` another input refers to where it is parsed after the referring input.
+
+    `AFacet` refers to `BaseFacet` of `ZBase` by `ZBase`'s `$id` URL, which no request reads under
+    --no-allow-remote-refs. Up to 0.111.0 the run failed on the refused read, as `ZBase` was parsed later: by a JSON
+    pointer below the `$id` (`pointer`), an `$id` ending in `#` (`trailing_hash`), the whole document
+    (`whole_document`), a nested `$id` (`nested_id`), a draft 4 `id` (`draft4_id`), YAML inputs (`yaml`), a reference
+    relative to `AFacet`'s own `$id` (`relative_to_id`) and an `$anchor` (`anchor`).
+    """
+    httpx_get_mock = mock_httpx_get()
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids_late" / shape,
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
+
+
+@pytest.mark.parametrize(
+    ("order", "bases"),
+    [
+        ("first", ("ZBase1", "ZBase2")),
+        ("between", ("Base1", "ZBase2")),
+        ("last", ("Base1", "Base2")),
+        ("bool", ("Base1", "ZBase2")),
+    ],
+    ids=["first", "between", "last", "bool"],
+)
+def test_held_root_id_declared_by_two_inputs(
+    order: str, bases: tuple[str, str], mock_httpx_get: HttpxGetMockFactory, output_dir: Path
+) -> None:
+    """Read the last input in file order of two that declare the `$id` another input refers to, and warn.
+
+    The facet refers to a base URL that two bases declare, the last with one more property. It comes before both
+    bases (`first`), between them (`between`, where up to 0.111.0 the first base was read) or after both (`last`). The
+    last base in file order is read in each order, without a request, and the warning names both documents and says to
+    give each its own `$id`. Bases that differ only in an `enum` of `1` and one of `true` (`bool`) are two schemas to
+    JSON, so the run warns of them too.
+    """
+    httpx_get_mock = mock_httpx_get()
+    with pytest.warns(SchemaResourceRefWarning) as warning_records:
+        run_main_and_assert(
+            input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids_twice" / order,
+            output_path=output_dir,
+            input_file_type="jsonschema",
+            extra_args=[
+                "--no-allow-remote-refs",
+                "--output-model-type",
+                "pydantic_v2.BaseModel",
+                "--disable-timestamp",
+                "--formatters",
+                "builtin",
+            ],
+        )
+    assert_warnings_contain(
+        warning_records,
+        f"The $id 'https://example.com/{'duplicate-id' if order == 'first' else f'twice-{order}'}/2-0-2/Base.json' is "
+        f"declared by more than one document ('{bases[0]}.json', '{bases[1]}.json'), so a reference to it names the "
+        f"last of them in input order, '{bases[1]}.json'. Give each document an $id of its own.",
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
+
+
+def test_held_root_id_declared_twice_for_one_schema(mock_httpx_get: HttpxGetMockFactory, output_dir: Path) -> None:
+    """Warn of nothing where two inputs declare the `$id` another input refers to for one schema.
+
+    The facet sits between two copies of one base document. The reference reads the same schema whichever copy it
+    names, so the run warns of nothing and makes no request.
+    """
+    httpx_get_mock = mock_httpx_get()
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids_twice" / "equal",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
+
+
+@pytest.mark.parametrize(
+    "input_path",
+    [JSON_SCHEMA_DATA_PATH / "held_root_ids_own_anchor", JSON_SCHEMA_DATA_PATH / "nested_resources" / "missing_anchor"],
+    ids=["declared_by_both", "declared_by_one"],
+)
+def test_held_root_id_own_anchor(input_path: Path, mock_httpx_get: HttpxGetMockFactory, output_dir: Path) -> None:
+    """Read an anchor reference below an `$id` that two inputs declare as released, and warn of nothing.
+
+    `AOwner` and `ZOwner` declare one root `$id` and the anchor `tag`, and `ZOwner` embeds another `$id`
+    (`declared_by_both`). `AOwner`'s `#tag`, like its `#/$defs/Tag`, names its own `Tag`, as each input was read when
+    it was parsed (row `legacy-inputs-prepared-as-parsed`). `root.json` embeds the `$id` that `resource.json` declares
+    and refers to the anchor `missing`, which only `resource.json` declares (`declared_by_one`): the anchor names one
+    schema whichever document the `$id` names.
+    """
+    httpx_get_mock = mock_httpx_get()
+    run_main_and_assert(
+        input_path=input_path,
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
+
+
+def test_rewritten_ref_under_any_input_path(tmp_path: Path) -> None:
+    """Read a reference rewritten to the path of another input the same whatever the path of the inputs is.
+
+    `root.json` refers to `resource.json#missing`, which is rewritten to the location of `resource.json` and read again
+    from `root.json`. A path with a space, like a Windows drive, names the file URI the inputs are registered under.
+    """
+    source = JSON_SCHEMA_DATA_PATH / "nested_resources" / "missing_anchor"
+    for input_path in (source, shutil.copytree(source, tmp_path / "my schemas" / source.name)):
+        run_main_and_assert(
+            input_path=input_path,
+            output_path=tmp_path / "output" / str(input_path == source),
+            input_file_type="jsonschema",
+            extra_args=[
+                "--no-allow-remote-refs",
+                "--output-model-type",
+                "pydantic_v2.BaseModel",
+                "--disable-timestamp",
+                "--formatters",
+                "builtin",
+            ],
+            name="model",
+        )
+
+
+@pytest.mark.parametrize("option", ["default", "option"])
+def test_held_root_id_served_by_local_store_late(option: str, output_dir: Path) -> None:
+    """Read the copy --http-local-ref-path serves of the `$id` URL of a later input where it differs, as released.
+
+    `account.json` refers to the `$id` of `z_kept.json`, which is parsed after it, and the store holds a copy of that
+    URL with one more property. Without the option the store copy is read, as where the input is parsed first (row
+    `legacy-held-resource-fetched`); under --read-refs-in-their-resources `z_kept.json` is read.
+    """
+    root = JSON_SCHEMA_DATA_PATH / "held_root_ids_store"
+    run_main_and_assert(
+        input_path=root / "late",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--no-allow-remote-refs",
+            "--http-local-ref-path",
+            str(root / "store"),
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+            *(["--read-refs-in-their-resources"] if option == "option" else []),
+        ],
+    )
+
+
+@pytest.mark.parametrize("option", ["default", "option"])
+def test_held_embedded_id_read_without_request(
+    option: str, mock_httpx_get: HttpxGetMockFactory, output_dir: Path
+) -> None:
+    """Read the schema below the root of another input that declares the URL a reference names, without a request.
+
+    `AFacet` refers to `https://example.com/nested-id/2-0-2/BaseFacet.json`, the `$id` of `BaseFacet` below the root
+    of `ZBase`, and the URL serves a copy with one more property. The reference names the schema that declares the
+    `$id` before anything is loaded, so nothing is requested and `AFacet` imports `BaseFacet` with and without
+    --read-refs-in-their-resources; up to 0.111.0 the run read the published copy and wrote a second model from it.
+    """
+    url = "https://example.com/nested-id/2-0-2/BaseFacet.json"
+    published = (
+        '{"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "' + url + '", "title": "BaseFacet", '
+        '"type": "object", "properties": {"producer": {"type": "string"}, "published": {"type": "integer"}}}'
+    )
+    httpx_get_mock = mock_httpx_get(MockHttpxResponse(url, published))
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "held_root_ids_late" / "nested_id",
+        output_path=output_dir,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--allow-remote-refs",
+            "--output-model-type",
+            "pydantic_v2.BaseModel",
+            "--disable-timestamp",
+            "--formatters",
+            "builtin",
+            *(["--read-refs-in-their-resources"] if option == "option" else []),
+        ],
+    )
+    assert_httpx_get_kwargs(httpx_get_mock, called=False)
 
 
 @pytest.mark.parametrize("option", ["default", "option"])
@@ -44768,8 +45031,9 @@ def test_held_root_id_served_by_local_store(option: str, output_dir: Path) -> No
     """Read the `$id` URL another input declares from --http-local-ref-path where the store serves it, as released.
 
     `user.json` refers to the `$id` of the sibling input `a_kept.json`, and the store holds a copy of that URL with one
-    more property. Without the option the store copy is read even under --no-allow-remote-refs, as in 0.100.0 (row
-    `legacy-held-resource-fetched`); under --read-refs-in-their-resources the input that declares the URL is read.
+    more property. Without the option the store copy, which differs from the input, is read even under
+    --no-allow-remote-refs, as in 0.100.0 (row `legacy-held-resource-fetched`); under --read-refs-in-their-resources
+    the input that declares the URL is read.
     """
     root = JSON_SCHEMA_DATA_PATH / "held_root_ids_store"
     run_main_and_assert(
@@ -45059,3 +45323,203 @@ def test_main_jsonschema_nested_object_default_runtime_imports(shape: str, outpu
         ],
         force_exec_validation=True,
     )
+
+
+@pytest.mark.cli_doc(
+    options=["--read-const-at-roots"],
+    option_description="""Read the `const` of a schema that has no `type` and sits where a model is built.
+
+A `$defs` or components entry, or the document itself, that holds a `const` and no `type` (a coordinate pair
+`{"const": [1, 2]}`, a constant tag object, a fixed ratio) is typed as any value, so a field that refers to it accepts
+a document the same const written on the property refuses. With `--read-const-at-roots` the root is typed by the
+const's value: `list[int]` for `[1, 2]`, `dict[str, str | int]` for an object, `float` for `1.5`, and a `Literal` or
+`None` for a scalar where the output model type writes one. A value of the const's type other than the const stays
+accepted, as on a property, with the warning the property gets. Without the option such a root accepts any value, as in
+0.113.0. A `const` beside `type`, `items`, an `enum` or a combinator is read as before.""",
+    input_schema="jsonschema/const_roots.json",
+    cli_args=["--read-const-at-roots"],
+    golden_output="main/jsonschema/main_jsonschema/const_roots[read-pydantic_v2.BaseModel].py",
+    comparison_output="main/jsonschema/main_jsonschema/const_roots[released-pydantic_v2.BaseModel].py",
+)
+@pytest.mark.parametrize("output_model_type", ["pydantic_v2.BaseModel", "msgspec.Struct"])
+@pytest.mark.parametrize(
+    "extra_args", [pytest.param([], id="released"), pytest.param(["--read-const-at-roots"], id="read")]
+)
+def test_main_jsonschema_const_roots(output_file: Path, output_model_type: str, extra_args: list[str]) -> None:
+    """Type a root schema that holds a `const` and no `type` by the const's value, opt-in (#7714).
+
+    The roots are the `$defs` entries of `const_roots.json`, each used by one property of ``Model``, and ``Pair`` is
+    also an array item. Without the option each is any value, except ``Kind``, a string const, which the pydantic
+    output writes as a ``Literal`` already. With it ``Pair`` is ``list[int]``, ``Tag`` ``dict[str, str | int]``,
+    ``Ratio`` ``float``, ``Empty`` ``list[Any]`` and ``Kind`` a ``Literal`` on both outputs.
+    """
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / "const_roots.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[
+            "--output-model-type",
+            output_model_type,
+            *extra_args,
+            "--formatters",
+            "builtin",
+            "--disable-timestamp",
+        ],
+        force_exec_validation=True,
+    )
+
+
+_EVERY_OBJECT_PAYLOADS: tuple[tuple[str, object], ...] = (
+    ("counts", {}),
+    ("counts", {"a": 1}),
+    ("counts", {"a": "x"}),
+    ("plain", {}),
+    ("max_counts", {"a": 1, "b": 2, "c": 3, "d": 4}),
+    ("max_counts", {"a": 1}),
+    ("fit_counts", {}),
+    ("typed_values", {"a": "x"}),
+    ("typed_values_counted", {}),
+    ("typed_values_counted", {"a": 1}),
+    ("typed_lists", {"a": [1], "b": [2], "c": [3]}),
+    ("typed_lists", {"a": [1]}),
+    ("nullable_counts", None),
+    ("nullable_counts", {}),
+    ("wrapped_definition", {}),
+    ("wrapped_definition", {"a": 1}),
+    ("wrapped", {}),
+    ("wrapped", {"a": 1}),
+    ("ordered_counts", {}),
+    ("ordered_counts", {"a": 1}),
+    ("ordered_closed", {}),
+    ("ordered_closed", {"a": 1}),
+    ("ordered_nullable", {}),
+    ("ordered_nullable", None),
+    ("ordered_sibling_count", {}),
+    ("tally", {}),
+    ("tally", {"a": 1}),
+    ("defaults", {"a": [1], "b": [2], "c": [3]}),
+    ("defaults", {"a": [1]}),
+    ("plain_counts", {}),
+    ("bare", {}),
+    ("item_counts", {}),
+    ("item_counts", {"a": {"n": 1}}),
+    ("item_map", {}),
+    ("ordered_item_counts", {}),
+    ("ordered_item_counts", {"a": {"n": 1}}),
+    ("ordered_items", {}),
+    ("named", {}),
+    ("named_counts", {}),
+    ("named_counts", {"a": 1}),
+    ("short_keys", {"abcd": 1}),
+    ("optional_defaults_root", {"a": 1, "b": 2, "c": 3}),
+    ("optional_defaults", {}),
+    ("optional_defaults", {"a": 1}),
+    ("optional_defaults", None),
+    ("defaults_or_none", {}),
+    ("defaults_or_none", {"a": 1}),
+    ("annotated_defaults", {}),
+)
+"""A value of each shape of ``x_python_type_every_object.json`` and the field of ``Model`` that holds it."""
+
+
+@pytest.mark.cli_doc(
+    options=["--use-x-python-type-for-every-object"],
+    option_description="""Type an object by its x-python-type wherever the object is built.
+
+An object schema whose `x-python-type` names a class the schema's own type does not fit, such as
+`OrderedDict[str, int]`, `collections.Counter[str]` or `collections.defaultdict[str, list[int]]` on `"type": "object"`
+(the form a model exporter writes), types a field by that class already. A `$defs` entry or a component that is such an
+object was a `dict` root that dropped the class, the value type of an `additionalProperties` of an open TypedDict
+ignored it, and `minProperties`, `maxProperties` and `additionalProperties: false` were dropped from a field or root
+typed by the class. With `--use-x-python-type-for-every-object` the definition is a root of the class, the extra items
+of a TypedDict are the class, and the counts of the keys apply where the output checks the length of the class:
+Pydantic on `dict`, `Mapping`, `OrderedDict`, `Counter` and `defaultdict`, msgspec on `dict` and `Mapping`. A value
+that the class does not hold, such as `{"a": "x"}` for `OrderedDict[str, int]`, is refused as for a field. A definition
+or component whose `propertyNames` constrains its keys stays a `dict` of those keys, as the class cannot check them; a
+property typed inline keeps the class, as without the option. A definition with key counts that the output cannot
+check on its class, such as `minProperties` on `types.MappingProxyType[str, int]`, stays the `dict` its keywords give,
+`dict[str, Any]` where no `additionalProperties` types the values. The counts apply to the field or root itself, not to
+a map nested in its values or in its array items. Without the option such an object is typed as in 0.113.0.""",
+    input_schema="jsonschema/x_python_type_every_object.json",
+    cli_args=["--use-x-python-type-for-every-object"],
+    golden_output="main/jsonschema/main_jsonschema/x_python_type_every_object[every-object-pydantic_v2.BaseModel].py",
+    comparison_output="main/jsonschema/main_jsonschema/x_python_type_every_object[released-pydantic_v2.BaseModel].py",
+)
+@pytest.mark.parametrize("output_model_type", ["pydantic_v2.BaseModel", "typing.TypedDict", "msgspec.Struct"])
+@pytest.mark.parametrize(
+    "extra_args",
+    [pytest.param([], id="released"), pytest.param(["--use-x-python-type-for-every-object"], id="every-object")],
+)
+def test_main_jsonschema_x_python_type_every_object(
+    output_file: Path, output_model_type: str, extra_args: list[str]
+) -> None:
+    """Type an object schema by its x-python-type on every site, opt-in (#7864, #7865, #7876).
+
+    ``Counts`` and the other definitions are roots of their class, the counts of ``counts``, ``wrapped``,
+    ``ordered_counts``, ``ordered_closed``, ``tally`` and ``defaults`` apply to their class, and ``Holder`` writes the
+    class as the extra items of its TypedDict. A map of classes or a list of them (``ordered_values``,
+    ``ordered_list``) keeps dropping the counts, as a map of dicts does, and so do ``KeyPattern``, whose key pattern a
+    class cannot carry, and ``ReadOnlyCounts``, whose class the output does not count the keys of: both stay the dict
+    they were. A mapping of models (``ItemCounts``, ``ordered_item_counts``) counts its keys as a mapping of numbers
+    does, and a list or a set (``ItemListCounts``, ``IntSetCounts`` and their fields) counts none, of models or of
+    numbers, with its counts or without them. ``Named`` and ``NamedCounts``, whose propertyNames leaves the keys every
+    string, are roots of their class too, where ``ShortKeys``, whose propertyNames constrains them, stays a dict, and an
+    Optional, a union with None or an Annotated class counts its keys as the class does (``optional_defaults``,
+    ``defaults_or_none``, ``annotated_defaults``). For Pydantic the payload lines tell which value each shape refuses.
+    """
+    name = "x_python_type_every_object"
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"{name}.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=["--output-model-type", output_model_type, *extra_args, "--formatters", "builtin"],
+        force_exec_validation=True,
+    )
+    if output_model_type != "pydantic_v2.BaseModel":
+        return
+    lines = []
+    with _generated_model(output_file, name, "Model") as model:
+        for field, value in _EVERY_OBJECT_PAYLOADS:
+            try:
+                model.model_validate({field: value})
+                verdict = "accepted"
+            except ValidationError:
+                verdict = "rejected"
+            lines.append(f"{field} {json.dumps(value)}: {verdict}\n")
+    assert_output("".join(lines), name="payloads")
+
+
+@pytest.mark.parametrize(
+    "map_args",
+    [pytest.param(["--use-single-dict-for-object-maps"], id="single-dict"), pytest.param([], id="legacy-maps")],
+)
+@pytest.mark.parametrize(
+    "extra_args",
+    [pytest.param([], id="released"), pytest.param(["--use-x-python-type-for-every-object"], id="every-object")],
+)
+def test_main_jsonschema_x_python_type_every_object_nullable_map(
+    output_file: Path, map_args: list[str], extra_args: list[str]
+) -> None:
+    """A nullable object map typed by its x-python-type admits null as its dict does, as a root and as a field.
+
+    ``NullableMap``, a type array of object and null with propertyNames, is a root of its class or None where its dict
+    admits null (``--use-single-dict-for-object-maps``); ``AnyOfNull``, ``RefOrNull`` and the fields are the controls.
+    """
+    name = "x_python_type_every_object_nullable_map"
+    run_main_and_assert(
+        input_path=JSON_SCHEMA_DATA_PATH / f"{name}.json",
+        output_path=output_file,
+        input_file_type="jsonschema",
+        extra_args=[*map_args, *extra_args, "--formatters", "builtin"],
+        force_exec_validation=True,
+    )
+    lines = []
+    for root in ("NullableMap", "AnyOfNull", "RefOrNull"):
+        with _generated_model(output_file, name, root) as model:
+            try:
+                model.model_validate(None)
+                verdict = "accepted"
+            except ValidationError:
+                verdict = "rejected"
+        lines.append(f"{root} null: {verdict}\n")
+    assert_output("".join(lines), name="payloads")

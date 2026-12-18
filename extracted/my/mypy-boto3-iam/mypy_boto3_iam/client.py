@@ -484,7 +484,8 @@ class IAMClient(BaseClient):
         self, **kwargs: Unpack[AcquireRoleRequestTypeDef]
     ) -> AcquireRoleResponseTypeDef:
         """
-        Creates an IAM role from the specified role template.
+        Acquires an IAM role from the specified role template, creating the role if it
+        does not already exist in the account.
 
         [Show boto3 documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/acquire_role.html)
         [Show boto3-stubs documentation](https://youtype.github.io/boto3_stubs_docs/mypy_boto3_iam/client/#acquire_role)

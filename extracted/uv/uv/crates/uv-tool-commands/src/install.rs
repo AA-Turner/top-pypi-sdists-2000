@@ -20,7 +20,7 @@ use uv_distribution_types::{
     ExtraBuildRequires, IndexCapabilities, NameRequirementSpecification, Requirement,
     RequirementSource, UnresolvedRequirementSpecification,
 };
-use uv_installer::{BuildSettings, InstallationStrategy, Planner, SatisfiesResult, SitePackages};
+use uv_installer::{BuildSettings, InstallationStrategy, SatisfiesResult, SitePackages};
 use uv_normalize::PackageName;
 use uv_pep440::{VersionSpecifier, VersionSpecifiers};
 use uv_pep508::MarkerTree;
@@ -53,6 +53,7 @@ use uv_environment_operations::{
     sync_environment, update_environment,
 };
 use uv_install_operations::loggers::DefaultInstallLogger;
+use uv_install_operations::update_requested_markers;
 use uv_resolve_operations as operations;
 use uv_resolve_operations::latest::LatestClient;
 use uv_resolve_operations::loggers::{DefaultResolveLogger, SummaryResolveLogger};
@@ -117,7 +118,9 @@ pub async fn install(
             };
             Some(
                 RequirementsSpecification::from_source(&source, &client_builder)
-                    .await?
+                    .await
+                    .map_err(operations::Error::Requirements)
+                    .map_err(UvError::from)?
                     .requirements,
             )
         }
@@ -154,11 +157,14 @@ pub async fn install(
         install_mirrors.mirrors(),
         install_mirrors.python_downloads_json_url.as_deref(),
     )
-    .await?
+    .await
+    .map_err(UvError::from)?
     .into_interpreter();
 
     let receipt_build_constraints =
-        operations::read_constraints(build_constraints, &client_builder).await?;
+        operations::read_constraints(build_constraints, &client_builder)
+            .await
+            .map_err(UvError::from)?;
     let build_constraints =
         Constraints::from_specifications(receipt_build_constraints.iter().cloned());
 
@@ -209,7 +215,8 @@ pub async fn install(
                 preview,
                 lfs,
             )
-            .await?
+            .await
+            .map_err(UvError::from)?
             .pop()
             .unwrap();
 
@@ -301,7 +308,8 @@ pub async fn install(
         .index_strategy(settings.resolver.index_strategy)
         .markers(interpreter.markers())
         .platform(interpreter.platform())
-        .build()?;
+        .build()
+        .map_err(UvError::from)?;
 
         // Initialize the capabilities.
         let capabilities = IndexCapabilities::default();
@@ -381,7 +389,9 @@ pub async fn install(
         None,
         &client_builder,
     )
-    .await?;
+    .await
+    .map_err(operations::Error::Requirements)
+    .map_err(UvError::from)?;
 
     // Resolve the `--from` and `--with` requirements.
     let requirements = {
@@ -402,7 +412,8 @@ pub async fn install(
                 preview,
                 lfs,
             )
-            .await?,
+            .await
+            .map_err(UvError::from)?,
         );
         requirements
     };
@@ -459,7 +470,8 @@ pub async fn install(
         preview,
         lfs,
     )
-    .await?;
+    .await
+    .map_err(UvError::from)?;
 
     // Resolve the excludes.
     let receipt_excludes = spec.excludes.clone();
@@ -634,31 +646,35 @@ pub async fn install(
 
                 // Check if the installed packages meet the requirements.
                 let site_packages = SitePackages::from_environment(environment.environment())?;
+                let modifiers = DependencyModifiers::new(
+                    Overrides::from_requirements(receipt_overrides.clone()),
+                    Excludes::from_entries(receipt_excludes.iter().cloned()),
+                );
                 // This fast path only validates the explicitly requested requirements. It can miss
                 // editable-mode drift for implicit workspace members.
-                let already_installed = matches!(
-                    site_packages.satisfies_requirements(
-                        requirements.iter(),
-                        receipt_constraints.iter().chain(latest.iter()),
-                        &DependencyModifiers::new(
-                            Overrides::from_requirements(receipt_overrides.clone()),
-                            Excludes::from_entries(receipt_excludes.iter().cloned()),
-                        ),
-                        dependency_metadata,
-                        DependencyMode::Transitive,
-                        InstallationStrategy::Permissive,
-                        &markers,
-                        &tags,
-                        Some(BuildSettings {
-                            config_settings: config_setting,
-                            config_settings_package,
-                            extra_build_requires: &extra_build_requires,
-                            extra_build_variables,
-                        }),
-                    ),
-                    Ok(SatisfiesResult::Fresh { .. })
-                );
-                if already_installed {
+                if let Ok(SatisfiesResult::Fresh(satisfied)) = site_packages.satisfies_requirements(
+                    requirements.iter(),
+                    receipt_constraints.iter().chain(latest.iter()),
+                    &modifiers,
+                    dependency_metadata,
+                    DependencyMode::Transitive,
+                    InstallationStrategy::Permissive,
+                    &markers,
+                    &tags,
+                    Some(BuildSettings {
+                        config_settings: config_setting,
+                        config_settings_package,
+                        extra_build_requires: &extra_build_requires,
+                        extra_build_variables,
+                    }),
+                ) {
+                    let updates = satisfied.requested_marker_updates(
+                        &site_packages,
+                        Modifications::Exact,
+                        installer_metadata,
+                    )?;
+                    update_requested_markers(&updates)?;
+
                     // Then we're done! Though we might need to update the receipt.
                     if *tool_receipt.options() != options {
                         installed_tools.add_tool_receipt(
@@ -774,40 +790,28 @@ pub async fn install(
                 (resolution, tool_lock)
             };
 
-            let ResolverInstallerSettings {
-                resolver:
-                    ResolverSettings {
-                        config_setting,
-                        config_settings_package,
-                        extra_build_dependencies,
-                        extra_build_variables,
-                        ..
-                    },
-                ..
-            } = &settings;
-            let extra_build_requires =
-                LoweredExtraBuildDependencies::from_non_lowered(extra_build_dependencies.clone())
-                    .into_inner();
-            let tags = resolution_tags(None, python_platform.as_ref(), environment.interpreter())?;
             let hash_strategy =
                 HashStrategy::from_resolution(&resolution, HashCheckingMode::Verify)?;
-            let plan = Planner::new(&resolution).build(
-                site_packages,
-                InstallationStrategy::Permissive,
-                &settings.reinstall,
-                &settings.resolver.build_options,
-                &hash_strategy,
-                &settings.resolver.index_locations,
-                config_setting,
-                config_settings_package,
-                &extra_build_requires,
-                extra_build_variables,
-                &cache,
+            let changelog = sync_environment(
                 &environment,
-                &tags,
-                settings.resolver.variants_target.as_ref(),
-            )?;
-            if plan.is_empty()
+                Some(site_packages),
+                &resolution,
+                hash_strategy,
+                python_platform.as_ref(),
+                build_constraints.clone(),
+                (&settings).into(),
+                &client_builder,
+                &state,
+                Box::new(DefaultInstallLogger),
+                installer_metadata,
+                &concurrency,
+                &cache,
+                printer,
+                preview,
+            )
+            .await
+            .map_err(UvError::from)?;
+            if !changelog.has_package_changes()
                 && !settings.compile_bytecode.is_enabled()
                 && !request.is_latest()
                 && settings.reinstall.is_none()
@@ -842,27 +846,6 @@ pub async fn install(
                 )?;
                 return Ok(ExitStatus::Success);
             }
-            let environment = if plan.is_empty() && !settings.compile_bytecode.is_enabled() {
-                environment
-            } else {
-                sync_environment(
-                    environment,
-                    &resolution,
-                    hash_strategy,
-                    Modifications::Exact,
-                    build_constraints.clone(),
-                    (&settings).into(),
-                    &client_builder,
-                    &state,
-                    Box::new(DefaultInstallLogger),
-                    installer_metadata,
-                    &concurrency,
-                    &cache,
-                    printer,
-                    preview,
-                )
-                .await?
-            };
             (environment, Some(tool_lock))
         } else {
             let update = match update_environment(
@@ -1010,7 +993,7 @@ pub async fn install(
                             Err(err) => return Err(UvError::from(err).into()),
                         }
                     }
-                    err => return Err(err.into()),
+                    err => return Err(UvError::from(err).into()),
                 },
             };
 
@@ -1047,10 +1030,11 @@ pub async fn install(
 
         // Sync the environment with the resolved requirements.
         match sync_environment(
-            environment,
+            &environment,
+            None,
             &resolution,
             hash_strategy,
-            Modifications::Exact,
+            python_platform.as_ref(),
             build_constraints.clone(),
             (&settings).into(),
             &client_builder,
@@ -1068,7 +1052,7 @@ pub async fn install(
             debug!("Failed to sync environment; removing `{}`", package_name);
             let _ = installed_tools.remove_environment(package_name);
         }) {
-            Ok(environment) => (environment, tool_lock),
+            Ok(_) => (environment, tool_lock),
             Err(err) => return Err(UvError::from(err).into()),
         }
     };

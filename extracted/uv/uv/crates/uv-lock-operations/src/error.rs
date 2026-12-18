@@ -26,6 +26,7 @@ use uv_python_discovery::PythonSelectionError;
 use uv_requirements::ScriptRequirementsError;
 use uv_resolve_operations::Error as ResolveError;
 use uv_settings::{FrozenSource, LockedSource};
+use uv_shell::shlex_posix;
 use uv_types::HashStrategyError;
 use uv_workspace::dependency_groups::DependencyGroupError;
 use uv_workspace::{DefaultGroupsError, WorkspaceError};
@@ -139,6 +140,9 @@ pub enum LockError {
     )]
     MissingLockfile(MissingLockfileSource, PathBuf),
 
+    #[error("Unable to find lockfile for Python script, but {0} was provided.")]
+    MissingScriptLockfile(MissingLockfileSource),
+
     #[error(
         "The lockfile at `uv.lock` needs to be updated, but {1} was provided: Missing workspace member `{0}`."
     )]
@@ -148,6 +152,16 @@ pub enum LockError {
         "The lockfile at `uv.lock` uses an unsupported schema version (v{1}, but only v{0} is supported). Downgrade to a compatible uv version, or remove the `uv.lock` prior to running `uv lock` or `uv sync`."
     )]
     UnsupportedLockVersion(u32, u32),
+
+    #[error(
+        "The lockfile change would downgrade `{filename}` from revision {existing} to revision {resolved}"
+    )]
+    RevisionDowngrade {
+        filename: PathBuf,
+        script: Option<PathBuf>,
+        existing: u32,
+        resolved: u32,
+    },
 
     #[error(transparent)]
     Preview(#[from] LockPreviewError),
@@ -259,11 +273,16 @@ impl From<LockError> for UvError {
     fn from(error: LockError) -> Self {
         match error {
             error @ (LockError::LockMismatch { .. }
+            | LockError::RevisionDowngrade { .. }
             | LockError::Preview(_)
             | LockError::LockFormat(..)
             | LockError::MissingLockfile(..)
+            | LockError::MissingScriptLockfile(..)
+            | LockError::IndexCredentials(_)
             | LockError::LockWorkspaceMismatch(..)) => Self::user(error),
             LockError::Resolve(error) => Self::from(*error),
+            LockError::ClientBuild(error) => Self::from(error),
+            LockError::PythonSelection(error) => Self::from(*error),
             error @ (LockError::UnsupportedLockVersion(..)
             | LockError::UnparsableLockVersion(..)
             | LockError::LockSerialization(_)
@@ -274,16 +293,13 @@ impl From<LockError> for UvError {
             | LockError::MissingGroupProject(_)
             | LockError::MissingGroupProjects(_)
             | LockError::MissingGroupScript(_)
-            | LockError::ClientBuild(_)
             | LockError::FlatIndex(_)
             | LockError::Lowering(_)
             | LockError::Metadata(_)
             | LockError::ExtraBuildRequires(_)
-            | LockError::IndexCredentials(_)
             | LockError::IndexUrl(_)
             | LockError::Lock(_)
             | LockError::Tags(_)
-            | LockError::PythonSelection(_)
             | LockError::HashStrategy(_)
             | LockError::DependencyGroup(_)
             | LockError::DefaultGroups(_)
@@ -301,9 +317,22 @@ impl Hinted for LockError {
             Self::LockMismatch { .. } | Self::LockWorkspaceMismatch(..) => {
                 Hints::from("To update the lockfile, run `uv lock`.")
             }
+            Self::MissingScriptLockfile(_) => Hints::from(format!(
+                "To create a lockfile, run `{}`.",
+                "uv lock --script".green()
+            )),
             Self::LockFormat(..) => Hints::from(
                 "To regenerate the lockfile, run `uv lock --refresh --preview-features lockfile-format-check`.",
             ),
+            Self::RevisionDowngrade { script, .. } => {
+                let script = script
+                    .as_ref()
+                    .map_or_default(|path| format!(" --script {}", shlex_posix(path)));
+                Hints::from(format!(
+                    "Update uv to a newer version, or run `uv lock{script} --refresh` \
+                     to allow the downgrade."
+                ))
+            }
             Self::OverlappingMarkers(_, rhs, replacement) => {
                 Hints::from(format!("replace `{rhs}` with `{replacement}`"))
             }

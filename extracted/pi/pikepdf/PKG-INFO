@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pikepdf
-Version: 10.18.4
+Version: 10.18.5
 Summary: Read, write, repair, and transform PDFs in Python, powered by qpdf
 Keywords: PDF
 Author-Email: "James R. Barlow" <james@purplerock.ca>
@@ -121,7 +121,7 @@ from pikepdf import Pdf, PdfImage
 
 with Pdf.open('document.pdf') as pdf:
     for page in pdf.pages:
-        for name, raw_image in page.images.items():
+        for name, raw_image in page.get_images().items():
             image = PdfImage(raw_image)
             image.extract_to(fileprefix='output')
 ```
@@ -240,6 +240,8 @@ Python has several PDF libraries, each with different strengths. [pypdf](https:/
 * [PDF Arranger](https://github.com/jeromerobert/pdfarranger) is a small Python application that provides a graphical user interface to rotate, crop and rearrange PDFs.
 
 * [PDFStitcher](https://github.com/cfcurtis/sewingutils) is a utility for stitching PDF pages into a single document (i.e. N-up or page imposition).
+
+* [ReadAnyDoc](https://github.com/arpitpatel25/ReadAnyDoc) is an open-source document parser that uses pikepdf to read fillable form fields, document properties, links and comments, and to write an invisible OCR text layer into a searchable copy of the input.
 
 ## Documentation
 

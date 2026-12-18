@@ -1,38 +1,43 @@
-import typing as T
+"""Monitors from user32.dll, through Cygwin's C ABI."""
+
+from __future__ import annotations
+
+import ctypes
+from typing import TYPE_CHECKING
 
 from screeninfo.common import Monitor
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
-def enumerate_monitors() -> T.Iterable[Monitor]:
-    import ctypes
+# The Win32 types, spelled as in C.
+LONG = ctypes.c_int32
+BOOL = ctypes.c_int
+HANDLE = ctypes.c_void_p
+HMONITOR = HANDLE
+HDC = HANDLE
+LPARAM = ctypes.c_ssize_t  # LONG_PTR, signed and pointer-sized
 
-    LONG = ctypes.c_int32
-    BOOL = ctypes.c_int
-    HANDLE = ctypes.c_void_p
-    HMONITOR = HANDLE
-    HDC = HANDLE
 
-    class RECT(ctypes.Structure):
-        _fields_ = [
-            ("left", LONG),
-            ("top", LONG),
-            ("right", LONG),
-            ("bottom", LONG),
-        ]
+class RECT(ctypes.Structure):
+    """The Win32 RECT: a rectangle by its edges."""
 
+    _fields_ = [
+        ("left", LONG),
+        ("top", LONG),
+        ("right", LONG),
+        ("bottom", LONG),
+    ]
+
+
+MonitorEnumProc = ctypes.CFUNCTYPE(
+    BOOL, HMONITOR, HDC, ctypes.POINTER(RECT), LPARAM
+)
+
+
+def enumerate_monitors() -> Iterable[Monitor]:
+    """List the monitors that user32.dll reports."""
     user32 = ctypes.cdll.LoadLibrary("user32.dll")
-
-    ptr_size = ctypes.sizeof(ctypes.c_void_p)
-    if ptr_size == ctypes.sizeof(ctypes.c_long):
-        WPARAM = ctypes.c_ulong
-        LPARAM = ctypes.c_long
-    elif ptr_size == ctypes.sizeof(ctypes.c_longlong):
-        WPARAM = ctypes.c_ulonglong
-        LPARAM = ctypes.c_longlong
-
-    MonitorEnumProc = ctypes.CFUNCTYPE(
-        BOOL, HMONITOR, HDC, ctypes.POINTER(RECT), LPARAM
-    )
 
     user32.EnumDisplayMonitors.argtypes = [
         HANDLE,
@@ -44,10 +49,15 @@ def enumerate_monitors() -> T.Iterable[Monitor]:
 
     monitors = []
 
-    def check_primary(rct: T.Any) -> bool:
+    def check_primary(rct: RECT) -> bool:
         return rct.left == 0 and rct.top == 0
 
-    def callback(monitor: T.Any, dc: T.Any, rect: T.Any, data: T.Any) -> int:
+    def callback(
+        monitor: int | None,
+        dc: int | None,
+        rect: ctypes._Pointer[RECT],
+        data: int,
+    ) -> int:
         rct = rect.contents
         monitors.append(
             Monitor(

@@ -77,8 +77,17 @@ from .types import (
     _is_process_info_kind_known,
 )
 
-INTERRUPT_GRACE_MS = 10_000
-INTERRUPT_GRACE_SECONDS = INTERRUPT_GRACE_MS / 1000
+# How long the SDK waits for a code execution to stop after interrupting it.
+# Longer than the sandbox's own 10 s grace before it kills a TypeScript or
+# JavaScript kernel that ignores the interrupt, so the caller gets that
+# ``signaled`` result rather than a ``timed_out`` one. The sandbox ends the run
+# only once the killed kernel is reaped, which usually takes a second or two
+# but is bounded only at about 12 s more, so a stalled reap can still outlast
+# this wait and the run is then reported ``timed_out``.
+INTERRUPT_GRACE_SECONDS = 15.0
+# How long an interrupt the sandbox refuses (an older sandbox, before the
+# execution reached its kernel) keeps being retried.
+INTERRUPT_RETRY_WINDOW_SECONDS = 10.0
 INTERRUPT_RETRY_SECONDS = 0.25
 WAIT_TRANSPORT_RETRY_LIMIT = 3
 
@@ -170,17 +179,21 @@ _LOG_STREAM_FAILED = "process log stream failed before eof"
 
 
 async def _all_logs(handle: AsyncProcessHandle, *, max_pages: Optional[int] = None) -> List[LogFrame]:
-    frames: List[LogFrame] = []
+    return [frame for page in await _all_log_pages(handle, max_pages=max_pages) for frame in page.items]
+
+
+async def _all_log_pages(handle: AsyncProcessHandle, *, max_pages: Optional[int] = None) -> List[LogPage]:
+    """The log's pages from its retained head (a page's ``truncated_head``
+    marks frames removed before it)."""
+    pages: List[LogPage] = []
     cursor: Optional[str] = None
-    pages = 0
     while True:
-        if max_pages is not None and pages >= max_pages:
-            return frames
+        if max_pages is not None and len(pages) >= max_pages:
+            return pages
         page = await handle.logs(cursor=cursor)
-        pages += 1
-        frames.extend(page.items)
+        pages.append(page)
         if page.eof or not page.next_cursor or page.next_cursor == cursor or not page.items:
-            return frames
+            return pages
         cursor = page.next_cursor
 
 
@@ -826,7 +839,7 @@ async def wait_or_interrupt(
     if wait.reason != "timed_out" or wait.exit_code is not None:
         return wait
     if wait.reason == "timed_out" and wait.exit_code is None:
-        interrupt_deadline = _clock.monotonic() + INTERRUPT_GRACE_SECONDS
+        interrupt_deadline = _clock.monotonic() + INTERRUPT_RETRY_WINDOW_SECONDS
         interrupted = False
         while not interrupted and _clock.monotonic() < interrupt_deadline:
             try:

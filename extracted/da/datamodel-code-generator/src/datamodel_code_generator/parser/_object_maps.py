@@ -34,27 +34,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import Reference
     from datamodel_code_generator.types import DataType
 
-__all__ = [
-    "ObjectMapsHost",
-    "flatten_additional_properties_all_of",
-    "get_typed_additional_properties_field",
-    "is_direct_key_schema",
-    "legacy_object_maps",
-    "map_value_schema",
-    "object_map_admits_null",
-    "other_keys_schema",
-    "parse_additional_properties_map",
-    "parse_nullable_map",
-    "parse_pattern_map",
-    "parse_pattern_properties",
-    "parse_pattern_values",
-    "parse_property_name_key_schema",
-    "parse_property_names",
-    "parse_string_property_name_union",
-    "pattern_map_type",
-    "typed_nullable_map_value_schema",
-    "with_item_null",
-]
 
 _ALL_OF_METADATA_FIELDS = ("nullable", "description", "default", "example", "examples", "readOnly", "writeOnly")
 
@@ -84,6 +63,10 @@ class ObjectMapsHost(AllOfValuesHost, Protocol):
     @property
     def keep_constrained_map_roots_as_classes(self) -> bool:
         """Whether a map root the alias form cannot write is a class (``--keep-constrained-map-roots-as-classes``)."""
+
+    @property
+    def use_x_python_type_for_every_object(self) -> bool:
+        """Whether an object's x-python-type types it on every site (``--use-x-python-type-for-every-object``)."""
 
     @property
     def use_typed_map_values_beside_other_types(self) -> bool:
@@ -369,7 +352,10 @@ def legacy_object_maps(parser: ObjectMapsHost) -> frozenset[str]:
     checks keys its root dict ``str`` and counts no pattern, a declared key witnesses the check, and its model
     joins no other type of its type array). Without ``--keep-constrained-map-roots-as-classes``:
     ``legacy-map-roots-keep-alias`` (the root model of an object map keeps the model type it is given, so under
-    ``--use-root-model-type-alias`` it stays an alias that drops what the alias form cannot write).
+    ``--use-root-model-type-alias`` it stays an alias that drops what the alias form cannot write). Without
+    ``--use-x-python-type-for-every-object``: ``legacy-object-x-python-type-skipped-by-map-sites`` (the object-map
+    root and the lightweight builder type an object by its keywords, and the property counts of a field apply to a
+    dict only, whatever x-python-type the object holds).
     """
     rows: set[str] = set()
     if not parser.use_single_dict_for_object_maps:
@@ -378,6 +364,8 @@ def legacy_object_maps(parser: ObjectMapsHost) -> frozenset[str]:
         rows.add("legacy-validated-pattern-maps")
     if not parser.keep_constrained_map_roots_as_classes:
         rows.add("legacy-map-roots-keep-alias")
+    if not parser.use_x_python_type_for_every_object:
+        rows.add("legacy-object-x-python-type-skipped-by-map-sites")
     return frozenset(rows)
 
 
@@ -847,6 +835,8 @@ def get_additional_properties_root_field(
     name: str,
     obj: JsonSchemaObject,
     path: list[str],
+    *,
+    python_type_root: DataType | None = None,
 ) -> DataModelFieldBase:
     """Build the dict root field of an object without declared fields, without leaking value constraints.
 
@@ -856,7 +846,9 @@ def get_additional_properties_root_field(
     ``legacy-validated-pattern-maps`` keeps ``str`` keys and counts without the patterns. Elsewhere the keys are
     ``str``: an object with propertyNames and without properties reaches this field only where the validator checks
     its patterns. The dict takes the object map builder's null unless row ``legacy-map-null-left-to-field`` is kept.
-    The field and its dict record the location of ``obj`` as their origin.
+    The field and its dict record the location of ``obj`` as their origin. A ``python_type_root`` (the type an
+    x-python-type of the object gives, ``_python_type_map_root``) is the type of the root instead of the dict, and its
+    additionalProperties build no values.
     """
     value_type = parser.data_type_manager.get_data_type(Types.any)
     key_type = None
@@ -872,7 +864,7 @@ def get_additional_properties_root_field(
             counts["patternProperties"] = obj.patternProperties
     else:
         match obj.additionalProperties:
-            case JsonSchemaObject() as additional_properties:
+            case JsonSchemaObject() as additional_properties if python_type_root is None:
                 value_type = parser._parse_additional_properties_value(
                     name,
                     [*path, "additionalProperties"],
@@ -880,7 +872,12 @@ def get_additional_properties_root_field(
                     additional_properties=additional_properties,
                 )
     location = obj.schema_location
-    map_type = _with_type_origin(parser.data_type(data_types=[value_type], is_dict=True, dict_key=key_type), location)
+    map_type = _with_type_origin(
+        parser.data_type(data_types=[value_type], is_dict=True, dict_key=key_type)
+        if python_type_root is None
+        else python_type_root,
+        location,
+    )
     field = parser.get_object_field(
         field_name=None,
         field=parser._schema_object(counts),

@@ -78,7 +78,7 @@ mod seek;
 
 pub(crate) use archive::UnzipOutput;
 pub(crate) use archive::directory_tree_from_extracted;
-pub use archive::{DirectoryDigest, HashedFile, UnhashedFile};
+pub use archive::{ArchiveDigest, HashedFile, UnhashedFile};
 pub(crate) use seek::{unzip, unzip_and_hash};
 
 // Read repeatedly until the whole buffer is full, similar to `read_exact`. But if EOF is
@@ -422,6 +422,16 @@ impl DirhashTree {
                 }),
             },
         }
+    }
+
+    /// Iterate over the names of the immediate subdirectories in this tree.
+    pub fn directories(&self) -> impl Iterator<Item = &str> {
+        self.children
+            .iter()
+            .filter_map(|(name, entry)| match entry {
+                DirhashEntry::Directory(_) => Some(name.as_str()),
+                DirhashEntry::File(_) => None,
+            })
     }
 
     /// Compute the root dirhash of the assembled tree.

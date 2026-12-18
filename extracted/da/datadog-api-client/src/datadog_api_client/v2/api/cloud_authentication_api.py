@@ -15,6 +15,9 @@ from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_response import A
 from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_create_request import (
     AWSCloudAuthIntakeMappingCreateRequest,
 )
+from datadog_api_client.v2.model.aws_cloud_auth_intake_mapping_update_request import (
+    AWSCloudAuthIntakeMappingUpdateRequest,
+)
 from datadog_api_client.v2.model.aws_cloud_auth_persona_mappings_response import AWSCloudAuthPersonaMappingsResponse
 from datadog_api_client.v2.model.aws_cloud_auth_persona_mapping_response import AWSCloudAuthPersonaMappingResponse
 from datadog_api_client.v2.model.aws_cloud_auth_persona_mapping_create_request import (
@@ -726,13 +729,39 @@ class CloudAuthenticationApi:
             api_client=api_client,
         )
 
+        self._update_aws_cloud_auth_intake_mapping_endpoint = _Endpoint(
+            settings={
+                "response_type": (AWSCloudAuthIntakeMappingResponse,),
+                "auth": ["apiKeyAuth", "appKeyAuth", "AuthZ"],
+                "endpoint_path": "/api/v2/wif/aws/intake_mapping/{intake_mapping_id}",
+                "operation_id": "update_aws_cloud_auth_intake_mapping",
+                "http_method": "PATCH",
+                "version": "v2",
+            },
+            params_map={
+                "intake_mapping_id": {
+                    "required": True,
+                    "openapi_types": (str,),
+                    "attribute": "intake_mapping_id",
+                    "location": "path",
+                },
+                "body": {
+                    "required": True,
+                    "openapi_types": (AWSCloudAuthIntakeMappingUpdateRequest,),
+                    "location": "body",
+                },
+            },
+            headers_map={"accept": ["application/json"], "content_type": ["application/json"]},
+            api_client=api_client,
+        )
+
     def create_aws_cloud_auth_intake_mapping(
         self,
         body: AWSCloudAuthIntakeMappingCreateRequest,
     ) -> AWSCloudAuthIntakeMappingResponse:
         """Create an AWS cloud authentication intake mapping.
 
-        Create an AWS cloud authentication intake mapping to authorize an AWS ARN pattern for Agent authentication. The AWS account must already be integrated with Datadog, and managed API key rotation must be enabled for the organization. Patterns that conflict with existing intake or persona mappings are rejected.
+        Create an AWS cloud authentication intake mapping to authorize an AWS ARN pattern for Agent authentication. The AWS account must already be integrated with Datadog. Patterns that conflict with existing intake or persona mappings are rejected.
 
         :type body: AWSCloudAuthIntakeMappingCreateRequest
         :rtype: AWSCloudAuthIntakeMappingResponse
@@ -797,8 +826,8 @@ class CloudAuthenticationApi:
         """Create a Custom OIDC intake mapping.
 
         Create a Custom OIDC intake mapping. An intake mapping lets tokens from a registered Custom OIDC
-        provider submit telemetry when their claims match the mapping. Both Custom OIDC authentication
-        and managed API key rotation must be enabled for the organization.
+        provider submit telemetry when their claims match the mapping. Custom OIDC authentication
+        must be enabled for the organization.
 
         :type body: OIDCCloudAuthIntakeMappingCreateRequest
         :rtype: OIDCCloudAuthIntakeMappingResponse
@@ -1225,3 +1254,24 @@ class CloudAuthenticationApi:
         """
         kwargs: Dict[str, Any] = {}
         return self._list_terraform_cloud_auth_persona_mappings_endpoint.call_with_http_info(**kwargs)
+
+    def update_aws_cloud_auth_intake_mapping(
+        self,
+        intake_mapping_id: str,
+        body: AWSCloudAuthIntakeMappingUpdateRequest,
+    ) -> AWSCloudAuthIntakeMappingResponse:
+        """Update an AWS cloud authentication intake mapping.
+
+        Update an existing AWS cloud authentication intake mapping. Supports updating ``arn_pattern`` and replacing the ``capabilities`` array; an empty list disables all workload capabilities. Supported capabilities are ``par_enrollment`` (Private Action Runner enrollment; adding or removing it, or changing ``arn_pattern`` while ``par_enrollment`` is enabled, additionally requires the ``on_prem_runner_write`` permission) and ``remote_config`` (ordinary Agent Remote Configuration, distinct from Remote Configuration Secrets; requires mapping write permission only). Private Action Runner requires Remote Configuration, so include ``remote_config`` when enabling ``par_enrollment``. If ``data.id`` is provided, it must match the ``intake_mapping_id`` path parameter (a mismatch returns ``400 Bad Request`` ). Removing a capability stops new workload token issuance for that capability once observed; already-issued workload tokens for that capability remain valid until expiry (up to 5 minutes), and this operation does not revoke previously enrolled runners.
+
+        :param intake_mapping_id: The ID of the intake mapping
+        :type intake_mapping_id: str
+        :type body: AWSCloudAuthIntakeMappingUpdateRequest
+        :rtype: AWSCloudAuthIntakeMappingResponse
+        """
+        kwargs: Dict[str, Any] = {}
+        kwargs["intake_mapping_id"] = intake_mapping_id
+
+        kwargs["body"] = body
+
+        return self._update_aws_cloud_auth_intake_mapping_endpoint.call_with_http_info(**kwargs)

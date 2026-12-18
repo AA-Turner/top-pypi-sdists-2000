@@ -158,6 +158,7 @@ from datamodel_code_generator._module_paths import dotted_name
 from datamodel_code_generator._mro import linearize as linearize
 from datamodel_code_generator._mro import sort_descendants_first as sort_descendants_first
 from datamodel_code_generator._option_rules import implied_options
+from datamodel_code_generator._parsed_roots import record_parsed_root
 from datamodel_code_generator._paths import file_uri_path
 from datamodel_code_generator._python_syntax import subscript_text
 from datamodel_code_generator._records import record
@@ -486,6 +487,7 @@ from datamodel_code_generator.types import (
     EmptyDataType,
     Types,
     UnionIntFloat,
+    _counts_keys_of,
     _with_binary_content,
     _with_enum_literal,
     _with_json_number,
@@ -612,6 +614,8 @@ _RootTypeRow = Literal[
     "enum",
     "typed-nullable-map",
     "type",
+    "const",
+    "legacy-root-const-unread",
     "any",
 ]
 """The rows that build the root type of a schema (``JsonSchemaParser._root_type_row``)."""
@@ -3177,6 +3181,48 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             _PythonTypeRootCandidate(model, name, obj, path, held, location.document)
         )
 
+    def _map_site_python_type(self, obj: JsonSchemaObject) -> PythonTypeExpr | None:
+        """Return the x-python-type that types an object schema where a map site reads it."""
+        if "legacy-object-x-python-type-skipped-by-map-sites" in self._legacy_object_maps:
+            return None
+        return self._overriding_python_type(obj)
+
+    def _python_type_root_type(self, named_by: JsonSchemaObject, python_type: PythonTypeExpr) -> DataType:
+        """Return the type of a root that an x-python-type of ``named_by`` gives."""
+        bound_type = self._bind_x_python_type(python_type)
+        return _type_overrides.bound_python_type_data_type(
+            self, bound_type, reading=self._python_type_arbitrary_types(named_by, bound_type), root=True
+        )
+
+    def _python_type_map_root(self, obj: JsonSchemaObject) -> DataType | None:
+        """Return the root type of an object map whose x-python-type types it and keeps its keys and counts, else None.
+
+        The class keeps the keys where no patternProperties constrain them and propertyNames, if any, leaves them every
+        string (``parse_string_property_name_union``), and the counts where it counts its keys (``_counts_keys_of``).
+        It admits the null the dict of the map admits (``object_map_admits_null``) on every row that takes it, none
+        where row ``legacy-map-null-left-to-field`` leaves that null to the field.
+        """
+        if (python_type := self._map_site_python_type(obj)) is None or self._has_pattern_properties_validator(obj):
+            return None
+        property_names = obj.propertyNames
+        if obj.patternProperties or not (
+            property_names is None
+            or property_names is True
+            or (
+                isinstance(property_names, JsonSchemaObject)
+                and _object_maps.parse_string_property_name_union(self, property_names)[1]
+            )
+        ):
+            return None
+        root_type = self._python_type_root_type(obj, python_type)
+        counted = bool(_value_keywords.get_property_count_constraints(type(self), obj))
+        if counted and not _counts_keys_of(self.data_type_manager, root_type):
+            return None
+        rows = self._legacy_object_maps
+        if "legacy-map-null-left-to-field" in rows or not _object_maps.object_map_admits_null(self, obj):
+            return root_type
+        return _with_null(root_type)
+
     def _fitting_python_class(self, obj: JsonSchemaObject, python_type: PythonTypeExpr) -> str | None:
         """Return the class a schema's x-python-type names if it fits its type (``_compatible_python_class``)."""
         return self._compatible_python_class(type_ if isinstance(type_ := _read_type(obj), str) else None, python_type)
@@ -3641,7 +3687,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 _all_of_values.allof_lightweight_items(self, schema), depth, visited, max_depth, max_union_elements
             )
 
-        if isinstance(schema.type, list) or (schema.type and schema.type != "object"):
+        if (
+            isinstance(schema.type, list)
+            or (schema.type and schema.type != "object")
+            or self._map_site_python_type(schema) is not None
+        ):
             return self.get_data_type(schema)
 
         combined_items = schema.anyOf or schema.oneOf
@@ -6020,7 +6070,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             if not should_parse_dict_root:
                 data_model_type_class = self.data_model_type
             else:
-                fields.append(_object_maps.get_additional_properties_root_field(self, name, obj, path))
+                fields.append(
+                    _object_maps.get_additional_properties_root_field(
+                        self, name, obj, path, python_type_root=self._python_type_map_root(obj)
+                    )
+                )
                 data_model_type_class = self.data_model_root_type
 
             self._record_schema_object(reference, obj)
@@ -6102,11 +6156,12 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         list whose branches take annotated aliases (``_localizes_constrained_type_union``), an array, an anyOf or
         oneOf and an allOf take it before the map keywords are read, then the map keywords (``_is_object_map_schema``),
         whatever properties the schema holds, which a root model does not read; then an enum the run reads (not under
-        --ignore-enum-constraints), a nullable map whose values are typed and a declared type; else the root holds any
-        value. A root that builds an object map (``_ROOT_MAP_ROWS``) types its values by its additionalProperties
-        (``_parse_object_map``). Row ``legacy-rw-allof-before-custom-type`` (the allOf of a root in the request/response
-        walk, ``_typed_model_children``) reads the rows from the array on, so an allOf beside a reference, a custom type
-        or such a type list takes the schema there.
+        --ignore-enum-constraints), a nullable map whose values are typed, a declared type and a const (row ``const``
+        types the root by it under --read-const-at-roots; without it row ``legacy-root-const-unread`` leaves the root
+        any value); else the root holds any value. A root that builds an object map (``_ROOT_MAP_ROWS``) types its
+        values by its additionalProperties (``_parse_object_map``). Row ``legacy-rw-allof-before-custom-type`` (the
+        allOf of a root in the request/response walk, ``_typed_model_children``) reads the rows from the array on, so an
+        allOf beside a reference, a custom type or such a type list takes the schema there.
         """
         if row == "parse":
             if obj.ref:
@@ -6127,7 +6182,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             return "enum"
         if self._typed_nullable_map_value_schema(obj) is not None:
             return "typed-nullable-map"
-        return "type" if obj.type else "any"
+        if obj.type:
+            return "type"
+        if "const" not in obj.extras:
+            return "any"
+        return "const" if self.config.read_const_at_roots else "legacy-root-const-unread"
 
     def _parse_object_map(
         self,
@@ -7375,7 +7434,10 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         writes = (self.field_constraints or preserve_constraints) and not (
             self._should_skip_root_field_constraints_for_multiple_types(obj)
         )
-        match "built" if root_type is not None else self._root_type_row(obj):
+        row = "built" if root_type is not None else self._root_type_row(obj)
+        if row in {"const", "legacy-root-const-unread"}:
+            record_parsed_root("const-root", obj.schema_location, path)
+        match row:
             case "built":
                 data_type: DataType = cast("DataType", root_type)
             case "ref":
@@ -7447,7 +7509,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 elif value_obj is obj and data_type.reference is not None:
                     self._record_site_constraints(values, data_type)
             case "object-map":
-                data_type = self._parse_object_map(name, obj, path, path)
+                data_type = self._python_type_map_root(obj) or self._parse_object_map(name, obj, path, path)
             case "enum":
                 match self._enum_site_form(obj, name):
                     case "const":
@@ -7470,16 +7532,14 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 )
                 self.typed_nullable_map_reference_ids.add(model_key_of(reference))
                 data_type = self._parse_object_map(name, obj, path, path, typed_values=typed_values)
-            case "type":
+            case "type" | "const":
                 if preserve_constraints and effective_use_annotated:
                     with self._temporarily_enable_field_constraints():
                         data_type = self.get_data_type(obj)
                 else:
                     data_type = self.get_data_type(obj)
             case _:
-                data_type = self.data_type_manager.get_data_type(
-                    Types.any,
-                )
+                data_type = self.data_type_manager.get_data_type(Types.any)
         selected_root_type = data_model_root_type or self.data_model_root_type
         is_type_alias = selected_root_type.IS_ALIAS
         root_null = self._null_facts(obj, "root-type")
@@ -7600,9 +7660,14 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         elif kept := _value_keywords.type_list_keywords(obj):
             constraints = kept
             type_list_unique = True
-        if data_type in MAPPINGS and (
-            property_counts := _value_keywords.get_property_count_constraints(type(self), obj)
-        ):
+        if (
+            data_type in MAPPINGS
+            or (
+                data_type.python_type is not None
+                and "legacy-object-x-python-type-skipped-by-map-sites" not in self._legacy_object_maps
+                and _counts_keys_of(self.data_type_manager, data_type)
+            )
+        ) and (property_counts := _value_keywords.get_property_count_constraints(type(self), obj)):
             constraints = constraints or {}
             constraints.update(property_counts)
         keeps_lengths = (
@@ -8260,7 +8325,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return frozenset(file.resolve() for file in files)
 
     def _get_ref_body(self, resolved_ref: str) -> dict[str, YamlValue]:
-        """Get the body of a reference from URL or remote file.
+        """Get the body of a reference from URL or remote file, prepared (``_read_ref_body``)."""
+        return _schema_documents.prepare_schema_resources(self, self._read_ref_body(resolved_ref), [resolved_ref])
+
+    def _read_ref_body(self, resolved_ref: str) -> dict[str, YamlValue]:
+        """Read the body of a reference from URL or remote file, before it is prepared.
 
         Under --untrusted-input only a document of the input itself is read, a file the input names.
         """
@@ -8304,12 +8373,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                     "--read-ids-with-empty-fragment to read it inside the document.",
                     SchemaResourceRefWarning,
                 )
-            return _schema_documents.prepare_schema_resources(
-                self, self._get_ref_body_from_url(resolved_ref), [resolved_ref]
-            )
-        return _schema_documents.prepare_schema_resources(
-            self, self._get_ref_body_from_remote(resolved_ref), [resolved_ref]
-        )
+            return self._get_ref_body_from_url(resolved_ref)
+        return self._get_ref_body_from_remote(resolved_ref)
 
     def _normalize_external_ref(self, ref: str) -> str:
         """Resolve an external anchor before falling back to legacy shorthand pointers."""
@@ -8492,7 +8557,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """
         self._schema_graph = graph = SchemaGraphBuilder()
         self._input_documents: dict[str, dict[str, YamlValue]] = {}
-        self._url_reads: dict[str, bool] = {}
+        self._url_reads: dict[str, dict[str, YamlValue] | None] = {}
         self._schema_resource_registry = graph.registry
         self._referring_dialect: DocumentDialect | None = None
         self._document_roles: dict[str, dict[str, None]] = {}
@@ -8638,6 +8703,10 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         if isinstance(raw, dict):
             return _source_location(raw)
         return held[1] if (held := self._held_value) is not None and held[0] is raw else None
+
+    def _held_location(self) -> SchemaLocation | None:
+        """Return the location its holder gives the value held while it is handled (``_value_held_at``), if any."""
+        return None if (held := self._held_value) is None else held[1]
 
     @contextmanager
     def _value_held_at(self, raw: YamlValue, location: SchemaLocation | None) -> Generator[None, None, None]:
@@ -8954,6 +9023,9 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         Model roots parsed here are shared definitions, so $dynamicRef resolves without the bindings
         of any referencing schema.
         """
+        record_parsed_root(
+            "schema", obj.schema_location if obj.schema_location is not None else self._held_location(), path
+        )
         if not (self._schema_resource_registry.embeds or self._schema_resource_registry.dynamic_anchors):
             self._parse_schema_obj(name, obj, path)
             return
@@ -9442,13 +9514,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                             obj.schema_location
                         )
                     else:
-                        bound_type = self._bind_x_python_type(held.python_type)
-                        root_type = _type_overrides.bound_python_type_data_type(
-                            self,
-                            bound_type,
-                            reading=self._python_type_arbitrary_types(held.named_by, bound_type),
-                            root=True,
-                        )
+                        root_type = self._python_type_root_type(held.named_by, held.python_type)
                     with self._unrecorded_naming_frames(), self._graph_builder.replace_parsed_model(model) as taken:
                         JsonSchemaParser._parse_root_type_with_context(
                             self,
@@ -9536,15 +9602,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
     def _prepare_input_documents(self) -> None:
         """Prepare the resources of every document of a directory or list input before the first is parsed (L0).
 
-        Under --read-refs-in-their-resources a reference of one input to a resource another declares is read where
-        the registry holds every input, in any file order; each document read here is the one its parse reads (a
-        source that is no dictionary is left to the parse, which reports it). Each input is prepared as the document
-        parsed (``raw_obj``), as its parse prepares it, and ``schema_features`` is read first with the first input,
-        the document a parse reads it with first. Without the option, row ``legacy-inputs-prepared-as-parsed``: each
-        input is prepared when it is parsed, so the registry holds the inputs parsed before it.
+        A reference of one input to a resource another declares is read where the registry holds every input, in any
+        file order; each document read here is the one its parse reads (a source that is no dictionary is left to the
+        parse, which reports it). Each input is prepared as the document parsed (``raw_obj``), as its parse prepares
+        it, and ``schema_features`` is read first with the first input, the document a parse reads it with first.
         """
-        if _schema_documents.resource_row(self, "legacy-inputs-prepared-as-parsed") is not None:
-            return
         for source, path_parts in _schema_documents.get_context_source_path_parts(self):
             if not self.model_resolver.after_load_files:
                 return
@@ -9556,25 +9618,22 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             _ = self.schema_features
             _schema_documents.prepare_schema_resources(self, raw, path_parts)
 
-    def _reads_document(self, url: str) -> bool:
-        """Return whether reading the document at a URL as its load reads it finds one, once per parse.
+    def _url_document(self, url: str) -> Mapping[str, object] | None:
+        """Return the document reading a URL as its load reads it finds, before it is prepared, once per parse.
 
-        The read is the load's (``_get_ref_body``: refused, read from --http-local-ref-path or fetched, and kept for
-        the load); a read that fails finds nothing. A document the parse has read, also one it is still preparing
-        (its record has ``path_parts``), is found without another read, so a reference of a document to its own URL
-        reads nothing again.
+        The read is the load's (``_read_ref_body``: refused, read from --http-local-ref-path or fetched, and kept for
+        the load); a read that fails finds None. A document the parse has read, also one it is still preparing (its
+        record has ``path_parts``), is the one the registry holds (empty before it is registered), without another
+        read, so a reference of a document to its own URL reads nothing again.
         """
         if self._graph.known(url).path_parts is not None:
-            return True
-        if (found := self._url_reads.get(url)) is None:
+            return self._schema_resource_registry.loaded.get(url, {})
+        if url not in self._url_reads:
             try:
-                self._get_ref_body(url)
+                self._url_reads[url] = self._read_ref_body(url)
             except Error:
-                found = False
-            else:
-                found = True
-            self._url_reads[url] = found
-        return found
+                self._url_reads[url] = None
+        return self._url_reads[url]
 
     @contextmanager
     def _parsing_session(self, resolve: Callable[[], None] | None = None) -> Generator[None, None, None]:

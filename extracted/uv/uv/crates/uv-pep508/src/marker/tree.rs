@@ -1123,7 +1123,11 @@ impl MarkerTree {
             }
             MarkerTreeKind::VersionString(marker) => {
                 let Ok(version) = env.get_string(marker.key()).parse::<Version>() else {
-                    return false;
+                    // `--python-platform macos` leaves `platform_release` empty. The marker
+                    // can still match if it's true for every possible release.
+                    return marker
+                        .edges()
+                        .all(|(_, tree)| tree.evaluate_reporter_impl(env, extras, reporter));
                 };
                 for (range, tree) in marker.edges() {
                     if range.contains(&version) {
@@ -2310,6 +2314,17 @@ mod test {
         );
     }
 
+    #[test]
+    fn unknown_darwin_platform_release() {
+        let env = env37()
+            .with_sys_platform("darwin")
+            .with_platform_release("");
+        let marker = m("platform_release >= '24'");
+        assert!(!marker.evaluate(&env, &[]));
+        assert!(!marker.negate().evaluate(&env, &[]));
+        assert!(marker.or(m("python_version >= '3'")).evaluate(&env, &[]));
+    }
+
     fn env37() -> MarkerEnvironment {
         MarkerEnvironment::try_from(MarkerEnvironmentBuilder {
             implementation_name: "",
@@ -3137,6 +3152,19 @@ mod test {
     #[test]
     fn test_closing_parentheses() {
         MarkerTree::from_str(r#"( "linux" in sys_platform) and extra == 'all'"#).unwrap();
+    }
+
+    #[test]
+    fn marker_nesting_limit() {
+        // This marker is nested 32 levels deep.
+        let nested =
+            "((((((((((((((((((((((((((((((((os_name == 'nt'))))))))))))))))))))))))))))))))";
+        assert_eq!(
+            m(&format!("{nested} and {nested} or {nested}")),
+            m("os_name == 'nt'")
+        );
+
+        assert!(MarkerTree::from_str(&format!("({nested})")).is_err());
     }
 
     #[test]

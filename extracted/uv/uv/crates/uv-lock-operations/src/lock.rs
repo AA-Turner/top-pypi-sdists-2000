@@ -105,13 +105,31 @@ pub enum LockMode<'env> {
     Frozen(MissingLockfileSource),
 }
 
+/// Whether uv can lower the lockfile revision or drop required preview features.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum LockfileDowngrade {
+    Allow,
+    Disallow,
+}
+
+impl LockfileDowngrade {
+    /// Only an explicit `--refresh` permits a downgrade. Use the refresh policy before
+    /// combining it with refreshes implied by `--upgrade` or `--reinstall`.
+    pub fn from_refresh(refresh: &Refresh) -> Self {
+        match refresh {
+            Refresh::All(_) => Self::Allow,
+            Refresh::None(_) | Refresh::Packages(..) => Self::Disallow,
+        }
+    }
+}
+
 /// A lock operation.
 pub struct LockOperation<'env> {
     mode: LockMode<'env>,
     constraints: Vec<NameRequirementSpecification>,
     first_party_exclusions: BTreeSet<PackageName>,
     refresh: Option<&'env Refresh>,
-    allow_preview_downgrade: bool,
+    lockfile_downgrade: LockfileDowngrade,
     check_lockfile_contents: bool,
     settings: &'env ResolverSettings,
     client_builder: &'env BaseClientBuilder<'env>,
@@ -143,7 +161,7 @@ impl<'env> LockOperation<'env> {
             constraints: vec![],
             first_party_exclusions: BTreeSet::new(),
             refresh: None,
-            allow_preview_downgrade: false,
+            lockfile_downgrade: LockfileDowngrade::Disallow,
             check_lockfile_contents: false,
             settings,
             client_builder,
@@ -175,13 +193,13 @@ impl<'env> LockOperation<'env> {
     #[must_use]
     pub fn with_refresh(mut self, refresh: &'env Refresh) -> Self {
         self.refresh = Some(refresh);
-        self.with_preview_downgrade(matches!(refresh, Refresh::All(_)))
+        self.with_lockfile_downgrade(LockfileDowngrade::from_refresh(refresh))
     }
 
-    /// Only an explicit, full refresh can discard a lockfile that requires disabled previews.
+    /// Set the downgrade policy without forcing a new resolution.
     #[must_use]
-    pub fn with_preview_downgrade(mut self, enabled: bool) -> Self {
-        self.allow_preview_downgrade = enabled;
+    pub fn with_lockfile_downgrade(mut self, downgrade: LockfileDowngrade) -> Self {
+        self.lockfile_downgrade = downgrade;
         self
     }
 
@@ -206,7 +224,9 @@ impl<'env> LockOperation<'env> {
             LockMode::Locked(interpreter, lock_source) => {
                 // Read the existing lockfile.
                 let lock_filename = target.lock_filename();
-                let Some((existing, existing_contents)) = target.read_with_contents(false).await?
+                let Some((existing, existing_contents)) = target
+                    .read_with_contents(LockfileDowngrade::Disallow)
+                    .await?
                 else {
                     return Err(LockError::MissingLockfile(
                         lock_source.into(),
@@ -262,9 +282,7 @@ impl<'env> LockOperation<'env> {
             }
             LockMode::Write(interpreter) | LockMode::DryRun(interpreter) => {
                 // Read the existing lockfile.
-                let existing = target
-                    .read_with_contents(self.allow_preview_downgrade)
-                    .await;
+                let existing = target.read_with_contents(self.lockfile_downgrade).await;
                 let (existing, existing_contents) = match existing {
                     Ok(Some((existing, existing_contents))) => (
                         LockInput::Parsed(Box::new(existing)),
@@ -272,7 +290,8 @@ impl<'env> LockOperation<'env> {
                     ),
                     Ok(None) => (LockInput::Missing, None),
                     Err(LockError::Preview(err))
-                        if self.allow_preview_downgrade && self.settings.upgrade.is_all() =>
+                        if self.lockfile_downgrade == LockfileDowngrade::Allow
+                            && self.settings.upgrade.is_all() =>
                     {
                         warn_user!("{err}. Regenerating the lockfile without locked hashes.");
                         (LockInput::Discarded, None)
@@ -286,6 +305,11 @@ impl<'env> LockOperation<'env> {
                     Err(err) => return Err(err),
                 };
 
+                // Keep the revision even if validation discards the existing lock.
+                let existing_revision = match &existing {
+                    LockInput::Parsed(lock) => Some(lock.revision()),
+                    LockInput::Missing | LockInput::Discarded => None,
+                };
                 let check_lockfile_contents = if self.check_lockfile_contents {
                     existing_contents
                 } else {
@@ -315,10 +339,24 @@ impl<'env> LockOperation<'env> {
                 .await?;
 
                 // If the lockfile changed, write it to disk.
-                if !matches!(self.mode, LockMode::DryRun(_)) {
-                    if let Some((_, lock)) = result.changes() {
-                        target.commit(lock).await?;
+                if let LockMode::Write(_) = self.mode
+                    && let Some((_, lock)) = result.changes()
+                {
+                    if self.lockfile_downgrade == LockfileDowngrade::Disallow
+                        && let Some(existing) = existing_revision
+                        && existing > lock.revision()
+                    {
+                        return Err(LockError::RevisionDowngrade {
+                            filename: target.lock_filename(),
+                            script: match target {
+                                LockTarget::Workspace(_) => None,
+                                LockTarget::Script(script) => Some(script.path.clone()),
+                            },
+                            existing,
+                            resolved: lock.revision(),
+                        });
                     }
+                    target.commit(lock).await?;
                 }
 
                 Ok(result)
@@ -1008,7 +1046,7 @@ async fn do_lock(
             };
 
             // Resolve the requirements.
-            let (resolution, _) = uv_resolve_operations::resolve(
+            let resolution = uv_resolve_operations::resolve(
                 member_requirements
                     .into_iter()
                     .chain(target.group_requirements())
@@ -1055,7 +1093,8 @@ async fn do_lock(
                 Box::new(SummaryResolveLogger),
                 printer,
             )
-            .await?;
+            .await?
+            .resolution;
 
             // Print the success message after completing resolution.
             logger.on_complete(resolution.len(), start, printer)?;

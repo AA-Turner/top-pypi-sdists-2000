@@ -1,12 +1,12 @@
 Metadata-Version: 2.4
 Name: harbor
-Version: 0.28.0
+Version: 0.29.0
 Summary: A framework for evaluating and optimizing agents and models using sandboxed environments.
 Author: Alex Shaw
 Author-email: Alex Shaw <alexgshaw64@gmail.com>
 License-Expression: Apache-2.0
 License-File: LICENSE
-Requires-Dist: harbor-framework-client[tus]>=0.3.0,<0.4.0
+Requires-Dist: harbor-framework-client[tus]>=0.11.0,<0.12.0
 Requires-Dist: certifi>=2026.10.19
 Requires-Dist: pydantic>=2.14.0
 Requires-Dist: shortuuid>=1.0.13
@@ -69,6 +69,7 @@ Requires-Dist: harbor[runta] ; extra == 'cloud'
 Requires-Dist: harbor[prime] ; extra == 'cloud'
 Requires-Dist: harbor[sail] ; extra == 'cloud'
 Requires-Dist: harbor[kernel] ; extra == 'cloud'
+Requires-Dist: harbor[thunder] ; extra == 'cloud'
 Requires-Dist: harbor[boxd] ; extra == 'cloud'
 Requires-Dist: harbor[superserve] ; extra == 'cloud'
 Requires-Dist: harbor[aca-sandbox] ; extra == 'cloud'
@@ -77,26 +78,26 @@ Requires-Dist: anthropic[bedrock]>=0.102.0 ; extra == 'computer-1'
 Requires-Dist: google-genai>=2.3.0 ; extra == 'computer-1'
 Requires-Dist: cua-train>=0.1.0 ; extra == 'cua'
 Requires-Dist: cwsandbox[wandb]>=1.14.2 ; extra == 'cwsandbox'
-Requires-Dist: daytona>=0.210.0,<1 ; extra == 'daytona'
+Requires-Dist: daytona[v0-sdk]>=0.217.0,!=2.0.*,!=2.1.*,!=2.2.*,!=2.3.*,!=2.4.*,!=2.5.*,<3 ; extra == 'daytona'
 Requires-Dist: dspy>=2.6.0 ; extra == 'dspy'
 Requires-Dist: e2b>=2.55.0 ; extra == 'e2b'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'e2b'
 Requires-Dist: boto3>=1.41.5 ; extra == 'ec2'
-Requires-Dist: nemo-fabric-runtime>=0.7.0,<0.8 ; extra == 'fabric'
-Requires-Dist: nemo-fabric-adapter-catalog>=0.7.0,<0.8 ; extra == 'fabric'
-Requires-Dist: nemo-fabric-evidence>=0.7.0,<0.8 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-runtime>=0.8.0,<0.9 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-adapter-catalog>=0.8.0,<0.9 ; extra == 'fabric'
+Requires-Dist: nemo-fabric-evidence>=0.8.0,<0.9 ; extra == 'fabric'
 Requires-Dist: kubernetes>=32.0.0 ; extra == 'gke'
 Requires-Dist: huggingface-hub>=1.22.0 ; extra == 'hf-sandbox'
 Requires-Dist: datasets>=4.4.1 ; extra == 'huggingface'
-Requires-Dist: hyperbrowser>=1.5.0 ; extra == 'hyperbrowser'
+Requires-Dist: hyperbrowser>=1.15.7 ; extra == 'hyperbrowser'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'hyperbrowser'
 Requires-Dist: islo>=0.3.3 ; extra == 'islo'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'islo'
 Requires-Dist: kernel>=0.123.0 ; extra == 'kernel'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'kernel'
 Requires-Dist: harbor-langsmith ; extra == 'langsmith'
-Requires-Dist: langsmith[sandbox]>=0.14.14 ; extra == 'langsmith'
-Requires-Dist: modal>=1.6.0 ; extra == 'modal'
+Requires-Dist: langsmith[sandbox]>=0.14.17 ; extra == 'langsmith'
+Requires-Dist: modal>=1.7.0 ; extra == 'modal'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'modal'
 Requires-Dist: mosaic-sandbox>=0.14.0 ; extra == 'mosaic'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'mosaic'
@@ -116,6 +117,8 @@ Requires-Dist: snowflake-sandbox-python>=0.2.2a5 ; extra == 'snowflake'
 Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'snowflake'
 Requires-Dist: superserve>=0.11.5,<0.12 ; extra == 'superserve'
 Requires-Dist: tensorlake>=0.5.155 ; extra == 'tensorlake'
+Requires-Dist: thunder-sandbox>=1.0.3 ; extra == 'thunder'
+Requires-Dist: dockerfile-parse>=2.0.1 ; extra == 'thunder'
 Requires-Dist: tinker>=0.38.0 ; extra == 'tinker'
 Requires-Dist: tinker-cookbook>=0.6.1 ; (platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'tinker') or (sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'tinker')
 Requires-Dist: tml-renderers>=0.1.0 ; (platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'tinker') or (sys_platform != 'darwin' and sys_platform != 'win32' and extra == 'tinker')
@@ -162,6 +165,7 @@ Provides-Extra: smol
 Provides-Extra: snowflake
 Provides-Extra: superserve
 Provides-Extra: tensorlake
+Provides-Extra: thunder
 Provides-Extra: tinker
 Provides-Extra: use-computer
 Provides-Extra: vercel
@@ -180,7 +184,7 @@ Harbor is a framework from the creators of [Terminal-Bench](https://www.tbench.a
 
 - Evaluate arbitrary agents like Claude Code, OpenHands, Codex CLI, and more.
 - Build and share your own benchmarks and environments.
-- Conduct experiments in thousands of environments in parallel through providers like Daytona, Modal, LangSmith, Blaxel, Novita Sandbox, Tensorlake, Runta, and Sail.
+- Conduct experiments in thousands of environments in parallel through providers like Daytona, Modal, LangSmith, Blaxel, Novita Sandbox, Tensorlake, Runta, Sail, and Thunder Compute.
 - Generate rollouts for RL optimization.
 
 Check out the [Harbor Cookbook](https://github.com/harbor-framework/harbor-cookbook) for end-to-end examples and guides.

@@ -226,7 +226,7 @@ from mypy_boto3_health.client import HealthClient
 from mypy_boto3_healthlake.client import HealthLakeClient
 from mypy_boto3_iam.client import IAMClient
 from mypy_boto3_iam.service_resource import IAMServiceResource
-from mypy_boto3_iam_toolbox.client import IAMToolboxPreviewClient
+from mypy_boto3_iam_toolbox.client import IAMToolboxClient
 from mypy_boto3_identitystore.client import IdentityStoreClient
 from mypy_boto3_imagebuilder.client import ImagebuilderClient
 from mypy_boto3_importexport.client import ImportExportClient
@@ -4353,9 +4353,9 @@ class Session:
         aws_session_token: str | None = ...,
         config: Config | None = ...,
         aws_account_id: str | None = ...,
-    ) -> IAMToolboxPreviewClient:
+    ) -> IAMToolboxClient:
         """
-        Create client for IAMToolboxPreview service.
+        Create client for IAMToolbox service.
         """
 
     @overload

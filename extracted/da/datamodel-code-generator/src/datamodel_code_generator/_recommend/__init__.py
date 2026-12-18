@@ -25,6 +25,7 @@ from datamodel_code_generator._message_text import for_count
 from datamodel_code_generator._option_names import CONFIG_TABLE, configured_value, option_flag
 from datamodel_code_generator._option_stages import _resolve_preset
 from datamodel_code_generator._recommend._rules import Decision, RunScope, decide, load_rules
+from datamodel_code_generator._recommend._signals import SIGNAL_NAMES
 from datamodel_code_generator._shared_types import DefaultPutDict, Error
 from datamodel_code_generator._source import decoding_from, is_swagger_2, load_data
 from datamodel_code_generator.base_config import BaseGenerateConfig
@@ -240,17 +241,28 @@ def _document(text: str, kind: SchemaKind, what: str, decoded: DecodedInput | No
         raise Error(msg) from e
 
 
-def _measure(document: dict[str, Any], kind: SchemaKind, config: Any) -> Signals:
-    """Return the signals of a schema document, for the scopes the configuration generates."""
-    from datamodel_code_generator._recommend._signals import measure_signals  # noqa: PLC0415
+def _measure(
+    request: RecommendRequest, kind: SchemaKind, document: dict[str, Any], input_: TrialInput, analysed: _Input
+) -> Signals:
+    """Return the signals of a schema document with the parser's record of a generation of the configuration.
 
+    The record gives the roots whose type their const decides and, of OpenAPI, the schemas the signals measure;
+    where the generation fails, the signals that read it are not measured. The generation reads ``input_``, which
+    holds the document, and shares the remote documents of ``analysed``.
+    """
+    from datamodel_code_generator._recommend import _signals, _trial  # noqa: PLC0415
+
+    config = request.config
     with nesting_limit():
-        return measure_signals(
+        return _signals.measure_signals(
             document,
             kind,
             openapi_scopes=frozenset(scope.value for scope in _openapi_scopes_or_default(config.openapi_scopes)),
-            include={"paths": config.openapi_include_paths or (), "schemas": config.openapi_include_schemas or ()},
-            paths=config,
+            parsed=_trial.parsed_roots(
+                input_,
+                request.generation_config({"input_file_type": InputFileType(kind)}),
+                remote_text_cache=analysed.remote_text_cache,
+            ),
         )
 
 
@@ -266,6 +278,7 @@ class _Input:
     document: dict[str, Any] | None
     signals: Signals | None
     swagger: bool = False
+    remote_text_cache: DefaultPutDict[str, str] = field(default_factory=DefaultPutDict)
 
 
 def _analyse(request: RecommendRequest) -> _Input:
@@ -277,7 +290,10 @@ def _analyse(request: RecommendRequest) -> _Input:
     document = _document(text, kind, "the input", decoded)
     if kind == "openapi" and is_swagger_2(document):
         return _Input(text, source, stem, file_type, None, document, None, swagger=True)
-    return _Input(text, source, stem, file_type, kind, document, _measure(document, kind, request.config))
+    analysed = _Input(text, source, stem, file_type, kind, document, None)
+    if source == "url":
+        analysed.remote_text_cache[request.config.url.geturl()] = text
+    return replace(analysed, signals=_measure(request, kind, document, _trial_input(request, analysed), analysed))
 
 
 def _option(decision: Decision, values: Mapping[str, OptionValue]) -> Option:
@@ -385,13 +401,18 @@ def _mode(request: RecommendRequest, analysed: _Input, previous: str | None) -> 
     if request.mode is not None:
         return request.mode, None
     limit = load_rules().data.full_trial_max_models
-    if analysed.signals is None or analysed.kind is None:
+    if analysed.signals is None or analysed.kind is None or "estimated_models" not in analysed.signals.counts:
         reason = "the size of this input cannot be estimated"
     else:
         estimates = [analysed.signals.counts["estimated_models"]]
         if previous is not None:
-            document = _document(previous, analysed.kind, _diff_against_label(request.config))
-            estimates.append(_measure(document, analysed.kind, request.config).counts["estimated_models"])
+            what = _diff_against_label(request.config)
+            document = _document(previous, analysed.kind, what)
+            measured = _measure(request, analysed.kind, document, Path(request.config.diff_against), analysed)
+            if measured.not_measured:
+                msg = f"Generation of {what} failed: {measured.not_measured}"
+                raise Error(msg)
+            estimates.append(measured.counts["estimated_models"])
         if sum(estimates) <= limit:
             return "full", None
         inputs = for_count(len(estimates), "the schema is", "the input and --diff-against are")
@@ -586,15 +607,12 @@ def _runner(request: RecommendRequest, analysed: _Input) -> Callable[[Sequence[T
 
     config = request.config
     trial_input = _trial_input(request, analysed)
-    remote_text_cache: DefaultPutDict[str, str] = DefaultPutDict()
-    if analysed.source == "url":
-        remote_text_cache[config.url.geturl()] = cast("str", analysed.text)
     return partial(
         run_trial,
         trial_input,
         vocabulary=schema_vocabulary(_vocabulary_document(analysed, trial_input)),
         previous_input=None if config.diff_against is None else Path(config.diff_against),
-        remote_text_cache=remote_text_cache,
+        remote_text_cache=analysed.remote_text_cache,
     )
 
 
@@ -817,6 +835,11 @@ def recommend_options(request: RecommendRequest) -> Recommendation:
         recommendation.notes.append(
             f"Target Python is not set: the recommendation assumes {recommendation.target_python_version}, {assumed}. "
             "Set --target-python-version to start from the preset of the Python version the project runs."
+        )
+    if signals is not None and signals.not_measured:
+        recommendation.notes.append(
+            f"Not measured, as a generation of the configuration failed ({signals.not_measured}): "
+            f"{', '.join(sorted(SIGNAL_NAMES - signals.counts.keys()))}. The rules that read them do not apply."
         )
     if signals is None:
         recommendation.notes.append(_unanalysed_note(analysed))

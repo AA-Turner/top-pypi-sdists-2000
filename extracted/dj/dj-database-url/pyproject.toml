@@ -1,12 +1,12 @@
 [project]
 name = "dj-database-url"
-version = "3.1.2"
+version = "3.2.0"
 description = "Use Database URLs in your Django Application."
 authors = [
-    { name = "Jazzband community" }
+    { name = "Django Commons community" }
 ]
 readme = "README.rst"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 dependencies = [
@@ -15,29 +15,28 @@ dependencies = [
 classifiers = [
     "Environment :: Web Environment",
     "Framework :: Django",
-    "Framework :: Django :: 4.2",
     "Framework :: Django :: 5.2",
     "Framework :: Django :: 6",
+    "Framework :: Django :: 6.1",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 
 [project.urls]
-Homepage = "https://jazzband.co/projects/dj-database-url"
-Changelog = "https://github.com/jazzband/dj-database-url/blob/master/CHANGELOG.md"
-Funding = "https://psfmember.org/civicrm/contribute/transact/?reset=1&id=34"
-Bug = "https://github.com/jazzband/dj-database-url/issues"
+Homepage = "https://github.com/django-commons/dj-database-url"
+Changelog = "https://github.com/django-commons/dj-database-url/blob/master/CHANGELOG.md"
+Funding = "https://opencollective.com/django-commons"
+Bug = "https://github.com/django-commons/dj-database-url/issues"
 
 [build-system]
 requires = ["uv_build>=0.9.17,<0.10.0"]
@@ -66,14 +65,16 @@ warn_redundant_casts=true
 [tool.pyright]
 typeCheckingMode = "strict"
 
+[tool.coverage.report]
+fail_under = 100
+
 [dependency-groups]
 dev = [
-    "coverage>=7.13.0",
+    "coverage[toml]>=7.13.0",
     "mypy>=1.19.1",
     "pyright>=1.1.407",
     "pytest>=9.0.2",
     "ruff>=0.14.10",
-    "setuptools>=80.9.0",
-    "twine>=6.2.0",
     "wheel>=0.45.1",
+    "pre-commit",
 ]

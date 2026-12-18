@@ -3,7 +3,9 @@ from __future__ import annotations
 __all__ = [
     "Client",
     "ConnectTimeout",
+    "DecodingError",
     "FullResponse",
+    "HTTP2Settings",
     "HTTPHeaderName",
     "HTTPTransport",
     "HTTPVersion",
@@ -36,8 +38,10 @@ from ._coro import Client, Response
 from ._errors import ConnectTimeout, RemoteProtocolError, StreamError, StreamErrorCode
 from ._multipart import Multipart, Part, SyncMultipart, SyncPart
 from ._pyqwest import (
+    DecodingError,
     FullResponse,
     Headers,
+    HTTP2Settings,
     HTTPHeaderName,
     HTTPTransport,
     HTTPVersion,

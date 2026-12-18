@@ -3289,6 +3289,17 @@ class PackTests(unittest.TestCase, Util):
         self.assertEqual(a.to01(), '0' + 255 * '1')
         self.check_obj(a)
 
+    def test_pack_alignment(self):
+        data = 5 * bytes.fromhex("00 01 02 7f 80 ff")
+        packed = ''.join('1' if x else '0' for x in data)
+
+        for endian in ENDIANS:
+            for n in range(10):
+                a = ones(n, endian)
+                a.pack(data)
+                self.assertEqual(a.to01(), n * '1' + packed)
+                self.check_obj(a)
+
     def test_pack_errors(self):
         a = bitarray()
         self.assertRaises(TypeError, a.pack, 0)
@@ -3321,6 +3332,14 @@ class PackTests(unittest.TestCase, Util):
             b = bitarray()
             b.extend(a.unpack())
             self.assertEqual(b, a)
+
+    def test_unpack_bytes(self):
+        for endian in ENDIANS:
+            a = bitarray(endian=endian)
+            a.frombytes(bytes(range(256)) + b'\x96')
+            del a[-3:]
+            expected = bytes(0xff if bit else 0x80 for bit in a)
+            self.assertEqual(a.unpack(b'\x80', b'\xff'), expected)
 
     def test_unpack_errors(self):
         a = bitarray('01')
@@ -4076,6 +4095,58 @@ class IndexTests(unittest.TestCase, Util):
                 self.assertEqual(a.find(v, i, j, 0), ref_l)
                 self.assertEqual(a.find(v, i, j, 1), ref_r)
 
+    def test_sub_scalar(self):
+        # Exercise scalar sub-bitarray search on short ranges.
+        for _ in range(20):
+            for m in list(range(2, 10)) + [15, 16, 20, 31, 50, 100]:
+                a = urandom_2(randrange(m, m + 40))
+                b = urandom_2(m)
+                s, t = a.to01(), b.to01()
+                start = randint(-len(a) - 5, len(a) + 5)
+                stop = randint(-len(a) - 5, len(a) + 5)
+                self.assertEqual(a.find(b, start, stop),
+                                 s.find(t, start, stop))
+                self.assertEqual(a.find(b, start, stop, 1),
+                                 s.rfind(t, start, stop))
+                self.assertEqual(a.count(b, start, stop),
+                                 s.count(t, start, stop))
+
+    def test_sub_tables(self):
+        # Place the only match beyond the scalar prefixes searched in either
+        # direction, thereby forcing both find operations to use the tables.
+        pattern_lengths = list(range(2, 10)) + [15, 16, 20, 31, 50, 100]
+        padding = 2001  # greater than FIND_SCALAR_WORK // 2
+
+        for endian in ENDIANS:
+            for m in pattern_lengths:
+                t = ''.join('1' if i % 3 == 0 else '0' for i in range(m))
+                b = bitarray(t, self.opposite_endian(endian))
+
+                for shift in range(8):
+                    pos = padding + shift
+                    a = zeros(2 * (padding + m) + shift + 8, endian)
+                    a[pos:pos + m] = b
+
+                    self.assertEqual(a.find(b), pos)
+                    self.assertEqual(a.find(b, right=True), pos)
+                    self.assertEqual(a.count(b), 1)
+
+    def test_large_sub(self):
+        N = 5_000
+        a = bitarray(N, choice(ENDIANS))
+        a.extend(urandom_2(N, a.endian))
+
+        for _ in range(10):
+            for n in [randint(2, 100), randint(100, N - 100), N - 100]:
+                i = randint(N, len(a) - n)
+                b = bitarray(a[i : i + n], choice(ENDIANS))
+                if not b[0]:
+                    continue
+                self.assertEqual(len(b), n)
+                # First bit is one, so b cannot match within the zero prefix
+                pos = a.find(b)
+                self.assertTrue(N <= pos <= i)
+
     def test_unaligned_buffers(self):
         for n in range(20):
             for endian in ENDIANS:
@@ -4701,8 +4772,7 @@ class FileTests(unittest.TestCase, Util):
                 self.assertTrue(info.imported)
                 self.assertEqual(a, zeros(8000))
                 a[::2] = True
-                # not sure this is necessary, without 'del a', I get:
-                # BufferError: cannot close exported pointers exist
+                # release the exported buffer before closing the mmap
                 del a
 
         self.assertEqual(self.read_file(), 1000 * b'\x55')
@@ -4722,6 +4792,23 @@ class FileTests(unittest.TestCase, Util):
             a[::4] = 1
 
         self.assertEqual(self.read_file(), 1000 * b'\x33')
+
+    def test_mmap_release(self):
+        with open(self.tmpfname, 'wb') as fo:
+            fo.write(100 * b'\0')
+
+        with open(self.tmpfname, 'r+b') as f:
+            with mmap.mmap(f.fileno(), 0) as mapping:
+                a = bitarray(buffer=mapping, endian='big')
+                info = a.buffer_info()
+                self.assertFalse(info.readonly)
+                self.assertTrue(info.imported)
+                self.assertFalse(a.any())
+                a[::8] = True
+                # release the exported buffer before closing the mmap
+                a._release()
+
+        self.assertEqual(self.read_file(), 100 * b'\x80')
 
     @unittest.skipIf(is_pypy, "skip test on PyPy")
     def test_mmap_readonly(self):
@@ -5536,6 +5623,58 @@ class BufferImportTests(unittest.TestCase, Util):
         self.assertRaises(BufferError, a.remove, 1)
         self.assertRaises(BufferError, a.__delitem__, 0)
         self.check_obj(a)
+
+
+class ReleaseBufferTests(unittest.TestCase, Util):
+
+    def test_release(self):
+        b = bytearray(b'ab')
+        a = bitarray(buffer=b)
+        self.assertTrue(a.buffer_info().imported)
+        self.assertEqual(len(a), 16)
+        for _ in range(2):
+            a._release()
+            self.assertFalse(a.buffer_info().imported)
+            self.assertEqual(len(a), 0)
+            self.check_obj(a)
+        b.extend(b"c")
+
+    def test_not_imported(self):
+        s = "01111011110011"
+        a = bitarray(s)
+        a._release()
+        self.assertEqual(a.to01(), s)
+        v = memoryview(a)
+        a._release()
+        self.assertEqual(a.to01(), s)
+
+    def test_readonly(self):
+        a = bitarray(buffer=b"ab")
+        a._release()
+        self.assertTrue(a.readonly)
+        self.assertEqual(len(a), 0)
+
+    def test_frozenbitarray(self):
+        a = frozenbitarray(buffer=b"ab")
+        self.assertTrue(a.readonly)
+        self.assertRaises(TypeError, a._release)
+
+    @unittest.skipIf(is_pypy, "skip test on PyPy")
+    def test_export(self):
+        b = bytearray([123, 86])
+        a = bitarray(buffer=b)
+        v = memoryview(a)
+        for _ in range(2):
+            info = a.buffer_info()
+            self.assertEqual(info.alloc, 0)
+            self.assertTrue(info.imported)
+            self.assertEqual(info.exports, 1)
+            self.assertEqual(len(a), 16)
+            self.assertRaises(BufferError, a._release)
+            self.check_obj(a)
+        v.release()
+        a._release()
+
 
 # --------------------------- Buffer Export ---------------------------------
 

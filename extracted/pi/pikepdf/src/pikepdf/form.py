@@ -358,7 +358,9 @@ class TextField(_FieldWrapper):
     def value(self, value: str) -> None:
         # Coerce the value into something acceptable if it isn't
         if not self.is_multiline:
-            value = value.replace('\n', '')
+            # A field value separates its lines with CR, LF or CRLF, so a
+            # single-line field has to drop all three.
+            value = value.replace('\r', '').replace('\n', '')
         # With ignore_max_length, /MaxLen is not read, so a malformed one does
         # not block filling the field.
         max_length = None if self._form.ignore_max_length else self.max_length
@@ -545,7 +547,7 @@ class RadioButtonOption:
     def checked(self, value: bool) -> None:
         if value:
             self._group.value = self.on_value
-        else:
+        elif self.checked:
             self._group.value = Name.Off
 
 
@@ -654,14 +656,15 @@ class ChoiceField(_FieldWrapper):
         if not self.allow_edit:
             # Prevent setting a value not in the option list, unless the field is
             # editable
+            # As in `options`, a missing or malformed /Opt means no options.
             okay = False
-            for index, opt in enumerate(self._field.obj.Opt):
+            for index, opt in enumerate(self._field.obj.get_list('/Opt', [])):
                 option = ChoiceFieldOption(self, cast('String | Array', opt), index)
                 if option.export_value == value:
                     okay = True
                     break
             if not okay:
-                raise ValueError("Not a valid option for this choice field:", value)
+                raise ValueError(f"Not a valid option for this choice field: {value!r}")
         # None is not accepted by set_value and raises TypeError
         self._field.set_value(value, self._form.generate_appearances is None)  # type: ignore[arg-type]
         # Generate appearance streams if requested.
@@ -1038,6 +1041,7 @@ class _DaInfo:
             )
         # Load styling information from the DA
         font_family_obj, font_size_obj = tf_inst.operands
+        font_family = cast(Name, font_family_obj)
         font_size: Decimal
         if font_size_obj == 0:
             # It is allowed for the font_size to be zero, which is supposed to indicate
@@ -1045,13 +1049,21 @@ class _DaInfo:
             # of the actual text and scale it to fit in the bounding box. I feel like
             # supporting this is out of scope for now, but it could be supported in the
             # future. For now, we'll pretend it was 11pt.
-            da = da.replace(b'0 Tf', b'11 Tf')
+            #
+            # The size is appended as an operator of its own rather than patched into
+            # the DA's bytes. Zero is a number, not a spelling: `0.0`, `.0` and `0.00`
+            # all reach this branch, and replacing the literal b'0 Tf' in them yields
+            # 0.11, .11 and 0.011 -- text drawn at a fraction of the size the layout
+            # below is measured for. A later Tf wins, so this sets the size whatever
+            # the file wrote.
             font_size = Decimal(11)
+            substitution = ContentStreamBuilder()
+            substitution.set_text_font(font_family, font_size)
+            da = da + b'\n' + substitution.build()
         else:
             # In explicit conversion mode the operand is a pikepdf.Integer or Real,
             # which Decimal() refuses, so unbox it to an int or Decimal first.
             font_size = Decimal(unbox(font_size_obj))
-        font_family = cast(Name, font_family_obj)
         font = SimpleFont.load(font_family, field.default_resources)
         matrix: Matrix | None = (
             cast(Matrix, tm_inst.operands[0]) if tm_inst is not None else None
@@ -1145,7 +1157,14 @@ def _layout_multiline_text(
         line_words: list[bytes] = []
         for word in line.split():
             word_len = Decimal(font.text_width(word, font_size))
-            if line_width + word_spacing + word_len > width:
+            # A space is drawn between two words, so the first word of a line is not
+            # charged for one. Charging it measured every line a space wider than the
+            # line that gets drawn, which wrapped a word that would have fit, and a
+            # line with nothing on it yet wrapped to an empty line before its first
+            # word. A word too long for the box still overflows to the right, as the
+            # known issues above say it does.
+            spacing = word_spacing if line_words else Decimal(0)
+            if line_words and line_width + spacing + word_len > width:
                 # Wrap if too long
                 content.show_text(b' '.join(line_words))
                 content.move_cursor_new_line()
@@ -1154,7 +1173,7 @@ def _layout_multiline_text(
             else:
                 # Append to end of current line
                 line_words.append(word)
-                line_width += word_spacing + word_len
+                line_width += spacing + word_len
         if line_words:
             # Show last line
             content.show_text(b' '.join(line_words))

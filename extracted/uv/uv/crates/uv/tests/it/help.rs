@@ -23,6 +23,79 @@ fn cert_is_limited_to_pip() {
 }
 
 #[test]
+fn python_fetch_is_rejected() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    uv_snapshot!(context.filters(), context.command()
+        .arg("--python-fetch=never")
+        .arg("version"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: unexpected argument '--python-fetch' found
+
+      tip: a similar argument exists: '--python-preference'
+
+    Usage: uv --cache-dir [CACHE_DIR] <COMMAND>
+
+    For more information, try '--help'.
+    ");
+}
+
+#[test]
+fn isolated_is_not_global() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    uv_snapshot!(context.filters(), context.command()
+        .arg("--isolated")
+        .arg("run")
+        .arg("--help"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: unexpected argument '--isolated' found
+
+      tip: 'run --isolated' exists
+
+    Usage: uv --cache-dir [CACHE_DIR] <COMMAND>
+
+    For more information, try '--help'.
+    ");
+}
+
+#[test]
+fn venv_system_is_rejected() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    uv_snapshot!(context.filters(), context.venv().arg("--system"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: unexpected argument '--system' found
+
+      tip: a similar argument exists: '--system-certs'
+
+    Usage: uv venv --cache-dir [CACHE_DIR] --system-certs [PATH]
+
+    For more information, try '--help'.
+    ");
+}
+
+#[test]
+fn venv_no_system_is_rejected() {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    uv_snapshot!(context.filters(), context.venv().arg("--no-system"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: unexpected argument '--no-system' found
+
+      tip: a similar argument exists: '--no-system-certs'
+
+    Usage: uv venv --cache-dir [CACHE_DIR] [PATH]
+
+    For more information, try '--help'.
+    ");
+}
+
+#[test]
 fn help() {
     let context = uv_test::test_context_with_versions!(&[]);
 
@@ -459,11 +532,13 @@ fn help_subcommand() {
           --tls-ca-store <STORE>
               Choose CA stores for TLS.
 
-              By default, uv uses bundled Mozilla root certificates (`bundled`). These let uv verify
-              HTTPS connections even in minimal containers without a system CA store.
-
               Use `system` to trust root certificates in the system store, such as those installed by
-              your organization for a corporate proxy.
+              your organization for a corporate proxy. This is the default on macOS and Windows.
+
+              On Linux, uv uses bundled Mozilla root certificates (`bundled`) by default. These let uv
+              verify HTTPS connections even in minimal containers without a system CA store. A future
+              release will prefer the system store on Linux. To try the new default, enable the
+              `system-certs-default` preview feature.
 
               To trust both stores, separate them with a comma (`--tls-ca-store system,bundled`). Use
               this combination with caution, as it can restore trust in roots removed from the system
@@ -780,11 +855,13 @@ fn help_subsubcommand() {
           --tls-ca-store <STORE>
               Choose CA stores for TLS.
 
-              By default, uv uses bundled Mozilla root certificates (`bundled`). These let uv verify
-              HTTPS connections even in minimal containers without a system CA store.
-
               Use `system` to trust root certificates in the system store, such as those installed by
-              your organization for a corporate proxy.
+              your organization for a corporate proxy. This is the default on macOS and Windows.
+
+              On Linux, uv uses bundled Mozilla root certificates (`bundled`) by default. These let uv
+              verify HTTPS connections even in minimal containers without a system CA store. A future
+              release will prefer the system store on Linux. To try the new default, enable the
+              `system-certs-default` preview feature.
 
               To trust both stores, separate them with a comma (`--tls-ca-store system,bundled`). Use
               this combination with caution, as it can restore trust in roots removed from the system
