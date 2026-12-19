@@ -126,6 +126,9 @@ def _run_preflight(config: JobConfig) -> None:
         if config.source_jobs:
             return
         for agent in config.agents:
+            AgentFactory.check_atif_versions(
+                agent, config.atif_versions, config.atif_allow_major_conversion
+            )
             if config.user_agent is not None:
                 AgentFactory.run_preflight(
                     agent,
@@ -140,6 +143,11 @@ def _run_preflight(config: JobConfig) -> None:
                     or config.install_only,
                 )
         if config.user_agent is not None:
+            AgentFactory.check_atif_versions(
+                config.user_agent,
+                config.atif_versions,
+                config.atif_allow_major_conversion,
+            )
             AgentFactory.run_preflight(
                 config.user_agent,
                 skip_credential_checks=config.skip_credential_checks
@@ -1517,6 +1525,26 @@ def build_job_config(
             rich_help_panel="Agent",
         ),
     ] = False,
+    atif_version: Annotated[
+        list[str] | None,
+        Option(
+            "--atif-version",
+            help="ATIF major version to write. Repeatable. Comma-separated values are also accepted.",
+            rich_help_panel="Agent",
+            show_default=False,
+            hidden=True,
+        ),
+    ] = None,
+    atif_allow_major_conversion: Annotated[
+        bool,
+        Option(
+            "--atif-allow-major-conversion",
+            help="Convert between ATIF major versions for a version an agent "
+            "cannot write natively.",
+            rich_help_panel="Agent",
+            hidden=True,
+        ),
+    ] = False,
     dry_run: Annotated[
         bool,
         Option(
@@ -1838,6 +1866,12 @@ def build_job_config(
         )
     if skip_credential_checks:
         config["skip_credential_checks"] = True
+    if atif_version is not None:
+        config["atif_versions"] = [
+            version.strip() for value in atif_version for version in value.split(",")
+        ]
+    if atif_allow_major_conversion:
+        config["atif_allow_major_conversion"] = True
     if debug:
         config["debug"] = debug
 

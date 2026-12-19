@@ -4,6 +4,7 @@ import abc
 import json
 import weakref
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar, cast
 from uuid import uuid4
@@ -55,8 +56,9 @@ from openai.types.responses.response_reasoning_item import ResponseReasoningItem
 from pydantic import BaseModel
 from typing_extensions import assert_never
 
+from . import _debug
 from ._tool_identity import FunctionToolLookupKey, get_function_tool_lookup_key, tool_trace_name
-from .exceptions import AgentsException, ModelBehaviorError, UserError
+from .exceptions import AgentsException, ModelBehaviorError, UserError, _mark_error_data_redacted
 from .logger import logger
 from .tool import (
     ToolOrigin,
@@ -470,6 +472,9 @@ class ToolCallOutputItem(RunItemBase[Any]):
         if isinstance(self.raw_item, dict):
             payload = dict(self.raw_item)
             payload_type = payload.get("type")
+            if payload_type == "function_call_output" and isinstance(payload.get("output"), list):
+                # Request filters can edit structured output without rewriting the run item.
+                payload["output"] = deepcopy(payload["output"])
             if payload_type == "shell_call_output":
                 payload = dict(payload)
                 payload.pop("status", None)
@@ -581,6 +586,9 @@ class ToolApprovalItem(RunItemBase[Any]):
         repr=False,
     )
     """Canonical function-tool lookup metadata when the approval targets a function tool."""
+
+    _mcp_request_id: str | None = field(default=None, kw_only=True, repr=False)
+    """Live request identity for per-call local MCP decisions, renewed on restore."""
 
     def __post_init__(self) -> None:
         """Populate tool_name from the raw item if not provided."""
@@ -866,16 +874,22 @@ class ItemHelpers:
                     else output_type_adapter.validate_python(output)
                 )
             except pydantic.ValidationError as error:
-                raise UserError(
+                schema_error = UserError(
                     "Function tool output does not match its declared output schema."
-                ) from error
+                )
+                if _debug.DONT_LOG_TOOL_DATA:
+                    _mark_error_data_redacted(schema_error)
+                raise schema_error from error
             dumped_output = output_type_adapter.dump_python(
                 validated_output,
                 mode="json",
                 by_alias=True,
             )
             if not isinstance(dumped_output, Mapping):
-                raise UserError("Function tool output schema requires a JSON object.")
+                schema_error = UserError("Function tool output schema requires a JSON object.")
+                if _debug.DONT_LOG_TOOL_DATA:
+                    _mark_error_data_redacted(schema_error)
+                raise schema_error
             converted_output = json.dumps(
                 dict(dumped_output),
                 ensure_ascii=False,
@@ -886,13 +900,17 @@ class ItemHelpers:
                 try:
                     dumped_output = json.loads(output)
                 except json.JSONDecodeError as error:
-                    raise UserError(
-                        "Function tool output schema requires a JSON object."
-                    ) from error
+                    schema_error = UserError("Function tool output schema requires a JSON object.")
+                    if _debug.DONT_LOG_TOOL_DATA:
+                        _mark_error_data_redacted(schema_error)
+                    raise schema_error from error
             else:
                 dumped_output = _JSON_OUTPUT_ADAPTER.dump_python(output, mode="json")
             if not isinstance(dumped_output, Mapping):
-                raise UserError("Function tool output schema requires a JSON object.")
+                schema_error = UserError("Function tool output schema requires a JSON object.")
+                if _debug.DONT_LOG_TOOL_DATA:
+                    _mark_error_data_redacted(schema_error)
+                raise schema_error
             converted_output = json.dumps(
                 dict(dumped_output),
                 ensure_ascii=False,

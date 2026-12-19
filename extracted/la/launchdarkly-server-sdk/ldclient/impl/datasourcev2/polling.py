@@ -6,8 +6,9 @@ initializer, along with any required supporting classes and protocols.
 import json
 from abc import abstractmethod
 from collections import namedtuple
+from dataclasses import replace
 from threading import Event
-from typing import Generator, Mapping, Optional, Protocol, Tuple
+from typing import Generator, Optional, Protocol
 from urllib import parse
 
 import urllib3
@@ -20,12 +21,15 @@ from ldclient.config import (
 from ldclient.impl.datasource.feature_requester import FDV1_POLLING_ENDPOINT
 from ldclient.impl.datasourcev2.polling_common import (
     PollAction,
+    PollingResponse,
     fdv1_polling_payload_to_changeset,
     map_polling_result,
     polling_payload_to_changeset,
     polling_result_to_basis
 )
+from ldclient.impl.datasystem.protocolv2 import Goodbye
 from ldclient.impl.http import HTTPFactory, _base_headers
+from ldclient.impl.retry import POLLING_RESET_SUCCESSES
 from ldclient.impl.util import (
     UnsuccessfulResponseException,
     _Fail,
@@ -36,8 +40,8 @@ from ldclient.impl.util import (
 )
 from ldclient.interfaces import (
     BasisResult,
-    ChangeSet,
     ChangeSetBuilder,
+    DataSourceState,
     Initializer,
     Selector,
     SelectorStore,
@@ -48,7 +52,7 @@ from ldclient.interfaces import (
 FDV2_POLLING_ENDPOINT = "/sdk/poll"
 
 
-PollingResult = _Result[Tuple[ChangeSet, Mapping], str]
+PollingResult = _Result[PollingResponse, str]
 
 
 class Requester(Protocol):  # pylint: disable=too-few-public-methods
@@ -64,7 +68,7 @@ class Requester(Protocol):  # pylint: disable=too-few-public-methods
     def fetch(self, selector: Optional[Selector]) -> PollingResult:
         """
         Fetches the data for the given selector.
-        Returns a Result containing a tuple of ChangeSet and any request headers,
+        Returns a Result containing a PollingResponse,
         or an error if the data could not be retrieved.
         """
         raise NotImplementedError
@@ -107,14 +111,21 @@ class PollingDataSource(Initializer, Synchronizer):
         occurs.
         """
         log.info("Starting PollingDataSourceV2 synchronizer")
-        # The flags are not cleared here. Stop can occur before sync starts, and sync then ends at once.
+        # The number of successful polls in a row.
+        successes = 0
+        # A stop that comes before sync starts ends sync at once.
         while self._stop.is_set() is False:
             result = self._fetch(ss)
             if self._stop.is_set():
                 # Stop can occur while the request is in progress. The result is not reported.
                 break
             decision = map_polling_result(result)
-            yield decision.update
+            update = decision.update
+            if update is not None:
+                successes = successes + 1 if update.state == DataSourceState.VALID else 0
+                if successes == POLLING_RESET_SUCCESSES:
+                    update = replace(update, reset_threshold_met=True)
+                yield update
 
             if decision.control is PollAction.BREAK:
                 break
@@ -176,7 +187,7 @@ class Urllib3PollingRequester(Requester):
     def fetch(self, selector: Optional[Selector]) -> PollingResult:
         """
         Fetches the data for the given selector.
-        Returns a Result containing a tuple of ChangeSet and any request headers,
+        Returns a Result containing a PollingResponse,
         or an error if the data could not be retrieved.
         """
         query_params = {}
@@ -216,13 +227,10 @@ class Urllib3PollingRequester(Requester):
             )
 
         if response.status == 304:
-            return _Success(value=(ChangeSetBuilder.no_changes(), headers))
+            return _Success(value=PollingResponse(ChangeSetBuilder.no_changes(), headers))
 
         data = json.loads(response.data.decode("UTF-8"))
         etag = headers.get("ETag")
-
-        if etag is not None:
-            self._etag = etag
 
         log.debug(
             "%s response status:[%d] ETag:[%s]",
@@ -233,7 +241,13 @@ class Urllib3PollingRequester(Requester):
 
         changeset_result = polling_payload_to_changeset(data)
         if isinstance(changeset_result, _Success):
-            return _Success(value=(changeset_result.value, headers))
+            if isinstance(changeset_result.value, Goodbye):
+                # A goodbye carries no data, so its ETag is not stored.
+                return _Success(value=PollingResponse(ChangeSetBuilder.no_changes(), headers, goodbye=changeset_result.value))
+            # Store the ETag from every accepted response. Clear it when the
+            # response has none, so that the next request does not send an old ETag.
+            self._etag = etag
+            return _Success(value=PollingResponse(changeset_result.value, headers))
 
         return _Fail(
             error=changeset_result.error,
@@ -350,7 +364,7 @@ class Urllib3FDv1PollingRequester(Requester):
     def fetch(self, selector: Optional[Selector]) -> PollingResult:
         """
         Fetches the data for the given selector.
-        Returns a Result containing a tuple of ChangeSet and any request headers,
+        Returns a Result containing a PollingResponse,
         or an error if the data could not be retrieved.
         """
         query_params = {}
@@ -387,13 +401,10 @@ class Urllib3FDv1PollingRequester(Requester):
             )
 
         if response.status == 304:
-            return _Success(value=(ChangeSetBuilder.no_changes(), headers))
+            return _Success(value=PollingResponse(ChangeSetBuilder.no_changes(), headers))
 
         data = json.loads(response.data.decode("UTF-8"))
         etag = headers.get("ETag")
-
-        if etag is not None:
-            self._etag = etag
 
         log.debug(
             "%s response status:[%d] ETag:[%s]",
@@ -404,7 +415,10 @@ class Urllib3FDv1PollingRequester(Requester):
 
         changeset_result = fdv1_polling_payload_to_changeset(data)
         if isinstance(changeset_result, _Success):
-            return _Success(value=(changeset_result.value, headers))
+            # Store the ETag from every accepted response. Clear it when the
+            # response has none, so that the next request does not send an old ETag.
+            self._etag = etag
+            return _Success(value=PollingResponse(changeset_result.value, headers))
 
         return _Fail(
             error=changeset_result.error,

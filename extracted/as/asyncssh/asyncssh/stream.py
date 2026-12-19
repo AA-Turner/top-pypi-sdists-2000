@@ -29,7 +29,7 @@ from typing import Optional, Pattern, Set, Tuple, Union, cast
 
 from .constants import EXTENDED_DATA_STDERR
 from .logging import SSHLogger
-from .misc import MaybeAwait, BreakReceived, SignalReceived
+from .misc import MaybeAwait, BreakReceived, ProtocolError, SignalReceived
 from .misc import SoftEOFReceived, TerminalSizeChanged
 from .session import DataType, SSHClientSession, SSHServerSession
 from .session import SSHTCPSession, SSHUNIXSession, SSHTunTapSession
@@ -67,6 +67,10 @@ _OptSFTPServerFactory = Optional[SFTPServerFactory]
 
 
 _NEWLINE = object()
+
+# Maximum number of signals, breaks, and other exceptions which can be
+# queued on a stream before being read
+_MAX_QUEUED_EXCEPTIONS = 256
 
 
 class SSHReader(Generic[AnyStr]):
@@ -113,7 +117,7 @@ class SSHReader(Generic[AnyStr]):
 
            This method feeds data to the SSH session associated with
            this stream, providing compatibility with the
-           :meth:`feed_data() <asyncio.StreamReader.feed_data>` method
+           ``feed_data()`` method
            on :class:`asyncio.StreamReader`. This is mostly useful
            for testing.
 
@@ -126,7 +130,7 @@ class SSHReader(Generic[AnyStr]):
 
            This method feeds an end-of-file indication to the SSH session
            associated with this stream, providing compatibility with the
-           :meth:`feed_eof() <asyncio.StreamReader.feed_data>` method
+           :meth:`feed_eof() <asyncio.StreamReader.feed_eof>` method
            on :class:`asyncio.StreamReader`. This is mostly useful
            for testing.
 
@@ -137,9 +141,9 @@ class SSHReader(Generic[AnyStr]):
     async def read(self, n: int = -1) -> AnyStr:
         """Read data from the stream
 
-           This method is a coroutine which reads up to `n` bytes
-           or characters from the stream. If `n` is not provided or
-           set to `-1`, it reads until EOF or a signal is received.
+           This method is a coroutine which reads up to ``n`` bytes
+           or characters from the stream. If ``n`` is not provided or
+           set to ``-1``, it reads until EOF or a signal is received.
 
            If EOF is received and the receive buffer is empty, an
            empty `bytes` or `str` object is returned.
@@ -160,9 +164,9 @@ class SSHReader(Generic[AnyStr]):
         """Read one line from the stream
 
            This method is a coroutine which reads one line, ending in
-           `'\\n'`.
+           ``'\\n'``.
 
-           If EOF is received before `'\\n'` is found, the partial
+           If EOF is received before ``'\\n'`` is found, the partial
            line is returned. If EOF is received and the receive buffer
            is empty, an empty `bytes` or `str` object is returned.
 
@@ -179,20 +183,20 @@ class SSHReader(Generic[AnyStr]):
 
     async def readuntil(self, separator: object,
                         max_separator_len = 0) -> AnyStr:
-        """Read data from the stream until `separator` is seen
+        """Read data from the stream until ``separator`` is seen
 
            This method is a coroutine which reads from the stream until
            the requested separator is seen. If a match is found, the
            returned data will include the separator at the end.
 
-           The `separator` argument can be a single `bytes` or `str`
+           The ``separator`` argument can be a single `bytes` or `str`
            value, a sequence of multiple `bytes` or `str` values,
            or a compiled regex (`re.Pattern`) to match against,
            returning data as soon as a matching separator is found
            in the stream.
 
            When passing a regex pattern as the separator, the
-           `max_separator_len` argument should be set to the
+           ``max_separator_len`` argument should be set to the
            maximum length of an expected separator match. This
            can greatly improve performance, by minimizing how far
            back into the stream must be searched for a match.
@@ -209,7 +213,7 @@ class SSHReader(Generic[AnyStr]):
 
            If EOF or a signal is received before a match occurs, an
            :exc:`IncompleteReadError <asyncio.IncompleteReadError>`
-           is raised and its `partial` attribute will contain the
+           is raised and its ``partial`` attribute will contain the
            data in the stream prior to the EOF or signal.
 
            If the next data in the stream is a signal, the signal is
@@ -226,9 +230,9 @@ class SSHReader(Generic[AnyStr]):
            This method is a coroutine which reads exactly n bytes or
            characters from the stream.
 
-           If EOF or a signal is received in the stream before `n`
+           If EOF or a signal is received in the stream before ``n``
            bytes are read, an :exc:`IncompleteReadError
-           <asyncio.IncompleteReadError>` is raised and its `partial`
+           <asyncio.IncompleteReadError>` is raised and its ``partial``
            attribute will contain the data before the EOF or signal.
 
            If the next data in the stream is a signal, the signal is
@@ -386,6 +390,7 @@ class SSHStreamSession(Generic[AnyStr]):
         self._read_paused = False
         self._write_paused = False
         self._recv_buf_len = 0
+        self._recv_exc_count = 0
         self._recv_buf: _RecvBufMap[AnyStr] = {None: []}
         self._read_locks: _ReadLocks = {None: asyncio.Lock()}
         self._read_waiters: _ReadWaiters = {None: None}
@@ -489,6 +494,7 @@ class SSHStreamSession(Generic[AnyStr]):
             if exc:
                 for datatype in self._read_waiters:
                     self._recv_buf[datatype].append(exc)
+                    self._recv_exc_count += 1
 
             self.eof_received()
 
@@ -547,6 +553,7 @@ class SSHStreamSession(Generic[AnyStr]):
                             break
                         else:
                             exc = cast(Exception, recv_buf.pop(0))
+                            self._recv_exc_count -= 1
 
                             if isinstance(exc, SoftEOFReceived):
                                 n = 0
@@ -634,6 +641,7 @@ class SSHStreamSession(Generic[AnyStr]):
                                 cast(bytes, buf), None)
                         else:
                             exc = recv_buf.pop(0)
+                            self._recv_exc_count -= 1
 
                             if isinstance(exc, SoftEOFReceived):
                                 return buf
@@ -778,7 +786,18 @@ class SSHServerStreamSession(SSHStreamSession[AnyStr],
     def exception_received(self, exc: Exception) -> None:
         """Handle an incoming exception on the channel"""
 
-        self._recv_buf[None].append(exc)
+        recv_buf = self._recv_buf[None]
+
+        if isinstance(exc, TerminalSizeChanged) and recv_buf and \
+                isinstance(recv_buf[-1], TerminalSizeChanged):
+            # Only the most recent of consecutive size changes matters
+            recv_buf[-1] = exc
+        elif self._recv_exc_count >= _MAX_QUEUED_EXCEPTIONS:
+            raise ProtocolError('Too many unread session events')
+        else:
+            recv_buf.append(exc)
+            self._recv_exc_count += 1
+
         self._unblock_read(None)
 
     def break_received(self, msec: int) -> bool:
@@ -857,13 +876,18 @@ class SSHTunTapStreamSession(SSHSocketStreamSession[bytes], SSHTunTapSession):
 
         recv_buf = self._recv_buf[datatype]
 
-        while not self._eof_received:
+        while True:
             if recv_buf:
+                if isinstance(recv_buf[0], Exception):
+                    exc = cast(Exception, recv_buf.pop(0))
+                    self._recv_exc_count -= 1
+                    raise exc
+
                 data = cast(bytes, recv_buf.pop(0))
                 self._recv_buf_len -= len(data)
                 self._maybe_resume_reading()
                 return data
+            elif self._eof_received:
+                return b''
             else:
                 await self._block_read(datatype)
-
-        return b''

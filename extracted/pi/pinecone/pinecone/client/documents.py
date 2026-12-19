@@ -22,6 +22,7 @@ from pinecone._internal.keyword_only import keyword_only_methods
 from pinecone._internal.validation import require_in_range, validate_request_timeout
 from pinecone.models.batch import BatchResult
 from pinecone.models.documents.document import DocumentRecord, UpdateDocumentRecord
+from pinecone.models.documents.fusion import RrfFusion
 from pinecone.models.documents.responses import (
     DeleteDocumentsResponse,
     FetchDocumentsResponse,
@@ -46,6 +47,7 @@ class Documents:
     A schema-based index stores JSON documents instead of raw vectors. Every
     document carries the reserved ``_id`` key; every other key is a field of
     your own, either declared in the index schema or free-form metadata.
+
     Accessed via :attr:`~pinecone.index.Index.documents`. Not constructed
     directly; the parent :class:`~pinecone.index.Index` builds and caches
     its own instance on first access.
@@ -115,11 +117,12 @@ class Documents:
         ``dense_vector`` field is required, and so is every ``string`` field
         declared with ``embed``, because Pinecone embeds its text on write.
         ``sparse_vector`` fields, ``string`` fields with only ``sparse_embed``
-        or full-text search, and metadata are optional. Each document also
-        needs at least one searchable schema field: a vector field, or a
-        ``string`` field with full-text search, ``embed`` or ``sparse_embed``.
-        The server rejects a document that breaks either rule with a 400 that
-        names the document and the fields it needs.
+        or full-text search, and metadata are optional.
+
+        Each document also needs at least one searchable schema field: a
+        vector field, or a ``string`` field with full-text search, ``embed``
+        or ``sparse_embed``. The server rejects a document that breaks either
+        rule with a 400 that names the document and the fields it needs.
 
         Pinecone applies the upsert asynchronously, so documents may not be
         immediately visible to :meth:`search` or :meth:`fetch`.
@@ -143,11 +146,11 @@ class Documents:
             documents: The documents to upsert. Each element is a dict with an
                 ``_id`` key or a
                 :class:`~pinecone.models.documents.document.DocumentRecord`.
-                The server limits a request by document count (a lower count
-                on an index with an ``embed`` or ``sparse_embed`` field) and by
-                encoded size, so documents that carry large fields, such as
-                high-dimensional dense vectors, fit fewer per request. For
-                large lists, or documents of unknown size, use
+                The server limits a request by document count and by
+                encoded size. The count limit is lower on an index with an
+                ``embed`` or ``sparse_embed`` field. Documents that carry large
+                fields, such as high-dimensional dense vectors, fit fewer per
+                request. For large lists, or documents of unknown size, use
                 :meth:`batch_upsert`, which handles the size limit.
             timeout (float | None): Per-request timeout in seconds. Overrides
                 the client-level default for this call only. Must be greater
@@ -238,23 +241,28 @@ class Documents:
         Splits *documents* into chunks of *batch_size* and submits them
         through the host's admission gate. Concurrency is bounded by
         *max_concurrency* and by the host's adaptive concurrency limit,
-        whichever is lower, so a struggling backend applies backpressure
-        instead of being handed every batch at once. Per-batch HTTP failures
-        are captured in the returned
+        whichever is lower. So when the index throttles writes or returns
+        retryable errors, the SDK sends fewer batches at once instead of
+        handing it every batch together.
+
+        Per-batch HTTP failures are captured in the returned
         :class:`~pinecone.models.batch.BatchResult` rather than raised, so one
         failed batch does not abort the rest; retry only the failures by
         passing ``result.failed_items`` back in.
 
-        Requests are limited by encoded size as well as document count. When
-        the server rejects a batch as too large (HTTP 413, or on an index
-        that embeds text, a 400 saying the request size, which counts the
-        vectors derived from that text, exceeds the limit), the batch is
-        halved and each half resent, recursively, so documents of any size
-        are sent without choosing a *batch_size* by trial and error. A single
-        document that is itself over the limit cannot be split: it is
-        reported in ``result.failed_items`` with ``retryable=False``. A split
-        batch can land in part: ``failed_items`` lists only the pieces that
-        were rejected, and several ``result.errors`` rows can share one
+        Requests are limited by encoded size as well as document count. The
+        server rejects a batch over the size limit with a
+        :exc:`~pinecone.errors.exceptions.PayloadTooLargeError`, or, on an
+        index that embeds text, with a 400 saying the request size exceeds the
+        limit. That request size counts the vectors derived from the text.
+
+        When the server rejects a batch as too large, the batch is halved and
+        each half resent, recursively, so documents of any size are sent
+        without choosing a *batch_size* by trial and error. A single document
+        that is itself over the limit cannot be split: it is reported in
+        ``result.failed_items`` with ``retryable=False``. A split batch can
+        land in part: ``failed_items`` lists only the pieces that were
+        rejected, and several ``result.errors`` rows can share one
         ``batch_index``.
 
         Args:
@@ -263,21 +271,21 @@ class Documents:
                 ``_id`` key or a :class:`~pinecone.models.documents.document.DocumentRecord`;
                 IDs must be unique across the whole list. Each document must
                 also carry every ``dense_vector`` field and every ``string``
-                field declared with ``embed``; ``sparse_vector`` fields,
+                field declared with ``embed``. ``sparse_vector`` fields,
                 ``sparse_embed``-only or full-text-only ``string`` fields, and
-                metadata are optional, but each document needs at least one
+                metadata are optional. Each document needs at least one
                 searchable schema field (see :meth:`upsert`). One document that
                 breaks these rules fails its whole batch with a 400, recorded
                 in ``result.errors`` with ``retryable=False``; fix the
                 documents before resending.
             batch_size (int): Maximum documents per request. Defaults to 50.
                 On an index with an ``embed`` or ``sparse_embed`` field, the
-                server accepts fewer documents per request, and a batch over
-                that count fails with a 400 instead of being split; the default
-                fits within it. A batch the server rejects as too large by
-                encoded size is halved and resent, so on any other index a
-                *batch_size* above what fits by size is safe, at the cost of
-                the rejected requests.
+                server accepts fewer documents per request. A batch over that
+                count fails with a 400 instead of being split; the default fits
+                within it. A batch the server rejects as too large by encoded
+                size is halved and resent. On any other index, a *batch_size*
+                above what fits by size is therefore safe, at the cost of the
+                rejected requests.
             max_concurrency (int | None): Upper bound on concurrent requests.
                 ``None`` (default) means 8. The admission gate's adaptive
                 limit for the host applies on top of whatever is passed.
@@ -401,6 +409,7 @@ class Documents:
         top_k: int,
         include_fields: Sequence[str] | None = None,
         filter: Mapping[str, Any] | None = None,
+        fusion: RrfFusion | Mapping[str, Any] | None = None,
         timeout: float | None = None,
     ) -> SearchDocumentsResponse:
         """Search documents in a namespace using one or more scoring methods.
@@ -409,37 +418,42 @@ class Documents:
         ``top_k`` best. A clause scores by dense or sparse vector similarity,
         BM25 text relevance, a Lucene query string, or similarity to query
         text that Pinecone embeds with the model of a field declared with
-        ``embed`` or ``sparse_embed``.
+        ``embed`` or ``sparse_embed``. Pass ``fusion`` to merge the rankings
+        of several clauses into one, such as a keyword clause and a semantic
+        clause in a hybrid search.
 
         Args:
             namespace (str): Namespace to search (required, non-empty).
-            score_by: Scoring methods to rank documents by, as a list. Wrap a
-                single clause as ``[clause]``.
-                Items are typed variants
+            score_by: Clauses to rank documents by, as a list; wrap one
+                clause as ``[clause]``. Each is a typed clause
                 (:class:`~pinecone.models.documents.score_by.TextQuery`,
                 :class:`~pinecone.models.documents.score_by.QueryStringQuery`,
                 :class:`~pinecone.models.documents.score_by.DenseVectorQuery`,
                 :class:`~pinecone.models.documents.score_by.SparseVectorQuery`,
                 :class:`~pinecone.models.documents.score_by.EmbedQuery`,
                 :class:`~pinecone.models.documents.score_by.SparseEmbedQuery`)
-                or plain dicts with a ``type`` key. A dict clause with a key
-                its type does not define, such as ``boost``, is rejected with a
-                :exc:`PineconeValueError` rather than dropped. ``text`` and
-                ``query_string`` clauses may be combined; a ``dense_vector``,
-                ``sparse_vector``, ``embed`` or ``sparse_embed`` clause must
-                appear alone. Combined clauses are OR'd, not AND'd: a document
+                or a dict with a ``type`` key, which is sent as given. A
+                numpy array or scalar in a dict clause is sent as a list or
+                number, and a ``Decimal`` as an int when it is a whole
+                number and as a float otherwise. A ``dense_vector``,
+                ``sparse_vector``, ``embed`` or ``sparse_embed`` clause
+                combines with other clauses only through ``fusion``. Without
+                ``fusion``, combined clauses are OR'd, not AND'd: a document
                 that matches any clause is returned, and one that matches
                 several scores the sum of the scores from each clause it
-                matches. A ``text`` clause naming several ``fields`` works the
-                same way across those fields. Repeating a clause or naming a
-                field twice scores it once, so repeating a clause does not
-                up-weight it. Writing one query as both a ``text`` and a
-                ``query_string`` clause is not a repeat: a document matching
-                both scores the sum of the two. To weight a term, give it a ``^N`` boost in a
+                matches. A ``text`` clause naming
+                several ``fields`` works the same way across those fields.
+                Repeating a clause or naming a field twice scores it once, so
+                repeating a clause does not up-weight it. Writing one query as
+                both a ``text`` and a ``query_string`` clause is not a repeat:
+                a document matching both scores the sum of the two. To weight a
+                term, give it a ``^N`` boost in a
                 :class:`~pinecone.models.documents.score_by.QueryStringQuery`,
                 such as ``title:entropy^5``; a ``text`` clause has no boost. To
                 require several terms together, use ``AND`` inside one
-                ``QueryStringQuery``.
+                ``QueryStringQuery``. With ``fusion``, every clause is its own
+                ranked list, so a clause given twice counts twice; weight a
+                clause through ``fusion`` instead.
             top_k (int): Number of top-ranked documents to return.
             include_fields: Document fields to include in each match.
                 Omitting it (the default) or passing ``[]`` returns only
@@ -453,31 +467,43 @@ class Documents:
                 ``None``.
                 Which operators a predicate may use depends on the field it names:
 
-                - A data field, one the schema declares to be searched (a vector field, or
-                  a string declared with ``full_text_search``, ``embed`` or
-                  ``sparse_embed``), rejects comparison operators such as ``$eq`` with a
-                  ``400``. Of these, a string whose text is stored and searchable takes
-                  the text-match operators: one declared with ``full_text_search``, or
-                  with ``embed`` or ``sparse_embed`` and the default ``store_text``
-                  (the server turns full-text search on for it). A ``store_text=False``
-                  string does not, and neither does a vector field. The operators are
-                  ``$match_phrase`` (the words as a contiguous, ordered phrase),
-                  ``$match_all`` (every word, in any order) and ``$match_any`` (at least
-                  one word).
-                - A metadata field, one the schema does not declare or declares only for
-                  filtering (an integer, float, boolean, string list, or a string with no
-                  search configuration), takes the comparison, set and logical operators
-                  (``$eq``, ``$in``, ``$gte`` and so on). A text-match operator on it is
-                  rejected with a ``400``.
+                - A data field is one the schema declares to be searched: a vector field,
+                  or a string declared with ``full_text_search``, ``embed`` or
+                  ``sparse_embed``. It rejects comparison operators such as ``$eq`` with
+                  a ``400``.
+                - A string whose text is stored and searchable takes the text-match
+                  operators: one declared with ``full_text_search``, or with ``embed`` or
+                  ``sparse_embed`` and the default ``store_text`` (the server turns
+                  full-text search on for it). A ``store_text=False`` string does not,
+                  and neither does a vector field.
+                - A metadata field is one the schema does not declare or declares only
+                  for filtering: an integer, float, boolean, string list, or a string
+                  with no search configuration. It takes the comparison, set and logical
+                  operators (``$eq``, ``$in``, ``$gte`` and so on). A text-match operator
+                  on it is rejected with a ``400``.
 
-                The two kinds combine under ``$and``.
+                Data fields and metadata fields combine under ``$and``. The text-match
+                operators are ``$match_phrase`` (the words as a contiguous, ordered phrase),
+                ``$match_all`` (every word, in any order) and ``$match_any`` (at least
+                one word).
+            fusion: Rank each ``score_by`` clause on its own and merge the
+                rankings, as an
+                :class:`~pinecone.models.documents.fusion.RrfFusion` or a dict
+                such as ``{"type": "rrf"}`` (sent as given). Needed to combine a
+                vector or embed clause with another clause, as in a hybrid
+                search. To weight one clause over another, give every clause an
+                ``alias``, each different, and set a
+                :class:`~pinecone.models.documents.fusion.FusionClause` for each
+                alias in :attr:`RrfFusion.clauses
+                <pinecone.models.documents.fusion.RrfFusion.clauses>`. A fused
+                match's ``score`` orders the results but is not a similarity.
             timeout (float | None): Per-request timeout in seconds. Overrides
                 the client-level default for this call only. Must be greater
                 than zero.
 
         Returns:
-            :class:`SearchDocumentsResponse` with ``matches`` (ordered from
-            most to least similar), ``namespace``, and ``usage``, whose
+            :class:`SearchDocumentsResponse` with ``matches`` (highest
+            ``score`` first), ``namespace``, and ``usage``, whose
             ``embed_total_tokens`` counts the query tokens Pinecone embedded
             when the server reports it. Each match
             is a :class:`~pinecone.models.documents.document.Document`,
@@ -486,25 +512,50 @@ class Documents:
 
         Raises:
             :exc:`PineconeValueError`: If ``namespace`` is empty, ``score_by``
-                is empty, has more clauses than one request accepts, or
-                combines a vector, ``embed`` or ``sparse_embed`` clause with any
-                other clause, or ``top_k`` is outside its accepted range.
+                is empty or has more clauses than one request accepts, or
+                ``top_k`` is outside its accepted range. Also raised if a
+                typed ``DenseVectorQuery``, ``SparseVectorQuery``,
+                ``EmbedQuery`` or ``SparseEmbedQuery`` is combined with another
+                clause without ``fusion``. A dict clause is sent as written,
+                and the server rejects that case with ``INVALID_ARGUMENT``.
                 Also raised if ``timeout`` is zero, negative or NaN.
-                Also raised if the request holds NaN or infinity, or a dict or list
-                that contains itself or nests too deeply to encode; nothing is
-                sent.
+                Also raised if the request holds NaN or infinity (including a
+                ``Decimal`` in ``score_by`` or ``fusion`` too large for a float),
+                or a dict or list that contains itself or nests too deeply to
+                encode; nothing is sent.
             :exc:`PineconeTypeError`: If ``top_k`` is not an integer (a bool is
-                not accepted), ``score_by`` is not a list of clauses (wrap a
-                single clause as ``[clause]``), holds an item that is neither a
-                dict nor one of the six clause types (such as a
-                :class:`~pinecone.models.vectors.search.SearchQuery`),
-                ``filter`` is not a dict (call ``.to_dict()`` on a
+                not accepted), or ``score_by`` is not a list of clauses (wrap a
+                single clause as ``[clause]``).
+                Also raised if ``score_by`` holds an item that is neither a
+                dict nor one of the six clause types, such as a
+                :class:`~pinecone.models.vectors.search.SearchQuery`.
+                Also raised if ``filter`` is not a dict (call ``.to_dict()`` on a
                 filter-builder :class:`~pinecone.utils.filter_builder.Condition`),
-                or ``include_fields`` is a bare ``str`` rather than a list.
+                ``fusion`` is neither a dict nor an
+                :class:`~pinecone.models.documents.fusion.RrfFusion`, or
+                ``include_fields`` is a bare ``str`` rather than a list.
                 Also raised if ``timeout`` is not a number.
                 Also raised if ``filter`` holds a value JSON cannot encode, such as
                 a numpy value, a ``Decimal`` or ``bytes``; nothing is sent, and the
                 message names the value's field.
+            :exc:`~pinecone.errors.exceptions.ApiError`: With error code
+                ``INVALID_ARGUMENT`` when the server rejects the search. Causes
+                include a ``fusion`` key matching no clause's ``alias``, an
+                ``alias`` on several clauses without ``fusion``, a dict vector
+                or embed clause combined with another clause without
+                ``fusion``, or a misspelled dict-clause key. The message
+                names the problem.
+            :exc:`~pinecone.errors.exceptions.FailedPreconditionError`: With
+                error code ``FAILED_PRECONDITION``, for one of two reasons that
+                only its ``message`` tells apart. If the message says rank
+                fusion is not enabled, ``fusion`` was set where rank fusion is
+                off, and retrying does not help: remove ``fusion`` and every
+                clause ``alias``, then search with one clause, or with only
+                ``text`` and ``query_string`` clauses. A Dedicated index scaling
+                up from zero replicas also raises it; retry once describing the
+                index reports ``read_capacity.status.state`` as ``"Ready"``.
+                At zero replicas the search fails with an ``ApiError`` until
+                the index is scaled up.
 
         Examples:
             >>> from pinecone import Pinecone, TextQuery
@@ -536,6 +587,32 @@ class Documents:
             article-101 0.92
             article-102 0.74
 
+            Hybrid search: rank by keywords and by meaning, then merge the two
+            rankings with reciprocal rank fusion, counting the keyword ranking
+            twice as much (here ``content`` is a string field declared with
+            ``full_text_search`` and ``embed``):
+
+            >>> from pinecone import EmbedQuery, FusionClause, RrfFusion
+            >>> response = idx.documents.search(
+            ...     namespace="published",
+            ...     top_k=5,
+            ...     score_by=[
+            ...         TextQuery(query="machine learning", fields=["content"], alias="lexical"),
+            ...         EmbedQuery(field="content", query="how computers learn", alias="semantic"),
+            ...     ],
+            ...     fusion=RrfFusion(
+            ...         clauses={
+            ...             "lexical": FusionClause(weight=2),
+            ...             "semantic": FusionClause(weight=1),
+            ...         },
+            ...     ),
+            ...     include_fields=["title"],
+            ... )
+            >>> for doc in response.matches:
+            ...     print(doc.id, doc.score, doc.title)
+            article-101 0.0492 Intro to vectors
+            article-102 0.0323 Advanced retrieval
+
         .. seealso::
            - :meth:`~pinecone.index.Index.search`: record search for
              legacy integrated indexes, through the legacy Records API.
@@ -549,6 +626,7 @@ class Documents:
             top_k=top_k,
             include_fields=include_fields,
             filter=filter,
+            fusion=fusion,
         )
         logger.info("Searching documents in namespace %r with top_k=%d", namespace, top_k)
         response = self._http.post(
@@ -584,24 +662,25 @@ class Documents:
                 fetch. Mutually exclusive with ``ids``.
                 Which operators a predicate may use depends on the field it names:
 
-                - A data field, one the schema declares to be searched (a vector field, or
-                  a string declared with ``full_text_search``, ``embed`` or
-                  ``sparse_embed``), rejects comparison operators such as ``$eq`` with a
-                  ``400``. Of these, a string whose text is stored and searchable takes
-                  the text-match operators: one declared with ``full_text_search``, or
-                  with ``embed`` or ``sparse_embed`` and the default ``store_text``
-                  (the server turns full-text search on for it). A ``store_text=False``
-                  string does not, and neither does a vector field. The operators are
-                  ``$match_phrase`` (the words as a contiguous, ordered phrase),
-                  ``$match_all`` (every word, in any order) and ``$match_any`` (at least
-                  one word).
-                - A metadata field, one the schema does not declare or declares only for
-                  filtering (an integer, float, boolean, string list, or a string with no
-                  search configuration), takes the comparison, set and logical operators
-                  (``$eq``, ``$in``, ``$gte`` and so on). A text-match operator on it is
-                  rejected with a ``400``.
+                - A data field is one the schema declares to be searched: a vector field,
+                  or a string declared with ``full_text_search``, ``embed`` or
+                  ``sparse_embed``. It rejects comparison operators such as ``$eq`` with
+                  a ``400``.
+                - A string whose text is stored and searchable takes the text-match
+                  operators: one declared with ``full_text_search``, or with ``embed`` or
+                  ``sparse_embed`` and the default ``store_text`` (the server turns
+                  full-text search on for it). A ``store_text=False`` string does not,
+                  and neither does a vector field.
+                - A metadata field is one the schema does not declare or declares only
+                  for filtering: an integer, float, boolean, string list, or a string
+                  with no search configuration. It takes the comparison, set and logical
+                  operators (``$eq``, ``$in``, ``$gte`` and so on). A text-match operator
+                  on it is rejected with a ``400``.
 
-                The two kinds combine under ``$and``.
+                Data fields and metadata fields combine under ``$and``. The text-match
+                operators are ``$match_phrase`` (the words as a contiguous, ordered phrase),
+                ``$match_all`` (every word, in any order) and ``$match_any`` (at least
+                one word).
             include_fields: Document fields to include in each document.
                 Omitting it (the default), ``[]``, or ``["*"]`` each return
                 every field; a list of names returns just those.
@@ -848,10 +927,12 @@ class Documents:
 
         Documents are selected either per ID with ``documents``, or in bulk
         with ``filter`` plus ``set_fields`` and/or ``remove_fields``. The two
-        shapes are mutually exclusive. Fields that are not mentioned are left
-        unchanged, and an update naming a document that does not exist is
-        accepted as a no-op rather than raising. An update in a namespace
-        that has never been written raises :exc:`NotFoundError`.
+        shapes are mutually exclusive.
+
+        Fields that are not mentioned are left unchanged, and an update naming
+        a document that does not exist is accepted as a no-op rather than
+        raising. An update in a namespace that has never been written raises
+        :exc:`NotFoundError`.
 
         Pinecone applies the update asynchronously. For a filtered update,
         ``response.matched_records`` is the point-in-time count of matching
@@ -893,12 +974,14 @@ class Documents:
 
         Raises:
             :exc:`PineconeValueError`: If ``namespace`` is empty,
-                ``documents`` is combined with any by-filter field, neither
-                ``documents`` nor ``filter`` is given, ``set_fields`` or
-                ``remove_fields`` is passed without ``filter``, ``filter`` is
-                an empty dict or carries no patch, ``documents`` is empty or
-                longer than one request accepts, or a patch is malformed; the
-                message names the offending position.
+                ``documents`` is combined with any by-filter field, or neither
+                ``documents`` nor ``filter`` is given.
+                Also raised if ``set_fields`` or ``remove_fields`` is passed
+                without ``filter``, or ``filter`` is an empty dict or carries no
+                patch.
+                Also raised if ``documents`` is empty or longer than one request
+                accepts, or a patch is malformed; the message names the
+                offending position.
                 Also raised if ``timeout`` is zero, negative or NaN.
                 Also raised if the request holds NaN or infinity, or a dict or list
                 that contains itself or nests too deeply to encode; nothing is

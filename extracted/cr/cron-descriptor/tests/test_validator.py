@@ -84,7 +84,7 @@ def test_validator_expression() -> None:
         ExpressionValidator().validate(expression)
 
 
-@pytest.mark.parametrize(("field", "token"), [(3, "1"), (3, "JAN"), (4, "1"), (4, "MON")])  # type: ignore[untyped-decorator]
+@pytest.mark.parametrize(("field", "token"), [(2, "L-3"), (2, "15W"), (3, "1"), (3, "JAN"), (4, "1"), (4, "MON")])  # type: ignore[untyped-decorator]
 def test_malformed_lists_finish_validation(field: int, token: str) -> None:
     code = """
 import sys
@@ -281,6 +281,44 @@ def test_invalid_ranges_in_a_day_of_month_list_are_invalid(expression: str) -> N
 
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator]
     "expression",
+    [
+        "0 0 L,15 * *",
+        "0 0 1,l * *",
+        "0 0 L-2,15 * *",
+        "0 0 1,L-3 * *",
+        "0 0 L-0,L-30 * *",
+        "0 0 1-5,L * *",
+        "0 0 LW,15 * *",
+        "0 0 1,WL * *",
+        "0 0 15W,20 * *",
+        "0 0 1,W15 * *",
+        "0 0 1W,15W,L * *",
+    ],
+)
+def test_last_day_and_weekday_items_in_a_day_of_month_list_are_valid(expression: str) -> None:
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("expression", "message"),
+    [
+        ("0 0 L-31,15 * *", "Accepted last day offset value is 0~30"),
+        ("0 0 1,L-99 * *", "Accepted last day offset value is 0~30"),
+        ("0 0 32W,1 * *", "values must be between 1 and 31"),
+        ("0 0 1,W0 * *", "values must be between 1 and 31"),
+        ("0 0 L,W * *", "Illegal Expression Format"),
+        ("0 0 1,LL * *", "Illegal Expression Format"),
+        ("0 0 L-,1 * *", "Illegal Expression Format"),
+        ("0 0 L/2,1 * *", "Illegal Expression Format"),
+    ],
+)
+def test_invalid_last_day_and_weekday_items_in_a_day_of_month_list_are_invalid(expression: str, message: str) -> None:
+    with pytest.raises(FormatError, match=message):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
     ["5 7 1 * * 2016/4", "23 12 * JAN-MAR * 2013-2021/2"],
 )
 def test_six_fields_accept_stepped_years(expression: str) -> None:
@@ -456,4 +494,77 @@ def test_name_ranges_in_a_list_are_valid(expression: str) -> None:
 def test_reversed_name_ranges_in_a_list_are_invalid(expression: str) -> None:
     # A list item is checked as on its own, so 1,SAT-MON fails like SAT-MON
     with pytest.raises(FormatError, match="Invalid range"):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 * JAN-6 *",
+        "0 0 * 3-DEC *",
+        "0 0 * jan-6 *",
+        "0 0 * 1-MAR/2 *",
+        "0 0 * JAN-12/3 *",
+        "0 0 * 1-MAR,DEC *",
+        "0 0 * 12,JAN-6/2 *",
+        "0 0 * * 1-FRI",
+        "0 0 * * MON-5",
+        "0 0 * * 1-fri",
+        "0 0 * * 1-FRI/2",
+        "0 0 * * MON-5/2",
+        "0 0 * * 0,1-FRI",
+        "0 0 * * MON-5/2,0",
+        "0 0 * * SAT-0",
+        "0 0 * * 6-SUN",
+        "0 0 * * 1,5-SUN",
+        "0 0 * * 0-SAT",
+        "0 0 * * SUN-7",
+    ],
+)
+def test_ranges_mixing_a_name_and_a_number_are_valid(expression: str) -> None:
+    # Each end can be a name or a number, as in cron, so 1-FRI is checked like 1-5
+    ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("expression", "message"),
+    [
+        ("0 0 * DEC-3 *", "Invalid range"),
+        ("0 0 * 12-JAN *", "Invalid range"),
+        ("0 0 * 6-JAN/2 *", "Invalid range"),
+        ("0 0 * 1,DEC-3 *", "Invalid range"),
+        ("0 0 * * FRI-1", "Invalid range"),
+        ("0 0 * * 5-MON", "Invalid range"),
+        ("0 0 * * SAT-1/2", "Invalid range"),
+        ("0 0 * * 0,FRI-1", "Invalid range"),
+        ("0 0 * 0-MAR *", "values must be between 1 and 12"),
+        ("0 0 * JAN-13 *", "values must be between 1 and 12"),
+        ("0 0 * * 8-SUN", "values must be between 0 and 7"),
+        ("0 0 * JAN-6/13 *", "Accepted increment value range"),
+        ("0 0 * * MON-5/0", "Accepted increment value range"),
+        ("0 0 * 1-FOO *", "Invalid value"),
+        ("0 0 * * FOO-5", "Invalid value"),
+        ("0 0 * * 1,1-FOO", "Invalid value"),
+    ],
+)
+def test_invalid_ranges_mixing_a_name_and_a_number_are_invalid(expression: str, message: str) -> None:
+    with pytest.raises(FormatError, match=message):
+        ExpressionValidator().validate(expression)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    "expression",
+    [
+        "0 0 * 100-DEC *",
+        "0 0 * JAN-6-9 *",
+        "0 0 * JAN-6/100 *",
+        "0 0 * * 10-FRI",
+        "0 0 * * 1-FRIDAY",
+        "0 0 * * MO-5",
+        "0 0 * * 1-L",
+        "0 0 * * MON-5#2",
+    ],
+)
+def test_malformed_ranges_mixing_a_name_and_a_number_are_invalid(expression: str) -> None:
+    with pytest.raises(FormatError, match="Illegal Expression Format"):
         ExpressionValidator().validate(expression)

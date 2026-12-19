@@ -16,9 +16,10 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import decimal
+import math
 import uuid
 import warnings
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 from urllib.parse import quote
 
@@ -28,6 +29,7 @@ import msgspec.structs
 from pinecone._internal.http_client import _encode_json
 from pinecone.errors.exceptions import PineconeTypeError, PineconeValueError, ValidationError
 from pinecone.models.documents.document import DocumentRecord, UpdateDocumentRecord
+from pinecone.models.documents.fusion import RrfFusion
 from pinecone.models.documents.requests import (
     DeleteDocumentsRequest,
     FetchDocumentsRequest,
@@ -136,7 +138,9 @@ def _struct_to_builtins(value: Any) -> Any:
         return _structs_as_dicts(value)
 
 
-def _to_builtins(request: msgspec.Struct) -> dict[str, Any]:
+def _to_builtins(
+    request: msgspec.Struct, enc_hook: Callable[[Any], Any] | None = None
+) -> dict[str, Any]:
     """Return *request* as a plain dict, leaving caller values for the JSON encoder.
 
     ``msgspec.to_builtins`` would turn a ``Decimal`` or ``bytes`` into a string,
@@ -148,13 +152,15 @@ def _to_builtins(request: msgspec.Struct) -> dict[str, Any]:
     ``to_builtins`` also turns a ``set`` into a list whatever ``builtin_types``
     says, so a set in an update's ``documents`` or ``set_fields`` is refused here
     first, as the encoder refuses it on ``upsert``. A set in a ``filter`` is sent
-    as a list.
+    as a list. ``enc_hook`` turns any other caller value into builtins.
     """
     for name in _UPDATE_VALUE_FIELDS:
         if name in request.__struct_fields__:
             _refuse_sets(getattr(request, name), name)
     try:
-        body: dict[str, Any] = msgspec.to_builtins(request, builtin_types=_PASSTHROUGH_TYPES)
+        body: dict[str, Any] = msgspec.to_builtins(
+            request, builtin_types=_PASSTHROUGH_TYPES, enc_hook=enc_hook
+        )
     except (TypeError, RecursionError) as exc:
         raise _unencodable_request_error(request, exc) from exc
     return body
@@ -443,40 +449,117 @@ def _names(name: str, value: Sequence[str] | None) -> list[str] | None:
     return list(value)
 
 
+def _encode_array_like(value: Any) -> Any:
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        return tolist()
+    raise PineconeTypeError(f"a value of type {type(value).__name__} is not JSON-serializable")
+
+
+def _decimal_as_number(value: decimal.Decimal) -> int | float:
+    if value.is_nan():
+        return math.nan
+    if value.is_finite() and value == value.to_integral_value() and abs(value) < 2**63:
+        return int(value)
+    return float(value)
+
+
+def _decimals_as_numbers(value: Any) -> None:
+    """Replace, in place, every ``Decimal`` in the builtins *value* with a number.
+
+    A whole number that fits in a signed 64-bit integer becomes an int, and any
+    other Decimal a float. A Decimal NaN or infinity, or one too large for a float,
+    becomes the float NaN or infinity, which the request encoder then refuses as it
+    refuses a float one. A list holding only scalars, such as a dense vector, is
+    skipped in C.
+    """
+    stack: list[Any] = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            entries: Iterable[tuple[Any, Any]] = item.items()
+        elif isinstance(item, list) and not set(map(type, item)) <= _SCALAR_TYPES:
+            entries = enumerate(item)
+        else:
+            continue
+        for key, child in list(entries):
+            if isinstance(child, decimal.Decimal):
+                item[key] = _decimal_as_number(child)
+            else:
+                stack.append(child)
+
+
+def _array_likes_as_lists(request: SearchDocumentsRequest) -> SearchDocumentsRequest:
+    """Return *request* with array-likes and Decimals in ``score_by`` and ``fusion`` as builtins.
+
+    Only there does search take a value with a ``tolist()`` method, such as a numpy
+    array or scalar, or a ``Decimal``, which is sent as an int when it is a whole
+    number and as a float otherwise. The request is
+    validated already, so the converted values are assigned in place. Such a value
+    anywhere else, such as in ``filter``, is left for the request encoder to refuse,
+    as ``fetch``, ``delete`` and ``update`` do.
+    """
+    try:
+        score_by, fusion = msgspec.to_builtins(
+            (request.score_by, request.fusion),
+            builtin_types=_PASSTHROUGH_TYPES,
+            enc_hook=_encode_array_like,
+        )
+    except (TypeError, RecursionError) as exc:
+        raise _unencodable_request_error(request, exc) from exc
+    _decimals_as_numbers(score_by)
+    _decimals_as_numbers(fusion)
+    request.score_by = score_by
+    request.fusion = fusion
+    return request
+
+
 def _build_search_documents_body(
     *,
     score_by: Sequence[DocumentScoringMethod | Mapping[str, Any]],
     top_k: int,
     include_fields: Sequence[str] | None,
     filter: Mapping[str, Any] | None,
+    fusion: RrfFusion | Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build and validate a ``search_documents`` request body.
+
+    Dict clauses and a dict ``fusion`` are sent as given, in the caller's key order,
+    even where the request holds one as its clause class. An array with a ``tolist()``
+    method inside one, such as a numpy array, is encoded as a list, and a ``Decimal``
+    as an int when it is a whole number and as a float otherwise. A numpy value or
+    ``Decimal`` in ``filter`` is refused, as on ``fetch``, ``delete`` and ``update``.
 
     Raises:
         :exc:`PineconeTypeError`: If ``top_k`` is not an integer (a bool is not
             accepted).
-        :exc:`PineconeValueError`: If ``score_by`` is empty, over 100 clauses,
-            combines a ``dense_vector``/``sparse_vector`` clause with any other
-            clause, or contains an invalid clause; or if ``top_k`` is outside
-            [1, 10000].
+        :exc:`PineconeValueError`: If ``score_by`` is empty or over 100 clauses, or
+            if ``top_k`` is outside [1, 10000].
         :exc:`PineconeTypeError`: If ``score_by`` is a single clause, mapping, or string
             rather than a list, holds an item that is neither a dict nor one of the
-            six clause types, or ``filter`` is not a dict.
+            six clause types, ``filter`` is not a dict, ``fusion`` is neither a dict
+            nor an ``RrfFusion``, or a dict holds a value that cannot be encoded as
+            JSON.
     """
     _check_score_by(score_by)
     _check_filter(filter)
+    clauses = [dict(item) if isinstance(item, Mapping) else item for item in score_by]
+    fused = dict(fusion) if isinstance(fusion, Mapping) else fusion
     try:
         request = SearchDocumentsRequest(
-            score_by=[dict(item) if isinstance(item, Mapping) else item for item in score_by],
+            score_by=clauses,
             top_k=top_k,
             include_fields=_names("include_fields", include_fields),
             filter=dict(filter) if filter is not None else None,
+            fusion=fused,
         )
     except _NotAnIntegerError as exc:
         raise PineconeTypeError(str(exc)) from exc
-    except (ValueError, msgspec.ValidationError) as exc:
+    except ValueError as exc:
         raise ValidationError(str(exc)) from exc
-    return _to_builtins(request)
+    request.score_by = clauses
+    request.fusion = fused
+    return _to_builtins(_array_likes_as_lists(request))
 
 
 def _build_fetch_documents_body(

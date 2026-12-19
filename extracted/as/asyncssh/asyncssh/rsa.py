@@ -64,7 +64,7 @@ def set_default_skip_rsa_key_validation(skip_validation: bool) -> None:
        was in earlier releases.
 
        This can also be set on a case by case basis by using the new
-       `unsafe_skip_rsa_key_validation` argument on the functions used
+       ``unsafe_skip_rsa_key_validation`` argument on the functions used
        to load keys. This will only affect loading keys of type RSA.
 
        .. note:: The extra cost only applies to loading existing keys, and
@@ -74,7 +74,7 @@ def set_default_skip_rsa_key_validation(skip_validation: bool) -> None:
                  So, this call should not be needed in most applications.
 
                  If an application does need this, it is strongly
-                 recommended that the `unsafe_skip_rsa_key_validation`
+                 recommended that the ``unsafe_skip_rsa_key_validation``
                  argument be used rather than using this function to
                  change the default behavior for all load operations.
 
@@ -100,7 +100,10 @@ class RSAKey(SSHKey):
                       b'ssh-rsa-sha224@ssh.com', b'ssh-rsa-sha256@ssh.com',
                       b'ssh-rsa-sha384@ssh.com', b'ssh-rsa-sha512@ssh.com',
                       b'ssh-rsa')
+    # These are used both for RSA certificate algorithm names and as
+    # the signature algorithms allowed when an RSA key signs certificates
     cert_sig_algorithms = (b'rsa-sha2-256', b'rsa-sha2-512', b'ssh-rsa')
+    default_cert_sig_algorithms = (b'rsa-sha2-256', b'rsa-sha2-512')
     cert_algorithms = tuple(alg + b'-cert-v01@openssh.com'
                             for alg in cert_sig_algorithms)
     x509_sig_algorithms = (b'rsa2048-sha256', b'ssh-rsa')
@@ -303,6 +306,12 @@ class RSAKey(SSHKey):
 
         return self._key.verify(data, sig, _hash_algs[sig_algorithm])
 
+    @property
+    def key_size(self) -> int:
+        """Return the size of this key's modulus in bits"""
+
+        return self._key.n.bit_length()
+
     def encrypt(self, data: bytes, algorithm: bytes) -> Optional[bytes]:
         """Encrypt a block of data with this key"""
 
@@ -316,11 +325,19 @@ class RSAKey(SSHKey):
         return priv_key.decrypt(data, _hash_algs[algorithm])
 
 
-register_public_key_alg(b'ssh-rsa', RSAKey, True)
+def register_algorithms() -> None:
+    """Register RSA public key and certificate algorithms"""
 
-for _alg in RSAKey.cert_sig_algorithms:
-    register_certificate_alg(1, _alg, _alg + b'-cert-v01@openssh.com',
-                             RSAKey, SSHOpenSSHCertificateV01, True)
+    # SHA-1 RSA signature algorithms are supported, but disabled by default
+    register_public_key_alg(
+        b'ssh-rsa', RSAKey, True,
+        default_sig_algorithms=tuple(alg for alg in RSAKey.sig_algorithms
+                                     if alg != b'ssh-rsa'))
 
-for _alg in RSAKey.x509_algorithms:
-    register_x509_certificate_alg(_alg, True)
+    for alg in RSAKey.cert_sig_algorithms:
+        register_certificate_alg(1, alg, alg + b'-cert-v01@openssh.com',
+                                 RSAKey, SSHOpenSSHCertificateV01,
+                                 alg != b'ssh-rsa')
+
+    for alg in RSAKey.x509_algorithms:
+        register_x509_certificate_alg(alg, alg != b'x509v3-ssh-rsa')

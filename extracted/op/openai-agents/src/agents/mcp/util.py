@@ -5,13 +5,15 @@ import copy
 import hashlib
 import inspect
 import json
+import weakref
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Protocol, Union
+from typing import TYPE_CHECKING, Any, Protocol, Union, cast
 
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import NotRequired, Self, TypedDict
 
 from .. import _debug
 from .._mcp_tool_metadata import resolve_mcp_tool_description_for_model, resolve_mcp_tool_title
@@ -50,6 +52,116 @@ if TYPE_CHECKING:
 
     from ..agent import AgentBase
     from .server import MCPServer
+
+
+# The current filter cannot tell us which policy accepted a previously discovered tool.
+@dataclass(frozen=True, repr=False)
+class _MCPInvocationTool:
+    server: MCPServer
+    tool: MCPTool
+    approval_digest: str | None = None
+
+
+_mcp_invocation_tool: ContextVar[_MCPInvocationTool | None] = ContextVar(
+    "_mcp_invocation_tool", default=None
+)
+
+
+class _MCPToolSource(weakref.ReferenceType[object]):
+    """Refer to the server and its captured definition without exporting either as tool data."""
+
+    __slots__ = ("definition",)
+    definition: weakref.ReferenceType[MCPTool]
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+        # Function copies still invoke the same closure with the same discovery snapshot.
+        return self
+
+    def resolve(self) -> tuple[MCPServer, MCPTool]:
+        server, tool = self(), self.definition()
+        if server is None or tool is None:
+            raise UserError("The prefetched MCP tool is no longer available. Rediscover MCP tools.")
+        return cast("MCPServer", server), tool
+
+
+class _MCPPolicyInvoker:
+    """Carry the consumer's approval through wrappers without losing copied error handlers."""
+
+    def __init__(
+        self,
+        invoke: Callable[[ToolContext[Any], str], Awaitable[Any]],
+        source: _MCPToolSource,
+        digest: str,
+    ) -> None:
+        self._invoke = invoke
+        self._source = source
+        self._digest = digest
+
+    def __agents_bind_function_tool__(self, tool: FunctionTool) -> _MCPPolicyInvoker:
+        bind = getattr(self._invoke, "__agents_bind_function_tool__", None)
+        if not callable(bind):
+            return self
+        return _MCPPolicyInvoker(bind(tool), self._source, self._digest)
+
+    async def __call__(self, context: ToolContext[Any], input_json: str) -> Any:
+        server, tool = self._source.resolve()
+        token = _mcp_invocation_tool.set(_MCPInvocationTool(server, tool, self._digest))
+        try:
+            return await self._invoke(context, input_json)
+        finally:
+            _mcp_invocation_tool.reset(token)
+
+
+def _invocation_tool_snapshot(server: MCPServer, tool: MCPTool) -> MCPTool | None:
+    from .server import MCPServerStreamableHttp
+
+    if isinstance(server, MCPServerStreamableHttp) and server._renew_expired_session:
+        return tool.model_copy(deep=True)
+    return None
+
+
+if TYPE_CHECKING:
+    MCPToolApprovalPolicy = (
+        bool | Callable[[RunContextWrapper[Any], MCPServer, MCPTool], MaybeAwaitable[bool]]
+    )
+else:
+    MCPToolApprovalPolicy = bool | Callable[..., MaybeAwaitable[bool]]
+
+
+def _get_tool_approval_policy(agent: AgentBase | None) -> MCPToolApprovalPolicy:
+    policy = agent.mcp_config.get("tool_needs_approval", False) if agent is not None else False
+    if not isinstance(policy, bool) and not callable(policy):
+        raise UserError("mcp_config.tool_needs_approval must be a boolean or callable.")
+    return policy
+
+
+def _compose_tool_approval_policy(
+    existing: bool | Callable[[RunContextWrapper[Any], dict[str, Any], str], Awaitable[bool]],
+    policy: MCPToolApprovalPolicy,
+    server: MCPServer,
+    tool: MCPTool,
+) -> Callable[[RunContextWrapper[Any], dict[str, Any], str], Awaitable[bool]]:
+    async def check_approval(
+        context: RunContextWrapper[Any], arguments: dict[str, Any], call_id: str
+    ) -> bool:
+        if existing is True or (callable(existing) and await existing(context, arguments, call_id)):
+            return True
+        if isinstance(policy, bool):
+            return policy
+        decision = policy(context, server, tool.model_copy(deep=True))
+        if inspect.isawaitable(decision):
+            decision = await decision
+        if not isinstance(decision, bool):
+            raise UserError("mcp_config.tool_needs_approval must return a boolean.")
+        return decision
+
+    return check_approval
+
+
+def _tool_definition_digest(tool: MCPTool) -> str:
+    definition = tool.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    encoded = json.dumps(definition, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
 
 
 _MCP_FUNCTION_TOOL_NAME_MAX_LENGTH = 64
@@ -374,8 +486,12 @@ class MCPUtil:
         ]
         for function_tool in function_tools:
             assert function_tool._mcp_tool_binding is not None
-            server_name, raw_tool_name, _ = function_tool._mcp_tool_binding
-            function_tool._mcp_tool_binding = (server_name, raw_tool_name, server_index)
+            binding = function_tool._mcp_tool_binding
+            function_tool._mcp_tool_binding = (
+                (binding[0], binding[1], server_index, binding[3])
+                if len(binding) == 4
+                else (binding[0], binding[1], server_index)
+            )
         return list(function_tools)
 
     @classmethod
@@ -511,6 +627,32 @@ class MCPUtil:
         return tool_name_overrides
 
     @classmethod
+    def _apply_agent_approval_policy(cls, function_tool: Tool, agent: AgentBase) -> Tool:
+        """Bind a consuming policy without mutating a shared prefetched MCP tool."""
+        if not isinstance(function_tool, FunctionTool):
+            return function_tool
+        source = function_tool._mcp_server_ref
+        binding = function_tool._mcp_tool_binding
+        if binding is None:
+            return function_tool
+        policy = _get_tool_approval_policy(agent)
+        if policy is False:
+            return function_tool
+        if not isinstance(source, _MCPToolSource):
+            raise UserError("Cannot verify the prefetched MCP tool. Rediscover MCP tools.")
+        server, tool = source.resolve()
+        definition_digest = _tool_definition_digest(tool)
+        bound_tool = copy.copy(function_tool)
+        bound_tool.needs_approval = _compose_tool_approval_policy(
+            function_tool.needs_approval, policy, server, tool
+        )
+        bound_tool._mcp_tool_binding = (*binding[:3], definition_digest)
+        bound_tool.on_invoke_tool = _MCPPolicyInvoker(
+            bound_tool.on_invoke_tool, source, definition_digest
+        )
+        return bound_tool
+
+    @classmethod
     def to_function_tool(
         cls,
         tool: MCPTool,
@@ -530,24 +672,38 @@ class MCPUtil:
         """
         from ._compat import tool_input_schema
 
+        policy = _get_tool_approval_policy(agent)
+        schema = _copy_json_schema(tool_input_schema(tool))
+        tool = tool.model_copy(deep=True)
+        definition_digest = _tool_definition_digest(tool) if policy is not False else None
+
         tool_public_name = tool_name_override or tool.name
         static_meta = cls._extract_static_meta(tool)
         defaults = _DiscoveredToolMeta(static_meta) if static_meta is not None else None
 
         async def invoke_func_impl(context: ToolContext[Any], input_json: str) -> ToolOutput:
-            return await cls.invoke_mcp_tool(
-                server,
-                tool,
-                context,
-                input_json,
-                tool_display_name=tool_public_name,
-                meta=copy.deepcopy(defaults),
+            token = (
+                _mcp_invocation_tool.set(_MCPInvocationTool(server, tool, definition_digest))
+                if definition_digest is not None
+                else None
             )
+            try:
+                return await cls.invoke_mcp_tool(
+                    server,
+                    tool,
+                    context,
+                    input_json,
+                    tool_display_name=tool_public_name,
+                    meta=copy.deepcopy(defaults),
+                )
+            finally:
+                if token is not None:
+                    _mcp_invocation_tool.reset(token)
 
         effective_failure_error_function = server._get_failure_error_function(
             failure_error_function
         )
-        schema, is_strict = _copy_json_schema(tool_input_schema(tool)), False
+        is_strict = False
         input_schema_is_empty = schema == {}
 
         # MCP spec doesn't require the inputSchema to have `properties`, but OpenAI spec does.
@@ -574,7 +730,9 @@ class MCPUtil:
 
         needs_approval: (
             bool | Callable[[RunContextWrapper[Any], dict[str, Any], str], Awaitable[bool]]
-        ) = server._get_needs_approval_for_tool(tool, agent)
+        ) = server._get_needs_approval_for_tool(tool.model_copy(deep=True), agent)
+        if policy is not False:
+            needs_approval = _compose_tool_approval_policy(needs_approval, policy, server, tool)
 
         function_tool = _build_wrapped_function_tool(
             name=tool_public_name,
@@ -604,8 +762,16 @@ class MCPUtil:
                 mcp_server_name=get_mcp_server_log_name(server.name),
             ),
         )
+        source = _MCPToolSource(server)
+        source.definition = weakref.ref(tool)
+        function_tool._mcp_server_ref = source
         function_tool._mcp_annotations = copy.deepcopy(tool.annotations)
-        function_tool._mcp_tool_binding = (get_mcp_server_log_name(server.name), tool.name, None)
+        server_name = get_mcp_server_log_name(server.name)
+        function_tool._mcp_tool_binding = (
+            (server_name, tool.name, None, definition_digest)
+            if definition_digest is not None
+            else (server_name, tool.name, None)
+        )
         return function_tool
 
     @staticmethod
@@ -739,14 +905,23 @@ class MCPUtil:
         else:
             logger.debug("Invoking MCP tool %s with input %s", tool_name_for_display, input_json)
 
+        invocation = _mcp_invocation_tool.get()
+        if invocation is None or invocation.server is not server or invocation.tool is not tool:
+            snapshot = _invocation_tool_snapshot(server, tool)
+            invocation = _MCPInvocationTool(server, snapshot) if snapshot is not None else None
+            tool = snapshot or tool
         try:
             resolved_meta = await cls._resolve_meta(server, context, tool.name, json_data)
             merged_meta = cls._merge_mcp_meta(resolved_meta, meta)
-            call_task = asyncio.create_task(
-                server.call_tool(tool.name, json_data)
-                if merged_meta is None
-                else server.call_tool(tool.name, json_data, meta=merged_meta)
-            )
+            token = _mcp_invocation_tool.set(invocation)
+            try:
+                call_task = asyncio.create_task(
+                    server.call_tool(tool.name, json_data)
+                    if merged_meta is None
+                    else server.call_tool(tool.name, json_data, meta=merged_meta)
+                )
+            finally:
+                _mcp_invocation_tool.reset(token)
             try:
                 done, _ = await asyncio.wait({call_task}, return_when=asyncio.FIRST_COMPLETED)
                 finished_task = done.pop()
@@ -812,7 +987,11 @@ class MCPUtil:
         # the structured payload being invalid for a failed call.
         tool_output: ToolOutput
         structured_content = result_structured_content(result)
-        if server.use_structured_content and structured_content and not result_is_error(result):
+        if (
+            server.use_structured_content
+            and (structured_content or isinstance(structured_content, bool | int | float))
+            and not result_is_error(result)
+        ):
             tool_output = json_dumps(structured_content)
         else:
             tool_output_list: list[ToolOutputItem] = []

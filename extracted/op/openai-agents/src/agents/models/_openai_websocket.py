@@ -1,14 +1,42 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import Any
+import sys
+from collections.abc import Awaitable, Callable, Mapping, MutableMapping
+from typing import Any, TypeVar
 
 import httpx2
 from openai import AsyncOpenAI, NotGiven, Omit
 
 from .._httpx_compat import is_legacy_httpx_instance
 from ..exceptions import UserError
+
+_T = TypeVar("_T")
+
+
+def _redact_owned_url_parser_error(error: BaseException) -> None:
+    """Keep parser exception types and safe reasons without rejected component data."""
+    if isinstance(error, UnicodeDecodeError):
+        error.object = b"<redacted endpoint>"
+        error.args = (error.encoding, error.object, error.start, error.end, error.reason)
+    elif isinstance(error, UnicodeEncodeError):
+        error.object = "<redacted endpoint>"
+        error.args = (error.encoding, error.object, error.start, error.end, error.reason)
+    elif type(error) is httpx2.InvalidURL:
+        # These parsers put the rejected host or port after the reason's colon.
+        error.args = (str(error).split(":", 1)[0],)
+    elif type(error).__module__ == "idna.core":
+        error.args = ("Invalid IDNA hostname",)
+    elif type(error).__module__ == "ipaddress":
+        error.args = ("Invalid IP address",)
+    elif type(error) is ValueError:
+        message = str(error)
+        if message.startswith("netloc ") and message.endswith(
+            " contains invalid characters under NFKC normalization"
+        ):
+            error.args = ("URL netloc contains invalid characters under NFKC normalization",)
+        elif message not in ("Invalid IPv6 URL", "Invalid IPvFuture URL"):
+            error.args = ("Invalid URL component",)
 
 
 class _OpenAIWebSocketLoggerAdapter(logging.LoggerAdapter):  # type: ignore[type-arg]
@@ -29,6 +57,137 @@ _OPENAI_WEBSOCKET_LOGGER = _OpenAIWebSocketLoggerAdapter(
 def get_openai_websocket_logger() -> logging.LoggerAdapter[logging.Logger]:
     """Return the logger used for OpenAI WebSocket connections."""
     return _OPENAI_WEBSOCKET_LOGGER
+
+
+def _filter_openai_websocket_handshake_tracebacks(
+    error: BaseException,
+    *,
+    redact_url_errors: bool = False,
+    additional_owned_modules: tuple[str, ...] = (),
+) -> None:
+    """Remove owned handshake prefixes while preserving application tracebacks.
+
+    Stop at the first application frame. Its remaining traceback and existing
+    cause/context belong to that application and must remain intact.
+    Callers can also redact entirely owned endpoint and header exception data.
+    """
+    owned_modules = {
+        __name__,
+        "agents.models.openai_responses",
+        "agents.realtime.openai_realtime",
+        "agents.voice.models.openai_stt",
+        "agents.voice.models.openai_tts",
+        "openai.resources.realtime.realtime",
+        "openai.lib._websocket",
+        "openai.lib.azure",
+        "contextlib",
+        "socket",
+        "ssl",
+    }
+    parser_modules = {
+        "openai._httpx2",
+        "httpx2._urls",
+        "httpx2._urlparse",
+        "websockets.uri",
+        "urllib.parse",
+        "idna.core",
+        "ipaddress",
+    }
+    pending = [error]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        remaining = current.__traceback__
+        from_url_parser = False
+        while remaining is not None:
+            # websockets builds handshake headers via the stdlib mapping mixin.
+            # Its globals belong to _collections_abc even when __name__ is collections.abc.
+            if remaining.tb_frame.f_code is getattr(MutableMapping.update, "__code__", None):
+                remaining = remaining.tb_next
+                continue
+            namespace = remaining.tb_frame.f_globals
+            name = namespace.get("__name__")
+            if type(name) is not str or not (
+                name in owned_modules
+                or name in additional_owned_modules
+                or (redact_url_errors and name in parser_modules)
+                or name == "websockets"
+                or name.startswith("websockets.")
+                or name == "asyncio"
+                or name.startswith("asyncio.")
+            ):
+                break
+            module = sys.modules.get(name)
+            if module is None or vars(module) is not namespace:
+                break
+            from_url_parser = from_url_parser or name in parser_modules
+            remaining = remaining.tb_next
+        BaseException.with_traceback(current, remaining)
+        if remaining is None:
+            if redact_url_errors and (from_url_parser or isinstance(current, UnicodeError)):
+                _redact_owned_url_parser_error(current)
+            if redact_url_errors and type(current).__module__ == "websockets.exceptions":
+                from websockets.exceptions import InvalidHeaderValue, InvalidProxy, InvalidURI
+
+                if type(current) is InvalidURI:
+                    current.uri = "<redacted endpoint>"
+                    current.args = (current.uri, current.msg)
+                elif type(current) is InvalidProxy:
+                    current.proxy = "<redacted proxy>"
+                    current.args = (current.proxy, current.msg)
+                elif type(current) is InvalidHeaderValue:
+                    # str(error) is used in speech traces. Never echo a rejected credential.
+                    current.value = "<redacted header>"
+                    current.args = (current.name, current.value)
+            if current.__cause__ is not None:
+                pending.append(current.__cause__)
+            if current.__context__ is not None:
+                pending.append(current.__context__)
+
+
+async def await_openai_websocket_handshake(
+    factory: Callable[[], Awaitable[_T]], *, redact_url_errors: bool = False
+) -> _T:
+    """Run connection setup without retaining owned handshake traceback locals."""
+    try:
+        return await factory()
+    except BaseException as error:
+        _filter_openai_websocket_handshake_tracebacks(error, redact_url_errors=redact_url_errors)
+        # Explicitly use the filtered traceback on Python 3.10 as well as 3.11+.
+        raise BaseException.with_traceback(error, error.__traceback__)  # noqa: B904
+    finally:
+        del factory
+
+
+class OpenAIWebSocketHandshakeContext:
+    """Keep the existing context-manager lifecycle after an owned handshake."""
+
+    def __init__(self, factory: Callable[[], Any], *, redact_url_errors: bool = False):
+        self._redact_url_errors = redact_url_errors
+        self._factory: Callable[[], Any] | None = factory
+        self._manager: Any = None
+
+    async def _enter(self) -> Any:
+        assert self._factory is not None
+        self._manager = self._factory()
+        return await self._manager.__aenter__()
+
+    async def __aenter__(self) -> Any:
+        try:
+            return await await_openai_websocket_handshake(
+                self._enter, redact_url_errors=self._redact_url_errors
+            )
+        except BaseException:
+            self._manager = None
+            raise
+        finally:
+            self._factory = None
+
+    async def __aexit__(self, exc_type: Any, exc: Any, traceback: Any) -> Any:
+        return await self._manager.__aexit__(exc_type, exc, traceback)
 
 
 def _is_openai_omitted_value(value: Any) -> bool:

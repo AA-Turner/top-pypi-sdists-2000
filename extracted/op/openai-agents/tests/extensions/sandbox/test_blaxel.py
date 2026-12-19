@@ -87,9 +87,7 @@ def _fake_helper_exec_result(command: str, *, symlinks: dict[str, str]) -> _Fake
             stderr=resolved.stderr,
         )
 
-    if "INSTALL_RUNTIME_HELPER_V1" in command or command.startswith(
-        "test -x /tmp/openai-agents/bin/resolve-workspace-path-"
-    ):
+    if "INSTALL_RUNTIME_HELPER_V1" in command:
         return _FakeExecResult()
 
     return None
@@ -851,6 +849,83 @@ class TestBlaxelSandboxClient:
         state = _make_state(sandbox_name="new-sandbox", pause_on_exit=False)
         session = await client.resume(state)
         assert session is not None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("resume_path", ["reconnect", "recreate", "expired"])
+    @pytest.mark.parametrize(
+        "current_url",
+        [None, "", "https://terminal.example.test/custom/proxy"],
+        ids=["missing-address", "empty-address", "custom-address"],
+    )
+    async def test_resume_uses_current_terminal_address(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        resume_path: str,
+        current_url: str | None,
+    ) -> None:
+        from agents.extensions.sandbox.blaxel import sandbox as mod
+
+        # Provider and WebSocket doubles exercise endpoint selection without network access.
+        monkeypatch.setattr(mod, "_import_blaxel_sdk", lambda: _FakeSandboxInstance)
+        monkeypatch.setattr(mod, "_has_aiohttp", lambda: True)
+        existing = _FakeSandboxInstance(name="resume-sandbox")
+        monkeypatch.setattr(existing.sandbox.metadata, "url", current_url)
+        if resume_path == "reconnect":
+            _FakeSandboxInstance._instances["resume-sandbox"] = existing
+        create = AsyncMock(return_value=existing)
+        monkeypatch.setattr(_FakeSandboxInstance, "create_if_not_exists", create)
+
+        client = mod.BlaxelSandboxClient(token="test-token")
+        saved = _make_state(
+            sandbox_name="resume-sandbox",
+            pause_on_exit=resume_path != "recreate",
+            sandbox_url="https://saved.example.test/old",
+        )
+        state = client.deserialize_session_state(client.serialize_session_state(saved))
+        session = await client.resume(state)
+
+        assert session.state.sandbox_url == (current_url or None)
+        assert session.supports_pty() is bool(current_url)
+        restored = client.deserialize_session_state(client.serialize_session_state(session.state))
+        assert restored.sandbox_url == (current_url or None)
+        assert create.await_count == (0 if resume_path == "reconnect" else 1)
+
+        existing.process.next_result = _FakeExecResult(output="ordinary execution")
+        result = await session.exec("echo", "ordinary execution", shell=False)
+        assert result.exit_code == 0
+        assert result.stdout == b"ordinary execution"
+
+        if current_url:
+            ws = _FakeWS(
+                messages=[
+                    _FakeWSMessage(
+                        _FakeAiohttp.WSMsgType.TEXT,
+                        json.dumps({"type": "output", "data": "current terminal"}),
+                    ),
+                    _FakeWSMessage(_FakeAiohttp.WSMsgType.CLOSE, ""),
+                ]
+            )
+            http_session = _FakeHTTPSession(ws)
+            connect = AsyncMock(wraps=http_session.ws_connect)
+            monkeypatch.setattr(http_session, "ws_connect", connect)
+            aiohttp = _FakeAiohttp(ws)
+            monkeypatch.setattr(aiohttp, "ClientSession", lambda: http_session)
+            monkeypatch.setattr(mod, "_import_aiohttp", lambda: aiohttp)
+            try:
+                update = await session.pty_exec_start("echo", "current terminal")
+                assert update.output == b"current terminal"
+                connect.assert_awaited_once()
+                assert connect.call_args.args[0].startswith(
+                    "wss://terminal.example.test/custom/proxy/terminal/ws?"
+                )
+            finally:
+                await session.pty_terminate_all()
+            assert http_session._closed
+        else:
+            with patch.object(mod, "_import_aiohttp") as import_aiohttp:
+                with pytest.raises(NotImplementedError, match="current Blaxel sandbox URL"):
+                    await session.pty_exec_start("echo", "unavailable terminal")
+                import_aiohttp.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_deserialize_session_state(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -4165,6 +4240,150 @@ class TestCoerceExecTimeout:
 
 
 class TestDriveMounts:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("operation", ["activate", "restore_after_snapshot"])
+    @pytest.mark.parametrize(
+        "options,expected_read_only",
+        [
+            ({}, False),
+            ({"drive_read_only": False}, False),
+            ({"drive_read_only": True}, True),
+            ({"drive_read_only": True, "read_only": False}, True),
+        ],
+    )
+    async def test_drive_mode_survives_manifest_roundtrip(
+        self, operation: str, options: dict[str, bool], expected_read_only: bool
+    ) -> None:
+        from types import SimpleNamespace
+
+        from agents.extensions.sandbox.blaxel.mounts import (
+            BlaxelDriveMount,
+            BlaxelDriveMountStrategy,
+        )
+
+        # This double observes provider mount options, which scripted sessions do not expose.
+        fake = _FakeSandboxInstance()
+        provider_mount = AsyncMock(return_value=SimpleNamespace(success=True))
+        fake.drives.mount = provider_mount  # type: ignore[method-assign]
+        strategy = BlaxelDriveMountStrategy()
+        mount = BlaxelDriveMount(
+            drive_name="test-drive",
+            drive_mount_path="/mnt/data",
+            drive_path="/reports",
+            mount_strategy=strategy,
+            **options,
+        )
+        manifest = Manifest(entries={"data": mount})
+        restored = Manifest.model_validate_json(manifest.model_dump_json()).entries["data"]
+        session = _make_session(fake)
+        if operation == "activate":
+            await strategy.activate(restored, session, Path("/workspace/data"), Path("/workspace"))
+        else:
+            await strategy.restore_after_snapshot(restored, session, Path("/workspace/data"))
+
+        if expected_read_only:
+            provider_mount.assert_awaited_once_with(
+                "test-drive", "/mnt/data", "/reports", read_only=True
+            )
+        else:
+            provider_mount.assert_awaited_once_with("test-drive", "/mnt/data", "/reports")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("operation", ["activate", "restore_after_snapshot"])
+    @pytest.mark.parametrize("read_only", [None, False, True])
+    async def test_drive_mode_with_legacy_client(
+        self, operation: str, read_only: bool | None
+    ) -> None:
+        from agents.extensions.sandbox.blaxel.mounts import (
+            BlaxelDriveMount,
+            BlaxelDriveMountStrategy,
+        )
+
+        fake = _FakeSandboxInstance()
+        session = _make_session(fake)
+        strategy = BlaxelDriveMountStrategy()
+        options = {} if read_only is None else {"drive_read_only": read_only}
+        mount = BlaxelDriveMount(drive_name="test-drive", mount_strategy=strategy, **options)
+
+        async def attach() -> None:
+            if operation == "activate":
+                await strategy.activate(mount, session, Path("/workspace/data"), Path("/workspace"))
+            else:
+                await strategy.restore_after_snapshot(mount, session, Path("/workspace/data"))
+
+        if read_only:
+            with pytest.raises(MountConfigError, match="drive mount failed"):
+                await attach()
+            assert fake.drives.mount_calls == []
+        else:
+            await attach()
+            assert fake.drives.mount_calls == [("test-drive", "/workspace/data", "/")]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("operation", ["activate", "restore_after_snapshot"])
+    @pytest.mark.parametrize("read_only", [False, True])
+    @pytest.mark.parametrize("as_dict", [False, True])
+    async def test_drive_rejects_provider_failure(
+        self, operation: str, read_only: bool, as_dict: bool
+    ) -> None:
+        from types import SimpleNamespace
+
+        from agents.extensions.sandbox.blaxel.mounts import (
+            BlaxelDriveMount,
+            BlaxelDriveMountStrategy,
+        )
+
+        fake = _FakeSandboxInstance()
+        result = {"success": False} if as_dict else SimpleNamespace(success=False)
+        provider_mount = AsyncMock(return_value=result)
+        fake.drives.mount = provider_mount  # type: ignore[method-assign]
+        session = _make_session(fake)
+        strategy = BlaxelDriveMountStrategy()
+        mount = BlaxelDriveMount(
+            drive_name="test-drive", drive_read_only=read_only, mount_strategy=strategy
+        )
+        with pytest.raises(MountConfigError, match="drive mount failed"):
+            if operation == "activate":
+                await strategy.activate(mount, session, Path("/workspace/data"), Path("/workspace"))
+            else:
+                await strategy.restore_after_snapshot(mount, session, Path("/workspace/data"))
+        provider_mount.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("operation", ["activate", "restore_after_snapshot"])
+    @pytest.mark.parametrize("response_key", [None, "readOnly", "read_only"])
+    async def test_read_only_drive_rejects_explicit_writable_response(
+        self, operation: str, response_key: str | None
+    ) -> None:
+        from types import SimpleNamespace
+
+        from agents.extensions.sandbox.blaxel.mounts import (
+            BlaxelDriveMount,
+            BlaxelDriveMountStrategy,
+        )
+
+        fake = _FakeSandboxInstance()
+        result = (
+            {"success": True, response_key: False}
+            if response_key
+            else SimpleNamespace(success=True, read_only=False)
+        )
+        provider_mount = AsyncMock(return_value=result)
+        fake.drives.mount = provider_mount  # type: ignore[method-assign]
+        session = _make_session(fake)
+        strategy = BlaxelDriveMountStrategy()
+        mount = BlaxelDriveMount(
+            drive_name="test-drive", drive_read_only=True, mount_strategy=strategy
+        )
+        with pytest.raises(MountConfigError, match="drive mount failed"):
+            if operation == "activate":
+                await strategy.activate(mount, session, Path("/workspace/data"), Path("/workspace"))
+            else:
+                await strategy.restore_after_snapshot(mount, session, Path("/workspace/data"))
+        provider_mount.assert_awaited_once_with(
+            "test-drive", "/workspace/data", "/", read_only=True
+        )
+
     @pytest.mark.asyncio
     async def test_attach_drive_success(self) -> None:
         from agents.extensions.sandbox.blaxel.mounts import BlaxelDriveMountConfig, _attach_drive

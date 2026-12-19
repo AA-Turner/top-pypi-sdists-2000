@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: rembg
-Version: 2.0.93
+Version: 2.0.94
 Summary: Remove image background
 License: MIT
 License-File: LICENSE.txt
@@ -28,37 +28,33 @@ Provides-Extra: dev
 Provides-Extra: fp16
 Provides-Extra: gpu
 Provides-Extra: rocm
-Requires-Dist: aiohttp (>=3.14.4,<4.0.0) ; extra == "cli"
-Requires-Dist: asyncer (>=0.0.12,<0.0.13) ; extra == "cli"
-Requires-Dist: bandit (>=1.9.2,<2.0.0) ; extra == "dev"
-Requires-Dist: black (>=26.10.1,<27.0.0) ; extra == "dev"
-Requires-Dist: click (>=8.3.1,<9.0.0) ; extra == "cli"
-Requires-Dist: fastapi (>=0.128.0,<1.0.0) ; extra == "cli"
-Requires-Dist: filetype (>=1.2.0,<2.0.0) ; extra == "cli"
-Requires-Dist: flake8 (>=7.3.0,<8.0.0) ; extra == "dev"
-Requires-Dist: gradio (>=6.32.0,<7.0.0) ; extra == "cli"
-Requires-Dist: imagehash (>=4.3.2,<5.0.0) ; extra == "dev"
-Requires-Dist: isort (>=7.0.0,<8.0.0) ; extra == "dev"
-Requires-Dist: jsonschema (>=4.25.1,<5.0.0)
-Requires-Dist: mypy (>=1.19.1,<2.0.0) ; extra == "dev"
-Requires-Dist: numpy (>=2.3.0,<3.0.0)
-Requires-Dist: onnx (>=1.17.0,<2.0.0) ; extra == "fp16"
-Requires-Dist: onnxconverter-common (>=1.14.0,<2.0.0) ; extra == "fp16"
+Requires-Dist: aiohttp (>=3.14.5,<4.0.0) ; extra == "cli"
+Requires-Dist: bandit (>=1.9.4,<2.0.0) ; extra == "dev"
+Requires-Dist: black (>=26.12.0,<27.0.0) ; extra == "dev"
+Requires-Dist: certifi (>=2026.11.20)
+Requires-Dist: click (>=8.5.1,<9.0.0) ; extra == "cli"
+Requires-Dist: fastapi (>=0.168.1,<1.0.0) ; extra == "cli"
+Requires-Dist: fastjsonschema (>=2.22.3,<3.0.0)
+Requires-Dist: flake8 (>=7.5.0,<8.0.0) ; extra == "dev"
+Requires-Dist: gradio (>=6.33.1,<7.0.0) ; extra == "cli"
+Requires-Dist: imagehash (>=5.0.3,<6.0.0) ; extra == "dev"
+Requires-Dist: isort (>=9.0.2,<10.0.0) ; extra == "dev"
+Requires-Dist: mypy (>=2.4.1,<3.0.0) ; extra == "dev"
+Requires-Dist: numpy (>=2.5.5,<3.0.0)
+Requires-Dist: onnx (>=1.23.2,<2.0.0) ; extra == "fp16"
+Requires-Dist: onnxconverter-common (>=1.16.0,<2.0.0) ; extra == "fp16"
 Requires-Dist: onnxruntime (>=1.23.2,<2.0.0) ; extra == "cpu"
 Requires-Dist: onnxruntime-gpu (>=1.23.2,<2.0.0) ; (sys_platform != "darwin") and (extra == "gpu")
-Requires-Dist: onnxruntime-rocm (>=1.22.0,<2.0.0) ; (sys_platform == "linux") and (extra == "rocm")
+Requires-Dist: onnxruntime-rocm (>=1.22.2,<2.0.0) ; (sys_platform == "linux") and (extra == "rocm")
 Requires-Dist: pillow (>=13.0.0,<14.0.0)
-Requires-Dist: pooch (>=1.8.2,<2.0.0)
-Requires-Dist: pymatting (>=1.1.14,<2.0.0)
-Requires-Dist: pytest (>=9.0.2,<10.0.0) ; extra == "dev"
-Requires-Dist: python-multipart (>=0.0.31,<0.1.0) ; extra == "cli"
-Requires-Dist: scikit-image (>=0.26.0,<0.27.0)
-Requires-Dist: scipy (>=1.16.3,<2.0.0)
-Requires-Dist: sniffio (>=1.3.1,<2.0.0) ; extra == "cli"
-Requires-Dist: starlette (>=1.3.1,<2.0.0) ; extra == "cli"
-Requires-Dist: tqdm (>=4.67.1,<5.0.0)
-Requires-Dist: uvicorn (>=0.40.0,<0.41.0) ; extra == "cli"
-Requires-Dist: watchdog (>=6.0.0,<7.0.0) ; extra == "cli"
+Requires-Dist: pymatting (>=1.1.16,<2.0.0)
+Requires-Dist: pytest (>=9.2.0,<10.0.0) ; extra == "dev"
+Requires-Dist: python-multipart (>=0.0.34,<0.1.0) ; extra == "cli"
+Requires-Dist: scipy (>=1.18.1,<2.0.0)
+Requires-Dist: starlette (>=1.10.0,<2.0.0) ; extra == "cli"
+Requires-Dist: tqdm (>=4.70.1,<5.0.0)
+Requires-Dist: uvicorn (>=0.57.0,<1.0.0) ; extra == "cli"
+Requires-Dist: watchdog (>=7.1.1,<8.0.0) ; extra == "cli"
 Project-URL: Homepage, https://github.com/danielgatis/rembg
 Project-URL: Repository, https://github.com/danielgatis/rembg
 Description-Content-Type: text/markdown

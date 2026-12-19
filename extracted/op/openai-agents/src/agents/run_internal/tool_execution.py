@@ -36,6 +36,7 @@ from .._tool_identity import (
     get_tool_approval_item_call_id,
     get_tool_call_namespace,
     get_tool_call_trace_name,
+    has_mcp_approval_policy,
     is_deferred_top_level_function_tool,
     normalize_tool_call_for_function_tool,
     should_allow_bare_name_approval_alias,
@@ -55,6 +56,7 @@ from ..exceptions import (
     ToolInputGuardrailTripwireTriggered,
     ToolOutputGuardrailTripwireTriggered,
     UserError,
+    _mark_error_data_redacted,
     _mark_tool_local_cancellation,
 )
 from ..items import (
@@ -723,9 +725,15 @@ def _parse_apply_patch_json(payload: str, *, label: str) -> dict[str, Any]:
     try:
         parsed = json.loads(payload or "{}")
     except json.JSONDecodeError as exc:
-        raise ModelBehaviorError(f"Invalid apply_patch {label} JSON: {exc}") from exc
+        error = ModelBehaviorError(f"Invalid apply_patch {label} JSON: {exc}")
+        if _debug.DONT_LOG_TOOL_DATA:
+            _mark_error_data_redacted(error)
+        raise error from exc
     if not isinstance(parsed, Mapping):
-        raise ModelBehaviorError(f"Apply patch {label} must be a JSON object.")
+        error = ModelBehaviorError(f"Apply patch {label} must be a JSON object.")
+        if _debug.DONT_LOG_TOOL_DATA:
+            _mark_error_data_redacted(error)
+        raise error
     return dict(parsed)
 
 
@@ -1958,6 +1966,8 @@ class _FunctionToolBatchExecutor:
                 self.available_function_tools,
             ),
         )
+        if has_mcp_approval_policy(func_tool._mcp_tool_binding):
+            self.context_wrapper._bind_mcp_request(current_approval_item)
         approval_status = self.context_wrapper.get_approval_status(
             func_tool.name,
             tool_call.call_id,

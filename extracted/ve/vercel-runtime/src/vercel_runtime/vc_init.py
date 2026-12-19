@@ -20,7 +20,12 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any, Literal, Never, TextIO
 
-from vercel_runtime import deadline, init_log_buffer, runtime_install
+from vercel_runtime import (
+    custom_metrics,
+    deadline,
+    init_log_buffer,
+    runtime_install,
+)
 from vercel_runtime.cache import (
     SC_HEADERS_ALWAYS_STRIP,
     SC_HEADERS_STRIP_ON_NO_LEAK,
@@ -437,6 +442,7 @@ def _send_server_started(http_port: int) -> None:
 
 if _ipc_sock is not None:
     setup_logging(send_message, storage)
+    custom_metrics.configure(send_message, storage)
 
 
 # Runtime dependency installation for large Lambda functions

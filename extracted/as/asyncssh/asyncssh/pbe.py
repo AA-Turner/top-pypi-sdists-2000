@@ -54,6 +54,7 @@ _P12_DES2       = ObjectIdentifier('1.2.840.113549.1.12.1.4')
 _ES2_CAST128    = ObjectIdentifier('1.2.840.113533.7.66.10')
 _ES2_DES3       = ObjectIdentifier('1.2.840.113549.3.7')
 _ES2_BF         = ObjectIdentifier('1.3.6.1.4.1.3029.1.2')
+_ES2_BF_ALT     = ObjectIdentifier('1.3.6.1.4.1.3029.1.1.2')
 _ES2_DES        = ObjectIdentifier('1.3.14.3.2.7')
 _ES2_AES128     = ObjectIdentifier('2.16.840.1.101.3.4.1.2')
 _ES2_AES192     = ObjectIdentifier('2.16.840.1.101.3.4.1.22')
@@ -81,6 +82,17 @@ _pbes2_kdf_oid: Dict[str, ObjectIdentifier] = {}
 
 _pbes2_prf: Dict[ObjectIdentifier, str] = {}
 _pbes2_prf_oid: Dict[str, ObjectIdentifier] = {}
+
+
+# Limit on the iteration count in password-based encryption parameters,
+# to avoid excessive CPU usage when decrypting keys with a bad count
+_MAX_PBE_ITERATIONS = 10_000_000
+
+
+def _valid_count(count: object) -> bool:
+    """Return whether an iteration count is valid"""
+
+    return isinstance(count, int) and 0 < count <= _MAX_PBE_ITERATIONS
 
 
 class KeyEncryptionError(ValueError):
@@ -208,8 +220,7 @@ def _pbes1(params: object, passphrase: BytesOrStr, hash_alg: HashType,
     """
 
     if (not isinstance(params, tuple) or len(params) != 2 or
-            not isinstance(params[0], bytes) or
-            not isinstance(params[1], int)):
+            not isinstance(params[0], bytes) or not _valid_count(params[1])):
         raise KeyEncryptionError('Invalid PBES1 encryption parameters')
 
     salt, count = params
@@ -234,7 +245,7 @@ def _pbe_p12(params: object, passphrase: BytesOrStr, hash_alg: HashType,
 
     if (not isinstance(params, tuple) or len(params) != 2 or
             not isinstance(params[0], bytes) or not params[0] or
-            not isinstance(params[1], int) or params[1] == 0):
+            not _valid_count(params[1])):
         raise KeyEncryptionError('Invalid PBES1 PKCS#12 encryption parameters')
 
     salt, count = params
@@ -287,16 +298,16 @@ def _pbes2_pbkdf2(kdf_params: Sequence, passphrase: BytesOrStr,
     kdf_params = list(kdf_params[0])
 
     if (not isinstance(kdf_params[0], bytes) or
-            not isinstance(kdf_params[1], int)):
+            not _valid_count(kdf_params[1])):
         raise KeyEncryptionError('Invalid PBES2 key derivation parameters')
 
     salt = kdf_params.pop(0)
     count = kdf_params.pop(0)
+    key_size = default_key_size
 
     if kdf_params and isinstance(kdf_params[0], int):
-        key_size = kdf_params.pop(0)    # pragma: no cover, used only by RC2
-    else:
-        key_size = default_key_size
+        if kdf_params.pop(0) != key_size:
+            raise KeyEncryptionError('Invalid PBES2 key length')
 
     if kdf_params:
         if (isinstance(kdf_params[0], tuple) and len(kdf_params[0]) == 2 and
@@ -551,6 +562,10 @@ _pbes2_cipher_list = (
     ('aes128-cbc',   _ES2_AES128,  _pbes2_iv,  'aes128-cbc'),
     ('aes192-cbc',   _ES2_AES192,  _pbes2_iv,  'aes192-cbc'),
     ('aes256-cbc',   _ES2_AES256,  _pbes2_iv,  'aes256-cbc'),
+    # Accept the cryptlib Blowfish CBC OID used by OpenSSL 4, but
+    # register it first so the older OID OpenSSL 3 understands is
+    # the one used when encrypting
+    ('blowfish-cbc', _ES2_BF_ALT,  _pbes2_iv,  'blowfish-cbc'),
     ('blowfish-cbc', _ES2_BF,      _pbes2_iv,  'blowfish-cbc'),
     ('cast128-cbc',  _ES2_CAST128, _pbes2_iv,  'cast128-cbc'),
     ('des-cbc',      _ES2_DES,     _pbes2_iv,  'des-cbc'),

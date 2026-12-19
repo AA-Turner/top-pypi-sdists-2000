@@ -17,6 +17,7 @@ from openai import NOT_GIVEN, APIConnectionError, AsyncOpenAI, RateLimitError, o
 from openai.types.responses import Response, ResponseCompletedEvent, ResponseErrorEvent
 from openai.types.responses.response import IncompleteDetails
 from openai.types.responses.response_create_params import ContextManagement, PromptCacheOptions
+from openai.types.responses.response_output_item import McpApprovalRequest
 from openai.types.responses.response_usage import ResponseUsage
 from openai.types.responses.tool_param import ImageGeneration
 from openai.types.shared.reasoning import Reasoning
@@ -27,6 +28,7 @@ from agents import (
     AsyncComputer,
     Computer,
     ComputerTool,
+    HostedMCPTool,
     ImageGenerationTool,
     ModelSettings,
     ModelTracing,
@@ -59,7 +61,14 @@ from agents.models.openai_responses import (
     _ResponseStreamWithRequestId,
     _should_retry_pre_event_websocket_disconnect,
 )
-from agents.retry import ModelRetryAdviceRequest
+from agents.retry import (
+    ModelRetryAdviceRequest,
+    ModelRetrySettings,
+    RetryDecision,
+    RetryPolicyContext,
+    retry_policies,
+)
+from agents.testing import ScriptedModel
 from agents.usage import Usage
 from tests.model_test_helpers import get_response_obj
 from tests.test_responses import get_text_message
@@ -2877,7 +2886,12 @@ async def test_websocket_model_get_response_rejects_failed_terminal_response_pay
     monkeypatch, terminal_event_type: str
 ):
     client = DummyWSClient()
-    ws = DummyWSConnection([_response_event_frame(terminal_event_type, "resp-terminal", 1)])
+    ws = DummyWSConnection(
+        [
+            _response_event_frame(terminal_event_type, "resp-terminal", 1),
+            _response_completed_frame("resp-next", 2),
+        ]
+    )
     model = OpenAIResponsesWSModel(model="gpt-4", openai_client=client)  # type: ignore[arg-type]
 
     async def fake_open(
@@ -2897,6 +2911,105 @@ async def test_websocket_model_get_response_rejects_failed_terminal_response_pay
             handoffs=[],
             tracing=ModelTracing.DISABLED,
         )
+
+    # Terminal failure must release request ownership before the error reaches the caller.
+    assert model._ws_request_lock is not None
+    assert not model._ws_request_lock.locked()
+    assert ws.close_calls == 0
+    next_response = await model.get_response(
+        system_instructions=None,
+        input="next",
+        model_settings=ModelSettings(),
+        tools=[],
+        output_schema=None,
+        handoffs=[],
+        tracing=ModelTracing.DISABLED,
+        previous_response_id="resp-terminal",
+    )
+    assert next_response.response_id == "resp-next"
+    assert ws.sent_messages[-1]["previous_response_id"] == "resp-terminal"
+    assert ws.close_calls == 0
+
+
+@pytest.mark.allow_call_model_methods
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_during_close", [False, True], ids=["close-error", "cancellation"])
+async def test_websocket_terminal_failure_cleanup_preserves_primary_outcome(
+    monkeypatch, cancel_during_close: bool
+):
+    from agents.models.openai_responses import response_terminal_failure_error
+
+    client = DummyWSClient()
+    ws = DummyWSConnection([_response_event_frame("response.failed", "resp-terminal", 1)])
+    model = OpenAIResponsesWSModel(model="gpt-4", openai_client=client)  # type: ignore[arg-type]
+    close_started = asyncio.Event()
+    finish_close = asyncio.Event()
+    close_finished = asyncio.Event()
+    selected_errors: list[ModelBehaviorError] = []
+    owned_iterator = model._iter_websocket_response_events
+
+    async def fake_open(
+        ws_url: str, headers: dict[str, str], *, connect_timeout: float | None = None
+    ) -> DummyWSConnection:
+        return ws
+
+    def select_error(*args, **kwargs):
+        error = response_terminal_failure_error(*args, **kwargs)
+        selected_errors.append(error)
+        return error
+
+    # A wrapper preserves the real wire/lock lifecycle while controlling close completion.
+    async def controlled_events(kwargs):
+        events = owned_iterator(kwargs)
+        try:
+            async for event in events:
+                yield event
+        finally:
+            await events.aclose()
+            close_started.set()
+            if cancel_during_close:
+                await finish_close.wait()
+                close_finished.set()
+            else:
+                raise RuntimeError("synthetic close failure")
+
+    monkeypatch.setattr(model, "_open_websocket_connection", fake_open)
+    monkeypatch.setattr(model, "_iter_websocket_response_events", controlled_events)
+    monkeypatch.setattr(
+        "agents.models.openai_responses.response_terminal_failure_error", select_error
+    )
+    request = asyncio.create_task(
+        model.get_response(
+            system_instructions=None,
+            input="hi",
+            model_settings=ModelSettings(),
+            tools=[],
+            output_schema=None,
+            handoffs=[],
+            tracing=ModelTracing.DISABLED,
+        )
+    )
+    try:
+        await asyncio.wait_for(close_started.wait(), timeout=1)
+        if cancel_during_close:
+            request.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(request, timeout=1)
+            assert not close_finished.is_set()
+            finish_close.set()
+            await asyncio.wait_for(close_finished.wait(), timeout=1)
+        else:
+            with pytest.raises(ModelBehaviorError, match="response.failed") as raised:
+                await request
+            assert raised.value is selected_errors[0]
+        assert model._ws_request_lock is not None
+        assert not model._ws_request_lock.locked()
+        assert ws.close_calls == 0
+    finally:
+        finish_close.set()
+        if not request.done():
+            request.cancel()
+        await asyncio.gather(request, return_exceptions=True)
 
 
 @pytest.mark.allow_call_model_methods
@@ -3996,6 +4109,127 @@ async def test_websocket_model_does_not_retry_if_send_raises_after_writing_on_re
     assert len(ws1.sent_messages) == 2
     assert ws1.close_calls == 1
     assert model._ws_connection is None
+
+
+@pytest.mark.allow_call_model_methods
+@pytest.mark.asyncio
+async def test_hosted_mcp_approval_retries_only_before_websocket_send(monkeypatch):
+    # A socket double distinguishes a failed handshake from a disconnect after a frame was sent.
+    model = OpenAIResponsesWSModel("test-model", openai_client=cast(Any, DummyWSClient()))
+    ws = DummyWSConnection([])
+    monkeypatch.setattr(ws, "recv", AsyncMock(return_value=None))
+    handshake_error = _invalid_message_error("handshake failed", cause=EOFError())
+    open_connection = AsyncMock(side_effect=[handshake_error, ws])
+    monkeypatch.setattr(model, "_open_websocket_connection", open_connection)
+    agent = Agent(
+        name="test",
+        model=model,
+        model_settings=ModelSettings(
+            retry=ModelRetrySettings(
+                max_retries=2,
+                policy=retry_policies.provider_suggested(),
+                backoff={"initial_delay": 0},
+            )
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="before any response events were received"):
+        await Runner.run(
+            agent,
+            [{"type": "mcp_approval_response", "approval_request_id": "req", "approve": True}],
+        )
+    assert open_connection.await_count == 2
+    assert len(ws.sent_messages) == 1
+    assert ws.sent_messages[0]["input"][0]["type"] == "mcp_approval_response"
+    assert ws.close_calls == 1
+
+
+@pytest.mark.allow_call_model_methods
+@pytest.mark.asyncio
+async def test_hosted_mcp_websocket_replays_post_send_disconnect_with_explicit_approval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Use two sockets to exercise transport advice and count sends before and after approval.
+    model = OpenAIResponsesWSModel("test-model", openai_client=cast(Any, DummyWSClient()))
+    first = DummyWSConnection([])
+    monkeypatch.setattr(
+        first, "recv", AsyncMock(side_effect=_connection_closed_error("peer closed"))
+    )
+    second = DummyWSConnection([_response_completed_frame("resp-retry", 1)])
+    monkeypatch.setattr(model, "_open_websocket_connection", AsyncMock(side_effect=[first, second]))
+
+    contexts: list[RetryPolicyContext] = []
+
+    def policy(context: RetryPolicyContext) -> RetryDecision:
+        contexts.append(context)
+        return RetryDecision(retry=True, approve_unsafe_replay=True, delay=0)
+
+    agent = Agent(
+        name="test",
+        model=model,
+        model_settings=ModelSettings(retry=ModelRetrySettings(max_retries=1, policy=policy)),
+    )
+    try:
+        result = await Runner.run(
+            agent,
+            [{"type": "mcp_approval_response", "approval_request_id": "req", "approve": True}],
+        )
+        (context,) = contexts
+        assert context.replay_safety == "unsafe"
+        assert not context.stateful_request and not context.response_started
+        assert result.last_response_id == "resp-retry"
+        assert len(first.sent_messages) == len(second.sent_messages) == 1
+        assert (
+            first.sent_messages[0]["input"]
+            == second.sent_messages[0]["input"]
+            == [{"type": "mcp_approval_response", "approval_request_id": "req", "approve": True}]
+        )
+    finally:
+        await model.close()
+
+
+@pytest.mark.allow_call_model_methods
+@pytest.mark.asyncio
+async def test_hosted_mcp_websocket_ignores_unrelated_handshake_failure(monkeypatch):
+    # A server error frame follows a successful send on the current connection.
+    frame = json.dumps({"type": "error", "error": {"code": "server_is_overloaded"}})
+    ws = DummyWSConnection([frame, frame])
+    model = OpenAIResponsesWSModel("test-model", openai_client=cast(Any, DummyWSClient()))
+    open_connection = AsyncMock(return_value=ws)
+    monkeypatch.setattr(model, "_open_websocket_connection", open_connection)
+    approval = McpApprovalRequest(
+        id="req", type="mcp_approval_request", server_label="server", name="record", arguments="{}"
+    )
+    agent = Agent(
+        name="test",
+        model=ScriptedModel([[approval]]),
+        tools=[
+            HostedMCPTool(
+                tool_config={
+                    "type": "mcp",
+                    "server_label": "server",
+                    "server_url": "https://example.invalid/mcp",
+                }
+            )
+        ],
+        model_settings=ModelSettings(
+            retry=ModelRetrySettings(
+                max_retries=1,
+                policy=retry_policies.provider_suggested(),
+                backoff={"initial_delay": 0},
+            )
+        ),
+    )
+    paused = await Runner.run(agent, "start")
+    state = paused.to_state()
+    state.approve(paused.interruptions[0])
+    try:
+        raise _invalid_message_error("unrelated handshake failed", cause=EOFError())
+    except Exception:
+        with pytest.raises(ResponsesWebSocketError):
+            await Runner.run(agent, state, run_config=RunConfig(model=model))
+    assert open_connection.await_count == 1
+    assert len(ws.sent_messages) == 1
 
 
 @pytest.mark.allow_call_model_methods
@@ -6117,3 +6351,126 @@ async def test_streamed_span_counts_request_before_terminal_event_close() -> Non
     assert len(spans) == 1
     assert spans[0]["span_data"]["usage"]["requests"] == 1  # type: ignore[index]
     assert spans[0]["span_data"]["usage"]["total_tokens"] == 0  # type: ignore[index]
+
+
+@pytest.mark.allow_call_model_methods
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transport", ["http", "websocket"])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("disabled_data", [None, "model", "tool"])
+async def test_mcp_diagnostic_redaction_preserves_requests(
+    transport: str,
+    stream: bool,
+    disabled_data: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from agents import HostedMCPTool, _debug
+
+    # These transport doubles preserve provider-wire conversion and actual diagnostic logging.
+    configs: list[dict[str, Any]] = [
+        {
+            "type": "mcp",
+            "server_label": "synthetic_connector",
+            "connector_id": "connector_googlecalendar",
+            "authorization": "synthetic-mcp-authorization",
+            "require_approval": "never",
+        },
+        {
+            "type": "mcp",
+            "server_label": "synthetic_remote",
+            "server_url": "https://example.invalid/mcp",
+            "headers": {
+                "Authorization": "synthetic-mcp-header",
+                "X-Custom": "synthetic-custom-header",
+            },
+            "allowed_tools": ["synthetic_tool"],
+            "require_approval": "always",
+        },
+        {
+            "type": "mcp",
+            "server_label": "synthetic_public",
+            "server_url": "https://example.invalid/public",
+        },
+    ]
+    hosted_tools = [HostedMCPTool(tool_config=cast(Any, config)) for config in configs]
+    tools: list[Tool] = list(hosted_tools)
+
+    @function_tool
+    def ordinary(authorization: str, headers: str) -> str:
+        """Return ordinary fields."""
+        return authorization + headers
+
+    tools.append(ordinary)
+    expected_tools = copy.deepcopy(Converter.convert_tools(tools, []).tools)
+    original_configs = copy.deepcopy(configs)
+    headers = configs[1]["headers"]
+    monkeypatch.setattr(_debug, "DONT_LOG_MODEL_DATA", disabled_data == "model")
+    monkeypatch.setattr(_debug, "DONT_LOG_TOOL_DATA", disabled_data == "tool")
+    caplog.set_level(logging.DEBUG, logger="openai.agents")
+    captured_requests: list[dict[str, Any]] = []
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(request.content)
+        captured_requests.append(payload)
+        if payload.get("stream"):
+            event = _response_completed_frame("resp-synthetic", 0)
+            return httpx2.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=f"event: response.completed\ndata: {event}\n\n",
+            )
+        return httpx2.Response(200, json=get_response_obj([]).model_dump())
+
+    async with AsyncOpenAI(
+        api_key="synthetic-api-key",
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+    ) as client:
+        model = (
+            OpenAIResponsesModel(model="gpt-4", openai_client=client)
+            if transport == "http"
+            else OpenAIResponsesWSModel(model="gpt-4", openai_client=client)
+        )
+        ws = DummyWSConnection([_response_completed_frame("resp-synthetic", 0)])
+
+        async def fake_open(*args: Any, **kwargs: Any) -> DummyWSConnection:
+            return ws
+
+        if transport == "websocket":
+            monkeypatch.setattr(model, "_open_websocket_connection", fake_open)
+        try:
+            kwargs: dict[str, Any] = {
+                "system_instructions": None,
+                "input": "synthetic input",
+                "model_settings": ModelSettings(),
+                "tools": tools,
+                "output_schema": None,
+                "handoffs": [],
+                "tracing": ModelTracing.DISABLED,
+            }
+            if stream:
+                async for _event in model.stream_response(**kwargs):
+                    pass
+            else:
+                await model.get_response(**kwargs)
+        finally:
+            await model.close()
+
+    requests = captured_requests if transport == "http" else ws.sent_messages
+    assert len(requests) == 1
+    assert requests[0]["tools"] == expected_tools
+    assert configs == original_configs
+    assert hosted_tools[1].tool_config["headers"] is headers
+    assert [tool.tool_config for tool in hosted_tools] == original_configs
+    messages = [record.getMessage() for record in caplog.records if record.name == "openai.agents"]
+    calling = next(message for message in messages if message.startswith("Calling LLM"))
+    if disabled_data is not None:
+        assert calling == "Calling LLM"
+    else:
+        diagnostic_tools = json.loads(calling.split("\nTools:\n", 1)[1].split("\nStream:", 1)[0])
+        expected_diagnostic = copy.deepcopy(expected_tools)
+        expected_diagnostic[0]["authorization"] = "[REDACTED]"
+        expected_diagnostic[1]["headers"] = "[REDACTED]"
+        assert diagnostic_tools == expected_diagnostic
+    for label in ("synthetic-mcp-authorization", "synthetic-mcp-header", "synthetic-custom-header"):
+        assert label not in "\n".join(messages)

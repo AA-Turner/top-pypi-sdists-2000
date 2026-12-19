@@ -4,7 +4,7 @@ the sync and async streaming synchronizers.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import time
 from typing import Optional
 
@@ -21,7 +21,7 @@ from ldclient.impl.datasystem.protocolv2 import (
 )
 from ldclient.impl.util import (
     _LD_ENVID_HEADER,
-    _LD_FD_FALLBACK_HEADER,
+    fallback_directive_from_headers,
     http_error_message,
     is_http_error_recoverable,
     log,
@@ -100,6 +100,13 @@ def process_message(
         goodbye = Goodbye.from_dict(json.loads(msg.data))
         log.info("SSE server sent goodbye: %s", goodbye.reason)
 
+        if goodbye.fallback_to_fdv1:
+            return Update(
+                state=DataSourceState.INTERRUPTED,
+                fallback_to_fdv1=True,
+                fallback_ttl=goodbye.fallback_ttl,
+                environment_id=envid,
+            )
         return None
 
     if msg.event == EventName.ERROR:
@@ -130,21 +137,16 @@ def process_message(
     return None
 
 
-def with_fallback_signal(update: Update, fallback_requested: bool) -> Update:
+def with_fallback_signal(update: Update, fallback_requested: bool, fallback_ttl: Optional[float]) -> Update:
     """
-    Return ``update`` marked with ``fallback_to_fdv1=True`` when the FDv1
-    fallback directive has been latched. Returns the update unchanged when the
-    directive is not set or the update already carries it.
+    Return ``update`` marked with ``fallback_to_fdv1=True`` and the latched
+    ``fallback_ttl`` when the FDv1 fallback directive has been latched. Returns
+    the update unchanged when the directive is not set or the update already
+    carries it.
     """
     if not fallback_requested or update.fallback_to_fdv1:
         return update
-    return Update(
-        state=update.state,
-        change_set=update.change_set,
-        error=update.error,
-        fallback_to_fdv1=True,
-        environment_id=update.environment_id,
-    )
+    return replace(update, fallback_to_fdv1=True, fallback_ttl=fallback_ttl)
 
 
 @dataclass
@@ -205,12 +207,15 @@ def classify_stream_error(
         if envid is None and error.headers is not None:
             envid = error.headers.get(_LD_ENVID_HEADER)
 
-        if error.headers is not None and error.headers.get(_LD_FD_FALLBACK_HEADER) == 'true':
+        fallback, fallback_ttl = fallback_directive_from_headers(error.headers)
+        if fallback:
             update = Update(
-                state=DataSourceState.OFF,
+                state=DataSourceState.INTERRUPTED,
                 error=error_info,
                 fallback_to_fdv1=True,
+                fallback_ttl=fallback_ttl,
                 environment_id=envid,
+                unexpected_failure=not is_http_error_recoverable(error.status),
             )
             return StreamErrorDecision(
                 update=update,
@@ -224,14 +229,11 @@ def classify_stream_error(
         )
         is_recoverable = is_http_error_recoverable(error.status)
         update = Update(
-            state=(
-                DataSourceState.INTERRUPTED
-                if is_recoverable
-                else DataSourceState.OFF
-            ),
+            state=DataSourceState.INTERRUPTED,
             error=error_info,
             fallback_to_fdv1=False,
             environment_id=envid,
+            unexpected_failure=not is_recoverable,
         )
 
         if not is_recoverable:

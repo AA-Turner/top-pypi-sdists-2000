@@ -9,7 +9,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import httpx
-import orjson
 
 from pinecone import __version__
 from pinecone._internal.adapters._decode import decode_response
@@ -28,6 +27,7 @@ from pinecone._internal.http_client import (
     _raise_transport_error,
     _RetryTransport,
 )
+from pinecone._internal.json_codec import dumps
 from pinecone._internal.user_agent import build_user_agent
 from pinecone._internal.validation import RequestTimeout
 from pinecone.errors.exceptions import (
@@ -263,10 +263,12 @@ class Admin:
         ``client_secret`` come either from
         :meth:`admin.service_accounts.create()
         <pinecone.admin.service_accounts.ServiceAccounts.create>`, once you already hold
-        admin credentials, or from the Pinecone console under organization settings, which
-        is how the first pair is obtained: nothing can authenticate an :class:`Admin` until
-        one service account exists. Either way the ``client_secret`` is shown exactly once,
-        and :meth:`~pinecone.admin.service_accounts.ServiceAccounts.rotate_secret` is the
+        admin credentials, or from the Pinecone console under organization settings. The
+        console is how the first pair is obtained: nothing can authenticate an
+        :class:`Admin` until one service account exists.
+
+        Either way the ``client_secret`` is shown exactly once, and
+        :meth:`~pinecone.admin.service_accounts.ServiceAccounts.rotate_secret` is the
         only way to get another.
 
     .. note::
@@ -412,7 +414,7 @@ class Admin:
                 status, as on every other call (``UnauthorizedError`` for
                 rejected credentials).
         """
-        body = orjson.dumps(
+        body = dumps(
             {
                 "client_id": client_id,
                 "client_secret": client_secret,

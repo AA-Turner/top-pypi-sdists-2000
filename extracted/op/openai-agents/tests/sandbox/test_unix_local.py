@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import io
+import json
 import os
 import shlex
 import shutil
@@ -12,9 +13,10 @@ import tarfile
 import tempfile
 import threading
 import time
-from pathlib import Path
+from collections.abc import Awaitable
+from pathlib import Path, PurePath
 from types import SimpleNamespace
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import pytest
 
@@ -29,6 +31,8 @@ from agents.sandbox import (
 from agents.sandbox.capabilities import Shell
 from agents.sandbox.errors import (
     ApplyPatchDiffError,
+    ExecNonZeroError,
+    ExecTimeoutError,
     PtySessionNotFoundError,
     WorkspaceArchiveWriteError,
 )
@@ -41,6 +45,7 @@ from agents.sandbox.sandboxes.unix_local import (
     _UnixPtyProcessEntry,
 )
 from agents.sandbox.session import BaseSandboxSession, CallbackSink, Instrumentation
+from agents.sandbox.session.runtime_helpers import WORKSPACE_FINGERPRINT_HELPER, RuntimeHelperScript
 from agents.sandbox.snapshot import LocalSnapshot, NoopSnapshot, SnapshotBase, SnapshotSpec
 from agents.sandbox.types import ExecResult, User
 from agents.testing import ScriptedModel, assistant_message, function_call
@@ -415,6 +420,208 @@ async def test_unix_local_uses_custom_host_environment_allowlist(
         )
 
     assert resumed_result.stdout == b"allowed-value|unset"
+
+
+async def _wait_for_exec_file(path: Path) -> str:
+    for _ in range(500):
+        if path.exists() and (text := path.read_text()):
+            return text
+        await asyncio.sleep(0.01)
+    pytest.fail(f"Command did not publish {path.name}")
+
+
+async def _cancelled_exec(command: Awaitable[ExecResult]) -> asyncio.CancelledError:
+    # Python 3.10 loses the message when a cancelled Task is awaited across a task boundary.
+    with pytest.raises(asyncio.CancelledError) as cancelled:
+        await command
+    return cancelled.value
+
+
+async def _wait_for_exec_exit(pid: int, *, orphan: bool = False) -> None:
+    for _ in range(500):
+        try:
+            os.kill(pid, 0)
+            # A container's PID 1 may never reap an adopted grandchild.
+            if orphan and sys.platform == "linux":
+                with contextlib.suppress(FileNotFoundError):
+                    if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                        return
+        except ProcessLookupError:
+            return
+        await asyncio.sleep(0.01)
+    pytest.fail(f"Process {pid} did not exit")
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_native_macos_sandbox
+@pytest.mark.parametrize("during_start", [False, True], ids=["running", "connecting-pipes"])
+async def test_unix_local_exec_cancellation_stops_only_its_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, during_start: bool
+) -> None:
+    # Only a real shell can demonstrate group termination and reaping across pipe setup.
+    workspace = tmp_path / "workspace"
+    client = UnixLocalSandboxClient()
+    async with await client.create(manifest=Manifest(root=str(workspace))) as session:
+        survivor = asyncio.create_task(
+            session.exec(
+                "echo ready > ready; while [ ! -f release ]; do sleep 0.02; done; echo done",
+                timeout=10,
+            )
+        )
+        release = asyncio.Event()
+        task = None
+        child = None
+        try:
+            await _wait_for_exec_file(workspace / "ready")
+            loop = asyncio.get_running_loop()
+            connected = asyncio.Event()
+            if during_start:
+                # Pause the real asyncio transport before it hands the Process to the caller.
+                connect = loop.connect_read_pipe
+
+                async def pause_pipe(*args: Any, **kwargs: Any) -> Any:
+                    connected.set()
+                    await release.wait()
+                    return await connect(*args, **kwargs)
+
+                monkeypatch.setattr(loop, "connect_read_pipe", pause_pipe)
+            else:
+                communicate = asyncio.subprocess.Process.communicate
+
+                async def observe_running(proc: asyncio.subprocess.Process) -> tuple[bytes, bytes]:
+                    connected.set()
+                    return await communicate(proc)
+
+                monkeypatch.setattr(asyncio.subprocess.Process, "communicate", observe_running)
+
+            task = asyncio.create_task(
+                _cancelled_exec(session.exec("sleep 30 & echo $$ $! > pids; wait", timeout=20))
+            )
+            await asyncio.wait_for(connected.wait(), timeout=5)
+            parent, child = map(int, (await _wait_for_exec_file(workspace / "pids")).split())
+            assert os.getpgid(child) == parent
+            task.cancel("first")
+            await asyncio.sleep(0)
+            task.cancel("second")
+            release.set()
+            assert (await asyncio.wait({task}, timeout=3))[0]
+            assert (await task).args == ("first",)
+            with pytest.raises(ProcessLookupError):
+                os.kill(parent, 0)
+            await _wait_for_exec_exit(child, orphan=True)
+            child = None
+            (workspace / "release").touch()
+            assert (await survivor).stdout == b"done\n"
+        finally:
+            release.set()
+            (workspace / "release").touch()
+            if child is not None:
+                with contextlib.suppress(ProcessLookupError):
+                    if os.getpgid(child) == parent:
+                        os.kill(child, signal.SIGKILL)
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            await asyncio.gather(survivor, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_native_macos_sandbox
+@pytest.mark.parametrize("exit_first", [False, True], ids=["live", "exited"])
+async def test_unix_local_exec_cancellation_with_detached_pipe_holder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exit_first: bool
+) -> None:
+    # A real detached job holds both pipes open even when the direct child exits.
+    workspace = tmp_path / "workspace"
+    client = UnixLocalSandboxClient()
+    async with await client.create(manifest=Manifest(root=str(workspace))) as session:
+        command = """
+import os, subprocess, time
+child = subprocess.Popen(["sleep", "30"], start_new_session=True)
+with open("pids", "w") as f:
+    print(os.getpid(), child.pid, file=f)
+"""
+        if not exit_first:
+            command += "time.sleep(30)"
+        task = asyncio.create_task(
+            _cancelled_exec(session.exec(sys.executable, "-I", "-S", "-c", command, shell=False))
+        )
+        detached = None
+        try:
+            parent, detached = map(int, (await _wait_for_exec_file(workspace / "pids")).split())
+            assert os.getpgid(detached) == detached
+            if exit_first:
+                await _wait_for_exec_exit(parent)
+
+            signals = []
+            killpg = os.killpg
+
+            def observe_signal(pgid: int, sig: int) -> None:
+                signals.append(pgid)
+                if not exit_first and pgid == parent:
+                    killpg(pgid, sig)
+                    asyncio.get_running_loop().call_soon(task.cancel, "second")
+                    raise OSError("cleanup failed after signaling")
+
+            monkeypatch.setattr(os, "killpg", observe_signal)
+            task.cancel("first")
+            assert (await asyncio.wait({task}, timeout=3))[0]
+            assert (await task).args == ("first",)
+            assert signals == ([] if exit_first else [parent])
+            with pytest.raises(ProcessLookupError):
+                os.kill(parent, 0)
+            os.kill(detached, 0)
+        finally:
+            if detached is not None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(detached, signal.SIGKILL)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_native_macos_sandbox
+@pytest.mark.parametrize("cancel_after_timeout", [False, True])
+async def test_unix_local_exec_timeout_still_stops_child_after_shell_exit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_after_timeout: bool
+) -> None:
+    workspace = tmp_path / "workspace"
+    async with await UnixLocalSandboxClient().create(
+        manifest=Manifest(root=str(workspace))
+    ) as session:
+        # A background job holds stdout open after the shell exits. The command timeout
+        # still applies to this group even though cancellation requires a live leader.
+        command = "sleep 30 & echo $$ $! > pids; exit 0"
+        if cancel_after_timeout:
+            # Queue cancellation as soon as the real timeout has won, before the
+            # event loop can forward that outcome across a task boundary.
+            wait_for = asyncio.wait_for
+
+            async def cancel_on_expiry(*args: Any, **kwargs: Any) -> Any:
+                try:
+                    return await wait_for(*args, **kwargs)
+                except asyncio.TimeoutError:
+                    asyncio.get_running_loop().call_soon(task.cancel, "late")
+                    raise
+
+            monkeypatch.setattr(asyncio, "wait_for", cancel_on_expiry)
+        task = asyncio.create_task(session.exec(command, timeout=0.5))
+        try:
+            with pytest.raises((ExecTimeoutError, asyncio.CancelledError)) as error:
+                await task
+            if not cancel_after_timeout:
+                assert isinstance(error.value, ExecTimeoutError)
+                assert error.value.timeout_s == 0.5
+            parent, child = map(int, (workspace / "pids").read_text().split())
+            with pytest.raises(ProcessLookupError):
+                os.kill(parent, 0)
+            await _wait_for_exec_exit(child, orphan=True)
+        finally:
+            if (workspace / "pids").exists():
+                parent, child = map(int, (workspace / "pids").read_text().split())
+                with contextlib.suppress(ProcessLookupError):
+                    if os.getpgid(child) == parent:
+                        os.kill(child, signal.SIGKILL)
 
 
 @pytest.mark.asyncio
@@ -1755,3 +1962,84 @@ async def test_client_delete_keeps_workspace_removal_off_the_event_loop(
     # session back to the caller.
     assert not workspace.exists()
     assert returned is session
+
+
+class _FingerprintSession(UnixLocalSandboxSession):
+    def __init__(self, workspace: Path, cache: Path) -> None:
+        super().__init__(
+            state=UnixLocalSandboxSessionState(
+                manifest=Manifest(
+                    root=str(workspace),
+                    extra_path_grants=(SandboxPathGrant(path=str(cache.parent)),),
+                ),
+                snapshot=NoopSnapshot(id="noop"),
+            )
+        )
+        self.cache = cache
+
+    def _snapshot_fingerprint_cache_path(self) -> Path:
+        return self.cache
+
+    async def _ensure_runtime_helper_installed(self, helper: RuntimeHelperScript) -> PurePath:
+        raise AssertionError("UnixLocal fingerprinting must not install shared helpers")
+
+
+@pytest.mark.asyncio
+@pytest.mark.requires_native_macos_sandbox
+async def test_unix_fingerprint_uses_packaged_source_and_preserves_cache_and_skips(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace with spaces"
+    workspace.mkdir()
+    cache = tmp_path / "cache" / "fingerprint.json"
+    cache.parent.mkdir()
+    durable = workspace / "notes.txt"
+    durable.write_text("saved content")
+    skipped = workspace / "scratch.txt"
+    skipped.write_text("temporary one")
+    session = _FingerprintSession(workspace, cache)
+    session.register_persist_workspace_skip_path("scratch.txt")
+
+    first = await session._compute_and_cache_snapshot_fingerprint(version="test-version")
+    assert first["version"] == "test-version"
+    assert json.loads(cache.read_text()) == first
+    assert await session._read_cached_snapshot_fingerprint() == first
+    skipped.write_text("temporary two")
+    assert await session._compute_and_cache_snapshot_fingerprint(version="test-version") == first
+    durable.write_text("changed saved content")
+    assert await session._compute_and_cache_snapshot_fingerprint(version="test-version") != first
+    assert await session._compute_and_cache_snapshot_fingerprint(version="another-version") != first
+
+
+@pytest.mark.asyncio
+async def test_unix_fingerprint_failure_keeps_internal_diagnostic_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _FingerprintSession(tmp_path, tmp_path / "fingerprint.json")
+
+    async def fail(*command: str | Path, timeout: float | None = None) -> ExecResult:
+        return ExecResult(stdout=b"", stderr=b"synthetic failure", exit_code=1)
+
+    monkeypatch.setattr(session, "_exec_internal", fail)
+    with pytest.raises(ExecNonZeroError) as raised:
+        await session._compute_and_cache_snapshot_fingerprint()
+    assert raised.value.command[0] == "compute_workspace_fingerprint"
+    assert WORKSPACE_FINGERPRINT_HELPER.content not in str(raised.value)
+    assert WORKSPACE_FINGERPRINT_HELPER.content not in repr(raised.value.context)
+
+
+@pytest.mark.asyncio
+async def test_default_fingerprint_helper_keeps_remote_installation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _FingerprintSession(tmp_path, tmp_path / "fingerprint.json")
+    requested: list[RuntimeHelperScript] = []
+
+    async def install(helper: RuntimeHelperScript) -> PurePath:
+        requested.append(helper)
+        return helper.install_path
+
+    monkeypatch.setattr(session, "_ensure_runtime_helper_installed", install)
+    command = await BaseSandboxSession._workspace_fingerprint_helper_command(session)
+    assert requested == [WORKSPACE_FINGERPRINT_HELPER]
+    assert command == [str(WORKSPACE_FINGERPRINT_HELPER.install_path)]

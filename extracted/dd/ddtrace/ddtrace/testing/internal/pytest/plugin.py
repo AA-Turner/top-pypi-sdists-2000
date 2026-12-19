@@ -24,6 +24,7 @@ from ddtrace.contrib.internal.coverage.patch import stop_coverage
 from ddtrace.contrib.internal.coverage.utils import _is_pytest_cov_available
 from ddtrace.contrib.internal.coverage.utils import _is_pytest_cov_enabled
 from ddtrace.contrib.internal.coverage.utils import handle_coverage_report
+from ddtrace.internal.ci_visibility.utils import get_relative_path as _cached_relative_path
 from ddtrace.internal.ci_visibility.utils import get_source_lines_for_test_method
 from ddtrace.internal.coverage.util import is_file_level_coverage_enabled
 from ddtrace.internal.settings import env
@@ -33,7 +34,6 @@ from ddtrace.internal.utils import deprecations as deprecation_utils
 from ddtrace.internal.utils.deprecations import DDTraceDeprecationWarning
 from ddtrace.internal.utils.inspection import undecorated
 from ddtrace.internal.utils.paths import relative_parts
-from ddtrace.internal.utils.paths import relative_path
 from ddtrace.testing.internal.ci import CITag
 from ddtrace.testing.internal.constants import TAG_TRUE
 from ddtrace.testing.internal.constants import ITRSkippingLevel
@@ -211,17 +211,8 @@ def _get_relative_module_path_from_item(item: pytest.Item, workspace_path: Path)
     """Get module path from pytest item, converted to relative path."""
     abs_path = _get_module_path_from_item(item)
 
-    try:
-        return abs_path.relative_to(workspace_path)
-    except ValueError:
-        # If not within workspace, return as-is (fallback)
-        return abs_path
-
-
-@lru_cache(maxsize=512)
-def _cached_relative_path(item_path: Path, workspace_path: Path) -> t.Optional[str]:
-    """Return item_path relative to workspace_path as a string, or None if not under workspace."""
-    return relative_path(item_path, workspace_path)
+    relative = _cached_relative_path(abs_path, workspace_path)
+    return Path(relative) if relative is not None else abs_path
 
 
 def _get_test_location_info(item: pytest.Item, workspace_path: Path) -> tuple[t.Optional[str], int, int]:
@@ -283,8 +274,20 @@ def _get_source_lines(item: pytest.Item, item_path: Path) -> tuple[int, int]:
             return 0, 0
 
 
+@lru_cache(maxsize=4096)
+def _test_file(item: pytest.Item) -> t.Optional[Path]:
+    """The test's own file path, or None for mocked/abstract items."""
+    try:
+        path = Path(item.path) if hasattr(item, "path") else Path(item.fspath)
+        return path if path.is_file() else None
+    except (TypeError, ValueError, OSError):
+        return None
+
+
 @contextlib.contextmanager
-def _maybe_collect_coverage(coverage_enabled: bool) -> t.Generator[CoverageData, None, None]:
+def _maybe_collect_coverage(
+    coverage_enabled: bool, test_file: t.Optional[Path] = None
+) -> t.Generator[CoverageData, None, None]:
     """Yield a per-test coverage collector, or a no-op when coverage is disabled.
 
     Entering coverage_collection() is only meaningful when the ModuleCodeCollector is
@@ -306,7 +309,7 @@ def _maybe_collect_coverage(coverage_enabled: bool) -> t.Generator[CoverageData,
     """
     if coverage_enabled:
         TelemetryAPI.get().record_coverage_started(test_framework=TEST_FRAMEWORK, coverage_library="ddtrace")
-        with coverage_collection() as coverage_data:
+        with coverage_collection(test_file=test_file) as coverage_data:
             yield coverage_data
         TelemetryAPI.get().record_coverage_finished(test_framework=TEST_FRAMEWORK, coverage_library="ddtrace")
     else:
@@ -840,7 +843,10 @@ class TestOptPlugin(TestOptPluginProtocol):
         self._apply_test_management_markers(item, test)
 
         with trace_context(self.enable_ddtrace_trace_filter) as context:
-            with _maybe_collect_coverage(self.manager.settings.coverage_enabled) as coverage_data:
+            coverage_enabled = self.manager.settings.coverage_enabled
+            with _maybe_collect_coverage(
+                coverage_enabled, test_file=_test_file(item) if coverage_enabled else None
+            ) as coverage_data:
                 yield
 
         if not test.test_runs:
@@ -1489,7 +1495,9 @@ class TestOptPluginWithProtocol(TestOptPlugin):
         self._apply_test_management_markers(item, test)
 
         with trace_context(self.enable_ddtrace_trace_filter) as _context:
-            with _maybe_collect_coverage(self.manager.settings.coverage_enabled) as coverage_data:
+            with _maybe_collect_coverage(
+                self.manager.settings.coverage_enabled, test_file=_test_file(item)
+            ) as coverage_data:
                 item.ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
                 self._do_test_runs(item, nextitem)
                 item.ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)

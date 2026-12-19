@@ -35,6 +35,7 @@ from .pattern import WildcardPatternList
 from .public_key import CERT_TYPE_USER, KeyImportError, KeyPairListArg
 from .public_key import SSHKey, SSHOpenSSHCertificate
 from .public_key import decode_ssh_public_key, decode_ssh_certificate
+from .public_key import get_default_ca_signature_algs
 from .public_key import import_public_key, load_keypairs
 
 
@@ -54,6 +55,8 @@ class SSHAllowedSignersEntry(OptionsParser):
     def __init__(self, line: str):
         super().__init__()
 
+        self._bad_option: Optional[str] = None
+
         try:
             principals, line = line.split(None, 1)
         except ValueError:
@@ -70,6 +73,11 @@ class SSHAllowedSignersEntry(OptionsParser):
         line = self._parse_options(line)
         self.key = import_public_key(line)
 
+        # Report a bad option only after the key imports, so that a line
+        # with a key type which isn't supported is still skipped
+        if self._bad_option:
+            raise ValueError(self._bad_option)
+
     def _set_pattern(self, option: str, value: str) -> None:
         """Set an option with a wildcard pattern value"""
 
@@ -85,6 +93,30 @@ class SSHAllowedSignersEntry(OptionsParser):
         'valid-after':  _set_time,
         'valid-before': _set_time
     }
+
+    def _add_option(self, option: str) -> None:
+        """Add an option, noting any which OpenSSH would reject
+
+           Unlike authorized_keys, the set of allowed_signers options is
+           closed. As in OpenSSH, an unknown option, an option with the
+           wrong form, or an option which is repeated is an error, so a
+           misspelled restriction can't silently leave a key unrestricted.
+
+        """
+
+        name, equals, _ = option.partition('=')
+        name = name.lower()
+
+        if name and not self._bad_option:
+            if name == 'cert-authority' and not equals:
+                pass
+            elif name not in self._handlers or not equals:
+                self._bad_option = f'Invalid allowed_signers option: {name}'
+            elif name in self.options:
+                self._bad_option = f'Duplicate allowed_signers option: {name}'
+
+        if not self._bad_option:
+            super()._add_option(option)
 
     def match_options(self, principal: str, namespace: str):
         """Match options in entry"""
@@ -224,7 +256,8 @@ def read_allowed_signers(filelist: Union[FilePath, Sequence[FilePath]]) -> \
 
        :param filelist:
            The file or list of files to read allowed signers from.
-       :type filelist: `PurePath`, `str`, or a list of these
+       :type filelist:
+           :class:`PurePath <pathlib.PurePath>`, `str`, or a list of these
 
        :returns: An :class:`SSHAllowedSigners` object
 
@@ -262,20 +295,20 @@ def create_sshsig(key: KeyPairListArg, data: BytesOrFilePath, *,
            Whether or not hashing has already been performed on the data
            passed in. This can be useful when signing large blocks of data
            which have already had a hash calculated on them. If set to
-           `True`, the `data` argument must be a byte string of the length
-           required by the specified `hash_name`. This defaults to `False`,
+           `True`, the ``data`` argument must be a byte string of the length
+           required by the specified ``hash_name``. This defaults to `False`,
            meaning that hashing will be performed on the data before signing.
        :param hash_name: (optional)
            The name of the hash algorithm to use. This can currently be
-           `'sha256'` or `'sha512'`, defaulting to `'sha512'`.
+           ``'sha256'`` or ``'sha512'``, defaulting to ``'sha512'``.
        :param namespace: (optional)
            The namespace the hash should be created for, defaulting to
-           `'file'`.
+           ``'file'``.
        :param raw: (optional)
-           Whether to return the signature as a raw SSH blob or as a
+           Whether to return the signature as a raw SSH blob or as
            "armored" base64 encoded data with a PEM-style header and
            footer. This defaults to `False`, which returns the signature
-           in standard "amored" format.
+           in standard "armored" format.
        :type key: *see* :ref:`SpecifyingPrivateKeys`
        :type data: `bytes` or `str`
        :type is_hashed: `bool`
@@ -321,22 +354,27 @@ def create_sshsig(key: KeyPairListArg, data: BytesOrFilePath, *,
 
 def validate_sshsig(data: BytesOrFilePath, sig: BytesOrFilePath,
                     principal: str, allowed_signers: SSHAllowedSignersArg, *,
-                    is_hashed: bool = False) -> bool:
+                    is_hashed: bool = False,
+                    namespace: Optional[str] = 'file') -> bool:
     """Validate an SSHSIG signature
 
        This function validates whether an SSHSIG signature on a block of
        data is valid and that the signing key used matches an entry in the
-       allowed signers associated with the requested principal. If present,
-       namespace and validity period restrictions on the allowed signers
-       entry are also enforced. RSA signatures must use either the
-       `rsa-sha2-256` or `rsa-sha2-512` signature algorithm.
+       allowed signers associated with the requested principal. The
+       signature's namespace must exactly match the requested namespace.
+       If present, namespace and validity period restrictions on the
+       allowed signers entry are also enforced. RSA signatures must use either the
+       ``rsa-sha2-256`` or ``rsa-sha2-512`` signature algorithm.
 
        In the case where an SSH certificate is used to sign the block, it
        must be a user certificate with a non-empty list of principals, the
        specified principal must match one of the certificate principals,
-       and the validity period of the certificate is also enforced.
+       and the validity period of the certificate is also enforced. The
+       only critical option allowed in the certificate is "verify-required",
+       which requires a security key signature to indicate that the user
+       was verified.
 
-       The `allowed_signers` argument can be any of the following:
+       The ``allowed_signers`` argument can be any of the following:
 
            * a string or list of strings containing filenames to load
              allowed signers from
@@ -356,20 +394,31 @@ def validate_sshsig(data: BytesOrFilePath, sig: BytesOrFilePath,
            A mapping from principals to allowed public keys or certificates.
        :param is_hashed: (optional)
            Whether or not hashing has already been performed on the data
-           passed in. This can be useful when signing large blocks of data
-           which have already had a hash calculated on them. If set to
-           `True`, the `data` argument must be a byte string of the length
-           required by the specified `hash_name`. This defaults to `False`,
-           meaning that hashing will be performed on the data before signing.
-       :type data: `PurePath`, `str`, or `bytes`
-       :type sig: `PurePath`, `str`, or `bytes`
+           passed in. This can be useful when validating large blocks of
+           data which have already had a hash calculated on them. If set
+           to `True`, the ``data`` argument must be a byte string of the
+           length required by the specified ``hash_name``. This defaults to
+           `False`, meaning that hashing will be performed on the data
+           before validating.
+       :param namespace: (optional)
+           The namespace the signature must have been created for,
+           defaulting to 'file'. As in OpenSSH, this must be an exact
+           match. Restrictions on which namespaces a signer can use
+           can also be set in the allowed signers list. If set to
+           `None`, a signature for any namespace is accepted, subject
+           to those restrictions.
+       :type data: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
+       :type sig: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
        :type principal: `str`
        :type allowed_signers: *see* :ref:`SpecifyingAllowedSigners`
        :type is_hashed: `bool`
+       :type namespace: `str` or `None`
 
        :returns: `bool`
 
     """
+
+    # pylint: disable=too-many-return-statements
 
     if isinstance(sig, (PurePath, str)):
         sig = read_file(sig)
@@ -416,8 +465,11 @@ def validate_sshsig(data: BytesOrFilePath, sig: BytesOrFilePath,
                 return False
 
         try:
-            namespace = packet.get_string().decode('utf-8')
+            sig_namespace = packet.get_string().decode('utf-8')
         except UnicodeDecodeError:
+            return False
+
+        if namespace is not None and sig_namespace != namespace:
             return False
 
         _ = packet.get_string()             # reserved
@@ -427,7 +479,11 @@ def validate_sshsig(data: BytesOrFilePath, sig: BytesOrFilePath,
     except PacketDecodeError:
         return False
 
-    data_to_verify = _signed_data(data, is_hashed, hash_name, namespace)
+    try:
+        data_to_verify = _signed_data(data, is_hashed, hash_name,
+                                      sig_namespace)
+    except ValueError:
+        return False
 
     if not _valid_sig_algorithm(key, sig) or \
             not key.verify(data_to_verify, sig):
@@ -440,16 +496,29 @@ def validate_sshsig(data: BytesOrFilePath, sig: BytesOrFilePath,
 
     allowed_signers: SSHAllowedSigners
 
-    result = allowed_signers.validate(key, principal, namespace)
+    result = allowed_signers.validate(key, principal, sig_namespace)
 
-    if cert and cert.principals and not result:
+    if cert and not result:
         result = allowed_signers.validate(cert.signing_key, principal,
-                                          namespace, ca=True)
+                                          sig_namespace, ca=True)
 
         if result:
+            if cert.ca_sig_algorithm not in get_default_ca_signature_algs():
+                return False
+
+            if any(option != 'verify-required'
+                   for option in cert.get_critical_options()):
+                return False
+
             try:
                 cert.validate(CERT_TYPE_USER, principal)
             except ValueError:
                 return False
+
+            if cert.options.get('verify-required'):
+                key.set_verify_required(True)
+
+                if not key.verify(data_to_verify, sig):
+                    return False
 
     return result

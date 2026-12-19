@@ -935,6 +935,10 @@ class StepExecutionContext(PlanExecutionContext, IStepContext):
         """
         return self._picks_up_suspended_attempt
 
+    def was_output_produced_before_suspending(self, output_name: str) -> bool:
+        """Whether an earlier attempt of this step produced the output before it suspended."""
+        return output_name in self._previously_produced_output_names
+
     def is_output_expected_from_this_attempt(self, output_name: str) -> bool:
         """False when the step is suspending, so the output comes from a later attempt, or an
         earlier attempt already produced the output before suspending.
@@ -1043,6 +1047,13 @@ class StepExecutionContext(PlanExecutionContext, IStepContext):
     @cached_property
     def assets_def(self) -> AssetsDefinition | None:
         return self.job_def.asset_layer.get_assets_def_for_node(self.node_handle)
+
+    @cached_property
+    def can_suspend_run(self) -> bool:
+        """Whether the instance lets this run suspend, read once per step attempt: in Dagster+ the
+        run worker asks the host, and a step can launch many external runs.
+        """
+        return self.instance.can_suspend_run(self.dagster_run)
 
     @cached_property
     def entity_partitions_def(self) -> PartitionsDefinition | None:

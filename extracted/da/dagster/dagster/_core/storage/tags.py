@@ -62,6 +62,18 @@ RETRY_NUMBER_TAG = f"{SYSTEM_TAG_PREFIX}retry_number"
 RETRY_STRATEGY_TAG = f"{SYSTEM_TAG_PREFIX}retry_strategy"
 RETRY_ON_ASSET_OR_OP_FAILURE_TAG = f"{SYSTEM_TAG_PREFIX}retry_on_asset_or_op_failure"
 
+# The number of the latest resume requested for a SUSPENDED run, written before each request
+RESUME_ATTEMPT_NUMBER_TAG = f"{HIDDEN_TAG_PREFIX}resume_attempt_number"
+# The resume attempt whose worker the agent last started. Until it catches up with
+# RESUME_ATTEMPT_NUMBER_TAG, the launcher's tags still name the previous worker.
+RESUMED_WORKER_ATTEMPT_NUMBER_TAG = f"{HIDDEN_TAG_PREFIX}resumed_worker_attempt_number"
+# Written when a SUSPENDED run is queued to resume, so the launcher that dequeues it sends a resume
+# request instead of a launch request
+QUEUED_FOR_RESUME_TAG = f"{HIDDEN_TAG_PREFIX}queued_for_resume"
+# Written when a resume fails and the run goes back to SUSPENDED: the timestamp before which the
+# host does not queue it to resume again
+RESUME_RETRY_AFTER_TAG = f"{HIDDEN_TAG_PREFIX}resume_retry_after"
+
 # This tag is used to indicate that the automatic retry daemon will launch a retry for this run
 # If this tag is not on a run, it means the run did not fail or automatic retries is disabled.
 WILL_RETRY_TAG = f"{SYSTEM_TAG_PREFIX}will_retry"
@@ -125,6 +137,10 @@ TAGS_TO_MAYBE_OMIT_ON_RETRY = {
     RUN_FAILURE_REASON_TAG,
     RETRY_NUMBER_TAG,
     RESUME_RETRY_TAG,
+    RESUME_ATTEMPT_NUMBER_TAG,  # a re-execution is a new run, not a resume attempt
+    RESUMED_WORKER_ATTEMPT_NUMBER_TAG,
+    QUEUED_FOR_RESUME_TAG,
+    RESUME_RETRY_AFTER_TAG,
     WILL_RETRY_TAG,
     AUTO_RETRY_RUN_ID_TAG,
     *BACKFILL_TAGS,

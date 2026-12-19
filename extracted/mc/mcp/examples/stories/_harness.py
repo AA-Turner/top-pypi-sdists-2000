@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import socket
 import sys
+import tomllib
 import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -26,11 +27,6 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
 from mcp.server.mcpserver import MCPServer
 from mcp.types.version import LATEST_MODERN_VERSION
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 Target: TypeAlias = "Server[Any] | MCPServer | Transport | StdioServerParameters | str"
 """Anything ``Client(...)`` accepts: an HTTP URL, stdio launch parameters, a ``Transport``, or an in-process server."""
@@ -177,9 +173,8 @@ def run_client(main: Callable[..., Awaitable[None]]) -> None:
                     await main(targets if cfg["multi_connection"] else targets(), mode=mode)
                     return
                 # Auth and needs_http stories want the raw httpx2 client underneath the transport:
-                # build_auth threads an httpx2.Auth onto it (Client(url, auth=...) doesn't exist
-                # yet), and needs_http stories assert on raw responses, so root the client at the
-                # server origin and relative paths like "/mcp" resolve.
+                # build_auth threads an httpx2.Auth onto it, and needs_http stories assert on raw
+                # responses, so root the client at the server origin and relative paths like "/mcp" resolve.
                 parts = urlsplit(url)
                 base = f"{parts.scheme}://{parts.netloc}"
                 http = await stack.enter_async_context(

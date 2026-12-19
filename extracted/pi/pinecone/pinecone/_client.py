@@ -612,9 +612,9 @@ class Pinecone:
                 IP address, ``localhost``, or ``*.localhost``.
             grpc (bool): Return a :class:`~pinecone.grpc.GrpcIndex` that carries
                 data-plane operations over gRPC rather than HTTP. The scheme it
-                dials comes from the ``grpc_scheme`` given to :class:`Pinecone`,
-                and it takes this client's headers, proxy, TLS and pool settings
-                as the HTTP index does; ``ssl_verify=False`` and
+                dials comes from the ``grpc_scheme`` given to :class:`Pinecone`.
+                It takes this client's headers, proxy, TLS and pool settings as
+                the HTTP index does. ``ssl_verify=False`` and
                 ``connection_pool_maxsize`` reach only its REST-backed methods,
                 having no gRPC equivalent. It takes ``timeout`` only if you set
                 one, and otherwise keeps the gRPC default of 20 seconds.
@@ -1142,9 +1142,6 @@ class Pinecone:
         Returns:
             :class:`IndexList` wrapping every index in the project.
 
-        Raises:
-            :exc:`ApiError`: If the API returns an error response.
-
         Examples:
             >>> for index in pc.list_indexes():  # doctest: +SKIP
             ...     print(index.name)
@@ -1167,7 +1164,6 @@ class Pinecone:
 
         Raises:
             :exc:`PineconeValueError`: If *name* is empty.
-            :exc:`ApiError`: If the API returns an error response other than a not-found error.
 
         :meta private:
         """
@@ -1487,9 +1483,6 @@ class Pinecone:
         Returns:
             A :class:`RestoreJobList` supporting iteration, len(), and index
             access.
-
-        Raises:
-            :exc:`ApiError`: If the API returns an error response.
 
         :meta private:
         """

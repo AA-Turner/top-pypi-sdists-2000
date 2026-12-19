@@ -22,16 +22,21 @@
 
 from contextlib import contextmanager
 from hashlib import sha256
+from unittest.mock import patch
 
 import asyncssh
 from asyncssh.asn1 import der_encode, der_decode
 from asyncssh.crypto import ECDSAPrivateKey, EdDSAPrivateKey
 from asyncssh.packet import Byte, UInt32
 from asyncssh.sk import SSH_SK_ECDSA, SSH_SK_ED25519, SSH_SK_USER_PRESENCE_REQD
+from asyncssh.sk import SSH_SK_USER_VERIFICATION_REQD
 from asyncssh.sk import sk_available, sk_webauthn_prefix
 
 if sk_available: # pragma: no branch
     from asyncssh.sk import APDU, ApduError, CtapError
+
+
+_user_verified = False
 
 
 class _Registration:
@@ -100,7 +105,7 @@ class _RegistrationResponse:
 
 
 class _AuthenticatorData:
-    """Security key authenticator data in aseertion"""
+    """Security key authenticator data in assertion"""
 
     def __init__(self, flags, counter):
         self.flags = flags
@@ -108,7 +113,7 @@ class _AuthenticatorData:
 
 
 class _AssertionResponse:
-    """Security key aseertion response"""
+    """Security key assertion response"""
 
     def __init__(self, client_data, auth_data, signature):
         self.client_data = client_data
@@ -167,6 +172,9 @@ class _CtapStub:
             hash_alg = None
 
         counter = 0x12345678
+
+        if _user_verified:
+            flags |= SSH_SK_USER_VERIFICATION_REQD
 
         sig = key.sign(app_hash + Byte(flags) + UInt32(counter) +
                        message_hash, hash_alg)
@@ -305,7 +313,7 @@ class WindowsClient(_CtapStub):
 
         app_hash = sha256(application.encode()).digest()
 
-        data = sk_webauthn_prefix(challenge, application) + b'}'
+        data = sk_webauthn_prefix(challenge, application.encode()) + b'}'
         message_hash = sha256(data).digest()
 
         flags, counter, sig = self._sign(message_hash, app_hash,
@@ -412,12 +420,17 @@ def stub_sk(devices, use_webauthn=False):
     asyncssh.sk.PinProtocolV1 = PinProtocolV1
     asyncssh.sk.CtapHidDevice.list_devices = lambda: iter(devices)
 
+    poll_patch = patch('asyncssh.sk._CTAP1_POLL_INTERVAL', 0.001)
+    poll_patch.start()
+
     return old_ctap1, old_ctap2, old_windows_client, old_use_webauthn, \
-        old_client_pin, old_cred_mgmt, old_pin_proto, old_list_devices
+        old_client_pin, old_cred_mgmt, old_pin_proto, old_list_devices, \
+        poll_patch
 
 
 def unstub_sk(old_ctap1, old_ctap2, old_windows_client, old_use_webauthn,
-              old_client_pin, old_cred_mgmt, old_pin_proto, old_list_devices):
+              old_client_pin, old_cred_mgmt, old_pin_proto, old_list_devices,
+              poll_patch):
     """Restore security key module functions"""
 
     asyncssh.sk.Ctap1 = old_ctap1
@@ -429,6 +442,9 @@ def unstub_sk(old_ctap1, old_ctap2, old_windows_client, old_use_webauthn,
     asyncssh.sk.CredentialManagement = old_cred_mgmt
     asyncssh.sk.PinProtocolV1 = old_pin_proto
     asyncssh.sk.CtapHidDevice.list_devices = old_list_devices
+
+    poll_patch.stop()
+
 
 @contextmanager
 def patch_sk(devices):
@@ -454,3 +470,19 @@ def sk_error(err):
     finally:
         for dev in asyncssh.sk.CtapHidDevice.list_devices():
             dev.error = None
+
+
+@contextmanager
+def sk_user_verified():
+    """Report user verification in security key signatures"""
+
+    # pylint: disable=global-statement
+
+    global _user_verified
+
+    _user_verified = True
+
+    try:
+        yield
+    finally:
+        _user_verified = False

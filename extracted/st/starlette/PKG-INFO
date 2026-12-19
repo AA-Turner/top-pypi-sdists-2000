@@ -1,10 +1,10 @@
 Metadata-Version: 2.5
 Name: starlette
-Version: 1.10.0
+Version: 1.11.1
 Summary: The little ASGI library that shines.
 Project-URL: Homepage, https://github.com/Kludex/starlette
 Project-URL: Documentation, https://starlette.dev/
-Project-URL: Changelog, https://starlette.dev/release-notes/
+Project-URL: Changelog, https://github.com/Kludex/starlette/releases
 Project-URL: Funding, https://github.com/sponsors/Kludex
 Project-URL: Source, https://github.com/Kludex/starlette
 Author-email: Tom Christie <tom@tomchristie.com>
@@ -82,6 +82,12 @@ It is production-ready, and gives you the following:
 * Few hard dependencies.
 * Compatible with `asyncio` and `trio` backends.
 * Great overall performance [against independent benchmarks][techempower].
+
+## Sponsors
+
+Help us keep Starlette maintained and sustainable by [becoming a sponsor](https://marcelotryle.com/sponsors/).
+
+[![Sponsors](https://marcelotryle.com/sponsors/logos.svg)](https://marcelotryle.com/sponsors/)
 
 ## Installation
 

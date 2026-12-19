@@ -1,4 +1,5 @@
 import pytest
+from inline_snapshot import snapshot
 from mcp_types import TextContent
 
 from mcp.server.mcpserver import Context
@@ -93,8 +94,9 @@ class TestPromptManager:
     async def test_render_unknown_prompt(self):
         """Test rendering a non-existent prompt."""
         manager = PromptManager()
-        with pytest.raises(ValueError, match="Unknown prompt: unknown"):
+        with pytest.raises(ValueError) as exc_info:
             await manager.render_prompt("unknown", None, Context())
+        assert str(exc_info.value) == snapshot("Unknown prompt: unknown")
 
     @pytest.mark.anyio
     async def test_render_prompt_with_missing_args(self):
@@ -106,5 +108,6 @@ class TestPromptManager:
         manager = PromptManager()
         prompt = Prompt.from_function(fn)
         manager.add_prompt(prompt)
-        with pytest.raises(ValueError, match="Missing required arguments"):
+        with pytest.raises(ValueError) as exc_info:
             await manager.render_prompt("fn", None, Context())
+        assert str(exc_info.value) == snapshot("Missing required arguments: {'name'}")

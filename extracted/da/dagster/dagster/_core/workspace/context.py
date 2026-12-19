@@ -5,6 +5,7 @@ import sys
 import threading
 import warnings
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from functools import cached_property
@@ -169,6 +170,11 @@ class BaseWorkspaceRequestContext(LoadingContext):
         return CachingDynamicPartitionsLoader(self.instance)
 
     @cached_property
+    def usage_counters(self) -> Counter[str]:
+        """Running totals for limits that apply across a whole request."""
+        return Counter()
+
+    @cached_property
     def stale_status_loader(self) -> CachingStaleStatusResolver:
         return CachingStaleStatusResolver(
             self.instance,
@@ -207,6 +213,14 @@ class BaseWorkspaceRequestContext(LoadingContext):
 
         # if not in workspace, fall back to the global permissions across all code locations
         return self.has_permission(permission)
+
+    def is_location_visible(self, location_name: str) -> bool:
+        """Whether the viewer may see data stored for this code location."""
+        return True
+
+    def can_view_captured_logs(self, log_key: Sequence[str]) -> bool:
+        """Whether the viewer may read the captured logs stored under this key."""
+        return True
 
     @abstractmethod
     def has_permission(self, permission: str) -> bool: ...

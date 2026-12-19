@@ -875,6 +875,16 @@ class TestArgcomplete(unittest.TestCase):
         self.assertEqual(get_readline_completions(completer, "s"), ["sojourner", "spirit"])
         self.assertEqual(get_readline_completions(completer, "x"), [])
 
+    def test_readline_custom_validator_requires_prefix(self):
+        parser = ArgumentParser()
+        parser.add_argument("--server", choices=["api-test", "api-prod", "prod-db", "prod-old"], help="server")
+        finder = CompletionFinder(parser, validator=lambda value, prefix: prefix in value and value != "prod-old")
+
+        self.assertIsNone(finder.rl_complete("--server test", 0))
+        self.assertEqual(finder.rl_complete("--server prod", 0), "--server prod-db ")
+        self.assertIsNone(finder.rl_complete("--server prod", 1))
+        self.assertEqual(finder.get_display_completions(), {"prod-db": "server"})
+
     def test_display_completions(self):
         parser = ArgumentParser()
         parser.add_argument(
@@ -1177,6 +1187,17 @@ class TestArgcomplete(unittest.TestCase):
         self.assertEqual(set(self.run_completer(make_parser(), 'prog -3 "', shell="tcsh")), {"\"'"})
         self.assertEqual(set(self.run_completer(make_parser(), "prog -3 '", shell="tcsh")), {"\"'"})
 
+    def test_zsh_describe_escaping(self):
+        def complete_value(**kwargs):
+            return {r"p a\th:$*'!": "note: help"}
+
+        for quote in ("", "'", '"'):
+            with self.subTest(quote=quote):
+                parser = ArgumentParser(add_help=False)
+                parser.add_argument("value").completer = complete_value
+                completions = self.run_completer(parser, f"prog {quote}p", shell="zsh", append_space=False)
+                self.assertEqual(completions, [r"p a\\th\:$*'!:note: help"])
+
     def test_zsh_completion_description_field_separator(self):
         # A completer-supplied description must not be able to break out of its field by
         # embedding the IFS byte used to frame completions for zsh, which would otherwise
@@ -1193,6 +1214,7 @@ class TestArgcomplete(unittest.TestCase):
     def test_shellcode_utility(self):
         with NamedTemporaryFile() as fh:
             sc = shellcode(["prog"], use_defaults=True, shell="bash", complete_arguments=None)
+            self.assertNotIn("_python_argcomplete_global", sc)
             fh.write(sc.encode())
             fh.flush()
             subprocess.check_call(["bash", "-n", fh.name])
@@ -1317,6 +1339,23 @@ class TestArgcompleteREPL(unittest.TestCase):
         # "bar" is required - check the parser still enforces this.
         with self.assertRaises(SystemExit):
             p.parse_args(["foo"])
+
+    def test_repl_subparser_exit_after_completing_command_name(self):
+        for value, status in (("--help", 0), ("invalid", 2)):
+            with self.subTest(value=value):
+                parser = ArgumentParser()
+                connect = parser.add_subparsers().add_parser("connect")
+                connect.add_argument("server", choices=["dev", "prod"])
+
+                finder = CompletionFinder(parser, append_space=False)
+                self.assertEqual(finder.rl_complete("con", 0), "connect")
+                with (
+                    contextlib.redirect_stdout(StringIO()),
+                    contextlib.redirect_stderr(StringIO()),
+                    self.assertRaises(SystemExit) as cm,
+                ):
+                    parser.parse_args(["connect", value])
+                self.assertEqual(cm.exception.code, status)
 
     def test_repl_subcommand(self):
         p = ArgumentParser()
@@ -1681,6 +1720,13 @@ class TestBashZshBase(TestShellBase):
         self.assertEqual(output, "")
         self.sh = sh
 
+    def test_external_script(self):
+        self.sh.run_command('other_prog() { echo "$2"; }')
+        self.sh.run_command('eval "$(register-python-argcomplete other_prog --external-argcomplete-script prog)"')
+        self.assertEqual(self.sh.run_command("other_prog basic f\t"), "foo\r\n")
+        self.assertEqual(self.sh.run_command("prog basic f\t"), "foo\r\n")
+        self.assertEqual(self.sh.run_command("other_prog space f\t"), "foo bar\r\n")
+
     def test_completion_safe_path(self):
         self.sh.run_command("export PYTHONSAFEPATH=previous")
         self.assertEqual(self.sh.run_command("prog safe-path value-\t"), "value-1\r\n")
@@ -1757,6 +1803,30 @@ class TestZsh(TestBashZshBase, unittest.TestCase):
     def repl_provider(self):
         return zsh_repl()
 
+    def test_option_name_matching(self):
+        self.sh.run_command("cd " + shlex.quote(TEST_DIR))
+        self.sh.run_command("zstyle ':completion:*' matcher-list '' 'r:|?=**'")
+        self.assertEqual(self.sh.run_command("prog directory --pth\ttest_p\t"), "test_package/\r\n")
+        self.assertEqual(self.sh.run_command("prog directory --path=test_p\t"), "test_package/\r\n")
+
+    def test_menu_completion_order(self):
+        # "space" precedes "safe-path" in the parser but follows it alphabetically.
+        self.sh.run_command("zstyle ':completion:*' list-grouped no; bindkey '^Xo' menu-complete")
+        self.assertEqual(self.sh.run_command("prog s\x18o f\t"), "foo bar\r\n")
+
+    def test_completion_after_other_input(self):
+        for command, expected in (
+            ("echo 1; prog basic f\t", "1\r\nfoo\r\n"),
+            ("true && prog basic f\t", "foo\r\n"),
+            ("echo 1 | prog basic f\t", "foo\r\n"),
+            ("VAR='a; b' prog basic f\t", "foo\r\n"),
+            # COMP_POINT includes the trailing space in "prog point ".
+            ("true; prog point \t", "['11']\r\n"),
+            ('true; prog space "foo b\t', "foo bar\r\n"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.sh.run_command(command), expected)
+
     def test_tilde_path_completion(self):
         import pwd
 
@@ -1794,6 +1864,11 @@ class TestZsh(TestBashZshBase, unittest.TestCase):
             self.sh.run_command("setopt MAGIC_EQUAL_SUBST")
             check("prog directory --path=~/pro", "prog directory --path=~/project/", home + "/project/")
             check(r"prog directory --path=\~/pro", r"prog directory --path=\~/project/", "~/project/")
+
+    def test_bash_rematch(self):
+        self.sh.run_command("setopt BASH_REMATCH")
+        self.test_continuation()
+        self.assertEqual(self.sh.run_command("[[ -o BASH_REMATCH ]] && echo on || echo off"), "on\r\n")
 
 
 class TestBashZshGlobalBase(TestBashZshBase):
@@ -1913,6 +1988,23 @@ class TestZshGlobalImplicit(TestZsh, TestBashZshGlobalBase):
     zsh_fpath = os.path.join(os.path.abspath(os.path.dirname(argcomplete.__file__)), "bash_completion.d")
     init_cmd = f'fpath=( {zsh_fpath} "${{fpath[@]}}" ); autoload compinit; compinit -u'
     install_cmd = None
+
+    def test_autoloaded_command(self):
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "_prog").write_text(shellcode(["prog"], shell="zsh"))
+            self.sh.run_command(f"fpath=({shlex.quote(directory)} $fpath); compdef -a _prog prog; setopt nounset")
+            self.assertEqual(self.sh.run_command("prog basic f\t"), "foo\r\n")
+            self.assertEqual(self.sh.run_command("prog space f\t"), "foo bar\r\n")
+
+    def test_python_completer_survives_global_autoload(self):
+        with TemporaryDirectory() as directory:
+            # Only the custom completer can resolve the ambiguous prefix 'b' to 'bar'.
+            (Path(directory) / "_custom_python").write_text("compadd bar\n")
+            self.sh.run_command(f"fpath=({shlex.quote(directory)} $fpath); compdef -a _custom_python python3")
+            self.sh.run_command("cd " + shlex.quote(TEST_DIR))
+            self.assertEqual(self.sh.run_command("python3 ./prog basic b\t"), "bar\r\n")
+            self.assertEqual(self.sh.run_command("true; prog basic f\t"), "foo\r\n")
+            self.assertEqual(self.sh.run_command("python3 ./prog basic b\t"), "bar\r\n")
 
 
 class Shell:

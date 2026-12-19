@@ -11,11 +11,16 @@ stability. :func:`recursive_init` is the entry point used by
 
 import numpy as np
 import numba
+from scipy.linalg import qr as scipy_qr, svd as scipy_svd
 from scipy.sparse import csr_matrix, issparse
 from sklearn.preprocessing import normalize
-from sklearn.utils.extmath import randomized_svd
+from sklearn.utils.extmath import randomized_svd, svd_flip
 
-from umap.layouts import optimize_layout_euclidean
+from umap.layouts import (
+    _blas_threads_spin,
+    _single_threaded_blas,
+    optimize_layout_euclidean_coarse,
+)
 from umap.utils import (
     FASTMATH_FLAGS,
     make_epochs_per_sample,
@@ -28,12 +33,17 @@ INT32_MIN = np.iinfo(np.int32).min + 1
 INT32_MAX = np.iinfo(np.int32).max - 1
 
 
-def _coarsen_graph(graph, labels, remove_diagonal=False):
-    """Construct the partition map and fuzzy-union coarse graph."""
-    reduction_map = csr_matrix(
+def _reduction_map(labels):
+    """Sparse 0/1 map from each node to its part."""
+    return csr_matrix(
         (np.ones(labels.shape[0]), labels, np.arange(labels.shape[0] + 1)),
         shape=(labels.shape[0], labels.max() + 1),
     )
+
+
+def _coarsen_graph(graph, labels, remove_diagonal=False):
+    """Construct the partition map and fuzzy-union coarse graph."""
+    reduction_map = _reduction_map(labels)
     if not graph.has_canonical_format:
         complement_graph = graph.astype(np.float64)
         complement_graph.data = np.log1p(
@@ -241,6 +251,23 @@ def _scale_anchor(anchor):
     return anchor
 
 
+def _pad_anchor(anchor, n_components, random_state):
+    """Pad an anchor with uniform random axes up to ``n_components`` columns.
+
+    PCA yields at most ``min(n_samples, n_features)`` axes, so an anchor computed for
+    small or low-dimensional data can be narrower than the requested embedding. The
+    missing axes are filled with random coordinates in the same [0, 10] range that
+    :func:`_scale_anchor` produces, mirroring the random fallback of spectral init.
+    """
+    n_missing = n_components - anchor.shape[1]
+    if n_missing <= 0:
+        return anchor
+    padding = random_state.uniform(
+        low=0.0, high=10.0, size=(anchor.shape[0], n_missing)
+    ).astype(np.float32)
+    return np.ascontiguousarray(np.hstack([anchor, padding]))
+
+
 def _resolve_negative_selection_range(n_vertices, mode, scale=1.0):
     """Resolve the recursive negative-selection range for coarse optimizations."""
     if mode == "coarse_n":
@@ -272,6 +299,130 @@ def _resolve_depth_schedule(value, depth):
     return value
 
 
+# The dense PCA anchor works on the sampled rows of the data in place, centring
+# implicitly, so no gathered or float64 copy of the sample is materialised.
+_ANCHOR_CHUNKS = 64
+# Bound on per-chunk float64 accumulator entries across all chunks.
+_ANCHOR_SCRATCH = 1 << 22
+
+
+def _anchor_chunks(n_rows, width):
+    return max(1, min(_ANCHOR_CHUNKS, n_rows, _ANCHOR_SCRATCH // max(width, 1)))
+
+
+@numba.njit(parallel=True, cache=True)
+def _sampled_mean_if_finite(data, rows, n_chunks):
+    """Column means of ``data[rows]`` in float64, and whether all are finite."""
+    n_rows = rows.shape[0]
+    n_features = data.shape[1]
+    chunk_size = (n_rows + n_chunks - 1) // n_chunks
+    sums = np.zeros((n_chunks, n_features), dtype=np.float64)
+    finite = np.ones(n_chunks, dtype=np.bool_)
+    for chunk in numba.prange(n_chunks):
+        for r in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_rows)):
+            row = rows[r]
+            for j in range(n_features):
+                value = np.float64(data[row, j])
+                if not np.isfinite(value):
+                    finite[chunk] = False
+                sums[chunk, j] += value
+    mean = np.zeros(n_features, dtype=np.float64)
+    for chunk in range(n_chunks):
+        mean += sums[chunk]
+    return mean / max(n_rows, 1), np.all(finite)
+
+
+@numba.njit(parallel=True, cache=True)
+def _centered_product(data, rows, mean, right):
+    """``(data[rows] - mean) @ right`` in float64."""
+    n_rows = rows.shape[0]
+    n_features, width = right.shape
+    shift = np.zeros(width, dtype=np.float64)
+    for j in range(n_features):
+        for t in range(width):
+            shift[t] += mean[j] * right[j, t]
+    result = np.empty((n_rows, width), dtype=np.float64)
+    for r in numba.prange(n_rows):
+        row = rows[r]
+        acc = np.zeros(width, dtype=np.float64)
+        for j in range(n_features):
+            value = np.float64(data[row, j])
+            if not np.isfinite(value):
+                value = mean[j]
+            for t in range(width):
+                acc[t] += value * right[j, t]
+        for t in range(width):
+            result[r, t] = acc[t] - shift[t]
+    return result
+
+
+@numba.njit(parallel=True, cache=True)
+def _centered_transpose_product(data, rows, mean, left, n_chunks):
+    """``(data[rows] - mean).T @ left`` in float64."""
+    n_rows = rows.shape[0]
+    n_features = data.shape[1]
+    width = left.shape[1]
+    chunk_size = (n_rows + n_chunks - 1) // n_chunks
+    partial = np.zeros((n_chunks, n_features, width), dtype=np.float64)
+    left_sums = np.zeros((n_chunks, width), dtype=np.float64)
+    for chunk in numba.prange(n_chunks):
+        for r in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_rows)):
+            row = rows[r]
+            for t in range(width):
+                left_sums[chunk, t] += left[r, t]
+            for j in range(n_features):
+                value = np.float64(data[row, j])
+                for t in range(width):
+                    partial[chunk, j, t] += value * left[r, t]
+    result = np.zeros((n_features, width), dtype=np.float64)
+    total = np.zeros(width, dtype=np.float64)
+    for chunk in range(n_chunks):
+        result += partial[chunk]
+        total += left_sums[chunk]
+    for j in range(n_features):
+        for t in range(width):
+            result[j, t] -= mean[j] * total[t]
+    return result
+
+
+def _dense_anchor_pca(data, rows, n_components, random_state):
+    """Randomized PCA of ``data[rows]`` for dense, finite, float data.
+
+    Follows sklearn's ``randomized_svd(n_iter=1, n_oversamples=8)`` (one
+    unnormalised power iteration, QR, small SVD, sign flip) with the same
+    random draws. Returns ``(u, s, components, mean, data)``, or None when the
+    data is not dense finite floating point, or has fewer sampled rows than
+    features (sklearn transposes those), so the caller falls back.
+    """
+    data = np.asarray(data)
+    if data.ndim != 2 or data.dtype.kind != "f" or rows.shape[0] < data.shape[1]:
+        return None
+    n_features = data.shape[1]
+    n_random = n_components + 8
+    mean, finite = _sampled_mean_if_finite(
+        data, rows, _anchor_chunks(rows.shape[0], n_features)
+    )
+    if not finite:
+        return None
+
+    n_chunks = _anchor_chunks(rows.shape[0], n_features * n_random)
+    q = random_state.normal(size=(n_features, n_random))
+    q = _centered_product(data, rows, mean, q)
+    q = _centered_transpose_product(data, rows, mean, q, n_chunks)
+    with _single_threaded_blas():
+        q, _ = scipy_qr(
+            _centered_product(data, rows, mean, q), mode="economic", check_finite=False
+        )
+        q = np.ascontiguousarray(q)
+        b = _centered_transpose_product(data, rows, mean, q, n_chunks).T
+        u_hat, s, vt = scipy_svd(
+            b, full_matrices=False, lapack_driver="gesdd", check_finite=False
+        )
+        u = q @ u_hat
+    u, vt = svd_flip(u, vt)
+    return u[:, :n_components], s[:n_components], vt[:n_components], mean, data
+
+
 def _anchor_reference(
     graph,
     data,
@@ -295,48 +446,87 @@ def _anchor_reference(
         )
         sample_mask = np.zeros(n_samples, dtype=np.bool_)
         sample_mask[sample] = True
-        data_sample = data[sample]
     else:
+        sample = np.arange(n_samples)
         sample_mask = np.ones(n_samples, dtype=np.bool_)
-        data_sample = data
 
+    # The numba PCA keeps threaded BLAS calls, whose spinning workers stall
+    # the numba layouts that follow, out of the anchor. Where BLAS does not
+    # spin (Apple Accelerate, single-threaded BLAS) randomized_svd below is
+    # faster; both paths draw the same random numbers.
+    dense_pca = (
+        None
+        if issparse(data) or not _blas_threads_spin()
+        else _dense_anchor_pca(data, sample, n_components, random_state)
+    )
+    if dense_pca is not None:
+        u, singular_values, components, feature_mean, data = dense_pca
+        if method == "sampled_pca":
+            anchor = _scale_anchor(u * singular_values)
+            return _pad_anchor(anchor, n_components, random_state), sample_mask
+        anchor = _centered_product(
+            data,
+            np.arange(n_samples),
+            feature_mean,
+            np.ascontiguousarray(components.T),
+        )
+        anchor = _pad_anchor(_scale_anchor(anchor), n_components, random_state)
+        return anchor, np.ones(n_samples, dtype=np.bool_)
+
+    data_sample = data[sample] if sample_size < n_samples else data
     if issparse(data_sample):
         feature_mean = np.asarray(data_sample.mean(axis=0)).ravel()
         centered_sample = data_sample.toarray() - feature_mean
     else:
         data_sample = np.asarray(data_sample)
         finite = np.isfinite(data_sample)
-        finite_counts = finite.sum(axis=0)
-        finite_sums = np.where(finite, data_sample, 0.0).sum(axis=0)
+        all_finite = bool(finite.all())
+        if all_finite:
+            # Same values as the masked forms below, without two full passes.
+            finite_counts = np.full(
+                data_sample.shape[1], data_sample.shape[0], dtype=np.int64
+            )
+            finite_sums = data_sample.sum(axis=0)
+        else:
+            finite_counts = finite.sum(axis=0)
+            finite_sums = np.where(finite, data_sample, 0.0).sum(axis=0)
         feature_mean = np.divide(
             finite_sums,
             finite_counts,
             out=np.zeros_like(finite_sums, dtype=np.float64),
             where=finite_counts > 0,
         )
-        centered_sample = np.where(finite, data_sample, feature_mean) - feature_mean
+        if all_finite:
+            centered_sample = data_sample - feature_mean
+        else:
+            centered_sample = np.where(finite, data_sample, feature_mean) - feature_mean
 
-    u, singular_values, components = randomized_svd(
-        centered_sample,
-        n_components=n_components,
-        n_iter=1,
-        n_oversamples=8,
-        random_state=random_state,
-    )
-    if method == "sampled_pca":
-        return _scale_anchor(u * singular_values), sample_mask
+    # Idle OpenBLAS threads keep spinning after threaded BLAS calls and stall
+    # the numba parallel regions of the layout that follows.
+    with _single_threaded_blas():
+        u, singular_values, components = randomized_svd(
+            centered_sample,
+            n_components=n_components,
+            n_iter=1,
+            n_oversamples=8,
+            random_state=random_state,
+        )
+        if method == "sampled_pca":
+            anchor = _scale_anchor(u * singular_values)
+            return _pad_anchor(anchor, n_components, random_state), sample_mask
 
-    if issparse(data):
-        anchor = np.asarray(data @ components.T)
-    else:
-        projection_data = np.asarray(data)
-        if not np.all(np.isfinite(projection_data)):
-            projection_data = np.where(
-                np.isfinite(projection_data), projection_data, feature_mean
-            )
-        anchor = projection_data @ components.T
-    anchor -= feature_mean @ components.T
-    return _scale_anchor(anchor), np.ones(n_samples, dtype=np.bool_)
+        if issparse(data):
+            anchor = np.asarray(data @ components.T)
+        else:
+            projection_data = np.asarray(data)
+            if not np.all(np.isfinite(projection_data)):
+                projection_data = np.where(
+                    np.isfinite(projection_data), projection_data, feature_mean
+                )
+            anchor = projection_data @ components.T
+        anchor -= feature_mean @ components.T
+    anchor = _pad_anchor(_scale_anchor(anchor), n_components, random_state)
+    return anchor, np.ones(n_samples, dtype=np.bool_)
 
 
 @numba.njit(parallel=True, cache=True)
@@ -392,6 +582,43 @@ def procrustes_align(e1: np.ndarray, e2: np.ndarray) -> np.ndarray:
     return rotation.astype(e1.dtype)
 
 
+# Label propagation gathers each node's per-label vote totals. A dense slot
+# table indexed by label replaces a typed dict per node: it is much faster and
+# keeps the dict's insertion order and float32 sums, so results are unchanged.
+_LABEL_PROP_CHUNKS = 64
+
+
+@numba.njit(inline="always")
+def _gather_votes(
+    indptr, indices, data, labels, row, label_min, slot_of_label, vote_labels, vote_sums
+):
+    """Collect (label, total weight) for ``row`` in first-appearance order."""
+    n_votes = 0
+    for k in range(indptr[row], indptr[row + 1]):
+        label = labels[indices[k]]
+        slot = slot_of_label[label - label_min]
+        if slot < 0:
+            slot_of_label[label - label_min] = n_votes
+            vote_labels[n_votes] = label
+            vote_sums[n_votes] = data[k]
+            n_votes += 1
+        else:
+            vote_sums[slot] += data[k]
+    for v in range(n_votes):
+        slot_of_label[vote_labels[v] - label_min] = -1
+    return n_votes
+
+
+@numba.njit(inline="always")
+def _vote_scratch(indptr, labels):
+    max_degree = 0
+    for row in range(indptr.shape[0] - 1):
+        max_degree = max(max_degree, indptr[row + 1] - indptr[row])
+    label_min = min(labels.min(), -1)
+    n_slots = labels.max() - label_min + 1
+    return max_degree, label_min, n_slots
+
+
 @numba.njit(fastmath=FASTMATH_FLAGS, parallel=True, cache=True)
 def label_prop_iteration_share(indptr, indices, data, labels, rng_state, share):
     """label_prop_iteration with a scale-free join rule, for coarse levels.
@@ -404,36 +631,49 @@ def label_prop_iteration_share(indptr, indices, data, labels, rng_state, share):
     """
     n_rows = indptr.shape[0] - 1
     result = labels.copy()
-    for i in numba.prange(n_rows):
-        current_l = labels[i]
-        if current_l >= 0:
-            continue
-        local_rng_state = rng_state + i
-        votes = {}
-        total = 0.0
-        for k in range(indptr[i], indptr[i + 1]):
-            j = indices[k]
-            l = labels[j]
-            total += data[k]
-            if l in votes:
-                votes[l] += data[k]
-            else:
-                votes[l] = data[k]
-        max_vote = share * total
-        tie_count = 1
-        for l in votes:
-            if l == -1:
+    if n_rows == 0:
+        return result
+    max_degree, label_min, n_slots = _vote_scratch(indptr, labels)
+    n_chunks = min(n_rows, _LABEL_PROP_CHUNKS)
+    chunk_size = (n_rows + n_chunks - 1) // n_chunks
+    for chunk in numba.prange(n_chunks):
+        slot_of_label = np.full(n_slots, -1, dtype=np.int64)
+        vote_labels = np.empty(max(max_degree, 1), dtype=labels.dtype)
+        vote_sums = np.empty(max(max_degree, 1), dtype=data.dtype)
+        local_rng_state = np.empty_like(rng_state)
+        for i in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_rows)):
+            current_l = labels[i]
+            if current_l >= 0:
                 continue
-            elif votes[l] > max_vote:
-                max_vote = votes[l]
-                result[i] = l
-                tie_count = 1
-            elif votes[l] == max_vote:
-                tie_count += 1
-                if current_l == -1:
+            n_votes = _gather_votes(
+                indptr, indices, data, labels, i, label_min,
+                slot_of_label, vote_labels, vote_sums,
+            )
+            total = 0.0
+            for k in range(indptr[i], indptr[i + 1]):
+                total += data[k]
+            have_state = False
+            max_vote = share * total
+            tie_count = 1
+            for v in range(n_votes):
+                l = vote_labels[v]
+                if l == -1:
+                    continue
+                elif vote_sums[v] > max_vote:
+                    max_vote = vote_sums[v]
                     result[i] = l
-                elif tau_rand(local_rng_state) < 1.0 / tie_count:
-                    result[i] = l
+                    tie_count = 1
+                elif vote_sums[v] == max_vote:
+                    tie_count += 1
+                    if current_l == -1:
+                        result[i] = l
+                    else:
+                        if not have_state:
+                            for s in range(rng_state.shape[0]):
+                                local_rng_state[s] = rng_state[s] + i
+                            have_state = True
+                        if tau_rand(local_rng_state) < 1.0 / tie_count:
+                            result[i] = l
     return result
 
 
@@ -447,39 +687,46 @@ def label_prop_iteration(
 ):
     n_rows = indptr.shape[0] - 1
     result = labels.copy()
-
-    for i in numba.prange(n_rows):
-        current_l = labels[i]
-        if current_l >= 0:
-            continue
-        # Create a local rng state for this iteration
-        local_rng_state = rng_state + i
-        votes = {}
-        for k in range(indptr[i], indptr[i + 1]):
-            j = indices[k]
-            l = labels[j]
-            if l in votes:
-                votes[l] += data[k]
-            else:
-                votes[l] = data[k]
-
-        max_vote = 1
-        tie_count = 1
-        for l in votes:
-            if l == -1:
+    if n_rows == 0:
+        return result
+    max_degree, label_min, n_slots = _vote_scratch(indptr, labels)
+    n_chunks = min(n_rows, _LABEL_PROP_CHUNKS)
+    chunk_size = (n_rows + n_chunks - 1) // n_chunks
+    for chunk in numba.prange(n_chunks):
+        slot_of_label = np.full(n_slots, -1, dtype=np.int64)
+        vote_labels = np.empty(max(max_degree, 1), dtype=labels.dtype)
+        vote_sums = np.empty(max(max_degree, 1), dtype=data.dtype)
+        local_rng_state = np.empty_like(rng_state)
+        for i in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_rows)):
+            current_l = labels[i]
+            if current_l >= 0:
                 continue
-            elif votes[l] > max_vote:
-                max_vote = votes[l]
-                result[i] = l
-                tie_count = 1
-            elif votes[l] == max_vote:
-                tie_count += 1
-                if current_l == -1:
+            n_votes = _gather_votes(
+                indptr, indices, data, labels, i, label_min,
+                slot_of_label, vote_labels, vote_sums,
+            )
+            have_state = False
+            max_vote = 1.0
+            tie_count = 1
+            for v in range(n_votes):
+                l = vote_labels[v]
+                if l == -1:
+                    continue
+                elif vote_sums[v] > max_vote:
+                    max_vote = vote_sums[v]
                     result[i] = l
-                elif tau_rand(local_rng_state) < 1.0 / tie_count:
-                    result[i] = l
-            else:
-                continue
+                    tie_count = 1
+                elif vote_sums[v] == max_vote:
+                    tie_count += 1
+                    if current_l == -1:
+                        result[i] = l
+                    else:
+                        if not have_state:
+                            for s in range(rng_state.shape[0]):
+                                local_rng_state[s] = rng_state[s] + i
+                            have_state = True
+                        if tau_rand(local_rng_state) < 1.0 / tie_count:
+                            result[i] = l
 
     return result
 
@@ -520,13 +767,18 @@ def label_outliers(indptr, indices, labels, rng_state):
 
 @numba.njit(cache=True)
 def remap_labels(labels):
-    mapping = {}
-    unique_labels = np.unique(labels)
-    if unique_labels[0] == -1:
-        unique_labels = unique_labels[1:]
-    for i, l in enumerate(unique_labels):
-        mapping[l] = i
-    next_label = unique_labels.shape[0]
+    """Relabel to 0..k-1 in sorted label order; unlabelled (-1) nodes each get
+    a fresh label after those."""
+    n_slots = max(labels.max() + 1, 1)
+    mapping = np.full(n_slots, -1, dtype=np.int64)
+    for i in range(labels.shape[0]):
+        if labels[i] >= 0:
+            mapping[labels[i]] = 0
+    next_label = 0
+    for label in range(n_slots):
+        if mapping[label] >= 0:
+            mapping[label] = next_label
+            next_label += 1
     for i in range(labels.shape[0]):
         if labels[i] < 0:
             labels[i] = next_label
@@ -544,12 +796,29 @@ def initialize_labels(labels, n_parts, rng_state):
     return labels
 
 
-@numba.njit(cache=True)
 def initialize_labels_from_hubs(labels, n_parts, degrees):
-    hubs = np.argsort(degrees)[-n_parts:]
-    for i in range(n_parts):
-        labels[hubs[i]] = i
+    """Seed labels 0..n_parts-1 on the ``n_parts`` highest-degree nodes."""
+    n_parts = min(n_parts, degrees.shape[0])
+    if n_parts <= 0:
+        return labels
+    # A partial sort finds the hubs far faster than a full argsort.
+    hubs = np.argpartition(degrees, degrees.shape[0] - n_parts)[-n_parts:]
+    labels[hubs] = np.arange(n_parts, dtype=labels.dtype)
     return labels
+
+
+@numba.njit(cache=True)
+def _rotate(result, rotation):
+    """``result @ rotation`` without BLAS, whose idle spinning threads would
+    slow the numba parallel regions that follow."""
+    out = np.empty((result.shape[0], rotation.shape[1]), dtype=np.float32)
+    for i in range(result.shape[0]):
+        for j in range(rotation.shape[1]):
+            value = 0.0
+            for k in range(rotation.shape[0]):
+                value += result[i, k] * rotation[k, j]
+            out[i, j] = value
+    return out
 
 
 @numba.njit(cache=True)
@@ -606,19 +875,142 @@ def _fill_unsampled(graph, data, subset_mask):
 _COARSE_LAYOUT_WEIGHTS = ("transition", "fuzzy_union")
 
 
+_COARSE_SUM_CHUNKS = 48
+
+
+@numba.njit(parallel=True, cache=True)
+def _sum_by_label_pairs(indptr, indices, weights, labels, label_indptr, rows):
+    """Sorted CSR of W_PQ = sum of w_ij over i in part P, j in part Q."""
+    n_labels = label_indptr.shape[0] - 1
+    n_chunks = max(1, min(n_labels, _COARSE_SUM_CHUNKS))
+    chunk_size = (n_labels + n_chunks - 1) // n_chunks
+
+    counts = np.zeros(n_labels, dtype=np.int64)
+    for chunk in numba.prange(n_chunks):
+        seen = np.full(n_labels, -1, dtype=np.int64)
+        for label in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_labels)):
+            count = 0
+            for member in range(label_indptr[label], label_indptr[label + 1]):
+                row = rows[member]
+                for edge in range(indptr[row], indptr[row + 1]):
+                    target = labels[indices[edge]]
+                    if seen[target] != label:
+                        seen[target] = label
+                        count += 1
+            counts[label] = count
+
+    coarse_indptr = np.zeros(n_labels + 1, dtype=np.int64)
+    max_count = 0
+    for label in range(n_labels):
+        coarse_indptr[label + 1] = coarse_indptr[label] + counts[label]
+        max_count = max(max_count, counts[label])
+    coarse_indices = np.empty(coarse_indptr[-1], dtype=np.int32)
+    coarse_data = np.empty(coarse_indptr[-1], dtype=np.float64)
+
+    for chunk in numba.prange(n_chunks):
+        seen = np.full(n_labels, -1, dtype=np.int64)
+        sums = np.zeros(n_labels, dtype=np.float64)
+        touched = np.empty(max(max_count, 1), dtype=np.int64)
+        for label in range(chunk * chunk_size, min((chunk + 1) * chunk_size, n_labels)):
+            n_touched = 0
+            for member in range(label_indptr[label], label_indptr[label + 1]):
+                row = rows[member]
+                for edge in range(indptr[row], indptr[row + 1]):
+                    target = labels[indices[edge]]
+                    if seen[target] != label:
+                        seen[target] = label
+                        touched[n_touched] = target
+                        n_touched += 1
+                        sums[target] = np.float64(weights[edge])
+                    else:
+                        sums[target] += np.float64(weights[edge])
+            targets = np.sort(touched[:n_touched])
+            output = coarse_indptr[label]
+            for k in range(n_touched):
+                coarse_indices[output + k] = targets[k]
+                coarse_data[output + k] = sums[targets[k]]
+    return coarse_indptr, coarse_indices, coarse_data
+
+
 def _coarse_layout_graph(layout_graph, reduction_map, weights):
     """Total edge weight between parts, W = R^T W_fine R (internal weight on
     the diagonal), or None for ``"fuzzy_union"``.
 
     Summed level by level from the finest graph, so it stays exact down the
     recursion; each level's layout weights are derived from it by
-    _normalised_layout_edges.
+    _normalised_layout_edges. Computed by grouping fine edges by their parts'
+    labels (equal to the sparse product up to floating-point summation order).
     """
     if weights not in _COARSE_LAYOUT_WEIGHTS:
         raise ValueError(
             f"coarse_layout_weights must be one of {_COARSE_LAYOUT_WEIGHTS}"
         )
-    return (reduction_map.T @ layout_graph @ reduction_map).tocsr().astype(np.float64)
+    reduction_map = reduction_map.tocsr()
+    if not np.array_equal(np.diff(reduction_map.indptr), np.ones(reduction_map.shape[0])):
+        # Not a partition (one part per node): use the general product.
+        return (reduction_map.T @ layout_graph @ reduction_map).tocsr().astype(np.float64)
+    layout_graph = layout_graph.tocsr()
+    labels = reduction_map.indices.astype(np.int64)
+    n_parts = reduction_map.shape[1]
+    label_indptr, rows = _group_rows_by_label(labels, n_parts)
+    coarse_indptr, coarse_indices, coarse_data = _sum_by_label_pairs(
+        layout_graph.indptr, layout_graph.indices, layout_graph.data,
+        labels, label_indptr, rows,
+    )
+    return csr_matrix(
+        (coarse_data, coarse_indices, coarse_indptr), shape=(n_parts, n_parts)
+    )
+
+
+@numba.njit(parallel=True, cache=True)
+def _transition_edges(indptr, indices, data):
+    """Fuzzy union of the row-normalised off-diagonal weights of a sorted CSR
+    matrix with a symmetric sparsity pattern; ok is False if it isn't."""
+    n_rows = indptr.shape[0] - 1
+    inverse_out = np.empty(n_rows, dtype=np.float64)
+    counts = np.zeros(n_rows, dtype=np.int64)
+    for row in numba.prange(n_rows):
+        total = 0.0
+        count = 0
+        for edge in range(indptr[row], indptr[row + 1]):
+            if indices[edge] != row:
+                total += data[edge]
+                count += 1
+        inverse_out[row] = 1.0 / (total if total > 0 else 1.0)
+        counts[row] = count
+
+    edge_indptr = np.zeros(n_rows + 1, dtype=np.int64)
+    for row in range(n_rows):
+        edge_indptr[row + 1] = edge_indptr[row] + counts[row]
+    edge_indices = np.empty(edge_indptr[-1], dtype=np.int32)
+    edge_data = np.empty(edge_indptr[-1], dtype=np.float32)
+    misses = np.zeros(n_rows, dtype=np.int64)
+    for row in numba.prange(n_rows):
+        output = edge_indptr[row]
+        for edge in range(indptr[row], indptr[row + 1]):
+            col = indices[edge]
+            if col == row:
+                continue
+            forward = inverse_out[row] * data[edge]
+            # Weight of the reverse edge, by binary search in the sorted row.
+            lo = indptr[col]
+            hi = indptr[col + 1]
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if indices[mid] < row:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            backward = 0.0
+            if lo < indptr[col + 1] and indices[lo] == row:
+                backward = inverse_out[col] * data[lo]
+            else:
+                misses[row] += 1
+            value = (forward + backward) - forward * backward
+            edge_indices[output] = col
+            edge_data[output] = min(max(value, 0.0), 1.0)
+            output += 1
+    return edge_indptr, edge_indices, edge_data, misses.sum() == 0
 
 
 def _normalised_layout_edges(reduced_graph, summed, weights="transition"):
@@ -641,10 +1033,24 @@ def _normalised_layout_edges(reduced_graph, summed, weights="transition"):
     Only relative weights matter to the layout (make_epochs_per_sample divides
     by the maximum).
     """
-    from scipy.sparse import diags
-
     if summed is None or weights == "fuzzy_union":
         return reduced_graph
+    summed = summed.tocsr()
+    if not summed.has_sorted_indices:
+        summed = summed.copy()
+        summed.sort_indices()
+    edge_indptr, edge_indices, edge_data, symmetric = _transition_edges(
+        summed.indptr, summed.indices, summed.data.astype(np.float64, copy=False)
+    )
+    if symmetric:
+        return csr_matrix((edge_data, edge_indices, edge_indptr), shape=summed.shape)
+    return _normalised_layout_edges_sparse(summed)
+
+
+def _normalised_layout_edges_sparse(summed):
+    """Sparse-algebra form of the transition weights, for any pattern."""
+    from scipy.sparse import diags
+
     external = summed - diags(summed.diagonal())
     external.eliminate_zeros()
     external = external.tocsr()
@@ -707,6 +1113,7 @@ def label_propagation_init(
     coarsen_on_layout_weights=True,
     label_propagation_share=0.1,
     layout_graph=None,
+    _hierarchy=None,
 ):
     """Recursively coarsen ``graph`` and lay it out, returning coordinates.
 
@@ -821,9 +1228,15 @@ def label_propagation_init(
     # Remap labels to a contiguous range
     labels = remap_labels(labels)
 
-    base_reduction_map, reduced_graph = _coarsen_graph(
-        graph, labels, remove_diagonal=remove_coarse_diagonal
-    )
+    # The fuzzy-union coarse graph is only read when it is laid out or
+    # coarsened further; the default transition weights use neither.
+    if coarse_layout_weights == "fuzzy_union" or not coarsen_on_layout_weights:
+        base_reduction_map, reduced_graph = _coarsen_graph(
+            graph, labels, remove_diagonal=remove_coarse_diagonal
+        )
+    else:
+        base_reduction_map, reduced_graph = _reduction_map(labels), None
+    n_parts = base_reduction_map.shape[1]
     reduced_layout_graph = _coarse_layout_graph(
         graph if layout_graph is None else layout_graph,
         base_reduction_map,
@@ -836,6 +1249,10 @@ def label_propagation_init(
     # layout weights instead of the fuzzy-union graph.
     next_graph = layout_edges if coarsen_on_layout_weights else reduced_graph
     reduced_root_membership = labels[root_membership]
+    if _hierarchy is not None:
+        # Part of every original vertex at this level (finest level first);
+        # the layout uses it to renumber vertices (hierarchy_vertex_order).
+        _hierarchy.append(reduced_root_membership)
 
     if not np.all(subset_mask):
         sampled_map = base_reduction_map[subset_mask]
@@ -849,7 +1266,7 @@ def label_propagation_init(
     else:
         l1_normalized_reduction_map = normalize(base_reduction_map, axis=0, norm="l1")
         reduced_data = (l1_normalized_reduction_map.T * data).astype(np.float32)
-        reduced_subset_mask = np.ones(reduced_graph.shape[0], dtype=np.bool_)
+        reduced_subset_mask = np.ones(n_parts, dtype=np.bool_)
 
     if recursive_init:
         next_a, next_b = _next_curve_parameters(a, b, curve_schedule)
@@ -884,6 +1301,7 @@ def label_propagation_init(
             coarsen_on_layout_weights=coarsen_on_layout_weights,
             label_propagation_share=label_propagation_share,
             layout_graph=reduced_layout_graph,
+            _hierarchy=_hierarchy,
         ).astype(np.float32)
         good_initialization = _good_initialization(
             reduced_init,
@@ -916,32 +1334,25 @@ def label_propagation_init(
         resolved_negative_selection_range_mode,
         resolved_negative_selection_range_scale,
     )
-    reduced_layout = optimize_layout_euclidean(
+    # The coarse layouts run many short epochs, so their epoch loop is fused
+    # into one numba call; changing numba's thread count between levels would
+    # leave parked OpenMP threads spinning and stall the following regions.
+    reduced_layout = optimize_layout_euclidean_coarse(
         reduced_init,
-        reduced_init,
-        None,
-        None,
+        layout_edges.indptr,
+        layout_edges.indices,
+        layout_edges.data,
         n_embedding_epochs,
-        reduced_graph.shape[0],
+        n_parts,
         epochs_per_sample,
         a,
         b,
-        rng_state,
         resolved_repulsion_strength,
         0.5,
         resolved_negative_sample_rate,
-        parallel=recursive_parallel,
-        verbose=verbose,
-        densmap_kwds={},
-        tqdm_kwds={"desc": f"Init recursion depth {depth}", "position": 1},
-        move_other=False,
-        csr_indptr=layout_edges.indptr,
-        csr_indices=layout_edges.indices,
-        csr_data=layout_edges.data,
-        random_state=random_state,
-        optimizer="adam",
-        good_initialization=good_initialization,
-        negative_selection_range=negative_selection_range,
+        random_state,
+        good_initialization,
+        negative_selection_range,
     )
 
     result = _expand_layout(
@@ -956,9 +1367,7 @@ def label_propagation_init(
 
     # Procustes alignment to PCA of the original data for better stability
     rotation = procrustes_align(data, result[subset_mask])
-    result = result @ rotation
-
-    return result
+    return _rotate(result, rotation)
 
 
 def recursive_init(
@@ -988,6 +1397,7 @@ def recursive_init(
     coarse_layout_weights="transition",
     coarsen_on_layout_weights=True,
     label_propagation_share=0.1,
+    _hierarchy=None,
 ):
     """Initial UMAP coordinates from recursive label-propagation coarsening.
 
@@ -1014,7 +1424,8 @@ def recursive_init(
     verbose: bool (optional, default False)
         Whether to report progress.
     recursive_parallel: bool (optional, default True)
-        Passed as ``parallel`` to the coarse layout optimizations.
+        Retained for compatibility; it has no effect, as the Adam coarse
+        layouts always run in parallel.
     pca_random_state: numpy RandomState or None (optional, default None)
         Random state for the anchor PCA; defaults to ``random_state``.
     curve_schedule: str or dict (optional, default "strong_to_one")
@@ -1085,6 +1496,7 @@ def recursive_init(
         random_state=random_state,
         verbose=verbose,
         root_membership=np.arange(graph.shape[0], dtype=np.int64),
+        _hierarchy=_hierarchy,
         recursive_parallel=recursive_parallel,
         curve_schedule=curve_schedule,
         good_initialization_policy=good_initialization_policy,

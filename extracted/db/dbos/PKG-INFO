@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: dbos
-Version: 3.8.0
+Version: 3.9.0
 Summary: Ultra-lightweight durable execution in Python
 Author-Email: "DBOS, Inc." <contact@dbos.dev>
 License: MIT
@@ -42,7 +42,7 @@ Requires-Dist: aiosqlite>=0.20.0; extra == "aiosqlite"
 Provides-Extra: pg8000
 Requires-Dist: pg8000>=1.31.5; extra == "pg8000"
 Provides-Extra: enterprise
-Requires-Dist: dbos-enterprise==3.8.0; extra == "enterprise"
+Requires-Dist: dbos-enterprise==3.9.0; extra == "enterprise"
 Description-Content-Type: text/markdown
 
 

@@ -169,6 +169,8 @@ async def run_input_guardrails_with_queue(
     context: RunContextWrapper[TContext],
     streamed_result: RunResultStreaming,
     parent_span: Span[Any] | None,
+    *,
+    completes_initial_input: bool = False,
 ) -> None:
     """Run guardrails concurrently and stream results into the queue."""
     queue = streamed_result._input_guardrail_queue
@@ -213,11 +215,20 @@ async def run_input_guardrails_with_queue(
                     _error_tracing.attach_error_to_current_span(span_error)
                 break
             queue.put_nowait(result)
+        else:
+            # A tripwire breaks the loop without raising in this task.
+            if completes_initial_input:
+                streamed_result._initial_input_guardrails_pending = False
     except BaseException as error:
         for t in guardrail_tasks:
             if not t.done():
                 t.cancel()
         await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+        if (
+            isinstance(error, Exception)
+            and asyncio.current_task() is not streamed_result._input_guardrails_task
+        ):
+            streamed_result._record_run_loop_failure(error, "input_guardrail")
         if (
             isinstance(error, Exception)
             and asyncio.current_task() is streamed_result._input_guardrails_task

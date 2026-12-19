@@ -190,7 +190,7 @@ def test_router(client: TestClient) -> None:
     response = client.post("/")
     assert response.status_code == 405
     assert response.text == "Method Not Allowed"
-    assert set(response.headers["allow"].split(", ")) == {"HEAD", "GET"}
+    assert response.headers["allow"] == "GET, HEAD"
 
     response = client.get("/foo")
     assert response.status_code == 404
@@ -225,6 +225,21 @@ def test_router(client: TestClient) -> None:
     response = client.get("/static/123")
     assert response.status_code == 200
     assert response.text == "xxxxx"
+
+
+def test_route_rejects_trailing_newline(test_client_factory: TestClientFactory) -> None:
+    app = Router(
+        [
+            Route("/users", endpoint=homepage),
+            Mount("/sub", routes=[Route("/item", endpoint=homepage)]),
+        ]
+    )
+
+    with test_client_factory(app) as client:
+        assert client.get("/users").status_code == 200
+        assert client.get("/users%0A").status_code == 404
+        assert client.get("/sub/item").status_code == 200
+        assert client.get("/sub/item%0A").status_code == 404
 
 
 def test_route_converters(client: TestClient) -> None:
@@ -1264,3 +1279,11 @@ def test_host_routing_is_case_insensitive(test_client_factory: TestClientFactory
     response = test_client_factory(router).get("/", headers={"host": "Sub.example.ORG"})
     assert response.status_code == 200
     assert response.text == "sub"
+
+
+def test_route_405_allow_header_is_sorted(test_client_factory: TestClientFactory) -> None:
+    app = Starlette(routes=[Route("/", homepage, methods=["POST", "GET", "DELETE"])])
+    client = test_client_factory(app)
+    response = client.put("/")
+    assert response.status_code == 405
+    assert response.headers["allow"] == "DELETE, GET, HEAD, POST"

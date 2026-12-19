@@ -55,6 +55,8 @@ from dagster._core.remote_representation.external_data import (
     SensorExecutionErrorSnap,
 )
 from dagster._core.snap.execution_plan_snapshot import ExecutionPlanSnapshotErrorData
+from dagster._core.storage.dagster_run import DagsterRun, DagsterRunStatus
+from dagster._core.storage.tags import RESUME_ATTEMPT_NUMBER_TAG
 from dagster._core.types.loadable_target_origin import (
     LoadableTargetOrigin,
     enter_loadable_target_origin_load_context,
@@ -80,6 +82,7 @@ from dagster._grpc.impl import (
     get_partition_names,
     get_partition_set_execution_param_data,
     get_partition_tags,
+    poll_external_runs,
     start_run_in_subprocess,
 )
 from dagster._grpc.types import (
@@ -98,6 +101,8 @@ from dagster._grpc.types import (
     PartitionArgs,
     PartitionNamesArgs,
     PartitionSetExecutionParamArgs,
+    PollExternalRunsArgs,
+    PollExternalRunsResult,
     SensorExecutionArgs,
     ShutdownServerResult,
     StartRunResult,
@@ -180,7 +185,7 @@ def _record_utilization_metrics(logger: logging.Logger) -> None:
             logger, last_cpu_measurement_time, last_cpu_measurement
         )
         for key, val in utilization_metrics.items():
-            _UTILIZATION_METRICS["container_utilization"][key] = val  # ty: ignore[invalid-key]
+            _UTILIZATION_METRICS["container_utilization"][key] = val  # ty: ignore[invalid-typed-dict-key, non-literal-typed-dict-key]
 
 
 class CouldNotBindGrpcServerToAddress(Exception):
@@ -202,7 +207,7 @@ def _set_request_count(api_name: str, value: Any) -> None:
 def retrieve_metrics():
     class _MetricsRetriever:
         def __call__(self, fn: Callable[..., Any]) -> Callable:
-            api_call = fn.__name__  # ty: ignore[unresolved-attribute]
+            api_call = fn.__name__  # ty: ignore[missing-attribute]
             METRICS_RETRIEVAL_FUNCTIONS.add(api_call)
 
             def wrapper(self: "DagsterApiServer", request: Any, context: grpc.ServicerContext):
@@ -210,7 +215,7 @@ def retrieve_metrics():
                     # If metrics retrieval is disabled, short circuit to just calling the underlying function.
                     return fn(self, request, context)
                 # Only record utilization metrics on ping, so as to not over-burden with IO.
-                if fn.__name__ == "Ping":  # ty: ignore[unresolved-attribute]
+                if fn.__name__ == "Ping":  # ty: ignore[missing-attribute]
                     _update_threadpool_metrics(self._server_threadpool_executor)
                     _record_utilization_metrics(self._logger)
                 with _METRICS_LOCK:
@@ -390,6 +395,31 @@ def _get_code_pointer(
         check.failed("Invalid loadable target origin")
 
 
+def _exited_on_purpose(
+    instance: DagsterInstance, run: DagsterRun, resume_attempt_number: int | None
+) -> bool:
+    """Whether a worker that exited cleanly without finishing its run did so on purpose.
+
+    - A suspended run's worker exits and a later worker resumes it.
+    - A resumed worker exits without executing when the run is no longer STARTED on its attempt;
+      the newer attempt's worker, or the start timeout, then handles the run.
+    """
+    if run.status == DagsterRunStatus.SUSPENDED:
+        return True
+    if resume_attempt_number is None:
+        # The run's first worker, or an unnumbered resume: did the run suspend? The host may have
+        # resumed it already. It tags only suspended runs, so the tag answers without a log read.
+        return RESUME_ATTEMPT_NUMBER_TAG in run.tags or bool(
+            instance.get_records_for_run(
+                run.run_id, of_type=DagsterEventType.RUN_SUSPENDED, limit=1
+            ).records
+        )
+    return not (
+        run.status == DagsterRunStatus.STARTED
+        and run.tags.get(RESUME_ATTEMPT_NUMBER_TAG) == str(resume_attempt_number)
+    )
+
+
 class DagsterApiServer(DagsterApiServicer):
     # The loadable_target_origin is currently Noneable to support instaniating a server.
     # This helps us test the ping methods, and incrementally migrate each method to
@@ -438,7 +468,9 @@ class DagsterApiServer(DagsterApiServicer):
         # termination event once all current executions have finished, which will stop the server)
         self._shutdown_once_executions_finish_event = threading.Event()
 
-        self._executions: dict[str, tuple[multiprocessing.Process, InstanceRef]] = {}
+        # run id -> the worker process, its instance, and the resume attempt it was started for
+        # (None for a launch or an unnumbered resume)
+        self._executions: dict[str, tuple[multiprocessing.Process, InstanceRef, int | None]] = {}
         self._termination_events: dict[str, MPEvent] = {}
         self._termination_times: dict[str, float] = {}
         self._execution_lock = threading.Lock()
@@ -585,7 +617,7 @@ class DagsterApiServer(DagsterApiServicer):
     def _check_for_orphaned_runs(self) -> None:
         with self._execution_lock:
             runs_to_clear = []
-            for run_id, (process, instance_ref) in self._executions.items():
+            for run_id, (process, instance_ref, resume_attempt_number) in self._executions.items():
                 if not process.is_alive():
                     with DagsterInstance.from_ref(instance_ref) as instance:
                         runs_to_clear.append(run_id)
@@ -594,13 +626,8 @@ class DagsterApiServer(DagsterApiServicer):
                         if not run or run.is_finished:
                             continue
 
-                        # A suspended run's worker exits on purpose and a later worker resumes it.
-                        # The run may already be resumed, so this reads the log, not the status.
-                        if (
-                            process.exitcode == 0
-                            and instance.get_records_for_run(
-                                run_id, of_type=DagsterEventType.RUN_SUSPENDED, limit=1
-                            ).records
+                        if process.exitcode == 0 and _exited_on_purpose(
+                            instance, run, resume_attempt_number
                         ):
                             continue
 
@@ -620,6 +647,38 @@ class DagsterApiServer(DagsterApiServicer):
             if self._shutdown_once_executions_finish_event.is_set():
                 if len(self._executions) == 0:
                     self._server_termination_event.set()
+
+    # Assumes execution lock is being held
+    def _is_stale_resume_request(self, run_id: str, resume_attempt_number: int | None) -> bool:
+        """Whether a worker for a newer resume attempt of this run is tracked.
+
+        The older attempt's worker never executes, so the newer one keeps its record, even after it
+        exits, for cancellation and the orphaned-run check.
+        """
+        tracked = self._executions.get(run_id)
+        if tracked is None or resume_attempt_number is None or tracked[2] is None:
+            return False
+        return resume_attempt_number < tracked[2]
+
+    # Assumes execution lock is being held
+    def _is_running_resume_attempt(self, run_id: str, resume_attempt_number: int | None) -> bool:
+        """Whether the tracked worker for this run is for this resume attempt and still running."""
+        tracked = self._executions.get(run_id)
+        return (
+            tracked is not None
+            and resume_attempt_number is not None
+            and tracked[2] == resume_attempt_number
+            and tracked[0].is_alive()
+        )
+
+    # Assumes execution lock is being held
+    def _clear_run_started_by(self, run_id: str, process: object) -> None:
+        """Clear the run's record if it is for ``process``. A late request for an older resume
+        attempt was never recorded, and the newer worker's record must stay.
+        """
+        tracked = self._executions.get(run_id)
+        if tracked is not None and tracked[0] is process:
+            self._clear_run(run_id)
 
     # Assumes execution lock is being held
     def _clear_run(self, run_id: str) -> None:
@@ -660,7 +719,7 @@ class DagsterApiServer(DagsterApiServicer):
             )
         return loaded_repos.reconstructables_by_name[remote_repo_origin.repository_name]
 
-    def ReloadCode(  # ty: ignore[invalid-method-override]
+    def ReloadCode(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, _request: dagster_api_pb2.ReloadCodeRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ReloadCodeReply:
         self._logger.warn(
@@ -679,7 +738,7 @@ class DagsterApiServer(DagsterApiServicer):
                 self._refresh_locks[key] = lock
             return lock
 
-    def RefreshComponentState(  # ty: ignore[invalid-method-override]  # pyright: ignore[reportIncompatibleMethodOverride]
+    def RefreshComponentState(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         request: dagster_api_pb2.RefreshComponentStateRequest,
         _context: grpc.ServicerContext,
@@ -765,7 +824,7 @@ class DagsterApiServer(DagsterApiServicer):
                 )
             )
 
-    def ReloadCodeWithState(  # ty: ignore[invalid-method-override]  # pyright: ignore[reportIncompatibleMethodOverride]
+    def ReloadCodeWithState(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         request: dagster_api_pb2.ReloadCodeWithStateRequest,
         _context: grpc.ServicerContext,
@@ -852,7 +911,7 @@ class DagsterApiServer(DagsterApiServicer):
             else "",
         )
 
-    def StreamingPing(  # ty: ignore[invalid-method-override]
+    def StreamingPing(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.StreamingPingRequest, _context: grpc.ServicerContext
     ) -> Iterator[dagster_api_pb2.StreamingPingEvent]:
         sequence_length = request.sequence_length
@@ -860,19 +919,19 @@ class DagsterApiServer(DagsterApiServicer):
         for sequence_number in range(sequence_length):
             yield dagster_api_pb2.StreamingPingEvent(sequence_number=sequence_number, echo=echo)
 
-    def Heartbeat(  # ty: ignore[invalid-method-override]
+    def Heartbeat(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.StreamingPingRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.PingReply:
         self.__last_heartbeat_time = time.time()
         echo = request.echo
         return dagster_api_pb2.PingReply(echo=echo)
 
-    def GetServerId(  # ty: ignore[invalid-method-override]
+    def GetServerId(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, _request: dagster_api_pb2.Empty, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.GetServerIdReply:
         return dagster_api_pb2.GetServerIdReply(server_id=self._server_id)
 
-    def ExecutionPlanSnapshot(  # ty: ignore[invalid-method-override]
+    def ExecutionPlanSnapshot(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExecutionPlanSnapshotRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExecutionPlanSnapshotReply:
         execution_plan_args = deserialize_value(
@@ -895,7 +954,7 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_execution_plan_snapshot=serialize_value(execution_plan_snapshot_or_error)
         )
 
-    def ListRepositories(  # ty: ignore[invalid-method-override]
+    def ListRepositories(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ListRepositoriesRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ListRepositoriesReply:
         if self._serializable_load_error:
@@ -932,7 +991,7 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_list_repositories_response_or_error=serialized_response
         )
 
-    def ExternalPartitionNames(  # ty: ignore[invalid-method-override]
+    def ExternalPartitionNames(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalPartitionNamesRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExternalPartitionNamesReply:
         try:
@@ -958,14 +1017,14 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_external_partition_names_or_external_partition_execution_error=serialized_response
         )
 
-    def ExternalNotebookData(  # ty: ignore[invalid-method-override]
+    def ExternalNotebookData(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalNotebookDataRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExternalNotebookDataReply:
         notebook_path = request.notebook_path
         check.str_param(notebook_path, "notebook_path")
         return dagster_api_pb2.ExternalNotebookDataReply(content=get_notebook_data(notebook_path))
 
-    def ExternalPartitionSetExecutionParams(  # ty: ignore[invalid-method-override]
+    def ExternalPartitionSetExecutionParams(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         request: dagster_api_pb2.ExternalPartitionSetExecutionParamsRequest,
         _context: grpc.ServicerContext,
@@ -996,7 +1055,7 @@ class DagsterApiServer(DagsterApiServicer):
 
         yield from self._split_serialized_data_into_chunk_events(serialized_data)
 
-    def ExternalPartitionConfig(  # ty: ignore[invalid-method-override]
+    def ExternalPartitionConfig(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         request: dagster_api_pb2.ExternalPartitionConfigRequest,
         _context: grpc.ServicerContext,
@@ -1026,7 +1085,7 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_external_partition_config_or_external_partition_execution_error=serialized_data
         )
 
-    def ExternalPartitionTags(  # ty: ignore[invalid-method-override]
+    def ExternalPartitionTags(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalPartitionTagsRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExternalPartitionTagsReply:
         try:
@@ -1056,7 +1115,7 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_external_partition_tags_or_external_partition_execution_error=serialized_data
         )
 
-    def ExternalPipelineSubsetSnapshot(  # ty: ignore[invalid-method-override]
+    def ExternalPipelineSubsetSnapshot(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         request: dagster_api_pb2.ExternalPipelineSubsetSnapshotRequest,
         _context: grpc.ServicerContext,
@@ -1114,7 +1173,7 @@ class DagsterApiServer(DagsterApiServicer):
                 RepositoryErrorSnap(error=serializable_error_info_from_exc_info(sys.exc_info()))
             )
 
-    def ExternalRepository(  # ty: ignore[invalid-method-override]
+    def ExternalRepository(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalRepositoryRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExternalRepositoryReply:
         serialized_external_repository_data = self._get_serialized_external_repository_data(request)
@@ -1123,7 +1182,7 @@ class DagsterApiServer(DagsterApiServicer):
             serialized_external_repository_data=serialized_external_repository_data,
         )
 
-    def ExternalJob(  # ty: ignore[invalid-method-override]
+    def ExternalJob(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalJobRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ExternalJobReply:
         try:
@@ -1145,7 +1204,7 @@ class DagsterApiServer(DagsterApiServicer):
                 )
             )
 
-    def StreamingExternalRepository(  # ty: ignore[invalid-method-override]
+    def StreamingExternalRepository(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.ExternalRepositoryRequest, _context: grpc.ServicerContext
     ) -> Iterable[dagster_api_pb2.StreamingExternalRepositoryEvent]:
         serialized_external_repository_data = self._get_serialized_external_repository_data(request)
@@ -1184,7 +1243,7 @@ class DagsterApiServer(DagsterApiServicer):
                 serialized_chunk=serialized_data[start_index:end_index],
             )
 
-    def ExternalScheduleExecution(  # ty: ignore[invalid-method-override]
+    def ExternalScheduleExecution(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self,
         request: dagster_api_pb2.ExternalScheduleExecutionRequest,
         _context: grpc.ServicerContext,
@@ -1193,7 +1252,7 @@ class DagsterApiServer(DagsterApiServicer):
             self._external_schedule_execution(request)
         )
 
-    def SyncExternalScheduleExecution(self, request, _context: grpc.ServicerContext):  # ty: ignore[invalid-method-override]
+    def SyncExternalScheduleExecution(self, request, _context: grpc.ServicerContext):  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         return dagster_api_pb2.ExternalScheduleExecutionReply(
             serialized_schedule_result=self._external_schedule_execution(request)
         )
@@ -1274,7 +1333,32 @@ class DagsterApiServer(DagsterApiServicer):
             self._external_sensor_execution(request)
         )
 
-    def ShutdownServer(  # ty: ignore[invalid-method-override]
+    @retrieve_metrics()
+    def PollExternalRuns(
+        self,
+        request: dagster_api_pb2.PollExternalRunsRequest,
+        _context: grpc.ServicerContext,
+    ) -> dagster_api_pb2.PollExternalRunsReply:
+        try:
+            args = deserialize_value(
+                request.serialized_poll_external_runs_args, PollExternalRunsArgs
+            )
+            result = poll_external_runs(
+                self._get_repo_for_origin(args.repository_origin),
+                check.not_none(args.instance_ref, "PollExternalRuns requires an instance_ref"),
+                args.items,
+                args.timeout,
+            )
+        except Exception:
+            _maybe_log_exception(self._logger, "PollExternalRuns")
+            result = PollExternalRunsResult(
+                results=[], error=serializable_error_info_from_exc_info(sys.exc_info())
+            )
+        return dagster_api_pb2.PollExternalRunsReply(
+            serialized_poll_external_runs_result=serialize_value(result)
+        )
+
+    def ShutdownServer(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.Empty, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.ShutdownServerReply:
         try:
@@ -1297,7 +1381,7 @@ class DagsterApiServer(DagsterApiServicer):
                 )
             )
 
-    def CancelExecution(  # ty: ignore[invalid-method-override]
+    def CancelExecution(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.CancelExecutionRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.CancelExecutionReply:
         success = False
@@ -1309,9 +1393,13 @@ class DagsterApiServer(DagsterApiServicer):
                 CancelExecutionRequest,
             )
             with self._execution_lock:
-                if cancel_execution_request.run_id in self._executions:
-                    self._termination_events[cancel_execution_request.run_id].set()
-                    self._termination_times[cancel_execution_request.run_id] = time.time()
+                run_id = cancel_execution_request.run_id
+                if run_id in self._executions:
+                    # Setting a dead worker's event can block for good: the worker may have died
+                    # holding the event's lock, or while its termination thread waited on it.
+                    if self._executions[run_id][0].is_alive():
+                        self._termination_events[run_id].set()
+                    self._termination_times[run_id] = time.time()
                     success = True
 
         except:
@@ -1327,7 +1415,7 @@ class DagsterApiServer(DagsterApiServicer):
             )
         )
 
-    def CanCancelExecution(  # ty: ignore[invalid-method-override]
+    def CanCancelExecution(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.CanCancelExecutionRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.CanCancelExecutionReply:
         can_cancel_execution_request = deserialize_value(
@@ -1336,8 +1424,12 @@ class DagsterApiServer(DagsterApiServicer):
         )
         with self._execution_lock:
             run_id = can_cancel_execution_request.run_id
+            # Read from this server's own records, not the termination event, which a dead worker
+            # can leave locked.
             can_cancel = (
-                run_id in self._executions and not self._termination_events[run_id].is_set()
+                run_id in self._executions
+                and run_id not in self._termination_times
+                and self._executions[run_id][0].is_alive()
             )
 
         return dagster_api_pb2.CanCancelExecutionReply(
@@ -1346,7 +1438,7 @@ class DagsterApiServer(DagsterApiServicer):
             )
         )
 
-    def StartRun(  # ty: ignore[invalid-method-override]
+    def StartRun(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.StartRunRequest, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.StartRunReply:
         if self._shutdown_once_executions_finish_event.is_set():
@@ -1388,27 +1480,46 @@ class DagsterApiServer(DagsterApiServicer):
                 )
             )
 
-        event_queue = self._mp_ctx.Queue()
-        termination_event = self._mp_ctx.Event()
-        execution_process = self._mp_ctx.Process(
-            target=start_run_in_subprocess,
-            args=[
-                request.serialized_execute_run_args,
-                recon_job,
-                event_queue,
-                termination_event,
-            ],
-        )
-
+        resume_attempt_number = execute_external_job_args.resume_attempt_number
         with self._execution_lock:
-            execution_process.start()
-            self._executions[run_id] = (
-                # Cast here to convert `SpawnProcess` from event into regular `Process`-- not sure
-                # why not recognized as subclass, multiprocessing typing is a little rough.
-                cast("multiprocessing.Process", execution_process),
-                check.not_none(execute_external_job_args.instance_ref),
+            if self._is_running_resume_attempt(run_id, resume_attempt_number):
+                # A second worker would race this one for RUN_RESUMED, and the loser's clean exit
+                # would fail the run the winner is executing.
+                return dagster_api_pb2.StartRunReply(
+                    serialized_start_run_result=serialize_value(
+                        StartRunResult(
+                            success=True,
+                            message=(
+                                f"A worker for resume attempt {resume_attempt_number} of run"
+                                f" {run_id} is already running."
+                            ),
+                            serializable_error_info=None,
+                        )
+                    )
+                )
+            event_queue = self._mp_ctx.Queue()
+            termination_event = self._mp_ctx.Event()
+            execution_process = self._mp_ctx.Process(
+                target=start_run_in_subprocess,
+                args=[
+                    request.serialized_execute_run_args,
+                    recon_job,
+                    event_queue,
+                    termination_event,
+                ],
             )
-            self._termination_events[run_id] = termination_event
+            execution_process.start()
+            if not self._is_stale_resume_request(run_id, resume_attempt_number):
+                self._executions[run_id] = (
+                    # Cast here to convert `SpawnProcess` from event into regular `Process`-- not
+                    # sure why not recognized as subclass, multiprocessing typing is a little rough.
+                    cast("multiprocessing.Process", execution_process),
+                    check.not_none(execute_external_job_args.instance_ref),
+                    resume_attempt_number,
+                )
+                self._termination_events[run_id] = termination_event
+                # A cancel of the worker this one replaces doesn't apply to it.
+                self._termination_times.pop(run_id, None)
 
         success = None
         message = None
@@ -1449,7 +1560,7 @@ class DagsterApiServer(DagsterApiServicer):
         # returning so that CanCancel will never return True
         if not success:
             with self._execution_lock:
-                self._clear_run(run_id)
+                self._clear_run_started_by(run_id, execution_process)
 
         return dagster_api_pb2.StartRunReply(
             serialized_start_run_result=serialize_value(
@@ -1461,7 +1572,7 @@ class DagsterApiServer(DagsterApiServicer):
             )
         )
 
-    def GetCurrentImage(  # ty: ignore[invalid-method-override]
+    def GetCurrentImage(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.Empty, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.GetCurrentImageReply:
         return dagster_api_pb2.GetCurrentImageReply(
@@ -1472,7 +1583,7 @@ class DagsterApiServer(DagsterApiServicer):
             )
         )
 
-    def GetCurrentRuns(  # ty: ignore[invalid-method-override]
+    def GetCurrentRuns(  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
         self, request: dagster_api_pb2.Empty, _context: grpc.ServicerContext
     ) -> dagster_api_pb2.GetCurrentRunsReply:
         with self._execution_lock:
@@ -1606,7 +1717,7 @@ class DagsterGrpcServer:
         try:
             self.server.wait_for_termination()
         finally:
-            self._api_servicer.cleanup()  # ty: ignore[unresolved-attribute]
+            self._api_servicer.cleanup()  # ty: ignore[missing-attribute]
             server_termination_thread.join()
 
 

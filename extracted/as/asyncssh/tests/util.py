@@ -22,9 +22,12 @@
 
 import asyncio
 import binascii
+import contextlib
 import functools
 import os
+import pkgutil
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -36,9 +39,11 @@ from unittest.mock import patch
 from asyncssh import set_default_skip_rsa_key_validation
 from asyncssh.gss import gss_available
 from asyncssh.logging import logger
-from asyncssh.misc import ConnectionLost, SignalReceived
+from asyncssh.misc import ChannelListenError, ConnectionLost, SignalReceived
 from asyncssh.packet import Byte, String, UInt32, UInt64
 from asyncssh.public_key import generate_private_key
+
+from .gssapi_stub import Name, Credentials, RequirementFlag, SecurityContext
 
 
 # pylint: disable=ungrouped-imports, unused-import
@@ -64,6 +69,11 @@ except ImportError: # pragma: no cover
     x509_available = False
 
 # pylint: enable=ungrouped-imports, unused-import
+
+if gss_available and sys.platform == 'win32': # pragma: cover only win32
+    from .sspi_stub import SSPIAuth
+else:
+    SSPIAuth = None
 
 # pylint: disable=no-member
 
@@ -94,6 +104,40 @@ def asynctest(coro):
     return async_wrapper
 
 
+def also_async(func):
+    """Decorator for tests which should also be run on an async server
+
+       Tests marked with this are added to other test classes using
+       the :func:`add_async_tests` decorator.
+
+    """
+
+    func.also_async = True
+    return func
+
+
+def add_async_tests(base_cls):
+    """Decorator to add the tests marked with also_async in another class
+
+       This allows tests to be repeated against a server with async
+       callbacks without repeating tests which don't depend on that.
+       Only the marked tests are added. Decorators on the other class,
+       such as those to skip tests, are not.
+
+    """
+
+    def decorator(cls):
+        """Add marked tests to a class"""
+
+        for name, func in vars(base_cls).items():
+            if getattr(func, 'also_async', False):
+                setattr(cls, name, func)
+
+        return cls
+
+    return decorator
+
+
 def patch_getaddrinfo(cls):
     """Decorator for patching socket.getaddrinfo"""
 
@@ -103,6 +147,8 @@ def patch_getaddrinfo(cls):
 
     hosts = {'testhost.test': '',
              'testcname.test': 'cname.test',
+             'testcasecname.test': 'CName.test',
+             'testdotcname.test': 'cname.test.',
              'cname.test': ''}
 
     def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
@@ -110,7 +156,7 @@ def patch_getaddrinfo(cls):
 
         try:
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP,
-                     hosts[host], ('127.0.0.1', port))]
+                     hosts[host.removesuffix('.')], ('127.0.0.1', port))]
         except KeyError:
             return cls.orig_getaddrinfo(host, port, family, type, proto, flags)
 
@@ -206,23 +252,62 @@ def patch_gss(cls):
     if not gss_available: # pragma: no cover
         return cls
 
-    # pylint: disable=import-outside-toplevel
-
     if sys.platform == 'win32': # pragma: cover only win32
-        from .sspi_stub import SSPIAuth
-
         cls = patch('asyncssh.gss_win32.ClientAuth', SSPIAuth)(cls)
         cls = patch('asyncssh.gss_win32.ServerAuth', SSPIAuth)(cls)
     else:
-        from .gssapi_stub import Name, Credentials, RequirementFlag
-        from .gssapi_stub import SecurityContext
-
         cls = patch('asyncssh.gss_unix.Name', Name)(cls)
         cls = patch('asyncssh.gss_unix.Credentials', Credentials)(cls)
         cls = patch('asyncssh.gss_unix.RequirementFlag', RequirementFlag)(cls)
         cls = patch('asyncssh.gss_unix.SecurityContext', SecurityContext)(cls)
 
     return cls
+
+
+async def wait_for_condition(condition, timeout=5):
+    """Wait for a condition to become true, failing after a timeout"""
+
+    async def _poll():
+        while not condition():
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(_poll(), timeout)
+
+
+@contextlib.contextmanager
+def track_calls(target):
+    """Return a list of the objects a method has been called on
+
+       This can be used with wait_for_condition to wait for something
+       to happen inside of AsyncSSH, rather than sleeping.
+
+    """
+
+    def _tracked(obj, *args, **kwargs):
+        """Call the original method and record that it was called"""
+
+        result = method(obj, *args, **kwargs)
+        calls.append(obj)
+        return result
+
+    method = pkgutil.resolve_name(target)
+    calls = []
+
+    with patch(target, _tracked):
+        yield calls
+
+
+async def sync_with_server(conn):
+    """Wait for a server to process everything a client has sent so far
+
+       This requests a listener which the server will refuse to open.
+       Everything the server sent prior to receiving this request will
+       have also been received by the time this returns.
+
+    """
+
+    with contextlib.suppress(ChannelListenError):
+        await conn.start_unix_server(lambda: None, 'fail')
 
 
 async def echo(stdin, stdout, stderr=None):
@@ -303,8 +388,51 @@ def make_certificate(cert_version, cert_type, key, signing_key, principals,
                      binascii.b2a_base64(data)))
 
 
+def start_ssh_agent(agent_dir=None):
+    """Start an ssh-agent listening on 'agent' in the specified directory
+
+       If no directory is specified, the current directory is used.
+
+       The agent is started running a command which waits for this
+       process to exit, so that the agent also exits if a test run is
+       killed before it can stop the agent. Returns the agent process
+       ID, or `None` if an agent couldn't be started.
+
+    """
+
+    try:
+        proc = subprocess.Popen(['ssh-agent', '-a', 'agent', 'sh', '-c',
+                                 'echo $SSH_AGENT_PID; exec cat >/dev/null'],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, cwd=agent_dir)
+    except OSError: # pragma: no cover
+        return None
+
+    try:
+        pid = int(proc.stdout.readline())
+    except ValueError: # pragma: no cover
+        proc.stdin.close()
+        proc.stdout.close()
+        proc.wait()
+        return None
+
+    def _stop_ssh_agent():
+        """Stop the agent and the command it is running"""
+
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError: # pragma: no cover
+            pass
+
+        proc.stdin.close()
+        proc.stdout.close()
+        proc.wait()
+
+    return pid, _stop_ssh_agent
+
+
 def run(cmd):
-    """Run a shell commands and return the output"""
+    """Run a shell command and return the output"""
 
     try:
         return subprocess.check_output(cmd, shell=True,

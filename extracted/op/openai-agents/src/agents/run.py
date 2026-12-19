@@ -2507,8 +2507,8 @@ class AgentRunner:
                         )
                 raise
             finally:
-                await cleanup_models_after_run(tool_use_tracker)
                 try:
+                    await cleanup_models_after_run(tool_use_tracker)
                     try:
                         memory_input = _sandbox_memory_input(
                             memory_input_items_for_persistence=memory_input_items_for_persistence,
@@ -2533,29 +2533,35 @@ class AgentRunner:
                         log_model_and_tool_action_warning(
                             logger, "Failed to enqueue sandbox memory after run", error
                         )
-                    sandbox_resume_state = await sandbox_runtime.cleanup()
-                except Exception as error:
-                    log_tool_action_warning(
-                        logger, "Failed to clean up sandbox resources after run", error
-                    )
-                else:
-                    if completed_result is not None:
-                        completed_result._sandbox_resume_state = sandbox_resume_state
                 finally:
-                    if completed_result is not None:
-                        completed_result._sandbox_session = None
-                try:
-                    await dispose_resolved_computers(run_context=context_wrapper)
-                except Exception as error:
-                    log_tool_action_warning(logger, "Failed to dispose computers after run", error)
-                if current_span is not None:
-                    current_span.finish(reset_current=True)
-                if current_task_span is not None:
-                    attach_usage_to_span(
-                        current_task_span,
-                        task_usage_delta(context_wrapper.usage),
-                    )
-                    current_task_span.finish(reset_current=True)
+                    # Release the sandbox and agent guard even if earlier cleanup is cancelled.
+                    try:
+                        sandbox_resume_state = await sandbox_runtime.cleanup()
+                    except Exception as error:
+                        log_tool_action_warning(
+                            logger, "Failed to clean up sandbox resources after run", error
+                        )
+                    else:
+                        if completed_result is not None:
+                            completed_result._sandbox_resume_state = sandbox_resume_state
+                    finally:
+                        if completed_result is not None:
+                            completed_result._sandbox_session = None
+                        try:
+                            await dispose_resolved_computers(run_context=context_wrapper)
+                        except Exception as error:
+                            log_tool_action_warning(
+                                logger, "Failed to dispose computers after run", error
+                            )
+                        finally:
+                            if current_span is not None:
+                                current_span.finish(reset_current=True)
+                            if current_task_span is not None:
+                                attach_usage_to_span(
+                                    current_task_span,
+                                    task_usage_delta(context_wrapper.usage),
+                                )
+                                current_task_span.finish(reset_current=True)
 
     def run_sync(
         self,
@@ -2926,6 +2932,10 @@ class AgentRunner:
                     else copy_input_items(streamed_input)
                 ),
             )
+            # A stream can be cancelled before its background task starts.
+            streamed_result._initial_input_guardrails_pending = not is_resumed_state and bool(
+                starting_agent.input_guardrails or run_config.input_guardrails
+            )
             streamed_result._model_input_items = (
                 list(run_state._generated_items) if run_state is not None else []
             )
@@ -2951,7 +2961,7 @@ class AgentRunner:
                 sandbox_runtime.apply_result_metadata(streamed_result)
 
         # Kick off the actual agent loop in the background and return the streamed result object.
-        async def run_loop() -> None:
+        async def run_loop_impl() -> None:
             configuration_agent = (
                 run_state._current_agent
                 if run_state is not None and run_state._current_agent is not None
@@ -2984,6 +2994,15 @@ class AgentRunner:
                     is_resumed_state=is_resumed_state,
                     sandbox_runtime=sandbox_runtime,
                 )
+
+        async def run_loop() -> None:
+            try:
+                await run_loop_impl()
+            except BaseException as error:
+                streamed_result._finalize_run_loop_failure(error)
+                raise
+            else:
+                streamed_result._finalize_run_loop_failure(None)
 
         # Keep the outer task frame inside the boundary so it cannot retain run payloads.
         streamed_result.run_loop_task = asyncio.create_task(

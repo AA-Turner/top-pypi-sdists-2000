@@ -1,10 +1,22 @@
 from unittest import TestCase
+import hashlib
+import json
+import struct
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from webauthn import verify_authentication_response
-from webauthn.helpers import base64url_to_bytes, parse_authentication_credential_json
+from webauthn.helpers import (
+    base64url_to_bytes,
+    parse_authentication_credential_json,
+    bytes_to_base64url,
+    encode_cbor,
+)
 from webauthn.helpers.exceptions import (
     InvalidAuthenticationResponse,
     InvalidAuthenticatorDataStructure,
+    InvalidBackupFlags,
     InvalidJSONStructure,
 )
 
@@ -190,6 +202,51 @@ class TestVerifyAuthenticationResponse(TestCase):
 
         assert verification.new_sign_count == 7
 
+    def test_verify_authentication_response_with_EC2_P384_public_key(self) -> None:
+        """
+        This ES384 (P-384) authentication response was generated on a real FIDO2 device
+        via tools.passkeys.dev in December 2026, provided by @MasterKale in
+        https://github.com/duo-labs/py_webauthn/pull/297
+        """
+        credential = """{
+            "id": "oEKCYSf4Iljy8c15sB68Nr1SVSm2_xAUg6XS0iQyLJ6SLRyKLT9l7ihmEpP2aWlkbA",
+            "rawId": "oEKCYSf4Iljy8c15sB68Nr1SVSm2_xAUg6XS0iQyLJ6SLRyKLT9l7ihmEpP2aWlkbA",
+            "response": {
+                "authenticatorData": "LHeiwV9sPbUbGo01Ydi7KXKys23hxC8_p9L6uRKO91IFAAAACg",
+                "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSDVib3hSbHh6bTZHaXgybWdJV09vTFJJVzd1cExyUFZjcDRRMWFYTkNBOCIsIm9yaWdpbiI6Imh0dHBzOi8vdG9vbHMucGFzc2tleXMuZGV2IiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+                "signature": "MGQCMBQBEAAnEmbRAFx7bJainOMUMtJulDovUNJQbDe3QjdFqgHf6C1TkWhVi91AsNQBYAIwDJ4Of7hin41LIV_uAzup7tRZ11-6SVWH8c53QbcC5dQPJ9swAldFauS3KmD88md4",
+                "userHandle": "cGFzc2tleXNkZXYtbW1pbGxlcg"
+            },
+            "type": "public-key",
+            "clientExtensionResults": {},
+            "authenticatorAttachment": "cross-platform"
+        }"""
+        challenge = base64url_to_bytes("H5boxRlxzm6Gix2mgIWOoLRIW7upLrPVcp4Q1aXNCA8")
+        expected_rp_id = "tools.passkeys.dev"
+        expected_origin = "https://tools.passkeys.dev"
+        credential_public_key = base64url_to_bytes(
+            "pQECAzgiIAIhWDCgQoJhJ_giWPLxzXmwPZqDkzKNkCqyfDdecjCuumJfkrOTKaNXxunC5QsVMtzD1r0iWDCtrghV298CXRDQH6CL0cT9YhmRXwXch1ta-nucnHwz6uBWR6Bf7-ry-n2vXx-0zU4"
+        )
+        sign_count = 9
+
+        verification = verify_authentication_response(
+            credential=credential,
+            expected_challenge=challenge,
+            expected_rp_id=expected_rp_id,
+            expected_origin=expected_origin,
+            credential_public_key=credential_public_key,
+            credential_current_sign_count=sign_count,
+        )
+
+        self.assertEqual(
+            verification.credential_id,
+            base64url_to_bytes(
+                "oEKCYSf4Iljy8c15sB68Nr1SVSm2_xAUg6XS0iQyLJ6SLRyKLT9l7ihmEpP2aWlkbA"
+            ),
+        )
+        self.assertEqual(verification.new_sign_count, 10)
+        self.assertTrue(verification.user_verified)
+
     def test_supports_multiple_expected_origins(self) -> None:
         credential = """{
             "id": "AXmOjWWZH67pgl5_gAbKVBqoL2dyHHGEWZLspIsCwULG0hZ3HyuGgvkaRcSOLq9W72XtegcvFYXIdlafrilbtVnx2Q14gNbfSQQP2sgNEAif4MjHtGpeVB0BfFawCs85Y3XY_j4sxthVnyTY_Q",
@@ -358,3 +415,92 @@ class TestVerifyAuthenticationResponse(TestCase):
             )
 
         self.assertIsInstance(raised.exception.__cause__, InvalidJSONStructure)
+
+    def test_raises_on_bad_signature(self) -> None:
+        """
+        Uses the real ES384 authentication response from
+        `test_verify_authentication_response_with_EC2_P384_public_key()` with the last byte of
+        the signature flipped so it no longer verifies
+        """
+        with self.assertRaisesRegex(
+            InvalidAuthenticationResponse,
+            "Could not verify authentication signature",
+        ):
+            verify_authentication_response(
+                credential="""{
+            "id": "oEKCYSf4Iljy8c15sB68Nr1SVSm2_xAUg6XS0iQyLJ6SLRyKLT9l7ihmEpP2aWlkbA",
+            "rawId": "oEKCYSf4Iljy8c15sB68Nr1SVSm2_xAUg6XS0iQyLJ6SLRyKLT9l7ihmEpP2aWlkbA",
+            "response": {
+                "authenticatorData": "LHeiwV9sPbUbGo01Ydi7KXKys23hxC8_p9L6uRKO91IFAAAACg",
+                "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSDVib3hSbHh6bTZHaXgybWdJV09vTFJJVzd1cExyUFZjcDRRMWFYTkNBOCIsIm9yaWdpbiI6Imh0dHBzOi8vdG9vbHMucGFzc2tleXMuZGV2IiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+                "signature": "MGQCMBQBEAAnEmbRAFx7bJainOMUMtJulDovUNJQbDe3QjdFqgHf6C1TkWhVi91AsNQBYAIwDJ4Of7hin41LIV_uAzup7tRZ11-6SVWH8c53QbcC5dQPJ9swAldFauS3KmD88md5",
+                "userHandle": "cGFzc2tleXNkZXYtbW1pbGxlcg"
+            },
+            "type": "public-key",
+            "clientExtensionResults": {},
+            "authenticatorAttachment": "cross-platform"
+        }""",
+                expected_challenge=base64url_to_bytes(
+                    "H5boxRlxzm6Gix2mgIWOoLRIW7upLrPVcp4Q1aXNCA8"
+                ),
+                expected_rp_id="tools.passkeys.dev",
+                expected_origin="https://tools.passkeys.dev",
+                credential_public_key=base64url_to_bytes(
+                    "pQECAzgiIAIhWDCgQoJhJ_giWPLxzXmwPZqDkzKNkCqyfDdecjCuumJfkrOTKaNXxunC5QsVMtzD1r0iWDCtrghV298CXRDQH6CL0cT9YhmRXwXch1ta-nucnHwz6uBWR6Bf7-ry-n2vXx-0zU4"
+                ),
+                credential_current_sign_count=9,
+            )
+
+    def test_raises_on_invalid_backup_flags(self) -> None:
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        public_numbers = private_key.public_key().public_numbers()
+        credential_public_key = encode_cbor(
+            {
+                1: 2,
+                3: -7,
+                -1: 1,
+                -2: public_numbers.x.to_bytes(32, "big"),
+                -3: public_numbers.y.to_bytes(32, "big"),
+            }
+        )
+
+        # UP and BS (backup state) are set, BE (backup eligibility) is not
+        authenticator_data = hashlib.sha256(b"example.com").digest() + bytes([0x11])
+        # Append the signature counter (value 1) as a 4-byte big-endian unsigned integer
+        authenticator_data += struct.pack(">I", 1)
+        challenge = b"challenge"
+        client_data_json = json.dumps(
+            {
+                "type": "webauthn.get",
+                "challenge": bytes_to_base64url(challenge),
+                "origin": "https://example.com",
+            }
+        ).encode()
+        signature = private_key.sign(
+            authenticator_data + hashlib.sha256(client_data_json).digest(),
+            ec.ECDSA(hashes.SHA256()),
+        )
+
+        with self.assertRaisesRegex(
+            InvalidAuthenticationResponse,
+            "Authenticator data contained invalid backup flags. See __cause__ for more info",
+        ) as raised:
+            verify_authentication_response(
+                credential={
+                    "id": bytes_to_base64url(b"credential-id"),
+                    "rawId": bytes_to_base64url(b"credential-id"),
+                    "response": {
+                        "authenticatorData": bytes_to_base64url(authenticator_data),
+                        "clientDataJSON": bytes_to_base64url(client_data_json),
+                        "signature": bytes_to_base64url(signature),
+                    },
+                    "type": "public-key",
+                },
+                expected_challenge=challenge,
+                expected_rp_id="example.com",
+                expected_origin="https://example.com",
+                credential_public_key=credential_public_key,
+                credential_current_sign_count=0,
+            )
+
+        self.assertIsInstance(raised.exception.__cause__, InvalidBackupFlags)

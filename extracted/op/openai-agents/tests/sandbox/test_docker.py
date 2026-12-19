@@ -66,7 +66,7 @@ from agents.sandbox.sandboxes.docker import (
 )
 from agents.sandbox.session import SandboxSession
 from agents.sandbox.session.base_sandbox_session import BaseSandboxSession
-from agents.sandbox.session.runtime_helpers import RESOLVE_WORKSPACE_PATH_HELPER
+from agents.sandbox.session.runtime_helpers import RESOLVE_WORKSPACE_PATH_COMMAND
 from agents.sandbox.snapshot import NoopSnapshot
 from agents.sandbox.types import ExecResult, Permissions
 
@@ -424,11 +424,6 @@ class _HostBackedDockerSession(DockerSandboxSession):
     ) -> ExecResult:
         _ = timeout
         cmd = [str(part) for part in command]
-        helper_path = str(RESOLVE_WORKSPACE_PATH_HELPER.install_path)
-        if cmd[:2] == ["sh", "-c"] and RESOLVE_WORKSPACE_PATH_HELPER.install_marker in cmd[2]:
-            return ExecResult(stdout=b"", stderr=b"", exit_code=0)
-        if cmd == ["test", "-x", helper_path]:
-            return ExecResult(stdout=b"", stderr=b"", exit_code=0)
         if cmd[:2] == ["sh", "-c"] and "READ_PATH_PROBE_V3" in cmd[2]:
             if self._read_probe_exit_code is not None:
                 return ExecResult(
@@ -438,7 +433,8 @@ class _HostBackedDockerSession(DockerSandboxSession):
                 )
             exists = self._host_path(cmd[4]).exists()
             return ExecResult(stdout=b"", stderr=b"", exit_code=0 if exists else 1)
-        if cmd and cmd[0] == helper_path:
+        if tuple(cmd[:4]) == RESOLVE_WORKSPACE_PATH_COMMAND:
+            cmd = cmd[3:]
             for_write = cmd[3]
             candidate = self._host_path(cmd[2]).resolve(strict=False)
             workspace_root = self._host_path(cmd[1]).resolve(strict=False)
@@ -5318,3 +5314,48 @@ async def test_existing_live_session_cleanup_keeps_live_container_target() -> No
     await DockerSandboxClient(docker_client=cast(object, transport)).delete(session)
     assert transport.containers.get_calls == [container.id]
     assert container.remove_calls == [{}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("archived_mode", "expected_mode"),
+    [(0o4755, 0o755), (0o2640, 0o640), (0o660, 0o660)],
+)
+async def test_docker_hydrate_suppresses_regular_file_privilege_bits(
+    tmp_path: Path, archived_mode: int, expected_mode: int
+) -> None:
+    # Inspect inert headers at the provider transport boundary; never execute or extract them.
+    host_root = tmp_path / "container"
+    (host_root / "workspace").mkdir(parents=True)
+    session = _HostBackedDockerSession(host_root=host_root, manifest=Manifest(root="/workspace"))
+    source = io.BytesIO()
+    with tarfile.open(fileobj=source, mode="w") as archive:
+        directory = tarfile.TarInfo("shared")
+        directory.type = tarfile.DIRTYPE
+        directory.mode = 0o3770
+        archive.addfile(directory)
+        member = tarfile.TarInfo("shared/notes.txt")
+        member.mode = archived_mode
+        member.uid = 12345
+        member.gid = 23456
+        member.uname = "synthetic-worker"
+        member.gname = "synthetic-team"
+        member.size = 5
+        archive.addfile(member, io.BytesIO(b"notes"))
+
+    async def inspect_archive(
+        *, cmd: list[str], stream: io.IOBase, error_path: Path, user: object = None
+    ) -> None:
+        assert cmd == ["tar", "-x", "-C", "/workspace"]
+        with tarfile.open(fileobj=stream, mode="r:*") as archive:
+            assert archive.getmember("shared").mode == 0o3770
+            member = archive.getmember("shared/notes.txt")
+            assert member.mode == expected_mode
+            assert (member.uid, member.gid) == (12345, 23456)
+            assert (member.uname, member.gname) == ("synthetic-worker", "synthetic-team")
+            payload = archive.extractfile(member)
+            assert payload is not None
+            assert payload.read() == b"notes"
+
+    session._stream_into_exec = inspect_archive  # type: ignore[method-assign]
+    await session.hydrate_workspace(_RejectUnboundedRead(source.getvalue()))

@@ -37,10 +37,14 @@ from asyncssh.constants import MSG_KEX_FIRST, MSG_KEX_LAST
 from asyncssh.constants import MSG_USERAUTH_REQUEST, MSG_USERAUTH_SUCCESS
 from asyncssh.constants import MSG_USERAUTH_FAILURE, MSG_USERAUTH_BANNER
 from asyncssh.constants import MSG_USERAUTH_FIRST
-from asyncssh.constants import MSG_GLOBAL_REQUEST
+from asyncssh.constants import MSG_GLOBAL_REQUEST, MSG_REQUEST_SUCCESS
 from asyncssh.constants import MSG_CHANNEL_OPEN, MSG_CHANNEL_OPEN_CONFIRMATION
 from asyncssh.constants import MSG_CHANNEL_OPEN_FAILURE, MSG_CHANNEL_DATA
 from asyncssh.compression import get_compression_algs
+from asyncssh.connection import _SSHStartupLimiter, _expand_sig_algs
+from asyncssh.connection import _get_auth_alg, _get_server_sig_algs
+from asyncssh.connection import _parse_max_startups, _parse_net_block_size
+from asyncssh.connection import _parse_per_source_max_startups
 from asyncssh.crypto.cipher import GCMCipher
 from asyncssh.encryption import get_encryption_algs
 from asyncssh.kex import get_kex_algs
@@ -49,14 +53,19 @@ from asyncssh.mac import _HMAC, _mac_handler, get_mac_algs
 from asyncssh.packet import SSHPacket, Boolean, Byte, NameList, String
 from asyncssh.packet import UInt32
 from asyncssh.public_key import get_default_public_key_algs
+from asyncssh.public_key import get_certificate_algs
+from asyncssh.public_key import get_default_ca_signature_algs
 from asyncssh.public_key import get_default_certificate_algs
 from asyncssh.public_key import get_default_x509_certificate_algs
+from asyncssh.rsa import RSAKey
 
 from .server import Server, ServerTestCase
 
 from .util import AsyncTestCase, asynctest, patch_extra_kex, patch_getaddrinfo
 from .util import patch_getnameinfo, patch_gss, patch_rdns
-from .util import gss_available, nc_available, x509_available
+from .util import get_test_key, gss_available, nc_available
+from .util import sync_with_server, wait_for_condition
+from .util import x509_available
 
 
 class _CheckAlgsClientConnection(asyncssh.SSHClientConnection):
@@ -165,6 +174,30 @@ class _BadHostKeyServerConnection(asyncssh.SSHServerConnection):
         return result
 
 
+class _MismatchHostKeyServerConnection(asyncssh.SSHServerConnection):
+    """Test returning a host key which doesn't match the negotiated alg"""
+
+    host_key_data = b''
+
+    def get_server_host_key(self):
+        """Return the chosen server host key"""
+
+        result = copy(super().get_server_host_key())
+        result.public_data = self.host_key_data
+        return result
+
+
+class _MismatchSigAlgServerConnection(asyncssh.SSHServerConnection):
+    """Test signing with an alg which doesn't match the negotiated alg"""
+
+    def get_server_host_key(self):
+        """Return the chosen server host key"""
+
+        result = copy(super().get_server_host_key())
+        result.set_sig_algorithm(b'rsa-sha2-512')
+        return result
+
+
 class _ExtInfoServerConnection(asyncssh.SSHServerConnection):
     """Test adding an unrecognized extension in extension info"""
 
@@ -194,6 +227,74 @@ class _ProveFailedServerConnection(asyncssh.SSHServerConnection):
 
         super()._process_hostkeys_prove_00_at_openssh_dot_com_global_request(
                 SSHPacket(String(b'')))
+
+
+class _DuplicateHostKeysServerConnection(asyncssh.SSHServerConnection):
+    """Test sending a duplicate host key in host keys message"""
+
+    mode = 'trusted'
+
+    def send_server_host_keys(self):
+        """Send list of available server host keys with a duplicate"""
+
+        keys = list(self._all_server_host_keys.keys())
+        plain_keys = [key for key in keys if b'-cert-' not in key[:40]]
+        keys.append(plain_keys[-1] if self.mode == 'new' else plain_keys[0])
+
+        self._send_global_request(b'hostkeys-00@openssh.com',
+                                  *(String(key) for key in keys))
+
+
+class _ProveClientConnection(asyncssh.SSHClientConnection):
+    """Test requesting proof of a specific server host key"""
+
+    async def prove_host_key(self, key_data):
+        """Request proof of a server host key and return the signature"""
+
+        pkttype, packet = await self._make_global_request(
+            b'hostkeys-prove-00@openssh.com', String(key_data))
+
+        assert pkttype == MSG_REQUEST_SUCCESS
+
+        sig = packet.get_string()
+        packet.check_end()
+
+        return sig
+
+
+class _ProveSHA512ServerConnection(asyncssh.SSHServerConnection):
+    """Test always proving RSA host keys with rsa-sha2-512"""
+
+    def _get_hostkeys_prove_key(self, keypair):
+        """Return a host key set up to sign with rsa-sha2-512"""
+
+        keypair = copy(keypair)
+        keypair.set_sig_algorithm(b'rsa-sha2-512')
+        return keypair
+
+
+class _InvalidHostKeysServerConnection(asyncssh.SSHServerConnection):
+    """Test sending an invalid host keys message"""
+
+    def send_server_host_keys(self):
+        """Send an invalid list of server host keys"""
+
+        keys = [String(key) for key in self._all_server_host_keys.keys()]
+        self._send_global_request(b'hostkeys-00@openssh.com', *keys,
+                                  UInt32(1))
+
+
+class _InvalidProveServerConnection(asyncssh.SSHServerConnection):
+    """Test returning an invalid host keys prove response"""
+
+    mode = 'short'
+
+    def _process_hostkeys_prove_00_at_openssh_dot_com_global_request(
+            self, packet):
+        """Return an invalid response to a host keys prove request"""
+
+        self._report_global_response(b'\0' if self.mode == 'short'
+                                     else String(b'') + String(b''))
 
 
 def _failing_get_mac(alg, key):
@@ -226,6 +327,15 @@ async def _slow_connect(*_args, **_kwargs):
     """Simulate a really slow connect that ends up timing out"""
 
     await asyncio.sleep(5)
+
+
+async def _open_raw(port):
+    """Open a TCP connection and return the first line received"""
+
+    reader, writer = await asyncio.open_connection('127.0.0.1', port)
+    line = await reader.readline()
+
+    return reader, writer, line
 
 
 class _FailingGCMCipher(GCMCipher):
@@ -331,15 +441,20 @@ class _AbortServer(Server):
 class _CloseDuringAuthServer(Server):
     """Server for testing connection close during long auth callback"""
 
+    def __init__(self, auth_started):
+        super().__init__()
+        self._auth_started = auth_started
+
     def password_auth_supported(self):
         """Return that password auth is supported"""
 
         return True
 
     async def validate_password(self, username, password):
-        """Delay validating password"""
+        """Wait for the client to close the connection"""
 
-        await asyncio.sleep(1)
+        self._auth_started.set()
+        await asyncio.Event().wait()
         return False # pragma: no cover - closed before we get here
 
 
@@ -359,6 +474,27 @@ class _InvalidAuthBannerServer(Server):
         """Send an invalid auth banner"""
 
         self._conn.send_auth_banner(b'\xff')
+        return False
+
+
+class _TrailingDataAuthBannerServer(Server):
+    """Server for testing auth banner with data after the language tag"""
+
+    def begin_auth(self, username):
+        """Send an auth banner with extra data after the language tag"""
+
+        self._conn.send_packet(MSG_USERAUTH_BANNER, String('banner'),
+                               String('en'), b'\x00extra')
+        return False
+
+
+class _TruncatedAuthBannerServer(Server):
+    """Server for testing auth banner without a language tag"""
+
+    def begin_auth(self, username):
+        """Send an auth banner which ends before the language tag"""
+
+        self._conn.send_packet(MSG_USERAUTH_BANNER, String('banner'))
         return False
 
 
@@ -443,7 +579,7 @@ class _TestConnection(ServerTestCase):
     @unittest.skipUnless(nc_available, 'Netcat not available')
     @asynctest
     async def test_connect_non_tcp_sock(self):
-        """Test connecting using an non-TCP socket"""
+        """Test connecting using a non-TCP socket"""
 
         sock1, sock2 = socket.socketpair()
 
@@ -499,6 +635,203 @@ class _TestConnection(ServerTestCase):
             await self.connect(options=options)
 
     @asynctest
+    async def test_default_signature_algs(self):
+        """Test default signature algorithms"""
+
+        default_algs = list(_expand_sig_algs(get_default_public_key_algs()))
+        x509_default_algs = list(_expand_sig_algs(
+            get_default_x509_certificate_algs() +
+            get_default_public_key_algs()))
+
+        def no_ssh_com(algs):
+            return [alg for alg in algs if not alg.endswith(b'@ssh.com')]
+
+        for options_cls, hostbased_filter in (
+                (asyncssh.SSHClientConnectionOptions, no_ssh_com),
+                (asyncssh.SSHServerConnectionOptions, list)):
+            with self.subTest(options=options_cls.__name__):
+                options = options_cls(x509_trusted_certs=None)
+                self.assertEqual(options.pubkey_signature_algs, default_algs)
+                self.assertEqual(options.hostbased_signature_algs,
+                                 hostbased_filter(default_algs))
+                self.assertEqual(options.ca_signature_algs,
+                                 get_default_ca_signature_algs())
+
+                options = options_cls()
+                self.assertEqual(options.pubkey_signature_algs,
+                                 x509_default_algs)
+                self.assertEqual(options.hostbased_signature_algs,
+                                 hostbased_filter(x509_default_algs))
+
+        self.assertIn(b'ssh-rsa-sha256@ssh.com', default_algs)
+
+        options = asyncssh.SSHClientConnectionOptions(
+            hostbased_signature_algs='+ssh-rsa-sha256@ssh.com')
+        self.assertIn(b'ssh-rsa-sha256@ssh.com',
+                      options.hostbased_signature_algs)
+        self.assertNotIn(b'ssh-rsa-sha512@ssh.com',
+                         options.hostbased_signature_algs)
+
+    def test_signature_algs_cert_prefix(self):
+        """Test adding and removing certificate signature algorithms"""
+
+        cert_alg = b'rsa-sha2-256-cert-v01@openssh.com'
+
+        for arg in ('pubkey_signature_algs', 'hostbased_signature_algs'):
+            with self.subTest(arg=arg):
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '-' + cert_alg.decode('ascii')})
+                algs = getattr(options, arg)
+                self.assertNotIn(cert_alg, algs)
+                self.assertIn(b'rsa-sha2-256', algs)
+                self.assertIn(b'rsa-sha2-512-cert-v01@openssh.com', algs)
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '+ssh-rsa-cert-v01@openssh.com'})
+                algs = getattr(options, arg)
+                self.assertIn(b'ssh-rsa-cert-v01@openssh.com', algs)
+                self.assertIn(cert_alg, algs)
+
+    def test_signature_algs_plain_prefix(self):
+        """Test prefixes on plain signature algorithms affecting certs"""
+
+        ed25519_cert = b'ssh-ed25519-cert-v01@openssh.com'
+        rsa_cert = b'ssh-rsa-cert-v01@openssh.com'
+
+        for arg in ('pubkey_signature_algs', 'hostbased_signature_algs'):
+            with self.subTest(arg=arg):
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '-ssh-ed25519'})
+                algs = getattr(options, arg)
+                self.assertNotIn(b'ssh-ed25519', algs)
+                self.assertNotIn(ed25519_cert, algs)
+                self.assertIn(b'rsa-sha2-256-cert-v01@openssh.com', algs)
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '+ssh-rsa'})
+                algs = getattr(options, arg)
+                self.assertEqual(algs[-2:], [rsa_cert, b'ssh-rsa'])
+                self.assertIn(ed25519_cert, algs)
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '^ssh-rsa'})
+                algs = getattr(options, arg)
+                self.assertEqual(algs[:2], [rsa_cert, b'ssh-rsa'])
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '-ssh-ed25519,' + ed25519_cert.decode()})
+                algs = getattr(options, arg)
+                self.assertNotIn(b'ssh-ed25519', algs)
+                self.assertNotIn(ed25519_cert, algs)
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    **{arg: '-ssh-ed25519,' + rsa_cert.decode()})
+                algs = getattr(options, arg)
+                self.assertNotIn(b'ssh-ed25519', algs)
+                self.assertIn(ed25519_cert, algs)
+
+    def test_signature_algs_config(self):
+        """Test signature algorithms set from config"""
+
+        with open('config', 'w') as f:
+            f.write('PubkeyAcceptedAlgorithms rsa-sha2-256,'
+                    'ecdsa-sha2-nistp256-cert-v01@openssh.com\n'
+                    'HostbasedAcceptedAlgorithms ssh-ed25519\n'
+                    'CASignatureAlgorithms ecdsa-sha2-nistp256\n')
+
+        for options_cls in (asyncssh.SSHClientConnectionOptions,
+                            asyncssh.SSHServerConnectionOptions):
+            with self.subTest(options=options_cls.__name__):
+                options = options_cls(config='config')
+                self.assertEqual(options.pubkey_signature_algs,
+                                 [b'rsa-sha2-256',
+                                  b'ecdsa-sha2-nistp256-cert-v01@openssh.com'])
+                self.assertEqual(options.hostbased_signature_algs,
+                                 [b'ssh-ed25519'])
+                self.assertEqual(options.ca_signature_algs,
+                                 [b'ecdsa-sha2-nistp256'])
+
+    def test_signature_algs_precedence(self):
+        """Test precedence of signature algorithm arguments and config"""
+
+        with open('config', 'w') as f:
+            f.write('PubkeyAcceptedAlgorithms rsa-sha2-256\n'
+                    'HostbasedAcceptedAlgorithms rsa-sha2-512\n')
+
+        for options_cls in (asyncssh.SSHClientConnectionOptions,
+                            asyncssh.SSHServerConnectionOptions):
+            with self.subTest(options=options_cls.__name__):
+                options = options_cls(signature_algs=['ssh-ed25519'])
+                self.assertEqual(options.pubkey_signature_algs,
+                                 [b'ssh-ed25519'])
+                self.assertEqual(options.hostbased_signature_algs,
+                                 [b'ssh-ed25519'])
+
+                options = options_cls(config='config',
+                                      signature_algs=['ssh-ed25519'])
+                self.assertEqual(options.pubkey_signature_algs,
+                                 [b'rsa-sha2-256'])
+                self.assertEqual(options.hostbased_signature_algs,
+                                 [b'rsa-sha2-512'])
+
+                options = options_cls(
+                    config='config', signature_algs=['ssh-ed25519'],
+                    pubkey_signature_algs=['ecdsa-sha2-nistp256'],
+                    hostbased_signature_algs=['ecdsa-sha2-nistp384'])
+                self.assertEqual(options.pubkey_signature_algs,
+                                 [b'ecdsa-sha2-nistp256'])
+                self.assertEqual(options.hostbased_signature_algs,
+                                 [b'ecdsa-sha2-nistp384'])
+
+    def test_invalid_ca_signature_alg(self):
+        """Test invalid CA signature algorithm"""
+
+        with self.assertRaises(ValueError):
+            asyncssh.SSHClientConnectionOptions(
+                ca_signature_algs=['ssh-rsa-cert-v01@openssh.com'])
+
+    def test_expand_signature_algs(self):
+        """Test implicit certificate signature algorithms"""
+
+        self.assertEqual(_expand_sig_algs(
+            [b'rsa-sha2-256', b'ecdsa-sha2-nistp256']),
+            [b'rsa-sha2-256-cert-v01@openssh.com', b'rsa-sha2-256',
+             b'ecdsa-sha2-nistp256-cert-v01@openssh.com',
+             b'ecdsa-sha2-nistp256'])
+
+        cert_only_algs = [b'rsa-sha2-256',
+                          b'ecdsa-sha2-nistp256-cert-v01@openssh.com']
+
+        self.assertEqual(_expand_sig_algs(cert_only_algs),
+                         cert_only_algs)
+
+    def test_webauthn_cert_auth_alg(self):
+        """Test certificate algorithm sent with a WebAuthn signature"""
+
+        cert_alg = b'sk-ecdsa-sha2-nistp256-cert-v01@openssh.com'
+
+        if cert_alg not in get_certificate_algs(): # pragma: no cover
+            self.skipTest('security key certificates not available')
+
+        class _CertKeyPair:
+            """Stub key pair with an OpenSSH certificate"""
+
+            has_cert = True
+            has_x509_chain = False
+
+        self.assertEqual(_get_auth_alg(
+            _CertKeyPair(), b'webauthn-sk-ecdsa-sha2-nistp256@openssh.com'),
+            cert_alg)
+
+    def test_server_sig_algs(self):
+        """Test signature algorithms advertised in server-sig-algs"""
+
+        self.assertEqual(_get_server_sig_algs(
+            [b'rsa-sha2-256-cert-v01@openssh.com', b'rsa-sha2-256',
+             b'ssh-rsa-cert-v01@openssh.com', b'x509v3-ssh-rsa']),
+            [b'rsa-sha2-256', b'ssh-rsa', b'x509v3-ssh-rsa'])
+
+    @asynctest
     async def test_connect_invalid_option_name(self):
         """Test connecting using incorrect option name"""
 
@@ -526,7 +859,7 @@ class _TestConnection(ServerTestCase):
         with self.assertRaises(asyncio.TimeoutError):
             with patch('asyncio.BaseEventLoop.create_connection',
                        _slow_connect):
-                await asyncssh.connect('', connect_timeout=1)
+                await asyncssh.connect('', connect_timeout=0.1)
 
     @asynctest
     async def test_connect_timeout_exceeded_string(self):
@@ -535,7 +868,7 @@ class _TestConnection(ServerTestCase):
         with self.assertRaises(asyncio.TimeoutError):
             with patch('asyncio.BaseEventLoop.create_connection',
                        _slow_connect):
-                await asyncssh.connect('', connect_timeout='0m1s')
+                await asyncssh.connect('', connect_timeout='0m0.1s')
 
     @asynctest
     async def test_connect_timeout_exceeded_tunnel(self):
@@ -545,7 +878,7 @@ class _TestConnection(ServerTestCase):
             with patch('asyncio.BaseEventLoop.create_connection',
                        _slow_connect):
                 await asyncssh.listen(server_host_keys=['skey'],
-                                      tunnel='', connect_timeout=1)
+                                      tunnel='', connect_timeout=0.1)
 
     @asynctest
     async def test_invalid_connect_timeout(self):
@@ -812,6 +1145,35 @@ class _TestConnection(ServerTestCase):
             self.assertEqual(conn.get_server_host_key_algs(), rsa_algs)
 
     @asynctest
+    async def test_known_hosts_no_sha1(self):
+        """Test SHA-1 RSA not offered by default for a known RSA key"""
+
+        async with self.connect(x509_trusted_certs=None,
+                                known_hosts=(['skey.pub'], [], [])) as conn:
+            self.assertNotIn(b'ssh-rsa', conn.get_server_host_key_algs())
+            self.assertIn(b'rsa-sha2-256', conn.get_server_host_key_algs())
+
+    @asynctest
+    async def test_known_hosts_intersect(self):
+        """Test server host key algorithms intersected with known_hosts"""
+
+        async with self.connect(x509_trusted_certs=None,
+                                known_hosts=(['skey.pub'], [], []),
+                                server_host_key_algs=['ecdsa-sha2-nistp256',
+                                                      'rsa-sha2-512']) as conn:
+            self.assertEqual(conn.get_server_host_key_algs(),
+                             [b'rsa-sha2-512'])
+
+    @asynctest
+    async def test_server_sha1_host_key_disabled(self):
+        """Test server not offering SHA-1 RSA host key by default"""
+
+        with self.assertRaises(asyncssh.KeyExchangeFailed):
+            async with self.connect(known_hosts=None,
+                                    server_host_key_algs=['ssh-rsa']):
+                pass # pragma: no cover
+
+    @asynctest
     async def test_known_hosts_ca(self):
         """Test connecting with a known hosts CA"""
 
@@ -881,7 +1243,7 @@ class _TestConnection(ServerTestCase):
         """Test callback to validate server CA key"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer CA key"""
+            """Return an SSHClient which can validate the server CA key"""
 
             return _ValidateHostKeyClient(ca_key='skey.pub')
 
@@ -903,7 +1265,7 @@ class _TestConnection(ServerTestCase):
         """Test callback to validate server host key returning failure"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer host key"""
+            """Return an SSHClient which can validate the server host key"""
 
             return _ValidateHostKeyClient(host_key='ckey.pub')
 
@@ -916,7 +1278,7 @@ class _TestConnection(ServerTestCase):
         """Test callback to validate server CA key returning failure"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer CA key"""
+            """Return an SSHClient which can validate the server CA key"""
 
             return _ValidateHostKeyClient(ca_key='ckey.pub')
 
@@ -978,6 +1340,39 @@ class _TestConnection(ServerTestCase):
                    _BadHostKeyServerConnection):
             with self.assertRaises(asyncssh.HostKeyNotVerifiable):
                 await self.connect()
+
+    @asynctest
+    async def test_mismatched_server_host_key(self):
+        """Test server host key not matching negotiated algorithm"""
+
+        host_keys = [asyncssh.read_public_key('skey_ecdsa.pub'),
+                     asyncssh.read_certificate('skey_ecdsa-cert.pub')]
+
+        if x509_available: # pragma: no branch
+            host_keys.append(asyncssh.load_keypairs('skey_x509_self')[0])
+
+        for host_key in host_keys:
+            with self.subTest(host_key=host_key.algorithm):
+                _MismatchHostKeyServerConnection.host_key_data = \
+                    host_key.public_data
+
+                with patch('asyncssh.connection.SSHServerConnection',
+                           _MismatchHostKeyServerConnection):
+                    with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+                        async with self.connect(
+                                known_hosts=None,
+                                server_host_key_algs=['rsa-sha2-256']):
+                            pass # pragma: no cover
+
+    @asynctest
+    async def test_mismatched_server_host_key_sig_alg(self):
+        """Test server host key signature not matching negotiated algorithm"""
+
+        with patch('asyncssh.connection.SSHServerConnection',
+                   _MismatchSigAlgServerConnection):
+            with self.assertRaises(asyncssh.KeyExchangeFailed):
+                async with self.connect(server_host_key_algs=['rsa-sha2-256']):
+                    pass # pragma: no cover
 
     @asynctest
     async def test_changing_server_host_key(self):
@@ -1143,6 +1538,45 @@ class _TestConnection(ServerTestCase):
                 pass
 
     @asynctest
+    async def test_ext_info_after_auth(self):
+        """Test extension info after auth doesn't disable host-bound auth"""
+
+        debug_received = asyncio.Event()
+
+        class _DebugClient(asyncssh.SSHClient):
+            """Client which reports when a debug message arrives"""
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Process a debug message"""
+
+                debug_received.set()
+
+        def send_newkeys(self, k, h):
+            """Send empty extension info and a debug message on rekey"""
+
+            first_kex = not self._session_id
+
+            asyncssh.connection.SSHConnection.send_newkeys(self, k, h)
+
+            if not first_kex:
+                self._extensions_to_send.clear()
+                self._send_ext_info()
+                self.send_debug('ext info sent')
+
+        with patch('asyncssh.connection.SSHServerConnection.send_newkeys',
+                   send_newkeys):
+            conn, _ = await self.create_connection(_DebugClient,
+                                                   rekey_bytes=1)
+
+            async with conn:
+                self.assertIsNotNone(conn.get_pubkey_hostbound_key())
+
+                conn.send_debug('trigger rekey')
+                await asyncio.wait_for(debug_received.wait(), 5)
+
+                self.assertIsNotNone(conn.get_pubkey_hostbound_key())
+
+    @asynctest
     async def test_server_ext_info(self):
         """Test receiving unsolicited extension information on server"""
 
@@ -1250,7 +1684,7 @@ class _TestConnection(ServerTestCase):
                     encryption_algs=['aes128-ctr'],
                     mac_algs=['hmac-sha2-256-etm@openssh.com'])
 
-    async def _check_discard(self, enc_alg, pktlen, mac_already):
+    async def _check_discard(self, enc_alg, pktlen, mac_done):
         """Check that a corrupt packet consumes a fixed amount of data"""
 
         # pylint: disable=protected-access
@@ -1261,24 +1695,46 @@ class _TestConnection(ServerTestCase):
             blocksize = conn._recv_blocksize
             total = 4 + conn._max_recv_pktlen + conn._recv_macsize
 
-            conn._inpbuf = b''
+            conn._inpbuf = bytearray()
             conn._recv_handler = conn._recv_pkthdr
 
             header = os.urandom(blocksize)
 
             with patch.object(enc, 'decrypt_header',
                               return_value=(header, UInt32(pktlen))), \
-                 patch.object(enc, 'compute_discard_mac',
-                              wraps=enc.compute_discard_mac) as discard_mac:
+                 patch.object(enc, 'compute_discard',
+                              wraps=enc.compute_discard) as discard, \
+                 patch.object(enc._cipher, 'decrypt',
+                              wraps=enc._cipher.decrypt) as decrypt, \
+                 patch.object(enc._mac, 'sign',
+                              wraps=enc._mac.sign) as sign:
                 _feed_packet_data(conn, header)
                 _feed_packet_data(conn, os.urandom(total - blocksize - 1))
-                discard_mac.assert_not_called()
+                discard.assert_not_called()
 
                 with self.assertRaises(asyncssh.MACError):
                     _feed_packet_data(conn, b'\0')
 
-                discard_mac.assert_called_once_with(
-                    conn._recv_seq, 4 + conn._max_recv_pktlen - mac_already)
+                max_pktlen = 4 + conn._max_recv_pktlen
+                processed = 4 + pktlen if mac_done else blocksize
+                remaining = max_pktlen - processed
+                mac_lens = (remaining,) if mac_done else (processed, remaining)
+
+                discard.assert_called_once_with(conn._recv_seq, remaining,
+                                                mac_lens)
+
+                # Decryption and MAC work must total the same fixed
+                # amount, in the same number of MAC operations,
+                # whatever the decrypted packet length was
+
+                decrypted = blocksize + sum(len(call.args[0]) for call in
+                                            decrypt.call_args_list)
+                mac_total = sum(len(call.args[1]) for call in
+                                sign.call_args_list)
+
+                self.assertEqual(decrypted, max_pktlen)
+                self.assertEqual(mac_total, max_pktlen)
+                self.assertEqual(sign.call_count, 2)
 
             conn.abort()
 
@@ -1289,7 +1745,7 @@ class _TestConnection(ServerTestCase):
         for enc_alg in ('aes128-cbc', '3des-cbc', 'aes128-ctr'):
             for pktlen in (0, 4, 29, 0x40001, 0xffffffff):
                 with self.subTest(encryption_alg=enc_alg, pktlen=pktlen):
-                    await self._check_discard(enc_alg, pktlen, 0)
+                    await self._check_discard(enc_alg, pktlen, False)
 
     @asynctest
     async def test_unauthenticated_length_mac_discard(self):
@@ -1298,7 +1754,7 @@ class _TestConnection(ServerTestCase):
         for enc_alg in ('aes128-cbc', '3des-cbc', 'aes128-ctr'):
             for pktlen in (28, 0x3fffc):
                 with self.subTest(encryption_alg=enc_alg, pktlen=pktlen):
-                    await self._check_discard(enc_alg, pktlen, 4 + pktlen)
+                    await self._check_discard(enc_alg, pktlen, True)
 
     @asynctest
     async def test_unauthenticated_length_mac_no_discard(self):
@@ -1314,7 +1770,7 @@ class _TestConnection(ServerTestCase):
             blocksize = conn._recv_blocksize
             total = 4 + conn._max_recv_pktlen + conn._recv_macsize
 
-            conn._inpbuf = b''
+            conn._inpbuf = bytearray()
             conn._recv_handler = conn._recv_pkthdr
 
             header = os.urandom(blocksize)
@@ -1342,7 +1798,7 @@ class _TestConnection(ServerTestCase):
                 mac_algs=['hmac-sha2-256-etm@openssh.com']) as conn:
             enc = conn._recv_encryption
 
-            conn._inpbuf = b''
+            conn._inpbuf = bytearray()
             conn._recv_handler = conn._recv_pkthdr
 
             header = os.urandom(conn._recv_blocksize)
@@ -1589,7 +2045,7 @@ class _TestConnection(ServerTestCase):
 
         async with self.connect() as conn:
             conn.send_packet(0xff)
-            await asyncio.sleep(0.1)
+            await sync_with_server(conn)
 
     @asynctest
     async def test_client_keepalive(self):
@@ -1668,23 +2124,500 @@ class _TestConnection(ServerTestCase):
             conn = await self.connect(keepalive_interval=0.1)
             await conn.wait_closed()
 
+    async def _check_rekey(self, **kwargs):
+        """Check that sending data triggers re-keying"""
+
+        def _rekeyed():
+            """Send data and return whether new keys are in use"""
+
+            conn.send_debug('test')
+
+            # pylint: disable=protected-access
+            return conn._recv_encryption is not recv_encryption
+
+        async with self.connect(**kwargs) as conn:
+            # pylint: disable=protected-access
+            recv_encryption = conn._recv_encryption
+
+            await wait_for_condition(_rekeyed)
+
     @asynctest
     async def test_rekey_bytes(self):
         """Test SSH re-keying with byte limit"""
 
-        async with self.connect(rekey_bytes=1) as conn:
-            await asyncio.sleep(0.1)
-            conn.send_debug('test')
-            await asyncio.sleep(0.1)
+        await self._check_rekey(rekey_bytes=1)
 
     @asynctest
     async def test_rekey_bytes_string(self):
         """Test SSH re-keying with string byte limit"""
 
-        async with self.connect(rekey_bytes='1') as conn:
-            await asyncio.sleep(0.1)
-            conn.send_debug('test')
-            await asyncio.sleep(0.1)
+        await self._check_rekey(rekey_bytes='1')
+
+    @asynctest
+    async def test_rekey_bytes_received(self):
+        """Test SSH re-keying triggered by bytes received"""
+
+        server_conns = []
+
+        class _RecordingServer(Server):
+            """Server which records its connections"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            async with self.connect(port=server.get_port(),
+                                    rekey_bytes=65536) as conn:
+                # pylint: disable=protected-access
+                recv_encryption = conn._recv_encryption
+
+                for _ in range(32):
+                    server_conns[0].send_debug(4096*'x')
+
+                await wait_for_condition(
+                    lambda: conn._recv_encryption is not recv_encryption)
+
+    @asynctest
+    async def test_rekey_before_auth(self):
+        """Test rejecting key re-exchange before auth is complete"""
+
+        for conn_type in ('Client', 'Server'):
+            with self.subTest(sender=conn_type):
+                def send_newkeys(self, k, h):
+                    """Start another key exchange right after the first"""
+
+                    first_kex = not self._session_id
+
+                    asyncssh.connection.SSHConnection.send_newkeys(self, k, h)
+
+                    if first_kex: # pragma: no branch
+                        self._send_kexinit()
+                        self._kexinit_sent = True
+
+                with patch(f'asyncssh.connection.SSH{conn_type}Connection.'
+                           'send_newkeys', send_newkeys):
+                    with self.assertRaises((ConnectionError,
+                                            asyncssh.ProtocolError)):
+                        async with self.connect():
+                            pass # pragma: no cover
+
+    @asynctest
+    async def test_rekey_packets(self):
+        """Test SSH re-keying triggered by packets sent and received"""
+
+        server_conns = []
+
+        class _RecordingServer(Server):
+            """Server which records its connections"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                # pylint: disable=protected-access
+                with patch('asyncssh.connection._MAX_REKEY_PACKETS', 16):
+                    for sender, receiver in ((conn, server_conns[0]),
+                                             (server_conns[0], conn)):
+                        encryptions = (sender._recv_encryption,
+                                       receiver._recv_encryption)
+
+                        for _ in range(16):
+                            sender.send_debug('x')
+
+                        await wait_for_condition(
+                            lambda sender=sender, receiver=receiver,
+                                   encryptions=encryptions:
+                            sender._recv_encryption is not encryptions[0] and
+                            receiver._recv_encryption is not encryptions[1])
+
+    @asynctest
+    async def test_rekey_small_block_cipher(self):
+        """Test SSH re-keying limit for small block ciphers"""
+
+        async with self.connect(encryption_algs=['3des-cbc'],
+                                rekey_bytes='4G') as conn:
+            # pylint: disable=protected-access
+            self.assertEqual(conn._max_rekey_bytes_sent, 1 << 30)
+            self.assertEqual(conn._max_rekey_bytes_recv, 1 << 30)
+
+            with patch('asyncssh.connection._MAX_SMALL_BLOCK_REKEY_BYTES',
+                       4096):
+                conn._max_rekey_bytes_sent = 4096
+                recv_encryption = conn._recv_encryption
+
+                for _ in range(8):
+                    conn.send_debug(1024*'x')
+
+                await wait_for_condition(
+                    lambda: conn._recv_encryption is not recv_encryption)
+
+                self.assertEqual(conn._max_rekey_bytes_sent, 4096)
+
+    @asynctest
+    async def test_rekey_cipher_change(self):
+        """Test SSH re-keying limit changing with negotiated cipher"""
+
+        # pylint: disable=protected-access
+
+        async def rekey(conn, enc_alg):
+            """Re-key using a new encryption algorithm"""
+
+            recv_encryption = conn._recv_encryption
+
+            conn._enc_algs = [enc_alg]
+            conn._send_kexinit()
+            conn._kexinit_sent = True
+
+            await wait_for_condition(
+                lambda: conn._recv_encryption is not recv_encryption and
+                conn._kex_complete)
+
+        async with self.connect(encryption_algs=['aes128-ctr', '3des-cbc',
+                                                 'chacha20-poly1305@openssh.com'],
+                                rekey_bytes='4G') as conn:
+            self.assertEqual(conn._max_rekey_bytes_sent, 1 << 36)
+            self.assertEqual(conn._max_rekey_bytes_recv, 1 << 36)
+
+            await rekey(conn, b'3des-cbc')
+
+            self.assertEqual(conn._max_rekey_bytes_sent, 1 << 30)
+            self.assertEqual(conn._max_rekey_bytes_recv, 1 << 30)
+
+            await rekey(conn, b'chacha20-poly1305@openssh.com')
+
+            self.assertIsNone(conn._max_rekey_bytes_sent)
+            self.assertIsNone(conn._max_rekey_bytes_recv)
+
+    @asynctest
+    async def test_preauth_packet_limit(self):
+        """Test reaching the packet limit before auth completes"""
+
+        with patch('asyncssh.connection._MAX_REKEY_PACKETS', 2):
+            with self.assertRaises(asyncssh.ProtocolError):
+                await self.connect()
+
+    @asynctest
+    async def test_preauth_byte_limit(self):
+        """Test reaching the cipher byte limit before auth completes"""
+
+        with patch('asyncssh.connection._MAX_SMALL_BLOCK_REKEY_BYTES', 64):
+            with self.assertRaises(asyncssh.ProtocolError):
+                await self.connect(encryption_algs=['3des-cbc'])
+
+    @asynctest
+    async def test_max_startups(self):
+        """Test refusing connections over the max startups limit"""
+
+        async with self.listen(max_startups=1) as server:
+            port = server.get_port()
+
+            _, writer1, line = await _open_raw(port)
+            self.assertTrue(line.startswith(b'SSH-'))
+
+            reader2, writer2, line = await _open_raw(port)
+            self.assertEqual(line, b'Not allowed at this time\r\n')
+            self.assertEqual(await reader2.read(), b'')
+            writer2.close()
+
+            writer1.close()
+
+            async def _open_when_slot_free():
+                """Retry until the closed connection's slot is released"""
+
+                while True:
+                    _, writer, line = await _open_raw(port)
+
+                    if line.startswith(b'SSH-'):
+                        return writer
+
+                    writer.close()
+                    await asyncio.sleep(0.01)
+
+            writer3 = await asyncio.wait_for(_open_when_slot_free(), 5)
+            writer3.close()
+
+    @asynctest
+    async def test_max_startups_after_auth(self):
+        """Test max startups slots being released after auth"""
+
+        async with self.listen(max_startups=1) as server:
+            port = server.get_port()
+
+            async with self.connect(port=port):
+                async with self.connect(port=port):
+                    pass
+
+    @asynctest
+    async def test_per_source_max_startups(self):
+        """Test refusing connections over the per-source limit"""
+
+        async with self.listen(max_startups=None,
+                               per_source_max_startups=1,
+                               per_source_net_block_size=32) as server:
+            port = server.get_port()
+
+            _, writer1, line = await _open_raw(port)
+            self.assertTrue(line.startswith(b'SSH-'))
+
+            _, writer2, line = await _open_raw(port)
+            self.assertEqual(line, b'Not allowed at this time\r\n')
+
+            writer2.close()
+            writer1.close()
+
+    @asynctest
+    async def test_max_startups_shared(self):
+        """Test listeners sharing max startups through their options"""
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'], gss_host=None, max_startups=1)
+
+        async with self.listen(options=options) as server1:
+            async with self.listen(options=options) as server2:
+                _, writer1, line = await _open_raw(server1.get_port())
+                self.assertTrue(line.startswith(b'SSH-'))
+
+                _, writer2, line = await _open_raw(server2.get_port())
+                self.assertEqual(line, b'Not allowed at this time\r\n')
+
+                writer2.close()
+                writer1.close()
+
+    @asynctest
+    async def test_max_startups_update(self):
+        """Test changing max startups on a running listener"""
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'], gss_host=None, max_startups=2)
+
+        async with self.listen(options=options) as server1:
+            async with self.listen(options=options) as server2:
+                port1 = server1.get_port()
+                port2 = server2.get_port()
+
+                _, writer1, line = await _open_raw(port1)
+                self.assertTrue(line.startswith(b'SSH-'))
+
+                server1.update(max_startups=1)
+
+                _, writer2, line = await _open_raw(port2)
+                self.assertEqual(line, b'Not allowed at this time\r\n')
+                writer2.close()
+
+                server2.update(max_startups=3)
+
+                _, writer3, line = await _open_raw(port1)
+                self.assertTrue(line.startswith(b'SSH-'))
+
+                _, writer4, line = await _open_raw(port2)
+                self.assertTrue(line.startswith(b'SSH-'))
+
+                _, writer5, line = await _open_raw(port1)
+                self.assertEqual(line, b'Not allowed at this time\r\n')
+
+                for writer in (writer1, writer3, writer4, writer5):
+                    writer.close()
+
+    @asynctest
+    async def test_max_startups_unlimited(self):
+        """Test disabling unauthenticated connection limits"""
+
+        async with self.listen(max_startups=None) as server:
+            port = server.get_port()
+
+            writers = []
+
+            for _ in range(3):
+                _, writer, line = await _open_raw(port)
+                self.assertTrue(line.startswith(b'SSH-'))
+                writers.append(writer)
+
+            for writer in writers:
+                writer.close()
+
+    def test_startup_limiter_options(self):
+        """Test which options share a startup limiter"""
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'], gss_host=None, max_startups=5)
+        limiter = options.startup_limiter
+
+        self.assertIs(asyncssh.SSHServerConnectionOptions(
+            options).startup_limiter, limiter)
+
+        self.assertIs(asyncssh.SSHServerConnectionOptions(
+            options, reload=True, max_startups=3).startup_limiter, limiter)
+
+        self.assertIsNot(asyncssh.SSHServerConnectionOptions(
+            options, max_startups=6).startup_limiter, limiter)
+
+        derived = asyncssh.SSHServerConnectionOptions(options)
+
+        options.update(max_startups=7)
+        self.assertIs(options.startup_limiter, limiter)
+        self.assertIs(derived.startup_limiter, limiter)
+        self.assertEqual(limiter.limits[0], (7, 100, 7))
+
+        options.update(max_startups=None)
+        self.assertIsNone(options.startup_limiter)
+
+        options.update(max_startups=8)
+        self.assertIsNot(options.startup_limiter, limiter)
+
+    def test_startup_limiter(self):
+        """Test random early drop of unauthenticated connections"""
+
+        limiter = _SSHStartupLimiter(((2, 50, 4), None, (32, 128)))
+
+        slots = [limiter.claim('') for _ in range(2)]
+        self.assertTrue(all(slots))
+
+        with patch('secrets.randbelow', return_value=50):
+            slots.append(limiter.claim(''))
+            self.assertIsNotNone(slots[-1])
+
+        with patch('secrets.randbelow', return_value=74):
+            self.assertIsNone(limiter.claim(''))
+
+        with patch('secrets.randbelow', return_value=75):
+            slots.append(limiter.claim(''))
+            self.assertIsNotNone(slots[-1])
+
+        self.assertIsNone(limiter.claim(''))
+
+        for slot in slots:
+            slot.release()
+            slot.release()
+
+        self.assertIsNotNone(limiter.claim(''))
+
+        limiter = _SSHStartupLimiter(((1, 100, 2), None, (32, 128)))
+        slot = limiter.claim('')
+        self.assertIsNotNone(slot)
+        self.assertIsNone(limiter.claim(''))
+
+        limiter.set_limits(((2, 100, 2), None, (32, 128)))
+        self.assertIsNotNone(limiter.claim(''))
+        self.assertIsNone(limiter.claim(''))
+
+        limiter.set_limits(((1, 100, 1), None, (32, 128)))
+        slot.release()
+        self.assertIsNone(limiter.claim(''))
+
+    def test_per_source_startup_limiter(self):
+        """Test limiting unauthenticated connections per source"""
+
+        limiter = _SSHStartupLimiter((None, 1, (24, 64)))
+
+        slot = limiter.claim('10.0.0.1')
+        self.assertIsNotNone(slot)
+        self.assertIsNone(limiter.claim('10.0.0.2'))
+        self.assertIsNone(limiter.claim('::ffff:10.0.0.3'))
+        self.assertIsNotNone(limiter.claim('10.0.1.1'))
+        self.assertIsNotNone(limiter.claim('fe80::1%lo0'))
+        self.assertIsNone(limiter.claim('fe80::2'))
+        self.assertIsNotNone(limiter.claim(''))
+        self.assertIsNotNone(limiter.claim(''))
+
+        slot.release()
+        self.assertIsNotNone(limiter.claim('10.0.0.2'))
+
+        limiter = _SSHStartupLimiter((None, 2, (32, 128)))
+
+        slots = [limiter.claim('10.0.0.1') for _ in range(2)]
+        self.assertIsNone(limiter.claim('10.0.0.1'))
+
+        slots[0].release()
+        self.assertIsNotNone(limiter.claim('10.0.0.1'))
+
+    def test_startup_limit_parsing(self):
+        """Test parsing unauthenticated connection limits"""
+
+        for value, result in ((None, None), (5, (5, 100, 5)),
+                              ('5', (5, 100, 5)),
+                              ('10:30:100', (10, 30, 100))):
+            with self.subTest(max_startups=value):
+                self.assertEqual(_parse_max_startups(value), result)
+
+        for value in (0, '0', 'x', '1:2', '5:30:4', '1:0:5', '1:101:5'):
+            with self.subTest(max_startups=value):
+                with self.assertRaises(ValueError):
+                    _parse_max_startups(value)
+
+        for value, result in ((None, None), (3, 3), ('3', 3)):
+            with self.subTest(per_source_max_startups=value):
+                self.assertEqual(
+                    _parse_per_source_max_startups(value), result)
+
+        for value in (0, 'x'):
+            with self.subTest(per_source_max_startups=value):
+                with self.assertRaises(ValueError):
+                    _parse_per_source_max_startups(value)
+
+        for value, result in ((24, (24, 128)), ('24', (24, 128)),
+                              ('24:64', (24, 64)), ((16, 48), (16, 48))):
+            with self.subTest(net_block_size=value):
+                self.assertEqual(_parse_net_block_size(value), result)
+
+        for value in ('x', '1:2:3', 33, '24:129', (1,)):
+            with self.subTest(net_block_size=value):
+                with self.assertRaises(ValueError):
+                    _parse_net_block_size(value)
+
+    @asynctest
+    async def test_startup_limits_in_config(self):
+        """Test setting unauthenticated connection limits in config"""
+
+        with open('sshd_config', 'w') as f:
+            f.write('MaxStartups 1\nPerSourceMaxStartups 1\n'
+                    'PerSourceNetBlockSize 24:64\n')
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'], gss_host=None, config='sshd_config')
+
+        self.assertEqual(options.startup_limiter.limits,
+                         ((1, 100, 1), 1, (24, 64)))
+
+    @asynctest
+    async def test_rekey_crossing(self):
+        """Test both sides starting a key re-exchange at the same time"""
+
+        server_conns = []
+
+        class _RecordingServer(Server):
+            """Server which records its connections"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                # pylint: disable=protected-access
+                conns = (conn, server_conns[0])
+                recv_encryptions = [c._recv_encryption for c in conns]
+
+                # Both KEXINITs are sent before either side gets a
+                # chance to receive the other's
+                for c in conns:
+                    c._send_kexinit()
+                    c._kexinit_sent = True
+
+                await wait_for_condition(
+                    lambda: all(c._recv_encryption is not enc and
+                                c._kex_complete for c, enc in
+                                zip(conns, recv_encryptions)))
+
+                self.assertFalse(any(c.is_closed() for c in conns))
 
     @asynctest
     async def test_invalid_rekey_bytes(self):
@@ -1705,19 +2638,13 @@ class _TestConnection(ServerTestCase):
     async def test_rekey_seconds(self):
         """Test SSH re-keying with time limit"""
 
-        async with self.connect(rekey_seconds=0.1) as conn:
-            await asyncio.sleep(0.1)
-            conn.send_debug('test')
-            await asyncio.sleep(0.1)
+        await self._check_rekey(rekey_seconds=0.1)
 
     @asynctest
     async def test_rekey_seconds_string(self):
         """Test SSH re-keying with string time limit"""
 
-        async with self.connect(rekey_seconds='0m0.1s') as conn:
-            await asyncio.sleep(0.1)
-            conn.send_debug('test')
-            await asyncio.sleep(0.1)
+        await self._check_rekey(rekey_seconds='0m0.1s')
 
     @asynctest
     async def test_rekey_time_disabled(self):
@@ -1742,6 +2669,45 @@ class _TestConnection(ServerTestCase):
             conn = await self.connect()
             conn.replay_kex()
             conn.replay_kex()
+            await conn.wait_closed()
+
+    @asynctest
+    async def test_request_during_rekey(self):
+        """Test receiving a non-kex request during a key re-exchange"""
+
+        def send_newkeys(self, k, h):
+            """Send a global request before new keys during a rekey"""
+
+            if self._session_id:
+                self._kex_complete = True
+                self.send_packet(MSG_GLOBAL_REQUEST, String('xxx'),
+                                 Boolean(False))
+                self._kex_complete = False
+
+            asyncssh.connection.SSHConnection.send_newkeys(self, k, h)
+
+        with patch('asyncssh.connection.SSHClientConnection.send_newkeys',
+                   send_newkeys):
+            conn = await self.connect(rekey_bytes=1)
+            conn.send_debug('test')
+            await conn.wait_closed()
+
+    @asynctest
+    async def test_kexinit_during_rekey(self):
+        """Test receiving a kexinit before new keys during a re-exchange"""
+
+        def send_newkeys(self, k, h):
+            """Send a kexinit before new keys during a rekey"""
+
+            if self._session_id:
+                self.send_packet(MSG_KEXINIT, self._client_kexinit[1:])
+
+            asyncssh.connection.SSHConnection.send_newkeys(self, k, h)
+
+        with patch('asyncssh.connection.SSHClientConnection.send_newkeys',
+                   send_newkeys):
+            conn = await self.connect(rekey_bytes=1)
+            conn.send_debug('test')
             await conn.wait_closed()
 
     @asynctest
@@ -1817,6 +2783,27 @@ class _TestConnection(ServerTestCase):
                 await self.connect()
 
     @asynctest
+    async def test_userauth_before_service_request(self):
+        """Test receiving userauth before the userauth service request"""
+
+        def send_service_request(self, service):
+            """Send a userauth request before the service request"""
+
+            self.send_packet(MSG_USERAUTH_REQUEST, String('guest'),
+                             String('ssh-connection'), String('none'))
+
+            orig_send_service_request(self, service)
+
+        orig_send_service_request = \
+            asyncssh.SSHClientConnection.send_service_request
+
+        with patch('asyncssh.connection.SSHClientConnection.'
+                   'send_service_request', send_service_request):
+            with self.assertRaisesRegex(asyncssh.ProtocolError,
+                                        'before service request'):
+                await self.connect(username='guest')
+
+    @asynctest
     async def test_invalid_userauth_service(self):
         """Test invalid service in userauth request"""
 
@@ -1829,7 +2816,7 @@ class _TestConnection(ServerTestCase):
 
     @asynctest
     async def test_no_local_username(self):
-        """Test username being too long in userauth request"""
+        """Test failure when local username can't be determined"""
 
         def _failing_getuser():
             raise KeyError
@@ -1863,7 +2850,7 @@ class _TestConnection(ServerTestCase):
         async with self.connect() as conn:
             conn.send_packet(MSG_USERAUTH_REQUEST, String('guest'),
                              String('ssh-connection'), String('none'))
-            await asyncio.sleep(0.1)
+            await sync_with_server(conn)
 
     @asynctest
     async def test_late_userauth_request(self):
@@ -2006,6 +2993,24 @@ class _TestConnection(ServerTestCase):
             await self.create_connection(_InternalErrorClient)
 
     @asynctest
+    async def test_disconnect_error_in_task(self):
+        """Test disconnect error raised in a connection task"""
+
+        async def _fail_task():
+            raise asyncssh.ProtocolError('Task error')
+
+        async with self.connect() as conn:
+            await conn.create_task(_fail_task())
+
+            # Connection should be closed as soon as the task fails
+            self.assertTrue(conn.is_closed())
+
+            # Data received after the connection is closed is ignored
+            with patch.object(conn, '_recv_handler') as recv_handler:
+                conn.data_received(b'\0')
+                recv_handler.assert_not_called()
+
+    @asynctest
     async def test_client_cleanup_error(self):
         """Test error in client cleanup"""
 
@@ -2119,7 +3124,7 @@ class _TestConnectionHostKeysHandler(ServerTestCase):
                                   known_hosts=known_hosts)
 
         if expected is None:
-            await asyncio.sleep(0.1)
+            await sync_with_server(conn)
             conn.close()
 
         await conn.wait_closed()
@@ -2136,8 +3141,9 @@ class _TestConnectionHostKeysHandler(ServerTestCase):
     async def test_host_key_handler_disabled(self):
         """Test server host keys handler being disabled"""
 
-        async with self.connect():
-            await asyncio.sleep(0.1)
+        async with self.connect(known_hosts=(['skey.pub', 'skey_ecdsa.pub'],
+                                             [], [])) as conn:
+            await sync_with_server(conn)
 
     @asynctest
     async def test_host_key_added(self):
@@ -2177,6 +3183,161 @@ class _TestConnectionHostKeysHandler(ServerTestCase):
             await self._check_host_keys(['skey', 'skey_ecdsa'],
                                         [['skey'], [], []],
                                         [0, 0, 1, 0])
+
+    async def _check_prove_sig_alg(self, host_keys, known_hosts,
+                                   host_key_algs, expected_alg):
+        """Check the signature algorithm used to prove an RSA host key"""
+
+        def host_keys_handler(added, *_results):
+            """Record host keys added"""
+
+            added_keys.extend(added)
+            conn.close()
+
+        def _verify_ssh(key, data, sig_algorithm, packet):
+            """Record RSA signature algorithms being verified"""
+
+            sig_algs.append(sig_algorithm)
+            return orig_verify_ssh(key, data, sig_algorithm, packet)
+
+        added_keys = []
+        sig_algs = []
+        orig_verify_ssh = RSAKey.verify_ssh
+
+        get_test_key('ssh-rsa', 2).write_private_key('skey_rsa2')
+        get_test_key('ssh-rsa', 3).write_private_key('skey_rsa3')
+
+        self._server.update(server_host_keys=host_keys)
+
+        with patch.object(RSAKey, 'verify_ssh', _verify_ssh):
+            conn = await self.connect(
+                server_host_keys_handler=host_keys_handler,
+                known_hosts=known_hosts, server_host_key_algs=host_key_algs)
+
+            await conn.wait_closed()
+
+        self.assertEqual(len(added_keys), 1 if expected_alg else 0)
+
+        if expected_alg:
+            # The last RSA signature verified is the one proving the new key
+            self.assertEqual(sig_algs[-1], expected_alg)
+
+    @asynctest
+    async def test_host_key_prove_sig_alg(self):
+        """Test signature algorithms used to prove RSA host keys"""
+
+        # Trusting skey_rsa3 lets RSA algorithms be offered along with
+        # ECDSA when the negotiated host key is ECDSA
+        for desc, host_keys, known_hosts, host_key_algs, expected_alg in (
+                ('Client offers rsa-sha2-512', ['skey_ecdsa', 'skey'],
+                 ['skey_ecdsa', 'skey_rsa3'],
+                 ['ecdsa-sha2-nistp256', 'rsa-sha2-256', 'rsa-sha2-512'],
+                 b'rsa-sha2-512'),
+                ('Client offers rsa-sha2-256', ['skey_ecdsa', 'skey'],
+                 ['skey_ecdsa', 'skey_rsa3'],
+                 ['ecdsa-sha2-nistp256', 'rsa-sha2-256'],
+                 b'rsa-sha2-256'),
+                ('Client offers no RSA SHA-2', ['skey_ecdsa', 'skey'],
+                 ['skey_ecdsa'], ['ecdsa-sha2-nistp256'], b'ssh-rsa'),
+                ('Negotiated RSA algorithm', ['skey', 'skey_rsa2'],
+                 ['skey'], ['rsa-sha2-256', 'rsa-sha2-512'],
+                 b'rsa-sha2-256')):
+            with self.subTest(desc):
+                await self._check_prove_sig_alg(
+                    host_keys, [known_hosts, [], []], host_key_algs,
+                    expected_alg)
+
+    @unittest.skipUnless(x509_available, 'X.509 not available')
+    @asynctest
+    async def test_host_key_prove_x509(self):
+        """Test proving an X.509 RSA host key"""
+
+        rsa_key = get_test_key('ssh-rsa', 2)
+        rsa_cert = rsa_key.generate_x509_host_certificate(rsa_key, 'OU=host')
+        x509_key = asyncssh.load_keypairs([(rsa_key, rsa_cert)])[0]
+
+        self._server.update(server_host_keys=['skey', x509_key])
+
+        with patch('asyncssh.connection.SSHClientConnection',
+                   _ProveClientConnection):
+            async with self.connect(
+                    known_hosts=(['skey'], [], []),
+                    server_host_key_algs=['rsa-sha2-512']) as conn:
+                sig = await conn.prove_host_key(x509_key.public_data)
+
+        # X.509 RSA host keys keep signing with their own algorithm
+        self.assertEqual(SSHPacket(sig).get_string(), b'ssh-rsa')
+
+    @asynctest
+    async def test_host_key_prove_sig_alg_mismatch(self):
+        """Test RSA host key proof not using the negotiated algorithm"""
+
+        with patch('asyncssh.connection.SSHServerConnection',
+                   _ProveSHA512ServerConnection):
+            await self._check_prove_sig_alg(
+                ['skey', 'skey_rsa2'], [['skey'], [], []],
+                ['rsa-sha2-256', 'rsa-sha2-512'], None)
+
+    @asynctest
+    async def test_host_key_bad_rsa_signature(self):
+        """Test RSA host key proof with a malformed signature"""
+
+        with patch('asyncssh.connection.SSHServerConnection',
+                   _BadSignatureServerConnection):
+            await self._check_prove_sig_alg(
+                ['skey', 'skey_rsa2'], [['skey'], [], []],
+                ['rsa-sha2-256', 'rsa-sha2-512'], None)
+
+    async def _check_host_keys_ignored(self, server_conn, mode=None):
+        """Check server host keys message being ignored"""
+
+        def host_keys_handler(*_results): # pragma: no cover
+            """Server host keys handler which shouldn't be called"""
+
+            nonlocal called
+            called = True
+
+        called = False
+        self._server.update(server_host_keys=['skey', 'skey_ecdsa'])
+
+        with patch('asyncssh.connection.SSHServerConnection', server_conn), \
+                patch.object(server_conn, 'mode', mode, create=True):
+            async with self.connect(server_host_keys_handler=host_keys_handler,
+                                    known_hosts=([['skey'], [], []])) as conn:
+                # Sync once for the message listing the host keys and again
+                # for the response to any request to prove ownership of them
+                await sync_with_server(conn)
+                await sync_with_server(conn)
+
+                self.assertFalse(called)
+                self.assertFalse(conn.is_closed())
+
+                async with conn.forward_local_port('', 0, '', 0):
+                    pass
+
+    @asynctest
+    async def test_host_key_duplicate(self):
+        """Test server host keys message with a duplicate key"""
+
+        for mode in ('trusted', 'new'):
+            with self.subTest(mode=mode):
+                await self._check_host_keys_ignored(
+                    _DuplicateHostKeysServerConnection, mode)
+
+    @asynctest
+    async def test_host_key_invalid_message(self):
+        """Test invalid server host keys message"""
+
+        await self._check_host_keys_ignored(_InvalidHostKeysServerConnection)
+
+    @asynctest
+    async def test_host_key_invalid_prove_response(self):
+        """Test invalid server host keys prove response"""
+
+        for mode in ('short', 'long'):
+            with self.subTest(mode=mode):
+                await self._check_host_keys_ignored(
+                    _InvalidProveServerConnection, mode)
 
     @asynctest
     async def test_host_key_prove_failed(self):
@@ -2223,7 +3384,7 @@ class _TestConnectionEmptyServerMACAlgs(ServerTestCase):
 
     @asynctest
     async def test_connect(self):
-        """Test connecting to server advertizing empty MAC algs"""
+        """Test connecting to server advertising empty MAC algs"""
 
         async with self.connect():
             pass
@@ -2237,7 +3398,7 @@ class _TestConnectionAsyncAcceptor(ServerTestCase):
         """Start an SSH server to connect to"""
 
         async def acceptor(conn):
-            """Async cceptor for SSH connections"""
+            """Async acceptor for SSH connections"""
 
             conn.logger.info('Acceptor called')
 
@@ -2318,6 +3479,45 @@ class _TestConnectionReverse(ServerTestCase):
 
         async with self.run_server(sock):
             pass
+
+    @asynctest
+    async def test_reverse_send_server_host_keys(self):
+        """Test sending server host keys on reverse direction connections"""
+
+        def host_keys_handler(*results):
+            """Record host keys reported by the server"""
+
+            reports.append([len(r) for r in results])
+
+        reports = []
+
+        listener = await self.listen_reverse(
+            server_host_keys_handler=host_keys_handler)
+
+        async with listener:
+            port = listener.get_port()
+
+            for desc in ('connect_reverse', 'run_server'):
+                with self.subTest(desc):
+                    reports.clear()
+
+                    options = asyncssh.SSHServerConnectionOptions(
+                        server_factory=Server, send_server_host_keys=True,
+                        server_host_keys=['skey', 'skey_ecdsa'])
+
+                    if desc == 'connect_reverse':
+                        conn = await asyncssh.connect_reverse(
+                            self._server_addr, port, options=options)
+                    else:
+                        sock = socket.socket()
+                        await self.loop.sock_connect(
+                            sock, (self._server_addr, port))
+                        conn = await asyncssh.run_server(sock, options=options)
+
+                    async with conn:
+                        await wait_for_condition(lambda: reports)
+
+                    self.assertEqual(reports, [[1, 0, 1, 0]])
 
     @unittest.skipUnless(nc_available, 'Netcat not available')
     @asynctest
@@ -2441,19 +3641,33 @@ class _TestConnectionAbort(ServerTestCase):
 class _TestDuringAuth(ServerTestCase):
     """Unit test for operations during auth"""
 
+    _auth_started = None
+
     @classmethod
     async def start_server(cls):
         """Start an SSH server which aborts connections during auth"""
 
-        return await cls.create_server(_CloseDuringAuthServer)
+        cls._auth_started = asyncio.Event()
+
+        def server_factory():
+            """Return an SSH server which never completes auth"""
+
+            return _CloseDuringAuthServer(cls._auth_started)
+
+        return await cls.create_server(server_factory)
 
     @asynctest
     async def test_close_during_auth(self):
         """Test connection close during long auth callback"""
 
-        with self.assertRaises(asyncio.TimeoutError):
-            await asyncio.wait_for(self.connect(username='user',
-                                                password=''), 0.5)
+        task = asyncio.ensure_future(self.connect(username='user',
+                                                  password=''))
+
+        await asyncio.wait_for(self._auth_started.wait(), 30)
+        task.cancel()
+
+        with self.assertRaises(asyncio.CancelledError):
+            await task
 
     @asynctest
     async def test_request_during_auth(self):
@@ -2652,6 +3866,48 @@ class _TestServerNoHostKey(ServerTestCase):
             await self.connect()
 
 
+@unittest.skipUnless(gss_available, 'GSS not available')
+@patch_gss
+class _TestServerNoHostKeyAgent(ServerTestCase):
+    """Unit tests for ssh-agent use when server has no host key"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with no host key which allows agent use"""
+
+        async def process_handler(process):
+            """Report the number of keys in the forwarded agent"""
+
+            conn = process.channel.get_connection()
+
+            async with asyncssh.connect_agent(conn) as agent:
+                process.stdout.write(f'{len(await agent.get_keys())}\n')
+
+            process.exit(0)
+
+        return await cls.create_server(
+            server_host_keys=None, gss_host='1',
+            authorized_client_keys='authorized_keys',
+            process_factory=process_handler)
+
+    @asynctest
+    async def test_agent_with_no_host_key(self):
+        """Test agent auth and forwarding with no server host key"""
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        async with self.connect(known_hosts=b'\n', gss_host='1',
+                                x509_trusted_certs=None,
+                                x509_trusted_cert_paths=None,
+                                username='ckey', preferred_auth='publickey',
+                                agent_forwarding=True) as conn:
+            self.assertIsNone(conn.get_pubkey_hostbound_key())
+
+            result = await conn.run()
+            self.assertEqual(result.stdout, '3\n')
+
+
 @patch('asyncssh.connection.SSHClientConnection', _CheckAlgsClientConnection)
 class _TestServerWithoutCert(ServerTestCase):
     """Unit tests with a server that advertises a host key instead of a cert"""
@@ -2667,7 +3923,7 @@ class _TestServerWithoutCert(ServerTestCase):
         """Test callback to validate server host key"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer host key"""
+            """Return an SSHClient which can validate the server host key"""
 
             return _ValidateHostKeyClient(host_key='skey.pub')
 
@@ -2682,7 +3938,7 @@ class _TestServerWithoutCert(ServerTestCase):
         """Test callback to validate server host key with alg list"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer host key"""
+            """Return an SSHClient which can validate the server host key"""
 
             return _ValidateHostKeyClient(host_key='skey.pub')
 
@@ -2698,7 +3954,7 @@ class _TestServerWithoutCert(ServerTestCase):
         """Test validation with default server host key algs"""
 
         def client_factory():
-            """Return an SSHClient which can validate the sevrer host key"""
+            """Return an SSHClient which can validate the server host key"""
 
             return _ValidateHostKeyClient(host_key='skey.pub')
 
@@ -2805,6 +4061,23 @@ class _TestHostKeyAlias(ServerTestCase):
         async with self.connect('server-with-cert-config'):
             pass
 
+    @asynctest
+    async def test_host_key_alias_case(self):
+        """Test host key and cert match with mixed-case HostKeyAlias"""
+
+        async with self.connect(host_key_alias='FakeHost'):
+            pass
+
+        async with self.connect(host_key_alias='CertifiedFakeHost'):
+            pass
+
+    @asynctest
+    async def test_host_case_config(self):
+        """Test mixed-case host matching Host in config file"""
+
+        async with self.connect('Server-With-Key-Config'):
+            pass
+
 
 class _TestServerInternalError(ServerTestCase):
     """Unit test for server internal error during auth"""
@@ -2856,6 +4129,41 @@ class _TestInvalidAuthBanner(ServerTestCase):
                                  b'\xff'.decode('utf-8', errors))
 
 
+class _TestTrailingDataAuthBanner(ServerTestCase):
+    """Unit test for auth banner with data after the language tag"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which sends an auth banner with extra data"""
+
+        return await cls.create_server(_TrailingDataAuthBannerServer)
+
+    @asynctest
+    async def test_trailing_data_auth_banner(self):
+        """Test server sending data after the language tag in auth banner"""
+
+        conn, client = await self.create_connection(_AuthBannerRecordingClient)
+
+        async with conn:
+            self.assertEqual(client.auth_banner, 'banner')
+
+
+class _TestTruncatedAuthBanner(ServerTestCase):
+    """Unit test for auth banner without a language tag"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which sends a truncated auth banner"""
+
+        return await cls.create_server(_TruncatedAuthBannerServer)
+
+    @asynctest
+    async def test_truncated_auth_banner(self):
+        """Test server sending an auth banner without a language tag"""
+
+        with self.assertRaises(asyncssh.ProtocolError):
+            await self.connect()
+
 
 class _TestExpiredServerHostCertificate(ServerTestCase):
     """Unit tests for expired server host certificate"""
@@ -2879,6 +4187,248 @@ class _TestExpiredServerHostCertificate(ServerTestCase):
 
         async with self.connect(known_hosts=None):
             pass
+
+
+class _TestSHA1ServerHostCertificate(ServerTestCase):
+    """Unit tests for server host certificate signed with SHA-1 RSA"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with a SHA-1 RSA signed host certificate"""
+
+        skey = asyncssh.read_private_key('skey')
+        cert = skey.generate_host_certificate(
+            skey, 'name', principals=['127.0.0.1', 'localhost'],
+            sig_alg='ssh-rsa')
+
+        return await cls.create_server(server_host_keys=[(skey, cert)])
+
+    @asynctest
+    async def test_sha1_host_cert_rejected(self):
+        """Test SHA-1 RSA CA signature rejected by default"""
+
+        with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+            async with self.connect(known_hosts=([], ['skey.pub'], [])):
+                pass # pragma: no cover
+
+    @asynctest
+    async def test_sha1_host_cert_allowed(self):
+        """Test SHA-1 RSA CA signature allowed when enabled"""
+
+        async with self.connect(known_hosts=([], ['skey.pub'], []),
+                                ca_signature_algs=['ssh-rsa']):
+            pass
+
+
+class _TestNoPrincipalsServerHostCertificate(ServerTestCase):
+    """Unit tests for server host certificate with no principals"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with a host certificate with no principals"""
+
+        skey = asyncssh.read_private_key('skey')
+        cert = skey.generate_host_certificate(skey, 'name')
+
+        return await cls.create_server(server_host_keys=[(skey, cert)])
+
+    @asynctest
+    async def test_no_principals_host_cert(self):
+        """Test host certificate with no principals being rejected"""
+
+        with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+            async with self.connect(known_hosts=([], ['skey.pub'], [])):
+                pass # pragma: no cover
+
+
+class _TestWildcardServerHostCertificate(ServerTestCase):
+    """Unit tests for server host certificate with wildcard principals"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with a wildcard host certificate"""
+
+        skey = asyncssh.read_private_key('skey')
+        cert = skey.generate_host_certificate(
+            skey, 'name', principals=['nomatch', '127.0.*'])
+
+        return await cls.create_server(server_host_keys=[(skey, cert)])
+
+    @asynctest
+    async def test_wildcard_host_cert(self):
+        """Test host certificate with a wildcard principal"""
+
+        async with self.connect(known_hosts=([], ['skey.pub'], [])):
+            pass
+
+
+async def _wait_for_eof(process):
+    """Keep a session open until the client sends EOF"""
+
+    await process.stdin.read()
+    process.exit(0)
+
+
+class _TestMaxSessions(ServerTestCase):
+    """Unit tests for limiting open sessions on a connection"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which allows two open sessions"""
+
+        return await cls.create_server(process_factory=_wait_for_eof,
+                                       max_sessions=2)
+
+    @staticmethod
+    async def _close_process(process):
+        """Close a session opened by a test"""
+
+        process.stdin.write_eof()
+        await process.wait_closed()
+
+    @asynctest
+    async def test_max_sessions(self):
+        """Test refusing a session when too many are open"""
+
+        async with self.connect() as conn:
+            process1 = await conn.create_process()
+            process2 = await conn.create_process()
+
+            with self.assertRaises(asyncssh.ChannelOpenError) as exc:
+                await conn.create_process()
+
+            self.assertEqual(exc.exception.code,
+                             asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED)
+
+            await self._close_process(process1)
+
+            process3 = await conn.create_process()
+
+            await self._close_process(process2)
+            await self._close_process(process3)
+
+    @asynctest
+    async def test_sequential_sessions(self):
+        """Test opening sessions one after another at the limit"""
+
+        async with self.listen(process_factory=_wait_for_eof,
+                               max_sessions=1) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                for _ in range(20):
+                    await self._close_process(await conn.create_process())
+
+    @asynctest
+    async def test_close_and_reopen(self):
+        """Test reopening a session right after closing one at the limit"""
+
+        async with self.listen(process_factory=_wait_for_eof,
+                               max_sessions=1) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                process1 = await conn.create_process()
+
+                # The close and the new open reach the server together
+                process1.close()
+                process2 = await conn.create_process()
+
+                await self._close_process(process2)
+
+    @asynctest
+    async def test_max_sessions_zero(self):
+        """Test refusing all sessions"""
+
+        async with self.listen(process_factory=_wait_for_eof,
+                               max_sessions=0) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                with self.assertRaises(asyncssh.ChannelOpenError):
+                    await conn.create_process()
+
+    @asynctest
+    async def test_max_sessions_disabled(self):
+        """Test disabling the limit on open sessions"""
+
+        async with self.listen(process_factory=_wait_for_eof,
+                               max_sessions=None) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                processes = [await conn.create_process() for _ in range(12)]
+
+                for process in processes:
+                    await self._close_process(process)
+
+    @asynctest
+    async def test_max_sessions_in_config(self):
+        """Test setting the limit on open sessions in config"""
+
+        with open('sshd_config', 'w') as f:
+            f.write('MaxSessions 3\n')
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'], gss_host=None, config='sshd_config')
+
+        self.assertEqual(options.max_sessions, 3)
+
+    def test_invalid_max_sessions(self):
+        """Test an invalid limit on open sessions"""
+
+        with self.assertRaises(ValueError):
+            asyncssh.SSHServerConnectionOptions(
+                server_host_keys=['skey'], gss_host=None, max_sessions=-1)
+
+
+class _TestServerHostKeyAlgs(ServerTestCase):
+    """Unit tests for server host key algorithm filtering"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with explicit host key algorithms"""
+
+        return await cls.create_server(
+            server_host_keys=['skey'],
+            server_host_key_algs=['ssh-rsa', 'rsa-sha2-256'])
+
+    @asynctest
+    async def test_sha1_host_key_enabled(self):
+        """Test SHA-1 RSA host key explicitly enabled on both sides"""
+
+        async with self.connect(known_hosts=(['skey.pub'], [], []),
+                                server_host_key_algs=['ssh-rsa']):
+            pass
+
+    @asynctest
+    async def test_host_key_alg_filtered(self):
+        """Test host key algorithm not in server's list"""
+
+        with self.assertRaises(asyncssh.KeyExchangeFailed):
+            async with self.connect(known_hosts=None,
+                                    server_host_key_algs=['rsa-sha2-512']):
+                pass # pragma: no cover
+
+    def test_no_allowed_host_key_algs(self):
+        """Test no server host keys matching allowed algorithms"""
+
+        with self.assertRaises(ValueError):
+            asyncssh.SSHServerConnectionOptions(
+                server_host_keys=['skey'],
+                server_host_key_algs=['ecdsa-sha2-nistp256'])
+
+    def test_host_key_algs_config(self):
+        """Test server host key algorithms set from config"""
+
+        with open('sshd_config_hostkeyalgs', 'w') as f:
+            f.write('HostKeyAlgorithms rsa-sha2-512\n')
+
+        options = asyncssh.SSHServerConnectionOptions(
+            config='sshd_config_hostkeyalgs', server_host_keys=['skey'])
+
+        self.assertEqual(list(options.server_host_keys), [b'rsa-sha2-512'])
+
+    def test_default_host_key_algs(self):
+        """Test default server host key algorithms omit SHA-1 RSA"""
+
+        options = asyncssh.SSHServerConnectionOptions(
+            server_host_keys=['skey'])
+
+        self.assertNotIn(b'ssh-rsa', options.server_host_keys)
+        self.assertIn(b'rsa-sha2-256', options.server_host_keys)
 
 
 class _TestCustomClientVersion(ServerTestCase):
@@ -3276,6 +4826,77 @@ class _TestCanonicalizeHost(ServerTestCase):
                                 canonicalize_permitted_cnames= \
                                     ['*.xxx:*.test']) as conn:
             self.assertEqual(conn.get_extra_info('host'), 'testcname.test')
+
+    @asynctest
+    async def test_canonicalize_case(self):
+        """Test hostname canonicalization of a mixed-case host"""
+
+        async with self.connect('TestHost', known_hosts=None,
+                                canonicalize_hostname=True,
+                                canonical_domains=['test']) as conn:
+            self.assertEqual(conn.get_extra_info('host'), 'testhost.test')
+
+    @asynctest
+    async def test_cname_case(self):
+        """Test hostname canonicalization with a mixed-case cname"""
+
+        async with self.connect('TestCaseCName',
+                                known_hosts=(['skey.pub'], [], []),
+                                canonicalize_hostname=True,
+                                canonical_domains=['test'],
+                                canonicalize_permitted_cnames= \
+                                    [('*.Test', '*.test,!cname.test')]) as conn:
+            self.assertEqual(conn.get_extra_info('host'),
+                             'testcasecname.test')
+
+    @asynctest
+    async def test_cname_pattern_case(self):
+        """Test hostname canonicalization with mixed-case cname patterns"""
+
+        async with self.connect('testcasecname',
+                                known_hosts=(['skey.pub'], [], []),
+                                canonicalize_hostname=True,
+                                canonical_domains=['test'],
+                                canonicalize_permitted_cnames= \
+                                    [('*.TEST', 'CName.TEST')]) as conn:
+            self.assertEqual(conn.get_extra_info('host'), 'cname.test')
+
+    @asynctest
+    async def test_canonical_domain_case(self):
+        """Test hostname canonicalization with a mixed-case domain"""
+
+        for host_pat, result in (('*.Test', 'cname.test'),
+                                 ('*,!testcname.test', 'testcname.test')):
+            with self.subTest(host_pat=host_pat):
+                async with self.connect('testcname',
+                                        known_hosts=(['skey.pub'], [], []),
+                                        canonicalize_hostname=True,
+                                        canonical_domains=['Test'],
+                                        canonicalize_permitted_cnames= \
+                                            [(host_pat, '*.test')]) as conn:
+                    self.assertEqual(conn.get_extra_info('host'), result)
+
+    @asynctest
+    async def test_canonicalize_trailing_dot(self):
+        """Test hostname canonicalization with trailing dots"""
+
+        for host, domain, host_pat, cname_pat, result in (
+                ('testhost', 'test.', '*', '*', 'testhost.test'),
+                ('testcname', 'test.', '*.test', '*.test', 'cname.test'),
+                ('testcname', 'test.', '*,!testcname.test', '*',
+                 'testcname.test'),
+                ('testdotcname', 'test', '*', '*.test', 'cname.test'),
+                ('testdotcname', 'test', '*', '*,!cname.test',
+                 'testdotcname.test')):
+            with self.subTest(host=host, domain=domain,
+                              host_pat=host_pat, cname_pat=cname_pat):
+                async with self.connect(host,
+                                        known_hosts=(['skey.pub'], [], []),
+                                        canonicalize_hostname=True,
+                                        canonical_domains=[domain],
+                                        canonicalize_permitted_cnames= \
+                                            [(host_pat, cname_pat)]) as conn:
+                    self.assertEqual(conn.get_extra_info('host'), result)
 
     @asynctest
     async def test_bad_cname_rules(self):

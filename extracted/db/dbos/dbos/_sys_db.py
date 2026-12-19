@@ -1809,9 +1809,8 @@ class SystemDatabase(ABC):
     ) -> bool:
         """Record a workflow's terminal outcome, reporting whether the write landed.
 
-        The write applies only to a PENDING row still owned by owner_xid, which
-        defaults to the calling execution's token; a caller outside the workflow's
-        context passes it explicitly or goes unchecked.
+        The write applies only to a row still owned by owner_xid, which defaults to
+        the calling execution's token; a caller outside the workflow's context must pass it.
 
         Returning False means the row was CANCELLED, dead-lettered, already
         terminal, handed to another execution (e.g. by a concurrent resume or
@@ -1819,6 +1818,7 @@ class SystemDatabase(ABC):
         """
         if owner_xid is None:
             owner_xid = current_owner_xid(workflow_id)
+        assert owner_xid is not None, f"No ownership token for workflow {workflow_id}"
         if not self._outcome_in_one_statement():
             return self._update_workflow_outcome_in_transaction(
                 workflow_id, status, output=output, error=error, owner_xid=owner_xid
@@ -1835,9 +1835,8 @@ class SystemDatabase(ABC):
             "new_status": status,
             "output": output,
             "error": error,
+            "owner": owner_xid,
         }
-        if owner_xid is not None:
-            values["owner"] = owner_xid
         wakes = self._wakes_result_waiters()
         if wakes:
             values["wake_key"] = result_suspend_key(workflow_id)
@@ -1872,12 +1871,11 @@ class SystemDatabase(ABC):
                     ]
                 )
                 .where(ws.c.workflow_uuid == param["wf_id"])
-                .where(ws.c.status == WorkflowStatusString.PENDING.value)
-            )
-            if owner_xid is not None:
-                update = update.where(
+                # A held token implies PENDING; a status predicate can lure the planner off the primary key.
+                .where(
                     ws.c.owner_xid == sa.bindparam("owner", type_=ws.c.owner_xid.type)
                 )
+            )
             updated = (
                 update.returning(ws.c.result_waiter_ids)
                 if wakes
@@ -1932,7 +1930,7 @@ class SystemDatabase(ABC):
             c.execution_options(isolation_level="AUTOCOMMIT")
             result = self._execute_prepared(
                 c,
-                "update_workflow_outcome" + ("" if owner_xid is None else "_owned"),
+                "update_workflow_outcome",
                 values,
                 build,
                 insert_columns=False,
@@ -1996,7 +1994,7 @@ class SystemDatabase(ABC):
         *,
         output: Optional[str],
         error: Optional[str],
-        owner_xid: Optional[str],
+        owner_xid: str,
     ) -> bool:
         """update_workflow_outcome as a transaction of two statements, for a backend
         that cannot run it as one."""
@@ -2015,15 +2013,9 @@ class SystemDatabase(ABC):
                     **self._archive_values(),
                 )
                 .where(*self._wf(self.tables.workflow_status, workflow_id))
-                .where(
-                    self.tables.workflow_status.c.status
-                    == WorkflowStatusString.PENDING.value
-                )
+                # As in update_workflow_outcome: the owner check alone implies PENDING.
+                .where(self.tables.workflow_status.c.owner_xid == owner_xid)
             )
-            if owner_xid is not None:
-                update = update.where(
-                    self.tables.workflow_status.c.owner_xid == owner_xid
-                )
             returning = self._waiter_returning()
             if returning:
                 rows = c.execute(update.returning(*returning)).fetchall()
@@ -4141,7 +4133,12 @@ class SystemDatabase(ABC):
 
         if owner_xid is None:
             owner_xid = current_owner_xid(result["workflow_uuid"])
-        if owner_xid is not None:
+        assert (
+            owner_xid is not None
+        ), f"Workflow {result['workflow_uuid']} is writing a step outside its own execution"
+        # SQLite has no row locks to take in a read, so it checks ownership with a separate write.
+        fused = not self._is_sqlite
+        if not fused:
             self._check_owner_txn(conn, result["workflow_uuid"], owner_xid)
 
         values: Dict[str, Any] = {
@@ -4181,9 +4178,22 @@ class SystemDatabase(ABC):
         # Record the outcome. A row already there with another completion time is this
         # execution's own doing (a retry carries the same time), so it is nondeterminism, not a duplicate.
         try:
-            rows = self._execute_prepared(
-                conn, "record_operation_result", values, build
-            ).fetchall()
+            if fused:
+                columns = list(values)
+                key_columns = list(self._wf_values(result["workflow_uuid"]))
+                rows = self._execute_prepared(
+                    conn,
+                    "record_operation_result_fenced",
+                    {**values, "owner": owner_xid},
+                    lambda: self._fenced_step_insert(columns, key_columns),
+                    insert_columns=False,
+                ).fetchall()
+                if len(rows) == 0:
+                    raise DBOSWorkflowConflictIDError(result["workflow_uuid"])
+            else:
+                rows = self._execute_prepared(
+                    conn, "record_operation_result", values, build
+                ).fetchall()
             if len(rows) > 0:
                 existing_completed_at = rows[0][0]
                 if (
@@ -4200,6 +4210,37 @@ class SystemDatabase(ABC):
                     result["workflow_uuid"], result["function_id"]
                 )
             raise
+
+    def _fenced_step_insert(
+        self, columns: Sequence[str], key_columns: Sequence[str]
+    ) -> Any:
+        """An INSERT ... SELECT of a step row gated on a locking read of the owner, held until the write commits."""
+        ws, oo = self.tables.workflow_status, self.tables.operation_outputs
+        # One object per name, so each parameter appears once in the statement's binds.
+        params = {c: sa.bindparam(c, type_=oo.c[c].type) for c in columns}
+        # Key columns come from the locked row, so a sharded database runs the whole write on that row's shard.
+        from_row = {*key_columns, "workflow_uuid"}
+        source = (
+            sa.select(
+                *[ws.c[c] if c in from_row else params[c].label(c) for c in columns],
+                self._now_ms_sql().label("retention_timestamp"),
+            )
+            .where(
+                *[ws.c[c] == params[c] for c in key_columns],
+                ws.c.workflow_uuid == params["workflow_uuid"],
+                ws.c.owner_xid == sa.bindparam("owner", type_=ws.c.owner_xid.type),
+            )
+            .with_for_update(key_share=True)
+        )
+        return (
+            self.dialect.insert(oo)
+            .from_select([*columns, "retention_timestamp"], source)
+            .on_conflict_do_update(
+                index_elements=self._key_conflict("workflow_uuid", "function_id"),
+                set_={"completed_at_epoch_ms": oo.c.completed_at_epoch_ms},
+            )
+            .returning(oo.c.completed_at_epoch_ms)
+        )
 
     @db_retry()
     def get_workflow_owner(self, workflow_id: str) -> Optional[str]:
@@ -4233,7 +4274,7 @@ class SystemDatabase(ABC):
         def record_operation_result_retry() -> None:
             with (
                 self._own_key(result["workflow_uuid"], key=owner_key),
-                self.engine.begin() as c,
+                self._single_statement_connection() as c,
             ):
                 self._record_operation_result_txn(
                     result,
@@ -4507,7 +4548,10 @@ class SystemDatabase(ABC):
         *,
         owner_key: Optional[str] = None,
     ) -> Optional[RecordedResult]:
-        with self._own_key(workflow_id, key=owner_key), self.engine.begin() as c:
+        with (
+            self._own_key(workflow_id, key=owner_key),
+            self._single_statement_connection() as c,
+        ):
             return self._check_operation_execution_txn(
                 workflow_id, function_id, function_name, c
             )
@@ -5948,6 +5992,19 @@ class SystemDatabase(ABC):
             return c.execute(query).scalar() or 0
 
     @db_retry()
+    def get_claimed_workflows(self, queue_name: str, owner_xid: str) -> List[str]:
+        """Workflows a claim under owner_xid left PENDING, for a claim whose commit reply was lost."""
+        ws = self.tables.workflow_status
+        with self.engine.begin() as c:
+            rows = c.execute(
+                sa.select(ws.c.workflow_uuid)
+                .where(self._queue_pending_filter(queue_name))
+                .where(ws.c.owner_xid == owner_xid)
+                .order_by(ws.c.priority.asc(), ws.c.created_at.asc())
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    @db_retry()
     def get_queue_partitions(self, queue_name: str) -> List[str]:
         """
         Get all unique partition names associated with a queue for ENQUEUED workflows.
@@ -6731,6 +6788,13 @@ class SystemDatabase(ABC):
                     dbos_logger.warning(
                         f"[{queue.name}] stopping a partitioned sweep after {len(ret_ids)} claim(s): {e}"
                     )
+                    # The failed batch may have committed with its reply lost.
+                    if owner_xid is not None:
+                        ret_ids += [
+                            id
+                            for id in self.get_claimed_workflows(queue.name, owner_xid)
+                            if id not in ret_ids
+                        ]
                     break
                 ret_ids.extend(batch_ids)
             if ret_ids:
@@ -7381,7 +7445,9 @@ class SystemDatabase(ABC):
             )
             # After the insert, in the order the workflow-level writes lock, so they cannot deadlock.
             if step is not None:
-                self._record_operation_result_txn(step, completed_at, conn=conn)
+                self._record_operation_result_txn(
+                    step, completed_at, conn=conn, owner_xid=owner_xid
+                )
             elif owner_xid is not None:
                 self._check_owner_txn(conn, workflow_uuid, owner_xid)
             return
@@ -7568,13 +7634,19 @@ class SystemDatabase(ABC):
 
     @db_retry()
     def read_stream_values(
-        self, workflow_uuid: str, key: str, offset: int, limit: int
+        self,
+        workflow_uuid: str,
+        key: str,
+        offset: int,
+        limit: int,
+        check_prior_close: bool = False,
     ) -> Tuple[Optional[str], List[Tuple[Optional[str], Optional[str]]]]:
         """Read up to limit consecutive serialized stream values from offset and the owning workflow's status in one round trip.
 
         Returns (status, values). status is None if the workflow does not exist; values holds the
         (serialized value, serialization) pairs at offset, offset + 1, ... up to the first offset
-        with nothing written, so it is empty if nothing is written at offset. The reader
+        with nothing written. When check_prior_close is set and the offset is past a closed stream,
+        return its close marker instead of an empty batch so the reader knows not to wait. The reader
         deserializes each value when it delivers it. Both come from one statement, so they share a
         snapshot. A terminal status does not imply the stream is complete: cancel and timeout set
         it out-of-band while the workflow is still running, so a caller that stops reading must
@@ -7602,9 +7674,37 @@ class SystemDatabase(ABC):
                     st.c.offset < sa.bindparam("end", type_=st.c.offset.type),
                 ),
             )
+            query = sa.select(ws.c.status, st.c.value, st.c.serialization, st.c.offset)
+            if check_prior_close:
+                # Only a reader starting mid-stream can have skipped the close marker.
+                # On a miss, probe the tail by primary key in the same snapshot.
+                prior = st.alias()
+                closed = (
+                    sa.select(
+                        sa.and_(
+                            prior.c.serialization == DBOSPortableJSON.name(),
+                            prior.c.value == _serialized_stream_closed_sentinel,
+                        )
+                    )
+                    .where(
+                        *[
+                            prior.c[c]
+                            == sa.bindparam(f"key_{c}", type_=prior.c[c].type)
+                            for c in keys
+                        ],
+                        prior.c.workflow_uuid
+                        == sa.bindparam("wf_id", type_=prior.c.workflow_uuid.type),
+                        prior.c.key == sa.bindparam("key", type_=st.c.key.type),
+                        prior.c.offset < sa.bindparam("start", type_=st.c.offset.type),
+                    )
+                    .order_by(prior.c.offset.desc())
+                    .limit(1)
+                    .correlate(None)
+                    .scalar_subquery()
+                )
+                query = query.add_columns(sa.case((st.c.offset.is_(None), closed)))
             return (
-                sa.select(ws.c.status, st.c.value, st.c.serialization, st.c.offset)
-                .select_from(join)
+                query.select_from(join)
                 .where(
                     *[
                         ws.c[c] == sa.bindparam(f"key_{c}", type_=ws.c[c].type)
@@ -7619,11 +7719,23 @@ class SystemDatabase(ABC):
         # Polling read (listener-less clients poll the offset) under the limiter; inside db_retry so the permit frees across backoff.
         with self.poll_limiter, self._single_statement_connection() as c:
             rows = self._execute_prepared(
-                c, "read_stream_values", params, build, insert_columns=False
+                c,
+                (
+                    "read_stream_values_at_offset"
+                    if check_prior_close
+                    else "read_stream_values"
+                ),
+                params,
+                build,
+                insert_columns=False,
             ).fetchall()
 
         if not rows:
             return None, []
+        if check_prior_close and rows[0][4]:
+            return rows[0][0], [
+                (_serialized_stream_closed_sentinel, DBOSPortableJSON.name())
+            ]
         values: List[Tuple[Optional[str], Optional[str]]] = []
         # streams.offset is non-nullable, so a NULL here means the join matched nothing from offset.
         for row in rows:

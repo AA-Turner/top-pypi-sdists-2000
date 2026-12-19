@@ -28,11 +28,15 @@ class Metric(str, Enum):
     """How similarity between two dense vectors is scored.
 
     Set on the dense vector field in an index's ``schema`` and fixed for the
-    life of that field. ``COSINE`` compares direction and ignores magnitude,
-    which is what most text embedding models are trained for and the right
-    default when in doubt. ``DOTPRODUCT`` takes magnitude into account, and is
-    the metric sparse fields always use. ``EUCLIDEAN`` scores straight-line
-    distance, so a smaller score is a closer match.
+    life of that field.
+
+    - ``COSINE`` compares direction and ignores magnitude. It is what most
+      text embedding models are trained for, and the right default when in
+      doubt.
+    - ``DOTPRODUCT`` takes magnitude into account, and is the metric sparse
+      fields always use.
+    - ``EUCLIDEAN`` scores straight-line distance, so a smaller score is a
+      closer match.
     """
 
     COSINE = "cosine"
@@ -71,8 +75,8 @@ class EmbedModel(str, Enum):
 
     A convenience enum rather than an exhaustive list: ``model`` is also accepted
     as a plain string, so a model added after this SDK release can still be used.
-    Call :meth:`~pinecone.client.inference.Inference.list_models` for the models
-    currently available.
+    Call :meth:`~pinecone.client.inference.Inference.list_models` for the available
+    models.
     """
 
     Multilingual_E5_Large = "multilingual-e5-large"
@@ -88,7 +92,7 @@ class RerankModel(str, Enum):
     than an exhaustive list.
 
     .. note::
-       ``Pinecone_Rerank_V0`` is deprecated and most projects can no longer use
+       ``Pinecone_Rerank_V0`` is deprecated and most projects cannot use
        it: a request naming it is rejected with a permission error whose message
        points to a current model. Prefer another member of this enum.
     """

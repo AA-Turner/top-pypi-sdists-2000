@@ -24,8 +24,7 @@ from PIL.Image import Image as PILImage
 from pymatting.alpha.estimate_alpha_cf import estimate_alpha_cf
 from pymatting.foreground.estimate_foreground_ml import estimate_foreground_ml
 from pymatting.util.util import stack_images
-from scipy.ndimage import binary_erosion, gaussian_filter
-from skimage.morphology import disk, opening
+from scipy.ndimage import binary_erosion, gaussian_filter, grey_opening
 
 from .matting import vitmatte_alpha
 from .session_factory import new_session
@@ -34,7 +33,8 @@ from .sessions.base import BaseSession
 
 ort.set_default_logger_severity(3)
 
-kernel = disk(1)
+# 3x3 cross, the same footprint as skimage.morphology.disk(1).
+kernel = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.uint8)
 
 
 class ReturnType(Enum):
@@ -180,10 +180,17 @@ def get_concat_v_multi(imgs: List[PILImage]) -> PILImage:
     Returns:
         PILImage: The concatenated image.
     """
-    pivot = imgs.pop(0)
-    for im in imgs:
-        pivot = get_concat_v(pivot, im)
-    return pivot
+    if len(imgs) == 1:
+        return imgs[0]
+
+    # Allocate the final canvas once instead of copying earlier masks again
+    # each time another cutout is appended.
+    dst = Image.new("RGBA", (imgs[0].width, sum(img.height for img in imgs)))
+    top = 0
+    for img in imgs:
+        dst.paste(img, (0, top))
+        top += img.height
+    return dst
 
 
 def get_concat_v(img1: PILImage, img2: PILImage) -> PILImage:
@@ -197,10 +204,7 @@ def get_concat_v(img1: PILImage, img2: PILImage) -> PILImage:
     Returns:
         PILImage: The concatenated image.
     """
-    dst = Image.new("RGBA", (img1.width, img1.height + img2.height))
-    dst.paste(img1, (0, 0))
-    dst.paste(img2, (0, img1.height))
-    return dst
+    return get_concat_v_multi([img1, img2])
 
 
 def post_process(mask: np.ndarray) -> np.ndarray:
@@ -210,7 +214,7 @@ def post_process(mask: np.ndarray) -> np.ndarray:
     args:
         mask: Binary Numpy Mask
     """
-    mask = opening(mask, kernel)
+    mask = grey_opening(mask, footprint=kernel)
     mask = gaussian_filter(mask.astype(np.float64), sigma=2)
     mask = np.where(mask < 127, 0, 255).astype(np.uint8)
     return mask
@@ -333,14 +337,22 @@ def remove(
 
     putalpha = kwargs.pop("putalpha", False)
 
+    # Read before the orientation fix, which may return a copy without it.
+    source_format = img.format
+
     # Fix image orientation
     img = fix_image_orientation(img)
 
     # Pillow converts 16 bit grayscale to 8 bit by clipping, not scaling, so
     # anything above 255 of 65535 would turn white. Give the session and the
     # cutouts the high byte instead, and keep the original for the no-mask case.
+    # A PGM with a maxval above 255 opens as mode "I" rather than "I;16", but
+    # Pillow scales it to the same 0 to 65535 range. Other "I" images have no
+    # known range, so they are left as they are.
     original = img
-    if img.mode in ("I;16", "I;16L", "I;16B", "I;16N"):
+    if img.mode in ("I;16", "I;16L", "I;16B", "I;16N") or (
+        img.mode == "I" and source_format == "PPM"
+    ):
         img = Image.fromarray((np.asarray(img) >> 8).astype(np.uint8))
 
     if session is None:

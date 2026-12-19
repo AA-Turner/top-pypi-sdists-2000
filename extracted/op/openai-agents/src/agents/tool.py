@@ -67,6 +67,7 @@ from ._function_tool_arguments import (
     prepare_strict_json_values as _prepare_strict_json_values,
 )
 from ._tool_identity import (
+    MCPToolBinding,
     get_explicit_function_tool_namespace,
     tool_qualified_name,
     validate_function_tool_fallback_name,
@@ -81,6 +82,7 @@ from .exceptions import (
     ToolTimeoutError,
     UserError,
     _HandoffGuardrailConfigError,
+    _mark_error_data_redacted,
 )
 from .function_schema import (
     DocstringStyle,
@@ -607,10 +609,13 @@ class FunctionTool:
     _emit_tool_origin: bool = field(default=True, kw_only=True, repr=False)
     """Whether runtime item generation should emit tool origin metadata for this tool."""
 
-    _mcp_tool_binding: tuple[str, str, int | None] | None = field(
-        default=None, kw_only=True, repr=False
+    _mcp_tool_binding: MCPToolBinding | None = field(default=None, kw_only=True, repr=False)
+    """Original MCP server name, raw tool name, server position and optional approval digest."""
+
+    _mcp_server_ref: weakref.ReferenceType[object] | None = field(
+        default=None, kw_only=True, repr=False, compare=False
     )
-    """Original MCP server name, raw tool name, and configured server position for resume."""
+    """Live recipient of a policy-bound tool, separate from the serialized binding."""
 
     _mcp_annotations: ToolAnnotations | None = field(default=None, kw_only=True, repr=False)
 
@@ -1998,13 +2003,20 @@ def _parse_function_tool_json_input(*, tool_name: str, input_json: str) -> dict[
             # Raise outside the ``except`` block so the JSONDecodeError, which
             # carries the raw payload in ``.doc``, is not attached as the
             # ``__context__`` of the redacted ModelBehaviorError.
-            raise ModelBehaviorError(base_message)
+            error = ModelBehaviorError(base_message)
+            _mark_error_data_redacted(error)
+            raise error
         detailed_message = f"{base_message}: {input_json}"
         logger.debug(detailed_message)
         raise ModelBehaviorError(detailed_message) from json_decode_error
 
     if not isinstance(parsed, dict):
-        raise ModelBehaviorError(f"Invalid JSON input for tool {tool_name}: expected a JSON object")
+        error = ModelBehaviorError(
+            f"Invalid JSON input for tool {tool_name}: expected a JSON object"
+        )
+        if _debug.DONT_LOG_TOOL_DATA:
+            _mark_error_data_redacted(error)
+        raise error
 
     return parsed
 
@@ -2471,7 +2483,9 @@ def _validate_function_tool_output(
     # attached as the redacted error's ``__cause__``/``__context__`` (mirroring the tool argument
     # validation path above).
     output = None
-    raise UserError(base_message)
+    output_error = UserError(base_message)
+    _mark_error_data_redacted(output_error)
+    raise output_error
 
 
 def _validate_function_tool_callable_annotations(
@@ -2823,7 +2837,9 @@ def function_tool(
                 validation_failed = True
 
             if validation_failed:
-                raise ModelBehaviorError(base_message)
+                error = ModelBehaviorError(base_message)
+                _mark_error_data_redacted(error)
+                raise error
 
             args, kwargs_dict = schema.to_call_args(parsed)
             return PreparedFunctionArguments(

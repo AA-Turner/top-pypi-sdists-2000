@@ -78,7 +78,7 @@ class SSHClient:
         """Called when a connection is made
 
            This method is called as soon as the TCP connection completes.
-           The `conn` parameter should be stored if needed for later use.
+           The ``conn`` parameter should be stored if needed for later use.
 
            :param conn:
                The connection which was successfully opened
@@ -126,7 +126,7 @@ class SSHClient:
         """Return whether key is an authorized key for this host
 
            Server host key validation can be supported by passing known
-           host keys in the `known_hosts` argument of
+           host keys in the ``known_hosts`` argument of
            :func:`create_connection`. However, for more flexibility
            in matching on the allowed set of keys, this method can be
            implemented by the application to do the matching itself. It
@@ -166,7 +166,7 @@ class SSHClient:
         """Return whether key is an authorized CA key for this host
 
            Server host certificate validation can be supported by passing
-           known host CA keys in the `known_hosts` argument of
+           known host CA keys in the ``known_hosts`` argument of
            :func:`create_connection`. However, for more flexibility
            in matching on the allowed set of keys, this method can be
            implemented by the application to do the matching itself. It
@@ -224,7 +224,7 @@ class SSHClient:
         """Begin client authentication
 
            This method is called when client authentication is about to
-           begin, Applications may store the username passed here to
+           begin. Applications may store the username passed here to
            be used in future authentication callbacks.
 
         """
@@ -305,7 +305,7 @@ class SSHClient:
            This method is called when password authentication was
            attempted and the user's password was expired on the
            server. To request a password change, this method should
-           return a tuple or two strings containing the old and new
+           return a tuple of two strings containing the old and new
            passwords. Otherwise, it should return `NotImplemented`.
 
            If blocking operations need to be performed to determine the

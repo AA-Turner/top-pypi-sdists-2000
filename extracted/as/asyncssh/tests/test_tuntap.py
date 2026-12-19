@@ -32,6 +32,7 @@ from unittest.mock import patch
 
 import asyncssh
 from asyncssh.tuntap import IFF_FMT, LINUX_IFF_TUN
+from asyncssh.tuntap import SSH_TUN_MODE_POINTTOPOINT, create_tuntap
 
 from .server import Server, ServerTestCase
 from .util import asynctest
@@ -563,7 +564,7 @@ class _TestTunTap(ServerTestCase):
     @skipUnless(sys.platform == 'darwin', 'only run TapTunOSX tests on macOS')
     @asynctest
     async def test_darwin_open_tap_error(self):
-        """Test sending packets on a layer 2 tunnel on macOS"""
+        """Test error opening a layer 2 tunnel on macOS"""
 
         with self.assertRaises(asyncssh.ChannelOpenError):
             async with self.connect() as conn:
@@ -584,6 +585,86 @@ class _TestTunTap(ServerTestCase):
 
         async with self.connect() as conn:
             await self._check_tuntap_forward(conn.forward_tun(16, 17), 'utun1')
+
+    @asynctest
+    async def test_read_after_eof(self):
+        """Test reading packets which arrived before EOF"""
+
+        async with self.connect() as conn:
+            reader, writer = await conn.open_tun(35)
+
+            packets = [b'123', b'456', b'789']
+
+            for packet in packets:
+                writer.write(packet)
+
+            writer.write_eof()
+            await writer.channel.wait_closed()
+
+            self.assertEqual([packet async for packet in reader], packets)
+
+    @asynctest
+    async def test_read_connection_lost(self):
+        """Test reading after the connection is lost"""
+
+        async with self.connect() as conn:
+            reader, writer = await conn.open_tun(33)
+
+            writer.write(b'123')
+            self.assertEqual(await reader.read(), b'123')
+
+            # Simulate the underlying TCP connection being lost
+            conn.connection_lost(None)
+            await writer.channel.wait_closed()
+
+            with self.assertRaises(asyncssh.ConnectionLost):
+                await reader.read()
+
+    @skipUnless(sys.platform == 'darwin', 'only run TapTunOSX tests on macOS')
+    @asynctest
+    async def test_darwin_pause_reading(self):
+        """Test pausing and resuming reading on a TunTapOSX interface"""
+
+        received = asyncio.Queue()
+
+        class _Protocol(asyncio.Protocol):
+            """Record packets received"""
+
+            def data_received(self, data):
+                """Queue a received packet"""
+
+                received.put_nowait(data)
+
+        loop = asyncio.get_event_loop()
+
+        transport, _ = create_tuntap(_Protocol, SSH_TUN_MODE_POINTTOPOINT, 0)
+
+        try:
+            put_packets('tun0', [b'1'])
+            self.assertEqual(await asyncio.wait_for(received.get(), 5), b'1')
+
+            # Pausing shouldn't block while a read is in progress
+            await asyncio.wait_for(
+                loop.run_in_executor(None, transport.pause_reading), 5)
+
+            # A packet already being read is still delivered
+            put_packets('tun0', [b'2'])
+            self.assertEqual(await asyncio.wait_for(received.get(), 5), b'2')
+
+            # No more packets are read until reading is resumed
+            put_packets('tun0', [b'3'])
+            await asyncio.sleep(0.1)
+            self.assertTrue(received.empty())
+
+            transport.resume_reading()
+            self.assertEqual(await asyncio.wait_for(received.get(), 5), b'3')
+
+            # Closing while paused stops the read thread
+            transport.pause_reading()
+            put_packets('tun0', [b'4'])
+            self.assertEqual(await asyncio.wait_for(received.get(), 5), b'4')
+        finally:
+            transport.close()
 
     @skipUnless(sys.platform == 'darwin', 'only run TapTunOSX tests on macOS')
     @asynctest

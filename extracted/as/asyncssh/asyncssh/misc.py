@@ -38,8 +38,8 @@ from random import SystemRandom
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, AsyncContextManager, Awaitable
 from typing import Callable, Dict, Generator, Generic, IO, Iterator, List
-from typing import Literal, Mapping, Sequence, Optional, Protocol, Tuple
-from typing import Type, TypeVar, Union, cast, overload
+from typing import Literal, Mapping, Sequence, Optional, ParamSpec, Protocol
+from typing import Tuple, Type, TypeVar, Union, cast, overload
 
 from .constants import DEFAULT_LANG
 from .constants import DISC_COMPRESSION_ERROR, DISC_CONNECTION_LOST
@@ -84,23 +84,29 @@ class _Hash(Protocol):
     @property
     def digest_size(self) -> int:
         """Return the hash digest size"""
+        ...
 
     @property
     def block_size(self) -> int:
         """Return the hash block size"""
+        ...
 
     @property
     def name(self) -> str:
         """Return the hash name"""
+        ...
 
     def digest(self) -> bytes:
         """Return the digest value as a bytes object"""
+        ...
 
     def hexdigest(self) -> str:
         """Return the digest value as a string of hexadecimal digits"""
+        ...
 
     def update(self, __data: bytes) -> None:
         """Update this hash object's state with the provided bytes"""
+        ...
 
 
 class HashType(Protocol):
@@ -108,6 +114,7 @@ class HashType(Protocol):
 
     def __call__(self, __data: bytes = ...) -> _Hash:
         """Create a new hash object"""
+        ...
 
 
 class _SupportsWaitClosed(Protocol):
@@ -115,6 +122,7 @@ class _SupportsWaitClosed(Protocol):
 
     async def wait_closed(self) -> None:
         """Wait for transport to close"""
+        ...
 
 
 _T = TypeVar('_T')
@@ -317,10 +325,23 @@ def ip_network(addr: str) -> IPNetwork:
     return ipaddress.ip_network(_normalize_scoped_ip(addr) + mask)
 
 
-def open_file(filename: FilePath, mode: str, buffering: int = -1) -> IO[bytes]:
+def lowercase_host(host: str) -> str:
+    """Convert a host name to lowercase, leaving IP addresses unchanged"""
+
+    try:
+        ip_address(host)
+    except ValueError:
+        return host.lower()
+    else:
+        return host
+
+
+def open_file(filename: FilePath, mode: str, buffering: int = -1,
+              opener: Optional[Callable[[str, int], int]] = None) -> IO[bytes]:
     """Open a file with home directory expansion"""
 
-    return open(Path(filename).expanduser(), mode, buffering=buffering)
+    return open(Path(filename).expanduser(), mode,
+                buffering=buffering, opener=opener)
 
 
 @overload
@@ -342,10 +363,21 @@ def read_file(filename, mode = 'rb'):
         return f.read()
 
 
-def write_file(filename: FilePath, data: bytes, mode: str = 'wb') -> int:
-    """Write or append to a file with home directory expansion"""
+def write_file(filename: FilePath, data: bytes, mode: str = 'wb',
+               perms: int = 0o666) -> int:
+    """Write or append to a file with home directory expansion
 
-    with open_file(filename, mode) as f:
+       Permissions are only applied when a new file is created, and
+       are further restricted by the process umask.
+
+    """
+
+    def opener(path: str, flags: int) -> int:
+        """Open a file, setting permissions if it is created"""
+
+        return os.open(path, flags, perms)
+
+    with open_file(filename, mode, opener=opener) as f:
         return f.write(data)
 
 
@@ -391,9 +423,29 @@ def parse_time_interval(value: str) -> float:
     return _parse_units(value, _time_units, 'time interval')
 
 
+def parse_abs_time(t: str) -> int:
+    """Parse an absolute time in YYYYMMDD[HHMM[SS]][Z] format
+
+       The time is interpreted as local time unless it ends in 'Z',
+       in which case it is interpreted as UTC.
+
+    """
+
+    match = _abs_time_pattern.fullmatch(t)
+
+    if not match:
+        raise ValueError('Unrecognized absolute time value')
+
+    dt = datetime.strptime(match.group(1).ljust(14, '0'), '%Y%m%d%H%M%S')
+
+    if match.group(2):
+        dt = dt.replace(tzinfo=timezone.utc)
+
+    return int(dt.timestamp())
+
+
 def parse_time(t: AbsTime) -> int:
     """Parse a time value"""
-
 
     if isinstance(t, int):
         return t
@@ -405,15 +457,8 @@ def parse_time(t: AbsTime) -> int:
         if t == 'now':
             return int(time.time())
 
-        match = _abs_time_pattern.fullmatch(t)
-        if match:
-            dt = datetime.strptime(match.group(1).ljust(14, '0'),
-                                   '%Y%m%d%H%M%S')
-
-            if match.group(2):
-                dt = dt.replace(tzinfo=timezone.utc)
-
-            return int(dt.timestamp())
+        if _abs_time_pattern.fullmatch(t):
+            return parse_abs_time(t)
 
         try:
             return int(time.time() + parse_time_interval(t))
@@ -494,10 +539,11 @@ class _ACMWrapper(Generic[_ACM_co]):
         return exit_result
 
 
-_ACMCoro = Callable[..., Awaitable[_ACM_co]]
-_ACMWrapperFunc = Callable[..., _ACMWrapper[_ACM_co]]
+_ACMParam = ParamSpec("_ACMParam")
 
-def async_context_manager(coro: _ACMCoro[_ACM_co]) -> _ACMWrapperFunc[_ACM_co]:
+def async_context_manager(
+    coro: Callable[_ACMParam, Awaitable[_ACM_co]]
+) -> Callable[_ACMParam, _ACMWrapper[_ACM_co]]:
     """Decorator for functions returning asynchronous context managers
 
        This decorator can be used on functions which return objects
@@ -511,7 +557,8 @@ def async_context_manager(coro: _ACMCoro[_ACM_co]) -> _ACMWrapperFunc[_ACM_co]:
     """
 
     @functools.wraps(coro)
-    def context_wrapper(*args, **kwargs) -> _ACMWrapper[_ACM_co]:
+    def context_wrapper(*args: _ACMParam.args,
+                        **kwargs: _ACMParam.kwargs) -> _ACMWrapper[_ACM_co]:
         """Return an async context manager wrapper for this coroutine"""
 
         return _ACMWrapper(coro(*args, **kwargs))
@@ -559,41 +606,86 @@ class OptionsParser:
     def __init__(self) -> None:
         self.options: Dict[str, object] = {}
 
+    _flags: Sequence[str] = ()
     _handlers: Mapping[str, Callable[[Any, str, str], None]] = {}
 
+    def _set_flag(self, option: str) -> None:
+        """Set an option with no value"""
+
+        self.options[option] = True
+
     def _add_option(self, option: str) -> None:
-        """Add an option value"""
+        """Add an option value
+
+           As in OpenSSH, option names are case-insensitive. They
+           are stored in lowercase. Options which have a handler
+           must have a value and options listed as flags must not.
+           Other options can be specified either with or without a
+           value, but not both.
+
+        """
 
         if option.startswith('='):
             raise ValueError('Missing option name in options')
 
         if '=' in option:
             option, value = option.split('=', 1)
+            option = option.lower()
 
             handler = self._handlers.get(option)
             if handler:
                 handler(self, option, value)
+            elif option in self._flags:
+                raise ValueError(f'Unexpected value for option {option}')
+            elif self.options.get(option) is True:
+                raise ValueError(f'Option {option} specified both with '
+                                 'and without a value')
             else:
                 values = cast(List[str], self.options.setdefault(option, []))
                 values.append(value)
         else:
-            self.options[option] = True
+            option = option.lower()
+
+            if option in self._handlers:
+                raise ValueError(f'Missing value for option {option}')
+            elif isinstance(self.options.get(option), list):
+                raise ValueError(f'Option {option} specified both with '
+                                 'and without a value')
+
+            self._set_flag(option)
 
     def _parse_options(self, line: str) -> str:
-        """Parse options in this entry"""
+        """Parse options in this entry
+
+           As in OpenSSH, quotes are only allowed around an entire
+           option value. Otherwise, a misplaced quote could cause
+           later options to be treated as part of an earlier value.
+
+        """
 
         idx = 0
         quoted = False
+        closed = False
         escaped = False
         option = ''
 
         for idx, ch in enumerate(line):
+            if closed and ch not in ', \t':
+                raise ValueError('Unexpected data after quote in options')
+
             if escaped:
                 option += ch
                 escaped = False
-            elif ch == '\\':
+            elif ch == '\\' and line.startswith('"', idx + 1):
+                # As in OpenSSH, only a backslash followed by a double
+                # quote is an escape. Any other backslash is literal.
                 escaped = True
             elif ch == '"':
+                if quoted:
+                    closed = True
+                elif option.partition('=')[1:] != ('=', ''):
+                    raise ValueError('Unexpected quote in options')
+
                 quoted = not quoted
             elif quoted:
                 option += ch
@@ -602,6 +694,7 @@ class OptionsParser:
             elif ch == ',':
                 self._add_option(option)
                 option = ''
+                closed = False
             else:
                 option += ch
 
@@ -610,8 +703,6 @@ class OptionsParser:
 
         if quoted:
             raise ValueError('Unbalanced quote in options')
-        elif escaped:
-            raise ValueError('Unbalanced backslash in options')
 
         return line[idx:].strip()
 
@@ -676,7 +767,7 @@ class _RecordMeta(type):
             env = {f'_default_{i}': v for i, v in enumerate(slots.values())}
 
             exec(f'def __init__(self{params}):\n' # pylint: disable=exec-used
-                 f'{body}', env)
+                 f'{body}', env) # nosec B102
 
             ns.setdefault('__init__', env['__init__'])
 
@@ -808,7 +899,7 @@ class IllegalUserName(DisconnectError):
     """SSH illegal user name
 
        This exception is raised when an error occurs while processing
-       the username sent during the SSL handshake.
+       the username sent during the SSH handshake.
 
        :param reason:
            Details about the illegal username
@@ -868,7 +959,7 @@ class PermissionDenied(DisconnectError):
        remaining to complete SSH client authentication.
 
        :param reason:
-           Details about the SSH protocol error detected
+           Details about the authentication failure
        :param lang: (optional)
            The language the reason is in
        :type reason: `str`

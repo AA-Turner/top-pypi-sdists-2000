@@ -22,6 +22,7 @@
 
 import asyncio
 import os
+import sys
 import tempfile
 import unittest
 from signal import SIGINT
@@ -31,6 +32,8 @@ from unittest.mock import patch
 import asyncssh
 
 from asyncssh.constants import DEFAULT_LANG, MSG_USERAUTH_REQUEST
+from asyncssh.listener import create_unix_forward_listener
+from asyncssh.constants import MSG_CHANNEL_OPEN
 from asyncssh.constants import MSG_CHANNEL_OPEN_CONFIRMATION
 from asyncssh.constants import MSG_CHANNEL_OPEN_FAILURE
 from asyncssh.constants import MSG_CHANNEL_WINDOW_ADJUST
@@ -45,10 +48,34 @@ from asyncssh.stream import SSHTunTapStreamSession
 from asyncssh.tuntap import SSH_TUN_MODE_POINTTOPOINT, SSH_TUN_MODE_ETHERNET
 
 from .server import Server, ServerTestCase
-from .util import asynctest, echo, make_certificate
+from .util import asynctest, echo, make_certificate, track_calls
+from .util import wait_for_condition
 
 PTY_OP_PARTIAL = 158
 PTY_OP_NO_END = 159
+
+class _DuplicateChanServerConnection(asyncssh.SSHServerConnection):
+    """Test server confirming every channel open with channel number 0"""
+
+    def send_channel_open_confirmation(self, send_chan, recv_chan,
+                                       recv_window, recv_pktsize, *result_args):
+        """Send a channel open confirmation using channel number 0"""
+
+        super().send_channel_open_confirmation(send_chan, 0, recv_window,
+                                               recv_pktsize, *result_args)
+
+
+class _ExcRecordingClient(asyncssh.SSHClient):
+    """Client which records the exception which closed the connection"""
+
+    def __init__(self):
+        self.exc = None
+
+    def connection_lost(self, exc):
+        """Record the exception which closed the connection"""
+
+        self.exc = exc
+
 
 class _ClientChannel(asyncssh.SSHClientChannel):
     """Patched SSH client channel for unit testing"""
@@ -296,10 +323,12 @@ class _ChannelServer(Server):
 
             if agent_path:
                 async with asyncssh.connect_agent(agent_path) as agent:
-                    await asyncio.sleep(0.1)
                     stdout.write(str(len(await agent.get_keys())) + '\n')
             else:
                 stdout.channel.exit(1)
+        elif action == 'agent_path':
+            stdout.write(str(stdin.channel.get_agent_path()) + '\n')
+            await stdin.read()
         elif action == 'rejected_agent':
             agent_path = stdin.channel.get_agent_path()
             stdout.write(str(bool(agent_path)) + '\n')
@@ -436,6 +465,24 @@ class _ChannelServer(Server):
             except asyncssh.TerminalSizeChanged as exc:
                 size = (exc.width, exc.height, exc.pixwidth, exc.pixheight)
                 stdin.channel.exit_with_signal('ABRT', False, str(size))
+        elif action == 'size_changes':
+            chan = stdin.channel
+            await wait_for_condition(
+                lambda: chan.get_terminal_size() == (300, 24, 0, 0))
+
+            sizes = []
+
+            while True:
+                try:
+                    await stdin.readline()
+                    break
+                except asyncssh.TerminalSizeChanged as exc:
+                    sizes.append((exc.width, exc.height))
+
+            stdout.write(f'{sizes}\n')
+            stdout.write_eof()
+        elif action == 'unread':
+            await stdin.channel.wait_closed()
         elif action == 'exit_status':
             stdin.channel.exit(1)
         elif action == 'multiple_exit_statuses':
@@ -486,7 +533,7 @@ class _ChannelServer(Server):
             stdin.channel.send_packet(MSG_CHANNEL_EOF)
             stdout.write('xxx')
         elif action == 'data_after_close':
-            await asyncio.sleep(0.1)
+            await stdin.read(1)
             stdout.write('xxx')
         elif action == 'ext_data_after_eof':
             stdin.channel.send_packet(MSG_CHANNEL_EOF)
@@ -495,11 +542,11 @@ class _ChannelServer(Server):
             stdin.channel.send_packet(MSG_CHANNEL_EXTENDED_DATA,
                                       UInt32(255), String(''))
         elif action == 'double_eof':
-            await asyncio.sleep(0.1)
+            await stdin.read(1)
             stdin.channel.send_packet(MSG_CHANNEL_EOF)
             stdin.channel.write_eof()
         elif action == 'double_close':
-            await asyncio.sleep(0.1)
+            await stdin.read(1)
             stdout.write('xxx')
             stdin.channel.send_packet(MSG_CHANNEL_CLOSE)
         elif action == 'request_after_close':
@@ -523,7 +570,7 @@ class _ChannelServer(Server):
         """Close the connection during a channel open"""
 
         self._conn.close()
-        await asyncio.sleep(0.1)
+        await self._conn.wait_closed()
         return _EchoServerSession()
 
     def begin_auth(self, username):
@@ -734,6 +781,15 @@ class _TestChannel(ServerTestCase):
             with self.assertRaises(asyncssh.ChannelOpenError):
                 await _create_session(conn)
 
+    async def _wait_paused_close(self, chan):
+        """Wait for the server to close a channel with reading paused"""
+
+        with track_calls('asyncssh.channel.SSHChannel._close_received') as \
+                closed:
+            chan.pause_reading()
+            chan.write('\n')
+            await wait_for_condition(lambda: chan in closed)
+
     @asynctest
     async def test_inbound_conn_close_while_read_paused(self):
         """Test inbound connection close while reading is paused"""
@@ -743,7 +799,7 @@ class _TestChannel(ServerTestCase):
 
             chan.pause_reading()
             chan.write('\n')
-            await asyncio.sleep(0.1)
+            await conn.wait_closed()
             conn.close()
 
             await chan.wait_closed()
@@ -755,9 +811,7 @@ class _TestChannel(ServerTestCase):
         async with self.connect() as conn:
             chan, _ = await _create_session(conn, 'close')
 
-            chan.pause_reading()
-            chan.write('\n')
-            await asyncio.sleep(0.1)
+            await self._wait_paused_close(chan)
             conn.close()
 
             await chan.wait_closed()
@@ -769,9 +823,7 @@ class _TestChannel(ServerTestCase):
         async with self.connect() as conn:
             chan, _ = await _create_session(conn, 'close')
 
-            chan.pause_reading()
-            chan.write('\n')
-            await asyncio.sleep(0.1)
+            await self._wait_paused_close(chan)
             chan.close()
 
             await chan.wait_closed()
@@ -824,6 +876,65 @@ class _TestChannel(ServerTestCase):
             await chan.wait_closed()
 
     @asynctest
+    async def test_duplicate_channel_open(self):
+        """Test channel open reusing a channel number already in use"""
+
+        conn, client = await self.create_connection(_ExcRecordingClient)
+
+        async with conn:
+            chan, _ = await _create_session(conn, 'echo')
+
+            # pylint: disable-next=protected-access
+            recv_chan = chan._recv_chan
+
+            conn.send_packet(MSG_CHANNEL_OPEN, String('session'),
+                             UInt32(recv_chan), UInt32(2048), UInt32(32768))
+
+            await conn.wait_closed()
+
+        self.assertIsInstance(client.exc, asyncssh.ProtocolError)
+        self.assertIn('already in use', client.exc.reason)
+
+    @asynctest
+    async def test_duplicate_channel_open_confirmation(self):
+        """Test open confirmation reusing a channel number already in use"""
+
+        with patch('asyncssh.connection.SSHServerConnection',
+                   _DuplicateChanServerConnection):
+            async with self.connect() as conn:
+                await _create_session(conn, 'echo')
+
+                with self.assertRaises(asyncssh.ChannelOpenError):
+                    await _create_session(conn, 'echo')
+
+                await conn.wait_closed()
+
+    @asynctest
+    async def test_channel_number_reuse(self):
+        """Test reusing a channel number after the channel is closed"""
+
+        async with self.connect() as conn:
+            chan, _ = await _create_session(conn, 'echo')
+
+            # pylint: disable-next=protected-access
+            recv_chan = chan._recv_chan
+
+            chan.close()
+            await chan.wait_closed()
+
+            # pylint: disable-next=protected-access
+            conn._next_recv_chan = recv_chan
+
+            chan, _ = await _create_session(conn, 'echo')
+
+            # pylint: disable-next=protected-access
+            self.assertEqual(chan._recv_chan, recv_chan)
+
+            chan.write('test\n')
+            chan.write_eof()
+            await chan.wait_closed()
+
+    @asynctest
     async def test_unknown_channel_request(self):
         """Test sending unknown channel request"""
 
@@ -854,6 +965,39 @@ class _TestChannel(ServerTestCase):
 
                 chan.send_request(b'delayed')
                 chan.send_request(b'delayed')
+
+    @asynctest
+    async def test_queued_channel_requests(self):
+        """Test many channel requests queued behind a delayed request"""
+
+        with patch('asyncssh.connection.SSHClientChannel', _ClientChannel), \
+                patch('asyncssh.channel._MAX_QUEUED_REQUESTS', 2000):
+            async with self.connect() as conn:
+                chan, _ = await _create_session(conn)
+
+                chan.send_request(b'delayed')
+
+                results = await asyncio.gather(
+                    *(chan.make_request('unknown') for _ in range(1500)))
+
+                self.assertEqual(set(results), {False})
+                self.assertFalse(await chan.make_request('unknown'))
+
+    @asynctest
+    async def test_too_many_queued_channel_requests(self):
+        """Test exceeding the limit on queued channel requests"""
+
+        with patch('asyncssh.connection.SSHClientChannel', _ClientChannel), \
+                patch('asyncssh.channel._MAX_QUEUED_REQUESTS', 4):
+            async with self.connect() as conn:
+                chan, _ = await _create_session(conn)
+
+                chan.send_request(b'delayed')
+
+                for _ in range(4):
+                    chan.send_request(b'unknown')
+
+                await asyncio.wait_for(conn.wait_closed(), 5)
 
     @asynctest
     async def test_invalid_channel_response(self):
@@ -921,7 +1065,6 @@ class _TestChannel(ServerTestCase):
 
         async with self.connect() as conn:
             chan, _ = await _create_session(conn)
-            await asyncio.sleep(0.1)
             chan.resume_reading()
             chan.close()
 
@@ -948,6 +1091,20 @@ class _TestChannel(ServerTestCase):
             result = ''.join(session.recv_buf[None])
             self.assertEqual(result, '3\n')
 
+    @unittest.skipIf(sys.platform == 'win32',
+                     'skip UNIX domain socket tests on Windows')
+    @asynctest
+    async def test_agent_forwarding_connect_failure(self):
+        """Test failure to connect to the agent being forwarded"""
+
+        async with self.connect(username='ckey',
+                                agent_forwarding='xxx') as conn:
+            chan, session = await _create_session(conn, 'agent')
+
+            await chan.wait_closed()
+
+            self.assertEqual(session.exit_status, 1)
+
     @asynctest
     async def test_agent_forwarding_sock(self):
         """Test SSH agent forwarding via UNIX domain socket"""
@@ -963,6 +1120,76 @@ class _TestChannel(ServerTestCase):
 
             result = ''.join(session.recv_buf[None])
             self.assertEqual(result, '3\n')
+
+    @asynctest
+    async def test_agent_forwarding_concurrent(self):
+        """Test SSH agent forwarding requests from concurrent sessions"""
+
+        async def _delayed_create_listener(*args):
+            """Delay agent listener creation until it's requested 4 times"""
+
+            nonlocal created
+
+            await wait_for_condition(lambda: len(requests) == 4)
+            created += 1
+            return await create_unix_forward_listener(*args)
+
+        created = 0
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        with patch('asyncssh.connection.create_unix_forward_listener',
+                   _delayed_create_listener), \
+                track_calls('asyncssh.connection.SSHServerConnection.'
+                            'create_agent_listener') as requests:
+            async with self.connect(username='ckey',
+                                    agent_forwarding=True) as conn:
+                sessions = await asyncio.gather(
+                    *(_create_session(conn, 'agent_path') for _ in range(4)))
+
+                paths = set()
+
+                for chan, session in sessions:
+                    chan.write_eof()
+                    await chan.wait_closed()
+                    paths.add(''.join(session.recv_buf[None]))
+
+        self.assertEqual(created, 1)
+        self.assertEqual(len(paths), 1)
+        self.assertNotEqual(paths.pop(), 'None\n')
+
+    @asynctest
+    async def test_agent_forwarding_conn_close_during_setup(self):
+        """Test connection closing during SSH agent listener setup"""
+
+        async def _delayed_create_listener(conn, loop, coro, path):
+            """Close the connection during agent listener creation"""
+
+            listener = await create_unix_forward_listener(conn, loop,
+                                                          coro, path)
+            paths.append(path)
+
+            conn.close()
+            await conn.wait_closed()
+            return listener
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        paths = []
+
+        with patch('asyncssh.connection.create_unix_forward_listener',
+                   _delayed_create_listener):
+            async with self.connect(username='ckey',
+                                    agent_forwarding=True) as conn:
+                with self.assertRaises((asyncssh.Error, OSError)):
+                    await _create_session(conn, 'agent_path')
+
+        self.assertEqual(len(paths), 1)
+
+        await wait_for_condition(
+            lambda: not os.path.exists(os.path.dirname(paths[0])))
 
     @asynctest
     async def test_rejected_session(self):
@@ -1097,7 +1324,7 @@ class _TestChannel(ServerTestCase):
 
     @asynctest
     async def test_request_pty_multiple_times(self):
-        """Test requesting multiple a PTY multiple times"""
+        """Test requesting a PTY multiple times"""
 
         with patch('asyncssh.connection.SSHClientChannel', _ClientChannel):
             async with self.connect() as conn:
@@ -1581,6 +1808,37 @@ class _TestChannel(ServerTestCase):
             self.assertEqual(session.exit_signal_msg, '(80, 24, 480, 240)')
 
     @asynctest
+    async def test_unread_terminal_size_changes(self):
+        """Test consecutive unread terminal size changes being merged"""
+
+        async with self.connect() as conn:
+            stdin, stdout, _ = await conn.open_session('size_changes')
+
+            for width in range(1, 301):
+                stdin.channel.change_terminal_size(width, 24)
+
+            stdin.write('\n')
+            self.assertEqual(await stdout.read(), '[(300, 24)]\n')
+
+    @asynctest
+    async def test_unread_signal_limit(self):
+        """Test limit on the number of unread signals"""
+
+        async with self.connect() as conn:
+            chan, _ = await _create_session(conn, 'unread')
+
+            for _ in range(256):
+                chan.send_signal('INT')
+
+            # Confirm the connection is still open after reaching the limit
+            chan2, _ = await _create_session(conn)
+            chan2.close()
+            await chan2.wait_closed()
+
+            chan.send_signal('INT')
+            await asyncio.wait_for(conn.wait_closed(), 5)
+
+    @asynctest
     async def test_exit_status(self):
         """Test receiving exit status"""
 
@@ -1800,7 +2058,6 @@ class _TestChannel(ServerTestCase):
 
             chan.write(4*1025*1024*'\0')
             chan.close()
-            await asyncio.sleep(0.2)
             await chan.wait_closed()
 
     @asynctest
@@ -1828,6 +2085,7 @@ class _TestChannel(ServerTestCase):
         async with self.connect() as conn:
             chan, _ = await _create_session(conn, 'double_eof')
 
+            chan.write('\n')
             await chan.wait_closed()
 
     @asynctest
@@ -1837,7 +2095,8 @@ class _TestChannel(ServerTestCase):
         async with self.connect() as conn:
             chan, _ = await _create_session(conn, 'double_close')
             chan.pause_reading()
-            await asyncio.sleep(0.2)
+            chan.write('\n')
+            await conn.wait_closed()
             chan.resume_reading()
 
             await chan.wait_closed()
@@ -1959,7 +2218,7 @@ class _TestChannelNoPTY(ServerTestCase):
 
     @asynctest
     async def test_shell_pty(self):
-        """Test starting a shell that request a PTY"""
+        """Test starting a shell that requests a PTY"""
 
         async with self.connect() as conn:
             with self.assertRaises(asyncssh.ChannelOpenError):
@@ -2295,7 +2554,7 @@ class _TestChannelNoAgentForwarding(ServerTestCase):
 
     @asynctest
     async def test_agent_forwarding_disallowed(self):
-        """Test starting a shell that request a PTY"""
+        """Test agent forwarding being disallowed"""
 
         async with self.connect(agent_forwarding=True) as conn:
             result = await conn.run('agent')

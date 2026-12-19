@@ -227,7 +227,16 @@ class CompletionFinder:
             _io.debug_stream = sys.stderr
         debug()
 
-    def _get_completions(self, comp_words, cword_prefix, cword_prequote, last_wordbreak_pos, word_before_quote=""):
+    def _get_completions(
+        self,
+        comp_words,
+        cword_prefix,
+        cword_prequote,
+        last_wordbreak_pos,
+        word_before_quote="",
+        *,
+        require_prefix=False,
+    ):
         active_parsers = self._patch_argument_parser()
 
         assert self._parser is not None
@@ -253,6 +262,12 @@ class CompletionFinder:
 
         completions = self.collect_completions(active_parsers, parsed_args, cword_prefix)
         completions = self.filter_completions(completions)
+        if require_prefix:
+            # rl_complete appends only the suffix, so check the prefix before quoting changes the candidates.
+            completions = [c for c in completions if c.startswith(cword_prefix)]
+            self._display_completions = {
+                c: self._display_completions[c] for c in completions if c in self._display_completions
+            }
         if (
             word_before_quote
             and os.environ.get("_ARGCOMPLETE_SHELL") == "bash"
@@ -505,8 +520,13 @@ class CompletionFinder:
         debug("all active parsers:", active_parsers)
         active_parser = active_parsers[-1]
         debug("active_parser:", active_parser)
-        if self.always_complete_options or (len(cword_prefix) > 0 and cword_prefix[0] in active_parser.prefix_chars):
-            completions += self._get_option_completions(active_parser, cword_prefix)
+        is_option = bool(cword_prefix) and cword_prefix[0] in active_parser.prefix_chars
+        if self.always_complete_options or is_option:
+            option_prefix = cword_prefix
+            if is_option and "=" not in cword_prefix and os.environ.get("_ARGCOMPLETE_SHELL") == "zsh":
+                # Let zsh apply its matching rules to option names with the same prefix character.
+                option_prefix = cword_prefix[0]
+            completions += self._get_option_completions(active_parser, option_prefix)
         debug("optional options:", completions)
 
         next_positional = self._get_next_positional()
@@ -566,38 +586,37 @@ class CompletionFinder:
         self, completions: list[str], cword_prequote: str, last_wordbreak_pos: int | None
     ) -> list[str]:
         """
-        If the word under the cursor started with a quote (as indicated by a nonempty ``cword_prequote``), escapes
-        occurrences of that quote character in the completions, and adds the quote to the beginning of each completion.
-        Otherwise, escapes all characters that bash splits words on (``COMP_WORDBREAKS``), and removes portions of
-        completions before the first colon if (``COMP_WORDBREAKS``) contains a colon.
+        For Bash, escape the completions according to the current quote and ``COMP_WORDBREAKS``.
+        For zsh, escape the values for ``_describe`` and let the shell quote them on insertion.
 
         If there is only one completion, and it doesn't end with a **continuation character** (``/``, ``:``, or ``=``),
         adds a space after the completion.
 
         This method is exposed for overriding in subclasses; there is no need to use it directly.
         """
-        if os.environ.get("_ARGCOMPLETE_SHELL") == "powershell":
+        shell = os.environ.get("_ARGCOMPLETE_SHELL")
+        if shell == "powershell":
             # PowerShell replaces the whole token, including any opening quote.
             # Its shell integration quotes these raw values with PowerShell's own escaping API.
             return completions
 
         original_completions = completions
-        special_chars = "\\"
-        # If the word under the cursor was quoted, escape the quote char.
-        # Otherwise, escape all special characters and specially handle all COMP_WORDBREAKS chars.
-        if cword_prequote == "":
+        if cword_prequote == "" and last_wordbreak_pos is not None:
             # Bash mangles completions which contain characters in COMP_WORDBREAKS.
             # This workaround has the same effect as __ltrim_colon_completions in bash_completion
             # (extended to characters other than the colon).
-            if last_wordbreak_pos is not None:
-                completions = [c[last_wordbreak_pos + 1 :] for c in completions]
+            completions = [c[last_wordbreak_pos + 1 :] for c in completions]
+
+        special_chars = "\\"
+        if shell == "zsh":
+            # _describe treats backslashes as escapes and colons as description separators.
+            special_chars += ":"
+        elif shell in ("tcsh", "fish"):
+            special_chars = ""
+        elif cword_prequote == "":
             special_chars += "();<>|&!`$*?[]{} \t\n\"'"
         elif cword_prequote == '"':
             special_chars += '"`$!'
-
-        if os.environ.get("_ARGCOMPLETE_SHELL") in ("tcsh", "fish"):
-            # tcsh and fish escapes special characters itself.
-            special_chars = ""
         elif cword_prequote == "'":
             # Nothing can be escaped in single quotes, so we need to close
             # the string, escape the single quote, then open a new string.
@@ -605,10 +624,6 @@ class CompletionFinder:
             completions = [c.replace("'", r"'\''") for c in completions]
 
         escape_char = "\\"
-        if os.environ.get("_ARGCOMPLETE_SHELL") == "zsh":
-            # zsh uses colon as a separator between a completion and its description.
-            special_chars += ":"
-
         escaped_completions = []
         for completion in completions:
             escaped_completion = completion
@@ -642,6 +657,8 @@ class CompletionFinder:
         """
         Alternate entry point for using the argcomplete completer in a readline-based REPL. See also
         `rlcompleter <https://docs.python.org/3/library/rlcompleter.html#completer-objects>`_.
+        Readline completions must start with the typed prefix, even when a custom validator accepts other matches.
+
         Usage:
 
         .. code-block:: python
@@ -658,7 +675,9 @@ class CompletionFinder:
         if state == 0:
             cword_prequote, cword_prefix, _cword_suffix, comp_words, first_colon_pos = split_line(text)
             comp_words.insert(0, sys.argv[0])
-            matches = self._get_completions(comp_words, cword_prefix, cword_prequote, first_colon_pos)
+            matches = self._get_completions(
+                comp_words, cword_prefix, cword_prequote, first_colon_pos, require_prefix=True
+            )
             self._rl_matches = [text + match[len(cword_prefix) :] for match in matches]
 
         if state < len(self._rl_matches):

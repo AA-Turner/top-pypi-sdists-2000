@@ -16,7 +16,8 @@ def _escape_re(string):
     return re.sub(r"([.?*+^$[\]\\(){}|-])", r"\\\1", string)
 
 
-def _is_anchored(regex):
+# Only called on Python 3.10; the coverage upload runs on 3.12.
+def _is_anchored(regex):  # pragma: no cover
     """Whether a validator regex can only match at the start of the text.
 
     Only a top-level leading ``^`` or ``\\A`` counts. Anything else, such as
@@ -343,6 +344,8 @@ class LinkifyIt:
 
         if not self._tlds_replaced:
             tlds.append(self.tlds_2ch_src_re)
+        # Ignore case within ASCII only for ASCII TLDs, like linkify-it.
+        tlds = [f"(?a:{tld})" if tld.isascii() else tld for tld in tlds]
         tlds.append(self.re["src_xn"])
 
         self.re["src_tlds"] = "|".join(tlds)
@@ -722,7 +725,7 @@ class LinkifyIt:
         _list = list_tlds if isinstance(list_tlds, list) else [list_tlds]
 
         if not keep_old:
-            self._tlds = _list
+            self._tlds = _list.copy()
             self._tlds_replaced = True
             self._compile()
             return self

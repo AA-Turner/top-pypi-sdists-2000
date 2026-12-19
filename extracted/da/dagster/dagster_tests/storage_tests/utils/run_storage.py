@@ -167,8 +167,8 @@ class TestRunStorage:
         assert run.tags.get("foo") == "bar"
         assert storage.has_run(run_id)
         fetched_run = _get_run_by_id(storage, run_id)
-        assert fetched_run.run_id == run_id  # ty: ignore[unresolved-attribute]
-        assert fetched_run.job_name == "some_pipeline"  # ty: ignore[unresolved-attribute]
+        assert fetched_run.run_id == run_id  # ty: ignore[missing-attribute, missing-union-attribute]
+        assert fetched_run.job_name == "some_pipeline"  # ty: ignore[missing-attribute, missing-union-attribute]
 
     def test_clear(self, storage):
         if not self.can_delete_runs():
@@ -778,7 +778,7 @@ class TestRunStorage:
         )
 
         run = _get_run_by_id(storage, one)
-        assert run.tags[RUN_FAILURE_REASON_TAG] == RunFailureReason.RUN_EXCEPTION.value  # ty: ignore[unresolved-attribute]
+        assert run.tags[RUN_FAILURE_REASON_TAG] == RunFailureReason.RUN_EXCEPTION.value  # ty: ignore[missing-attribute, missing-union-attribute]
 
     def _get_run_event_entry(self, dagster_event: DagsterEvent, run_id: str):
         return dg.EventLogEntry(
@@ -1431,6 +1431,32 @@ class TestRunStorage:
         assert len(storage.get_backfills()) == 1
         assert len(storage.get_backfills(status=BulkActionStatus.REQUESTED)) == 0
 
+    def test_get_backfill_status(self, storage: RunStorage):
+        origin = self.fake_partition_set_origin("fake_partition_set")
+        assert storage.get_backfill_status("missing") is None
+
+        one = PartitionBackfill(
+            "one",
+            partition_set_origin=origin,
+            status=BulkActionStatus.REQUESTED,
+            partition_names=["a", "b", "c"],
+            from_failure=False,
+            tags={},
+            backfill_timestamp=time.time(),
+        )
+
+        def assert_status(status: BulkActionStatus) -> None:
+            assert storage.get_backfill_status(one.backfill_id) == status
+            backfill = storage.get_backfill(one.backfill_id)
+            assert backfill and backfill.status == status
+
+        storage.add_backfill(one)
+        assert_status(BulkActionStatus.REQUESTED)
+
+        for status in [BulkActionStatus.CANCELING, BulkActionStatus.COMPLETED_SUCCESS]:
+            storage.update_backfill(one.with_status(status=status))
+            assert_status(status)
+
     def test_backfill_status_filtering(self, storage: RunStorage):
         origin = self.fake_partition_set_origin("fake_partition_set")
         backfills = storage.get_backfills()
@@ -1797,7 +1823,7 @@ class TestRunStorage:
 
         instance.handle_new_event(self._get_run_event_entry(dagster_job_start_event, run_id))
 
-        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTED  # ty: ignore[unresolved-attribute]
+        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTED  # ty: ignore[missing-attribute, missing-union-attribute]
 
         instance.handle_new_event(
             self._get_run_event_entry(
@@ -1814,7 +1840,7 @@ class TestRunStorage:
             )
         )
 
-        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTED  # ty: ignore[unresolved-attribute]
+        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTED  # ty: ignore[missing-attribute, missing-union-attribute]
 
         instance.handle_new_event(
             self._get_run_event_entry(
@@ -1831,7 +1857,7 @@ class TestRunStorage:
             )
         )
 
-        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.SUCCESS  # ty: ignore[unresolved-attribute]
+        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.SUCCESS  # ty: ignore[missing-attribute, missing-union-attribute]
 
     def test_handle_run_event_suspend_and_resume(self, storage, instance):
         run_id = make_new_run_id()
@@ -1874,6 +1900,48 @@ class TestRunStorage:
 
         _report(DagsterEventType.RUN_SUCCESS)
         assert _record().dagster_run.status == DagsterRunStatus.SUCCESS
+
+    def test_report_dagster_event_if_status(self, storage, instance):
+        run_id = make_new_run_id()
+        storage.add_run(
+            create_dagster_run(
+                job_name="pipeline_name",
+                run_id=run_id,
+                status=DagsterRunStatus.STARTING,
+                tags={"attempt": "2"},
+            )
+        )
+
+        def _resume_if(status: DagsterRunStatus, tags: dict[str, str]) -> bool:
+            return instance.report_dagster_event_if_status(
+                DagsterEvent(
+                    event_type_value=DagsterEventType.RUN_RESUMED.value,
+                    job_name="pipeline_name",
+                ),
+                run_id,
+                expected_status=status,
+                expected_tags=tags,
+            )
+
+        def _resumed_count() -> int:
+            return len(
+                instance.get_records_for_run(run_id, of_type=DagsterEventType.RUN_RESUMED).records
+            )
+
+        assert not _resume_if(DagsterRunStatus.SUSPENDED, {"attempt": "2"})
+        assert not _resume_if(DagsterRunStatus.STARTING, {"attempt": "1"})
+        assert not _resume_if(DagsterRunStatus.STARTING, {"other": "2"})
+        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTING  # ty: ignore[missing-attribute, missing-union-attribute]
+        assert _resumed_count() == 0
+
+        assert _resume_if(DagsterRunStatus.STARTING, {"attempt": "2"})
+        assert _get_run_by_id(storage, run_id).status == DagsterRunStatus.STARTED  # ty: ignore[missing-attribute, missing-union-attribute]
+        assert _resumed_count() == 1
+
+        # The first write moved the run to STARTED, so a second one with the same conditions
+        # writes nothing.
+        assert not _resume_if(DagsterRunStatus.STARTING, {"attempt": "2"})
+        assert _resumed_count() == 1
 
     def test_run_record_stats(self, storage, instance):
         assert storage

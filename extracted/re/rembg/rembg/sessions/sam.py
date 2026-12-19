@@ -2,18 +2,36 @@ import os
 from copy import deepcopy
 from typing import Any, List
 
+import fastjsonschema
 import numpy as np
 import onnxruntime as ort
-import pooch
-from jsonschema import validate
 from PIL import Image
 from PIL.Image import Image as PILImage
 from scipy.ndimage import map_coordinates
 
+from .. import download
 from .base import BaseSession
 
 _INPUT_SIZE = (684, 1024)
 _DEFAULT_PROMPT = object()
+
+# Raises fastjsonschema.JsonSchemaValueException, a ValueError subclass.
+_check_prompt = fastjsonschema.compile(
+    {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "type": {"type": "string"},
+                "label": {"type": "integer"},
+                "data": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                },
+            },
+        },
+    }
+)
 
 
 def warp_affine(
@@ -116,21 +134,7 @@ def _validated_prompt(prompt: Any, original_size: tuple[int, int]) -> Any:
             {"type": "point", "label": 1, "data": [int(width / 2), int(height / 2)]}
         ]
 
-    schema = {
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-                "type": {"type": "string"},
-                "label": {"type": "integer"},
-                "data": {
-                    "type": "array",
-                    "items": {"type": "number"},
-                },
-            },
-        },
-    }
-    validate(instance=prompt, schema=schema)
+    _check_prompt(prompt)
     return prompt
 
 
@@ -283,15 +287,21 @@ class SamSession(BaseSession):
         """
         self.model_name = model_name
 
+        providers = self._select_providers(kwargs)
+
         paths = self.__class__.download_models(*args, **kwargs)
         self.encoder = ort.InferenceSession(
             str(paths[0]),
             sess_options=sess_opts,
+            providers=providers,
         )
         self.decoder = ort.InferenceSession(
             str(paths[1]),
             sess_options=sess_opts,
+            providers=providers,
         )
+
+        self._warn_on_provider_fallback(providers, [self.encoder, self.decoder])
 
     def predict(
         self,
@@ -398,7 +408,7 @@ class SamSession(BaseSession):
 
         target = cls.model_dir(*args, **kwargs)
 
-        pooch.retrieve(
+        download.retrieve(
             f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/{fname_encoder}",
             known_hash(fname_encoder),
             fname=fname_encoder,
@@ -406,7 +416,7 @@ class SamSession(BaseSession):
             progressbar=True,
         )
 
-        pooch.retrieve(
+        download.retrieve(
             f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/{fname_decoder}",
             known_hash(fname_decoder),
             fname=fname_decoder,
@@ -420,7 +430,7 @@ class SamSession(BaseSession):
             content = bytearray()
 
             for i in range(1, 4):
-                pooch.retrieve(
+                download.retrieve(
                     f"https://github.com/danielgatis/rembg/releases/download/v0.0.0/sam_vit_h_4b8939.encoder_data.{i}.bin",
                     known_hash(f"sam_vit_h_4b8939.encoder_data.{i}.bin"),
                     fname=f"sam_vit_h_4b8939.encoder_data.{i}.bin",

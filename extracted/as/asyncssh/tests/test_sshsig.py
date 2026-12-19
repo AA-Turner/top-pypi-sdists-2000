@@ -22,11 +22,13 @@
 
 import hashlib
 import os
+import unittest
 
 import asyncssh
 
 from asyncssh.packet import String, UInt32
 
+from .sk_stub import sk_available, patch_sk, sk_user_verified
 from .util import TempDirTestCase, get_test_key
 
 
@@ -58,6 +60,16 @@ class _TestSSHSIG(TempDirTestCase):
         host_cert = ca_key.generate_host_certificate(
             ecdsa_key, 'id', principals=['principal'])
 
+        force_cmd_cert = ca_key.generate_user_certificate(
+            ecdsa_key, 'id', principals=['principal'], force_command='ls')
+
+        source_addr_cert = ca_key.generate_user_certificate(
+            ecdsa_key, 'id', principals=['principal'],
+            source_address=['127.0.0.1'])
+
+        verify_cert = ca_key.generate_user_certificate(
+            ecdsa_key, 'id', principals=['principal'], verify_required=True)
+
         cls._rsa_keypair = rsa_key
         cls._ecdsa_keypair = ecdsa_key
         cls._missing_keypair = missing_key
@@ -66,6 +78,10 @@ class _TestSSHSIG(TempDirTestCase):
         cls._empty_cert_keypair = (ecdsa_key, empty_cert)
         cls._user_cert_keypair = (ecdsa_key, user_cert)
         cls._host_cert_keypair = (ecdsa_key, host_cert)
+        cls._force_cmd_cert_keypair = (ecdsa_key, force_cmd_cert)
+        cls._source_addr_cert_keypair = (ecdsa_key, source_addr_cert)
+        cls._verify_cert_keypair = (ecdsa_key, verify_cert)
+        cls._ca_key = ca_key
 
     @staticmethod
     def _build_signers(signers):
@@ -149,7 +165,7 @@ class _TestSSHSIG(TempDirTestCase):
                'principal', 'file', True),
               ('Exclude namespace', self._rsa_keypair,
                'principal', 'file1', False))),
-            ((('*', 'valid-after=19700101Z,valid_before=29990101Z',
+            ((('*', 'valid-after=19700101Z,valid-before=29990101Z',
                self._rsa_keypair),),
              (('Match valid before/after', self._rsa_keypair,
                'principal', 'file', True),)),
@@ -158,6 +174,12 @@ class _TestSSHSIG(TempDirTestCase):
                'principal', 'file', False),)),
             ((('*', 'valid-before=19700101Z', self._rsa_keypair),),
              (('Fail valid-before', self._rsa_keypair,
+               'principal', 'file', False),)),
+            ((('*', 'Namespaces="file1"', self._rsa_keypair),),
+             (('Fail uppercase namespaces', self._rsa_keypair,
+               'principal', 'file', False),)),
+            ((('*', 'VALID-BEFORE=19700101Z', self._rsa_keypair),),
+             (('Fail uppercase valid-before', self._rsa_keypair,
                'principal', 'file', False),))
         )
 
@@ -180,10 +202,12 @@ class _TestSSHSIG(TempDirTestCase):
 
         tests = (
             ('No valid entries', '\n'),
+            ('Missing end quote', '* xxx="a\n'),
+            ('Data after quoted value', '* xxx="a"b\n'),
             ('Missing key', '*\n'),
             ('Bad key', '* xxx\n'),
             ('Unbalanced quote', '* xxx"\n'),
-            ('Unbalanced backslash', '* xxx\\\n'),
+            ('Trailing backslash', '* xxx\\\n'),
             ('Missing option name', '* =xxx\n')
         )
 
@@ -191,6 +215,60 @@ class _TestSSHSIG(TempDirTestCase):
             with self.subTest(msg):
                 with self.assertRaises(ValueError):
                     asyncssh.import_allowed_signers(data)
+
+    def test_allowed_signers_bad_options(self):
+        """Test allowed signers options which OpenSSH rejects"""
+
+        tests = (
+            ('Misspelled namespaces', 'namespace="file"'),
+            ('Misspelled valid-before', 'valid_before=29990101Z'),
+            ('Unknown option', 'xxx="a"'),
+            ('Unknown flag', 'xxx'),
+            ('Unknown flag then value', 'xxx,xxx="a"'),
+            ('Namespaces without value', 'namespaces'),
+            ('Valid-after without value', 'valid-after'),
+            ('Cert-authority with value', 'cert-authority="a"'),
+            ('Duplicate namespaces', 'namespaces="file",namespaces="git"'),
+            ('Duplicate valid-before',
+             'valid-before=29990101Z,valid-before=19700101Z'),
+            ('Duplicate option with different case',
+             'valid-after=19700101Z,VALID-AFTER=29990101Z'),
+            ('Bad option after good ones',
+             'cert-authority,namespaces="file",valid_after=19700101Z')
+        )
+
+        for msg, options in tests:
+            with self.subTest(msg):
+                with self.assertRaises(ValueError):
+                    asyncssh.import_allowed_signers(self._build_signers(
+                        [('*', options, self._rsa_keypair)]))
+
+        signers = self._build_signers(
+            [('*', 'cert-authority,CERT-AUTHORITY,Namespaces="file"',
+              self._good_cert_keypair)])
+
+        self.assertIsNotNone(asyncssh.import_allowed_signers(signers))
+
+    def test_allowed_signers_skip_unsupported_key(self):
+        """Test allowed signers lines with an unsupported key are skipped"""
+
+        good = self._build_signers([('*', '', self._rsa_keypair)])
+
+        for msg, line in (
+                ('Unknown key type', '* ssh-xxx AAAAB3NzaC1\n'),
+                ('Bad key data', '* ssh-rsa !!!\n'),
+                ('Option and unknown key type',
+                 '* namespaces="file" ssh-xxx AAAAB3NzaC1\n'),
+                ('Bad option and unknown key type',
+                 '* xxx="a" ssh-xxx AAAAB3NzaC1\n'),
+                ('Bad flag then value and unknown key type',
+                 '* xxx,xxx="a" ssh-xxx AAAAB3NzaC1\n')):
+            with self.subTest(msg):
+                signers = asyncssh.import_allowed_signers(line + good)
+
+                self.assertTrue(signers.validate(
+                    self._rsa_keypair.convert_to_public(),
+                    'principal', 'file'))
 
     def test_sshsig_create_errors(self):
         """Test SSHSIG create errors"""
@@ -211,6 +289,35 @@ class _TestSSHSIG(TempDirTestCase):
                     else:
                         asyncssh.create_sshsig(self._rsa_keypair,
                                                b'', **kwargs)
+
+    def test_sshsig_namespace(self):
+        """Test SSHSIG namespace matching"""
+
+        sig = asyncssh.create_sshsig(self._rsa_keypair, b'data',
+                                     namespace='git')
+        signers = self._build_signers([('*', '', self._rsa_keypair)]).encode()
+
+        for msg, kwargs, result in (
+                ('Default namespace', {}, False),
+                ('Matching namespace', {'namespace': 'git'}, True),
+                ('Mismatched namespace', {'namespace': 'file'}, False),
+                ('Namespace case mismatch', {'namespace': 'Git'}, False),
+                ('Namespace pattern', {'namespace': 'g*'}, False),
+                ('Any namespace', {'namespace': None}, True)):
+            with self.subTest(msg):
+                self.assertEqual(asyncssh.validate_sshsig(
+                    b'data', sig, 'principal', signers, **kwargs), result)
+
+    def test_sshsig_any_namespace_signers(self):
+        """Test allowed signers namespaces with any namespace accepted"""
+
+        sig = asyncssh.create_sshsig(self._rsa_keypair, b'data',
+                                     namespace='git')
+        signers = self._build_signers(
+            [('*', 'namespaces="file"', self._rsa_keypair)]).encode()
+
+        self.assertFalse(asyncssh.validate_sshsig(
+            b'data', sig, 'principal', signers, namespace=None))
 
     def test_sshsig_signature_errors(self):
         """Test SSHSIG signature errors"""
@@ -237,6 +344,24 @@ class _TestSSHSIG(TempDirTestCase):
             with self.subTest(msg):
                 self.assertFalse(asyncssh.validate_sshsig(b'', sig, '', b''))
 
+        unsupported_hash = b'SSHSIG' + UInt32(1) + \
+            String(self._rsa_keypair.public_data) + String('file') + \
+            String(b'') + String(b'xxx') + String(b'')
+
+        empty_namespace = b'SSHSIG' + UInt32(1) + \
+            String(self._rsa_keypair.public_data) + String('') + \
+            String(b'') + String(b'sha256') + String(b'')
+
+        for msg, sig, kwargs in (
+                ('Unsupported hash', unsupported_hash, {}),
+                ('Empty namespace', empty_namespace, {'namespace': None}),
+                ('Incorrect hash size',
+                 asyncssh.create_sshsig(self._rsa_keypair, b''),
+                 {'is_hashed': True})):
+            with self.subTest(msg):
+                self.assertFalse(asyncssh.validate_sshsig(
+                    b'', sig, '', b'', **kwargs))
+
     def test_sshsig_validate_errors(self):
         """Test SSHSIG validate errors"""
 
@@ -245,7 +370,11 @@ class _TestSSHSIG(TempDirTestCase):
             ('Mismatched CA principal', 'xxx', self._good_cert_keypair),
             ('Expired certificate', 'principal', self._bad_cert_keypair),
             ('Empty certificate principals', 'principal',
-             self._empty_cert_keypair)
+             self._empty_cert_keypair),
+            ('Certificate force-command', 'principal',
+             self._force_cmd_cert_keypair),
+            ('Certificate source-address', 'principal',
+             self._source_addr_cert_keypair)
         )
 
         data = os.urandom(256)
@@ -283,6 +412,26 @@ class _TestSSHSIG(TempDirTestCase):
                                              allowed_signers.encode()),
                     sig_alg in (b'rsa-sha2-256', b'rsa-sha2-512'))
 
+    def test_sshsig_ca_signature_alg(self):
+        """Test SSHSIG validation checking the CA signature algorithm"""
+
+        data = os.urandom(256)
+        rsa_key, _ = self._good_cert_keypair
+
+        for sig_alg, result in (('rsa-sha2-256', True), ('ssh-rsa', False)):
+            with self.subTest(sig_alg=sig_alg):
+                cert = rsa_key.generate_user_certificate(
+                    rsa_key, 'id', principals=['principal'], sig_alg=sig_alg)
+                keypair = (rsa_key, cert)
+
+                allowed_signers = self._build_signers(
+                    (('principal', 'cert-authority', keypair),))
+
+                sig = asyncssh.create_sshsig(keypair, data)
+
+                self.assertEqual(asyncssh.validate_sshsig(
+                    data, sig, 'principal', allowed_signers.encode()), result)
+
     def test_sshsig_host_cert(self):
         """Test SSHSIG validation rejecting a host certificate"""
 
@@ -306,6 +455,43 @@ class _TestSSHSIG(TempDirTestCase):
 
         self.assertFalse(asyncssh.validate_sshsig(
             data, sig, 'principal', allowed_signers.encode()))
+
+    def test_sshsig_verify_required_non_sk(self):
+        """Test SSHSIG cert requiring verification with a non-SK key"""
+
+        self._check_sshsig(self._verify_cert_keypair)
+
+    @unittest.skipUnless(sk_available, 'security key support not available')
+    @patch_sk([2])
+    def test_sshsig_verify_required(self):
+        """Test SSHSIG cert requiring user verification with an SK key"""
+
+        sk_key = get_test_key('sk-ssh-ed25519@openssh.com')
+
+        data = os.urandom(256)
+
+        for verify_required in (False, True):
+            cert = self._ca_key.generate_user_certificate(
+                sk_key, 'id', principals=['principal'],
+                verify_required=verify_required)
+
+            keypair = (sk_key, cert)
+
+            allowed_signers = self._build_signers(
+                (('principal', 'cert-authority', keypair),)).encode()
+
+            for user_verified in (False, True):
+                with self.subTest(verify_required=verify_required,
+                                  user_verified=user_verified):
+                    if user_verified:
+                        with sk_user_verified():
+                            sig = asyncssh.create_sshsig(keypair, data)
+                    else:
+                        sig = asyncssh.create_sshsig(keypair, data)
+
+                    self.assertEqual(asyncssh.validate_sshsig(
+                        data, sig, 'principal', allowed_signers),
+                        user_verified or not verify_required)
 
     def test_sshsig(self):
         """Test creating and verifying SSHSIG signatures"""

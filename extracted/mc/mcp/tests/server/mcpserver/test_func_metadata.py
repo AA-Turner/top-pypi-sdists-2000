@@ -3,21 +3,37 @@
 # pyright: reportMissingParameterType=false
 # pyright: reportUnknownArgumentType=false
 # pyright: reportUnknownLambdaType=false
+# pyright: reportMissingTypeArgument=false
+# pyright: reportUnknownVariableType=false
+import typing
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, Final, NamedTuple, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, Final, NamedTuple, NotRequired, Required, TypedDict
 
 import annotated_types
+import pydantic_core
 import pytest
 from dirty_equals import IsPartialDict
+from inline_snapshot import snapshot
 from mcp_types import CallToolResult, ContentBlock, EmbeddedResource, InputRequiredResult, TextContent
-from pydantic import BaseModel, Field, ValidationError
-from typing_extensions import NotRequired, ReadOnly, Required
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    GetCoreSchemaHandler,
+    PlainValidator,
+    Tag,
+    ValidationError,
+    WrapValidator,
+)
+from typing_extensions import ReadOnly, TypeAliasType
 
-from mcp import MCPDeprecationWarning
-from mcp.server.mcpserver import Audio, Image
+from mcp import Client, MCPDeprecationWarning
+from mcp.server.mcpserver import Audio, Image, MCPServer
 from mcp.server.mcpserver.exceptions import InvalidSignature
 from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase, FuncMetadata, func_metadata
+from tests._stamp import unstamped
 
 if TYPE_CHECKING:
     from decimal import Decimal
@@ -271,7 +287,7 @@ def test_structured_output_dict_str_types():
 
     meta = func_metadata(func_dict_any)
 
-    assert meta.output_schema == IsPartialDict(type="object", title="func_dict_anyDictOutput")
+    assert meta.output_schema == IsPartialDict(type="object")
 
     # Test dict[str, str]
     def func_dict_str() -> dict[str, str]:  # pragma: no cover
@@ -281,7 +297,6 @@ def test_structured_output_dict_str_types():
     assert meta.output_schema == {
         "type": "object",
         "additionalProperties": {"type": "string"},
-        "title": "func_dict_strDictOutput",
     }
 
     # Test dict[str, list[int]]
@@ -292,8 +307,19 @@ def test_structured_output_dict_str_types():
     assert meta.output_schema == {
         "type": "object",
         "additionalProperties": {"type": "array", "items": {"type": "integer"}},
-        "title": "func_dict_listDictOutput",
     }
+
+    def func_typing_dict() -> typing.Dict[str, str]:  # noqa: UP006
+        return {"name": "John"}
+
+    meta = func_metadata(func_typing_dict)
+    assert meta.output_schema == {
+        "type": "object",
+        "additionalProperties": {"type": "string"},
+    }
+    result = meta.convert_result(func_typing_dict())
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content == {"name": "John"}
 
     # Test dict[int, str] - should be wrapped since key is not str
     def func_dict_int_key() -> dict[int, str]:  # pragma: no cover
@@ -313,8 +339,8 @@ async def test_lambda_function():
     # Test schema
     assert meta.arg_model.model_json_schema() == {
         "properties": {
-            "x": {"title": "x", "type": "string"},
-            "y": {"default": 5, "title": "y", "type": "string"},
+            "x": {"title": "X", "type": "string"},
+            "y": {"default": 5, "title": "Y", "type": "string"},
         },
         "required": ["x"],
         "title": "<lambda>Arguments",
@@ -445,7 +471,7 @@ def test_complex_function_json_schema():
                 "title": "Field With Default Via Field Annotation Before Nondefault Arg",
                 "type": "integer",
             },
-            "unannotated": {"title": "unannotated", "type": "string"},
+            "unannotated": {"title": "Unannotated", "type": "string"},
             "my_model_a": {"$ref": "#/$defs/SomeInputModelA"},
             "my_model_a_forward_ref": {"$ref": "#/$defs/SomeInputModelA"},
             "my_model_b": {"$ref": "#/$defs/SomeInputModelB"},
@@ -457,7 +483,7 @@ def test_complex_function_json_schema():
             },
             "unannotated_with_default": {
                 "default": 5,
-                "title": "unannotated_with_default",
+                "title": "Unannotated With Default",
                 "type": "string",
             },
             "my_model_a_with_default": {
@@ -610,6 +636,77 @@ async def test_str_annotation_runtime_validation():
     assert result == f"Handled payload of length {len(json_array_payload)}"
 
 
+OptionalText = TypeAliasType("OptionalText", str | None)
+OptionalShortText = Annotated[str, Field(max_length=50)] | None
+OptionalLowercaseText = Annotated[str, AfterValidator(str.lower)] | None
+OptionalJoinedText = Annotated[str, PlainValidator(",".join)] | None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("text", ['{"blocks": []}', '["a", "b"]', "null"])
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        pytest.param(str | None, id="optional"),
+        pytest.param(str | int | float | bool, id="scalars"),
+        pytest.param(Annotated[str | None, Field(max_length=50)], id="constrained-union"),
+        pytest.param(OptionalShortText, id="constrained-member"),
+        pytest.param(OptionalLowercaseText, id="after-validator"),
+        pytest.param(OptionalText, id="type-alias"),
+        pytest.param(Annotated[str, BeforeValidator(str.lower)], id="plain-str-with-before-validator"),
+    ],
+)
+async def test_text_that_looks_like_json_reaches_a_text_parameter_unchanged(annotation: Any, text: str):
+    """SDK-defined: a parameter that takes `str`, and otherwise only scalars, gets the string the client sent."""
+
+    def echo(value: Any) -> str:
+        return repr(value)
+
+    echo.__annotations__["value"] = annotation
+    mcp = MCPServer("srv")
+    mcp.add_tool(echo)
+
+    async with Client(mcp) as client:
+        result = await client.call_tool("echo", {"value": text})
+
+    assert result.content == [TextContent(text=repr(text))]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("annotation", "text", "expected"),
+    [
+        pytest.param(int | None, "null", None, id="no-str-member"),
+        pytest.param(str | list[str] | None, '["a", "b"]', ["a", "b"], id="list-member"),
+        pytest.param(OptionalText | SomeInputModelA, "{}", SomeInputModelA(), id="model-member"),
+        pytest.param(Annotated[str | None, BeforeValidator(",".join)], '["a", "b"]', "a,b", id="before-validator"),
+        pytest.param(OptionalJoinedText, '["a", "b"]', "a,b", id="plain-validator"),
+        pytest.param(
+            Annotated[str | None, WrapValidator(lambda value, handler: handler(",".join(value)))],
+            '["a", "b"]',
+            "a,b",
+            id="wrap-validator",
+        ),
+    ],
+)
+async def test_json_text_is_decoded_for_a_parameter_that_can_use_the_decoded_value(
+    annotation: Any, text: str, expected: Any
+):
+    """SDK-defined: some clients send lists, objects and null as JSON text, and the tool gets the value they meant."""
+
+    def echo(value: Any) -> str:
+        return repr(value)
+
+    echo.__annotations__["value"] = annotation
+    mcp = MCPServer("srv")
+    mcp.add_tool(echo)
+
+    async with Client(mcp) as client:
+        result = await client.call_tool("echo", {"value": text})
+
+    assert result.content == [TextContent(text=repr(expected))]
+
+
 # Tests for structured output functionality
 
 
@@ -630,9 +727,8 @@ def test_structured_output_requires_return_annotation():
     meta = func_metadata(func_none_annotation)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "null"}},
+        "properties": {"result": {"type": "null"}},
         "required": ["result"],
-        "title": "func_none_annotationOutput",
     }
 
 
@@ -651,9 +747,9 @@ def test_structured_output_basemodel():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "age": {"title": "Age", "type": "integer"},
-            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Email"},
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None},
         },
         "required": ["name", "age"],
         "title": "PersonModel",
@@ -682,45 +778,40 @@ def test_structured_output_primitives():
     meta = func_metadata(func_str)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "string"}},
+        "properties": {"result": {"type": "string"}},
         "required": ["result"],
-        "title": "func_strOutput",
     }
 
     # Test int
     meta = func_metadata(func_int)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "integer"}},
+        "properties": {"result": {"type": "integer"}},
         "required": ["result"],
-        "title": "func_intOutput",
     }
 
     # Test float
     meta = func_metadata(func_float)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "number"}},
+        "properties": {"result": {"type": "number"}},
         "required": ["result"],
-        "title": "func_floatOutput",
     }
 
     # Test bool
     meta = func_metadata(func_bool)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "boolean"}},
+        "properties": {"result": {"type": "boolean"}},
         "required": ["result"],
-        "title": "func_boolOutput",
     }
 
     # Test bytes
     meta = func_metadata(func_bytes)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "string", "format": "binary"}},
+        "properties": {"result": {"type": "string", "format": "binary"}},
         "required": ["result"],
-        "title": "func_bytesOutput",
     }
 
 
@@ -743,9 +834,8 @@ def test_structured_output_generic_types():
     meta = func_metadata(func_list_str)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "type": "array", "items": {"type": "string"}}},
+        "properties": {"result": {"type": "array", "items": {"type": "string"}}},
         "required": ["result"],
-        "title": "func_list_strOutput",
     }
 
     # Test dict[str, int] - should NOT be wrapped
@@ -753,26 +843,38 @@ def test_structured_output_generic_types():
     assert meta.output_schema == {
         "type": "object",
         "additionalProperties": {"type": "integer"},
-        "title": "func_dict_str_intDictOutput",
     }
 
     # Test Union
     meta = func_metadata(func_union)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "anyOf": [{"type": "string"}, {"type": "integer"}]}},
+        "properties": {"result": {"anyOf": [{"type": "string"}, {"type": "integer"}]}},
         "required": ["result"],
-        "title": "func_unionOutput",
     }
 
     # Test Optional
     meta = func_metadata(func_optional)
     assert meta.output_schema == {
         "type": "object",
-        "properties": {"result": {"title": "Result", "anyOf": [{"type": "string"}, {"type": "null"}]}},
+        "properties": {"result": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
         "required": ["result"],
-        "title": "func_optionalOutput",
     }
+
+    UserId = typing.NewType("UserId", int)
+
+    def func_new_type() -> UserId:
+        return UserId(1)
+
+    meta = func_metadata(func_new_type)
+    assert meta.output_schema == {
+        "type": "object",
+        "properties": {"result": {"type": "integer"}},
+        "required": ["result"],
+    }
+    result = meta.convert_result(func_new_type())
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content == {"result": 1}
 
 
 def test_structured_output_dataclass():
@@ -792,13 +894,12 @@ def test_structured_output_dataclass():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "age": {"title": "Age", "type": "integer"},
-            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "Email"},
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None},
             "tags": {
                 "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
                 "default": None,
-                "title": "Tags",
             },
         },
         "required": ["name", "age"],
@@ -821,8 +922,8 @@ def test_structured_output_typeddict():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "age": {"title": "Age", "type": "integer"},
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
         },
         "required": ["name"],
         "title": "PersonTypedDictOptional",
@@ -845,9 +946,9 @@ def test_structured_output_typeddict():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "age": {"title": "Age", "type": "integer"},
-            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Email"},
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         },
         "required": ["name", "age", "email"],
         "title": "PersonTypedDictRequired",
@@ -880,10 +981,10 @@ def test_structured_output_typeddict_qualifiers_and_metadata():
         "title": "Forecast",
         "description": "Tomorrow's weather.",
         "properties": {
-            "cityName": {"title": "Cityname", "type": "string", "description": "City name"},
-            "high": {"title": "High", "type": "number"},
-            "low": {"title": "Low", "type": "number"},
-            "summary": {"title": "Summary", "type": "string", "maxLength": 80},
+            "cityName": {"type": "string", "description": "City name"},
+            "high": {"type": "number"},
+            "low": {"type": "number"},
+            "summary": {"type": "string", "maxLength": 80},
         },
         "required": ["cityName", "high"],
     }
@@ -946,9 +1047,9 @@ def test_structured_output_ordinary_class():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "age": {"title": "Age", "type": "integer"},
-            "email": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Email"},
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
+            "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         },
         "required": ["name", "age", "email"],
         "title": "PersonClass",
@@ -993,6 +1094,14 @@ def _returns_call_tool_result_annotated_with_blocks() -> Annotated[CallToolResul
     raise NotImplementedError
 
 
+def _returns_bare_list() -> list:
+    return [1, "a"]
+
+
+def _returns_bare_tuple() -> tuple:
+    raise NotImplementedError
+
+
 @pytest.mark.parametrize(
     "tool",
     [
@@ -1002,18 +1111,125 @@ def _returns_call_tool_result_annotated_with_blocks() -> Annotated[CallToolResul
         _returns_audio_clips,
         _returns_described_blocks,
         _returns_call_tool_result_annotated_with_blocks,
+        _returns_bare_list,
+        _returns_bare_tuple,
     ],
 )
 def test_content_block_return_annotation_yields_no_output_schema(tool: Callable[..., Any]):
     """SDK-defined: content blocks and the Image/Audio helpers anywhere in the return annotation are
     presentation, not data, so auto-detection derives no output schema (and `list[str | Image]` /
-    `tuple[Audio, ...]`, which pydantic cannot build a schema for, register instead of raising)."""
+    `tuple[Audio, ...]`, which pydantic cannot build a schema for, register instead of raising). A bare
+    `list`/`tuple` may hold blocks, so it gets no schema either."""
     assert func_metadata(tool).output_schema is None
 
 
 def test_structured_output_true_overrides_the_content_block_rule():
     """SDK-defined: the explicit flag still publishes the block's own schema for callers who want it."""
     assert func_metadata(_returns_block, structured_output=True).output_model is EmbeddedResource
+
+
+def test_structured_output_true_wraps_a_bare_list():
+    """SDK-defined: the explicit flag wraps a bare list as a list of anything instead of rejecting it."""
+    meta = func_metadata(_returns_bare_list, structured_output=True)
+
+    assert meta.output_schema == snapshot(
+        {"properties": {"result": {"items": {}, "type": "array"}}, "required": ["result"], "type": "object"}
+    )
+    assert meta.convert_result(_returns_bare_list()) == snapshot(
+        CallToolResult(content=[TextContent(text="1"), TextContent(text="a")], structured_content={"result": [1, "a"]})
+    )
+
+
+def _returns_optional_bare_list() -> list | None:
+    return [1]
+
+
+def test_a_bare_list_inside_a_union_keeps_its_schema():
+    """SDK-defined: only a bare list/tuple as the whole annotation is opted out; nested ones stay wrapped."""
+    meta = func_metadata(_returns_optional_bare_list)
+
+    assert meta.output_schema == snapshot(
+        {
+            "properties": {"result": {"anyOf": [{"items": {}, "type": "array"}, {"type": "null"}]}},
+            "required": ["result"],
+            "type": "object",
+        }
+    )
+    assert meta.convert_result(_returns_optional_bare_list()) == snapshot(
+        CallToolResult(content=[TextContent(text="1")], structured_content={"result": [1]})
+    )
+
+
+@pytest.mark.anyio
+async def test_a_bare_dict_tool_returns_int_keys_and_arbitrary_values_as_text() -> None:
+    """SDK-defined: a bare dict publishes no schema, so a result that `dict[str, Any]` would reject succeeds."""
+    server = MCPServer("test")
+
+    @server.tool()
+    def failures() -> dict:
+        return {404: LookupError("no such page")}
+
+    async with Client(server) as client:
+        [tool] = (await client.list_tools()).tools
+        result = await client.call_tool("failures")
+
+    assert unstamped(result) == snapshot(
+        CallToolResult(
+            content=[TextContent(text='{"404":"no such page"}')],
+        )
+    )
+    assert tool.output_schema is None
+
+
+def _returns_bare_dict() -> dict:
+    return {"id": 1}
+
+
+def test_structured_output_true_treats_a_bare_dict_like_dict_str_any():
+    """SDK-defined: a bare dict is a JSON object already, so it gets an object schema and is not wrapped."""
+    meta = func_metadata(_returns_bare_dict, structured_output=True)
+
+    assert meta.output_schema == snapshot({"additionalProperties": True, "type": "object"})
+    assert meta.convert_result(_returns_bare_dict()) == snapshot(
+        CallToolResult(
+            content=[TextContent(text='{"id":1}')],
+            structured_content={"id": 1},
+        )
+    )
+
+
+def _returns_bare_set() -> set:
+    return {1}
+
+
+def _returns_bare_frozenset() -> frozenset:
+    return frozenset({1})
+
+
+@pytest.mark.parametrize("tool", [_returns_bare_set, _returns_bare_frozenset])
+def test_a_bare_set_yields_no_output_schema(tool: Callable[..., Any]) -> None:
+    """SDK-defined: a bare set/frozenset may hold values with no JSON form, so auto-detection derives no schema."""
+    assert func_metadata(tool).output_schema is None
+
+
+@pytest.mark.parametrize("tool", [_returns_bare_set, _returns_bare_frozenset])
+def test_structured_output_true_wraps_a_bare_set(tool: Callable[..., Any]):
+    """SDK-defined: the explicit flag wraps a bare set/frozenset like its parameterized form."""
+    meta = func_metadata(tool, structured_output=True)
+
+    assert meta.output_schema == snapshot(
+        {
+            "properties": {"result": {"items": {}, "type": "array", "uniqueItems": True}},
+            "required": ["result"],
+            "type": "object",
+        }
+    )
+    assert meta.convert_result(tool()) == snapshot(
+        CallToolResult(
+            content=[TextContent(text="[1]")],
+            structured_content={"result": [1]},
+        )
+    )
 
 
 class _Report(BaseModel):
@@ -1058,7 +1274,7 @@ def test_tool_call_result_annotated_is_structured_and_converted():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string"},
+            "name": {"type": "string"},
         },
         "required": ["name"],
         "title": "PersonClass",
@@ -1155,8 +1371,8 @@ def test_structured_output_with_field_descriptions():
     assert meta.output_schema == {
         "type": "object",
         "properties": {
-            "name": {"title": "Name", "type": "string", "description": "The person's full name"},
-            "age": {"title": "Age", "type": "integer", "description": "Age in years", "minimum": 0, "maximum": 150},
+            "name": {"type": "string", "description": "The person's full name"},
+            "age": {"type": "integer", "description": "Age in years", "minimum": 0, "maximum": 150},
         },
         "required": ["name", "age"],
         "title": "ModelWithDescriptions",
@@ -1185,16 +1401,16 @@ def test_structured_output_nested_models():
             "Address": {
                 "type": "object",
                 "properties": {
-                    "street": {"title": "Street", "type": "string"},
-                    "city": {"title": "City", "type": "string"},
-                    "zipcode": {"title": "Zipcode", "type": "string"},
+                    "street": {"type": "string"},
+                    "city": {"type": "string"},
+                    "zipcode": {"type": "string"},
                 },
                 "required": ["street", "city", "zipcode"],
                 "title": "Address",
             }
         },
         "properties": {
-            "name": {"title": "Name", "type": "string"},
+            "name": {"type": "string"},
             "address": {"$ref": "#/$defs/Address"},
         },
         "required": ["name", "address"],
@@ -1215,8 +1431,8 @@ def test_structured_output_self_referential_model_gets_an_object_root():
 
     node_definition: dict[str, Any] = {
         "properties": {
-            "name": {"title": "Name", "type": "string"},
-            "children": {"default": [], "items": {"$ref": "#/$defs/Node"}, "title": "Children", "type": "array"},
+            "name": {"type": "string"},
+            "children": {"default": [], "items": {"$ref": "#/$defs/Node"}, "type": "array"},
         },
         "required": ["name"],
         "title": "Node",
@@ -1451,7 +1667,7 @@ def test_preserves_pydantic_metadata():
     meta = func_metadata(func_with_metadata)
 
     assert meta.output_schema is not None
-    assert meta.output_schema["properties"]["result"] == {"exclusiveMinimum": 1, "title": "Result", "type": "integer"}
+    assert meta.output_schema["properties"]["result"] == {"exclusiveMinimum": 1, "type": "integer"}
 
 
 def test_convert_result_passes_input_required_result_through_unchanged():
@@ -1499,7 +1715,12 @@ def test_basemodel_union_input_required_result_derives_model_schema():
     meta = func_metadata(fn)
     assert meta.output_model is Payload
     assert meta.wrap_output is False
-    assert meta.output_schema == Payload.model_json_schema()
+    assert meta.output_schema == {
+        "properties": {"x": {"type": "integer"}},
+        "required": ["x"],
+        "title": "Payload",
+        "type": "object",
+    }
 
 
 def test_call_tool_result_in_union_with_input_required_result_is_still_rejected():
@@ -1520,3 +1741,80 @@ def test_union_of_only_input_required_subclasses_yields_no_output_schema():
 
     meta = func_metadata(fn)
     assert meta.output_schema is None
+
+
+def test_tool_argument_validation_fails_fast_on_collection_parameters():
+    """SDK-defined: list and dict tool parameters stop at the first invalid element."""
+
+    def fn(xs: list[int], mapping: dict[str, int]) -> None:
+        raise NotImplementedError
+
+    meta = func_metadata(fn)
+
+    with pytest.raises(ValidationError) as list_exc:
+        meta.validate_arguments({"xs": ["bad"] * 100, "mapping": {"a": 1}})
+    assert len(list_exc.value.errors()) == 1
+
+    with pytest.raises(ValidationError) as dict_exc:
+        meta.validate_arguments({"xs": [1], "mapping": {f"k{i}": "bad" for i in range(100)}})
+    assert len(dict_exc.value.errors()) == 1
+
+
+def test_tool_argument_validation_preserves_dict_defaults_with_schema_like_keys():
+    """SDK-defined: fail-fast schema rewriting leaves opaque dict defaults untouched."""
+
+    def fn(options: dict[str, Any] = {"type": "list"}) -> None:
+        raise NotImplementedError
+
+    meta = func_metadata(fn)
+    assert meta.validate_arguments({}) == {"options": {"type": "list"}}
+
+
+def test_tool_argument_validation_handles_labeled_union_choices():
+    """SDK-defined: `Tag`-labeled union `(schema, label)` tuples build and fail fast on invalid collections."""
+
+    def fn(values: Annotated[list[int], Tag("ints")] | Annotated[list[str], Tag("strs")]) -> None:
+        raise NotImplementedError
+
+    meta = func_metadata(fn)
+    assert meta.validate_arguments({"values": [1, 2]}) == {"values": [1, 2]}
+
+    with pytest.raises(ValidationError) as exc_info:
+        meta.validate_arguments({"values": [{}] * 50})
+    assert len(exc_info.value.errors()) == 2
+
+
+def test_tool_argument_validation_handles_inline_dataclass_schema_with_field_names():
+    """SDK-defined: an inline `dataclass_schema` whose `fields` list holds field-name strings builds and fails fast."""
+
+    @dataclass
+    class Box:
+        items: list[int]
+
+        @classmethod
+        def __get_pydantic_core_schema__(
+            cls, source: type[Any], handler: GetCoreSchemaHandler
+        ) -> pydantic_core.CoreSchema:
+            return pydantic_core.core_schema.dataclass_schema(
+                cls,
+                pydantic_core.core_schema.dataclass_args_schema(
+                    "Box",
+                    [
+                        pydantic_core.core_schema.dataclass_field(
+                            "items",
+                            pydantic_core.core_schema.list_schema(pydantic_core.core_schema.int_schema()),
+                        )
+                    ],
+                ),
+                ["items"],
+            )
+
+    def fn(box: Box) -> None:
+        raise NotImplementedError
+
+    meta = func_metadata(fn)
+    assert meta.validate_arguments({"box": {"items": [3]}}) == {"box": Box(items=[3])}
+
+    with pytest.raises(ValidationError) as exc_info:
+        meta.validate_arguments({"box": {"items": ["bad"] * 50}})
+    assert len(exc_info.value.errors()) == 1

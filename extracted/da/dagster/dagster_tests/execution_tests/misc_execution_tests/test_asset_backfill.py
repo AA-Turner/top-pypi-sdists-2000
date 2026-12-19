@@ -26,6 +26,11 @@ from dagster._core.definitions.assets.graph.base_asset_graph import BaseAssetGra
 from dagster._core.definitions.assets.graph.remote_asset_graph import RemoteWorkspaceAssetGraph
 from dagster._core.definitions.events import AssetKeyPartitionKey
 from dagster._core.definitions.partitions.context import partition_loading_context
+from dagster._core.definitions.partitions.snap import PartitionsSnap
+from dagster._core.definitions.partitions.subset import (
+    DefaultPartitionsSubset,
+    KeyRangesPartitionsSubset,
+)
 from dagster._core.definitions.selector import (
     PartitionRangeSelector,
     PartitionsByAssetSelector,
@@ -2007,19 +2012,19 @@ def test_asset_backfill_status_counts():
     counts = completed_backfill_data.get_backfill_status_per_asset_key(asset_graph)
 
     assert counts[0].asset_key == unpartitioned_upstream_of_partitioned.key
-    assert counts[0].backfill_status == AssetBackfillStatus.MATERIALIZED  # ty: ignore[unresolved-attribute]
+    assert counts[0].backfill_status == AssetBackfillStatus.MATERIALIZED  # ty: ignore[missing-attribute, missing-union-attribute]
 
     assert counts[1].asset_key == upstream_daily_partitioned_asset.key
-    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[unresolved-attribute]
-    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[1].num_targeted_partitions == 1  # ty: ignore[unresolved-attribute]
+    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[1].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[1].num_targeted_partitions == 1  # ty: ignore[missing-attribute, missing-union-attribute]
 
     assert counts[2].asset_key == downstream_weekly_partitioned_asset.key
-    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[unresolved-attribute]
-    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[2].num_targeted_partitions == 1  # ty: ignore[unresolved-attribute]
+    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[2].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[2].num_targeted_partitions == 1  # ty: ignore[missing-attribute, missing-union-attribute]
 
 
 def test_asset_backfill_status_counts_with_reexecution():
@@ -2059,9 +2064,9 @@ def test_asset_backfill_status_counts_with_reexecution():
 
     counts = backfill_data.get_backfill_status_per_asset_key(asset_graph)
     assert counts[0].asset_key == upstream_fail.key
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[unresolved-attribute]
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[unresolved-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 1  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
 
     dg.materialize(
         [upstream_success],
@@ -2075,9 +2080,9 @@ def test_asset_backfill_status_counts_with_reexecution():
     )
     counts = backfill_data.get_backfill_status_per_asset_key(asset_graph)
     assert counts[0].asset_key == upstream_fail.key
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 1  # ty: ignore[unresolved-attribute]
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 0  # ty: ignore[unresolved-attribute]
-    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[unresolved-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.MATERIALIZED] == 1  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.FAILED] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
+    assert counts[0].partitions_counts_by_status[AssetBackfillStatus.IN_PROGRESS] == 0  # ty: ignore[missing-attribute, missing-union-attribute]
 
 
 def test_asset_backfill_selects_only_existent_partitions():
@@ -2972,6 +2977,45 @@ def test_materialized_subset_pages_each_asset_and_keeps_backfill_runs():
     assert sorted(c.kwargs["asset_key"] for c in calls) == sorted([foo.key] * 4 + [bar.key] * 4)
 
 
+def test_materialized_subset_backlog_counts_target_rows_up_to_the_next_cursor():
+    instance, foo, bar, asset_graph, backfill_data = _foo_bar_backfill(["2023-10-01", "2023-10-02"])
+    stored_cursor = instance.event_log_storage.get_maximum_record_id() or 0
+    backfill_data = backfill_data.with_latest_storage_id(stored_cursor)
+    queryer = _get_instance_queryer(instance, asset_graph, create_datetime(2023, 10, 4))
+
+    dg.materialize(assets=[foo], partition_key="2023-10-01", instance=instance)
+    instance.report_runless_asset_event(dg.AssetMaterialization(asset_key="not_a_target"))
+    outside_cursor = instance.event_log_storage.get_maximum_record_id()
+    dg.materialize(
+        assets=[foo, bar],
+        partition_key="2023-10-02",
+        instance=instance,
+        tags={BACKFILL_ID_TAG: "apple"},
+    )
+    backfill_cursor = instance.event_log_storage.get_maximum_record_id()
+
+    def scan(next_cursor, data=backfill_data):
+        return asset_backfill._get_materialized_subset_and_backlog(  # noqa: SLF001
+            "apple", data, asset_graph, queryer, next_cursor
+        )
+
+    assert scan(None).backlog == 0
+    # rows past the next cursor still count as materialized, but not toward the backlog
+    result = scan(stored_cursor)
+    assert result.backlog == 0
+    for asset_key in [foo.key, bar.key]:
+        assert result.subset.get_partitions_subset(asset_key).get_partition_keys() == ["2023-10-02"]
+    # the outside foo row counts; the untargeted asset's row isn't read
+    assert scan(outside_cursor).backlog == 1
+    # the backfill's own rows count too
+    assert scan(backfill_cursor).backlog == 3
+
+    # a backfill without a cursor doesn't scan
+    assert scan(
+        backfill_cursor, backfill_data.with_latest_storage_id(None)
+    ) == asset_backfill.MaterializedSubsetScan(subset=backfill_data.materialized_subset, backlog=0)
+
+
 def test_materialized_subset_ignores_materializations_before_wipe():
     instance = DagsterInstance.ephemeral()
 
@@ -3121,7 +3165,7 @@ def test_asset_backfill_unpartitioned_root_turned_to_partitioned():
     repo_with_partitioned_root = {"repo": [first_partitioned, second]}
     assert asset_backfill_data.get_target_root_partitions_subset(
         get_asset_graph(repo_with_partitioned_root)
-    ).get_partition_keys() == ["2024-01-01"]  # ty: ignore[unresolved-attribute]
+    ).get_partition_keys() == ["2024-01-01"]  # ty: ignore[missing-attribute, missing-union-attribute]
 
 
 def test_asset_backfill_start_date_changed():
@@ -3657,3 +3701,142 @@ def test_ranged_run_partial_failure_marks_only_unmaterialized_partitions_failed(
         AssetKeyPartitionKey(ranged_asset.key, "c")
     }
     assert backfill_data.get_targeted_partitions_without_materialization_status().is_empty
+
+
+def test_asset_backfill_from_key_ranges_subset_on_dynamic_partitions():
+    # Automation evaluations can request dynamic partitions as a KeyRangesPartitionsSubset.
+    instance = DagsterInstance.ephemeral()
+    partitions_def = dg.DynamicPartitionsDefinition(name="dyn")
+    instance.add_dynamic_partitions("dyn", ["a", "b", "c"])
+
+    @dg.asset
+    def parent():
+        pass
+
+    @dg.asset(partitions_def=partitions_def, deps=[parent])
+    def child():
+        pass
+
+    @dg.asset(partitions_def=partitions_def, deps=[child])
+    def grandchild():
+        pass
+
+    static_partitions_def = dg.StaticPartitionsDefinition(["x", "y"])
+
+    @dg.asset(partitions_def=static_partitions_def)
+    def static_asset():
+        pass
+
+    assets_by_repo_name = {"repo": [parent, child, grandchild, static_asset]}
+    asset_graph = get_asset_graph(assets_by_repo_name)
+
+    key_ranges_subset = KeyRangesPartitionsSubset(
+        key_ranges=[dg.PartitionKeyRange("a", "b")],
+        partitions_snap=PartitionsSnap.from_def(partitions_def),
+    )
+    static_subset = static_partitions_def.subset_with_partition_keys(["x"])
+    backfill_data = AssetBackfillData.from_asset_graph_subset(
+        asset_graph_subset=AssetGraphSubset(
+            partitions_subsets_by_asset_key={
+                child.key: key_ranges_subset,
+                grandchild.key: key_ranges_subset,
+                static_asset.key: static_subset,
+            },
+            non_partitioned_asset_keys={parent.key},
+        ),
+        dynamic_partitions_store=instance,
+        backfill_start_timestamp=get_current_timestamp(),
+    )
+    assert backfill_data.target_subset.get_partitions_subset(static_asset.key) == static_subset
+
+    for asset_key in (child.key, grandchild.key):
+        subset = backfill_data.target_subset.get_partitions_subset(asset_key)
+        assert isinstance(subset, DefaultPartitionsSubset)
+        assert set(subset.get_partition_keys()) == {"a", "b"}
+
+    asset_graph_view = _get_asset_graph_view(
+        instance, asset_graph, backfill_data.backfill_start_datetime
+    )
+    with partition_loading_context(
+        effective_dt=backfill_data.backfill_start_datetime, dynamic_partitions_store=instance
+    ):
+        root_subset = backfill_data.get_target_root_asset_graph_subset(asset_graph_view)
+    assert root_subset.non_partitioned_asset_keys == {parent.key}
+    assert root_subset.partitions_subsets_by_asset_key == {static_asset.key: static_subset}
+
+    completed_backfill_data, requested, fail_and_downstream = run_backfill_to_completion(
+        asset_graph, assets_by_repo_name, backfill_data, [], instance
+    )
+    assert fail_and_downstream == set()
+    assert requested == {
+        AssetKeyPartitionKey(parent.key),
+        AssetKeyPartitionKey(child.key, "a"),
+        AssetKeyPartitionKey(child.key, "b"),
+        AssetKeyPartitionKey(grandchild.key, "a"),
+        AssetKeyPartitionKey(grandchild.key, "b"),
+        AssetKeyPartitionKey(static_asset.key, "x"),
+    }
+    assert completed_backfill_data.materialized_subset == completed_backfill_data.target_subset
+
+    # A deleted range endpoint leaves the subset compressed instead of raising, and empty ranges
+    # expand to an empty subset.
+    instance.delete_dynamic_partition("dyn", "b")
+    empty_subset = KeyRangesPartitionsSubset(
+        key_ranges=[], partitions_snap=PartitionsSnap.from_def(partitions_def)
+    )
+    backfill_data = AssetBackfillData.from_asset_graph_subset(
+        asset_graph_subset=AssetGraphSubset(
+            partitions_subsets_by_asset_key={
+                child.key: key_ranges_subset,
+                grandchild.key: empty_subset,
+            },
+        ),
+        dynamic_partitions_store=instance,
+        backfill_start_timestamp=get_current_timestamp(),
+    )
+    assert backfill_data.target_subset.get_partitions_subset(child.key) == key_ranges_subset
+    grandchild_subset = backfill_data.target_subset.get_partitions_subset(grandchild.key)
+    assert isinstance(grandchild_subset, DefaultPartitionsSubset)
+    assert grandchild_subset.is_empty
+
+    # Separate ranges on one asset are joined, and each dynamic definition is read from the store
+    # once, however many assets and ranges use it.
+    other_partitions_def = dg.DynamicPartitionsDefinition(name="other_dyn")
+    instance.add_dynamic_partitions("other_dyn", ["p", "q", "r"])
+    other_key = dg.AssetKey("other")
+    with patch.object(
+        instance, "get_dynamic_partitions", wraps=instance.get_dynamic_partitions
+    ) as get_dynamic_partitions:
+        backfill_data = AssetBackfillData.from_asset_graph_subset(
+            asset_graph_subset=AssetGraphSubset(
+                partitions_subsets_by_asset_key={
+                    child.key: KeyRangesPartitionsSubset(
+                        key_ranges=[dg.PartitionKeyRange("a", "a"), dg.PartitionKeyRange("c", "c")],
+                        partitions_snap=PartitionsSnap.from_def(partitions_def),
+                    ),
+                    grandchild.key: KeyRangesPartitionsSubset(
+                        key_ranges=[dg.PartitionKeyRange("a", "c")],
+                        partitions_snap=PartitionsSnap.from_def(partitions_def),
+                    ),
+                    other_key: KeyRangesPartitionsSubset(
+                        key_ranges=[dg.PartitionKeyRange("q", "r")],
+                        partitions_snap=PartitionsSnap.from_def(other_partitions_def),
+                    ),
+                },
+            ),
+            dynamic_partitions_store=instance,
+            backfill_start_timestamp=get_current_timestamp(),
+        )
+    assert sorted(call.args[0] for call in get_dynamic_partitions.call_args_list) == [
+        "dyn",
+        "other_dyn",
+    ]
+    expected_keys_by_asset = {
+        child.key: {"a", "c"},
+        grandchild.key: {"a", "c"},  # "b" was deleted above
+        other_key: {"q", "r"},
+    }
+    for asset_key, expected_keys in expected_keys_by_asset.items():
+        subset = backfill_data.target_subset.get_partitions_subset(asset_key)
+        assert isinstance(subset, DefaultPartitionsSubset)
+        assert set(subset.get_partition_keys()) == expected_keys

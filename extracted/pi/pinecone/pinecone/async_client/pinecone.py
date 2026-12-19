@@ -74,9 +74,10 @@ class AsyncPinecone:
     `Sync vs async clients <https://sdk.pinecone.io/python/guides/sync-vs-async.html>`__
     compares the two. The one shape difference is
     :meth:`index`: here it is a coroutine you await, so the one describe request a
-    cache-missing name costs does not block the event loop, and it takes no
-    ``grpc=`` argument, the gRPC transport being sync-only. Any call can raise the
-    connection, timeout, and API errors catalogued in
+    cache-missing name costs does not block the event loop. It also takes no
+    ``grpc=`` argument, because the gRPC transport is sync-only.
+
+    Any call can raise the connection, timeout, and API errors catalogued in
     `Error handling <https://sdk.pinecone.io/python/guides/error-handling.html>`__,
     and every ``Raises:`` section below names only
     what is specific to that method.
@@ -928,9 +929,6 @@ class AsyncPinecone:
         Returns:
             :class:`IndexList` wrapping every index in the project.
 
-        Raises:
-            :exc:`ApiError`: If the API returns an error response.
-
         Examples:
             >>> for index in await pc.list_indexes():  # doctest: +SKIP
             ...     print(index.name)
@@ -954,7 +952,6 @@ class AsyncPinecone:
 
         Raises:
             :exc:`PineconeValueError`: If *name* is empty.
-            :exc:`ApiError`: If the API returns an error response other than a not-found error.
 
         :meta private:
         """
@@ -1283,9 +1280,6 @@ class AsyncPinecone:
         Returns:
             A :class:`RestoreJobList` supporting iteration, len(), and index
             access.
-
-        Raises:
-            :exc:`ApiError`: If the API returns an error response.
 
         :meta private:
         """

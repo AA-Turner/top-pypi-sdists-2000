@@ -1356,6 +1356,9 @@ class FlagValueChange:
     @property
     def old_value(self):
         """
+        If the value is a list or a dictionary, do not modify it. See
+        :func:`FlagTracker.add_flag_value_change_listener`.
+
         :return: The old evaluation result prior to the flag changing
         """
         return self.__old_value
@@ -1363,6 +1366,9 @@ class FlagValueChange:
     @property
     def new_value(self):
         """
+        If the value is a list or a dictionary, it can be the same object that the SDK keeps in its
+        flag data. Do not modify this object. A change to it also changes the stored flag value.
+
         :return: The new evaluation result after to the flag was changed
         """
         return self.__new_value
@@ -1441,6 +1447,10 @@ class FlagTracker(ABC):
         The returned listener represents the subscription that was created by this method
         call; to unsubscribe, pass that object (not your listener) to :func:`remove_listener`.
 
+        The values in each :class:`FlagValueChange` come from flag evaluations. If a value is a list
+        or a dictionary, it can be the same object that the SDK keeps in its flag data. Do not modify
+        it. A change to it also changes the stored flag value.
+
         :param key: The flag key to monitor
         :param context: The context to evaluate against the flag
         :param listener: The listener to trigger if the value has changed
@@ -1489,6 +1499,10 @@ class AsyncFlagTracker(ABC):
         Registers a listener to be notified when a specific flag's evaluated value changes for a
         specific context. Behaves like :meth:`FlagTracker.add_flag_value_change_listener`, but is a
         **coroutine** and must be awaited (it evaluates the flag to capture the baseline value).
+
+        The values in each :class:`FlagValueChange` come from flag evaluations. If a value is a list
+        or a dictionary, it can be the same object that the SDK keeps in its flag data. Do not modify
+        it. A change to it also changes the stored flag value.
 
         :param key: the flag key to monitor
         :param context: the context to evaluate against the flag
@@ -1837,7 +1851,13 @@ class Basis:
     Indicates that the LaunchDarkly server has directed the SDK to fall
     back to the FDv1 Fallback Synchronizer (via the X-LD-FD-Fallback
     response header). When True, callers must apply ``change_set`` first
-    and then terminally switch to the FDv1 Fallback Synchronizer.
+    and then switch to the FDv1 Fallback Synchronizer until the Fallback
+    TTL elapses.
+    """
+    fallback_ttl: Optional[float] = None
+    """
+    The Fallback TTL of the FDv1 fallback directive, in seconds, or None if
+    the directive carried none.
     """
 
 
@@ -2095,10 +2115,26 @@ class Update:
     Indicates that the LaunchDarkly server has directed the SDK to fall
     back to the FDv1 Fallback Synchronizer (via the X-LD-FD-Fallback
     response header). When True, callers must apply any accompanying
-    ``change_set`` first and then terminally switch to the FDv1 Fallback
-    Synchronizer. The flag may ride along on Valid or Off updates.
+    ``change_set`` first and then switch to the FDv1 Fallback Synchronizer
+    until the Fallback TTL elapses. The flag may ride along on Valid or
+    Interrupted updates.
     """
     environment_id: Optional[str] = None
+    unexpected_failure: bool = False
+    """
+    True if this update reports an unexpected failure, such as an HTTP 401.
+    After such an update, the synchronizer makes no further attempt.
+    """
+    reset_threshold_met: bool = False
+    """
+    True if the synchronizer has just met its retry reset threshold. If no
+    other update is due, send it on a VALID update with no ``change_set``.
+    """
+    fallback_ttl: Optional[float] = None
+    """
+    The Fallback TTL of the FDv1 fallback directive, in seconds, or None if
+    the directive carried none.
+    """
 
 
 class Synchronizer(Protocol):  # pylint: disable=too-few-public-methods

@@ -124,6 +124,7 @@ class MultipartState(IntEnum):
     END_BOUNDARY = 11
     END = 12
     BOUNDARY_PADDING = 13
+    PREAMBLE = 14
 
 
 if TYPE_CHECKING:
@@ -145,6 +146,7 @@ if TYPE_CHECKING:
     END_BOUNDARY = MultipartState.END_BOUNDARY
     END = MultipartState.END
     BOUNDARY_PADDING = MultipartState.BOUNDARY_PADDING
+    PREAMBLE = MultipartState.PREAMBLE
 
 # Flags for the multipart parser.
 FLAG_PART_BOUNDARY = 1
@@ -191,6 +193,7 @@ every HTTP client.
 
 _AMPERSAND_RUN_RE = re.compile(rb"&+")
 _BOUNDARY_PADDING_RE = re.compile(rb"[ \t]+")
+_LEADING_CRLF_RE = re.compile(rb"[\r\n]+")
 
 
 def _parseparam(s: str) -> list[str]:
@@ -1107,6 +1110,7 @@ class MultipartParser(BaseParser):
             raise FormParserError("Boundary must not contain CR or LF")
         self.boundary = b"\r\n--" + boundary
         self._boundary_re: re.Pattern[bytes] | None = None
+        self._preamble_re: re.Pattern[bytes] | None = None
 
     def write(self, data: bytes) -> int:
         """Write some data to the parser, which will perform size verification,
@@ -1215,21 +1219,23 @@ class MultipartParser(BaseParser):
             c = data[i]
 
             if state == START:
-                # Skip leading newlines
+                # Skip leading newlines without jumping past preamble text to a mid-line hyphen.
                 if c == CR or c == LF:
-                    i = data.find(b"-", i)
-                    if i == -1:
-                        # No boundary candidate in this chunk, so ignore the content after the leading CR/LF.
-                        i = length
-                        break
-                    continue
+                    match = _LEADING_CRLF_RE.match(data, i, length)
+                    if match is not None:
+                        i = match.end()
+                        if i == length:
+                            break
+                        c = data[i]
 
                 # index is used as in index into our boundary.  Set to 0.
                 index = 0
 
-                # Move to the next state, but decrement i so that we re-process
-                # this character.
-                state = START_BOUNDARY
+                if c == HYPHEN:
+                    state = START_BOUNDARY
+                else:
+                    state = PREAMBLE
+
                 i -= 1
 
             elif state == START_BOUNDARY:
@@ -1244,6 +1250,11 @@ class MultipartParser(BaseParser):
                     if c == HYPHEN:
                         # Potential empty message.
                         state = END_BOUNDARY
+                    elif c in b" \t":
+                        index = 0
+                        state = BOUNDARY_PADDING
+                        i += 1
+                        continue
                     elif c != CR:
                         # Error!
                         msg = "Did not find CR at end of boundary (%d)" % (i,)
@@ -1279,13 +1290,89 @@ class MultipartParser(BaseParser):
                     # Increment index into boundary and continue.
                     index += 1
 
+            elif state == PREAMBLE:
+                # RFC 2046 5.1.1. `index` past `boundary_length`: +0 trailer, +1 after CR, +2 after HYPHEN, +3 padding.
+                if index == 0:
+                    i0 = data.find(boundary, i, length)
+                    if i0 >= 0:
+                        after = i0 + boundary_length
+                        if not (
+                            after == length
+                            or data.startswith((b"\r\n", b"--"), after, length)
+                            or (after + 1 == length and data[after] in (CR, HYPHEN))
+                        ):
+                            if self._preamble_re is None:
+                                self._preamble_re = re.compile(
+                                    re.escape(boundary) + rb"(?=\r\n|--|(?>[ \t]+)(?:\r\n|\r\Z|\Z)|\r\Z|-\Z|\Z)"
+                                )
+                            match = self._preamble_re.search(data, i0, length)
+                            i0 = match.start() if match is not None else -1
+
+                    if i0 >= 0:
+                        i = i0 + boundary_length
+                        index = boundary_length
+                        continue
+
+                    # Tail may hold a partial boundary; CR only appears at index 0 of an RFC boundary.
+                    k = data.rfind(boundary[:1], max(i, length - boundary_length + 1), length)
+                    if k != -1 and boundary.startswith(data[k:length]):
+                        index = length - k
+                    i = length
+                    continue
+
+                if index < boundary_length:
+                    if boundary[index] == c:
+                        index += 1
+                    else:
+                        index = 0
+                        i -= 1
+                elif index == boundary_length:
+                    if c == CR:
+                        index = boundary_length + 1
+                    elif c == HYPHEN:
+                        index = boundary_length + 2
+                    elif c in b" \t":
+                        index = boundary_length + 3
+                    else:
+                        index = 0
+                        i -= 1
+                elif index == boundary_length + 1:
+                    if c == LF:
+                        self.callback("part_begin")
+                        current_header_count = 0
+                        current_header_size = 0
+                        index = 0
+                        state = HEADER_FIELD_START
+                    else:
+                        index = 0
+                        i -= 1
+                elif index == boundary_length + 2:
+                    if c == HYPHEN:
+                        self.callback("end")
+                        state = END
+                    else:
+                        index = 0
+                        i -= 1
+                else:
+                    match = _BOUNDARY_PADDING_RE.match(data, i, length)
+                    if match is not None:
+                        i = match.end()
+                        if i == length:
+                            break
+                        c = data[i]
+                    if c == CR:
+                        index = boundary_length + 1
+                    else:
+                        index = 0
+                        i -= 1
+
             elif state == HEADER_FIELD_START:
                 if data.startswith(b"\r\n", i, length):
                     # Consume the blank line without visiting the intermediate states.
                     self.callback("headers_finished")
-                    self.marks["part_data"] = i + 2
-                    index = 0
-                    state = PART_DATA
+                    index = 2
+                    flags = 0
+                    state = PART_DATA_START
                     i += 2
                     continue
 
@@ -1378,6 +1465,11 @@ class MultipartParser(BaseParser):
                 cr = data.find(b"\r", i, length)
                 end = cr if cr != -1 else length
                 advance_header_size(end - i)
+                lf = data.find(b"\n", i, end)
+                if lf != -1:
+                    msg = f"Found bare LF in header value at {lf}"
+                    self.logger.warning(msg)
+                    raise MultipartParseError(msg, offset=lf)
                 if cr != -1:
                     i = cr
                     data_callback("header_value", i)
@@ -1415,8 +1507,66 @@ class MultipartParser(BaseParser):
 
                 self.callback("headers_finished")
 
-                self.marks["part_data"] = i + 1
-                state = PART_DATA
+                index = 2
+                flags = 0
+                state = PART_DATA_START
+
+            elif state == PART_DATA_START:
+                # RFC 2046 §5.1.1: a body-part may have headers and no body, so
+                # the CRLF ending the headers can also begin the next delimiter.
+                if index == 2 and c != HYPHEN:
+                    self.marks["part_data"] = i
+                    index = 0
+                    state = PART_DATA
+                    i -= 1
+                elif index < boundary_length:
+                    if boundary[index] == c:
+                        index += 1
+                    else:
+                        self.callback("part_data", boundary, 2, index)
+                        self.marks["part_data"] = i
+                        index = 0
+                        state = PART_DATA
+                        i -= 1
+                elif index == boundary_length:
+                    if c == CR:
+                        flags = FLAG_PART_BOUNDARY
+                        index += 1
+                    elif c == HYPHEN:
+                        flags = FLAG_LAST_BOUNDARY
+                        index += 1
+                    elif c in b" \t":
+                        flags = FLAG_PART_BOUNDARY
+                        index = 0
+                        state = BOUNDARY_PADDING
+                    else:
+                        self.callback("part_data", boundary, 2, index)
+                        self.marks["part_data"] = i
+                        index = 0
+                        state = PART_DATA
+                        i -= 1
+                else:
+                    if flags & FLAG_PART_BOUNDARY and c == LF:
+                        flags = 0
+                        self.callback("part_end")
+                        self.callback("part_begin")
+                        current_header_count = 0
+                        current_header_size = 0
+                        index = 0
+                        state = HEADER_FIELD_START
+                    elif flags & FLAG_LAST_BOUNDARY and c == HYPHEN:
+                        flags = 0
+                        self.callback("part_end")
+                        self.callback("end")
+                        state = END
+                    else:
+                        trailer = b"\r" if flags & FLAG_PART_BOUNDARY else b"-"
+                        self.callback("part_data", boundary + trailer, 2, index)
+                        flags = 0
+                        self.marks["part_data"] = i
+                        index = 0
+                        state = PART_DATA
+                        i -= 1
 
             elif state == PART_DATA:
                 # We're processing our part data right now.  During this, we
@@ -1494,6 +1644,7 @@ class MultipartParser(BaseParser):
                     elif c in b" \t":
                         data_callback("part_data", i - boundary_length)
                         self.marks.pop("part_data", None)
+                        flags |= FLAG_PART_BOUNDARY
                         index = 0
                         state = BOUNDARY_PADDING
 
@@ -1575,7 +1726,9 @@ class MultipartParser(BaseParser):
                         i += 1
                         continue
                 elif c == LF:
-                    self.callback("part_end")
+                    if flags & FLAG_PART_BOUNDARY:
+                        flags &= ~FLAG_PART_BOUNDARY
+                        self.callback("part_end")
                     self.callback("part_begin")
                     current_header_count = 0
                     current_header_size = 0
@@ -1643,9 +1796,14 @@ class MultipartParser(BaseParser):
         are in the final state of the parser (i.e. the end of the multipart
         message is well-formed), and, if not, throw an error.
         """
+        if self.state == PREAMBLE:
+            msg = "No boundary found in multipart body"
+            self.logger.warning(msg)
+            e = MultipartParseError(msg)
+            e.offset = 0
+            raise e
         # TODO: verify that we're in the state MultipartState.END, otherwise throw an
         # error or otherwise state that we're not finished parsing.
-        pass
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(boundary={self.boundary!r})"

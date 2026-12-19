@@ -311,6 +311,9 @@ def test_file_response_with_directory_raises_error(tmp_path: Path, test_client_f
     with pytest.raises(RuntimeError) as exc_info:
         client.get("/")
     assert "is not a file" in str(exc_info.value)
+    with pytest.raises(RuntimeError) as exc_info:
+        client.head("/")
+    assert "is not a file" in str(exc_info.value)
 
 
 def test_file_response_with_missing_file_raises_error(tmp_path: Path, test_client_factory: TestClientFactory) -> None:
@@ -320,6 +323,62 @@ def test_file_response_with_missing_file_raises_error(tmp_path: Path, test_clien
     with pytest.raises(RuntimeError) as exc_info:
         client.get("/")
     assert "does not exist" in str(exc_info.value)
+    with pytest.raises(RuntimeError) as exc_info:
+        client.head("/")
+    assert "does not exist" in str(exc_info.value)
+
+
+def test_file_response_stats_opened_file_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_client_factory: TestClientFactory
+) -> None:
+    path = tmp_path / "target.txt"
+    path.write_bytes(b"original")
+    other = tmp_path / "other.txt"
+    other.write_bytes(b"replaced-with-longer-content")
+
+    real_open = os.open
+
+    def swap_before_open(p: str | os.PathLike[str], flags: int) -> int:
+        if p == path:  # pragma: no branch
+            os.replace(other, path)
+        return real_open(p, flags)
+
+    monkeypatch.setattr(os, "open", swap_before_open)
+    client = test_client_factory(FileResponse(path=path))
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.content == b"replaced-with-longer-content"
+    assert response.headers["content-length"] == str(len(b"replaced-with-longer-content"))
+
+
+def test_file_response_non_regular_opened_file_raises_error(test_client_factory: TestClientFactory) -> None:
+    client = test_client_factory(FileResponse(path=os.devnull))
+    with pytest.raises(RuntimeError, match="is not a file"):
+        client.get("/")
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="mkfifo is not available")
+def test_file_response_fifo_raises_error(tmp_path: Path, test_client_factory: TestClientFactory) -> None:
+    fifo_path = tmp_path / "pipe"
+    os.mkfifo(fifo_path)
+    client = test_client_factory(FileResponse(path=fifo_path))
+    with pytest.raises(RuntimeError, match="is not a file"):
+        client.get("/")
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX non-root permission test")
+def test_file_response_unreadable_file_raises_permission_error(
+    tmp_path: Path, test_client_factory: TestClientFactory
+) -> None:
+    path = tmp_path / "secret.txt"
+    path.write_bytes(b"secret")
+    path.chmod(0o000)
+    try:
+        client = test_client_factory(FileResponse(path=path))
+        with pytest.raises(PermissionError):
+            client.get("/")
+    finally:
+        path.chmod(0o600)
 
 
 def test_file_response_with_chinese_filename(tmp_path: Path, test_client_factory: TestClientFactory) -> None:
@@ -776,6 +835,40 @@ def test_streaming_response_memoryview(test_client_factory: TestClientFactory) -
     client: TestClient = test_client_factory(app)
     response = client.get("/")
     assert response.content == b"\xc0\xf5"
+
+
+@pytest.mark.anyio
+async def test_streaming_response_typed_memoryview() -> None:
+    bodies: list[bytes | memoryview] = []
+
+    async def receive() -> Message:
+        await anyio.sleep_forever()
+        raise NotImplementedError
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body" and message["more_body"]:
+            bodies.append(message["body"])
+
+    await StreamingResponse(iter([memoryview(b"01234567").cast("I")]))({"type": "http"}, receive, send)
+    assert len(bodies[0]) == 8
+    assert bytes(bodies[0]) == b"01234567"
+
+
+@pytest.mark.anyio
+async def test_streaming_response_non_contiguous_memoryview() -> None:
+    bodies: list[bytes | memoryview] = []
+
+    async def receive() -> Message:
+        await anyio.sleep_forever()
+        raise NotImplementedError
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body" and message["more_body"]:
+            bodies.append(message["body"])
+
+    await StreamingResponse(iter([memoryview(b"01234567")[::2]]))({"type": "http"}, receive, send)
+    assert memoryview(bodies[0]).contiguous
+    assert bytes(bodies[0]) == b"0246"
 
 
 @pytest.mark.anyio

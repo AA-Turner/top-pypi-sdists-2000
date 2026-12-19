@@ -25,7 +25,7 @@
 import asyncio
 from contextlib import aclosing
 import errno
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
 import inspect
 import os
 from os import SEEK_SET, SEEK_CUR, SEEK_END
@@ -117,6 +117,13 @@ from .packet import PacketDecodeError, SSHPacket, SSHPacketLogger
 
 from .version import __author__, __version__
 
+try:
+    import grp
+    import pwd
+    _pwd_available = True
+except ImportError: # pragma: no cover
+    _pwd_available = False
+
 _pywin32_available = False
 
 if sys.platform == 'win32': # pragma: cover only win32
@@ -159,7 +166,8 @@ _SFTPStatFunc = Callable[[_SFTPPath], Awaitable['SFTPAttrs']]
 
 _SFTPClientFileOrPath = Union['SFTPClientFile', _SFTPPath]
 
-_SFTPNames = Tuple[Sequence['SFTPName'], bool]
+_SFTPNames = Tuple[Sequence['SFTPName[bytes]'], bool]
+_SFTPNameBytesOrStr = Union['SFTPName[bytes]', 'SFTPName[str]']
 _SFTPOSAttrs = Union[os.stat_result, 'SFTPAttrs']
 _SFTPOSVFSAttrs = Union[os.statvfs_result, 'SFTPVFSAttrs']
 
@@ -185,11 +193,20 @@ MAX_SFTP_PACKET_LEN = MAX_SFTP_WRITE_LEN + 1024
 
 _COPY_DATA_BLOCK_SIZE = 256*1024                    # 256 KiB
 
+# Limit on nested directories in recursive copies, to avoid running out
+# of stack space when a server returns endlessly nested directories
+_MAX_COPY_DIR_DEPTH = 128
+
 _MAX_SFTP_REQUESTS = 128
 _MAX_READDIR_NAMES = 128
 _MAX_SPARSE_RANGES = 128
 
 _NSECS_IN_SEC = 1_000_000_000
+
+_MAX_UINT32 = 0xffffffff
+_MAX_UINT64 = 0xffffffffffffffff
+_MIN_INT64 = -(1 << 63)
+_MAX_INT64 = (1 << 63) - 1
 
 
 _const_dict: Mapping[str, int] = constants.__dict__
@@ -222,6 +239,7 @@ class _SupportsEncode(Protocol):
 
     def encode(self, sftp_version: int) -> bytes:
         """Encode result as bytes in an SSH packet"""
+        ...
 
 
 class _SFTPGlobProtocol(Protocol):
@@ -229,9 +247,11 @@ class _SFTPGlobProtocol(Protocol):
 
     async def stat(self, path: bytes) -> 'SFTPAttrs':
         """Get attributes of a file"""
+        ...
 
-    def scandir(self, path: bytes) -> AsyncIterator['SFTPName']:
+    def scandir(self, path: bytes) -> AsyncIterator['SFTPName[bytes]']:
         """Return names and attributes of the files in a directory"""
+        ...
 
 
 class SFTPFileProtocol(Protocol):
@@ -239,24 +259,30 @@ class SFTPFileProtocol(Protocol):
 
     async def __aenter__(self) -> Self:
         """Allow SFTPFileProtocol to be used as an async context manager"""
+        ...
 
     async def __aexit__(self, _exc_type: Optional[Type[BaseException]],
                         _exc_value: Optional[BaseException],
                         _traceback: Optional[TracebackType]) -> bool:
         """Wait for file close when used as an async context manager"""
+        ...
 
     def request_ranges(self, offset: int, length: int) -> \
             AsyncIterator[Tuple[int, int]]:
         """Return file ranges containing data"""
+        ...
 
     async def read(self, size: int, offset: int) -> bytes:
         """Read data from the local file"""
+        ...
 
     async def write(self, data: bytes, offset: int) -> int:
         """Write data to the local file"""
+        ...
 
     async def close(self) -> None:
         """Close the local file"""
+        ...
 
 
 class _SFTPFSProtocol(Protocol):
@@ -265,45 +291,57 @@ class _SFTPFSProtocol(Protocol):
     @property
     def limits(self) -> 'SFTPLimits':
         """SFTP server limits associated with this SFTP session"""
+        ...
 
     @staticmethod
     def basename(path: bytes) -> bytes:
         """Return the final component of a POSIX-style path"""
+        ...
 
     def encode(self, path: _SFTPPath) -> bytes:
         """Encode path name using configured path encoding"""
+        ...
 
     def compose_path(self, path: bytes,
                      parent: Optional[bytes] = None) -> bytes:
         """Compose a path"""
+        ...
 
     async def stat(self, path: bytes, *,
                    follow_symlinks: bool = True) -> 'SFTPAttrs':
         """Get attributes of a file, directory, or symlink"""
+        ...
 
     async def setstat(self, path: bytes, attrs: 'SFTPAttrs', *,
                       follow_symlinks: bool = True) -> None:
         """Set attributes of a file, directory, or symlink"""
+        ...
 
     async def isdir(self, path: bytes) -> bool:
         """Return if the path refers to a directory"""
+        ...
 
-    def scandir(self, path: bytes) -> AsyncIterator['SFTPName']:
+    def scandir(self, path: bytes) -> AsyncIterator['SFTPName[bytes]']:
         """Return names and attributes of the files in a directory"""
+        ...
 
     async def mkdir(self, path: bytes) -> None:
         """Create a directory"""
+        ...
 
     async def readlink(self, path: bytes) -> bytes:
         """Return the target of a symbolic link"""
+        ...
 
     async def symlink(self, oldpath: bytes, newpath: bytes) -> None:
         """Create a symbolic link"""
+        ...
 
     @async_context_manager
-    async def open(self, path: bytes, mode: str,
+    async def open(self, path: bytes, mode: str, /, *,
                    block_size: int = -1) -> SFTPFileProtocol:
         """Open a file"""
+        ...
 
 
 def _parse_acl_supported(data: bytes) -> int:
@@ -416,7 +454,38 @@ def _nsec_to_tuple(nsec: int) -> Tuple[int, int]:
 def _float_sec_to_tuple(sec: float) -> Tuple[int, int]:
     """Convert float seconds since epoch to seconds & remainder"""
 
-    return (int(sec), int((sec % 1) * _NSECS_IN_SEC))
+    whole_sec, frac_sec = divmod(sec, 1)
+    return (int(whole_sec), int(frac_sec * _NSECS_IN_SEC))
+
+
+def _encode_time32(sec: float) -> bytes:
+    """Encode a time as a uint32 for SFTPv3
+
+       Times outside the range of a uint32, such as times before 1970,
+       are clamped to the nearest end of that range.
+
+    """
+
+    return UInt32(min(max(int(sec), 0), _MAX_UINT32))
+
+
+def _encode_time64(sec: float) -> bytes:
+    """Encode a time as an int64 for SFTPv4 and later
+
+       Times outside the range of an int64 are clamped to the nearest
+       end of that range.
+
+    """
+
+    sec = min(max(int(sec), _MIN_INT64), _MAX_INT64)
+    return UInt64(sec & _MAX_UINT64)
+
+
+def _decode_time64(packet: SSHPacket) -> int:
+    """Decode an int64 time for SFTPv4 and later"""
+
+    value = packet.get_uint64()
+    return value - (_MAX_UINT64 + 1) if value > _MAX_INT64 else value
 
 
 def _tuple_to_float_sec(sec: int, nsec: Optional[int]) -> float:
@@ -458,10 +527,11 @@ def _lookup_uid(user: Optional[str]) -> Optional[int]:
 
     if user is not None:
         try:
-            # pylint: disable=import-outside-toplevel
-            import pwd
+            if not _pwd_available: # pragma: no cover
+                raise KeyError(user)
+
             uid = pwd.getpwnam(user).pw_uid
-        except (ImportError, KeyError):
+        except KeyError:
             try:
                 uid = int(user)
             except ValueError:
@@ -477,10 +547,11 @@ def _lookup_gid(group: Optional[str]) -> Optional[int]:
 
     if group is not None:
         try:
-            # pylint: disable=import-outside-toplevel
-            import grp
+            if not _pwd_available: # pragma: no cover
+                raise KeyError(group)
+
             gid = grp.getgrnam(group).gr_gid
-        except (ImportError, KeyError):
+        except KeyError:
             try:
                 gid = int(group)
             except ValueError:
@@ -496,10 +567,11 @@ def _lookup_user(uid: Optional[int]) -> str:
 
     if uid is not None:
         try:
-            # pylint: disable=import-outside-toplevel
-            import pwd
+            if not _pwd_available: # pragma: no cover
+                raise KeyError(uid)
+
             user = pwd.getpwuid(uid).pw_name
-        except (ImportError, KeyError):
+        except KeyError:
             user = str(uid)
     else:
         user = ''
@@ -512,10 +584,11 @@ def _lookup_group(gid: Optional[int]) -> str:
 
     if gid is not None:
         try:
-            # pylint: disable=import-outside-toplevel
-            import grp
+            if not _pwd_available: # pragma: no cover
+                raise KeyError(gid)
+
             group = grp.getgrgid(gid).gr_name
-        except (ImportError, KeyError):
+        except KeyError:
             group = str(gid)
     else:
         group = ''
@@ -785,6 +858,10 @@ elif hasattr(os, 'SEEK_DATA'):
         try:
             while end < limit:
                 start = file_obj.seek(end, os.SEEK_DATA)
+
+                if start >= limit:
+                    break
+
                 end = min(file_obj.seek(start, os.SEEK_HOLE), limit)
                 yield start, end - start
         except OSError as exc: # pragma: no cover
@@ -947,7 +1024,7 @@ class _SFTPFileWriter(_SFTPParallelIO[int]):
 class _SFTPFileCopier(_SFTPParallelIO[int]):
     """SFTP file copier
 
-       This class parforms an SFTP file copy, initiating multiple
+       This class performs an SFTP file copy, initiating multiple
        read and write requests to copy chunks of the file in parallel.
 
     """
@@ -1059,10 +1136,10 @@ class SFTPError(Error):
        :ref:`SFTP error codes <SFTPErrorCodes>`.
 
        :param code:
-           Disconnect reason, taken from :ref:`disconnect reason
-           codes <DisconnectReasons>`
+           Error code, taken from :ref:`SFTP error codes
+           <SFTPErrorCodes>`
        :param reason:
-           A human-readable reason for the disconnect
+           A human-readable reason for the error
        :param lang: (optional)
            The language the reason is in
        :type code: `int`
@@ -1409,7 +1486,7 @@ class SFTPUnknownPrincipal(SFTPError):
     """SFTP unknown principal (SFTPv5+)
 
        This exception is raised when a file owner or group is
-       not reocgnized.
+       not recognized.
 
        :param reason:
            Details about the unknown principal
@@ -1638,7 +1715,6 @@ class SFTPDeletePending(SFTPError):
 
        This exception is raised when an operation was attempted
        on a file for which a delete operation is pending.
-       another process.
 
        :param reason:
            Details about the file being deleted
@@ -1779,13 +1855,13 @@ class SFTPAttrs(Record):
          owner        User name of file owner (SFTPv4+)                 string
          group        Group name of file owner (SFTPv4+)                string
          permissions  Bit mask of POSIX file permissions                uint32
-         atime        Last access time, UNIX epoch seconds              uint64
+         atime        Last access time, UNIX epoch seconds              int64
          atime_ns     Last access time, nanoseconds (SFTPv4+)           uint32
-         crtime       Creation time, UNIX epoch seconds (SFTPv4+)       uint64
+         crtime       Creation time, UNIX epoch seconds (SFTPv4+)       int64
          crtime_ns    Creation time, nanoseconds (SFTPv4+)              uint32
-         mtime        Last modify time, UNIX epoch seconds              uint64
+         mtime        Last modify time, UNIX epoch seconds              int64
          mtime_ns     Last modify time, nanoseconds (SFTPv4+)           uint32
-         ctime        Last change time, UNIX epoch seconds (SFTPv6+)    uint64
+         ctime        Last change time, UNIX epoch seconds (SFTPv6+)    int64
          ctime_ns     Last change time, nanoseconds (SFTPv6+)           uint32
          acl          Access control list for file (SFTPv4+)            bytes
          attrib_bits  Attribute bits set for file (SFTPv5+)             uint32
@@ -1797,7 +1873,13 @@ class SFTPAttrs(Record):
          ============ ================================================= ======
 
        Extended attributes can also be added via a field named
-       `extended` which is a list of bytes name/value pairs.
+       ``extended`` which is a list of bytes name/value pairs.
+
+       In SFTPv3, atime and mtime are sent as unsigned 32-bit values,
+       so times before 1970 are sent as the start of 1970 and times
+       after early 2106 are sent as the latest time which fits. In
+       later versions, times are sent as signed 64-bit values and
+       clamped in the same way.
 
        When setting attributes using an :class:`SFTPAttrs`, only fields
        which have been initialized will be changed on the selected file.
@@ -1832,7 +1914,15 @@ class SFTPAttrs(Record):
     def _format_ns(self, k: str) -> str:
         """Convert epoch seconds & nanoseconds to a string date & time"""
 
-        result = time.ctime(getattr(self, k))
+        value = getattr(self, k)
+
+        try:
+            result = time.ctime(value)
+        except (OSError, OverflowError, ValueError):
+            # Fall back to the raw value for times the platform
+            # can't convert to a local date & time
+            return str(value)
+
         nsec = getattr(self, k + '_ns')
 
         if result and nsec:
@@ -1902,7 +1992,8 @@ class SFTPAttrs(Record):
         if sftp_version == 3:
             if self.atime is not None and self.mtime is not None:
                 flags |= FILEXFER_ATTR_ACMODTIME
-                attrs.append(UInt32(int(self.atime)) + UInt32(int(self.mtime)))
+                attrs.append(_encode_time32(self.atime) +
+                             _encode_time32(self.mtime))
         else:
             subsecond = (self.atime_ns is not None or
                          self.crtime_ns is not None or
@@ -1914,28 +2005,28 @@ class SFTPAttrs(Record):
 
             if self.atime is not None:
                 flags |= FILEXFER_ATTR_ACCESSTIME
-                attrs.append(UInt64(int(self.atime)))
+                attrs.append(_encode_time64(self.atime))
 
                 if subsecond:
                     attrs.append(UInt32(self.atime_ns or 0))
 
             if self.crtime is not None:
                 flags |= FILEXFER_ATTR_CREATETIME
-                attrs.append(UInt64(int(self.crtime)))
+                attrs.append(_encode_time64(self.crtime))
 
                 if subsecond:
                     attrs.append(UInt32(self.crtime_ns or 0))
 
             if self.mtime is not None:
                 flags |= FILEXFER_ATTR_MODIFYTIME
-                attrs.append(UInt64(int(self.mtime)))
+                attrs.append(_encode_time64(self.mtime))
 
                 if subsecond:
                     attrs.append(UInt32(self.mtime_ns or 0))
 
             if sftp_version >= 6 and self.ctime is not None:
                 flags |= FILEXFER_ATTR_CTIME
-                attrs.append(UInt64(int(self.ctime)))
+                attrs.append(_encode_time64(self.ctime))
 
                 if subsecond:
                     attrs.append(UInt32(self.ctime_ns or 0))
@@ -2042,25 +2133,25 @@ class SFTPAttrs(Record):
                 attrs.mtime = packet.get_uint32()
         else:
             if flags & FILEXFER_ATTR_ACCESSTIME:
-                attrs.atime = packet.get_uint64()
+                attrs.atime = _decode_time64(packet)
 
                 if flags & FILEXFER_ATTR_SUBSECOND_TIMES:
                     attrs.atime_ns = packet.get_uint32()
 
             if flags & FILEXFER_ATTR_CREATETIME:
-                attrs.crtime = packet.get_uint64()
+                attrs.crtime = _decode_time64(packet)
 
                 if flags & FILEXFER_ATTR_SUBSECOND_TIMES:
                     attrs.crtime_ns = packet.get_uint32()
 
             if flags & FILEXFER_ATTR_MODIFYTIME:
-                attrs.mtime = packet.get_uint64()
+                attrs.mtime = _decode_time64(packet)
 
                 if flags & FILEXFER_ATTR_SUBSECOND_TIMES:
                     attrs.mtime_ns = packet.get_uint32()
 
             if flags & FILEXFER_ATTR_CTIME:
-                attrs.ctime = packet.get_uint64()
+                attrs.ctime = _decode_time64(packet)
 
                 if flags & FILEXFER_ATTR_SUBSECOND_TIMES:
                     attrs.ctime_ns = packet.get_uint32()
@@ -2212,7 +2303,7 @@ class SFTPVFSAttrs(Record):
                    result.f_namemax)
 
 
-class SFTPName(Record):
+class SFTPName(Record, Generic[AnyStr]):
     """SFTP file name and attributes
 
        SFTPName is a simple record class with the following fields:
@@ -2227,12 +2318,24 @@ class SFTPName(Record):
 
        A list of these is returned by :meth:`readdir() <SFTPClient.readdir>`
        in :class:`SFTPClient` when retrieving the contents of a directory.
+       On the client, ``filename`` and ``longname`` are `str` or `bytes`
+       matching the type of the path passed in. On the server, they
+       are always `bytes`, and type checkers will flag an SFTPName
+       containing `str` values which is returned from methods like
+       :meth:`scandir() <SFTPServer.scandir>`. The ``longname`` field
+       is empty in names returned by servers using SFTP version 4
+       or later, since these versions don't include it.
 
     """
 
-    filename: BytesOrStr = ''
-    longname: BytesOrStr = ''
+    filename: AnyStr = '' # type: ignore[assignment]
+    longname: AnyStr = '' # type: ignore[assignment]
     attrs: SFTPAttrs = SFTPAttrs()
+
+    if TYPE_CHECKING:
+        def __init__(self, filename: AnyStr, longname: AnyStr = ...,
+                     attrs: SFTPAttrs = ...) -> None:
+            """Declare the generated __init__ to type checkers"""
 
     def _format(self, k: str, v: object) -> Optional[str]:
         """Convert name fields to more readable values"""
@@ -2254,14 +2357,15 @@ class SFTPName(Record):
                 self.attrs.encode(sftp_version))
 
     @classmethod
-    def decode(cls, packet: SSHPacket, sftp_version: int) -> 'SFTPName':
+    def decode(cls, packet: SSHPacket,
+               sftp_version: int) -> 'SFTPName[bytes]':
         """Decode bytes in an SSH packet as an SFTP name"""
 
         filename = packet.get_string()
-        longname = packet.get_string() if sftp_version == 3 else None
+        longname = packet.get_string() if sftp_version == 3 else b''
         attrs = SFTPAttrs.decode(packet, sftp_version)
 
-        return cls(filename, longname, attrs)
+        return SFTPName(filename, longname, attrs)
 
 
 class SFTPLimits(Record):
@@ -2356,10 +2460,10 @@ class SFTPGlob:
         self._fs = fs
         self._multiple = multiple
         self._prev_matches: Set[bytes] = set()
-        self._new_matches: List[SFTPName] = []
+        self._new_matches: List[SFTPName[bytes]] = []
         self._matched = False
         self._stat_cache: Dict[bytes, Optional[SFTPAttrs]] = {}
-        self._scandir_cache: Dict[bytes, List[SFTPName]] = {}
+        self._scandir_cache: Dict[bytes, List[SFTPName[bytes]]] = {}
 
     def _split(self, pattern: bytes) -> Tuple[bytes, _SFTPPatList]:
         """Split out exact parts of a glob pattern"""
@@ -2420,7 +2524,7 @@ class SFTPGlob:
         self._stat_cache[path] = attrs
         return attrs
 
-    async def _scandir(self, path: bytes) -> AsyncIterator[SFTPName]:
+    async def _scandir(self, path: bytes) -> AsyncIterator[SFTPName[bytes]]:
         """Cache results of calls to scandir"""
 
         try:
@@ -2431,7 +2535,7 @@ class SFTPGlob:
         except KeyError:
             pass
 
-        entries: List[SFTPName] = []
+        entries: List[SFTPName[bytes]] = []
 
         try:
             async for entry in self._fs.scandir(path):
@@ -2481,7 +2585,7 @@ class SFTPGlob:
             if b'/' in filename or b'\\' in filename:
                 raise SFTPBadMessage('Invalid filename')
 
-            if not pattern or fnmatch(filename, pattern):
+            if not pattern or fnmatchcase(filename, pattern):
                 newpath = posixpath.join(path, filename)
                 attrs = entry.attrs
 
@@ -2506,7 +2610,8 @@ class SFTPGlob:
 
     async def match(self, pattern: bytes,
                     error_handler: SFTPErrorHandler = None,
-                    sftp_version: int = MIN_SFTP_VERSION) -> Sequence[SFTPName]:
+                    sftp_version: int = MIN_SFTP_VERSION) -> \
+            Sequence[SFTPName[bytes]]:
         """Match against a glob pattern"""
 
         self._new_matches = []
@@ -2591,68 +2696,81 @@ class SFTPHandler(SSHPacketLogger):
             self._writer = None
 
     def _log_extensions(self, extensions: _SFTPExtensions) -> None:
-        """Dump a formatted list of extensions to the debug log"""
+        """Dump a formatted list of extensions to the debug log
+
+           These extensions are only informational, so ones which are
+           malformed are logged as such rather than treated as errors.
+
+        """
 
         for name, data in extensions:
-            if name == b'acl-supported':
-                capabilities = _parse_acl_supported(data)
+            try:
+                self._log_extension(name, data)
+            except PacketDecodeError:
+                self.logger.debug1('  %s (malformed): %s', name, data)
 
-                self.logger.debug1('  acl-supported:')
-                self.logger.debug1('    capabilities: 0x%08x', capabilities)
-            elif name == b'supported':
-                attr_mask, attrib_mask, open_flags, access_mask, \
-                    max_read_size, ext_names = _parse_supported(data)
+    def _log_extension(self, name: bytes, data: bytes) -> None:
+        """Dump a formatted extension to the debug log"""
 
-                self.logger.debug1('  supported:')
-                self.logger.debug1('    attr_mask: 0x%08x', attr_mask)
-                self.logger.debug1('    attrib_mask: 0x%08x', attrib_mask)
-                self.logger.debug1('    open_flags: 0x%08x', open_flags)
-                self.logger.debug1('    access_mask: 0x%08x', access_mask)
-                self.logger.debug1('    max_read_size: %d', max_read_size)
+        if name == b'acl-supported':
+            capabilities = _parse_acl_supported(data)
 
-                if ext_names:
-                    self.logger.debug1('    extensions:')
+            self.logger.debug1('  acl-supported:')
+            self.logger.debug1('    capabilities: 0x%08x', capabilities)
+        elif name == b'supported':
+            attr_mask, attrib_mask, open_flags, access_mask, \
+                max_read_size, ext_names = _parse_supported(data)
 
-                    for ext_name in ext_names:
-                        self.logger.debug1('      %s', ext_name)
-            elif name == b'supported2':
-                attr_mask, attrib_mask, open_flags, access_mask, \
-                    max_read_size, open_block_vector, block_vector, \
-                    attrib_ext_names, ext_names = _parse_supported2(data)
+            self.logger.debug1('  supported:')
+            self.logger.debug1('    attr_mask: 0x%08x', attr_mask)
+            self.logger.debug1('    attrib_mask: 0x%08x', attrib_mask)
+            self.logger.debug1('    open_flags: 0x%08x', open_flags)
+            self.logger.debug1('    access_mask: 0x%08x', access_mask)
+            self.logger.debug1('    max_read_size: %d', max_read_size)
 
-                self.logger.debug1('  supported2:')
-                self.logger.debug1('    attr_mask: 0x%08x', attr_mask)
-                self.logger.debug1('    attrib_mask: 0x%08x', attrib_mask)
-                self.logger.debug1('    open_flags: 0x%08x', open_flags)
-                self.logger.debug1('    access_mask: 0x%08x', access_mask)
-                self.logger.debug1('    max_read_size: %d', max_read_size)
-                self.logger.debug1('    open_block_vector: 0x%04x',
-                    open_block_vector)
-                self.logger.debug1('    block_vector: 0x%04x', block_vector)
+            if ext_names:
+                self.logger.debug1('    extensions:')
 
-                if attrib_ext_names:
-                    self.logger.debug1('    attrib_extensions:')
+                for ext_name in ext_names:
+                    self.logger.debug1('      %s', ext_name)
+        elif name == b'supported2':
+            attr_mask, attrib_mask, open_flags, access_mask, \
+                max_read_size, open_block_vector, block_vector, \
+                attrib_ext_names, ext_names = _parse_supported2(data)
 
-                    for attrib_ext_name in attrib_ext_names:
-                        self.logger.debug1('      %s', attrib_ext_name)
+            self.logger.debug1('  supported2:')
+            self.logger.debug1('    attr_mask: 0x%08x', attr_mask)
+            self.logger.debug1('    attrib_mask: 0x%08x', attrib_mask)
+            self.logger.debug1('    open_flags: 0x%08x', open_flags)
+            self.logger.debug1('    access_mask: 0x%08x', access_mask)
+            self.logger.debug1('    max_read_size: %d', max_read_size)
+            self.logger.debug1('    open_block_vector: 0x%04x',
+                open_block_vector)
+            self.logger.debug1('    block_vector: 0x%04x', block_vector)
 
-                if ext_names:
-                    self.logger.debug1('    extensions:')
+            if attrib_ext_names:
+                self.logger.debug1('    attrib_extensions:')
 
-                    for ext_name in ext_names:
-                        self.logger.debug1('      %s', ext_name)
-            elif name == b'vendor-id':
-                vendor_name, product_name, product_version, product_build = \
-                    _parse_vendor_id(data)
+                for attrib_ext_name in attrib_ext_names:
+                    self.logger.debug1('      %s', attrib_ext_name)
 
-                self.logger.debug1('  vendor-id:')
-                self.logger.debug1('    vendor_name: %s', vendor_name)
-                self.logger.debug1('    product_name: %s', product_name)
-                self.logger.debug1('    product_version: %s', product_version)
-                self.logger.debug1('    product_build: %d', product_build)
-            else:
-                self.logger.debug1('  %s%s%s', name,
-                                   ': ' if data else '', data)
+            if ext_names:
+                self.logger.debug1('    extensions:')
+
+                for ext_name in ext_names:
+                    self.logger.debug1('      %s', ext_name)
+        elif name == b'vendor-id':
+            vendor_name, product_name, product_version, product_build = \
+                _parse_vendor_id(data)
+
+            self.logger.debug1('  vendor-id:')
+            self.logger.debug1('    vendor_name: %s', vendor_name)
+            self.logger.debug1('    product_name: %s', product_name)
+            self.logger.debug1('    product_version: %s', product_version)
+            self.logger.debug1('    product_build: %d', product_build)
+        else:
+            self.logger.debug1('  %s%s%s', name,
+                               ': ' if data else '', data)
 
     async def _process_packet(self, pkttype: int, pktid: int,
                               packet: SSHPacket) -> None:
@@ -2917,7 +3035,7 @@ class SFTPClientHandler(SFTPHandler):
 
             version = resp.get_uint32()
 
-            if not MIN_SFTP_VERSION <= version <= MAX_SFTP_VERSION:
+            if not MIN_SFTP_VERSION <= version <= self._version:
                 raise SFTPBadMessage(f'Unsupported version: {version}')
 
             rcvd_extensions: List[Tuple[bytes, bytes]] = []
@@ -3510,7 +3628,7 @@ class SFTPClientFile:
                    offset: Optional[int] = None) -> AnyStr:
         """Read data from the remote file
 
-           This method reads and returns up to `size` bytes of data
+           This method reads and returns up to ``size`` bytes of data
            from the remote file. If size is negative, all data up to
            the end of the file is returned.
 
@@ -3555,7 +3673,7 @@ class SFTPClientFile:
 
         if offset is not None:
             if size is None or size < 0:
-                size = (await self._end()) - offset
+                size = max((await self._end()) - offset, 0)
 
             try:
                 if self.read_len and size:
@@ -3580,7 +3698,7 @@ class SFTPClientFile:
             AsyncIterator[Tuple[int, bytes]]:
         """Read parallel blocks of data from the remote file
 
-           This method reads and returns up to `size` bytes of data
+           This method reads and returns up to ``size`` bytes of data
            from the remote file. If size is negative, all data up to
            the end of the file is returned.
 
@@ -3596,7 +3714,7 @@ class SFTPClientFile:
            parallel, and data blocks may be returned out of order.
            The size of the blocks and the maximum number of
            outstanding read requests can be controlled using
-           the `block_size` and `max_requests` arguments passed
+           the ``block_size`` and ``max_requests`` arguments passed
            in the call to the :meth:`open() <SFTPClient.open>`
            method on the :class:`SFTPClient` class.
 
@@ -3626,7 +3744,7 @@ class SFTPClientFile:
 
         if offset is not None:
             if size is None or size < 0:
-                size = (await self._end()) - offset
+                size = max((await self._end()) - offset, 0)
         else:
             offset = 0
             size = 0
@@ -3692,18 +3810,20 @@ class SFTPClientFile:
         """Seek to a new position in the remote file
 
            This method changes the position in the remote file. The
-           `offset` passed in is treated as relative to the beginning
-           of the file if `from_what` is set to `SEEK_SET` (the
+           ``offset`` passed in is treated as relative to the beginning
+           of the file if ``from_what`` is set to :data:`~os.SEEK_SET` (the
            default), relative to the current file position if it is
-           set to `SEEK_CUR`, or relative to the end of the file
-           if it is set to `SEEK_END`.
+           set to :data:`~os.SEEK_CUR`, or relative to the end of the file
+           if it is set to :data:`~os.SEEK_END`.
 
            :param offset:
                The amount to seek
            :param from_what: (optional)
                The reference point to use
            :type offset: `int`
-           :type from_what: `SEEK_SET`, `SEEK_CUR`, or `SEEK_END`
+           :type from_what:
+               :data:`~os.SEEK_SET`, :data:`~os.SEEK_CUR`, or
+               :data:`~os.SEEK_END`
 
            :returns: The new byte offset from the beginning of the file
 
@@ -3838,9 +3958,9 @@ class SFTPClientFile:
            :param gid:
                The new group id to assign to the file
            :param owner:
-               The new owner to assign to the file (SFTPv4 only)
+               The new owner to assign to the file (SFTPv4+)
            :param group:
-               The new group to assign to the file (SFTPv4 only)
+               The new group to assign to the file (SFTPv4+)
            :type uid: `int`
            :type gid: `int`
            :type owner: `str`
@@ -3884,7 +4004,7 @@ class SFTPClientFile:
         """Change the access and modify times of the remote file
 
            This method changes the access and modify times of the
-           currently open file. If `times` is not provided,
+           currently open file. If ``times`` is not provided,
            the times will be changed to the current time.
 
            :param times: (optional)
@@ -4022,12 +4142,31 @@ class SFTPClient:
         """
 
         if want_string and self._path_encoding:
-            try:
-                return path.decode(self._path_encoding, self._path_errors)
-            except UnicodeDecodeError:
-                raise SFTPBadMessage('Unable to decode name') from None
+            return self._decode_str(path, self._path_encoding)
 
         return path
+
+    def _decode_str(self, path: bytes, path_encoding: str) -> str:
+        """Decode path name as a string using the specified encoding"""
+
+        try:
+            return path.decode(path_encoding, self._path_errors)
+        except UnicodeDecodeError:
+            raise SFTPBadMessage('Unable to decode name') from None
+
+    def _decode_name(self, name: SFTPName[bytes]) -> _SFTPNameBytesOrStr:
+        """Decode the file and long names in an SFTPName"""
+
+        # Only called for str paths, which require a path encoding
+        assert self._path_encoding is not None
+
+        filename = self._decode_str(name.filename, self._path_encoding)
+
+        # Names created locally without a longname have a str default
+        longname = self._decode_str(name.longname, self._path_encoding) \
+            if name.longname else ''
+
+        return SFTPName(filename, longname, name.attrs)
 
     def compose_path(self, path: _SFTPPath,
                      parent: Optional[bytes] = None) -> bytes:
@@ -4065,7 +4204,7 @@ class SFTPClient:
                     sparse: bool, block_size: int, max_requests: int,
                     progress_handler: SFTPProgressHandler,
                     error_handler: SFTPErrorHandler,
-                    remote_only: bool) -> None:
+                    remote_only: bool, depth: int = 0) -> None:
         """Copy a file, directory, or symbolic link"""
 
         try:
@@ -4082,6 +4221,11 @@ class SFTPClient:
 
                     raise exc(srcpath.decode('utf-8', 'backslashreplace') +
                               ' is a directory')
+
+                if depth >= _MAX_COPY_DIR_DEPTH:
+                    raise SFTPFailure(
+                        srcpath.decode('utf-8', 'backslashreplace') +
+                        ' exceeds maximum directory depth')
 
                 self.logger.info('  Starting copy of directory %s to %s',
                                  srcpath, dstpath)
@@ -4117,7 +4261,7 @@ class SFTPClient:
                                      srcname.attrs, preserve, recurse,
                                      follow_symlinks, sparse, block_size,
                                      max_requests, progress_handler,
-                                     error_handler, remote_only)
+                                     error_handler, remote_only, depth + 1)
 
                 self.logger.info('  Finished copy of directory %s to %s',
                                  srcpath, dstpath)
@@ -4204,7 +4348,7 @@ class SFTPClient:
         self.logger.info('Starting SFTP %s of %s to %s',
                          copy_type, srcpaths, dstpath)
 
-        srcnames: List[SFTPName] = []
+        srcnames: List[SFTPName[bytes]] = []
         exact_paths: Set[bytes] = set()
 
         if expand_glob:
@@ -4302,7 +4446,7 @@ class SFTPClient:
 
            If recurse is `True` and the remote path points at a
            directory, the entire subtree under that directory is
-           downloaded.
+           downloaded, up to a limit of 128 levels of directories.
 
            If follow_symlinks is set to `True`, symbolic links found
            on the remote system will have the contents of their target
@@ -4416,7 +4560,7 @@ class SFTPClient:
 
            If recurse is `True` and the local path points at a
            directory, the entire subtree under that directory is
-           uploaded.
+           uploaded, up to a limit of 128 levels of directories.
 
            If follow_symlinks is set to `True`, symbolic links found
            on the local system will have the contents of their target
@@ -4528,7 +4672,7 @@ class SFTPClient:
 
            If recurse is `True` and the source path points at a
            directory, the entire subtree under that directory is
-           copied.
+           copied, up to a limit of 128 levels of directories.
 
            If follow_symlinks is set to `True`, symbolic links found
            in the source will have the contents of their target copied
@@ -4711,14 +4855,38 @@ class SFTPClient:
 
         """
 
-        if isinstance(src, (bytes, str, PurePath)):
-            src = await self.open(src, 'rb', block_size=0)
+        opened: List[SFTPClientFile] = []
 
-        if isinstance(dst, (bytes, str, PurePath)):
-            dst = await self.open(dst, 'wb', block_size=0)
+        try:
+            if isinstance(src, (bytes, str, PurePath)):
+                src = await self.open(src, 'rb', block_size=0)
+                opened.append(src)
 
-        await self._handler.copy_data(src.handle, src_offset, src_length,
-                                      dst.handle, dst_offset)
+            if isinstance(dst, (bytes, str, PurePath)):
+                dst = await self.open(dst, 'wb', block_size=0)
+                opened.append(dst)
+
+            await self._handler.copy_data(src.handle, src_offset, src_length,
+                                          dst.handle, dst_offset)
+        finally:
+            # Close any files opened here, in reverse order
+            for file in reversed(opened):
+                await file.close()
+
+    @overload
+    async def glob(self, patterns: Union[bytes, Sequence[bytes]],
+                   error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[bytes]: ... # pragma: no cover
+
+    @overload
+    async def glob(self, patterns: Union[FilePath, Sequence[FilePath]],
+                   error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[str]: ... # pragma: no cover
+
+    @overload
+    async def glob(self, patterns: _SFTPPaths,
+                   error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[BytesOrStr]: ... # pragma: no cover
 
     async def glob(self, patterns: _SFTPPaths,
                    error_handler: SFTPErrorHandler = None) -> \
@@ -4767,9 +4935,25 @@ class SFTPClient:
         return [name.filename for name in
                 await self.glob_sftpname(patterns, error_handler)]
 
+    @overload
+    async def glob_sftpname(self, patterns: Union[bytes, Sequence[bytes]],
+                            error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[SFTPName[bytes]]: ... # pragma: no cover
+
+    @overload
+    async def glob_sftpname(self,
+                            patterns: Union[FilePath, Sequence[FilePath]],
+                            error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[SFTPName[str]]: ... # pragma: no cover
+
+    @overload
+    async def glob_sftpname(self, patterns: _SFTPPaths,
+                            error_handler: SFTPErrorHandler = ...) -> \
+        Sequence[_SFTPNameBytesOrStr]: ... # pragma: no cover
+
     async def glob_sftpname(self, patterns: _SFTPPaths,
                             error_handler: SFTPErrorHandler = None) -> \
-            Sequence[SFTPName]:
+            Sequence[_SFTPNameBytesOrStr]:
         """Match glob patterns and return SFTPNames
 
            This method is similar to :meth:`glob`, but it returns matching
@@ -4781,17 +4965,17 @@ class SFTPClient:
             patterns = [patterns]
 
         glob = SFTPGlob(self, len(patterns) > 1)
-        matches: List[SFTPName] = []
+        matches: List[_SFTPNameBytesOrStr] = []
 
         for pattern in patterns:
             new_matches = await glob.match(self.encode(pattern),
                                            error_handler, self.version)
 
             if isinstance(pattern, (str, PurePath)):
-                for name in new_matches:
-                    name.filename = self.decode(cast(bytes, name.filename))
-
-            matches.extend(new_matches)
+                matches.extend(self._decode_name(name)
+                               for name in new_matches)
+            else:
+                matches.extend(new_matches)
 
         return matches
 
@@ -4866,7 +5050,7 @@ class SFTPClient:
            If ignore_errors is set, errors are ignored. Otherwise,
            if onerror is set, it will be called with arguments of
            the function which failed, the path it failed on, and
-           exception information returns by :func:`sys.exc_info()`.
+           exception information returned by :func:`sys.exc_info()`.
 
            If follow_symlinks is set, files or directories pointed at by
            symlinks (and their subdirectories, if any) will be removed
@@ -5012,7 +5196,7 @@ class SFTPClient:
              x+   FXF_READ | FXF_WRITE | FXF_CREAT | FXF_EXCL
              ==== =============================================
 
-           Including a 'b' in the mode causes the `encoding` to be set
+           Including a 'b' in the mode causes the ``encoding`` to be set
            to `None`, forcing all data to be read and written as bytes
            in binary format.
 
@@ -5201,7 +5385,7 @@ class SFTPClient:
            :param path:
                The path of the remote file or directory to get attributes for
            :param flags: (optional)
-               Flags indicating attributes of interest (SFTPv4 only)
+               Flags indicating attributes of interest (SFTPv4+)
            :param follow_symlinks: (optional)
                Whether or not to follow symbolic links
            :type path: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
@@ -5231,7 +5415,7 @@ class SFTPClient:
                The path of the remote file, directory, or link to get
                attributes for
            :param flags: (optional)
-               Flags indicating attributes of interest (SFTPv4 only)
+               Flags indicating attributes of interest (SFTPv4+)
            :type path: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
            :type flags: `int`
 
@@ -5251,15 +5435,18 @@ class SFTPClient:
            This method sets attributes of a remote file, directory, or
            symlink. If the path provided is a symlink and follow_symlinks
            is `True`, the attributes will be set on the target of the link.
-           A subset of the fields in `attrs` can be initialized and only
+           A subset of the fields in ``attrs`` can be initialized and only
            those attributes will be changed.
 
            :param path:
                The path of the remote file or directory to set attributes for
            :param attrs:
                File attributes to set
+           :param follow_symlinks: (optional)
+               Whether or not to follow symbolic links
            :type path: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
            :type attrs: :class:`SFTPAttrs`
+           :type follow_symlinks: `bool`
 
            :raises: :exc:`SFTPError` if the server returns an error
 
@@ -5337,9 +5524,9 @@ class SFTPClient:
            :param gid:
                The new group id to assign to the file
            :param owner:
-               The new owner to assign to the file (SFTPv4 only)
+               The new owner to assign to the file (SFTPv4+)
            :param group:
-               The new group to assign to the file (SFTPv4 only)
+               The new group to assign to the file (SFTPv4+)
            :param follow_symlinks: (optional)
                Whether or not to follow symbolic links
            :type path: :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
@@ -5399,7 +5586,7 @@ class SFTPClient:
         """Change the timestamps of a remote file, directory, or symlink
 
            This method changes the access and modify times of a remote file,
-           directory, or symlink. If neither `times` nor '`ns` is provided,
+           directory, or symlink. If neither ``times`` nor ``ns`` is provided,
            the times will be changed to the current time.
 
            If the path provided is a symlink and follow_symlinks is `True`,
@@ -5489,7 +5676,7 @@ class SFTPClient:
             if attrs.atime is not None else None
 
     async def getcrtime(self, path: _SFTPPath) -> Optional[float]:
-        """Return the creation time of a remote file or directory (SFTPv4 only)
+        """Return the creation time of a remote file or directory (SFTPv4+)
 
            :param path:
                The remote path to check
@@ -5638,10 +5825,10 @@ class SFTPClient:
 
            .. note:: By default, this version of rename will not overwrite
                      the new path if it already exists. However, this
-                     can be controlled using the `flags` argument,
+                     can be controlled using the ``flags`` argument,
                      available in SFTPv5 and later. When a connection
-                     is negotiated to use an earliler version of SFTP
-                     and `flags` is set, this method will attempt to
+                     is negotiated to use an earlier version of SFTP
+                     and ``flags`` is set, this method will attempt to
                      fall back to the OpenSSH "posix-rename" extension
                      if it is available. That can also be invoked
                      directly by calling :meth:`posix_rename`.
@@ -5651,8 +5838,8 @@ class SFTPClient:
            :param newpath:
                The new name for this file, directory, or link
            :param flags: (optional)
-               A combination of the `FXR_OVERWRITE`, `FXR_ATOMIC`, and
-               `FXR_NATIVE` flags to specify what happens when `newpath`
+               A combination of the ``FXR_OVERWRITE``, ``FXR_ATOMIC``, and
+               ``FXR_NATIVE`` flags to specify what happens when ``newpath``
                already exists, defaulting to not allowing the overwrite
                (SFTPv5 and later)
            :type oldpath:
@@ -5680,7 +5867,7 @@ class SFTPClient:
            This method may not be supported by all SFTP servers. If it
            is not available but the server supports SFTPv5 or later,
            this method will attempt to send the standard SFTP rename
-           request with the `FXR_OVERWRITE` flag set.
+           request with the ``FXR_OVERWRITE`` flag set.
 
            :param oldpath:
                The path of the remote file, directory, or link to rename
@@ -5700,7 +5887,16 @@ class SFTPClient:
         newpath = self.compose_path(newpath)
         await self._handler.posix_rename(oldpath, newpath)
 
-    async def scandir(self, path: _SFTPPath = '.') -> AsyncIterator[SFTPName]:
+    @overload
+    def scandir(self, path: bytes) -> \
+        AsyncIterator[SFTPName[bytes]]: ... # pragma: no cover
+
+    @overload
+    def scandir(self, path: FilePath = ...) -> \
+        AsyncIterator[SFTPName[str]]: ... # pragma: no cover
+
+    async def scandir(self, path: _SFTPPath = '.') -> \
+            AsyncIterator[_SFTPNameBytesOrStr]:
         """Return names and attributes of the files in a remote directory
 
            This method reads the contents of a directory, returning
@@ -5729,14 +5925,9 @@ class SFTPClient:
 
                 for entry in names:
                     if isinstance(path, (str, PurePath)):
-                        entry.filename = \
-                            self.decode(cast(bytes, entry.filename))
-
-                        if entry.longname is not None:
-                            entry.longname = \
-                                self.decode(cast(bytes, entry.longname))
-
-                    yield entry
+                        yield self._decode_name(entry)
+                    else:
+                        yield entry
         except SFTPEOFError:
             pass
         finally:
@@ -5745,7 +5936,16 @@ class SFTPClient:
             except SFTPError:
                 pass
 
-    async def readdir(self, path: _SFTPPath = '.') -> Sequence[SFTPName]:
+    @overload
+    async def readdir(self, path: bytes) -> \
+        Sequence[SFTPName[bytes]]: ... # pragma: no cover
+
+    @overload
+    async def readdir(self, path: FilePath = ...) -> \
+        Sequence[SFTPName[str]]: ... # pragma: no cover
+
+    async def readdir(self, path: _SFTPPath = '.') -> \
+            Sequence[_SFTPNameBytesOrStr]:
         """Read the contents of a remote directory
 
            This method reads the contents of a directory, returning
@@ -5843,15 +6043,17 @@ class SFTPClient:
 
     @overload
     async def realpath(self, path: bytes, # pragma: no cover
-                       *compose_paths: bytes, check: int) -> SFTPName: ...
+                       *compose_paths: bytes,
+                       check: int) -> SFTPName[bytes]: ...
 
     @overload
     async def realpath(self, path: FilePath, # pragma: no cover
-                       *compose_paths: FilePath, check: int) -> SFTPName: ...
+                       *compose_paths: FilePath,
+                       check: int) -> SFTPName[str]: ...
 
     async def realpath(self, path: _SFTPPath, *compose_paths: _SFTPPath,
                        check: int = FXRP_NO_CHECK) -> \
-            Union[BytesOrStr, SFTPName]:
+            Union[BytesOrStr, _SFTPNameBytesOrStr]:
         """Return the canonical version of a remote path
 
            This method returns a canonical version of the requested path.
@@ -5860,12 +6062,12 @@ class SFTPClient:
                The path of the remote directory to canonicalize
            :param compose_paths: (optional)
                A list of additional paths that the server should compose
-               with `path` before canonicalizing it
+               with ``path`` before canonicalizing it
            :param check: (optional)
-               One of `FXRP_NO_CHECK`, `FXRP_STAT_IF_EXISTS`, and
-               `FXRP_STAT_ALWAYS`, specifying when to perform a
+               One of ``FXRP_NO_CHECK``, ``FXRP_STAT_IF_EXISTS``, and
+               ``FXRP_STAT_ALWAYS``, specifying when to perform a
                stat operation on the resulting path, defaulting to
-               `FXRP_NO_CHECK`
+               ``FXRP_NO_CHECK``
            :type path:
                :class:`PurePath <pathlib.PurePath>`, `str`, or `bytes`
            :type compose_paths:
@@ -5873,8 +6075,8 @@ class SFTPClient:
            :type check: int
 
            :returns: The canonical path as a `str` or `bytes`, matching
-                     the type used to pass in the path if `check` is set
-                     to `FXRP_NO_CHECK`, or an :class:`SFTPName`
+                     the type used to pass in the path if ``check`` is set
+                     to ``FXRP_NO_CHECK``, or an :class:`SFTPName`
                      containing the canonical path name and attributes
                      otherwise
 
@@ -5897,8 +6099,8 @@ class SFTPClient:
 
             names, _ = await self._handler.realpath(path_bytes)
 
-        if len(names) > 1:
-            raise SFTPBadMessage('Too many names returned')
+        if len(names) != 1:
+            raise SFTPBadMessage('Expected one name in response')
 
         if check != FXRP_NO_CHECK:
             if self.version < 6:
@@ -5912,17 +6114,12 @@ class SFTPClient:
                     else:
                         raise
 
-            names[0].filename =  self.decode(cast(bytes, names[0].filename),
-                                             isinstance(path, (str, PurePath)))
-
-            if names[0].longname is not None:
-                names[0].longname =  \
-                    self.decode(cast(bytes, names[0].longname),
-                                isinstance(path, (str, PurePath)))
-
-            return names[0]
+            if isinstance(path, (str, PurePath)):
+                return self._decode_name(names[0])
+            else:
+                return names[0]
         else:
-            return self.decode(cast(bytes, names[0].filename),
+            return self.decode(names[0].filename,
                                isinstance(path, (str, PurePath)))
 
     async def getcwd(self) -> BytesOrStr:
@@ -5977,8 +6174,8 @@ class SFTPClient:
         linkpath = self.compose_path(path)
         names, _ = await self._handler.readlink(linkpath)
 
-        if len(names) > 1:
-            raise SFTPBadMessage('Too many names returned')
+        if len(names) != 1:
+            raise SFTPBadMessage('Expected one name in response')
 
         return self.decode(cast(bytes, names[0].filename),
                            isinstance(path, (str, PurePath)))
@@ -5987,7 +6184,7 @@ class SFTPClient:
         """Create a remote symbolic link
 
            This method creates a symbolic link. The argument order here
-           matches the standard Python :meth:`os.symlink` call. The
+           matches the standard Python :func:`os.symlink` call. The
            argument order sent on the wire is automatically adapted
            depending on the version information sent by the server, as
            a number of servers (OpenSSH in particular) did not follow
@@ -6106,7 +6303,7 @@ class SFTPServerHandler(SFTPHandler):
         self._nonstandard_symlink = False
         self._next_handle = 0
         self._file_handles: Dict[bytes, object] = {}
-        self._dir_handles: Dict[bytes, AsyncIterator[SFTPName]] = {}
+        self._dir_handles: Dict[bytes, AsyncIterator[SFTPName[bytes]]] = {}
 
     async def _cleanup(self, exc: Optional[Exception]) -> None:
         """Clean up this SFTP server session"""
@@ -6298,6 +6495,10 @@ class SFTPServerHandler(SFTPHandler):
 
         self.send_packet(return_type, pktid, UInt32(pktid), response)
 
+        # Stop processing requests until the client reads responses
+        assert self._writer is not None
+        await self._writer.drain()
+
     async def _process_open(self, packet: SSHPacket) -> bytes:
         """Process an incoming SFTP open request"""
 
@@ -6372,7 +6573,7 @@ class SFTPServerHandler(SFTPHandler):
 
         handle = packet.get_string()
         offset = packet.get_uint64()
-        length = packet.get_uint32()
+        length = min(packet.get_uint32(), MAX_SFTP_READ_LEN)
 
         if self._version < 6:
             packet.check_end()
@@ -6548,7 +6749,7 @@ class SFTPServerHandler(SFTPHandler):
 
         if names:
             count = 0
-            result: List[SFTPName] = []
+            result: List[SFTPName[bytes]] = []
 
             async for name in names:
                 if not name.longname and self._version == 3:
@@ -6931,6 +7132,31 @@ class SFTPServerHandler(SFTPHandler):
         return SFTPLimits(MAX_SFTP_PACKET_LEN, MAX_SFTP_READ_LEN,
                           MAX_SFTP_WRITE_LEN, nfiles)
 
+    async def _same_file(self, src: object, dst: object) -> bool:
+        """Return whether two open files refer to the same file"""
+
+        if src is dst:
+            return True
+
+        try:
+            src_attrs = self._server.fstat(src)
+
+            if inspect.isawaitable(src_attrs):
+                src_attrs = await src_attrs
+
+            dst_attrs = self._server.fstat(dst)
+
+            if inspect.isawaitable(dst_attrs):
+                dst_attrs = await dst_attrs
+        except (OSError, SFTPError, NotImplementedError):
+            return False
+
+        return (isinstance(src_attrs, os.stat_result) and
+                isinstance(dst_attrs, os.stat_result) and
+                src_attrs.st_ino != 0 and
+                src_attrs.st_ino == dst_attrs.st_ino and
+                src_attrs.st_dev == dst_attrs.st_dev)
+
     async def _process_copy_data(self, packet: SSHPacket) -> None:
         """Process an incoming copy data request"""
 
@@ -6953,7 +7179,19 @@ class SFTPServerHandler(SFTPHandler):
         if src and dst:
             read_to_end = read_from_length == 0
 
+            if (write_to_offset > read_from_offset and
+                    (read_to_end or write_to_offset <
+                     read_from_offset + read_from_length) and
+                    await self._same_file(src, dst)):
+                raise SFTPInvalidParameter('Overlapping source and '
+                                           'destination ranges')
+
+            assert self._writer is not None
+
             while read_to_end or read_from_length:
+                if self._writer.channel.is_closing():
+                    raise SFTPConnectionLost('Connection closed')
+
                 if read_to_end:
                     size = _COPY_DATA_BLOCK_SIZE
                 else:
@@ -6970,6 +7208,9 @@ class SFTPServerHandler(SFTPHandler):
 
                 if inspect.isawaitable(result):
                     await result
+
+                # Let other sessions run between blocks
+                await asyncio.sleep(0)
 
                 if len(data) < size:
                     break
@@ -7083,6 +7324,11 @@ class SFTPServerHandler(SFTPHandler):
 
         self._log_extensions(rcvd_extensions)
 
+        if version < MIN_SFTP_VERSION:
+            await self._cleanup(
+                SFTPBadMessage(f'Unsupported version: {version}'))
+            return
+
         self._version = min(version, self._version)
 
         extensions: List[Tuple[bytes, bytes]] = []
@@ -7158,7 +7404,7 @@ class SFTPServer:
                      coroutine if that method needs to perform
                      blocking operations to determine its result.
 
-       The `chan` object provided here is the :class:`SSHServerChannel`
+       The ``chan`` object provided here is the :class:`SSHServerChannel`
        instance this SFTP server is associated with. It can be queried to
        determine which user the client authenticated as, environment
        variables set on the channel when it was opened, and key and
@@ -7172,7 +7418,7 @@ class SFTPServer:
                      updated to account for this change, and pass this
                      through to the parent.
 
-       If the `chroot` argument is specified when this object is
+       If the ``chroot`` argument is specified when this object is
        created, the default :meth:`map_path` and :meth:`reverse_map_path`
        methods will enforce a virtual root directory starting in that
        location, limiting access to only files within that directory
@@ -7249,7 +7495,8 @@ class SFTPServer:
 
         return result
 
-    async def _to_sftpname(self, parent: bytes, name: bytes) -> SFTPName:
+    async def _to_sftpname(self, parent: bytes,
+                           name: bytes) -> SFTPName[bytes]:
         """Construct an SFTPName for a filename in a directory"""
 
         path = posixpath.join(parent, name)
@@ -7351,9 +7598,15 @@ class SFTPServer:
             os.remove(tmp_path)
             raise
 
-    def _move_symlink(self, oldpath: bytes, newpath: bytes,
-                      replace: bool) -> None:
-        """Move a symlink, keeping its target within the chroot"""
+    def _copy_symlink(self, oldpath: bytes, newpath: bytes,
+                      replace: bool) -> bool:
+        """Copy a symlink, keeping its target within the chroot
+
+           The new link points to the same place as the old one. False
+           is returned if the new path is already the same link as the
+           old path, leaving it unchanged.
+
+        """
 
         local_oldpath = _to_local_path(self.map_path(oldpath))
         local_newpath = _to_local_path(self.map_path(newpath))
@@ -7369,11 +7622,18 @@ class SFTPServer:
             raise SFTPFileAlreadyExists('File already exists')
         elif os.path.samestat(os.lstat(local_oldpath),
                               os.lstat(local_newpath)):
-            return
+            return False
         else:
             self._replace_symlink(target, local_newpath)
 
-        os.remove(local_oldpath)
+        return True
+
+    def _move_symlink(self, oldpath: bytes, newpath: bytes,
+                      replace: bool) -> None:
+        """Move a symlink, keeping its target within the chroot"""
+
+        if self._copy_symlink(oldpath, newpath, replace):
+            os.remove(_to_local_path(self.map_path(oldpath)))
 
     def _contain_dir_symlinks(self, local_oldpath: _LocalPath,
                               local_newpath: _LocalPath) -> \
@@ -7502,7 +7762,7 @@ class SFTPServer:
         """Return the user name associated with a uid
 
            This method returns a user name string to insert into
-           the `longname` field of an :class:`SFTPName` object.
+           the ``longname`` field of an :class:`SFTPName` object.
 
            By default, it calls the Python :func:`pwd.getpwuid`
            function if it is available, or returns the numeric
@@ -7523,7 +7783,7 @@ class SFTPServer:
         """Return the group name associated with a gid
 
            This method returns a group name string to insert into
-           the `longname` field of an :class:`SFTPName` object.
+           the ``longname`` field of an :class:`SFTPName` object.
 
            By default, it calls the Python :func:`grp.getgrgid`
            function if it is available, or returns the numeric
@@ -7540,13 +7800,13 @@ class SFTPServer:
 
         return _lookup_group(gid)
 
-    def format_longname(self, name: SFTPName) -> MaybeAwait[None]:
+    def format_longname(self, name: SFTPName[bytes]) -> MaybeAwait[None]:
         """Format the long name associated with an SFTP name
 
-           This method fills in the `longname` field of a
+           This method fills in the ``longname`` field of a
            :class:`SFTPName` object. By default, it generates
-           something similar to UNIX "ls -l" output. The `filename`
-           and `attrs` fields of the :class:`SFTPName` should
+           something similar to UNIX "ls -l" output. The ``filename``
+           and ``attrs`` fields of the :class:`SFTPName` should
            already be filled in before this method is called.
 
            :param name:
@@ -7567,27 +7827,35 @@ class SFTPServer:
 
         size = str(name.attrs.size) if name.attrs.size is not None else ''
 
+        modtime = ''
+
         if name.attrs.mtime is not None:
-            now = time.time()
-            mtime = time.localtime(name.attrs.mtime)
-            modtime = time.strftime('%b ', mtime)
-
             try:
-                modtime += time.strftime('%e', mtime)
-            except ValueError:
-                modtime += time.strftime('%d', mtime)
+                mtime: Optional[time.struct_time] = \
+                    time.localtime(name.attrs.mtime)
+            except (OSError, OverflowError, ValueError):
+                # Leave the time blank if the platform can't
+                # convert it to a local date & time
+                mtime = None
 
-            if now - 365*24*60*60/2 < name.attrs.mtime <= now:
-                modtime += time.strftime(' %H:%M', mtime)
-            else:
-                modtime += time.strftime('  %Y', mtime)
-        else:
-            modtime = ''
+            if mtime:
+                now = time.time()
+                modtime = time.strftime('%b ', mtime)
+
+                try:
+                    modtime += time.strftime('%e', mtime)
+                except ValueError:
+                    modtime += time.strftime('%d', mtime)
+
+                if now - 365*24*60*60/2 < name.attrs.mtime <= now:
+                    modtime += time.strftime(' %H:%M', mtime)
+                else:
+                    modtime += time.strftime('  %Y', mtime)
 
         detail = f'{mode:10s} {nlink:>4s} {user:8s} {group:8s} ' \
                  f'{size:>8s} {modtime:12s} '
 
-        name.longname = detail.encode('utf-8') + cast(bytes, name.filename)
+        name.longname = detail.encode('utf-8') + name.filename
 
         return None
 
@@ -7739,9 +8007,9 @@ class SFTPServer:
            This method returns a file object which can be used to read
            and write data and get and set file attributes.
 
-           Supported desired_access bits include `ACE4_READ_DATA`,
-           `ACE4_WRITE_DATA`, `ACE4_APPEND_DATA`, `ACE4_READ_ATTRIBUTES`,
-           and `ACE4_WRITE_ATTRIBUTES`.
+           Supported desired_access bits include ``ACE4_READ_DATA``,
+           ``ACE4_WRITE_DATA``, ``ACE4_APPEND_DATA``, ``ACE4_READ_ATTRIBUTES``,
+           and ``ACE4_WRITE_ATTRIBUTES``.
 
            Supported disposition bits in flags and their meanings are:
 
@@ -7838,7 +8106,7 @@ class SFTPServer:
 
            :param file_obj:
                The file or directory object to close
-           :type file_obj: file
+           :type file_obj: :term:`file object`
 
            :raises: :exc:`SFTPError` to return an error to the client
 
@@ -7858,7 +8126,7 @@ class SFTPServer:
                The offset from the beginning of the file to begin reading
            :param size:
                The number of bytes to read
-           :type file_obj: file
+           :type file_obj: :term:`file object`
            :type offset: `int`
            :type size: `int`
 
@@ -7882,7 +8150,7 @@ class SFTPServer:
                The offset from the beginning of the file to begin writing
            :param data:
                The data to write to the file
-           :type file_obj: file
+           :type file_obj: :term:`file object`
            :type offset: `int`
            :type data: `bytes`
 
@@ -7922,7 +8190,7 @@ class SFTPServer:
 
            :param file_obj:
                The file to get attributes for
-           :type file_obj: file
+           :type file_obj: :term:`file object`
 
            :returns: An :class:`SFTPAttrs` or an os.stat_result containing
                      the file attributes
@@ -7941,7 +8209,7 @@ class SFTPServer:
            This method sets attributes of a file or directory. If
            the path provided is a symbolic link, the attributes
            should be set on the target of the link. A subset of the
-           fields in `attrs` can be initialized and only those
+           fields in ``attrs`` can be initialized and only those
            attributes should be changed.
 
            :param path:
@@ -7989,7 +8257,7 @@ class SFTPServer:
                The file to set attributes for
            :param attrs:
                File attributes to set on the file
-           :type file_obj: file
+           :type file_obj: :term:`file object`
            :type attrs: :class:`SFTPAttrs`
 
            :raises: :exc:`SFTPError` to return an error to the client
@@ -8006,7 +8274,7 @@ class SFTPServer:
 
         return None
 
-    async def scandir(self, path: bytes) -> AsyncIterator[SFTPName]:
+    async def scandir(self, path: bytes) -> AsyncIterator[SFTPName[bytes]]:
         """Return names and attributes of the files in a directory
 
            This function returns an async iterator of :class:`SFTPName`
@@ -8033,10 +8301,10 @@ class SFTPServer:
 
             if inspect.isawaitable(listdir_result):
                 listdir_result = await cast(
-                    Awaitable[Sequence[Union[bytes, SFTPName]]],
+                    Awaitable[Sequence[Union[bytes, SFTPName[bytes]]]],
                     listdir_result)
 
-            listdir_result: Sequence[Union[bytes, SFTPName]]
+            listdir_result: Sequence[Union[bytes, SFTPName[bytes]]]
 
             for name in listdir_result:
                 if isinstance(name, bytes):
@@ -8192,16 +8460,15 @@ class SFTPServer:
 
         """
 
-        path = os.readlink(_to_local_path(self.map_path(path)))
-
-        if sys.platform == 'win32' and \
-                path.startswith('\\\\?\\'): # pragma: cover only win32
-            path = path[4:]
+        local_path = _to_local_path(self.map_path(path))
+        target = self._read_local_symlink(local_path)
 
         if self._chroot:
-            path = _local_realpath(path)
+            # Resolve relative targets from the link's directory
+            target = _local_realpath(
+                os.path.join(os.path.dirname(local_path), target))
 
-        return self.reverse_map_path(_from_local_path(path))
+        return self.reverse_map_path(_from_local_path(target))
 
     def symlink(self, oldpath: bytes, newpath: bytes) -> MaybeAwait[None]:
         """Create a symbolic link
@@ -8239,10 +8506,16 @@ class SFTPServer:
 
         """
 
-        oldpath = _to_local_path(self.map_path(oldpath))
-        newpath = _to_local_path(self.map_path(newpath))
+        local_oldpath = _to_local_path(self.map_path(oldpath))
 
-        os.link(oldpath, newpath)
+        # Some platforms hard link a symlink itself rather than its
+        # target, so copy the link instead, keeping its target within
+        # the chroot from the new link's directory
+        if self._chroot and os.path.islink(local_oldpath):
+            self._copy_symlink(oldpath, newpath, replace=False)
+        else:
+            os.link(local_oldpath, _to_local_path(self.map_path(newpath)))
+
         return None
 
     def lock(self, file_obj: object, offset: int, length: int,
@@ -8309,7 +8582,7 @@ class SFTPServer:
 
            :param file_obj:
                The open file to get file system attributes for
-           :type file_obj: file
+           :type file_obj: :term:`file object`
 
            :returns: An :class:`SFTPVFSAttrs` or an os.statvfs_result
                      containing the file system attributes
@@ -8330,7 +8603,7 @@ class SFTPServer:
 
            :param file_obj:
                The open file containing the data to flush to disk
-           :type file_obj: file
+           :type file_obj: :term:`file object`
 
            :raises: :exc:`SFTPError` to return an error to the client
 
@@ -8444,7 +8717,7 @@ class LocalFS:
 
         return os.path.isdir(_to_local_path(path))
 
-    async def scandir(self, path: bytes) -> AsyncIterator[SFTPName]:
+    async def scandir(self, path: bytes) -> AsyncIterator[SFTPName[bytes]]:
         """Return names and attributes of the files in a local directory"""
 
         with os.scandir(_to_local_path(path)) as entries:
@@ -8512,7 +8785,7 @@ class SFTPServerFile:
                         _exc_value: Optional[BaseException],
                         _traceback: Optional[TracebackType]) -> \
             bool: # pragma: no cover
-        """Wait for client close when used as an async context manager"""
+        """Wait for file close when used as an async context manager"""
 
         await self.close()
         return False
@@ -8608,7 +8881,7 @@ class SFTPServerFS:
 
         return await self._type(path) == FILEXFER_TYPE_DIRECTORY
 
-    def scandir(self, path: bytes) -> AsyncIterator[SFTPName]:
+    def scandir(self, path: bytes) -> AsyncIterator[SFTPName[bytes]]:
         """Return names and attributes of the files in a directory"""
 
         return self._server.scandir(path)

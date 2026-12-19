@@ -674,9 +674,14 @@ class Queue:
 
 
 def queue_worker_thread(
-    stop_event: threading.Event, dbos: "DBOS", queue: Queue
+    stop_event: threading.Event,
+    dbos: "DBOS",
+    queue: Queue,
+    wake_event: Optional[threading.Event] = None,
 ) -> None:
-    """Worker thread for processing a single queue."""
+    """Worker thread for processing a single queue. Setting wake_event ends its current wait."""
+    if wake_event is None:
+        wake_event = threading.Event()
     polling_interval = queue._polling_interval_sec
     # Whether any scope hit a serialization conflict during the current poll.
     contended = False
@@ -738,12 +743,15 @@ def queue_worker_thread(
             min_polling_interval, min(polling_interval, max_polling_interval)
         )
 
-        # Wait for the polling interval with jitter
-        if stop_event.wait(timeout=polling_interval * random.uniform(0.95, 1.05)):
+        # Wait for the polling interval with jitter, or until woken
+        wake_event.wait(timeout=polling_interval * random.uniform(0.95, 1.05))
+        if stop_event.is_set():
             return
+        # Cleared before the poll, so a wake during it causes another.
+        wake_event.clear()
 
         # This worker's load for the whole poll: running workflows, snapshotted at first
-        # use, plus every claim since, which dispatch registers asynchronously.
+        # use, plus every claim since.
         running: Optional[int] = None
         polled = 0
 
@@ -755,6 +763,7 @@ def queue_worker_thread(
 
         def dequeue() -> None:
             nonlocal contended, polled
+            owner_xid: Optional[str] = None
             try:
                 if not queue._has_partition_limits():
                     owner_xid = generate_uuid()
@@ -857,11 +866,17 @@ def queue_worker_thread(
                 elif dbos._sys_db.is_serialization_conflict(e):
                     # Backed off once per poll below, however many scopes conflicted.
                     contended = True
-                elif isinstance(e, OperationalError) or not stop_event.is_set():
-                    # Other database errors stay quiet while stopping, like any other exception.
-                    dbos.logger.warning(
-                        f"Exception encountered in queue thread for {queue.name}: {e}"
-                    )
+                else:
+                    if isinstance(e, OperationalError) or not stop_event.is_set():
+                        # Other database errors stay quiet while stopping, like any other exception.
+                        dbos.logger.warning(
+                            f"Exception encountered in queue thread for {queue.name}: {e}"
+                        )
+                    # The claim may have committed with its reply lost: start what its token holds.
+                    if owner_xid is not None:
+                        lost = dbos._sys_db.get_claimed_workflows(queue.name, owner_xid)
+                        polled += len(lost)
+                        start_dequeued_workflows(lost, owner_xid)
             except Exception as e:
                 if not stop_event.is_set():
                     # Only print the error if the thread is not stopping
@@ -959,7 +974,7 @@ def queue_thread(stop_event: threading.Event, dbos: "DBOS") -> None:
             ):
                 thread = threading.Thread(
                     target=queue_worker_thread,
-                    args=(stop_event, dbos, queue),
+                    args=(stop_event, dbos, queue, dbos._queue_wake_event(queue_name)),
                     name=f"queue-worker-{queue_name}",
                     daemon=True,
                 )

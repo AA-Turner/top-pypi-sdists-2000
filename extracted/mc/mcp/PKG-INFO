@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mcp
-Version: 2.3.0
+Version: 2.4.0
 Summary: Model Context Protocol SDK
 Project-URL: Homepage, https://modelcontextprotocol.io
 Project-URL: Documentation, https://py.sdk.modelcontextprotocol.io/
@@ -15,22 +15,24 @@ Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: License :: OSI Approved :: MIT License
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
-Requires-Python: >=3.10
+Classifier: Programming Language :: Python :: 3.15
+Requires-Python: >=3.11
 Requires-Dist: anyio>=4.10; python_version >= '3.14'
 Requires-Dist: anyio>=4.9; python_version < '3.14'
 Requires-Dist: httpx2>=2.10.0
 Requires-Dist: jsonschema>=4.20.0
-Requires-Dist: mcp-types==2.3.0
+Requires-Dist: mcp-types==2.4.0
 Requires-Dist: opentelemetry-api>=1.28.0
-Requires-Dist: pydantic>=2.12.0
+Requires-Dist: pydantic>=2.12.0; python_version < '3.15'
+Requires-Dist: pydantic>=2.14.0; python_version >= '3.15'
 Requires-Dist: pyjwt[crypto]>=2.10.1
 Requires-Dist: python-multipart>=0.0.9
-Requires-Dist: pywin32>=311; sys_platform == 'win32'
+Requires-Dist: pywin32>=311; sys_platform == 'win32' and python_version < '3.15'
+Requires-Dist: pywin32>=312; sys_platform == 'win32' and python_version >= '3.15'
 Requires-Dist: sse-starlette>=3.0.0
 Requires-Dist: starlette>=0.27; python_version < '3.14'
 Requires-Dist: starlette>=0.48.0; python_version >= '3.14'
@@ -42,6 +44,8 @@ Requires-Dist: python-dotenv>=1.0.0; extra == 'cli'
 Requires-Dist: typer>=0.16.0; extra == 'cli'
 Provides-Extra: rich
 Requires-Dist: rich>=13.9.4; extra == 'rich'
+Provides-Extra: skills
+Requires-Dist: pyyaml>=6.0.2; extra == 'skills'
 Description-Content-Type: text/markdown
 
 # MCP Python SDK
@@ -75,7 +79,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io) lets you build ser
 
 ## Requirements
 
-Python 3.10+.
+Python 3.11+.
 
 ## Installation
 

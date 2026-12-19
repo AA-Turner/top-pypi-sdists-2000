@@ -60,7 +60,9 @@ class DefaultRunLauncher(RunLauncher, ConfigurableClass):
         instance: "DagsterInstance",
         run: DagsterRun,
         grpc_client: "DagsterGrpcClient",
+        *,
         resume_mode: "ResumeMode | None" = None,
+        resume_attempt_number: int | None = None,
     ):
         # defer for perf
         from dagster._grpc.types import ExecuteExternalJobArgs, StartRunResult
@@ -89,6 +91,7 @@ class DefaultRunLauncher(RunLauncher, ConfigurableClass):
                     run_id=run.run_id,
                     instance_ref=instance.get_ref(),
                     resume_mode=resume_mode,
+                    resume_attempt_number=resume_attempt_number,
                 )
             ),
             StartRunResult,
@@ -202,7 +205,7 @@ class DefaultRunLauncher(RunLauncher, ConfigurableClass):
                 for run_id in self._run_ids
                 if (
                     self._instance.get_run_by_id(run_id)
-                    and not self._instance.get_run_by_id(run_id).is_finished  # ty: ignore[unresolved-attribute]
+                    and not self._instance.get_run_by_id(run_id).is_finished  # ty: ignore[missing-attribute, missing-union-attribute]
                 )
             ]
 

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ddtrace-internal"
-version = "0.4.1"
-description = "Stub internal Datadog Python package (ddtrace-internal)."
+version = "0.5.0"
+description = "Shared runtime and utilities for Datadog Python packages."
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Datadog, Inc.", email = "dev@datadoghq.com" }]
@@ -21,6 +21,7 @@ dependencies = [
   # `!=2.2.0`: wrapt 2.2.0's `FunctionWrapper.__get__(None, owner)` breaks class-level access to
   # wrapped C method descriptors; see dd-trace-py's pyproject.toml for details.
   "wrapt>=1,!=2.2.0,<3",
+  "envier~=0.6.1",
 ]
 
 [project.urls]
@@ -30,7 +31,7 @@ Repository = "https://github.com/DataDog/datadog-apm-python"
 where = ["src"]
 
 [tool.setuptools.package-data]
-_ddtrace_internal = ["py.typed"]
+_ddtrace_internal = ["py.typed", "*.pyi", "**/*.pyi", "third-party.tar.gz"]
 
 [tool.pytest.ini_options]
 # Tests live at tests/<module_path>/test.py, mirroring the source layout so
@@ -42,8 +43,8 @@ python_files = ["test.py", "test_*.py"]
 # deptry cannot tell that an absolute `_ddtrace_internal` import is the package
 # importing itself (the distribution is named `ddtrace-internal`).
 known_first_party = ["_ddtrace_internal"]
-# `setup.py`/`scripts/`/`tests/` aren't part of the installable
-# package and pull in their own build/dev-only imports; deptry's `exclude`
-# is `re.match`-anchored, hence the leading `.*` to match regardless of
-# invocation path.
-exclude = [".*/scripts(/|$)", ".*/setup\\.py$", ".*/tests(/|$)"]
+# The embedding application supplies its native wheel, Lambda's restore hook,
+# or the uWSGI modules. None belong in ddtrace-internal's install requirements.
+per_rule_ignores = { DEP001 = ["_ddtrace_native", "snapshot_restore_py", "uwsgi", "uwsgidecorators"], DEP003 = ["_ddtrace_native"] }
+# Ignore build output and development-only imports regardless of invocation path.
+exclude = [".*/build(/|$)", ".*/scripts(/|$)", ".*/setup\\.py$", ".*/tests(/|$)"]

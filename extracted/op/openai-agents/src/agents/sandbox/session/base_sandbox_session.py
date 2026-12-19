@@ -46,7 +46,8 @@ from . import archive_ops, manifest_ops, snapshot_lifecycle
 from .dependencies import Dependencies
 from .pty_types import PtyExecUpdate
 from .runtime_helpers import (
-    RESOLVE_WORKSPACE_PATH_HELPER,
+    RESOLVE_WORKSPACE_PATH_COMMAND,
+    WORKSPACE_FINGERPRINT_HELPER,
     RuntimeHelperScript,
 )
 from .sandbox_session_state import SandboxSessionState
@@ -850,14 +851,13 @@ class BaseSandboxSession(abc.ABC):
         workspace_path = path_policy.normalize_sandbox_path(path, for_write=for_write)
         original_path = coerce_posix_path(path)
         access_mode = "2" if recursive_remove else "1" if for_write else "0"
-        helper_path = await self._ensure_runtime_helper_installed(RESOLVE_WORKSPACE_PATH_HELPER)
         extra_grant_args = tuple(
             arg
             for root, read_only in path_policy.extra_path_grant_rules()
             for arg in (root.as_posix(), "1" if read_only else "0")
         )
         command = (
-            str(helper_path),
+            *RESOLVE_WORKSPACE_PATH_COMMAND,
             root.as_posix(),
             workspace_path.as_posix(),
             access_mode,
@@ -1513,6 +1513,12 @@ class BaseSandboxSession(abc.ABC):
         """Return whether persistence should fingerprint the workspace before archiving it."""
 
         return True
+
+    async def _workspace_fingerprint_helper_command(self) -> list[str]:
+        """Return the provider command for the packaged fingerprint helper."""
+
+        helper_path = await self._ensure_runtime_helper_installed(WORKSPACE_FINGERPRINT_HELPER)
+        return [str(helper_path)]
 
     async def _compute_and_cache_snapshot_fingerprint(
         self, *, version: str | None = None

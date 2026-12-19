@@ -8,6 +8,8 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+from dagster_shared.record import record
+
 import dagster._check as check
 from dagster._core.asset_graph_view.asset_graph_view import AssetGraphView, TemporalContext
 from dagster._core.asset_graph_view.bfs import (
@@ -32,6 +34,7 @@ from dagster._core.definitions.automation_tick_evaluation_context import (
 from dagster._core.definitions.events import AssetKey, AssetKeyPartitionKey
 from dagster._core.definitions.partitions.context import partition_loading_context
 from dagster._core.definitions.partitions.definition import (
+    DynamicPartitionsDefinition,
     PartitionsDefinition,
     TimeWindowPartitionsDefinition,
 )
@@ -40,7 +43,11 @@ from dagster._core.definitions.partitions.mapping import (
     TimeWindowPartitionMapping,
 )
 from dagster._core.definitions.partitions.partition_key_range import PartitionKeyRange
-from dagster._core.definitions.partitions.subset import PartitionsSubset, TimeWindowPartitionsSubset
+from dagster._core.definitions.partitions.subset import (
+    KeyRangesPartitionsSubset,
+    PartitionsSubset,
+    TimeWindowPartitionsSubset,
+)
 from dagster._core.definitions.run_request import RunRequest
 from dagster._core.definitions.selector import PartitionsByAssetSelector
 from dagster._core.definitions.timestamp import TimestampWithTimezone
@@ -61,6 +68,7 @@ from dagster._core.storage.tags import (
     PARTITION_NAME_TAG,
     WILL_RETRY_TAG,
 )
+from dagster._core.types.pagination import PaginatedResults
 from dagster._core.utils import make_new_run_id, toposort
 from dagster._core.workspace.context import BaseWorkspaceRequestContext, IWorkspaceProcessContext
 from dagster._serdes import whitelist_for_serdes
@@ -605,6 +613,24 @@ class AssetBackfillData(NamedTuple):
         dynamic_partitions_store: DynamicPartitionsStore,
         backfill_start_timestamp: float,
     ) -> "AssetBackfillData":
+        # Automation requests can carry KeyRangesPartitionsSubsets, but the backfill daemon compares
+        # the target against subsets of the definition's native type, and that equality is type-strict.
+        subsets_by_key = asset_graph_subset.partitions_subsets_by_asset_key
+        if any(isinstance(subset, KeyRangesPartitionsSubset) for subset in subsets_by_key.values()):
+            caching_store = _KeyListCachingDynamicPartitionsStore(dynamic_partitions_store)
+            with partition_loading_context(
+                effective_dt=datetime_from_timestamp(backfill_start_timestamp),
+                dynamic_partitions_store=caching_store,
+            ):
+                asset_graph_subset = AssetGraphSubset(
+                    partitions_subsets_by_asset_key={
+                        key: _expand_key_ranges_subset(subset, caching_store)
+                        if isinstance(subset, KeyRangesPartitionsSubset)
+                        else subset
+                        for key, subset in subsets_by_key.items()
+                    },
+                    non_partitioned_asset_keys=asset_graph_subset.non_partitioned_asset_keys,
+                )
         return cls.empty(asset_graph_subset, backfill_start_timestamp, dynamic_partitions_store)
 
     def serialize(
@@ -633,6 +659,77 @@ class AssetBackfillData(NamedTuple):
                 ),
             }
         return json.dumps(storage_dict)
+
+
+class _KeyListCachingDynamicPartitionsStore(DynamicPartitionsStore):
+    """Reads each dynamic definition's keys once and answers lookups from that list.
+
+    Expanding many key ranges otherwise re-reads the full key list and looks up each endpoint
+    separately, once per range.
+    """
+
+    def __init__(self, store: DynamicPartitionsStore):
+        self._store = store
+        self._keys_by_name: dict[str, Sequence[str]] = {}
+        self._index_by_key_by_name: dict[str, Mapping[str, int]] = {}
+
+    def get_dynamic_partitions(self, partitions_def_name: str) -> Sequence[str]:
+        if partitions_def_name not in self._keys_by_name:
+            keys = tuple(self._store.get_dynamic_partitions(partitions_def_name))
+            self._keys_by_name[partitions_def_name] = keys
+            self._index_by_key_by_name[partitions_def_name] = {key: i for i, key in enumerate(keys)}
+        return self._keys_by_name[partitions_def_name]
+
+    def get_partition_key_index(self, partitions_def_name: str) -> Mapping[str, int]:
+        self.get_dynamic_partitions(partitions_def_name)
+        return self._index_by_key_by_name[partitions_def_name]
+
+    def has_dynamic_partition(self, partitions_def_name: str, partition_key: str) -> bool:
+        return partition_key in self.get_partition_key_index(partitions_def_name)
+
+    def get_existing_dynamic_partitions(
+        self, partitions_def_name: str, partition_keys: Sequence[str]
+    ) -> Set[str]:
+        index_by_key = self.get_partition_key_index(partitions_def_name)
+        return {key for key in partition_keys if key in index_by_key}
+
+    def get_paginated_dynamic_partitions(
+        self,
+        partitions_def_name: str,
+        limit: int,
+        ascending: bool,
+        cursor: str | None = None,
+    ) -> PaginatedResults[str]:
+        return self._store.get_paginated_dynamic_partitions(
+            partitions_def_name=partitions_def_name, limit=limit, ascending=ascending, cursor=cursor
+        )
+
+    def get_dynamic_partitions_definition_id(self, partitions_def_name: str) -> str:
+        return self._store.get_dynamic_partitions_definition_id(partitions_def_name)
+
+
+def _expand_key_ranges_subset(
+    subset: KeyRangesPartitionsSubset, store: _KeyListCachingDynamicPartitionsStore
+) -> PartitionsSubset:
+    """Expand to the definition's native subset type, or leave as-is if a range endpoint was deleted."""
+    partitions_def = subset.partitions_definition
+    if not all(
+        partitions_def.has_partition_key(key_range.start)
+        and partitions_def.has_partition_key(key_range.end)
+        for key_range in subset.key_ranges
+    ):
+        return subset
+    if not isinstance(partitions_def, DynamicPartitionsDefinition) or partitions_def.name is None:
+        return partitions_def.subset_with_partition_keys(subset.get_partition_keys())
+
+    # Named dynamic keys are insertion-ordered, so a range is a contiguous slice.
+    keys = store.get_dynamic_partitions(partitions_def.name)
+    index_by_key = store.get_partition_key_index(partitions_def.name)
+    return partitions_def.subset_with_partition_keys(
+        key
+        for key_range in subset.key_ranges
+        for key in keys[index_by_key[key_range.start] : index_by_key[key_range.end] + 1]
+    )
 
 
 def create_asset_backfill_data_from_asset_partitions(
@@ -676,6 +773,8 @@ class AssetBackfillIterationResult(NamedTuple):
     run_requests: Sequence[RunRequest]
     backfill_data: AssetBackfillData
     reserved_run_ids: Sequence[str]
+    # target asset materializations the next tick rescans if this iteration's data isn't written
+    materializations_behind_next_cursor: int = 0
 
 
 def _get_requested_asset_graph_subset_from_run_requests(
@@ -994,6 +1093,31 @@ def backfill_runs_are_complete(
     return True
 
 
+def _still_requested(instance: DagsterInstance, backfill_id: str, logger: logging.Logger) -> bool:
+    """Whether the backfill is still requested, so marking it finished won't overwrite a cancel
+    made during this tick.
+    """
+    from dagster._core.execution.backfill import BulkActionStatus
+
+    status = instance.get_backfill_status(backfill_id)
+    if status != BulkActionStatus.REQUESTED:
+        logger.info(f"Backfill {backfill_id} is now {status}, so it isn't marked finished.")
+        return False
+    return True
+
+
+def _backfill_data_unchanged(previous: AssetBackfillData, updated: AssetBackfillData) -> bool:
+    """Whether an iteration changed nothing about the backfill data except its materialization
+    scan cursor. The target subset and start time are fixed for the backfill's lifetime.
+    """
+    return (
+        updated.requested_runs_for_target_roots == previous.requested_runs_for_target_roots
+        and updated.materialized_subset == previous.materialized_subset
+        and updated.failed_and_downstream_subset == previous.failed_and_downstream_subset
+        and updated.requested_subset == previous.requested_subset
+    )
+
+
 def _backfill_is_stalled(
     *,
     backfill_id: str,
@@ -1015,12 +1139,7 @@ def _backfill_is_stalled(
     """
     # Any progress since the last tick rules out a stall, and skipping the run queries in that
     # case keeps the common path cheap.
-    if (
-        updated_backfill_data.materialized_subset != previous_backfill_data.materialized_subset
-        or updated_backfill_data.failed_and_downstream_subset
-        != previous_backfill_data.failed_and_downstream_subset
-        or updated_backfill_data.requested_subset != previous_backfill_data.requested_subset
-    ):
+    if not _backfill_data_unchanged(previous_backfill_data, updated_backfill_data):
         return False
 
     if not backfill_runs_are_complete(backfill_id, instance_queryer.instance, logger):
@@ -1124,17 +1243,24 @@ async def execute_asset_backfill_iteration(
                 logger.info("Backfill was canceled mid-iteration, returning")
                 return
 
-            updated_backfill = (
-                updated_backfill.with_asset_backfill_data(
-                    result.backfill_data,
-                    dynamic_partitions_store=instance,
-                    asset_graph=asset_graph,
+            # Skip serializing and writing a tick that only moves the scan cursor, unless the scan
+            # read target asset materializations that the next tick would otherwise read again.
+            if (
+                result.run_requests
+                or result.materializations_behind_next_cursor > 0
+                or updated_backfill.failure_count != 0
+                or not _backfill_data_unchanged(previous_asset_backfill_data, result.backfill_data)
+            ):
+                updated_backfill = (
+                    updated_backfill.with_asset_backfill_data(
+                        result.backfill_data,
+                        dynamic_partitions_store=instance,
+                        asset_graph=asset_graph,
+                    )
+                    .with_submitting_run_requests(result.run_requests, result.reserved_run_ids)
+                    .with_failure_count(0)
                 )
-                .with_submitting_run_requests(result.run_requests, result.reserved_run_ids)
-                .with_failure_count(0)
-            )
-
-            instance.update_backfill(updated_backfill)
+                instance.update_backfill(updated_backfill)
 
         if result.run_requests:
             await _submit_runs_and_update_backfill_in_chunks(
@@ -1146,9 +1272,11 @@ async def execute_asset_backfill_iteration(
                 run_tags=updated_backfill.tags,
             )
 
-        updated_backfill = cast(
-            "PartitionBackfill", instance.get_backfill(updated_backfill.backfill_id)
-        )
+            # submitting writes progress and checks for cancellation, so reload the backfill
+            updated_backfill = cast(
+                "PartitionBackfill", instance.get_backfill(updated_backfill.backfill_id)
+            )
+
         if updated_backfill.status == BulkActionStatus.REQUESTED:
             check.invariant(
                 not updated_backfill.submitting_run_requests,
@@ -1162,7 +1290,9 @@ async def execute_asset_backfill_iteration(
         )
 
         if partitions_without_status.is_empty:
-            if backfill_runs_are_complete(backfill.backfill_id, instance, logger):
+            if backfill_runs_are_complete(
+                backfill.backfill_id, instance, logger
+            ) and _still_requested(instance, backfill.backfill_id, logger):
                 if (
                     updated_backfill_data.failed_and_downstream_subset.num_partitions_and_non_partitioned_assets
                     > 0
@@ -1200,7 +1330,7 @@ async def execute_asset_backfill_iteration(
             updated_backfill_data = updated_backfill_data.with_failed_and_downstream_subset(
                 failed_and_downstream_subset
             )
-            updated_backfill = (
+            failed_backfill = (
                 updated_backfill.with_asset_backfill_data(
                     updated_backfill_data,
                     dynamic_partitions_store=instance,
@@ -1209,7 +1339,9 @@ async def execute_asset_backfill_iteration(
                 .with_status(BulkActionStatus.COMPLETED_FAILED)
                 .with_end_timestamp(get_current_timestamp())
             )
-            instance.update_backfill(updated_backfill)
+            if _still_requested(instance, backfill.backfill_id, logger):
+                updated_backfill = failed_backfill
+                instance.update_backfill(updated_backfill)
 
         new_materialized_partitions = (
             updated_backfill_data.materialized_subset
@@ -1242,9 +1374,6 @@ async def execute_asset_backfill_iteration(
             f"**Materialized assets:**\n{_asset_graph_subset_to_str(updated_backfill_data.materialized_subset, asset_graph) if updated_backfill_data.materialized_subset.num_partitions_and_non_partitioned_assets > 0 else 'None'}\n"
             f"**Failed assets and their downstream assets:**\n{_asset_graph_subset_to_str(updated_backfill_data.failed_and_downstream_subset, asset_graph) if updated_backfill_data.failed_and_downstream_subset.num_partitions_and_non_partitioned_assets > 0 else 'None'}\n"
             f"**Assets requested or in progress:**\n{_asset_graph_subset_to_str(updated_backfill_in_progress, asset_graph) if updated_backfill_in_progress.num_partitions_and_non_partitioned_assets > 0 else 'None'}\n"
-        )
-        logger.debug(
-            f"Updated asset backfill data for {updated_backfill.backfill_id}: {updated_backfill_data}"
         )
 
     elif (
@@ -1317,10 +1446,6 @@ async def execute_asset_backfill_iteration(
         logger.info(
             f"Asset backfill {backfill.backfill_id} completed cancellation iteration with status {updated_backfill.status}."
         )
-
-        logger.debug(
-            f"Updated asset backfill data after cancellation iteration: {asset_backfill_data_after_iteration}"
-        )
     elif backfill.status == BulkActionStatus.CANCELED:
         # The backfill was forcibly canceled, skip iteration
         pass
@@ -1386,13 +1511,14 @@ def _page_asset_materializations(
         after_storage_id = rows[-1].storage_id
 
 
-def _iter_new_backfill_materializations(
+def _iter_new_target_materializations(
     instance: DagsterInstance,
     backfill_id: str,
     target_asset_keys: Set[AssetKey],
     latest_storage_id: int,
-) -> Iterator[tuple[AssetKey, "AssetEventSummaryRecord"]]:
-    """The target assets' materializations by the backfill's runs after the cursor.
+) -> Iterator[tuple[AssetKey, "AssetEventSummaryRecord", bool]]:
+    """The target assets' materializations after the cursor, each with whether the backfill's runs
+    produced it.
 
     Reads each target asset's new materializations by asset key, which applies wipes, and matches
     them against the backfill's run ids instead of loading their runs.
@@ -1406,8 +1532,7 @@ def _iter_new_backfill_materializations(
                 backfill_run_ids = set(
                     instance.get_run_ids(filters=RunsFilter.for_backfill(backfill_id))
                 )
-            if row.run_id in backfill_run_ids:
-                yield asset_key, row
+            yield asset_key, row, row.run_id in backfill_run_ids
 
 
 def get_asset_backfill_iteration_materialized_subset(
@@ -1417,17 +1542,43 @@ def get_asset_backfill_iteration_materialized_subset(
     instance_queryer: CachingInstanceQueryer,
 ) -> AssetGraphSubset:
     """Returns the partitions that have been materialized by the backfill."""
+    return _get_materialized_subset_and_backlog(
+        backfill_id, asset_backfill_data, asset_graph, instance_queryer, next_latest_storage_id=None
+    ).subset
+
+
+@record
+class MaterializedSubsetScan:
+    subset: AssetGraphSubset
+    # target asset materializations read at or below the next cursor, which are read again if the
+    # cursor isn't advanced
+    backlog: int
+
+
+def _get_materialized_subset_and_backlog(
+    backfill_id: str,
+    asset_backfill_data: AssetBackfillData,
+    asset_graph: RemoteWorkspaceAssetGraph,
+    instance_queryer: CachingInstanceQueryer,
+    next_latest_storage_id: int | None,
+) -> MaterializedSubsetScan:
+    """The backfill's materialized subset, and the scan's backlog behind the next cursor."""
     if asset_backfill_data.latest_storage_id is None:
-        return asset_backfill_data.materialized_subset
+        return MaterializedSubsetScan(subset=asset_backfill_data.materialized_subset, backlog=0)
 
     target_subset = asset_backfill_data.target_subset
     recently_materialized_partitions: set[AssetKeyPartitionKey] = set()
-    for asset_key, row in _iter_new_backfill_materializations(
+    backlog = 0
+    for asset_key, row, in_backfill in _iter_new_target_materializations(
         instance_queryer.instance,
         backfill_id,
         target_subset.asset_keys,
         asset_backfill_data.latest_storage_id,
     ):
+        if next_latest_storage_id is not None and row.storage_id <= next_latest_storage_id:
+            backlog += 1
+        if not in_backfill:
+            continue
         # Validate partition consistency for materializations in this backfill
         if asset_key in target_subset.partitions_subsets_by_asset_key and row.partition is None:
             raise DagsterBackfillFailedError(
@@ -1444,9 +1595,10 @@ def get_asset_backfill_iteration_materialized_subset(
         recently_materialized_partitions.add(AssetKeyPartitionKey(asset_key, row.partition))
 
     # Build the subset once: merging one subset per asset copies the growing subset each time.
-    return asset_backfill_data.materialized_subset | AssetGraphSubset.from_asset_partition_set(
-        recently_materialized_partitions, asset_graph
+    materialized_subset = asset_backfill_data.materialized_subset | (
+        AssetGraphSubset.from_asset_partition_set(recently_materialized_partitions, asset_graph)
     )
+    return MaterializedSubsetScan(subset=materialized_subset, backlog=backlog)
 
 
 def _get_subset_in_target_subset(
@@ -1642,6 +1794,7 @@ def _execute_asset_backfill_iteration_inner(
 
         updated_materialized_subset = AssetGraphSubset()
         failed_and_downstream_subset = AssetGraphSubset()
+        materializations_behind_next_cursor = 0
         next_latest_storage_id = _get_next_latest_storage_id(instance_queryer)
     else:
         next_latest_storage_id = _get_next_latest_storage_id(instance_queryer)
@@ -1652,9 +1805,15 @@ def _execute_asset_backfill_iteration_inner(
         if cursor_delay_time:
             time.sleep(cursor_delay_time)
 
-        updated_materialized_subset = get_asset_backfill_iteration_materialized_subset(
-            backfill_id, asset_backfill_data, asset_graph, instance_queryer
+        scan = _get_materialized_subset_and_backlog(
+            backfill_id,
+            asset_backfill_data,
+            asset_graph,
+            instance_queryer,
+            next_latest_storage_id,
         )
+        updated_materialized_subset = scan.subset
+        materializations_behind_next_cursor = scan.backlog
 
         materialized_since_last_tick = (
             updated_materialized_subset - asset_backfill_data.materialized_subset
@@ -1758,6 +1917,7 @@ def _execute_asset_backfill_iteration_inner(
         run_requests,
         updated_asset_backfill_data,
         reserved_run_ids=[make_new_run_id() for _ in range(len(run_requests))],
+        materializations_behind_next_cursor=materializations_behind_next_cursor,
     )
 
 

@@ -3,6 +3,9 @@ import itertools
 import logging
 import os
 import traceback
+from types import CodeType
+from types import FrameType
+from types import TracebackType
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Callable
@@ -52,6 +55,25 @@ if TYPE_CHECKING:
 
 
 log = get_logger(__name__)
+
+_PASSTHROUGH_CODES: set[CodeType] = set()
+
+
+def _forwards_the_call(frame: FrameType) -> bool:
+    """A registered wrapper, or wrapt's pure-Python fallback frame that sits between a wrapper and its caller."""
+    module_name = frame.f_globals.get("__name__") or ""
+    return frame.f_code in _PASSTHROUGH_CODES or module_name == "wrapt" or module_name.startswith("wrapt.")
+
+
+def _blamed_code(root_traceback: TracebackType) -> CodeType:
+    """The innermost frame's code, or the code of the first caller outside the pass-through wrappers it went through."""
+    frames = [frame for frame, _ in traceback.walk_tb(root_traceback)]
+    index = len(frames) - 1
+    if frames[index].f_code in _PASSTHROUGH_CODES:
+        while index > 0 and _forwards_the_call(frames[index]):
+            index -= 1
+    return frames[index].f_code
+
 
 # Agentless intake endpoints (base URLs). The agent path is the trace agent URL.
 AGENTLESS_ENDPOINT_DATAD0G = "https://all-http-intake.logs.datad0g.com"
@@ -193,7 +215,7 @@ class TelemetryWriter:
         # per-tracer exporters and their native runtime workers.
         self._worker_subscribers: list[weakref.WeakMethod] = []
         # Fork-safe periodic that polls sys.modules for newly imported dependencies. Created
-        # once below, when telemetry is enabled; forked children inherit and auto-resume it.
+        # once in enable(); forked children inherit and auto-resume it (see the class docstring).
         self._deps_collector: Optional[PeriodicService] = None
         # Test-only: when set, the worker points at a file:// endpoint that dumps each
         # telemetry request to its own file under this directory (offline/Bazel replay).
@@ -220,15 +242,6 @@ class TelemetryWriter:
             # In order to support 3.12, we start the writer upon initialization.
             # See https://github.com/python/cpython/pull/104826.
             self.enable()
-            # Start the telemetry periodic here, even when enable() could not build the worker,
-            # e.g. in a fork child hook: otherwise the next telemetry call, on any thread, would
-            # start it, and application threads must not start ddtrace threads. Each tick runs
-            # periodic() (without a forced flush): it polls for new dependencies and drives the
-            # app-started fallback, which retries building the worker, so it runs even when
-            # dependency collection is disabled. Forked children inherit it and auto-resume
-            # (autorestart=True).
-            self._deps_collector = _TelemetryDependencyCollector(self.periodic, config.HEARTBEAT_INTERVAL)
-            self._deps_collector.start()
             # Shut down (flush) the telemetry writer when the application exits.
             # MUST be registered AFTER enable(): enable() creates the native runtime, which
             # registers its OWN atexit shutdown. atexit runs LIFO, so registering ours last
@@ -440,6 +453,14 @@ class TelemetryWriter:
         # rather than lost; the native worker dedupes them (ASM API security).
         endpoint_collection.on_endpoint_registered = self._record_endpoint
         self._report_endpoints()
+
+        # Start the telemetry periodic. Each tick runs periodic() (without a forced flush): it polls
+        # for new dependencies and drives the app-started fallback, so it runs even when dependency
+        # collection is disabled. Created once (root process); forked children inherit it and
+        # auto-resume (autorestart=True), so only create it when it does not already exist.
+        if self._deps_collector is None:
+            self._deps_collector = _TelemetryDependencyCollector(self.periodic, config.HEARTBEAT_INTERVAL)
+            self._deps_collector.start()
 
     def app_started(self) -> None:
         """Emit the root process's app-started event, exactly once."""
@@ -1215,7 +1236,7 @@ class TelemetryWriter:
             lineno = traceback.tb_frame.f_code.co_firstlineno
             filename = traceback.tb_frame.f_code.co_filename
 
-            if "ddtrace/" in filename:
+            if "ddtrace/" in _blamed_code(root_traceback).co_filename:
                 self.add_error_log("Unhandled exception from ddtrace code", (tp, None, root_traceback))
 
             dir_parts = filename.split(os.path.sep)
@@ -1250,3 +1271,7 @@ class TelemetryWriter:
     def uninstall_excepthook(self) -> None:
         """Unregister the telemetry excepthook."""
         excepthook.unregister(self._telemetry_excepthook)
+
+    def add_passthrough_wrapper(self, wrapper: Callable[..., Any]) -> None:
+        """Look past this forwarding wrapper to its caller when deciding if an unhandled exception is from ddtrace."""
+        _PASSTHROUGH_CODES.add(wrapper.__code__)

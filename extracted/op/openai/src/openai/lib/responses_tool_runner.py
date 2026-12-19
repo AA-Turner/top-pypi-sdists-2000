@@ -9,14 +9,14 @@ import asyncio
 import hashlib
 from copy import copy, deepcopy
 from time import monotonic
-from typing import TypeVar, Callable, Awaitable, cast
+from typing import List, TypeVar, Callable, Awaitable, cast
 from inspect import isawaitable, iscoroutine
 from datetime import date
 from functools import partial
 from contextvars import copy_context
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Generator, AsyncGenerator
-from typing_extensions import Literal, Required, TypeAlias, TypedDict
+from typing_extensions import Literal, Required, Annotated, TypeAlias, TypedDict
 from concurrent.futures import Future, ThreadPoolExecutor
 
 import pydantic
@@ -26,7 +26,7 @@ from ._tools import ResponsesPydanticFunctionTool
 from .._types import Headers, omit
 from .._utils import is_given, transform
 from .browser import BrowserToolset, AsyncBrowserToolset, _legacy_state_url
-from .._compat import model_copy
+from .._compat import PYDANTIC_V1, model_copy
 from .._models import validate_type, construct_type_unchecked
 from .computer import (
     ComputerToolset,
@@ -35,14 +35,18 @@ from .computer import (
     AsyncComputerToolset,
     _actions as _computer_actions,
     _snapshot_call as _snapshot_computer_call,
+    _is_tool_update,
     _snapshot_request,
     _snapshot_response as _snapshot_computer_response,
+    _same_replay_fields,
     _valid_native_message,
     _valid_native_reasoning,
+    _valid_native_configuration_update,
 )
 from ._tool_lifecycle import CloseStatus, ToolLifecycle, invoke, rotated_idempotency_headers
 from ..types.responses import (
     Response,
+    ResponseInputItem,
     ResponseComputerToolCall,
     ResponseFunctionToolCall,
 )
@@ -553,13 +557,21 @@ def _history_native_ids(history: ResponseInputParam) -> set[str]:
     return reserved
 
 
+# Replay sends the original items. Schema validation only needs a match,
+# so avoid ranking every union member for every item at each boundary.
+# Like ResponseInput, use typing.List so Python 3.10 won't treat the alias as a class.
+_ReplayInput = (
+    ResponseInput if PYDANTIC_V1 else List[Annotated[ResponseInputItem, pydantic.Field(union_mode="left_to_right")]]
+)
+
+
 def _history_calls(history: ResponseInputParam, tools: list[ToolParam], *, budget_only: bool = False) -> set[str]:
     # Modern computer calls can omit the legacy checklist; validate these with
     # the same action parser as dispatch, without changing the saved input.
     try:
         # The input models alias wire fields such as "schema" that are reserved by Pydantic v1.
         validate_type(
-            type_=ResponseInput,
+            type_=_ReplayInput,
             value=[item for item in history if item.get("type") not in ("computer_call", "computer_call_output")],
         )
     except pydantic.ValidationError:
@@ -575,6 +587,8 @@ def _history_calls(history: ResponseInputParam, tools: list[ToolParam], *, budge
     answered: set[str] = set()
     for index, item in enumerate(cast(list[dict[str, object]], history)):
         kind = item.get("type", "message")
+        if _is_tool_update(item):
+            raise ValueError(_TOOL_UPDATE_ERROR)
         if kind == "configuration_update":
             # Already schema-validated above. There is no tool call to pair.
             continue
@@ -742,33 +756,13 @@ def _valid_input_message_history(item: dict[str, object]) -> bool:
         for part in cast(list[object], content)
     ):
         native = construct_type_unchecked(type_=ResponseOutputMessage, value=item)
-        return _valid_native_message(native) and _same_message_fields(item, native.to_dict())
+        return _valid_native_message(native) and _same_replay_fields(item, native.to_dict())
     for raw in cast(list[object], content):
         if type(raw) is not dict:
             return False
         if not _valid_native_input_part_history(cast(dict[str, object], raw), role=role):
             return False
     return True
-
-
-def _same_message_fields(original: object, parsed: object) -> bool:
-    # A native float score accepts an integer, but strings and booleans must
-    # never be converted into native text, indices, bytes or scores on replay.
-    if type(original) is int and type(parsed) is float:
-        return original == parsed
-    if type(original) is not type(parsed):
-        return False
-    if type(original) is dict:
-        left, right = cast(dict[str, object], original), cast(dict[str, object], parsed)
-        return left.keys() == right.keys() and all(
-            _same_message_fields(value, right[key]) for key, value in left.items()
-        )
-    if type(original) is list:
-        items, values = cast(list[object], original), cast(list[object], parsed)
-        return len(items) == len(values) and all(
-            _same_message_fields(item, value) for item, value in zip(items, values, strict=True)
-        )
-    return original == parsed
 
 
 def _valid_audio_source(part: dict[str, object]) -> bool:
@@ -1006,6 +1000,9 @@ class ToolRunnerCancelledError(asyncio.CancelledError):
         super().__init__("Tool run was cancelled.")
         self.attempted_call_ids = tuple(attempted_call_ids)
         self.completed_call_ids = tuple(completed_call_ids)
+
+
+_TOOL_UPDATE_ERROR = "ResponsesToolRunner does not support tool updates."
 
 
 def _wire(item: ResponseOutputItem) -> dict[str, object]:
@@ -1388,6 +1385,10 @@ class _Run:
                 self.restore(checkpoint)
             self.validate_boundary()
 
+        # Retry, approval and dispatch decisions rely on a fixed registry for the entire run.
+        if any(_is_tool_update(item) for item in self.history):
+            raise ValueError(_TOOL_UPDATE_ERROR)
+
     def context_snapshot(self) -> tuple[ContextBudgetSnapshot, frozenset[str]] | None:
         """Measure full history at a safe boundary, before advancing admission."""
         budget = self.context_budget
@@ -1580,6 +1581,9 @@ class _Run:
             raise AssertionError("No ledger was selected.")
         if phase == "boundary":
             self.validate_boundary()
+        # Streaming can checkpoint received items before preflight. Never persist inline credentials.
+        if phase == "pending" and self.pending_items and any(_is_tool_update(item) for item in self.pending_items):
+            raise self.error(_TOOL_UPDATE_ERROR)
         if self.revision >= 9007199254740991:
             raise ValueError("Checkpoint revision is exhausted.")
         self.revision += 1
@@ -1695,6 +1699,15 @@ class _Run:
             _plain(wire)
         except ValueError:
             raise self.error("Response contains replay data that is not plain JSON.") from None
+        if _is_tool_update(wire):
+            raise self.error(_TOOL_UPDATE_ERROR)
+        if item.type == "configuration_update":
+            clock_enabled = (self.selected_server is None or "clock" in self.selected_server) and any(
+                tool["type"] == "clock" for tool in self.tools
+            )
+            if not _valid_native_configuration_update(wire, clock_enabled=clock_enabled):
+                raise self.error("Response requires a valid non-tool configuration update before replay.")
+            return False
         if item.type in ("reasoning_deadline", "current_time_reminder"):
             if not _valid_timing_item(wire):
                 raise self.error("Response requires native timing fields before replay.")

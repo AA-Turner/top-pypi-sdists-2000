@@ -245,7 +245,7 @@ def _redirect_response() -> requests.Response:
     response.headers["Location"] = PRESIGNED_URL
     response.history = [_failed_response()]
     next_request = requests.Request("GET", PRESIGNED_URL).prepare()
-    response._next = next_request  # noqa: SLF001  # ty: ignore[unresolved-attribute]
+    response._next = next_request  # noqa: SLF001  # ty: ignore[missing-attribute]
     response.raw = mock.MagicMock(url=PRESIGNED_URL)
     return response
 
@@ -358,8 +358,8 @@ def test_download_artifact_redacts_presigned_url(tmp_path, make_get_kwargs, erro
     gen_url_response.json.return_value = {"url": PRESIGNED_URL}
 
     with (
-        mock.patch.object(requests, "post", return_value=gen_url_response),
-        mock.patch.object(requests, "get", **make_get_kwargs()),
+        mock.patch.object(requests.Session, "post", return_value=gen_url_response),
+        mock.patch.object(requests.Session, "get", **make_get_kwargs()),
         pytest.raises(error_type) as exc_info,
     ):
         artifacts.download_artifact(

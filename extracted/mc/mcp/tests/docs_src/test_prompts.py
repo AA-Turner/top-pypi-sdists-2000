@@ -4,9 +4,9 @@ import traceback
 
 import pytest
 from inline_snapshot import snapshot
-from mcp_types import PromptArgument, PromptMessage, TextContent
+from mcp_types import INVALID_PARAMS, PromptArgument, PromptMessage, TextContent
 
-from docs_src.prompts import tutorial001, tutorial002, tutorial003
+from docs_src.prompts import tutorial001, tutorial002, tutorial003, tutorial007
 from mcp import Client, MCPError
 from tests.docs_src._helpers import strip_server_info
 
@@ -54,11 +54,11 @@ async def test_missing_required_argument_is_a_protocol_error() -> None:
     async with Client(tutorial001.mcp) as client:
         with pytest.raises(MCPError) as exc_info:
             await client.get_prompt("review_code")
-        assert exc_info.value.code == -32603
-        assert exc_info.value.message == "Internal server error"
+        assert exc_info.value.code == INVALID_PARAMS
+        assert exc_info.value.message == snapshot("Missing required arguments: {'code'}")
         # The line a traceback prints, exactly as the page quotes it: the code is not in the message.
         assert traceback.format_exception_only(exc_info.value) == snapshot(
-            ["mcp.shared.exceptions.MCPError: Internal server error\n"]
+            ["mcp.shared.exceptions.MCPError: Missing required arguments: {'code'}\n"]
         )
 
 
@@ -101,3 +101,10 @@ async def test_default_value_makes_the_argument_optional() -> None:
                 content=TextContent(type="text", text="Please review this python code:\n\nx = 1"),
             )
         ]
+
+
+async def test_meta_reaches_the_client_in_the_list_entry() -> None:
+    """tutorial007: the client reads `meta=` back as `prompt.meta` from `prompts/list`."""
+    async with Client(tutorial007.mcp) as client:
+        (prompt,) = (await client.list_prompts()).prompts
+        assert prompt.meta == {"com.example/category": "review"}

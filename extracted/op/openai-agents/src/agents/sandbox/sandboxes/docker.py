@@ -17,7 +17,7 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field
-from pathlib import Path, PurePath, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, Final, Literal, cast
 
 import docker.errors  # type: ignore[import-untyped]
@@ -41,6 +41,7 @@ from ..entries import (
 )
 from ..entries.mounts import InContainerMountStrategy
 from ..errors import (
+    ExecNonZeroError,
     ExecTimeoutError,
     ExecTransportError,
     ExposedPortUnavailableError,
@@ -49,6 +50,7 @@ from ..errors import (
     WorkspaceArchiveWriteError,
     WorkspaceReadNotFoundError,
 )
+from ..files import FileEntry
 from ..manifest import Manifest
 from ..session import SandboxSession, SandboxSessionState
 from ..session.base_sandbox_session import BaseSandboxSession
@@ -64,7 +66,6 @@ from ..session.pty_types import (
     process_id_to_prune_from_meta,
     resolve_pty_write_yield_time_ms,
 )
-from ..session.runtime_helpers import RESOLVE_WORKSPACE_PATH_HELPER, RuntimeHelperScript
 from ..session.sandbox_client import BaseSandboxClient, BaseSandboxClientOptions
 from ..session.workspace_payloads import coerce_write_payload
 from ..snapshot import SnapshotBase, SnapshotSpec, resolve_snapshot
@@ -76,7 +77,12 @@ from ..util.retry import (
     exception_chain_has_status_code,
     retry_async,
 )
-from ..util.tar_utils import UnsafeTarMemberError, strip_tar_member_prefix, validate_tarfile
+from ..util.tar_utils import (
+    UnsafeTarMemberError,
+    prepare_tar_for_hydration,
+    strip_tar_member_prefix,
+    validate_tarfile,
+)
 from ..workspace_paths import (
     coerce_posix_path,
     posix_path_as_path,
@@ -84,6 +90,7 @@ from ..workspace_paths import (
     sandbox_path_grant_host_path,
     sandbox_path_str,
 )
+from ._docker_directory_listing import LIST_DIRECTORY_SCRIPT, parse_directory_listing
 from .docker_removal import DockerRemovalService
 
 _DOCKER_EXECUTOR: Final = ThreadPoolExecutor(
@@ -420,14 +427,39 @@ class DockerSandboxSession(BaseSandboxSession):
         # Unique name avoids clashes across concurrent reads/writes.
         return self._ARCHIVE_STAGING_DIR / f"{uuid.uuid4().hex}_{name_hint}"
 
-    def _runtime_helpers(self) -> tuple[RuntimeHelperScript, ...]:
-        return (RESOLVE_WORKSPACE_PATH_HELPER,)
-
     def _current_runtime_helper_cache_key(self) -> object | None:
         return self.state.container_id
 
     async def _validate_path_access(self, path: Path | str, *, for_write: bool = False) -> Path:
         return await self._validate_remote_path_access(path, for_write=for_write)
+
+    async def ls(
+        self,
+        path: Path | str,
+        *,
+        user: str | User | None = None,
+    ) -> list[FileEntry]:
+        path = await self._validate_path_access(path)
+        path_arg = sandbox_path_str(path)
+        cmd = ("sh", "-c", LIST_DIRECTORY_SCRIPT, "sh", path_arg)
+        result = await self.exec(*cmd, shell=False, user=user)
+        if not result.ok():
+            raise ExecNonZeroError(result, command=cmd)
+        entries = parse_directory_listing(result.stdout, base=path_arg)
+        # Callers join individual names to an export or staging directory.
+        # Windows can split a POSIX name or discard the destination drive.
+        # Reject the whole listing before callers can act on any entry.
+        if os.name == "nt":
+            for entry in entries:
+                if "\\" in entry.path:
+                    raise ValueError("Docker file names with a backslash cannot be used on Windows")
+                if ":" in entry.path and any(
+                    PureWindowsPath(part).drive for part in entry.path.split("/")
+                ):
+                    raise ValueError(
+                        "Docker file names with a drive prefix cannot be used on Windows"
+                    )
+        return entries
 
     @staticmethod
     def _path_has_nested_skip(path: Path, *, skip_rel_paths: set[Path]) -> bool:
@@ -727,6 +759,15 @@ class DockerSandboxSession(BaseSandboxSession):
         # Use a shared bounded executor so repeated timeouts do not leak one
         # new thread per command.
         cmd: list[str] = [str(c) for c in command]
+        # Docker's JSON transport replaces surrogate code points with U+FFFD.
+        # Reject them before an exec can read or write a different filename.
+        for argument in cmd:
+            try:
+                argument.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ValueError(
+                    "Docker exec cannot address non-UTF-8 filenames or surrogate command arguments"
+                ) from None
         await self._recover_workspace_root_ready(timeout=timeout)
         # The workspace root is created during `apply_manifest()`, so the first
         # bootstrap commands must not force Docker to chdir there yet.
@@ -1499,6 +1540,7 @@ class DockerSandboxSession(BaseSandboxSession):
                         tar,
                         allow_external_symlink_targets=False,
                     )
+                prepared = prepare_tar_for_hydration(cast(io.IOBase, archive))
             except UnsafeTarMemberError as e:
                 raise WorkspaceArchiveWriteError(
                     path=error_root,
@@ -1508,19 +1550,19 @@ class DockerSandboxSession(BaseSandboxSession):
             except (tarfile.TarError, OSError) as e:
                 raise WorkspaceArchiveWriteError(path=error_root, cause=e) from e
 
-            await self._exec_checked(
-                "mkdir",
-                "-p",
-                root.as_posix(),
-                error_cls=WorkspaceArchiveWriteError,
-                error_path=error_root,
-            )
-            archive.seek(0)
-            await self._stream_into_exec(
-                cmd=["tar", "-x", "-C", root.as_posix()],
-                stream=cast(io.IOBase, archive),
-                error_path=error_root,
-            )
+            with prepared:
+                await self._exec_checked(
+                    "mkdir",
+                    "-p",
+                    root.as_posix(),
+                    error_cls=WorkspaceArchiveWriteError,
+                    error_path=error_root,
+                )
+                await self._stream_into_exec(
+                    cmd=["tar", "-x", "-C", root.as_posix()],
+                    stream=prepared,
+                    error_path=error_root,
+                )
 
     def _schedule_rm_best_effort(self, path: Path) -> None:
         loop = asyncio.get_running_loop()

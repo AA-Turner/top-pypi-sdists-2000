@@ -22,6 +22,7 @@
 
 import os
 import socket
+import sys
 import unittest
 
 from pathlib import Path
@@ -329,6 +330,20 @@ class _TestConfig(TempDirTestCase):
         config = self._parse_config('Match exec "exit 1"\nPort 2222')
         self.assertEqual(config.get('Port'), None)
 
+    def test_match_exec_equals(self):
+        """Test a match exec command containing an equals sign"""
+
+        config = self._parse_config('Match exec "echo a = b"\nPort 2222')
+        self.assertEqual(config.get('Port'), 2222)
+
+    def test_match_equals(self):
+        """Test match with equals between the keyword and first argument"""
+
+        for delimiter in ('=', ' =', '= ', ' = '):
+            config = self._parse_config(
+                f'Match{delimiter}exec "exit 0"\nPort 2222')
+            self.assertEqual(config.get('Port'), 2222)
+
     def test_config_disabled(self):
         """Test config loading being disabled"""
 
@@ -509,6 +524,27 @@ class _TestClientConfig(_TestConfig):
         config = self._parse_config('RequestTTY yes\nRequestTTY no')
         self.assertEqual(config.get('RequestTTY'), True)
 
+    def test_set_pubkey_auth(self):
+        """Test public key authentication config option"""
+
+        for value, result in (('yes', True), ('true', True),
+                              ('no', False), ('false', False),
+                              ('unbound', 'unbound'),
+                              ('host-bound', 'host-bound')):
+            config = self._parse_config(f'PubkeyAuthentication {value}')
+            self.assertEqual(config.get('PubkeyAuthentication'), result)
+
+        config = self._parse_config('PubkeyAuthentication unbound\n'
+                                    'PubkeyAuthentication no')
+        self.assertEqual(config.get('PubkeyAuthentication'), 'unbound')
+
+    def test_host_equals(self):
+        """Test host with equals between the keyword and first argument"""
+
+        for delimiter in ('=', ' =', '= ', ' = '):
+            config = self._parse_config(f'Host{delimiter}host\nPort 2222')
+            self.assertEqual(config.get('Port'), 2222)
+
     def test_set_and_match_hostname(self):
         """Test setting and matching hostname"""
 
@@ -524,6 +560,21 @@ class _TestClientConfig(_TestConfig):
 
         self.assertEqual(config.get('Hostname'), 'newhost')
         self.assertEqual(config.get('BindAddress'), 'addr')
+        self.assertEqual(config.get('Port'), 2222)
+
+    def test_match_hostname_case(self):
+        """Test matching hostname without regard to case"""
+
+        config = self._parse_config('Host HOST\n'
+                                    '  Hostname New%h\n'
+                                    'Match originalhost H*,!HOST\n'
+                                    '  BindAddress addr1\n'
+                                    'Match originalhost HOST\n'
+                                    '  BindAddress addr2\n'
+                                    'Match host NEWHOST\n'
+                                    '  Port 2222', host='Host')
+
+        self.assertEqual(config.get('BindAddress'), 'addr2')
         self.assertEqual(config.get('Port'), 2222)
 
     def test_match_local_network(self):
@@ -547,6 +598,17 @@ class _TestClientConfig(_TestConfig):
                                     '  HostKeyAlias alias')
 
         self.assertEqual(config.get('HostKeyAlias'), 'alias')
+
+    def test_match_user_case(self):
+        """Test matching user names with regard to case"""
+
+        config = self._parse_config('Match localuser USER\n'
+                                    '  BindAddress addr\n'
+                                    'Match user NEWUSER\n'
+                                    '  Port 2222', user='newuser')
+
+        self.assertIsNone(config.get('BindAddress'))
+        self.assertIsNone(config.get('Port'))
 
     def test_set_and_match_user(self):
         """Test setting and matching user"""
@@ -594,6 +656,7 @@ class _TestClientConfig(_TestConfig):
 
         for desc, config_data in (
                 ('Invalid pseudo-terminal request', 'RequestTTY xxx'),
+                ('Invalid public key auth', 'PubkeyAuthentication xxx'),
                 ('Missing match host', 'Match host')):
             with self.subTest(desc):
                 with self.assertRaises(asyncssh.ConfigParseError):
@@ -624,6 +687,25 @@ class _TestClientConfig(_TestConfig):
                          '% 98625d1ca14854f2cdc34268f2afcad5237e2d9d '
                          '/home/user newhost thishost thishost.local '
                          'host 2222 newuser user')
+
+    def test_percent_expansion_host_case(self):
+        """Test host names other than the original host are lowercased"""
+
+        for config_data, host, result in (
+                ('', 'Host', 'host Host'),
+                ('Hostname New%h\n', 'Host', 'newhost Host'),
+                ('', 'FE80::1%Eth0', 'FE80::1%Eth0 FE80::1%Eth0')):
+            with self.subTest(config_data=config_data, host=host):
+                config = self._parse_config(
+                    config_data + 'RemoteCommand %h %n', host=host)
+
+                self.assertEqual(config.get('RemoteCommand'), result)
+
+        conn_hash = self._parse_config('RemoteCommand %C', host='host')
+        config = self._parse_config('RemoteCommand %C', host='Host')
+
+        self.assertEqual(config.get('RemoteCommand'),
+                         conn_hash.get('RemoteCommand'))
 
     @unittest.skipUnless(hasattr(os, 'getuid'), 'UID not available')
     def test_uid_percent_expansion(self):
@@ -707,7 +789,50 @@ class _TestClientConfig(_TestConfig):
         finally:
             del os.environ['ASYNCSSH_TEST_TOKEN']
 
-        self.assertEqual(config.get('IdentityAgent'), '${HOME}%p%h')
+        self.assertEqual(config.get('IdentityAgent'), '${home}%p%h')
+
+    def test_multiple_files_not_reexpanded(self):
+        """Test values aren't expanded again when loading multiple files"""
+
+        with open('config1', 'w') as f:
+            f.write('ProxyCommand prog %h %r\n'
+                    'IdentityFile id_%%h\n')
+
+        with open('config2', 'w') as f:
+            f.write('User newuser\n')
+
+        with open('.ssh/include', 'w') as f:
+            f.write('User newuser\n')
+
+        with open('config3', 'w') as f:
+            f.write('ProxyCommand prog %h %r\n'
+                    'IdentityFile id_%%h\n'
+                    'Include include\n')
+
+        for desc, config_paths in (('List of files', ['config1', 'config2']),
+                                   ('Include', 'config3')):
+            for host in ('x${HOME}y', 'x%ky', 'fe80::1%en0'):
+                with self.subTest(desc, host=host):
+                    config = self._load_config(config_paths, host=host)
+
+                    self.assertEqual(config.get('ProxyCommand'),
+                                     ['prog', host.lower(), 'newuser'])
+                    self.assertEqual(config.get('IdentityFile'), ['id_%h'])
+
+    def test_last_config_not_reexpanded(self):
+        """Test values from a previous config aren't expanded again"""
+
+        last_config = self._parse_config('ProxyCommand prog %h',
+                                         host='x${HOME}y')
+
+        with open('config2', 'w') as f:
+            f.write('Port 2222\n')
+
+        config = self._load_config('config2', last_config=last_config,
+                                   host='x${HOME}y')
+
+        self.assertEqual(config.get('ProxyCommand'), ['prog', 'x${home}y'])
+        self.assertEqual(config.get('Port'), 2222)
 
     def test_remote_command_unsafe_tokens(self):
         """Test unsafe host and user names in remote command expansion"""
@@ -791,9 +916,40 @@ class _TestServerConfig(_TestConfig):
                      user='user', host=None, addr='127.0.0.1'):
         """Load a server configuration"""
 
-        return SSHServerConfig.load(last_config, config, reload, canonical,
-                                    final, local_addr, local_port, user,
-                                    host, addr)
+        # Look for relative includes in the same place as client configs
+        with patch.object(SSHServerConfig, '_system_config_dir',
+                          Path('.ssh')):
+            return SSHServerConfig.load(last_config, config, reload,
+                                        canonical, final, local_addr,
+                                        local_port, user, host, addr)
+
+    def test_include_relative(self):
+        """Test relative include paths in a server config"""
+
+        def _glob(pattern, root_dir, recursive):
+            """Record where a pattern is matched"""
+
+            # pylint: disable=unused-argument
+
+            root_dirs.append(root_dir)
+            return []
+
+        root_dirs = []
+
+        with open('config', 'w') as f:
+            f.write('Include sshd_config.d/*.conf\n')
+
+        with patch('glob.glob', _glob):
+            SSHServerConfig.load(None, 'config', False, False, False,
+                                 '127.0.0.1', 22, 'user', None, '127.0.0.1')
+
+        if sys.platform == 'win32': # pragma: cover only win32
+            expected = Path(os.environ.get('PROGRAMDATA', r'C:\ProgramData'),
+                            'ssh')
+        else:
+            expected = Path('/etc/ssh')
+
+        self.assertEqual(root_dirs, [expected])
 
     def test_match_local_address(self):
         """Test matching on local address"""
@@ -814,11 +970,40 @@ class _TestServerConfig(_TestConfig):
         config = self._parse_config('Match user user\nPermitTTY no')
         self.assertEqual(config.get('PermitTTY'), False)
 
+    def test_match_user_case(self):
+        """Test matching on user, without regard to case on Windows"""
+
+        config = self._parse_config('Match user USER\nPermitTTY no')
+
+        expected = False if sys.platform == 'win32' else None
+        self.assertEqual(config.get('PermitTTY'), expected)
+
+    def test_match_host_case(self):
+        """Test matching on client host without regard to case"""
+
+        config = self._parse_config('Match host *.EXAMPLE.com,!BAD.example.com\n'
+                                    'PermitTTY no', host='bad.example.com')
+        self.assertIsNone(config.get('PermitTTY'))
+
+        config = self._parse_config('Match host *.EXAMPLE.com\nPermitTTY no',
+                                    host='good.example.com')
+        self.assertEqual(config.get('PermitTTY'), False)
+
     def test_match_address(self):
         """Test matching on client address"""
 
         config = self._parse_config('Match address 127.0.0.0/8\nPermitTTY no')
         self.assertEqual(config.get('PermitTTY'), False)
+
+    def test_match_address_invalid_cidr(self):
+        """Test matching on an invalid CIDR client address pattern"""
+
+        for config_data in ('Match address !127.0.0.1/8,*\nPermitTTY no',
+                            'Match user other address 127.0.0.1/8\n',
+                            'Match localaddress 127.0.0.0/33\n'):
+            with self.subTest(config=config_data):
+                with self.assertRaises(asyncssh.ConfigParseError):
+                    self._parse_config(config_data)
 
     def test_accept_env(self):
         """Test appending multiple AcceptEnv options to a list"""
@@ -897,6 +1082,86 @@ class _TestServerConfig(_TestConfig):
 
         self.assertEqual(config.get('PermitTTY'), True)
 
+    def test_match_override(self):
+        """Test match block options overriding global options"""
+
+        config_data = ('PermitTTY yes\n'
+                       'Port 22\n'
+                       'Match user user1\n'
+                       '  PermitTTY no\n'
+                       'Match user user1\n'
+                       '  PermitTTY yes\n'
+                       '  Port 2222\n')
+
+        config = self._parse_config(config_data, user='')
+        self.assertEqual(config.get('PermitTTY'), True)
+        self.assertEqual(config.get('Port'), 22)
+
+        config = self._load_config('config', config, True, user='user1')
+        self.assertEqual(config.get('PermitTTY'), False)
+        self.assertEqual(config.get('Port'), 2222)
+
+        config = self._load_config('config', config, True, user='user2')
+        self.assertEqual(config.get('PermitTTY'), True)
+        self.assertEqual(config.get('Port'), 22)
+
+    def test_match_all_override(self):
+        """Test options after Match all overriding global options"""
+
+        config = self._parse_config('PermitTTY yes\n'
+                                    'Match user other\n'
+                                    'Match all\n'
+                                    '  PermitTTY no\n')
+        self.assertEqual(config.get('PermitTTY'), False)
+
+    def test_match_override_last_config(self):
+        """Test match block options overriding inherited options"""
+
+        config1 = self._parse_config('AuthorizedKeysFile keys')
+        config2 = self._parse_config('Match user user\n'
+                                     '  AuthorizedKeysFile %u_keys\n',
+                                     last_config=config1)
+
+        self.assertEqual(config1.get('AuthorizedKeysFile'), ['keys'])
+        self.assertEqual(config2.get('AuthorizedKeysFile'), ['user_keys'])
+
+    def test_match_override_include(self):
+        """Test global and match context across included files"""
+
+        with open(os.path.join('.ssh', 'global'), 'w') as f:
+            f.write('PasswordAuthentication yes\n'
+                    'Match user user\n'
+                    '  PermitTTY no\n')
+
+        with open(os.path.join('.ssh', 'match'), 'w') as f:
+            f.write('PasswordAuthentication no\n')
+
+        config = self._parse_config('PermitTTY yes\n'
+                                    'Include global\n'
+                                    'KbdInteractiveAuthentication yes\n'
+                                    'Match user user\n'
+                                    '  Include match\n'
+                                    '  KbdInteractiveAuthentication no\n'
+                                    'Match all\n'
+                                    '  PasswordAuthentication yes\n')
+
+        self.assertEqual(config.get('PermitTTY'), False)
+        self.assertEqual(config.get('PasswordAuthentication'), False)
+        self.assertEqual(config.get('KbdInteractiveAuthentication'), False)
+
+    def test_match_accept_env(self):
+        """Test AcceptEnv in match blocks replacing the global list"""
+
+        for config_data, result in (
+                ('AcceptEnv A B\nMatch all\n  AcceptEnv C', ['C']),
+                ('AcceptEnv A B\nMatch all\n  AcceptEnv -A', []),
+                ('AcceptEnv A\nMatch all\n  AcceptEnv B C\n'
+                 'Match all\n  AcceptEnv -B D', ['C', 'D']),
+                ('AcceptEnv A\nMatch user other\n  AcceptEnv B', ['A'])):
+            with self.subTest(config=config_data):
+                config = self._parse_config(config_data)
+                self.assertEqual(config.get('AcceptEnv'), result)
+
 
 del _TestConfig
 
@@ -904,6 +1169,7 @@ del _TestConfig
 class _TestOptions(TempDirTestCase):
     """Test client and server connection options"""
 
+    @patch.dict(os.environ, {'LOGNAME': 'guest'})
     def test_client_options(self):
         """Test client connection options"""
 

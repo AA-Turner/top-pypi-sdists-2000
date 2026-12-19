@@ -14,6 +14,7 @@ from dagster._core.snap import ExecutionPlanSnapshot, JobSnap
 from dagster._core.storage.daemon_cursor import DaemonCursorStorage
 from dagster._core.storage.dagster_run import (
     DagsterRun,
+    DagsterRunStatus,
     JobBucket,
     RunPartitionData,
     RunRecord,
@@ -73,6 +74,22 @@ class RunStorage(ABC, MayHaveInstanceWeakref[T_DagsterInstance], DaemonCursorSto
             run_id (str)
             event (DagsterEvent)
         """
+
+    def handle_run_event_if_status(
+        self,
+        run_id: str,
+        event: DagsterEvent,
+        *,
+        expected_status: DagsterRunStatus,
+        expected_tags: Mapping[str, str],
+    ) -> bool:
+        """Apply a RUN_RESUMED event only if the run is still in ``expected_status`` and has
+        ``expected_tags``; returns whether the run changed.
+
+        The check and the update are atomic, so if several processes call this for the same run
+        at once, at most one succeeds.
+        """
+        raise NotImplementedError()
 
     @abstractmethod
     def get_runs(
@@ -390,6 +407,11 @@ class RunStorage(ABC, MayHaveInstanceWeakref[T_DagsterInstance], DaemonCursorSto
     @abstractmethod
     def get_backfill(self, backfill_id: str) -> PartitionBackfill | None:
         """Get the partition backfill of the given backfill id."""
+
+    def get_backfill_status(self, backfill_id: str) -> BulkActionStatus | None:
+        """Get the status of the given backfill without loading the whole backfill."""
+        backfill = self.get_backfill(backfill_id)
+        return backfill.status if backfill else None
 
     @abstractmethod
     def add_backfill(self, partition_backfill: PartitionBackfill):

@@ -131,8 +131,8 @@ class AsyncModelResource:
 
         Args:
             model (str): The model name to look up, e.g.
-                ``"multilingual-e5-large"``. Call :meth:`list` for the names
-                currently available.
+                ``"multilingual-e5-large"``. Call :meth:`list` for the available
+                names.
             model_name (str): Deprecated alias for *model*. Passing both raises
                 :exc:`PineconeValueError`.
 
@@ -173,16 +173,16 @@ class AsyncModelResource:
 class AsyncInference:
     """Embedding and reranking against Pinecone's hosted models.
 
-    Reached as ``pc.inference``. Call these when you want the vectors or the
-    scores in your own hands: to store somewhere else, to embed a query
-    yourself, or to rerank candidates that came from another system. If instead
-    you want Pinecone to embed on your behalf, give a document index a
+    Reached as ``pc.inference``; not constructed directly. Call these when you
+    want the vectors or the scores in your own hands: to store somewhere else, to
+    embed a query yourself, or to rerank candidates that came from another system.
+
+    If instead you want Pinecone to embed on your behalf, give a document index a
     ``string`` field with integrated embedding (``embed`` / ``sparse_embed``),
     which needs no explicit embed step. Legacy integrated indexes, created via
     :meth:`~pinecone.async_client.indexes.AsyncIndexes.create_for_model`, do the
     same through the legacy Records API
-    (:meth:`~pinecone.async_client.async_index.AsyncIndex.upsert_records`). Not
-    constructed directly.
+    (:meth:`~pinecone.async_client.async_index.AsyncIndex.upsert_records`).
 
     Examples:
 
@@ -259,7 +259,7 @@ class AsyncInference:
                 ``"multilingual-e5-large"``. An
                 :class:`~pinecone.models.enums.EmbedModel` member is accepted
                 too; call :meth:`list_models` with ``type="embed"`` for the
-                names currently available.
+                available names.
             inputs (str | Sequence[str] | Sequence[Mapping[str, Any]]): The text
                 to embed. Any sequence (list, tuple) of strings or mappings; a
                 bare string is wrapped for you and still comes back as a
@@ -335,10 +335,11 @@ class AsyncInference:
            ``values`` exists only on the dense shape. A sparse embedding model
            returns :class:`~pinecone.models.inference.embed.SparseEmbedding`
            objects, which carry ``sparse_values`` and ``sparse_indices`` and
-           have no ``values`` field. Reading ``.values`` on one hands back a
-           dict-view method rather than a vector, and raises nothing to warn
-           you. Branch on ``embeddings.vector_type`` when the model is not
-           fixed in advance.
+           have no ``values`` field.
+
+           Reading ``.values`` on one hands back a dict-view method rather than
+           a vector, and raises nothing to warn you. Branch on
+           ``embeddings.vector_type`` when the model is not fixed in advance.
 
         .. seealso::
            `Embeddings <https://sdk.pinecone.io/python/how-to/inference/embeddings.html>`__
@@ -380,7 +381,7 @@ class AsyncInference:
                 ``"bge-reranker-v2-m3"``. A
                 :class:`~pinecone.models.enums.RerankModel` member is accepted
                 too; call :meth:`list_models` with ``type="rerank"`` for the
-                names currently available.
+                available names.
             query (str): The text the documents are scored against.
             documents (Sequence[str] | Sequence[Mapping[str, Any]]): Documents to rank.
                 Any sequence (list, tuple) of strings or mappings. A bare
@@ -596,7 +597,7 @@ class AsyncInference:
         Args:
             model (str): The model name to look up, e.g.
                 ``"multilingual-e5-large"``. Call :meth:`list_models` for the
-                names currently available.
+                available names.
             model_name (str): Deprecated alias for *model*. Passing both raises
                 :exc:`PineconeValueError`.
 

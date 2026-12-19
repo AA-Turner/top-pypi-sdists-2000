@@ -1,6 +1,6 @@
 Metadata-Version: 2.3
 Name: anthropic
-Version: 2.22.0
+Version: 2.23.0
 Summary: The official Python library for the anthropic API
 Project-URL: Homepage, https://github.com/anthropics/anthropic-sdk-python
 Project-URL: Repository, https://github.com/anthropics/anthropic-sdk-python
@@ -28,6 +28,7 @@ Requires-Dist: jiter<1,>=0.4.0
 Requires-Dist: opentelemetry-api<2,>=1.1.0
 Requires-Dist: pydantic<3,>=1.10.0
 Requires-Dist: sniffio<2,>=1
+Requires-Dist: truststore<1,>=0.10.5; sys_platform == 'darwin' or sys_platform == 'win32'
 Requires-Dist: typing-extensions<5,>=4.14
 Provides-Extra: aiohttp
 Requires-Dist: aiohttp<4,>=3.10.0; extra == 'aiohttp'

@@ -58,7 +58,6 @@ from ....sandbox.session.pty_types import (
     process_id_to_prune_from_meta,
     resolve_pty_write_yield_time_ms,
 )
-from ....sandbox.session.runtime_helpers import RESOLVE_WORKSPACE_PATH_HELPER, RuntimeHelperScript
 from ....sandbox.session.sandbox_client import BaseSandboxClient
 from ....sandbox.session.tar_workspace import shell_tar_exclude_args
 from ....sandbox.snapshot import SnapshotBase, SnapshotSpec, resolve_snapshot
@@ -70,7 +69,11 @@ from ....sandbox.util.retry import (
     iter_exception_chain,
     retry_async,
 )
-from ....sandbox.util.tar_utils import UnsafeTarMemberError, validate_tar_bytes
+from ....sandbox.util.tar_utils import (
+    UnsafeTarMemberError,
+    prepare_tar_bytes_for_hydration,
+    validate_tar_bytes,
+)
 from ....sandbox.workspace_paths import coerce_posix_path, posix_path_as_path, sandbox_path_str
 
 DEFAULT_BLAXEL_WORKSPACE_ROOT = "/workspace"
@@ -480,9 +483,6 @@ class BlaxelSandboxSession(BaseSandboxSession):
     async def _validate_path_access(self, path: Path | str, *, for_write: bool = False) -> Path:
         return await self._validate_remote_path_access(path, for_write=for_write)
 
-    def _runtime_helpers(self) -> tuple[RuntimeHelperScript, ...]:
-        return (RESOLVE_WORKSPACE_PATH_HELPER,)
-
     # -- file operations -----------------------------------------------------
 
     async def mkdir(
@@ -765,6 +765,7 @@ class BlaxelSandboxSession(BaseSandboxSession):
             ) from e
 
         try:
+            payload = prepare_tar_bytes_for_hydration(bytes(payload))
             await self.mkdir(root, parents=True)
             await self._sandbox.fs.write_binary(tar_path, bytes(payload))
             result = await self._exec_internal(
@@ -808,6 +809,9 @@ class BlaxelSandboxSession(BaseSandboxSession):
         yield_time_s: float | None = None,
         max_output_tokens: int | None = None,
     ) -> PtyExecUpdate:
+        sandbox_url = self.state.sandbox_url
+        if not sandbox_url:
+            raise NotImplementedError("PTY execution requires a current Blaxel sandbox URL")
         aiohttp = _import_aiohttp()
         sanitized = self._prepare_exec_command(*command, shell=shell, user=user)
         cmd_str = shlex.join(str(part) for part in sanitized)
@@ -816,7 +820,7 @@ class BlaxelSandboxSession(BaseSandboxSession):
 
         ws_session_id = f"pty-{uuid.uuid4().hex[:12]}"
         ws_url = _build_ws_url(
-            sandbox_url=self.state.sandbox_url or "",
+            sandbox_url=sandbox_url,
             token=self._token or "",
             session_id=ws_session_id,
             cwd=cwd,
@@ -1208,9 +1212,8 @@ class BlaxelSandboxClient(BaseSandboxClient["BlaxelSandboxClientOptions"]):
             )
             blaxel_sandbox = await SandboxInstance.create_if_not_exists(create_config)
 
-        sandbox_url = _get_sandbox_url(blaxel_sandbox)
-        if sandbox_url:
-            state.sandbox_url = sandbox_url
+        # A saved endpoint is not authoritative for the current provider instance.
+        state.sandbox_url = _get_sandbox_url(blaxel_sandbox)
 
         inner = BlaxelSandboxSession.from_state(state, sandbox=blaxel_sandbox, token=self._token)
         if state.pause_on_exit and reconnected:

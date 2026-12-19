@@ -161,6 +161,13 @@ def struct_to_string(name: str, **kwargs: object) -> str:
     return f"{name}({props_str})"
 
 
+def canonicalize_owner(owner: str) -> str:
+    """Add the ``team:`` prefix to a bare team name, which is how the UI displays team owners."""
+    if not owner or is_valid_email(owner) or owner.startswith("team:"):
+        return owner
+    return f"team:{owner}"
+
+
 def is_valid_owner(owner: str) -> bool:
     return is_valid_email(owner) or (owner.startswith("team:") and len(owner) > 5)
 
@@ -476,7 +483,7 @@ def get_default_automation_condition_sensor_target(
     # the longer term API.
     covered_job_keys: set[AssetJobKey] = set()
     for sensor in automation_condition_sensors:
-        covered_job_keys |= asset_job_keys_from_sensor_metadata(sensor.metadata)
+        covered_job_keys.update(asset_job_keys_from_sensor_metadata(sensor.metadata))
     uncovered_job_keys = (additional_automatable_asset_job_keys or set()) - covered_job_keys
 
     default_sensor_keys = automation_condition_keys - covered_keys

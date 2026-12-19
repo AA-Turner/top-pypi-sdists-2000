@@ -58,6 +58,7 @@ from .misc import ip_network, parse_time, read_file, write_file
 from .misc import match_base64, wrap_base64
 from .packet import NameList, String, UInt32, UInt64
 from .packet import PacketDecodeError, SSHPacket
+from .pattern import WildcardPattern
 from .pbe import KeyEncryptionError, pkcs1_encrypt, pkcs8_encrypt
 from .pbe import pkcs1_decrypt, pkcs8_decrypt
 from .sk import SSH_SK_USER_PRESENCE_REQD, sk_get_resident
@@ -122,6 +123,9 @@ _hashes = {'md5': md5, 'sha1': sha1, 'sha256': sha256,
 _public_key_algs: List[bytes] = []
 _default_public_key_algs: List[bytes] = []
 
+_ca_sig_algs: List[bytes] = []
+_default_ca_sig_algs: List[bytes] = []
+
 _certificate_algs: List[bytes] = []
 _default_certificate_algs: List[bytes] = []
 
@@ -148,6 +152,9 @@ OMIT = object()
 
 _OPENSSH_KEY_V1 = b'openssh-key-v1\0'
 _OPENSSH_SALT_LEN = 16
+
+# Limit on bcrypt KDF rounds in OpenSSH private keys, matching OpenSSH
+_OPENSSH_MAX_KDF_ROUNDS = 1 << 20
 
 _PEM_WRAP_LEN = 64
 
@@ -233,6 +240,7 @@ class SigningKey(Protocol):
 
     def sign(self, data: bytes) -> bytes:
         """Sign a block of data with a private key"""
+        ...
 
 
 class VerifyingKey(Protocol):
@@ -240,6 +248,19 @@ class VerifyingKey(Protocol):
 
     def verify(self, data: bytes, sig: bytes) -> bool:
         """Verify a signature on a block of data with a public key"""
+        ...
+
+
+def _one_line_comment(comment: bytes) -> bytes:
+    """Replace line breaks in a comment being exported with spaces
+
+       Formats like OpenSSH public keys and RFC 4716 headers put the
+       comment on a single line, so line breaks in it would otherwise
+       add extra lines to the output.
+
+    """
+
+    return comment.replace(b'\r', b' ').replace(b'\n', b' ')
 
 
 class SSHKey:
@@ -247,6 +268,8 @@ class SSHKey:
 
     algorithm: bytes = b''
     sig_algorithms: Sequence[bytes] = ()
+    cert_sig_algorithms: Sequence[bytes] = ()
+    default_cert_sig_algorithms: Sequence[bytes] = ()
     cert_algorithms: Sequence[bytes] = ()
     x509_algorithms: Sequence[bytes] = ()
     all_sig_algorithms: Set[bytes] = set()
@@ -261,6 +284,7 @@ class SSHKey:
         self._comment: Optional[bytes] = None
         self._filename: Optional[bytes] = None
         self._touch_required = False
+        self._verify_required = False
 
     @classmethod
     def generate(cls, algorithm: bytes, **kwargs) -> 'SSHKey':
@@ -396,7 +420,7 @@ class SSHKey:
                              'valid after time')
 
         if hash_name == ():
-            hash_name = key.default_x509_hash
+            hash_name = self.default_x509_hash
 
         if comment == ():
             comment = key.get_comment_bytes()
@@ -545,6 +569,11 @@ class SSHKey:
 
         self._touch_required = touch_required
 
+    def set_verify_required(self, verify_required: bool) -> None:
+        """Set whether user verification is required with a security key"""
+
+        self._verify_required = verify_required
+
     def sign_raw(self, data: bytes, hash_name: str) -> bytes:
         """Return a raw signature of the specified data"""
 
@@ -650,7 +679,8 @@ class SSHKey:
             permit_port_forwarding: bool = True, permit_pty: bool = True,
             permit_user_rc: bool = True, touch_required: bool = True,
             sig_alg: DefTuple[str] = (),
-            comment: DefTuple[_Comment] = ()) -> 'SSHOpenSSHCertificate':
+            comment: DefTuple[_Comment] = (),
+            verify_required: bool = False) -> 'SSHOpenSSHCertificate':
         """Generate a new SSH user certificate
 
            This method returns an SSH user certificate with the requested
@@ -665,8 +695,8 @@ class SSHKey:
            :param serial: (optional)
                The serial number of the certificate, defaulting to 0.
            :param principals: (optional)
-               The user names this certificate is valid for. By default,
-               it can be used with any user name.
+               The user names this certificate is valid for. At least
+               one must be specified for the certificate to be accepted.
            :param valid_after: (optional)
                The earliest time the certificate is valid for, defaulting to
                no restriction on when the certificate starts being valid.
@@ -699,6 +729,10 @@ class SSHKey:
            :param touch_required: (optional)
                Whether or not to require the user to touch the security key
                when authenticating with it, defaulting to `True`.
+           :param verify_required: (optional)
+               Whether or not to require the security key to verify the
+               user (such as with a PIN or biometric) when authenticating
+               with it, defaulting to `False`.
            :param sig_alg: (optional)
                The algorithm to use when signing the new certificate.
            :param comment:
@@ -711,13 +745,14 @@ class SSHKey:
            :type serial: `int`
            :type principals: `str` or `list` of `str`
            :type force_command: `str` or `None`
-           :type source_address: list of ip_address and ip_network values
+           :type source_address: `list` of `str`
            :type permit_x11_forwarding: `bool`
            :type permit_agent_forwarding: `bool`
            :type permit_port_forwarding: `bool`
            :type permit_pty: `bool`
            :type permit_user_rc: `bool`
            :type touch_required: `bool`
+           :type verify_required: `bool`
            :type sig_alg: `str`
            :type comment: `str`, `bytes`, or `None`
 
@@ -756,6 +791,9 @@ class SSHKey:
         if not touch_required:
             cert_options['no-touch-required'] = True
 
+        if verify_required:
+            cert_options['verify-required'] = True
+
         return self._generate_certificate(user_key, version, serial,
                                           CERT_TYPE_USER, key_id,
                                           principals, valid_after,
@@ -784,8 +822,9 @@ class SSHKey:
            :param serial: (optional)
                The serial number of the certificate, defaulting to 0.
            :param principals: (optional)
-               The host names this certificate is valid for. By default,
-               it can be used with any host name.
+               The host names this certificate is valid for, which may
+               contain '*' and '?' wildcards. At least one must be
+               specified for the certificate to be accepted.
            :param valid_after: (optional)
                The earliest time the certificate is valid for, defaulting to
                no restriction on when the certificate starts being valid.
@@ -840,10 +879,10 @@ class SSHKey:
                The user's public key.
            :param subject:
                The subject name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs.
+               comma-separated list of X.509 ``name=value`` pairs.
            :param issuer: (optional)
                The issuer name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs. If
+               comma-separated list of X.509 ``name=value`` pairs. If
                not specified, the subject name will be used, creating
                a self-signed certificate.
            :param serial: (optional)
@@ -911,10 +950,10 @@ class SSHKey:
                The host's public key.
            :param subject:
                The subject name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs.
+               comma-separated list of X.509 ``name=value`` pairs.
            :param issuer: (optional)
                The issuer name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs. If
+               comma-separated list of X.509 ``name=value`` pairs. If
                not specified, the subject name will be used, creating
                a self-signed certificate.
            :param serial: (optional)
@@ -982,10 +1021,10 @@ class SSHKey:
                The new CA's public key.
            :param subject:
                The subject name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs.
+               comma-separated list of X.509 ``name=value`` pairs.
            :param issuer: (optional)
                The issuer name in the certificate, expressed as a
-               comma-separated list of X.509 `name=value` pairs. If
+               comma-separated list of X.509 ``name=value`` pairs. If
                not specified, the subject name will be used, creating
                a self-signed certificate.
            :param serial: (optional)
@@ -1051,7 +1090,7 @@ class SSHKey:
 
            Encryption is supported in pkcs1-pem, pkcs8-der, pkcs8-pem,
            and openssh formats. For pkcs1-pem, only the cipher can be
-           specified. For pkcs8-der and pkcs-8, cipher,  hash and PBE
+           specified. For pkcs8-der and pkcs8-pem, cipher, hash and PBE
            version can be specified. For openssh, cipher and rounds
            can be specified.
 
@@ -1100,7 +1139,8 @@ class SSHKey:
            :param pbe_version: (optional)
                The PBE version to use for private key encryption.
            :param rounds: (optional)
-               The number of KDF rounds to apply to the passphrase.
+               The number of KDF rounds to apply to the passphrase, from
+               1 to 1048576.
            :type format_name: `str`
            :type passphrase: `str` or `bytes`
            :type cipher_name: `str`
@@ -1174,6 +1214,9 @@ class SSHKey:
                 if not _bcrypt_available: # pragma: no cover
                     raise KeyExportError('OpenSSH private key encryption '
                                          'requires bcrypt with KDF support')
+
+                if not 0 < rounds <= _OPENSSH_MAX_KDF_ROUNDS:
+                    raise KeyExportError('Invalid OpenSSH KDF rounds')
 
                 kdf = b'bcrypt'
                 salt = os.urandom(_OPENSSH_SALT_LEN)
@@ -1253,7 +1296,7 @@ class SSHKey:
             return data
         elif format_name == 'openssh':
             if self._comment:
-                comment = b' ' + self._comment
+                comment = b' ' + _one_line_comment(self._comment)
             else:
                 comment = b''
 
@@ -1262,7 +1305,8 @@ class SSHKey:
                     comment + b'\n')
         elif format_name == 'rfc4716':
             if self._comment:
-                comment = b'Comment: "' + self._comment + b'"\n'
+                comment = (b'Comment: "' + _one_line_comment(self._comment) +
+                           b'"\n')
             else:
                 comment = b''
 
@@ -1277,6 +1321,10 @@ class SSHKey:
            This method is a simple wrapper around :meth:`export_private_key`
            which writes the exported key data to a file.
 
+           If the file doesn't already exist, it is created with
+           permissions which only allow access by its owner. The
+           permissions on an existing file are left unchanged.
+
            :param filename:
                The filename to write the private key to.
            :param \\*args,\\ \\*\\*kwargs:
@@ -1286,7 +1334,8 @@ class SSHKey:
 
         """
 
-        write_file(filename, self.export_private_key(*args, **kwargs))
+        write_file(filename, self.export_private_key(*args, **kwargs),
+                   perms=0o600)
 
     def write_public_key(self, filename: FilePath, *args, **kwargs) -> None:
         """Write a public key to a file in the requested format
@@ -1311,6 +1360,10 @@ class SSHKey:
            This method is a simple wrapper around :meth:`export_private_key`
            which appends the exported key data to an existing file.
 
+           If the file doesn't already exist, it is created with
+           permissions which only allow access by its owner. The
+           permissions on an existing file are left unchanged.
+
            :param filename:
                The filename to append the private key to.
            :param \\*args,\\ \\*\\*kwargs:
@@ -1320,7 +1373,8 @@ class SSHKey:
 
         """
 
-        write_file(filename, self.export_private_key(*args, **kwargs), 'ab')
+        write_file(filename, self.export_private_key(*args, **kwargs), 'ab',
+                   perms=0o600)
 
     def append_public_key(self, filename: FilePath, *args, **kwargs) -> None:
         """Append a public key to a file in the requested format
@@ -1476,7 +1530,7 @@ class SSHCertificate:
             return wrap_base64(self.public_data, b'CERTIFICATE')
         elif format_name == 'openssh':
             if self._comment:
-                comment = b' ' + self._comment
+                comment = b' ' + _one_line_comment(self._comment)
             else:
                 comment = b''
 
@@ -1485,7 +1539,8 @@ class SSHCertificate:
                     comment + b'\n')
         elif format_name == 'rfc4716':
             if self._comment:
-                comment = b'Comment: "' + self._comment + b'"\n'
+                comment = (b'Comment: "' + _one_line_comment(self._comment) +
+                           b'"\n')
             else:
                 comment = b''
 
@@ -1546,9 +1601,9 @@ class SSHOpenSSHCertificate(SSHCertificate):
 
     def __init__(self, algorithm: bytes, key: SSHKey, data: bytes,
                  principals: Sequence[str], options: _OpenSSHCertOptions,
-                 signing_key: SSHKey, serial: int, cert_type: int,
-                 key_id: str, valid_after: int, valid_before: int,
-                 comment: _Comment):
+                 signing_key: SSHKey, ca_sig_algorithm: bytes, serial: int,
+                 cert_type: int, key_id: str, valid_after: int,
+                 valid_before: int, comment: _Comment):
         super().__init__(algorithm, key.sig_algorithms,
                          key.cert_algorithms or (algorithm,),
                          key, data, comment)
@@ -1557,6 +1612,7 @@ class SSHOpenSSHCertificate(SSHCertificate):
         self.options = options
         self.signing_key = signing_key
         self.cert_type = cert_type
+        self.ca_sig_algorithm = ca_sig_algorithm
 
         self._serial = serial
         self._key_id = key_id
@@ -1593,13 +1649,15 @@ class SSHOpenSSHCertificate(SSHCertificate):
                                      cert_extensions),
                          String(signing_key.public_data)))
 
-        data += String(signing_key.sign(data, sig_alg))
+        signature = signing_key.sign(data, sig_alg)
+        data += String(signature)
 
         signing_key = signing_key.convert_to_public()
+        ca_sig_algorithm = SSHPacket(signature).get_string()
 
         return cls(algorithm, key, data, principals, options, signing_key,
-                   serial, cert_type, key_id, valid_after, valid_before,
-                   comment)
+                   ca_sig_algorithm, serial, cert_type, key_id, valid_after,
+                   valid_before, comment)
 
     @classmethod
     def construct(cls, packet: SSHPacket, algorithm: bytes,
@@ -1620,6 +1678,8 @@ class SSHOpenSSHCertificate(SSHCertificate):
 
         if not signing_key.verify(data, signature):
             raise KeyImportError('Invalid certificate signature')
+
+        ca_sig_algorithm = SSHPacket(signature).get_string()
 
         key = key_handler.make_public(key_params)
         data = packet.get_consumed_payload()
@@ -1655,8 +1715,8 @@ class SSHOpenSSHCertificate(SSHCertificate):
             raise KeyImportError('Unknown certificate type')
 
         return cls(algorithm, key, data, principals, cert_options, signing_key,
-                   serial, cert_type, key_id_bytes, valid_after, valid_before,
-                   comment)
+                   ca_sig_algorithm, serial, cert_type, key_id_bytes,
+                   valid_after, valid_before, comment)
 
     @classmethod
     def _encode(cls, key: SSHKey, serial: int, cert_type: int, key_id: str,
@@ -1755,6 +1815,15 @@ class SSHOpenSSHCertificate(SSHCertificate):
 
         return result
 
+    def get_critical_options(self) -> Sequence[str]:
+        """Return the names of the critical options in this certificate"""
+
+        decoders = self._user_option_decoders \
+            if self.cert_type == CERT_TYPE_USER else self._host_option_decoders
+
+        return [name for name in self.options
+                if name.encode('ascii') in decoders]
+
     def validate(self, cert_type: int, principal: Optional[str]) -> None:
         """Validate an OpenSSH certificate"""
 
@@ -1769,9 +1838,19 @@ class SSHOpenSSHCertificate(SSHCertificate):
         if now >= self._valid_before:
             raise ValueError('Certificate expired')
 
-        if principal is not None and self.principals and \
-                principal not in self.principals:
-            raise ValueError('Certificate principal mismatch')
+        if not self.principals:
+            raise ValueError('Certificate has no principals')
+
+        if principal is not None:
+            if cert_type == CERT_TYPE_HOST:
+                principal = principal.lower()
+                match = any(WildcardPattern(pattern.lower()).matches(principal)
+                            for pattern in self.principals)
+            else:
+                match = principal in self.principals
+
+            if not match:
+                raise ValueError('Certificate principal mismatch')
 
 
 class SSHOpenSSHCertificateV01(SSHOpenSSHCertificate):
@@ -1779,7 +1858,8 @@ class SSHOpenSSHCertificateV01(SSHOpenSSHCertificate):
 
     _user_option_encoders = (
         ('force-command',           SSHOpenSSHCertificate._encode_force_cmd),
-        ('source-address',          SSHOpenSSHCertificate._encode_source_addr)
+        ('source-address',          SSHOpenSSHCertificate._encode_source_addr),
+        ('verify-required',         SSHOpenSSHCertificate._encode_bool)
     )
 
     _user_extension_encoders = (
@@ -1793,7 +1873,8 @@ class SSHOpenSSHCertificateV01(SSHOpenSSHCertificate):
 
     _user_option_decoders = {
         b'force-command':           SSHOpenSSHCertificate._decode_force_cmd,
-        b'source-address':          SSHOpenSSHCertificate._decode_source_addr
+        b'source-address':          SSHOpenSSHCertificate._decode_source_addr,
+        b'verify-required':         SSHOpenSSHCertificate._decode_bool
     }
 
     _user_extension_decoders = {
@@ -1851,34 +1932,8 @@ class SSHX509Certificate(SSHCertificate):
 
         self.subject = x509_cert.subject
         self.issuer = x509_cert.issuer
-        self.issuer_hash = x509_cert.issuer_hash
         self.user_principals = x509_cert.user_principals
         self.x509_cert = x509_cert
-
-    def _expand_trust_store(self, cert: 'SSHX509Certificate',
-                            trusted_cert_paths: Sequence[FilePath],
-                            trust_store: Set['SSHX509Certificate']) -> None:
-        """Look up certificates by issuer hash to build a trust store"""
-
-        issuer_hash = cert.issuer_hash
-
-        for path in trusted_cert_paths:
-            idx = 0
-
-            try:
-                while True:
-                    cert_path = Path(path, issuer_hash + '.' + str(idx))
-                    idx += 1
-
-                    c = cast('SSHX509Certificate', read_certificate(cert_path))
-
-                    if c.subject != cert.issuer or c in trust_store:
-                        continue
-
-                    trust_store.add(c)
-                    self._expand_trust_store(c, trusted_cert_paths, trust_store)
-            except (OSError, KeyImportError):
-                pass
 
     @classmethod
     def construct(cls, packet: SSHPacket, algorithm: bytes,
@@ -1914,6 +1969,9 @@ class SSHX509Certificate(SSHCertificate):
                            comment: _Comment = None) -> 'SSHX509Certificate':
         """Construct an SSH X.509 certificate from DER data"""
 
+        if not _x509_available:
+            raise KeyImportError('X.509 certificate import not supported')
+
         try:
             x509_cert = import_x509_certificate(data)
             key = import_public_key(x509_cert.key_data)
@@ -1929,17 +1987,10 @@ class SSHX509Certificate(SSHCertificate):
                        host_principal: str = '') -> None:
         """Validate an X.509 certificate chain"""
 
-        trust_store = set(trusted_certs)
-
-        if trusted_cert_paths:
-            self._expand_trust_store(self, trusted_cert_paths, trust_store)
-
-            for c in trust_chain:
-                self._expand_trust_store(c, trusted_cert_paths, trust_store)
-
         self.x509_cert.validate([c.x509_cert for c in trust_chain],
-                                [c.x509_cert for c in trust_store],
-                                purposes, user_principal, host_principal)
+                                [c.x509_cert for c in trusted_certs],
+                                trusted_cert_paths, purposes,
+                                user_principal, host_principal)
 
 
 class SSHX509CertificateChain(SSHCertificate):
@@ -1949,6 +2000,9 @@ class SSHX509CertificateChain(SSHCertificate):
 
     def __init__(self, algorithm: bytes, certs: Sequence[SSHCertificate],
                  ocsp_responses: Sequence[bytes], comment: _Comment):
+        if not all(isinstance(cert, SSHX509Certificate) for cert in certs):
+            raise KeyImportError('Invalid X.509 certificate in chain')
+
         key = certs[0].key
         data = self._public_data(algorithm, certs, ocsp_responses)
 
@@ -1994,7 +2048,12 @@ class SSHX509CertificateChain(SSHCertificate):
         if not certs:
             raise KeyImportError('No certificates present')
 
-        return cls(algorithm, certs, ocsp_responses, comment)
+        chain = cls(algorithm, certs, ocsp_responses, comment)
+
+        if algorithm not in chain.key.x509_algorithms:
+            raise KeyImportError('X.509 certificate chain algorithm mismatch')
+
+        return chain
 
     @classmethod
     def construct_from_certs(cls, certs: Sequence['SSHCertificate']) -> \
@@ -2249,7 +2308,10 @@ class SSHLocalKeyPair(SSHKeyPair):
     def get_agent_private_key(self) -> bytes:
         """Return binary encoding of keypair for upload to SSH agent"""
 
-        if self._cert:
+        if self.has_x509_chain:
+            # X.509 certificates follow the private key, as in PKIX-SSH
+            data = self._key.encode_ssh_private() + String(self.public_data)
+        elif self._cert:
             data = String(self.public_data) + \
                        self._key.encode_agent_cert_private()
         else:
@@ -2553,6 +2615,9 @@ def _decode_openssh_private(
             salt = packet.get_string()
             rounds = packet.get_uint32()
             packet.check_end()
+
+            if not 0 < rounds <= _OPENSSH_MAX_KDF_ROUNDS:
+                raise KeyEncryptionError('Invalid OpenSSH KDF rounds')
 
             if isinstance(passphrase, str):
                 passphrase = passphrase.encode('utf-8')
@@ -2858,6 +2923,9 @@ def _decode_certificate(data: bytes) -> \
             cert = _decode_der_certificate(data, comment)
         else:
             cert = decode_ssh_certificate(data, comment)
+
+            if algorithm != cert.algorithm:
+                raise KeyImportError('Certificate algorithm mismatch')
     elif fmt == 'rfc4716':
         comment, data = key_info
         cert = decode_ssh_certificate(data, comment)
@@ -2927,8 +2995,21 @@ def register_sk_alg(sk_alg: int, handler: Type[SSHKey], *args: object) -> None:
 def register_public_key_alg(algorithm: bytes, handler: Type[SSHKey],
                             default: bool,
                             sig_algorithms: Optional[Sequence[bytes]] = \
-                                None) -> None:
-    """Register a new public key algorithm"""
+                                None,
+                            default_sig_algorithms: \
+                                Optional[Sequence[bytes]] = None) -> None:
+    """Register a new public key algorithm
+
+       If default_sig_algorithms is passed, only those signature
+       algorithms are enabled by default for this type of key.
+
+       The signature algorithms allowed when this type of key signs
+       certificates are taken from the handler's cert_sig_algorithms,
+       falling back to its signature algorithms. The defaults among
+       these are taken from the handler's default_cert_sig_algorithms,
+       falling back to all of them.
+
+    """
 
     if not sig_algorithms:
         sig_algorithms = handler.sig_algorithms
@@ -2936,7 +3017,15 @@ def register_public_key_alg(algorithm: bytes, handler: Type[SSHKey],
     _public_key_algs.extend(sig_algorithms)
 
     if default:
-        _default_public_key_algs.extend(sig_algorithms)
+        _default_public_key_algs.extend(default_sig_algorithms or
+                                        sig_algorithms)
+
+    ca_sig_algorithms = handler.cert_sig_algorithms or sig_algorithms
+    _ca_sig_algs.extend(ca_sig_algorithms)
+
+    if default:
+        _default_ca_sig_algs.extend(handler.default_cert_sig_algorithms or
+                                    ca_sig_algorithms)
 
     _public_key_alg_map[algorithm] = handler
 
@@ -2965,6 +3054,24 @@ def register_certificate_alg(version: int, algorithm: bytes,
 
     _certificate_version_map[algorithm, version] = \
         (cert_algorithm, cert_handler)
+
+
+def register_signature_only_certificate_alg(algorithm: bytes,
+                                            cert_algorithm: bytes,
+                                            default: bool) -> None:
+    """Register a certificate algorithm which only selects a signature type
+
+       These algorithms can be negotiated or requested during auth,
+       but never appear as the type of an encoded certificate.
+
+    """
+
+    _certificate_algs.append(cert_algorithm)
+
+    if default: # pragma: no branch
+        _default_certificate_algs.append(cert_algorithm)
+
+    _certificate_sig_alg_map[cert_algorithm] = algorithm
 
 
 def register_x509_certificate_alg(cert_algorithm: bytes, default: bool) -> None:
@@ -3013,6 +3120,27 @@ def get_default_x509_certificate_algs() -> List[bytes]:
     """Return default X.509 certificate-based public key algorithms"""
 
     return _default_x509_certificate_algs
+
+
+def get_ca_signature_algs() -> List[bytes]:
+    """Return signature algorithms allowed for signing certificates"""
+
+    return _ca_sig_algs
+
+
+def get_default_ca_signature_algs() -> List[bytes]:
+    """Return default signature algorithms for signing certificates"""
+
+    return _default_ca_sig_algs
+
+
+def get_signature_alg(algorithm: bytes) -> bytes:
+    """Return the signature algorithm used by a public key algorithm"""
+
+    if algorithm.startswith(b'x509v3-'):
+        return algorithm[7:]
+    else:
+        return _certificate_sig_alg_map.get(algorithm, algorithm)
 
 
 def decode_ssh_public_key(data: bytes) -> SSHKey:
@@ -3073,9 +3201,9 @@ def generate_private_key(alg_name: str, comment: _Comment = None,
        For dss keys, no parameters are supported. The key size is fixed at
        1024 bits due to the use of SHA1 signatures.
 
-       For rsa keys, the key size can be specified using the `key_size`
+       For rsa keys, the key size can be specified using the ``key_size``
        parameter, and the RSA public exponent can be changed using the
-       `exponent` parameter. By default, generated keys are 2048 bits
+       ``exponent`` parameter. By default, generated keys are 2048 bits
        with a public exponent of 65537.
 
        For ecdsa keys, the curve to use is part of the SSH algorithm name
@@ -3084,22 +3212,22 @@ def generate_private_key(alg_name: str, comment: _Comment = None,
        For ed25519 and ed448 keys, no parameters are supported. The key size
        is fixed by the algorithms at 256 bits and 448 bits, respectively.
 
-       For sk keys, the application name to associate with the generated
-       key can be specified using the `application` parameter. It defaults
-       to `'ssh:'`. The user name to associate with the generated key can
-       be specified using the `user` parameter. It defaults to `'AsyncSSH'`.
+       For sk keys, the application name to associate with the generated key
+       can be specified using the ``application`` parameter. It defaults to
+       ``'ssh:'``. The user name to associate with the generated key can be
+       specified using the ``user`` parameter. It defaults to ``'AsyncSSH'``.
 
-       When generating an sk key, a PIN can be provided via the `pin`
+       When generating an sk key, a PIN can be provided via the ``pin``
        parameter if the security key requires it.
 
-       The `resident` parameter can be set to `True` to request that a
+       The ``resident`` parameter can be set to `True` to request that a
        resident key be created on the security key. This allows the key
        handle and public key information to later be retrieved so that
        the generated key can be used without having to store any
        information on the client system. It defaults to `False`.
 
        You can enable or disable the security key touch requirement by
-       setting the `touch_required` parameter. It defaults to `True`,
+       setting the ``touch_required`` parameter. It defaults to `True`,
        requiring that the user confirm their presence by touching the
        security key each time they use it to authenticate.
 
@@ -3113,10 +3241,10 @@ def generate_private_key(alg_name: str, comment: _Comment = None,
            The public exponent for RSA keys.
        :param application: (optional)
            The application name to associate with the generated SK key,
-           defaulting to `'ssh:'`.
+           defaulting to ``'ssh:'``.
        :param user: (optional)
            The user name to associate with the generated SK key, defaulting
-           to `'AsyncSSH'`.
+           to ``'AsyncSSH'``.
        :param pin: (optional)
            The PIN to use to access the security key, defaulting to `None`.
        :param resident: (optional)
@@ -3832,7 +3960,7 @@ def load_resident_keys(pin: str, *, application: str = 'ssh:',
            The PIN to use to access the security keys, defaulting to `None`.
        :param application: (optional)
            The application name associated with the keys to load,
-           defaulting to `'ssh:'`.
+           defaulting to ``'ssh:'``.
        :param user: (optional)
            The user name associated with the keys to load. By default,
            keys for all users are loaded.

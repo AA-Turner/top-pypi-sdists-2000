@@ -6,6 +6,7 @@ the highest-level public surface (in-memory `Client`).
 """
 
 from dataclasses import replace
+from functools import partial
 from typing import Any, Literal
 
 import mcp_types as types
@@ -176,14 +177,15 @@ async def test_extension_settings_advertised_under_server_capabilities() -> None
     assert extensions == snapshot({"com.example/settings": {"feature": {"enabled": True}}})
 
 
-async def test_extension_settings_dropped_on_legacy_handshake() -> None:
-    """Pinned gap: the 2025 `ServerCapabilities` wire schema has no `extensions`
-    field, so a legacy `initialize` handshake drops the advertised extension even
-    though the modern `auto` path carries it."""
+async def test_extension_settings_advertised_on_legacy_handshake() -> None:
+    """SDK-defined: a legacy `initialize` handshake carries the advertised extension
+    settings, as the modern `auto` path does."""
     server = MCPServer("test", extensions=[_SettingsExt()])
 
     async with Client(server, mode="legacy") as client:
-        assert client.server_capabilities.extensions is None
+        extensions = client.server_capabilities.extensions
+
+    assert extensions == snapshot({"com.example/settings": {"feature": {"enabled": True}}})
 
 
 def test_duplicate_extension_identifier_raises() -> None:
@@ -244,17 +246,19 @@ async def test_short_circuiting_interceptor_replaces_tool_result() -> None:
 
 def test_plain_extension_leaves_the_tool_call_handler_bare() -> None:
     """SDK-defined: an extension that does not override `intercept_tool_call` leaves
-    `tools/call` registered as the server's own handler - the interceptor chain is
+    `tools/call` served by the server's own handler - the interceptor chain is
     composed only when at least one extension overrides it."""
     server = MCPServer("test", extensions=[_AdditiveExt()])
 
     entry = server._lowlevel_server.get_request_handler("tools/call")
     assert entry is not None
-    assert entry.handler == server._handle_call_tool
+    handler = entry.handler
+    assert isinstance(handler, partial)
+    assert handler.args == (server._handle_call_tool,)
 
 
 def test_overriding_extension_wraps_the_tool_call_handler() -> None:
-    """SDK-defined: an extension that overrides `intercept_tool_call` re-registers
+    """SDK-defined: an extension that overrides `intercept_tool_call` registers
     `tools/call` with the interceptor chain wrapped around the server's own handler,
     and installs no middleware."""
     baseline = len(MCPServer("test")._lowlevel_server.middleware)
@@ -262,7 +266,9 @@ def test_overriding_extension_wraps_the_tool_call_handler() -> None:
 
     entry = server._lowlevel_server.get_request_handler("tools/call")
     assert entry is not None
-    assert entry.handler != server._handle_call_tool
+    handler = entry.handler
+    assert isinstance(handler, partial)
+    assert handler.args != (server._handle_call_tool,)
     assert len(server._lowlevel_server.middleware) == baseline
 
 

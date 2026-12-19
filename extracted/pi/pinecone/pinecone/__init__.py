@@ -35,15 +35,19 @@ in for a full 1536-dimensional embedding::
         score_by=[DenseVectorQuery(field="your_vector", values=[0.012, -0.087, 0.153])],
     )
 
-How the index was created decides which data-plane interface it answers on. An
-index declaring a ``schema`` of your own field names stores documents, read and
-written through ``index.documents``. The vector methods :meth:`Index.upsert` and
-:meth:`Index.query` serve indexes created with top-level ``dimension`` and
-``metric``, and the server rejects them on a schema-based index. A legacy
-integrated index, built by ``pc.indexes.create_for_model()``, requires the legacy
-Records API: it embeds text server-side, so you search it with text rather than
-with a vector (for a new index, give a document index a field with integrated
-embedding instead)::
+How the index was created decides which data-plane interface it answers on:
+
+- An index declaring a ``schema`` of your own field names stores documents, read
+  and written through ``index.documents``.
+- The vector methods :meth:`Index.upsert` and :meth:`Index.query` serve indexes
+  created with top-level ``dimension`` and ``metric``. The server rejects them on
+  a schema-based index.
+- A legacy integrated index, built by ``pc.indexes.create_for_model()``, requires
+  the legacy Records API. It embeds text server-side, so you search it with text
+  rather than with a vector.
+
+For a new index, give a document index a field with integrated embedding instead.
+A legacy integrated index is searched with text::
 
     index = pc.index("semantic-search")
     results = index.search(
@@ -225,7 +229,9 @@ if TYPE_CHECKING:
         DocumentRecord,
         UpdateDocumentRecord,
     )
+    from pinecone.models.documents.fusion import FusionClause, RrfFusion
     from pinecone.models.documents.requests import (
+        ClauseDict,
         DeleteDocumentsRequest,
         FetchDocumentsRequest,
         ListDocumentsRequest,
@@ -387,7 +393,7 @@ if TYPE_CHECKING:
     from pinecone.schema_builder import SchemaBuilder
     from pinecone.utils.filter_builder import Condition, Field, FilterBuilder
 
-__version__ = "11.0.0"
+__version__ = "11.1.0"
 
 if _os.environ.get("PINECONE_DEBUG"):
     import logging as _logging
@@ -431,6 +437,7 @@ __all__ = [
     "ChatResponse",
     "ChatStream",
     "ChatStreamChunk",
+    "ClauseDict",
     "CloudProvider",
     "CollectionDescription",
     "CollectionList",
@@ -478,6 +485,7 @@ __all__ = [
     "ForbiddenError",
     "ForbiddenException",
     "FullTextSearchConfig",
+    "FusionClause",
     "GcpRegion",
     "GrpcIndex",
     "Hit",
@@ -597,6 +605,7 @@ __all__ = [
     "RoleBindingList",
     "RoleBindingModel",
     "RoleName",
+    "RrfFusion",
     "ScalingConfigAuto",
     "ScalingConfigManual",
     "SchemaBuilder",
@@ -702,6 +711,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "ChatResponse": ("pinecone.models.assistant.chat", "ChatResponse"),
     "ChatStream": ("pinecone.models.assistant.streaming", "ChatStream"),
     "ChatStreamChunk": ("pinecone.models.assistant.streaming", "ChatStreamChunk"),
+    "ClauseDict": ("pinecone.models.documents.requests", "ClauseDict"),
     "CloudProvider": ("pinecone.models.enums", "CloudProvider"),
     "CollectionDescription": ("pinecone.models.collections.description", "CollectionDescription"),
     "CollectionList": ("pinecone.models.collections.list", "CollectionList"),
@@ -761,6 +771,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "ForbiddenError": ("pinecone.errors.exceptions", "ForbiddenError"),
     "ForbiddenException": ("pinecone.errors.exceptions", "ForbiddenException"),
     "FullTextSearchConfig": ("pinecone.models.indexes.schema", "FullTextSearchConfig"),
+    "FusionClause": ("pinecone.models.documents.fusion", "FusionClause"),
     "GcpRegion": ("pinecone.models.enums", "GcpRegion"),
     "GrpcIndex": ("pinecone.grpc", "GrpcIndex"),
     "Hit": ("pinecone.models.vectors.search", "Hit"),
@@ -910,6 +921,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "RoleBindingList": ("pinecone.models.admin.role_binding", "RoleBindingList"),
     "RoleBindingModel": ("pinecone.models.admin.role_binding", "RoleBindingModel"),
     "RoleName": ("pinecone.models.admin.role_binding", "RoleName"),
+    "RrfFusion": ("pinecone.models.documents.fusion", "RrfFusion"),
     "ScalingConfigAuto": ("pinecone.models.indexes.read_capacity", "ScalingConfigAuto"),
     "ScalingConfigManual": ("pinecone.models.indexes.read_capacity", "ScalingConfigManual"),
     "SchemaBuilder": ("pinecone.schema_builder", "SchemaBuilder"),

@@ -28,10 +28,12 @@ import inspect
 import io
 import ipaddress
 import os
+import secrets
 import shlex
 import socket
 import sys
 import tempfile
+import threading
 import time
 
 from collections import OrderedDict
@@ -43,7 +45,8 @@ from typing import Generic, List, Mapping, Optional, Protocol, Sequence
 from typing import Set, Tuple, Type, TypeVar, Union, cast
 from typing_extensions import Self
 
-from .agent import SSHAgentClient, SSHAgentListener
+from .agent import SSHAgentBindForwarder, SSHAgentClient, SSHAgentListener
+from .agent import encode_session_bind
 
 from .auth import Auth, ClientAuth, KbdIntChallenge, KbdIntPrompts
 from .auth import KbdIntResponse, PasswordChangeResponse
@@ -118,8 +121,8 @@ from .misc import ProtocolNotSupported, ServiceNotAvailable
 from .misc import TermModesArg, TermSizeArg
 from .misc import async_context_manager, construct_disc_error, encode_env
 from .misc import encode_env_patterns, get_symbol_names, ip_address
-from .misc import lookup_env, map_handler_name, parse_byte_count
-from .misc import parse_time_interval, split_args
+from .misc import lookup_env, lowercase_host, map_handler_name
+from .misc import parse_byte_count, parse_time_interval, split_args
 
 from .packet import Boolean, Byte, NameList, String, UInt32, PacketDecodeError
 from .packet import SSHPacket, SSHPacketHandler, SSHPacketLogger
@@ -140,7 +143,8 @@ from .public_key import SSHX509Certificate, SSHX509CertificateChain
 from .public_key import decode_ssh_public_key, decode_ssh_certificate
 from .public_key import get_public_key_algs, get_default_public_key_algs
 from .public_key import get_certificate_algs, get_default_certificate_algs
-from .public_key import get_x509_certificate_algs
+from .public_key import get_x509_certificate_algs, get_signature_alg
+from .public_key import get_ca_signature_algs, get_default_ca_signature_algs
 from .public_key import get_default_x509_certificate_algs
 from .public_key import load_keypairs, load_default_keypairs
 from .public_key import load_public_keys, load_default_host_public_keys
@@ -197,9 +201,11 @@ class _TunnelProtocol(Protocol):
 
     def close(self) -> None:
         """Close this tunnel"""
+        ...
 
-    async def wait_closed(self):
+    async def wait_closed(self) -> None:
         """Wait for this tunnel to close"""
+        ...
 
 class _TunnelConnectorProtocol(_TunnelProtocol, Protocol):
     """Protocol to open a connection to tunnel an SSH connection over"""
@@ -209,13 +215,16 @@ class _TunnelConnectorProtocol(_TunnelProtocol, Protocol):
             remote_host: str, remote_port: int) -> \
                 Tuple[SSHTCPChannel[bytes], SSHTCPSession[bytes]]:
         """Create an outbound tunnel connection"""
+        ...
 
 class _TunnelListenerProtocol(_TunnelProtocol, Protocol):
     """Protocol to open a listener to tunnel SSH connections over"""
 
-    async def create_server(self, session_factory: TCPListenerFactory,
-                            listen_host: str, listen_port: int) -> SSHListener:
+    def create_server(self, session_factory: TCPListenerFactory,
+                      listen_host: str,
+                      listen_port: int) -> Awaitable[SSHListener]:
         """Create an inbound tunnel listener"""
+        ...
 
 _AcceptHandler = Optional[Callable[['SSHConnection'], MaybeAwait[None]]]
 _ErrorHandler = Optional[Callable[['SSHConnection',
@@ -252,6 +261,19 @@ SSHAcceptHandler = Callable[[str, int], MaybeAwait[bool]]
 _USERAUTH_SERVICE = b'ssh-userauth'
 _CONNECTION_SERVICE = b'ssh-connection'
 
+# Transport messages a peer may not send before the initial key exchange
+# completes or between its KEXINIT and NEWKEYS in a re-exchange, in
+# addition to all messages above the key exchange range (RFC 4253,
+# section 7.1, and RFC 8308, section 2.4)
+_NOT_ALLOWED_DURING_KEX = {MSG_SERVICE_REQUEST, MSG_SERVICE_ACCEPT,
+                           MSG_EXT_INFO}
+
+# Limit on global requests queued while an earlier request completes
+_MAX_QUEUED_GLOBAL_REQUESTS = 256
+
+# Limit on requests held until an async auth_completed callback finishes
+_MAX_HELD_REQUESTS = 256
+
 # Max banner and version line length and count
 _MAX_BANNER_LINES = 1024
 _MAX_BANNER_LINE_LEN = 8192
@@ -266,6 +288,23 @@ _DEFAULT_RECV_PKTLEN = 256*1024     # 256 KiB
 # Default rekey parameters
 _DEFAULT_REKEY_BYTES = 1 << 30      # 1 GiB
 _DEFAULT_REKEY_SECONDS = 3600       # 1 hour
+
+# Maximum packets sent or received before rekeying (RFC 4344, section 3.1)
+_MAX_REKEY_PACKETS = 1 << 31
+
+# Maximum bytes encrypted with one key for small block ciphers
+_MAX_SMALL_BLOCK_REKEY_BYTES = 1 << 30      # 1 GiB
+
+# Default limits on unauthenticated connections and auth attempts
+_DEFAULT_MAX_STARTUPS = '10:30:100'
+_DEFAULT_PER_SOURCE_NET_BLOCK_SIZE = '32:128'
+_DEFAULT_MAX_AUTH_TRIES = 6
+
+# Default limit on open sessions per connection
+_DEFAULT_MAX_SESSIONS = 10
+
+# Message sent when refusing a connection due to startup limits
+_STARTUP_REFUSED_MSG = b'Not allowed at this time\r\n'
 
 # Default login timeout
 _DEFAULT_LOGIN_TIMEOUT = 120        # 2 minutes
@@ -282,6 +321,225 @@ _MIN_ACCEPTED_MAX_PKTSIZE = 1024    # 1 kiB
 # Default line editor parameters
 _DEFAULT_LINE_HISTORY = 1000        # 1000 lines
 _DEFAULT_MAX_LINE_LENGTH = 1024     # 1024 characters
+
+
+def _parse_max_startups(max_startups: Union[None, int, str]) -> \
+        Optional[Tuple[int, int, int]]:
+    """Parse a limit on unauthenticated connections
+
+       The value can be a single connection count, or a string of the
+       form "start:rate:full" to randomly drop new connections with
+       rate percent probability once start connections are waiting to
+       authenticate, increasing linearly to dropping all new connections
+       once full connections are waiting. A value of `None` disables
+       the limit.
+
+    """
+
+    if max_startups is None:
+        return None
+
+    try:
+        if isinstance(max_startups, int):
+            start = full = max_startups
+            rate = 100
+        else:
+            values = [int(value) for value in max_startups.split(':')]
+
+            if len(values) == 1:
+                start = full = values[0]
+                rate = 100
+            elif len(values) == 3:
+                start, rate, full = values
+            else:
+                raise ValueError
+    except ValueError:
+        raise ValueError(f'Invalid max startups: {max_startups}') from None
+
+    if start <= 0 or start > full or not 1 <= rate <= 100:
+        raise ValueError(f'Invalid max startups: {max_startups}')
+
+    return start, rate, full
+
+
+def _parse_per_source_max_startups(
+        per_source_max_startups: Union[None, int, str]) -> Optional[int]:
+    """Parse a limit on unauthenticated connections from a single source"""
+
+    if isinstance(per_source_max_startups, str):
+        try:
+            per_source_max_startups = int(per_source_max_startups)
+        except ValueError:
+            raise ValueError('Invalid per-source max startups: '
+                             f'{per_source_max_startups}') from None
+
+    if per_source_max_startups is not None and per_source_max_startups <= 0:
+        raise ValueError('Invalid per-source max startups: '
+                         f'{per_source_max_startups}')
+
+    return per_source_max_startups
+
+
+def _parse_net_block_size(
+        net_block_size: Union[int, str, Tuple[int, int]]) -> Tuple[int, int]:
+    """Parse the IPv4 and IPv6 prefix lengths used to group sources"""
+
+    try:
+        if isinstance(net_block_size, int):
+            ipv4_bits, ipv6_bits = net_block_size, 128
+        elif isinstance(net_block_size, str):
+            values = [int(value) for value in net_block_size.split(':')]
+
+            if len(values) == 1:
+                ipv4_bits, ipv6_bits = values[0], 128
+            elif len(values) == 2:
+                ipv4_bits, ipv6_bits = values
+            else:
+                raise ValueError
+        else:
+            ipv4_bits, ipv6_bits = net_block_size
+    except (TypeError, ValueError):
+        raise ValueError('Invalid per-source net block size: '
+                         f'{net_block_size}') from None
+
+    if not (0 <= ipv4_bits <= 32 and 0 <= ipv6_bits <= 128):
+        raise ValueError('Invalid per-source net block size: '
+                         f'{net_block_size}')
+
+    return ipv4_bits, ipv6_bits
+
+
+_StartupLimits = Tuple[Optional[Tuple[int, int, int]], Optional[int],
+                       Tuple[int, int]]
+
+
+class _SSHStartupSlot:
+    """A slot held by an unauthenticated connection in a startup limiter"""
+
+    def __init__(self, limiter: '_SSHStartupLimiter', source: Optional[str]):
+        self._limiter: Optional[_SSHStartupLimiter] = limiter
+        self._source = source
+
+    def release(self) -> None:
+        """Release this slot, if it hasn't already been released"""
+
+        if self._limiter:
+            self._limiter.release(self._source)
+            self._limiter = None
+
+
+class _SSHStartupLimiter:
+    """Limit the number of unauthenticated connections being accepted
+
+       This limiter can be shared by multiple listeners, possibly on
+       different event loops, so all access to its state is done while
+       holding a lock.
+
+    """
+
+    def __init__(self, limits: _StartupLimits):
+        self._lock = threading.Lock()
+        self._count = 0
+        self._sources: Dict[str, int] = {}
+
+        self.set_limits(limits)
+
+    def set_limits(self, limits: _StartupLimits) -> None:
+        """Change the limits, keeping track of connections already waiting"""
+
+        with self._lock:
+            self.limits = limits
+            self._max_startups, self._per_source_max_startups, \
+                (self._ipv4_bits, self._ipv6_bits) = limits
+
+    def _should_drop(self) -> bool:
+        """Return whether to drop a new connection based on max startups"""
+
+        if not self._max_startups:
+            return False
+
+        start, rate, full = self._max_startups
+
+        if self._count < start:
+            return False
+
+        if self._count >= full or rate == 100:
+            return True
+
+        rate += (100 - rate) * (self._count - start) // (full - start)
+
+        return secrets.randbelow(100) < rate
+
+    def _get_source(self, addr: str) -> Optional[str]:
+        """Return the network block a peer address belongs to"""
+
+        try:
+            ip = ipaddress.ip_address(addr.split('%')[0])
+        except ValueError:
+            return None
+
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+
+        bits = self._ipv4_bits if ip.version == 4 else self._ipv6_bits
+
+        return str(ipaddress.ip_network(f'{ip}/{bits}', strict=False))
+
+    def claim(self, addr: str) -> Optional[_SSHStartupSlot]:
+        """Claim a slot for a new connection, or return `None` to drop it"""
+
+        with self._lock:
+            if self._should_drop():
+                return None
+
+            if self._per_source_max_startups:
+                source = self._get_source(addr)
+
+                if source:
+                    count = self._sources.get(source, 0)
+
+                    if count >= self._per_source_max_startups:
+                        return None
+
+                    self._sources[source] = count + 1
+            else:
+                source = None
+
+            self._count += 1
+
+        return _SSHStartupSlot(self, source)
+
+    def release(self, source: Optional[str]) -> None:
+        """Release a slot claimed by a connection"""
+
+        with self._lock:
+            self._count -= 1
+
+            if source:
+                count = self._sources[source] - 1
+
+                if count:
+                    self._sources[source] = count
+                else:
+                    del self._sources[source]
+
+
+def _get_max_rekey_bytes(blocksize: int) -> Optional[int]:
+    """Return the most bytes to encrypt with one key for a block size
+
+       Ciphers with a block size of 16 or more are limited to 2^32
+       blocks, per RFC 4344, section 3.2. Smaller block ciphers are
+       limited to 1 GiB, since that RFC's limit of 2^16 blocks would
+       require rekeying too often. Stream ciphers have no limit.
+
+    """
+
+    if blocksize >= 16:
+        return blocksize << 32
+    elif blocksize > 1:
+        return _MAX_SMALL_BLOCK_REKEY_BYTES
+    else:
+        return None
 
 
 async def _canonicalize_host(loop: asyncio.AbstractEventLoop,
@@ -311,7 +569,7 @@ async def _canonicalize_host(loop: asyncio.AbstractEventLoop,
     for domain in options.canonical_domains:
         logger.debug1('  Checking domain %s', domain)
 
-        canon_host = f'{host}.{domain}'
+        canon_host = f'{host}.{domain}'.lower()
 
         try:
             addrinfo = await loop.getaddrinfo(
@@ -319,14 +577,16 @@ async def _canonicalize_host(loop: asyncio.AbstractEventLoop,
         except socket.gaierror:
             continue
 
-        cname = addrinfo[0][3]
+        canon_host = canon_host.removesuffix('.')
+        cname = addrinfo[0][3].lower().removesuffix('.')
 
         if cname and cname != canon_host:
             logger.debug1('  Checking CNAME rules for hostname %s '
                           'with CNAME %s', canon_host, cname)
 
             for patterns in options.canonicalize_permitted_cnames:
-                host_pat, cname_pat = map(WildcardPatternList, patterns)
+                host_pat, cname_pat = (WildcardPatternList(pat.lower())
+                                       for pat in patterns)
 
                 if host_pat.matches(canon_host) and cname_pat.matches(cname):
                     logger.info('Hostname canonicalization to CNAME '
@@ -415,7 +675,7 @@ async def _open_proxy(
                 self._transport.close()
                 self._transport = None
 
-        async def wait_closed(self):
+        async def wait_closed(self) -> None:
             """Wait for this subprocess to exit"""
 
             await self._close_event.wait()
@@ -453,9 +713,19 @@ async def _open_tunnel(tunnels: object, options: _Options,
                 port = ()
 
             last_conn = conn
-            conn = await connect(host, port, username=username,
-                                 passphrase=options.passphrase,
-                                 tunnel=conn or (), config=config)
+
+            try:
+                conn = await connect(host, port, username=username,
+                                     passphrase=options.passphrase,
+                                     tunnel=conn or (), config=config)
+            except BaseException:
+                # Closing the last hop also closes the hops before it
+                if last_conn:
+                    last_conn.close()
+                    await last_conn.wait_closed()
+
+                raise
+
             conn.set_tunnel(last_conn)
 
             if options.canonicalize_hostname != 'always':
@@ -508,7 +778,7 @@ async def _connect(options: _Options, config: DefTuple[ConfigPaths],
                 _, tunnel_session = await new_tunnel.create_connection(
                     cast(SSHTCPSessionFactory[bytes], conn_factory),
                     host, port)
-            except Exception:
+            except BaseException:
                 new_tunnel.close()
                 await new_tunnel.wait_closed()
                 raise
@@ -583,7 +853,7 @@ async def _listen(options: _Options, config: DefTuple[ConfigPaths],
         try:
             tunnel_server = await new_tunnel.create_server(
                 tunnel_factory, host, port)
-        except Exception:
+        except BaseException:
             new_tunnel.close()
             await new_tunnel.wait_closed()
             raise
@@ -631,9 +901,15 @@ def _validate_version(version: DefTuple[BytesOrStr]) -> bytes:
 
 def _expand_algs(alg_type: str, algs: str,
                  possible_algs: List[bytes],
-                 default_algs: List[bytes],
-                 strict_match: bool) -> Sequence[bytes]:
-    """Expand the set of allowed algorithms"""
+                 default_algs: List[bytes], strict_match: bool,
+                 imply_certs: bool) -> Sequence[bytes]:
+    """Expand the set of allowed algorithms
+
+       If imply_certs is set and a prefix is used, matched signature
+       algorithms also match their certificate algorithms, unless any
+       certificate algorithms were matched directly.
+
+    """
 
     if algs[:1] in '^+-':
         prefix = algs[:1]
@@ -654,6 +930,9 @@ def _expand_algs(alg_type: str, algs: str,
 
         matched.extend(matches)
 
+    if prefix and imply_certs:
+        matched = list(_expand_sig_algs(matched))
+
     if prefix == '^':
         return matched + default_algs
     elif prefix == '+':
@@ -667,7 +946,8 @@ def _expand_algs(alg_type: str, algs: str,
 def _select_algs(alg_type: str, algs: _AlgsArg, config_algs: _AlgsArg,
                  possible_algs: List[bytes], default_algs: List[bytes],
                  none_value: Optional[bytes] = None,
-                 allow_empty: bool = False) -> Sequence[bytes]:
+                 allow_empty: bool = False,
+                 imply_certs: bool = False) -> Sequence[bytes]:
     """Select a set of allowed algorithms"""
 
     if algs == ():
@@ -681,7 +961,8 @@ def _select_algs(alg_type: str, algs: _AlgsArg, config_algs: _AlgsArg,
     elif algs:
         if isinstance(algs, str):
             expanded_algs = _expand_algs(alg_type, algs, possible_algs,
-                                         default_algs, strict_match)
+                                         default_algs, strict_match,
+                                         imply_certs)
         else:
             expanded_algs = [alg.encode('ascii') for alg in algs]
 
@@ -704,6 +985,128 @@ def _select_algs(alg_type: str, algs: _AlgsArg, config_algs: _AlgsArg,
         raise ValueError(f'No {alg_type} algorithms selected')
 
 
+_LEGACY_RSA_CERT_ALG = b'ssh-rsa-cert-v01@openssh.com'
+
+# SHA-1 RSA host key algorithms, only offered when explicitly enabled
+_SHA1_RSA_HOST_KEY_ALGS = (b'ssh-rsa', b'ssh-rsa-cert-v01@openssh.com',
+                           b'x509v3-ssh-rsa')
+_RSA_CERT_SIG_ALGS = (b'rsa-sha2-256', b'rsa-sha2-512', b'ssh-rsa')
+
+
+def _expand_sig_algs(sig_algs: Sequence[bytes]) -> Sequence[bytes]:
+    """Return the full set of allowed public key auth algorithms
+
+       If no certificate algorithms are listed, the certificate
+       algorithms which use any of the listed signature algorithms
+       are also allowed, each placed just before its signature
+       algorithm so the configured order is kept. Otherwise, only
+       the listed algorithms are allowed.
+
+    """
+
+    cert_algs = get_certificate_algs()
+
+    if any(alg in cert_algs for alg in sig_algs):
+        return sig_algs
+
+    result: List[bytes] = []
+
+    for alg in sig_algs:
+        result.extend(cert_alg for cert_alg in cert_algs
+                      if get_signature_alg(cert_alg) == alg)
+        result.append(alg)
+
+    return result
+
+
+def _get_server_sig_algs(sig_algs: Sequence[bytes]) -> Sequence[bytes]:
+    """Return the signature algorithms to advertise in server-sig-algs"""
+
+    cert_algs = get_certificate_algs()
+    result: List[bytes] = []
+
+    for alg in sig_algs:
+        if alg in cert_algs:
+            alg = get_signature_alg(alg)
+
+        if alg not in result:
+            result.append(alg)
+
+    return result
+
+
+def _get_auth_alg(keypair: _ClientHostKey, sig_alg: bytes) -> bytes:
+    """Return the public key algorithm to send with a signature algorithm"""
+
+    if keypair.has_cert and not keypair.has_x509_chain:
+        if sig_alg.startswith(b'webauthn-'):
+            sig_alg = sig_alg[9:]
+
+        for cert_alg in get_certificate_algs():
+            if get_signature_alg(cert_alg) == sig_alg:
+                return cert_alg
+
+        return b'' # pragma: no cover
+    else:
+        return sig_alg
+
+
+def _get_legacy_rsa_cert_sig_algs(allowed_algs: Sequence[bytes]) -> \
+        Sequence[bytes]:
+    """Return signature algorithms allowed with the legacy RSA cert alg
+
+       OpenSSH before 7.8 sends ssh-rsa-cert-v01@openssh.com as the
+       algorithm for RSA certificates even with SHA-2 signatures, so
+       accept any RSA signature algorithm whose certificate algorithm
+       is allowed.
+
+    """
+
+    return [sig_alg for sig_alg in _RSA_CERT_SIG_ALGS
+            if sig_alg + b'-cert-v01@openssh.com' in allowed_algs]
+
+
+def _auth_alg_allowed(alg: bytes, allowed_algs: Sequence[bytes]) -> bool:
+    """Return if an algorithm in an auth request is allowed"""
+
+    if alg == _LEGACY_RSA_CERT_ALG:
+        return bool(_get_legacy_rsa_cert_sig_algs(allowed_algs))
+    else:
+        return alg in allowed_algs
+
+
+def _verify_auth_sig(key: SSHKey, alg: bytes, allowed_algs: Sequence[bytes],
+                     data: bytes, sig: bytes) -> bool:
+    """Verify a signature in a public key or host-based auth request
+
+       The signature algorithm must match the public key algorithm in
+       the request, except that a WebAuthn signature is allowed with
+       a security key algorithm and an allowed RSA SHA-2 signature
+       algorithm is allowed with ssh-rsa-cert-v01@openssh.com. Also,
+       like OpenSSH, a WebAuthn signature made with a certificate can
+       be labeled with the WebAuthn certificate algorithm.
+
+    """
+
+    try:
+        sig_alg = SSHPacket(sig).get_string()
+    except PacketDecodeError:
+        return False
+
+    if alg == _LEGACY_RSA_CERT_ALG:
+        sig_algs = _get_legacy_rsa_cert_sig_algs(allowed_algs)
+    else:
+        sig_algs = [get_signature_alg(alg)]
+        webauthn_alg = b'webauthn-' + sig_algs[0]
+
+        if webauthn_alg in key.sig_algorithms:
+            sig_algs.append(webauthn_alg)
+        elif alg.startswith(b'webauthn-'):
+            sig_algs.append(alg)
+
+    return sig_alg in sig_algs and key.verify(data, sig)
+
+
 def _select_host_key_algs(algs: _AlgsArg, config_algs: _AlgsArg,
                           default_algs: List[bytes]) -> Sequence[bytes]:
     """Select a set of allowed host key algorithms"""
@@ -715,12 +1118,35 @@ def _select_host_key_algs(algs: _AlgsArg, config_algs: _AlgsArg,
                         possible_algs, default_algs)
 
 
+def _select_auth_sig_algs(alg_type: str, algs: _AlgsArg,
+                          sig_algs: _AlgsArg, config_algs: _AlgsArg,
+                          possible_algs: List[bytes],
+                          default_algs: List[bytes]) -> Sequence[bytes]:
+    """Select allowed signature algorithms for an auth method
+
+       The older signature_algs argument applies to both public key
+       and host-based auth, but only when neither the auth-specific
+       argument nor the corresponding config option is set.
+
+    """
+
+    if algs == () and config_algs == ():
+        algs = sig_algs
+
+    return _select_algs(alg_type, algs, config_algs,
+                        possible_algs, default_algs, imply_certs=True)
+
+
 def _validate_algs(config: SSHConfig, kex_algs_arg: _AlgsArg,
                    enc_algs_arg: _AlgsArg, mac_algs_arg: _AlgsArg,
                    cmp_algs_arg: _AlgsArg, sig_algs_arg: _AlgsArg,
-                   allow_x509: bool) -> \
+                   pubkey_sig_algs_arg: _AlgsArg,
+                   hostbased_sig_algs_arg: _AlgsArg,
+                   ca_sig_algs_arg: _AlgsArg, allow_x509: bool,
+                   is_client: bool) -> \
         Tuple[Sequence[bytes], Sequence[bytes], Sequence[bytes],
-              Sequence[bytes], Sequence[bytes]]:
+              Sequence[bytes], Sequence[bytes], Sequence[bytes],
+              Sequence[bytes]]:
     """Validate requested algorithms"""
 
     kex_algs = _select_algs('key exchange', kex_algs_arg,
@@ -739,24 +1165,51 @@ def _validate_algs(config: SSHConfig, kex_algs_arg: _AlgsArg,
                             get_default_compression_algs(), b'none')
 
     allowed_sig_algs = get_x509_certificate_algs() if allow_x509 else []
-    allowed_sig_algs = allowed_sig_algs + get_public_key_algs()
+    allowed_sig_algs = allowed_sig_algs + get_certificate_algs() + \
+        get_public_key_algs()
+
+    # Include certificate algorithms in the defaults, so that +, -, and
+    # ^ prefixes which list certificate algorithms are applied to them
 
     default_sig_algs = get_default_x509_certificate_algs() if allow_x509 else []
-    default_sig_algs = allowed_sig_algs + get_default_public_key_algs()
+    default_sig_algs = list(_expand_sig_algs(default_sig_algs +
+                                             get_default_public_key_algs()))
 
-    sig_algs = _select_algs('signature', sig_algs_arg,
-                            cast(_AlgsArg,
-                                 config.get('CASignatureAlgorithms', ())),
-                            allowed_sig_algs, default_sig_algs)
+    pubkey_sig_algs = _select_auth_sig_algs(
+        'public key signature', pubkey_sig_algs_arg, sig_algs_arg,
+        cast(_AlgsArg, config.get('PubkeyAcceptedAlgorithms', ())),
+        allowed_sig_algs, default_sig_algs)
 
-    return kex_algs, enc_algs, mac_algs, cmp_algs, sig_algs
+    # Clients try each allowed host-based algorithm in turn, with no
+    # equivalent of server-sig-algs to filter them, so leave the
+    # SSH.com RSA SHA-2 algorithms out of the client's default list
+
+    if is_client:
+        default_hostbased_sig_algs = [alg for alg in default_sig_algs
+                                      if not alg.endswith(b'@ssh.com')]
+    else:
+        default_hostbased_sig_algs = default_sig_algs
+
+    hostbased_sig_algs = _select_auth_sig_algs(
+        'host-based signature', hostbased_sig_algs_arg, sig_algs_arg,
+        cast(_AlgsArg, config.get('HostbasedAcceptedAlgorithms', ())),
+        allowed_sig_algs, default_hostbased_sig_algs)
+
+    ca_sig_algs = _select_algs('CA signature', ca_sig_algs_arg,
+                               cast(_AlgsArg,
+                                    config.get('CASignatureAlgorithms', ())),
+                               get_ca_signature_algs(),
+                               get_default_ca_signature_algs())
+
+    return kex_algs, enc_algs, mac_algs, cmp_algs, pubkey_sig_algs, \
+        hostbased_sig_algs, ca_sig_algs
 
 
 class SSHAcceptor:
     """SSH acceptor
 
-       This class in a wrapper around an :class:`asyncio.Server` listener
-       which provides the ability to update the the set of SSH client or
+       This class is a wrapper around an :class:`asyncio.Server` listener
+       which provides the ability to update the set of SSH client or
        server connection options associated with that listener. This is
        accomplished by calling the :meth:`update` method, which takes the
        same keyword arguments as the :class:`SSHClientConnectionOptions`
@@ -790,9 +1243,10 @@ class SSHAcceptor:
 
            This method returns the socket addresses being listened on.
            It returns tuples of the form returned by
-           :meth:`socket.getsockname`.  If the listener was created
-           using a hostname, the host's resolved IPs will be returned.
-           If the requested listening port was `0`, the selected
+           :meth:`getsockname() <socket.socket.getsockname>`. If the
+           listener was created using a hostname, the host's resolved
+           IPs will be returned.
+           If the requested listening port was ``0``, the selected
            listening ports will be returned.
 
            :returns: A list of socket addresses being listened on
@@ -809,7 +1263,7 @@ class SSHAcceptor:
 
            This method returns the port number being listened on.
            If it is listening on multiple sockets with different port
-           numbers, this function will return `0`. In that case,
+           numbers, this function will return ``0``. In that case,
            :meth:`get_addresses` can be used to retrieve the full
            list of listening addresses and ports.
 
@@ -898,12 +1352,14 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._utf8_decode_errors = options.utf8_decode_errors
         self._owner: Optional[Union[SSHClient, SSHServer]] = None
         self._extra: Dict[str, object] = {}
+        self._startup_slot: Optional[_SSHStartupSlot] = None
 
-        self._inpbuf = b''
+        self._inpbuf = bytearray()
         self._packet = b''
         self._pktlen = 0
         self._discard_len = 0
-        self._discard_mac_len = 0
+        self._discard_decrypt_len = 0
+        self._discard_mac_lens: Tuple[int, ...] = ()
         self._banner_lines = 0
 
         self._version = options.version
@@ -951,7 +1407,11 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._enc_algs = options.encryption_algs
         self._mac_algs = options.mac_algs
         self._cmp_algs = options.compression_algs
-        self._sig_algs = options.signature_algs
+        self._pubkey_sig_algs = \
+            _expand_sig_algs(options.pubkey_signature_algs)
+        self._hostbased_sig_algs = \
+            _expand_sig_algs(options.hostbased_signature_algs)
+        self._ca_sig_algs = options.ca_signature_algs
 
         self._host_based_auth = options.host_based_auth
         self._public_key_auth = options.public_key_auth
@@ -960,6 +1420,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._kex: Optional[Kex] = None
         self._kexinit_sent = False
+        self._kexinit_received = False
         self._kex_complete = False
         self._ignore_first_kex = False
         self._preferred_kex_alg: List[bytes] = []
@@ -968,6 +1429,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._gss: Optional[GSSBase] = None
         self._gss_kex = False
+        self._gss_kex_done = False
         self._gss_auth = False
         self._gss_kex_auth = False
         self._gss_mic_auth = False
@@ -977,6 +1439,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._rekey_bytes = options.rekey_bytes
         self._rekey_seconds = options.rekey_seconds
         self._rekey_bytes_sent = 0
+        self._rekey_bytes_recv = 0
+        self._rekey_packets_sent = 0
+        self._rekey_packets_recv = 0
+        self._max_rekey_bytes_sent: Optional[int] = None
+        self._max_rekey_bytes_recv: Optional[int] = None
+        self._next_max_rekey_bytes_recv: Optional[int] = None
         self._rekey_time = 0.
 
         self._keepalive_count = 0
@@ -1001,6 +1469,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._can_recv_ext_info = False
 
         self._server_sig_algs: Set[bytes] = set()
+        self._server_pubkey_hostbound = False
+        self._initial_host_key_data = b''
 
         self._next_service: Optional[bytes] = None
 
@@ -1015,10 +1485,14 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._username = ''
 
         self._channels: Dict[int, SSHChannel] = {}
+        self._send_chans: Set[int] = set()
         self._next_recv_chan = 0
         self._max_recv_pktlen = _DEFAULT_RECV_PKTLEN
 
+        self._held_requests: Optional[List[Tuple[int, int, SSHPacket]]] = None
+
         self._global_request_queue: List[_GlobalRequest] = []
+        self._servicing_global_requests = False
         self._global_request_waiters: \
             'List[asyncio.Future[_GlobalRequestResult]]' = []
 
@@ -1026,6 +1500,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._x11_listener: Union[None, SSHX11ClientListener,
                                   SSHX11ServerListener] = None
+        self._x11_listener_lock = asyncio.Lock()
 
         self._tasks: Set[asyncio.Task[None]] = set()
         self._close_event = asyncio.Event()
@@ -1130,9 +1605,23 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             self._tunnel = None
 
         self._cancel_login_timer()
+        self._release_startup_slot()
         self._close_event.set()
 
-        self._inpbuf = b''
+        self._inpbuf = bytearray()
+
+    def _claim_startup_slot(self) -> bool:
+        """Claim a slot for a new unauthenticated connection"""
+
+        # By default, connections aren't limited
+        return True
+
+    def _release_startup_slot(self) -> None:
+        """Release this connection's unauthenticated connection slot"""
+
+        if self._startup_slot:
+            self._startup_slot.release()
+            self._startup_slot = None
 
     def _cancel_login_timer(self) -> None:
         """Cancel the login timer"""
@@ -1216,18 +1705,30 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             task.result()
         except asyncio.CancelledError:
             pass
+        except Exception:
+            self.internal_error(error_logger=task_logger)
+
+    async def _run_task(self, coro: Awaitable[None]) -> None:
+        """Run an asynchronous task, closing on disconnect errors
+
+           Disconnect errors are handled here rather than when the
+           task is reaped, so that the connection is closed before
+           any further incoming packets can be processed.
+
+        """
+
+        try:
+            await coro
         except DisconnectError as exc:
             self._send_disconnect(exc.code, exc.reason, exc.lang)
             self._force_close(exc)
-        except Exception:
-            self.internal_error(error_logger=task_logger)
 
     def create_task(self, coro: Awaitable[None],
                     task_logger: Optional[SSHLogger] = None) -> \
             'asyncio.Task[None]':
         """Create an asynchronous task which catches and reports errors"""
 
-        task = asyncio.ensure_future(coro)
+        task = asyncio.ensure_future(self._run_task(coro))
         task.add_done_callback(partial(self._reap_task, task_logger))
         self._tasks.add(task)
 
@@ -1256,7 +1757,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def get_hash_prefix(self) -> bytes:
         """Return the bytes used in calculating unique connection hashes
 
-           This methods returns a packetized version of the client and
+           This method returns a packetized version of the client and
            server version and kexinit strings which is needed to perform
            key exchange hashes.
 
@@ -1308,6 +1809,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         """Validate an OpenSSH host certificate"""
 
         if self._trusted_ca_keys is not None:
+            if cert.ca_sig_algorithm not in self._ca_sig_algs:
+                raise ValueError('Host CA signature algorithm not allowed')
+
             if cert.signing_key in self._revoked_host_keys:
                 raise ValueError('Host CA key is revoked')
 
@@ -1358,8 +1862,13 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         return cert.key
 
     def _validate_host_key(self, host: str, addr: str, port: int,
-                           key_data: bytes) -> SSHKey:
-        """Validate and return a trusted host key"""
+                           key_data: bytes, alg: bytes) -> SSHKey:
+        """Validate and return a trusted host key
+
+           The key is checked against the public key algorithm it was
+           presented with in addition to being checked for trust.
+
+        """
 
         try:
             cert = decode_ssh_certificate(key_data)
@@ -1367,9 +1876,15 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             pass
         else:
             if cert.is_x509_chain:
+                if alg != cert.algorithm:
+                    raise ValueError('Host key algorithm mismatch')
+
                 return self._validate_x509_host_certificate_chain(
                     host, cast(SSHX509CertificateChain, cert))
             else:
+                if alg not in cert.host_key_algorithms:
+                    raise ValueError('Host key algorithm mismatch')
+
                 return self._validate_openssh_host_certificate(
                     host, addr, port, cast(SSHOpenSSHCertificate, cert))
 
@@ -1378,6 +1893,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         except KeyImportError:
             pass
         else:
+            if alg not in key.sig_algorithms:
+                raise ValueError('Host key algorithm mismatch')
+
             if self._trusted_host_keys is not None:
                 if key in self._revoked_host_keys:
                     raise ValueError('Host key is revoked')
@@ -1417,6 +1935,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if peername: # pragma: no branch
             self._peer_addr, self._peer_port = peername[:2]
+
+        if not self._claim_startup_slot():
+            return
 
         self._owner = self._protocol_factory()
 
@@ -1497,6 +2018,19 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         del self._channels[recv_chan]
 
+    def reserve_send_chan(self, send_chan: int) -> None:
+        """Reserve a channel number chosen by the peer"""
+
+        if send_chan in self._send_chans:
+            raise ProtocolError(f'Channel number {send_chan} already in use')
+
+        self._send_chans.add(send_chan)
+
+    def release_send_chan(self, send_chan: int) -> None:
+        """Release a channel number chosen by the peer"""
+
+        self._send_chans.discard(send_chan)
+
     def get_gss_context(self) -> GSSBase:
         """Return the GSS context associated with this connection"""
 
@@ -1506,6 +2040,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def enable_gss_kex_auth(self) -> None:
         """Enable GSS key exchange authentication"""
 
+        self._gss_kex_done = True
         self._gss_kex_auth = self._gss_auth
 
     def _choose_alg(self, alg_type: str, local_algs: Sequence[bytes],
@@ -1564,6 +2099,22 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._send(version + b'\r\n')
 
+    def _consume_input(self, size: int) -> bytes:
+        """Remove and return bytes from the start of the input buffer
+
+           The input buffer is a bytearray which is appended to and
+           consumed in place, so the cost of buffering input depends
+           on the amount of data received and not on how much of it
+           is held before being processed.
+
+        """
+
+        with memoryview(self._inpbuf) as view:
+            data = bytes(view[:size])
+
+        del self._inpbuf[:size]
+        return data
+
     def _recv_data(self) -> None:
         """Parse received data"""
 
@@ -1571,7 +2122,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         # pylint: disable=broad-exception-caught
         try:
-            while self._inpbuf and self._recv_handler():
+            while self._inpbuf and self._transport and \
+                    self._recv_handler():
                 pass
         except DisconnectError as exc:
             self._send_disconnect(exc.code, exc.reason, exc.lang)
@@ -1589,11 +2141,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
             return False
 
-        version = self._inpbuf[:idx]
+        version = self._consume_input(idx+1)[:-1]
         if version.endswith(b'\r'):
             version = version[:-1]
-
-        self._inpbuf = self._inpbuf[idx+1:]
 
         if version.startswith(b'SSH-2.0-') or version.startswith(b'SSH-1.99-'):
             if len(version) > _MAX_VERSION_LINE_LEN:
@@ -1632,8 +2182,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if len(self._inpbuf) < self._recv_blocksize:
             return False
 
-        self._packet = self._inpbuf[:self._recv_blocksize]
-        self._inpbuf = self._inpbuf[self._recv_blocksize:]
+        self._packet = self._consume_input(self._recv_blocksize)
 
         if self._recv_encryption:
             self._packet, pktlen = \
@@ -1649,32 +2198,41 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             if self._pktlen < 5 or self._pktlen > self._max_recv_pktlen or \
                     (4 + self._pktlen) % self._recv_blocksize:
                 self._packet = b''
-                return self._start_discard(0, 0)
+                return self._start_discard(0, self._recv_blocksize, False)
         elif self._pktlen > self._max_recv_pktlen:
             raise ProtocolError('Max packet size exceeded')
 
         self._recv_handler = self._recv_packet
         return True
 
-    def _start_discard(self, consumed: int, mac_already: int) -> bool:
+    def _start_discard(self, consumed: int, processed: int,
+                       mac_done: bool) -> bool:
         """Start discarding input after receiving a corrupt packet
 
            When the packet length is decrypted before it can be
            authenticated, reporting an error as soon as a bad length
            or MAC is detected can reveal information about the
-           decrypted length. To avoid this, a fixed amount of data is
-           consumed after the first block of a corrupt packet and a
-           MAC is computed over a fixed amount of data before a MAC
-           error is reported, regardless of where the corruption was
-           detected. This parallels the countermeasure in OpenSSH.
+           decrypted length, either directly or through timing. To
+           avoid this, a fixed amount of data is consumed after the
+           first block of a corrupt packet, and the same amount of
+           decryption and the same number and total size of MAC
+           operations are done before a MAC error is reported,
+           regardless of where the corruption was detected.
+
+           The processed argument is the number of bytes already
+           decrypted, and mac_done indicates whether a MAC was
+           already computed over them.
 
         """
 
         max_pktlen = 4 + self._max_recv_pktlen
+        remaining = max_pktlen - processed
 
         self._discard_len = \
             max_pktlen + self._recv_macsize - self._recv_blocksize - consumed
-        self._discard_mac_len = max_pktlen - mac_already
+        self._discard_decrypt_len = remaining
+        self._discard_mac_lens = \
+            (remaining,) if mac_done else (processed, remaining)
 
         self._recv_handler = self._recv_discard
         return self._recv_discard()
@@ -1684,15 +2242,16 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         discard_len = min(len(self._inpbuf), self._discard_len)
 
-        self._inpbuf = self._inpbuf[discard_len:]
+        del self._inpbuf[:discard_len]
         self._discard_len -= discard_len
 
         if self._discard_len:
             return False
 
         assert self._recv_encryption is not None
-        self._recv_encryption.compute_discard_mac(self._recv_seq,
-                                                  self._discard_mac_len)
+        self._recv_encryption.compute_discard(self._recv_seq,
+                                              self._discard_decrypt_len,
+                                              self._discard_mac_lens)
 
         raise MACError('MAC verification failed')
 
@@ -1704,8 +2263,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             return False
 
         seq = self._recv_seq
-        rest = self._inpbuf[:rem-self._recv_macsize]
-        mac = self._inpbuf[rem-self._recv_macsize:rem]
+        rest = self._consume_input(rem - self._recv_macsize)
+        mac = self._consume_input(self._recv_macsize)
 
         if self._recv_encryption:
             packet_data = self._recv_encryption.decrypt_packet(
@@ -1713,16 +2272,21 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
             if not packet_data:
                 if self._recv_encryption.length_unauthenticated:
-                    self._inpbuf = self._inpbuf[rem:]
                     self._packet = b''
-                    return self._start_discard(rem, 4 + self._pktlen)
+                    return self._start_discard(rem, 4 + self._pktlen, True)
 
                 raise MACError('MAC verification failed')
         else:
             packet_data = self._packet[4:] + rest
 
-        self._inpbuf = self._inpbuf[rem:]
         self._packet = b''
+
+        if self._kex_complete:
+            self._rekey_bytes_recv += self._pktlen
+            self._rekey_packets_recv += 1
+
+            if not self._auth_complete:
+                self._check_preauth_limits()
 
         orig_payload = packet_data[1:-packet_data[0]]
 
@@ -1752,6 +2316,13 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             else:
                 skip_reason = 'kex not in progress'
                 exc_reason = 'Key exchange not in progress'
+        elif (self._kexinit_received or not self._recv_encryption) and \
+                (pkttype in _NOT_ALLOWED_DURING_KEX or
+                 pkttype > MSG_KEX_LAST or
+                 (pkttype == MSG_KEXINIT and self._kexinit_received)):
+            skip_reason = 'invalid request during kex'
+            exc_reason = f'Unexpected packet type {pkttype} received ' \
+                         'during key exchange'
         elif self._strict_kex and not self._recv_encryption and \
                 MSG_IGNORE <= pkttype <= MSG_DEBUG:
             skip_reason = 'strict kex violation'
@@ -1763,9 +2334,6 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             else:
                 skip_reason = 'auth not in progress'
                 exc_reason = 'Authentication not in progress'
-        elif pkttype > MSG_KEX_LAST and not self._recv_encryption:
-            skip_reason = 'invalid request before kex complete'
-            exc_reason = 'Invalid request before key exchange was complete'
         elif pkttype > MSG_USERAUTH_LAST and not self._auth_complete:
             skip_reason = 'invalid request before auth complete'
             exc_reason = 'Invalid request before authentication was complete'
@@ -1786,7 +2354,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if not skip_reason:
             try:
-                result = handler.process_packet(pkttype, seq, packet)
+                if self._held_requests is not None and \
+                        pkttype in (MSG_GLOBAL_REQUEST, MSG_CHANNEL_OPEN):
+                    result: Union[bool, Awaitable[None]] = \
+                        self._hold_request(pkttype, seq, packet)
+                else:
+                    result = handler.process_packet(pkttype, seq, packet)
             except PacketDecodeError as exc:
                 raise ProtocolError(str(exc)) from None
 
@@ -1814,6 +2387,33 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._finish_recv_packet(pkttype, seq)
         return True
 
+    def _hold_request(self, pkttype: int, seq: int, packet: SSHPacket) -> bool:
+        """Hold a request received before auth_completed has finished"""
+
+        assert self._held_requests is not None
+
+        if len(self._held_requests) >= _MAX_HELD_REQUESTS:
+            raise ProtocolError('Too many requests received before '
+                                'auth completed callback finished')
+
+        self._held_requests.append((pkttype, seq, packet))
+        return True
+
+    def _process_held_requests(self) -> None:
+        """Process requests held until auth_completed finished"""
+
+        held_requests = self._held_requests or []
+        self._held_requests = None
+
+        for pkttype, seq, packet in held_requests:
+            if not self._transport:
+                break
+
+            try:
+                self.process_packet(pkttype, seq, packet)
+            except PacketDecodeError as exc:
+                raise ProtocolError(str(exc)) from None
+
     def _finish_recv_packet(self, pkttype: int, seq: int,
                             _task: Optional[asyncio.Task] = None,
                             is_async: bool = False) -> None:
@@ -1831,21 +2431,63 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             else:
                 self._recv_seq = (seq + 1) & 0xffffffff
 
+            self._check_rekey()
+
         self._recv_handler = self._recv_pkthdr
 
         if is_async and self._inpbuf:
             self._recv_data()
 
+    def _check_preauth_limits(self) -> None:
+        """Close the connection if rekey limits are reached before auth
+
+           Re-keying isn't done before authentication completes, so
+           connections which reach the per-cipher byte limit or the
+           packet limit before that are closed instead.
+
+        """
+
+        if ((self._max_rekey_bytes_sent is not None and
+             self._rekey_bytes_sent >= self._max_rekey_bytes_sent) or
+                (self._max_rekey_bytes_recv is not None and
+                 self._rekey_bytes_recv >= self._max_rekey_bytes_recv) or
+                self._rekey_packets_sent >= _MAX_REKEY_PACKETS or
+                self._rekey_packets_recv >= _MAX_REKEY_PACKETS):
+            raise ProtocolError('Rekey limit reached before auth completed')
+
+    def _check_rekey(self) -> None:
+        """Start a key re-exchange if a byte or time limit was reached"""
+
+        if not (self._auth_complete and self._kex_complete):
+            return
+
+        max_bytes_sent = self._rekey_bytes
+        max_bytes_recv = self._rekey_bytes
+
+        if self._max_rekey_bytes_sent is not None:
+            max_bytes_sent = min(max_bytes_sent, self._max_rekey_bytes_sent)
+
+        if self._max_rekey_bytes_recv is not None:
+            max_bytes_recv = min(max_bytes_recv, self._max_rekey_bytes_recv)
+
+        if (self._rekey_bytes_sent >= max_bytes_sent or
+                self._rekey_bytes_recv >= max_bytes_recv or
+                self._rekey_packets_sent >= _MAX_REKEY_PACKETS or
+                self._rekey_packets_recv >= _MAX_REKEY_PACKETS or
+                (self._rekey_seconds and
+                 time.monotonic() >= self._rekey_time)):
+            self._send_kexinit()
+            self._kexinit_sent = True
+
     def send_packet(self, pkttype: int, *args: bytes,
                     handler: Optional[SSHPacketLogger] = None) -> None:
         """Send an SSH packet"""
 
-        if (self._auth_complete and self._kex_complete and
-                (self._rekey_bytes_sent >= self._rekey_bytes or
-                 (self._rekey_seconds and
-                  time.monotonic() >= self._rekey_time))):
-            self._send_kexinit()
-            self._kexinit_sent = True
+        self._check_rekey()
+
+        if (self._kex_complete and not self._auth_complete and
+                pkttype != MSG_DISCONNECT):
+            self._check_preauth_limits()
 
         if (((pkttype in {MSG_DEBUG, MSG_SERVICE_REQUEST, MSG_SERVICE_ACCEPT} or
               pkttype > MSG_KEX_LAST) and not self._kex_complete) or
@@ -1899,6 +2541,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if self._kex_complete:
             self._rekey_bytes_sent += pktlen
+            self._rekey_packets_sent += 1
 
         if not handler:
             handler = self
@@ -1927,6 +2570,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._kex_complete = False
         self._rekey_bytes_sent = 0
+        self._rekey_bytes_recv = 0
+        self._rekey_packets_sent = 0
+        self._rekey_packets_recv = 0
 
         if self._rekey_seconds:
             self._rekey_time = time.monotonic() + self._rekey_seconds
@@ -1973,6 +2619,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self.send_packet(MSG_KEXINIT, packet[1:])
 
+    def _get_kex_host_key_data(self) -> bytes:
+        """Return the host key data sent in the current key exchange"""
+
+        # Overridden by server connections
+        return b'' # pragma: no cover
+
     def _send_ext_info(self) -> None:
         """Send extension information"""
 
@@ -1993,6 +2645,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if not self._session_id:
             first_kex = True
             self._session_id = h
+
+            if self.is_server():
+                self._initial_host_key_data = self._get_kex_host_key_data()
         else:
             first_kex = False
 
@@ -2045,11 +2700,14 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             self._send_encryption = next_enc_cs
             self._send_enchdrlen = 1 if etm_cs else 5
             self._send_blocksize = max(8, enc_blocksize_cs)
+            self._max_rekey_bytes_sent = _get_max_rekey_bytes(enc_blocksize_cs)
             self._compressor = get_compressor(self._cmp_alg_cs)
             self._compress_after_auth = cmp_after_auth_cs
 
             self._next_recv_encryption = next_enc_sc
             self._next_recv_blocksize = max(8, enc_blocksize_sc)
+            self._next_max_rekey_bytes_recv = \
+                _get_max_rekey_bytes(enc_blocksize_sc)
             self._next_recv_macsize = mac_hashsize_sc
             self._next_decompressor = get_decompressor(self._cmp_alg_sc)
             self._next_decompress_after_auth = cmp_after_auth_sc
@@ -2070,16 +2728,20 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                     return
         else:
             self._extensions_to_send[b'server-sig-algs'] = \
-                b','.join(self._sig_algs)
+                b','.join(_get_server_sig_algs(self._pubkey_sig_algs))
+            self._extensions_to_send[b'publickey-hostbound@openssh.com'] = b'0'
 
             self._send_encryption = next_enc_sc
             self._send_enchdrlen = 1 if etm_sc else 5
             self._send_blocksize = max(8, enc_blocksize_sc)
+            self._max_rekey_bytes_sent = _get_max_rekey_bytes(enc_blocksize_sc)
             self._compressor = get_compressor(self._cmp_alg_sc)
             self._compress_after_auth = cmp_after_auth_sc
 
             self._next_recv_encryption = next_enc_cs
             self._next_recv_blocksize = max(8, enc_blocksize_cs)
+            self._next_max_rekey_bytes_recv = \
+                _get_max_rekey_bytes(enc_blocksize_cs)
             self._next_recv_macsize = mac_hashsize_cs
             self._next_decompressor = get_decompressor(self._cmp_alg_cs)
             self._next_decompress_after_auth = cmp_after_auth_cs
@@ -2186,12 +2848,17 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._send_deferred_packets()
 
         self._cancel_login_timer()
+        self._release_startup_slot()
         self._set_keepalive_timer()
 
         if self._owner: # pragma: no branch
             result = self._owner.auth_completed()
 
             if inspect.isawaitable(result):
+                # Other packets are still processed here, so the callback
+                # can make requests of its own on this connection
+                self._held_requests = []
+
                 await result
 
         if self._acceptor:
@@ -2207,11 +2874,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                 not self._waiter.cancelled():
             self._waiter.set_result(None)
             self._wait = None
-            return
 
         # This method is only in SSHServerConnection
         # pylint: disable=no-member
         cast(SSHServerConnection, self).send_server_host_keys()
+
+        self._process_held_requests()
 
     def send_channel_open_confirmation(self, send_chan: int, recv_chan: int,
                                        recv_window: int, recv_pktsize: int,
@@ -2265,16 +2933,36 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                 self.send_packet(MSG_REQUEST_FAILURE)
 
         if self._global_request_queue:
-            self._service_next_global_request()
+            self._service_global_requests()
 
-    def _service_next_global_request(self) -> None:
-        """Process next item on global request queue"""
+    def _service_global_requests(self) -> None:
+        """Process items on global request queue
 
-        handler, packet, _ = self._global_request_queue[0]
-        if callable(handler):
-            handler(packet)
-        else:
-            self._report_global_response(False)
+           Requests are processed in a loop rather than recursively,
+           stopping when a request needs to complete asynchronously.
+
+        """
+
+        if self._servicing_global_requests:
+            return
+
+        self._servicing_global_requests = True
+
+        try:
+            while self._global_request_queue:
+                entry = self._global_request_queue[0]
+                handler, packet, _ = entry
+
+                if callable(handler):
+                    handler(packet)
+                else:
+                    self._report_global_response(False)
+
+                if self._global_request_queue and \
+                        self._global_request_queue[0] is entry:
+                    break
+        finally:
+            self._servicing_global_requests = False
 
     def _connection_made(self) -> None:
         """Handle the opening of a new connection"""
@@ -2353,9 +3041,6 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if self.is_client():
             raise ProtocolError('Unexpected service request received')
 
-        if not self._recv_encryption:
-            raise ProtocolError('Service request received before kex complete')
-
         if service != self._next_service:
             raise ServiceNotAvailable('Unexpected service in service request')
 
@@ -2379,9 +3064,6 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if self.is_server():
             raise ProtocolError('Unexpected service accept received')
-
-        if not self._recv_encryption:
-            raise ProtocolError('Service accept received before kex complete')
 
         if service != self._next_service:
             raise ServiceNotAvailable('Unexpected service in service accept')
@@ -2425,14 +3107,22 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if self.is_client():
             self._server_sig_algs = \
-                set(extensions.get(b'server-sig-algs', b'').split(b','))
+                set(extensions.get(b'server-sig-algs', b'').split(b',')) - \
+                {b''}
+
+            if not self._auth_complete:
+                self._server_pubkey_hostbound = \
+                    extensions.get(b'publickey-hostbound@openssh.com') == b'0'
 
     async def _process_kexinit(self, _pkttype: int, _pktid: int,
                                packet: SSHPacket) -> None:
         """Process a key exchange request"""
 
-        if self._kex:
-            raise ProtocolError('Key exchange already in progress')
+        if self._session_id and not self._auth_complete:
+            raise ProtocolError('Key re-exchange not allowed before '
+                                'authentication is complete')
+
+        self._kexinit_received = True
 
         _ = packet.get_bytes(16)                        # cookie
         peer_kex_algs = packet.get_namelist()
@@ -2519,6 +3209,14 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                     peer_host_key_algs) and not kex_alg.startswith(b'gss-')):
                 raise KeyExchangeFailed('Unable to find compatible '
                                         'server host key')
+        elif not kex_alg.startswith(b'gss-'):
+            assert self._server_host_key_algs is not None
+
+            # This method is only in SSHClientConnection
+            # pylint: disable=no-member
+            cast(SSHClientConnection, self).set_server_host_key_alg(
+                self._choose_alg('host key', self._server_host_key_algs,
+                                 peer_host_key_algs))
 
         self._enc_alg_cs = self._choose_alg('encryption', self._enc_algs,
                                             enc_algs_cs)
@@ -2557,10 +3255,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             self._recv_encryption = self._next_recv_encryption
             self._recv_blocksize = self._next_recv_blocksize
             self._recv_macsize = self._next_recv_macsize
+            self._max_rekey_bytes_recv = self._next_max_rekey_bytes_recv
             self._decompressor = self._next_decompressor
             self._decompress_after_auth = self._next_decompress_after_auth
 
             self._next_recv_encryption = None
+            self._kexinit_received = False
             self._can_recv_ext_info = True
         else:
             raise ProtocolError('New keys not negotiated')
@@ -2571,7 +3271,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                                   packet: SSHPacket) -> MaybeAwait[None]:
         """Process a user authentication request"""
 
-        # pylint: disable=attribute-defined-outside-init,protected-access
+        # pylint: disable=no-member
 
         username_bytes = packet.get_string()
         service = packet.get_string()
@@ -2590,6 +3290,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if self.is_client():
             raise ProtocolError('Unexpected userauth request')
+        elif not (self._auth_in_progress or self._auth_complete):
+            raise ProtocolError('Userauth request before service request')
         elif self._auth_complete:
             # Silently ignore additional auth requests after auth succeeds,
             # until the client sends a non-auth message
@@ -2609,9 +3311,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             else:
                 begin_auth = False
 
-            conn = cast(SSHServerConnection, self)
-            conn._key_options = {}
-            conn._cert_options = None
+            cast(SSHServerConnection, self).start_userauth_request(method)
 
             return self._finish_userauth(begin_auth, method, packet)
 
@@ -2751,13 +3451,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         msg_bytes = packet.get_string()
         lang_bytes = packet.get_string()
 
-        # Work around an extra NUL byte appearing in the user
-        # auth banner message in some versions of cryptlib
-        if b'cryptlib' in self._server_version and \
-                packet.get_remaining_payload() == b'\0': # pragma: no cover
-            packet.get_byte()
-
-        packet.check_end()
+        # Ignore any data after the language tag, like OpenSSH does.
+        # Some servers add extra bytes there (such as a NUL byte in
+        # some versions of cryptlib), and the banner is informational.
 
         try:
             msg = self._decode_utf8(msg_bytes)
@@ -2790,9 +3486,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if not handler:
             self.logger.debug1('Received unknown global request: %s', request)
 
+        if len(self._global_request_queue) >= _MAX_QUEUED_GLOBAL_REQUESTS:
+            raise ProtocolError('Too many queued global requests')
+
         self._global_request_queue.append((handler, packet, want_reply))
         if len(self._global_request_queue) == 1:
-            self._service_next_global_request()
+            self._service_global_requests()
 
     def _process_global_response(self, pkttype: int, _pktid: int,
                                  packet: SSHPacket) -> None:
@@ -2821,6 +3520,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if send_pktsize < _MIN_ACCEPTED_MAX_PKTSIZE:
             raise ProtocolError('Invalid maximum packet size')
+
+        if send_chan in self._send_chans:
+            raise ProtocolError(f'Channel number {send_chan} already in use')
 
         try:
             chantype = chantype_bytes.decode('ascii')
@@ -2939,7 +3641,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
            waiting for pending operations to complete and without sending
            an explicit SSH disconnect message. Buffered data waiting to be
            sent will be lost and no more data will be received. When the
-           the connection is closed, :meth:`connection_lost()
+           connection is closed, :meth:`connection_lost()
            <SSHClient.connection_lost>` on the associated :class:`SSHClient`
            object will be called with the value `None`.
 
@@ -3266,7 +3968,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         """Forward a tunneled TCP connection
 
            This method is a coroutine which can be returned by a
-           `session_factory` to forward connections tunneled over
+           ``session_factory`` to forward connections tunneled over
            SSH to the specified destination host and port.
 
            :param dest_host:
@@ -3533,7 +4235,10 @@ class SSHClientConnection(SSHConnection):
         self._host_key_alias = options.host_key_alias
 
         self._server_host_key_algs: Optional[Sequence[bytes]] = None
+        self._server_host_key_alg = b''
         self._server_host_key: Optional[SSHKey] = None
+
+        self._initial_host_key_sig = b''
 
         self._server_host_keys_handler = options.server_host_keys_handler
 
@@ -3545,6 +4250,8 @@ class SSHClientConnection(SSHConnection):
         self._client_keys: List[SSHKeyPair] = \
             list(options.client_keys) if options.client_keys else []
         self._saved_rsa_key: Optional[_ClientHostKey] = None
+        self._host_based_attempts: Optional[List[_ClientHostKey]] = None
+        self._resolved_client_host: Optional[str] = None
 
         if options.preferred_auth != ():
             self._preferred_auth = [method.encode('ascii') for method in
@@ -3553,6 +4260,7 @@ class SSHClientConnection(SSHConnection):
             self._preferred_auth = get_supported_client_auth_methods()
 
         self._disable_trivial_auth = options.disable_trivial_auth
+        self._public_key_hostbound = options.public_key_hostbound
 
         if options.agent_path is not None:
             self._agent = SSHAgentClient(options.agent_path)
@@ -3630,31 +4338,51 @@ class SSHClientConnection(SSHConnection):
                                     self._host_key_alias or self._host,
                                     self._peer_addr, port)
 
-        default_host_key_algs = []
+        host_key_algs_arg = self._options.server_host_key_algs
+        config_host_key_algs = cast(DefTuple[str], self._options.config.get(
+            'HostKeyAlgorithms', ()))
 
-        if self._options.server_host_key_algs != 'default':
-            if self._trusted_host_key_algs:
-                default_host_key_algs = self._trusted_host_key_algs
+        # When known_hosts has matching entries for this host, offer only
+        # algorithms which could match them. Otherwise, offer the defaults.
+        # SHA-1 RSA algorithms are only offered when explicitly enabled.
 
+        trusted_host_key_algs: List[bytes] = []
+
+        if host_key_algs_arg != 'default':
             if self._trusted_ca_keys:
-                default_host_key_algs = \
-                    get_default_certificate_algs() + default_host_key_algs
+                trusted_host_key_algs = get_certificate_algs()
 
-        if not default_host_key_algs:
+            trusted_host_key_algs = trusted_host_key_algs + \
+                list(self._trusted_host_key_algs)
+
+        known_host_match = bool(trusted_host_key_algs)
+
+        if known_host_match:
+            default_host_key_algs = \
+                [alg for alg in trusted_host_key_algs
+                 if alg in get_default_certificate_algs() or
+                 (alg in self._trusted_host_key_algs and
+                  alg not in _SHA1_RSA_HOST_KEY_ALGS)]
+        else:
             default_host_key_algs = \
                 get_default_certificate_algs() + get_default_public_key_algs()
 
         if self._x509_trusted_certs is not None:
             if self._x509_trusted_certs or self._x509_known_host_certs or \
                     self._x509_trusted_cert_paths:
+                trusted_host_key_algs = \
+                    get_x509_certificate_algs() + trusted_host_key_algs
                 default_host_key_algs = \
                     get_default_x509_certificate_algs() + default_host_key_algs
 
-        self._server_host_key_algs = _select_host_key_algs(
-            self._options.server_host_key_algs,
-            cast(DefTuple[str], self._options.config.get(
-                'HostKeyAlgorithms', ())),
-            default_host_key_algs)
+        host_key_algs = _select_host_key_algs(
+            host_key_algs_arg, config_host_key_algs, default_host_key_algs)
+
+        if known_host_match and host_key_algs is not default_host_key_algs:
+            host_key_algs = [alg for alg in host_key_algs
+                             if alg in trusted_host_key_algs]
+
+        self._server_host_key_algs = host_key_algs
 
         self.logger.info('Connected to SSH server at %s',
                          (self._host, self._port))
@@ -3694,26 +4422,99 @@ class SSHClientConnection(SSHConnection):
 
 
     def _choose_signature_alg(self, keypair: _ClientHostKey) -> bool:
-        """Choose signature algorithm to use for key-based authentication"""
+        """Choose signature algorithm to use for public key authentication
 
-        if self._server_sig_algs:
-            for alg in keypair.sig_algorithms:
-                if keypair.use_webauthn and not alg.startswith(b'webauthn-'):
-                    continue
+           The first algorithm in the allowed public key algorithms
+           which the key supports is chosen, limited to those listed in
+           server-sig-algs if the server sent it. Keys with only one
+           signature algorithm fall back to using it if it is allowed,
+           so in practice server-sig-algs only filters RSA algorithms.
 
-                if alg in self._sig_algs and alg in self._server_sig_algs:
-                    keypair.set_sig_algorithm(alg)
+        """
+
+        sig_algs = [alg for alg in keypair.sig_algorithms
+                    if (not self._server_sig_algs or
+                        alg in self._server_sig_algs) and
+                    (not keypair.use_webauthn or
+                     alg.startswith(b'webauthn-'))]
+
+        for auth_alg in self._pubkey_sig_algs:
+            for sig_alg in sig_algs:
+                if _get_auth_alg(keypair, sig_alg) == auth_alg:
+                    keypair.set_sig_algorithm(sig_alg)
                     return True
 
-        return keypair.sig_algorithms[-1] in self._sig_algs
+        return _get_auth_alg(keypair, keypair.sig_algorithms[-1]) in \
+            self._pubkey_sig_algs
 
-    def validate_server_host_key(self, key_data: bytes) -> SSHKey:
-        """Validate and return the server's host key"""
+    def _get_host_based_attempts(self) -> List[_ClientHostKey]:
+        """Return the host-based auth attempts to make
+
+           Like OpenSSH, attempts are ordered by the allowed host-based
+           algorithms, trying each client host key which supports an
+           algorithm before moving on to the next one. The server-sig-algs
+           extension only lists the algorithms the server accepts for
+           public key auth, so it isn't used to filter these.
+
+        """
+
+        attempts: List[_ClientHostKey] = []
+
+        for auth_alg in self._hostbased_sig_algs:
+            for keypair in self._client_host_keys:
+                sig_algs = [alg for alg in keypair.sig_algorithms
+                            if not keypair.use_webauthn or
+                            alg.startswith(b'webauthn-')]
+
+                for sig_alg in sig_algs:
+                    if _get_auth_alg(keypair, sig_alg) == auth_alg:
+                        key = copy.copy(keypair)
+                        key.set_sig_algorithm(sig_alg)
+                        attempts.append(key)
+                        break
+
+        return attempts
+
+    def _check_legacy_rsa_cert(self, key: _ClientHostKey) -> None:
+        """Set the RSA SHA-2 certificate algorithm to send
+
+           When an RSA certificate is used with a SHA-2 signature, send
+           the matching SHA-2 certificate algorithm, and save a copy of
+           the key to retry with ssh-rsa-cert-v01@openssh.com, which
+           OpenSSH before 7.8 requires even with SHA-2 signatures.
+
+        """
+
+        if key.algorithm == _LEGACY_RSA_CERT_ALG and \
+                key.sig_algorithm != b'ssh-rsa':
+            self._saved_rsa_key = copy.copy(key)
+            key.algorithm = key.sig_algorithm + b'-cert-v01@openssh.com'
+
+    def set_server_host_key_alg(self, alg: bytes) -> None:
+        """Set the host key algorithm negotiated in key exchange"""
+
+        self._server_host_key_alg = alg
+
+    def validate_server_host_key(self, key_data: bytes, sig: bytes) -> SSHKey:
+        """Validate and return the server's host key
+
+           In addition to checking that the server's host key is
+           trusted, this checks that the host key and the signature
+           algorithm used in the key exchange both match the host key
+           algorithm which was negotiated.
+
+        """
+
+        sig_alg = SSHPacket(sig).get_string()
+
+        if sig_alg != get_signature_alg(self._server_host_key_alg):
+            raise KeyExchangeFailed('Host key signature algorithm mismatch')
 
         try:
             host_key = self._validate_host_key(
                 self._host_key_alias or self._host,
-                self._peer_addr, self._port, key_data)
+                self._peer_addr, self._port, key_data,
+                self._server_host_key_alg)
         except ValueError as exc:
             host = self._host
 
@@ -3724,6 +4525,68 @@ class SSHClientConnection(SSHConnection):
 
         self._server_host_key = host_key
         return host_key
+
+    def set_initial_host_key_sig(self, key_data: bytes, sig: bytes) -> None:
+        """Record the server host key and signature from the initial kex
+
+           These are needed to bind ssh-agent connections to this
+           session and to perform host-bound public key auth.
+
+        """
+
+        if not self._session_id:
+            self._initial_host_key_data = key_data
+            self._initial_host_key_sig = sig
+
+    def get_pubkey_hostbound_key(self) -> Optional[bytes]:
+        """Return host key to use for host-bound public key auth
+
+           If host-bound public key auth is enabled and supported by
+           the server, return the server host key blob to include in
+           the request. Otherwise, return `None`.
+
+        """
+
+        if (self._public_key_hostbound and self._server_pubkey_hostbound and
+                self._initial_host_key_data):
+            return self._initial_host_key_data
+        else:
+            return None
+
+    async def _bind_agent(self, agent: SSHAgentClient) -> None:
+        """Bind an ssh-agent connection to this session"""
+
+        if not self._initial_host_key_data:
+            return
+
+        try:
+            await agent.bind_session(self._initial_host_key_data,
+                                     self._session_id,
+                                     self._initial_host_key_sig)
+            self.logger.debug1('Bound SSH agent to host key')
+        except ValueError as exc:
+            self.logger.debug2('Unable to bind SSH agent: %s', exc)
+
+    async def _forward_agent_connection(self, dest_path: str) -> SSHForwarder:
+        """Forward an agent connection, binding it to this session"""
+
+        if not self._initial_host_key_data:
+            return await self.forward_unix_connection(dest_path)
+
+        bind_request = encode_session_bind(self._initial_host_key_data,
+                                           self._session_id,
+                                           self._initial_host_key_sig, True)
+
+        try:
+            _, peer = await self._loop.create_unix_connection(
+                lambda: SSHAgentBindForwarder(bind_request), dest_path)
+
+            self.logger.info('  Forwarding SSH agent connection to %s',
+                             dest_path)
+        except OSError as exc:
+            raise ChannelOpenError(OPEN_CONNECT_FAILED, str(exc)) from None
+
+        return SSHForwarder(cast(SSHForwarder, peer))
 
     def get_server_host_key(self) -> Optional[SSHKey]:
         """Return the server host key used in the key exchange
@@ -3740,7 +4603,7 @@ class SSHClientConnection(SSHConnection):
         return self._server_host_key
 
     def get_server_auth_methods(self) -> Sequence[str]:
-        """Return the server host key used in the key exchange
+        """Return the auth methods available to authenticate to the server
 
            This method returns the auth methods available to authenticate
            to the server.
@@ -3793,6 +4656,27 @@ class SSHClientConnection(SSHConnection):
         else:
             return False
 
+    async def _get_client_host(self) -> str:
+        """Return the client host name to use in host-based authentication"""
+
+        if self._options.client_host is not None:
+            return self._options.client_host
+
+        if self._resolved_client_host is None:
+            sockname = cast(SockAddr, self.get_extra_info('sockname'))
+
+            if sockname:
+                try:
+                    self._resolved_client_host, _ = \
+                        await self._loop.getnameinfo(
+                            sockname, socket.NI_NUMERICSERV)
+                except socket.gaierror:
+                    self._resolved_client_host = sockname[0]
+            else:
+                self._resolved_client_host = ''
+
+        return self._resolved_client_host
+
     async def host_based_auth_requested(self) -> \
             Tuple[Optional[_ClientHostKey], str, str]:
         """Return a host key, host, and user to authenticate with"""
@@ -3802,40 +4686,19 @@ class SSHClientConnection(SSHConnection):
 
         key: Optional[_ClientHostKey]
 
-        while True:
-            if self._saved_rsa_key:
-                key = self._saved_rsa_key
-                key.algorithm = key.sig_algorithm + b'-cert-v01@openssh.com'
-                self._saved_rsa_key = None
-            else:
-                try:
-                    key = copy.copy(self._client_host_keys.pop(0))
-                except IndexError:
-                    key = None
-                    break
+        if self._host_based_attempts is None:
+            self._host_based_attempts = self._get_host_based_attempts()
 
-            assert key is not None
+        if self._saved_rsa_key:
+            key = self._saved_rsa_key
+            self._saved_rsa_key = None
+        elif self._host_based_attempts:
+            key = self._host_based_attempts.pop(0)
+            self._check_legacy_rsa_cert(key)
+        else:
+            return None, '', ''
 
-            if self._choose_signature_alg(key):
-                if key.algorithm == b'ssh-rsa-cert-v01@openssh.com' and \
-                        key.sig_algorithm != b'ssh-rsa':
-                    self._saved_rsa_key = key
-
-                break
-
-        client_host = self._options.client_host
-
-        if client_host is None:
-            sockname = cast(SockAddr, self.get_extra_info('sockname'))
-
-            if sockname:
-                try:
-                    client_host, _ = await self._loop.getnameinfo(
-                        sockname, socket.NI_NUMERICSERV)
-                except socket.gaierror:
-                    client_host = sockname[0]
-            else:
-                client_host = ''
+        client_host = await self._get_client_host()
 
         # Add a trailing '.' to the client host to be compatible with
         # ssh-keysign from OpenSSH
@@ -3852,6 +4715,8 @@ class SSHClientConnection(SSHConnection):
 
         if self._get_agent_keys:
             assert self._agent is not None
+
+            await self._bind_agent(self._agent)
 
             try:
                 agent_keys = await self._agent.get_keys(self._agent_identities)
@@ -3871,6 +4736,16 @@ class SSHClientConnection(SSHConnection):
             self._get_pkcs11_keys = False
 
         while True:
+            # When an RSA certificate was tried with a SHA-2 certificate
+            # algorithm, retry it with ssh-rsa-cert-v01@openssh.com for
+            # compatibility with OpenSSH versions before 7.8, which
+            # don't support the SHA-2 certificate algorithm names.
+
+            if self._saved_rsa_key:
+                key = self._saved_rsa_key
+                self._saved_rsa_key = None
+                return key
+
             if not self._client_keys:
                 result = self._owner.public_key_auth_requested()
 
@@ -3884,32 +4759,10 @@ class SSHClientConnection(SSHConnection):
 
                 self._client_keys = list(load_keypairs(result))
 
-            # OpenSSH versions before 7.8 didn't support RSA SHA-2
-            # signature names in certificate key types, requiring the
-            # use of ssh-rsa-cert-v01@openssh.com as the key type even
-            # when using SHA-2 signatures. However, OpenSSL 8.8 and
-            # later reject ssh-rsa-cert-v01@openssh.com as a key type
-            # by default, requiring that the RSA SHA-2 version of the key
-            # type be used. This makes it difficult to use RSA keys with
-            # certificates without knowing the version of the remote
-            # server and which key types it will accept.
-            #
-            # The code below works around this by trying multiple key
-            # types during public key and host-based authentication when
-            # using SHA-2 signatures with RSA keys signed by certificates.
-
-            if self._saved_rsa_key:
-                key = self._saved_rsa_key
-                key.algorithm = key.sig_algorithm + b'-cert-v01@openssh.com'
-                self._saved_rsa_key = None
-            else:
-                key = copy.copy(self._client_keys.pop(0))
+            key = copy.copy(self._client_keys.pop(0))
 
             if self._choose_signature_alg(key):
-                if key.algorithm == b'ssh-rsa-cert-v01@openssh.com' and \
-                        key.sig_algorithm != b'ssh-rsa':
-                    self._saved_rsa_key = key
-
+                self._check_legacy_rsa_cert(key)
                 return key
 
     async def password_auth_requested(self) -> Optional[str]:
@@ -4195,7 +5048,7 @@ class SSHClientConnection(SSHConnection):
             self.logger.info('Accepted SSH agent connection')
 
             return (self.create_unix_channel(),
-                    self.forward_unix_connection(self._agent_forward_path))
+                    self._forward_agent_connection(self._agent_forward_path))
         else:
             raise ChannelOpenError(OPEN_CONNECT_FAILED,
                                    'Auth agent forwarding disabled')
@@ -4205,6 +5058,26 @@ class SSHClientConnection(SSHConnection):
         """Process a list of accepted server host keys"""
 
         self.create_task(self._finish_hostkeys(packet))
+
+    def _valid_hostkeys_prove_sig_alg(self, key: SSHKey, sig: bytes) -> bool:
+        """Return if a host keys prove signature uses a valid algorithm
+
+           As in OpenSSH, when an RSA host key algorithm was negotiated
+           in key exchange, signatures from other RSA host keys must use
+           the same RSA signature algorithm.
+
+        """
+
+        kex_sig_alg = get_signature_alg(self._server_host_key_alg)
+
+        if key.algorithm != b'ssh-rsa' or \
+                kex_sig_alg not in _RSA_CERT_SIG_ALGS:
+            return True
+
+        try:
+            return SSHPacket(sig).get_string() == kex_sig_alg
+        except PacketDecodeError:
+            return False
 
     async def _finish_hostkeys(self, packet: SSHPacket) -> None:
         """Finish processing hostkeys global request"""
@@ -4224,11 +5097,24 @@ class SSHClientConnection(SSHConnection):
         retained = []
         revoked = []
         prove = []
+        seen: Set[bytes] = set()
 
-        while packet:
-            try:
+        try:
+            while packet:
                 key_data = packet.get_string()
-                key = decode_ssh_public_key(key_data)
+
+                try:
+                    key = decode_ssh_public_key(key_data)
+                except KeyImportError:
+                    continue
+
+                if key.public_data in seen:
+                    self.logger.info('Ignoring server host key message: '
+                                     'duplicate host key')
+                    self._report_global_response(False)
+                    return
+
+                seen.add(key.public_data)
 
                 if key in self._revoked_host_keys:
                     revoked.append(key)
@@ -4237,8 +5123,11 @@ class SSHClientConnection(SSHConnection):
                     removed.remove(key)
                 else:
                     prove.append((key, String(key_data)))
-            except KeyImportError:
-                pass
+        except PacketDecodeError:
+            self.logger.info('Ignoring server host key message: '
+                             'invalid message')
+            self._report_global_response(False)
+            return
 
         if prove:
             pkttype, packet = await self._make_global_request(
@@ -4249,17 +5138,23 @@ class SSHClientConnection(SSHConnection):
                 prefix = String('hostkeys-prove-00@openssh.com') + \
                          String(self._session_id)
 
-                for key, key_str in prove:
-                    sig = packet.get_string()
+                try:
+                    sigs = [packet.get_string() for _ in prove]
+                    packet.check_end()
+                except PacketDecodeError:
+                    self.logger.info('Ignoring server host key message: '
+                                     'invalid prove response')
+                    self._report_global_response(False)
+                    return
 
-                    if key.verify(prefix + key_str, sig):
+                for (key, key_str), sig in zip(prove, sigs):
+                    if self._valid_hostkeys_prove_sig_alg(key, sig) and \
+                            key.verify(prefix + key_str, sig):
                         added.append(key)
                     else:
                         self.logger.debug1('Server host key validation failed')
             else:
                 self.logger.debug1('Server host key prove request failed')
-
-        packet.check_end()
 
         self.logger.info(f'Server host key report: {len(added)} added, '
                          f'{len(removed)} removed, {len(retained)} retained, '
@@ -4286,11 +5181,12 @@ class SSHClientConnection(SSHConnection):
         if not display:
             raise ValueError('X11 display not set')
 
-        if not self._x11_listener:
-            self._x11_listener = await create_x11_client_listener(
-                self._loop, display, auth_path)
+        async with self._x11_listener_lock:
+            if not self._x11_listener:
+                self._x11_listener = await create_x11_client_listener(
+                    self._loop, display, auth_path)
 
-        return self._x11_listener.attach(display, chan, single_connection)
+            return self._x11_listener.attach(display, chan, single_connection)
 
     def detach_x11_listener(self, chan: SSHChannel[AnyStr]) -> None:
         """Detach a session from a local X11 listener"""
@@ -4357,19 +5253,19 @@ class SSHClientConnection(SSHConnection):
                              successfully set in the remote environment.
            :param send_env: (optional)
                A list of environment variable names to pull from
-               `os.environ` and set for this session. Wildcards patterns
-               using `'*'` and `'?'` are allowed, and all variables with
+               `os.environ` and set for this session. Wildcard patterns
+               using ``'*'`` and ``'?'`` are allowed, and all variables with
                matching names will be sent with whatever value is set
                in the local environment. If a variable is present in both
                env and send_env, the value from env will be used.
            :param request_pty: (optional)
                Whether or not to request a pseudo-terminal (PTY) for this
-               session. This defaults to `True`, which means to request a
-               PTY whenever the `term_type` is set. Other possible values
-               include `False` to never request a PTY, `'force'` to always
-               request a PTY even without `term_type` being set, or `'auto'`
-               to request a TTY when `term_type` is set but only when
-               starting an interactive shell.
+               session. This defaults to `True`, which means to request a PTY
+               whenever the ``term_type`` is set. Other possible values include
+               `False` to never request a PTY, ``'force'`` to always request a
+               PTY even without ``term_type`` being set, or ``'auto'`` to
+               request a TTY when ``term_type`` is set but only when starting
+               an interactive shell.
            :param term_type: (optional)
                The terminal type to set for this session.
            :param term_size: (optional)
@@ -4383,15 +5279,15 @@ class SSHClientConnection(SSHConnection):
                Whether or not to request X11 forwarding for this session,
                defaulting to `False`. If set to `True`, X11 forwarding will
                be requested and a failure will raise :exc:`ChannelOpenError`.
-               It can also be set to `'ignore_failure'` to attempt X11
+               It can also be set to ``'ignore_failure'`` to attempt X11
                forwarding but ignore failures.
            :param x11_display: (optional)
                The display that X11 connections should be forwarded to,
-               defaulting to the value in the environment variable `DISPLAY`.
+               defaulting to the value in the environment variable ``DISPLAY``.
            :param x11_auth_path: (optional)
                The path to the Xauthority file to read X11 authentication
                data from, defaulting to the value in the environment variable
-               `XAUTHORITY` or the file :file:`.Xauthority` in the user's
+               ``XAUTHORITY`` or the file :file:`.Xauthority` in the user's
                home directory if that's not set.
            :param x11_single_connection: (optional)
                Whether or not to limit X11 forwarding to a single connection,
@@ -4410,11 +5306,11 @@ class SSHClientConnection(SSHConnection):
            :type subsystem: `str`
            :type env: `dict` with `bytes` or `str` keys and values
            :type send_env: `list` of `bytes` or `str`
-           :type request_pty: `bool`, `'force'`, or `'auto'`
+           :type request_pty: `bool`, ``'force'``, or ``'auto'``
            :type term_type: `str`
            :type term_size: `tuple` of 2 or 4 `int` values
            :type term_modes: `dict` with `int` keys and values
-           :type x11_forwarding: `bool` or `'ignore_failure'`
+           :type x11_forwarding: `bool` or ``'ignore_failure'``
            :type x11_display: `str`
            :type x11_auth_path: `str`
            :type x11_single_connection: `bool`
@@ -4527,12 +5423,12 @@ class SSHClientConnection(SSHConnection):
 
            This method is a coroutine wrapper around :meth:`create_session`
            designed to provide a "high-level" stream interface for creating
-           an SSH client session. Instead of taking a `session_factory`
+           an SSH client session. Instead of taking a ``session_factory``
            argument for constructing an object which will handle activity
            on the session via callbacks, it returns an :class:`SSHWriter`
            and two :class:`SSHReader` objects representing stdin, stdout,
            and stderr which can be used to perform I/O on the session. With
-           the exception of `session_factory`, all of the arguments to
+           the exception of ``session_factory``, all of the arguments to
            :meth:`create_session` are supported and have the same meaning.
 
         """
@@ -4546,7 +5442,7 @@ class SSHClientConnection(SSHConnection):
                 SSHReader(session, chan, EXTENDED_DATA_STDERR))
 
     # pylint: disable=redefined-builtin
-    @async_context_manager # type: ignore
+    @async_context_manager
     async def create_process(self, *args: object,
                              input: Optional[AnyStr] = None,
                              stdin: ProcessSource = PIPE,
@@ -4571,11 +5467,11 @@ class SSHClientConnection(SSHConnection):
            input or output will automatically be redirected to them. The
            special value `DEVNULL` can be used to provide no input or
            discard all output, and the special value `STDOUT` can be
-           provided as `stderr` to send its output to the same stream
-           as `stdout`.
+           provided as ``stderr`` to send its output to the same stream
+           as ``stdout``.
 
            In addition to the arguments below, all arguments to
-           :meth:`create_session` except for `session_factory` are
+           :meth:`create_session` except for ``session_factory`` are
            supported and have the same meaning.
 
            :param input: (optional)
@@ -4659,7 +5555,7 @@ class SSHClientConnection(SSHConnection):
            returns that and an :class:`SSHSubprocessTransport` object which
            conforms to :class:`asyncio.SubprocessTransport`.
 
-           With the exception of the addition of `protocol_factory`, all
+           With the exception of the addition of ``protocol_factory``, all
            of the arguments are the same as :meth:`create_process`.
 
            :param protocol_factory:
@@ -4717,7 +5613,7 @@ class SSHClientConnection(SSHConnection):
            from the remote process will trigger the :exc:`ProcessError`
            exception to be raised.
 
-           In addition to the argument below, all arguments to
+           In addition to the arguments below, all arguments to
            :meth:`create_process` are supported and have the same meaning.
 
            If a timeout is specified and it expires before the process
@@ -4758,14 +5654,14 @@ class SSHClientConnection(SSHConnection):
            the server open a new outbound TCP connection to the specified
            destination host and port. If the connection is successfully
            opened, a new SSH channel will be opened with data being handled
-           by a :class:`SSHTCPSession` object created by `session_factory`.
+           by a :class:`SSHTCPSession` object created by ``session_factory``.
 
            Optional arguments include the host and port of the original
            client opening the connection when performing TCP port forwarding.
 
            By default, this class expects data to be sent and received as
            raw bytes. However, an optional encoding argument can be passed
-           in to select the encoding to use, allowing the application send
+           in to select the encoding to use, allowing the application to send
            and receive string data. When encoding is set, an optional errors
            argument can be passed in to select what Unicode error handling
            strategy to use.
@@ -4826,12 +5722,12 @@ class SSHClientConnection(SSHConnection):
            This method is a coroutine wrapper around :meth:`create_connection`
            designed to provide a "high-level" stream interface for creating
            an SSH TCP direct connection. Instead of taking a
-           `session_factory` argument for constructing an object which will
+           ``session_factory`` argument for constructing an object which will
            handle activity on the session via callbacks, it returns
            :class:`SSHReader` and :class:`SSHWriter` objects which can be
            used to perform I/O on the connection.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_connection` are supported and have the same
            meaning here.
 
@@ -4945,17 +5841,17 @@ class SSHClientConnection(SSHConnection):
 
            This method is a coroutine wrapper around :meth:`create_server`
            designed to provide a "high-level" stream interface for creating
-           remote SSH TCP listeners. Instead of taking a `session_factory`
+           remote SSH TCP listeners. Instead of taking a ``session_factory``
            argument for constructing an object which will handle activity on
-           the session via callbacks, it takes a `handler_factory` which
+           the session via callbacks, it takes a ``handler_factory`` which
            returns a `callable` or coroutine that will be passed
            :class:`SSHReader` and :class:`SSHWriter` objects which can be
            used to perform I/O on each new connection which arrives. Like
-           :meth:`create_server`, `handler_factory` can also raise
+           :meth:`create_server`, ``handler_factory`` can also raise
            :exc:`ChannelOpenError` if the connection should not be accepted.
 
-           With the exception of `handler_factory` replacing
-           `session_factory`, all of the arguments to :meth:`create_server`
+           With the exception of ``handler_factory`` replacing
+           ``session_factory``, all of the arguments to :meth:`create_server`
            are supported and have the same meaning here.
 
            :param handler_factory:
@@ -4993,7 +5889,7 @@ class SSHClientConnection(SSHConnection):
            the server open a new outbound UNIX domain socket connection to
            the specified destination path. If the connection is successfully
            opened, a new SSH channel will be opened with data being handled
-           by a :class:`SSHUNIXSession` object created by `session_factory`.
+           by a :class:`SSHUNIXSession` object created by ``session_factory``.
 
            By default, this class expects data to be sent and received as
            raw bytes. However, an optional encoding argument can be passed
@@ -5046,12 +5942,12 @@ class SSHClientConnection(SSHConnection):
            This method is a coroutine wrapper around
            :meth:`create_unix_connection` designed to provide a "high-level"
            stream interface for creating an SSH UNIX domain socket direct
-           connection. Instead of taking a `session_factory` argument for
+           connection. Instead of taking a ``session_factory`` argument for
            constructing an object which will handle activity on the session
            via callbacks, it returns :class:`SSHReader` and :class:`SSHWriter`
            objects which can be used to perform I/O on the connection.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_unix_connection` are supported and have the same
            meaning here.
 
@@ -5141,17 +6037,17 @@ class SSHClientConnection(SSHConnection):
            This method is a coroutine wrapper around :meth:`create_unix_server`
            designed to provide a "high-level" stream interface for creating
            remote SSH UNIX domain socket listeners. Instead of taking a
-           `session_factory` argument for constructing an object which
+           ``session_factory`` argument for constructing an object which
            will handle activity on the session via callbacks, it takes a
-           `handler_factory` which returns a `callable` or coroutine that
+           ``handler_factory`` which returns a `callable` or coroutine that
            will be passed :class:`SSHReader` and :class:`SSHWriter` objects
            which can be used to perform I/O on each new connection which
-           arrives. Like :meth:`create_unix_server`, `handler_factory`
+           arrives. Like :meth:`create_unix_server`, ``handler_factory``
            can also raise :exc:`ChannelOpenError` if the connection should
            not be accepted.
 
-           With the exception of `handler_factory` replacing
-           `session_factory`, all of the arguments to
+           With the exception of ``handler_factory`` replacing
+           ``session_factory``, all of the arguments to
            :meth:`create_unix_server` are supported and have the same
            meaning here.
 
@@ -5193,7 +6089,7 @@ class SSHClientConnection(SSHConnection):
         """
 
         return await create_connection(client_factory, host, port,
-                                       tunnel=self, **kwargs) # type: ignore
+                                       tunnel=self, **kwargs)
 
     @async_context_manager
     async def connect_ssh(self, host: str, port: DefTuple[int] = (),
@@ -5215,11 +6111,12 @@ class SSHClientConnection(SSHConnection):
                                   **kwargs: object) -> 'SSHServerConnection':
         """Make a tunneled reverse direction SSH connection
 
-           This method is a coroutine which can be called to open an
-           SSH client connection to the requested host and port tunneled
-           inside this already established connection. It takes all the
-           same arguments as :func:`connect` but requests that the upstream
-           SSH server open the connection rather than connecting directly.
+           This method is a coroutine which can be called to open a
+           reverse direction SSH connection to the requested host and
+           port tunneled inside this already established connection.
+           It takes all the same arguments as :func:`connect_reverse`
+           but requests that the upstream SSH server open the
+           connection rather than connecting directly.
 
         """
 
@@ -5269,13 +6166,13 @@ class SSHClientConnection(SSHConnection):
            the server open a new outbound layer 3 tunnel to the specified
            remote TUN device. If the tunnel is successfully opened, a new
            SSH channel will be opened with data being handled by a
-           :class:`SSHTunTapSession` object created by `session_factory`.
+           :class:`SSHTunTapSession` object created by ``session_factory``.
 
            Optional arguments include the SSH receive window size and max
            packet size which default to 2 MB and 32 KB, respectively.
 
            :param session_factory:
-               A `callable` which returns an :class:`SSHUNIXSession` object
+               A `callable` which returns an :class:`SSHTunTapSession` object
                that will be created to handle activity on this session
            :param remote_unit:
                The remote TUN device to connect to
@@ -5315,13 +6212,13 @@ class SSHClientConnection(SSHConnection):
            the server open a new outbound layer 2 tunnel to the specified
            remote TAP device. If the tunnel is successfully opened, a new
            SSH channel will be opened with data being handled by a
-           :class:`SSHTunTapSession` object created by `session_factory`.
+           :class:`SSHTunTapSession` object created by ``session_factory``.
 
            Optional arguments include the SSH receive window size and max
            packet size which default to 2 MB and 32 KB, respectively.
 
            :param session_factory:
-               A `callable` which returns an :class:`SSHUNIXSession` object
+               A `callable` which returns an :class:`SSHTunTapSession` object
                that will be created to handle activity on this session
            :param remote_unit:
                The remote TAP device to connect to
@@ -5356,13 +6253,13 @@ class SSHClientConnection(SSHConnection):
 
            This method is a coroutine wrapper around :meth:`create_tun`
            designed to provide a "high-level" stream interface for creating
-           an SSH layer 3 tunnel. Instead of taking a `session_factory`
+           an SSH layer 3 tunnel. Instead of taking a ``session_factory``
            argument for constructing an object which will handle activity
            on the session via callbacks, it returns :class:`SSHReader` and
            :class:`SSHWriter` objects which can be used to perform I/O on
            the tunnel.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_tun` are supported and have the same meaning here.
 
            :returns: an :class:`SSHReader` and :class:`SSHWriter`
@@ -5384,13 +6281,13 @@ class SSHClientConnection(SSHConnection):
 
            This method is a coroutine wrapper around :meth:`create_tap`
            designed to provide a "high-level" stream interface for creating
-           an SSH layer 2 tunnel. Instead of taking a `session_factory`
+           an SSH layer 2 tunnel. Instead of taking a ``session_factory``
            argument for constructing an object which will handle activity
            on the session via callbacks, it returns :class:`SSHReader` and
            :class:`SSHWriter` objects which can be used to perform I/O on
            the tunnel.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_tap` are supported and have the same meaning here.
 
            :returns: an :class:`SSHReader` and :class:`SSHWriter`
@@ -5644,10 +6541,10 @@ class SSHClientConnection(SSHConnection):
         """
 
         def session_factory(_orig_host: str,
-                            _orig_port: int) -> Awaitable[SSHUNIXSession]:
+                            _orig_port: int) -> Awaitable[SSHTCPSession]:
             """Return an SSHTCPSession used to do remote port forwarding"""
 
-            return cast(Awaitable[SSHUNIXSession],
+            return cast(Awaitable[SSHTCPSession],
                         self.forward_unix_connection(dest_path))
 
         self.logger.info('Creating remote TCP forwarder from %s to %s',
@@ -5685,10 +6582,10 @@ class SSHClientConnection(SSHConnection):
 
         """
 
-        def session_factory() -> Awaitable[SSHTCPSession[bytes]]:
+        def session_factory() -> Awaitable[SSHUNIXSession[bytes]]:
             """Return an SSHUNIXSession used to do remote path forwarding"""
 
-            return cast(Awaitable[SSHTCPSession[bytes]],
+            return cast(Awaitable[SSHUNIXSession[bytes]],
                         self.forward_connection(dest_host, dest_port))
 
         self.logger.info('Creating remote UNIX forwarder from %s to %s',
@@ -5806,7 +6703,7 @@ class SSHClientConnection(SSHConnection):
 
            :returns: :class:`SSHForwarder`
 
-           :raises: | :exc:`OSError` if the local TUN device can't be opened
+           :raises: | :exc:`OSError` if the local TAP device can't be opened
                     | :exc:`ChannelOpenError` if the SSH channel can't be opened
 
         """
@@ -5851,12 +6748,12 @@ class SSHClientConnection(SSHConnection):
                              before environment variables can be
                              successfully set in the remote environment.
            :param send_env: (optional)
-               A list of environment variable names to pull from
-               `os.environ` and set for this SFTP session. Wildcards
-               patterns using `'*'` and `'?'` are allowed, and all variables
-               with matching names will be sent with whatever value is set
-               in the local environment. If a variable is present in both
-               env and send_env, the value from env will be used.
+               A list of environment variable names to pull from `os.environ`
+               and set for this SFTP session. Wildcard patterns using ``'*'``
+               and ``'?'`` are allowed, and all variables with matching names
+               will be sent with whatever value is set in the local
+               environment. If a variable is present in both env and send_env,
+               the value from env will be used.
            :param path_encoding:
                The Unicode encoding to apply when sending and receiving
                remote pathnames
@@ -5928,14 +6825,25 @@ class SSHServerConnection(SSHConnection):
                  options: 'SSHServerConnectionOptions',
                  acceptor: _AcceptHandler = None,
                  error_handler: _ErrorHandler = None,
-                 wait: Optional[str] = None):
+                 wait: Optional[str] = None,
+                 limit_startups: bool = False):
         super().__init__(loop, options, acceptor, error_handler,
                          wait, server=True)
+
+        self._startup_limiter = \
+            options.startup_limiter if limit_startups else None
+        self._max_auth_tries = options.max_auth_tries
+        self._max_sessions = options.max_sessions
+        self._open_sessions: Set[SSHChannel] = set()
+        self._auth_attempts = 0
+        self._auth_failures = 0
+        self._auth_method = b''
 
         self._options = options
 
         self._server_host_keys = options.server_host_keys
         self._all_server_host_keys = options.all_server_host_keys
+        self._peer_host_key_algs: Sequence[bytes] = ()
         self._server_host_key_algs = list(options.server_host_keys.keys())
         self._known_client_hosts = options.known_client_hosts
         self._trust_client_host = options.trust_client_host
@@ -5977,6 +6885,7 @@ class SSHServerConnection(SSHConnection):
         self._kbdint_password_auth = False
 
         self._agent_listener: Optional[SSHAgentListener] = None
+        self._agent_listener_lock = asyncio.Lock()
 
     def _cleanup(self, exc: Optional[Exception]) -> None:
         """Clean up this server connection"""
@@ -5985,7 +6894,62 @@ class SSHServerConnection(SSHConnection):
             self._agent_listener.close()
             self._agent_listener = None
 
+        if self._x11_listener:
+            self._x11_listener.close()
+            self._x11_listener = None
+
         super()._cleanup(exc)
+
+    def _claim_startup_slot(self) -> bool:
+        """Claim a slot for a new unauthenticated connection"""
+
+        if not self._startup_limiter:
+            return True
+
+        self._startup_slot = self._startup_limiter.claim(self._peer_addr)
+
+        if self._startup_slot:
+            return True
+
+        self.logger.info('Refused SSH client connection from %s: too many '
+                         'unauthenticated connections',
+                         (self._peer_addr, self._peer_port))
+
+        assert self._transport is not None
+        self._transport.write(_STARTUP_REFUSED_MSG)
+        self._transport.close()
+        self._transport = None
+
+        self._loop.call_soon(self._cleanup, ConnectionLost(
+            'Too many unauthenticated connections'))
+
+        return False
+
+    def start_userauth_request(self, method: bytes) -> None:
+        """Reset per-request auth state for a new auth request"""
+
+        self._key_options = {}
+        self._cert_options = None
+        self._auth_attempts += 1
+        self._auth_method = method
+
+    def send_userauth_failure(self, partial_success: bool) -> None:
+        """Send a user authentication failure response"""
+
+        # Like OpenSSH, an initial "none" request or a partial success
+        # isn't counted as a failure
+        if not partial_success and (self._auth_attempts > 1 or
+                                    self._auth_method != b'none'):
+            self._auth_failures += 1
+
+            if self._max_auth_tries and \
+                    self._auth_failures >= self._max_auth_tries:
+                self.logger.info('Too many auth failures for user %s',
+                                 self._username)
+
+                raise PermissionDenied('Too many authentication failures')
+
+        super().send_userauth_failure(partial_success)
 
     def _connection_made(self) -> None:
         """Handle the opening of a new connection"""
@@ -6085,6 +7049,17 @@ class SSHServerConnection(SSHConnection):
         self._kbdint_auth = options.kbdint_auth
         self._password_auth = options.password_auth
 
+        self._pubkey_sig_algs = \
+            _expand_sig_algs(options.pubkey_signature_algs)
+        self._hostbased_sig_algs = \
+            _expand_sig_algs(options.hostbased_signature_algs)
+        self._ca_sig_algs = options.ca_signature_algs
+
+        if self._gss:
+            self._gss_auth = options.gss_auth
+            self._gss_kex_auth = self._gss_kex_done and self._gss_auth
+            self._gss_mic_auth = self._gss_auth
+
         self._authorized_client_keys = options.authorized_client_keys
         self._allow_pty = options.allow_pty
         self._accept_env = options.accept_env
@@ -6094,6 +7069,8 @@ class SSHServerConnection(SSHConnection):
 
         self._rekey_bytes = options.rekey_bytes
         self._rekey_seconds = options.rekey_seconds
+        self._max_auth_tries = options.max_auth_tries
+        self._max_sessions = options.max_sessions
 
         self._keepalive_count_max = options.keepalive_count_max
         self._keepalive_interval = options.keepalive_interval
@@ -6107,6 +7084,8 @@ class SSHServerConnection(SSHConnection):
            whether or not we were able to find a match.
 
         """
+
+        self._peer_host_key_algs = peer_host_key_algs
 
         for alg in peer_host_key_algs:
             keypair = self._server_host_keys.get(alg)
@@ -6182,17 +7161,22 @@ class SSHServerConnection(SSHConnection):
                 (bool(self._known_client_hosts) or
                  self._owner.host_based_auth_supported()))
 
-    async def validate_host_based_auth(self, username: str, key_data: bytes,
-                                       client_host: str, client_username: str,
-                                       msg: bytes, signature: bytes) -> bool:
+    async def validate_host_based_auth(self, username: str, alg: bytes,
+                                       key_data: bytes, client_host: str,
+                                       client_username: str, msg: bytes,
+                                       signature: bytes) -> bool:
         """Validate host based authentication for the specified host and user"""
+
+        if not _auth_alg_allowed(alg, self._hostbased_sig_algs):
+            self.logger.debug1('Host key algorithm not allowed')
+            return False
 
         # Remove a trailing '.' from the client host if present
         if client_host[-1:] == '.':
             client_host = client_host[:-1]
 
         if self._trust_client_host:
-            resolved_host = client_host
+            resolved_host = lowercase_host(client_host)
         else:
             if self._rdns_lookup:
                 resolved_host = await self._resolve_peer_host()
@@ -6202,7 +7186,7 @@ class SSHServerConnection(SSHConnection):
             if not resolved_host:
                 resolved_host = self._peer_addr
 
-            if resolved_host != client_host:
+            if resolved_host != client_host.lower():
                 self.logger.info('Client host mismatch: received %s, '
                                  'resolved %s', client_host, resolved_host)
 
@@ -6212,12 +7196,13 @@ class SSHServerConnection(SSHConnection):
 
         try:
             key = self._validate_host_key(resolved_host, self._peer_addr,
-                                          self._peer_port, key_data)
+                                          self._peer_port, key_data, alg)
         except ValueError as exc:
             self.logger.debug1('Invalid host key: %s', exc)
             return False
 
-        if not key.verify(String(self._session_id) + msg, signature):
+        if not _verify_auth_sig(key, alg, self._hostbased_sig_algs,
+                                String(self._session_id) + msg, signature):
             self.logger.debug1('Invalid host-based auth signature')
             return False
 
@@ -6233,6 +7218,9 @@ class SSHServerConnection(SSHConnection):
             self, username: str, cert: SSHOpenSSHCertificate) -> \
                 Optional[SSHKey]:
         """Validate an OpenSSH client certificate for the specified user"""
+
+        if cert.ca_sig_algorithm not in self._ca_sig_algs:
+            return None
 
         options: Optional[_KeyOrCertOptions] = None
 
@@ -6274,6 +7262,10 @@ class SSHServerConnection(SSHConnection):
             not (self.get_key_option('no-touch-required', False) and
                  self.get_certificate_option('no-touch-required', False)))
 
+        cert.key.set_verify_required(
+            bool(self.get_key_option('verify-required', False) or
+                 self.get_certificate_option('verify-required', False)))
+
         return cert.key
 
     async def _validate_x509_certificate_chain(
@@ -6312,7 +7304,8 @@ class SSHServerConnection(SSHConnection):
         return cert.key
 
     async def _validate_client_certificate(
-            self, username: str, key_data: bytes) -> Optional[SSHKey]:
+            self, username: str, alg: bytes,
+            key_data: bytes) -> Optional[SSHKey]:
         """Validate a client certificate for the specified user"""
 
         try:
@@ -6321,19 +7314,28 @@ class SSHServerConnection(SSHConnection):
             return None
 
         if cert.is_x509_chain:
+            if alg != cert.algorithm:
+                return None
+
             return await self._validate_x509_certificate_chain(
                 username, cast(SSHX509CertificateChain, cert))
         else:
+            if alg not in cert.host_key_algorithms:
+                return None
+
             return await self._validate_openssh_certificate(
                 username, cast(SSHOpenSSHCertificate, cert))
 
-    async def _validate_client_public_key(self, username: str,
+    async def _validate_client_public_key(self, username: str, alg: bytes,
                                           key_data: bytes) -> Optional[SSHKey]:
         """Validate a client public key for the specified user"""
 
         try:
             key = decode_ssh_public_key(key_data)
         except KeyImportError:
+            return None
+
+        if alg not in key.sig_algorithms:
             return None
 
         options: Optional[_KeyOrCertOptions] = None
@@ -6358,7 +7360,28 @@ class SSHServerConnection(SSHConnection):
         key.set_touch_required(
             not self.get_key_option('no-touch-required', False))
 
+        key.set_verify_required(
+            bool(self.get_key_option('verify-required', False)))
+
         return key
+
+    def _get_kex_host_key_data(self) -> bytes:
+        """Return the host key data sent in the current key exchange"""
+
+        host_key = self._server_host_key
+        return host_key.public_data if host_key else b''
+
+    def check_hostbound_host_key(self, key_data: bytes) -> bool:
+        """Check the host key in a host-bound public key auth request
+
+           Host-bound public key auth requests include the server
+           host key used in the initial key exchange. This method
+           returns whether the host key in the request matches it.
+
+        """
+
+        return bool(self._initial_host_key_data) and \
+            key_data == self._initial_host_key_data
 
     def public_key_auth_supported(self) -> bool:
         """Return whether or not public key authentication is supported"""
@@ -6367,25 +7390,33 @@ class SSHServerConnection(SSHConnection):
                 (bool(self._authorized_client_keys) or
                  self._owner.public_key_auth_supported()))
 
-    async def validate_public_key(self, username: str, key_data: bytes,
-                                  msg: bytes, signature: bytes) -> bool:
+    async def validate_public_key(self, username: str, alg: bytes,
+                                  key_data: bytes, msg: bytes,
+                                  signature: bytes) -> bool:
         """Validate the public key or certificate for the specified user
 
            This method validates that the public key or certificate provided
-           is allowed for the specified user. If msg and signature are
-           provided, the key is used to also validate the message signature.
-           It returns `True` when the key is allowed and the signature (if
-           present) is valid. Otherwise, it returns `False`.
+           matches the requested public key algorithm and is allowed for the
+           specified user. If msg and signature are provided, the key is used
+           to also validate the message signature. It returns `True` when
+           the key is allowed and the signature (if present) is valid.
+           Otherwise, it returns `False`.
 
         """
 
-        key = ((await self._validate_client_certificate(username, key_data)) or
-               (await self._validate_client_public_key(username, key_data)))
+        if not _auth_alg_allowed(alg, self._pubkey_sig_algs):
+            return False
+
+        key = ((await self._validate_client_certificate(username, alg,
+                                                        key_data)) or
+               (await self._validate_client_public_key(username, alg,
+                                                       key_data)))
 
         if key is None:
             return False
         elif msg:
-            return key.verify(String(self._session_id) + msg, signature)
+            return _verify_auth_sig(key, alg, self._pubkey_sig_algs,
+                                    String(self._session_id) + msg, signature)
         else:
             return True
 
@@ -6489,6 +7520,13 @@ class SSHServerConnection(SSHConnection):
 
         packet.check_end()
 
+        if self._max_sessions is not None and \
+                len(self._open_sessions) >= self._max_sessions:
+            self.logger.info('Session refused: too many open sessions')
+
+            raise ChannelOpenError(OPEN_ADMINISTRATIVELY_PROHIBITED,
+                                   'Too many open sessions')
+
         chan: SSHServerChannel
         session: SSHServerSession
 
@@ -6527,7 +7565,19 @@ class SSHServerConnection(SSHConnection):
             else:
                 session = cast(SSHServerSession, result)
 
+        self._open_sessions.add(chan)
         return chan, session
+
+    def release_session(self, chan: SSHChannel) -> None:
+        """Stop counting a session channel against max_sessions"""
+
+        self._open_sessions.discard(chan)
+
+    def remove_channel(self, recv_chan: int) -> None:
+        """Remove the channel with the specified channel number"""
+
+        self.release_session(self._channels[recv_chan])
+        super().remove_channel(recv_chan)
 
     def _process_direct_tcpip_open(self, packet: SSHPacket) -> \
             Tuple[SSHTCPChannel[bytes], SSHTCPSession[bytes]]:
@@ -6616,6 +7666,20 @@ class SSHServerConnection(SSHConnection):
             self._report_global_response(False)
             return
 
+        permitted_listens = cast(Set[Tuple[str, Optional[int]]],
+                                 self.get_key_option('permitlisten'))
+
+        if permitted_listens and \
+           not any((port is None or port == listen_port) and
+                   WildcardPattern(host).matches(listen_host)
+                   for host, port in permitted_listens):
+            self.logger.info('Request for TCP listener on %s denied: '
+                             'listener not permitted',
+                             (listen_host, listen_port))
+
+            self._report_global_response(False)
+            return
+
         self.create_task(self._finish_port_forward(listen_host, listen_port))
 
     async def _finish_port_forward(self, listen_host: str,
@@ -6679,7 +7743,11 @@ class SSHServerConnection(SSHConnection):
         try:
             listener = self._local_listeners.pop((listen_host, listen_port))
         except KeyError:
-            raise ProtocolError('TCP/IP listener not found') from None
+            self.logger.info('Request to close TCP listener on %s failed: '
+                             'listener not found', (listen_host, listen_port))
+
+            self._report_global_response(False)
+            return
 
         self.logger.info('Closed TCP listener on %s',
                          (listen_host, listen_port))
@@ -6811,7 +7879,11 @@ class SSHServerConnection(SSHConnection):
         try:
             listener = self._local_listeners.pop(listen_path)
         except KeyError:
-            raise ProtocolError('UNIX domain listener not found') from None
+            self.logger.info('Request to close UNIX listener on %s failed: '
+                             'listener not found', listen_path)
+
+            self._report_global_response(False)
+            return
 
         self.logger.info('Closed UNIX listener on %s', listen_path)
 
@@ -6868,6 +7940,42 @@ class SSHServerConnection(SSHConnection):
 
         return chan, session
 
+    def _get_hostkeys_prove_key(self, keypair: SSHKeyPair) -> SSHKeyPair:
+        """Return a host key set up to sign a host keys prove response
+
+           As in OpenSSH, RSA host keys are signed using the RSA signature
+           algorithm negotiated in key exchange, if any, and otherwise
+           using the strongest RSA SHA-2 algorithm the client offered.
+           X.509 host keys keep signing with their own algorithm.
+
+        """
+
+        if keypair.algorithm.startswith(b'x509v3-') or \
+                get_signature_alg(keypair.algorithm) != b'ssh-rsa':
+            return keypair
+
+        host_key = self._server_host_key
+
+        if host_key and host_key.sig_algorithm in _RSA_CERT_SIG_ALGS:
+            sig_alg = host_key.sig_algorithm
+        else:
+            sig_alg = b'ssh-rsa'
+
+            for alg in (b'rsa-sha2-512', b'rsa-sha2-256'):
+                if alg in self._peer_host_key_algs or \
+                        alg + b'-cert-v01@openssh.com' in \
+                            self._peer_host_key_algs:
+                    sig_alg = alg
+                    break
+
+        if sig_alg != keypair.sig_algorithm:
+            # Server host keys are shared by all connections on a
+            # listener, so set the algorithm on a copy
+            keypair = copy.copy(keypair)
+            keypair.set_sig_algorithm(sig_alg)
+
+        return keypair
+
     def _process_hostkeys_prove_00_at_openssh_dot_com_global_request(
             self, packet: SSHPacket) -> None:
         """Prove the server has private keys for all requested host keys"""
@@ -6880,7 +7988,8 @@ class SSHServerConnection(SSHConnection):
         while packet:
             try:
                 key_data = packet.get_string()
-                key = self._all_server_host_keys[key_data]
+                key = self._get_hostkeys_prove_key(
+                    self._all_server_host_keys[key_data])
                 signatures.append(String(key.sign(prefix + String(key_data))))
             except (KeyError, KeyImportError):
                 self._report_global_response(False)
@@ -6901,14 +8010,22 @@ class SSHServerConnection(SSHConnection):
 
             return None
 
-        if not self._x11_listener:
-            self._x11_listener = await create_x11_server_listener(
-                self, self._loop, self._x11_auth_path, auth_proto, auth_data)
+        async with self._x11_listener_lock:
+            if not self._x11_listener:
+                listener = await create_x11_server_listener(
+                    self, self._loop, self._x11_auth_path,
+                    auth_proto, auth_data)
 
-        if self._x11_listener:
-            return self._x11_listener.attach(chan, screen)
-        else:
-            return None
+                if listener and self.is_closed():
+                    listener.close()
+                    listener = None
+
+                self._x11_listener = listener
+
+            if self._x11_listener:
+                return self._x11_listener.attach(chan, screen)
+            else:
+                return None
 
     def detach_x11_listener(self, chan: SSHChannel[AnyStr]) -> None:
         """Detach a session from a remote X11 listener"""
@@ -6928,21 +8045,27 @@ class SSHServerConnection(SSHConnection):
 
             return False
 
-        if self._agent_listener:
+        async with self._agent_listener_lock:
+            if self._agent_listener:
+                return True
+
+            try:
+                tempdir = tempfile.TemporaryDirectory(prefix='asyncssh-')
+                path = str(Path(tempdir.name, 'agent'))
+
+                unix_listener = await create_unix_forward_listener(
+                    self, self._loop, self.create_agent_connection, path)
+            except OSError:
+                return False
+
+            agent_listener = SSHAgentListener(tempdir, path, unix_listener)
+
+            if self.is_closed():
+                agent_listener.close()
+                return False
+
+            self._agent_listener = agent_listener
             return True
-
-        try:
-            tempdir = tempfile.TemporaryDirectory(prefix='asyncssh-')
-            path = str(Path(tempdir.name, 'agent'))
-
-            unix_listener = await create_unix_forward_listener(
-                self, self._loop, self.create_agent_connection, path)
-
-            self._agent_listener = SSHAgentListener(tempdir, path,
-                                                    unix_listener)
-            return True
-        except OSError:
-            return False
 
     def get_agent_path(self) -> Optional[str]:
         """Return the path of the ssh-agent listener, if one exists"""
@@ -7011,16 +8134,22 @@ class SSHServerConnection(SSHConnection):
 
                | command (string)
                | environment (dictionary of name/value pairs)
+               | expiry-time (int, seconds since the epoch)
                | from (list of host patterns)
                | no-touch-required (boolean)
-               | permitopen (list of host/port tuples)
+               | permitlisten (set of host pattern/port tuples)
+               | permitopen (set of host/port tuples)
                | principals (list of usernames)
+               | restrict (boolean)
+               | verify-required (boolean)
 
            Non-standard options are also supported and will return the
            value `True` if the option is present without a value or
            return a list of strings containing the values associated
            with each occurrence of that option name. If the option is
            not present, the specified default value is returned.
+
+           As in OpenSSH, option names are case-insensitive.
 
            :param option:
                The name of the option to look up.
@@ -7032,7 +8161,7 @@ class SSHServerConnection(SSHConnection):
 
         """
 
-        return self._key_options.get(option, default)
+        return self._key_options.get(option.lower(), default)
 
     def check_key_permission(self, permission: str) -> bool:
         """Check permissions in authorized_keys
@@ -7056,8 +8185,16 @@ class SSHServerConnection(SSHConnection):
            port-forwarding and pty permissions but ignores user-rc since
            it does not implement that feature.
 
+           The "restrict" option revokes all of these permissions. Any
+           of them can then be granted again by specifying an option
+           with the permission name and no 'no-' prefix after it.
+
            Non-standard permissions can also be checked, as long as the
-           option follows the convention of starting with 'no-'.
+           option follows the convention of starting with 'no-'. As in
+           OpenSSH, "restrict" also revokes these permissions, unless
+           an option with the permission name grants it again.
+
+           As in OpenSSH, permission names are case-insensitive.
 
            :param permission:
                The name of the permission to check (without the 'no-').
@@ -7067,7 +8204,13 @@ class SSHServerConnection(SSHConnection):
 
         """
 
-        return not self._key_options.get('no-' + permission, False)
+        permission = permission.lower()
+
+        if self._key_options.get('no-' + permission):
+            return False
+
+        return ('restrict' not in self._key_options or
+                permission in self._key_options)
 
     def get_certificate_option(self, option: str,
                                default: object = None) -> object:
@@ -7083,6 +8226,7 @@ class SSHServerConnection(SSHConnection):
                | force-command (string)
                | no-touch-required (boolean)
                | source-address (list of CIDR-style IP network addresses)
+               | verify-required (boolean)
 
            :param option:
                The name of the option to look up.
@@ -7190,7 +8334,7 @@ class SSHServerConnection(SSHConnection):
            client about a new inbound TCP connection arriving on the
            specified remote host and port. If the connection is successfully
            opened, a new SSH channel will be opened with data being handled
-           by a :class:`SSHTCPSession` object created by `session_factory`.
+           by a :class:`SSHTCPSession` object created by ``session_factory``.
 
            Optional arguments include the host and port of the original
            client opening the connection when performing TCP port forwarding.
@@ -7256,12 +8400,12 @@ class SSHServerConnection(SSHConnection):
            This method is a coroutine wrapper around :meth:`create_connection`
            designed to provide a "high-level" stream interface for creating
            an SSH TCP forwarded connection. Instead of taking a
-           `session_factory` argument for constructing an object which will
+           ``session_factory`` argument for constructing an object which will
            handle activity on the session via callbacks, it returns
            :class:`SSHReader` and :class:`SSHWriter` objects which can be
            used to perform I/O on the connection.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_connection` are supported and have the same
            meaning here.
 
@@ -7288,7 +8432,7 @@ class SSHServerConnection(SSHConnection):
            client about a new inbound UNIX domain socket connection arriving
            on the specified remote path. If the connection is successfully
            opened, a new SSH channel will be opened with data being handled
-           by a :class:`SSHUNIXSession` object created by `session_factory`.
+           by a :class:`SSHUNIXSession` object created by ``session_factory``.
 
            By default, this class expects data to be sent and received as
            raw bytes. However, an optional encoding argument can be
@@ -7320,7 +8464,7 @@ class SSHServerConnection(SSHConnection):
            :type window: `int`
            :type max_pktsize: `int`
 
-           :returns: an :class:`SSHTCPChannel` and :class:`SSHUNIXSession`
+           :returns: an :class:`SSHUNIXChannel` and :class:`SSHUNIXSession`
 
         """
 
@@ -7339,12 +8483,12 @@ class SSHServerConnection(SSHConnection):
            This method is a coroutine wrapper around
            :meth:`create_unix_connection` designed to provide a "high-level"
            stream interface for creating an SSH UNIX domain socket forwarded
-           connection. Instead of taking a `session_factory` argument for
+           connection. Instead of taking a ``session_factory`` argument for
            constructing an object which will handle activity on the session
            via callbacks, it returns :class:`SSHReader` and :class:`SSHWriter`
            objects which can be used to perform I/O on the connection.
 
-           With the exception of `session_factory`, all of the arguments
+           With the exception of ``session_factory``, all of the arguments
            to :meth:`create_unix_connection` are supported and have the same
            meaning here.
 
@@ -7502,7 +8646,9 @@ class SSHConnectionOptions(Options, Generic[_Options]):
     encryption_algs: Sequence[bytes]
     mac_algs: Sequence[bytes]
     compression_algs: Sequence[bytes]
-    signature_algs: Sequence[bytes]
+    pubkey_signature_algs: Sequence[bytes]
+    hostbased_signature_algs: Sequence[bytes]
+    ca_signature_algs: Sequence[bytes]
     host_based_auth: bool
     public_key_auth: bool
     kbdint_auth: bool
@@ -7546,9 +8692,11 @@ class SSHConnectionOptions(Options, Generic[_Options]):
                 canonicalize_permitted_cnames: _CNAMEArg,
                 kex_algs: _AlgsArg, encryption_algs: _AlgsArg,
                 mac_algs: _AlgsArg, compression_algs: _AlgsArg,
-                signature_algs: _AlgsArg, host_based_auth: _AuthArg,
-                public_key_auth: _AuthArg, kbdint_auth: _AuthArg,
-                password_auth: _AuthArg, x509_trusted_certs: CertListArg,
+                signature_algs: _AlgsArg, pubkey_signature_algs: _AlgsArg,
+                hostbased_signature_algs: _AlgsArg,
+                ca_signature_algs: _AlgsArg, host_based_auth: _AuthArg, public_key_auth: _AuthArg,
+                kbdint_auth: _AuthArg, password_auth: _AuthArg,
+                x509_trusted_certs: CertListArg,
                 x509_trusted_cert_paths: Sequence[FilePath],
                 x509_purposes: X509CertPurposes,
                 rekey_bytes: DefTuple[Union[int, str]],
@@ -7578,7 +8726,7 @@ class SSHConnectionOptions(Options, Generic[_Options]):
         self.version = _validate_version(version)
 
         self.orig_host = host
-        self.host = cast(str, config.get('Hostname', host))
+        self.host = lowercase_host(cast(str, config.get('Hostname', host)))
         self.port = cast(int, port if port != () else
             config.get('Port', DEFAULT_PORT))
 
@@ -7634,10 +8782,13 @@ class SSHConnectionOptions(Options, Generic[_Options]):
             [_split_cname_patterns(patterns) for patterns in permitted_cnames]
 
         self.kex_algs, self.encryption_algs, self.mac_algs, \
-        self.compression_algs, self.signature_algs = \
+        self.compression_algs, self.pubkey_signature_algs, \
+        self.hostbased_signature_algs, self.ca_signature_algs = \
             _validate_algs(config, kex_algs, encryption_algs, mac_algs,
                            compression_algs, signature_algs,
-                           x509_trusted_certs is not None)
+                           pubkey_signature_algs, hostbased_signature_algs,
+                           ca_signature_algs, x509_trusted_certs is not None,
+                           isinstance(config, SSHClientConfig))
 
         self.host_based_auth = \
             cast(bool, host_based_auth if host_based_auth != () else
@@ -7756,16 +8907,18 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            An alias to use instead of the real host name when looking up a host
            key in known_hosts and when validating host certificates.
        :param server_host_key_algs: (optional)
-           A list of server host key algorithms to use instead of the
-           default of those present in known_hosts when performing the SSH
-           handshake, taken from :ref:`server host key algorithms
-           <PublicKeyAlgs>`. This is useful when using the
-           validate_host_public_key callback to validate server host keys,
-           since AsyncSSH can not determine which server host key algorithms
-           are preferred. This argument can also be set to 'default' to
-           specify that the client should always send its default list of
-           supported algorithms to avoid leaking information about what
-           algorithms are present for the server in known_hosts.
+           A list of server host key algorithms to allow when performing
+           the SSH handshake, taken from :ref:`server host key algorithms
+           <PublicKeyAlgs>`. By default, when known_hosts has entries
+           matching the server, only algorithms matching those entries are
+           offered. Otherwise, the default algorithms are offered. If this
+           argument is set and known_hosts has matching entries, only
+           algorithms in both are offered. SHA-1 RSA algorithms are only
+           offered when explicitly listed here. This argument can also be
+           set to 'default' to specify that the client should always send
+           its default list of supported algorithms to avoid leaking
+           information about what algorithms are present for the server
+           in known_hosts.
 
                .. note:: The 'default' keyword should be used with
                          caution, as it can result in a host key mismatch
@@ -7798,11 +8951,13 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :param x509_trusted_cert_paths: (optional)
            A list of path names to "hash directories" containing certificates
            which should be trusted for X.509 server certificate authentication.
-           Each certificate should be in a separate file with a name of the
-           form *hash.number*, where *hash* is the OpenSSL hash value of the
-           certificate subject name and *number* is an integer counting up
-           from zero if multiple certificates have the same hash. If no
-           paths are specified, an attempt with be made to use the directory
+           Each certificate should be in a separate PEM file with a name of
+           the form *hash.number*, where *hash* is the OpenSSL hash value of
+           the certificate subject name and *number* is an integer counting
+           up from zero if multiple certificates have the same hash.
+           Directory names can't contain ':' (or ';' on Windows), as
+           OpenSSL treats these characters as separators between paths. If no
+           paths are specified, an attempt will be made to use the directory
            :file:`.ssh/crt` as a certificate hash directory.
        :param x509_purposes: (optional)
            A list of purposes allowed in the ExtendedKeyUsage of a
@@ -7820,18 +8975,18 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            If this is not specified or set to `None`, client password
            authentication will not be performed.
        :param client_host_keysign: (optional)
-           Whether or not to use `ssh-keysign` to sign host-based
+           Whether or not to use ``ssh-keysign`` to sign host-based
            authentication requests. If set to `True`, an attempt will be
-           made to find `ssh-keysign` in its typical locations. If set to
-           a string, that will be used as the `ssh-keysign` path. When set,
+           made to find ``ssh-keysign`` in its typical locations. If set to
+           a string, that will be used as the ``ssh-keysign`` path. When set,
            client_host_keys should be a list of public keys. Otherwise,
            client_host_keys should be a list of private keys with optional
            paired certificates.
        :param client_host_keys: (optional)
            A list of keys to use to authenticate this client via host-based
-           authentication. If `client_host_keysign` is set and no host keys
+           authentication. If ``client_host_keysign`` is set and no host keys
            or certificates are specified, an attempt will be made to find
-           them in their typical locations. If `client_host_keysign` is
+           them in their typical locations. If ``client_host_keysign`` is
            not set, host private keys must be specified explicitly or
            host-based authentication will not be performed.
        :param client_host_certs: (optional)
@@ -7894,7 +9049,11 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :param public_key_auth: (optional)
            Whether or not to allow public key authentication. By default,
            public key authentication is enabled if client keys are made
-           available.
+           available. In addition to `True` and `False`, this can be set
+           to ``'unbound'`` or ``'host-bound'`` to enable public key auth
+           while disabling or enabling the OpenSSH host-bound public
+           key authentication extension. Setting this to `True` enables
+           host-bound authentication when the server supports it.
        :param kbdint_auth: (optional)
            Whether or not to allow keyboard-interactive authentication. By
            default, keyboard-interactive authentication is enabled if a
@@ -7907,7 +9066,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :param gss_host: (optional)
            The principal name to use for the host in GSS key exchange and
            authentication. If not specified, this value will be the same
-           as the `host` argument. If this argument is explicitly set to
+           as the ``host`` argument. If this argument is explicitly set to
            `None`, GSS key exchange and authentication will not be performed.
        :param gss_store: (optional)
            The GSS credential store from which to acquire credentials.
@@ -7939,7 +9098,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            process which will perform the operations needed for client
            public key authentication, or the :class:`SSHServerConnection`
            to use to forward ssh-agent requests over. If this is not
-           specified and the environment variable `SSH_AUTH_SOCK` is
+           specified and the environment variable ``SSH_AUTH_SOCK`` is
            set, its value will be used as the path. If this argument is
            explicitly set to `None`, an ssh-agent will not be used.
        :param agent_identities: (optional)
@@ -7969,7 +9128,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                          using these arguments. This allows you to pay
                          the cost of loading the key information from the
                          security tokens only once. You can then pass the
-                         returned keys via the `client_keys` argument to
+                         returned keys via the ``client_keys`` argument to
                          any calls that need them.
 
                          Calling :func:`load_pkcs11_keys` explicitly also
@@ -7980,7 +9139,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
 
        :param client_version: (optional)
            An ASCII string to advertise to the SSH server as the version of
-           this client, defaulting to `'AsyncSSH'` and its version number.
+           this client, defaulting to ``'AsyncSSH'`` and its version number.
        :param kex_algs: (optional)
            A list of allowed key exchange algorithms in the SSH handshake,
            taken from :ref:`key exchange algorithms <KexAlgs>`.
@@ -7995,12 +9154,35 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            taken from :ref:`compression algorithms <CompressionAlgs>`, or
            `None` to disable compression. The client prefers to disable
            compression, but will enable it if the server requires it.
+       :param pubkey_signature_algs: (optional)
+           A list of public key algorithms allowed for public key
+           authentication, taken from :ref:`signature algorithms
+           <SignatureAlgs>` and :ref:`certificate algorithms <PublicKeyAlgs>`.
+           If no certificate algorithms are listed, certificates which use
+           any of the listed signature algorithms are also allowed.
+       :param hostbased_signature_algs: (optional)
+           A list of public key algorithms allowed for host-based
+           authentication, taken from :ref:`signature algorithms
+           <SignatureAlgs>` and :ref:`certificate algorithms <PublicKeyAlgs>`.
+           If no certificate algorithms are listed, certificates which use
+           any of the listed signature algorithms are also allowed.
        :param signature_algs: (optional)
-           A list of public key signature algorithms to use during the SSH
-           handshake, taken from :ref:`signature algorithms <SignatureAlgs>`.
+           Kept solely for backward compatibility with earlier releases,
+           with no corresponding config option. New code should use
+           ``pubkey_signature_algs`` and ``hostbased_signature_algs``
+           instead. When set, this is used for either of those which
+           isn't set by its own argument or config option.
+       :param ca_signature_algs: (optional)
+           A list of signature algorithms a certificate authority is
+           allowed to use when signing OpenSSH certificates, taken from
+           :ref:`CA signature algorithms <CASignatureAlgs>`.
        :param rekey_bytes: (optional)
-           The number of bytes which can be sent before the SSH session
-           key is renegotiated, defaulting to 1 GB.
+           The number of bytes which can be sent or received before the
+           SSH session key is renegotiated, defaulting to 1 GB. Sent and
+           received bytes are counted separately. Regardless of this
+           setting, keys are also renegotiated after 2^31 packets, after
+           1 GB with ciphers with an 8-byte block size, and after 2^32
+           blocks with ciphers with a 16-byte block size.
        :param rekey_seconds: (optional)
            The maximum time in seconds before the SSH session key is
            renegotiated, defaulting to 1 hour.
@@ -8019,7 +9201,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                .. note:: This timeout only applies after the SSH TCP
                          connection is established. To set a timeout
                          which includes establishing the TCP connection,
-                         use the `connect_timeout` argument above.
+                         use the ``connect_timeout`` argument above.
        :param keepalive_interval: (optional)
            The time in seconds to wait before sending a keepalive message
            if no data has been received from the server. This defaults to
@@ -8045,10 +9227,10 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            system resolver. If set to `True`, requests that don't involve
            a proxy tunnel or command will attempt to canonicalize the hostname
            using canonical_domains and rules in canonicalize_permitted_cnames.
-           If set to `'always'`, hostname canonicalization is also applied
+           If set to ``'always'``, hostname canonicalization is also applied
            to proxied requests.
        :param canonical_domains: (optional)
-           When canonicalize_hostname is set, this specifies list of domain
+           When canonicalize_hostname is set, this specifies a list of domain
            suffixes in which to search for the hostname.
        :param canonicalize_fallback_local: (optional)
            Whether or not to fall back to looking up the hostname against
@@ -8087,20 +9269,20 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                          before environment variables can be
                          successfully set in the remote environment.
        :param send_env: (optional)
-           A list of environment variable names to pull from
-           `os.environ` and set by default for client sessions. Wildcards
-           patterns using `'*'` and `'?'` are allowed, and all variables
-           with matching names will be sent with whatever value is set in
-           the local environment. If a variable is present in both env
-           and send_env, the value from env will be used.
+           A list of environment variable names to pull from `os.environ` and
+           set by default for client sessions. Wildcard patterns using ``'*'``
+           and ``'?'`` are allowed, and all variables with matching names will
+           be sent with whatever value is set in the local environment. If a
+           variable is present in both env and send_env, the value from env
+           will be used.
        :param request_pty: (optional)
            Whether or not to request a pseudo-terminal (PTY) by default for
-           client sessions. This defaults to `True`, which means to request
-           a PTY whenever the `term_type` is set. Other possible values
-           include `False` to never request a PTY, `'force'` to always
-           request a PTY even without `term_type` being set, or `'auto'`
-           to request a TTY when `term_type` is set but only when starting
-           an interactive shell.
+           client sessions. This defaults to `True`, which means to request a
+           PTY whenever the ``term_type`` is set. Other possible values include
+           `False` to never request a PTY, ``'force'`` to always request a PTY
+           even without ``term_type`` being set, or ``'auto'`` to request a TTY
+           when ``term_type`` is set but only when starting an interactive
+           shell.
        :param term_type: (optional)
            The default terminal type to set for client sessions.
        :param term_size: (optional)
@@ -8114,15 +9296,15 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            Whether or not to request X11 forwarding for client sessions,
            defaulting to `False`. If set to `True`, X11 forwarding will be
            requested and a failure will raise :exc:`ChannelOpenError`. It
-           can also be set to `'ignore_failure'` to attempt X11 forwarding
+           can also be set to ``'ignore_failure'`` to attempt X11 forwarding
            but ignore failures.
        :param x11_display: (optional)
            The display that X11 connections should be forwarded to,
-           defaulting to the value in the environment variable `DISPLAY`.
+           defaulting to the value in the environment variable ``DISPLAY``.
        :param x11_auth_path: (optional)
            The path to the Xauthority file to read X11 authentication
            data from, defaulting to the value in the environment variable
-           `XAUTHORITY` or the file :file:`.Xauthority` in the user's
+           ``XAUTHORITY`` or the file :file:`.Xauthority` in the user's
            home directory if that's not set.
        :param x11_single_connection: (optional)
            Whether or not to limit X11 forwarding to a single connection,
@@ -8184,7 +9366,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :type passphrase: `str` or `bytes`
        :type ignore_encrypted: `bool`
        :type host_based_auth: `bool`
-       :type public_key_auth: `bool`
+       :type public_key_auth: `bool` or `str`
        :type kbdint_auth: `bool`
        :type password_auth: `bool`
        :type gss_host: `str`
@@ -8206,7 +9388,10 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :type encryption_algs: `str` or `list` of `str`
        :type mac_algs: `str` or `list` of `str`
        :type compression_algs: `str` or `list` of `str`
+       :type pubkey_signature_algs: `str` or `list` of `str`
+       :type hostbased_signature_algs: `str` or `list` of `str`
        :type signature_algs: `str` or `list` of `str`
+       :type ca_signature_algs: `str` or `list` of `str`
        :type rekey_bytes: *see* :ref:`SpecifyingByteCounts`
        :type rekey_seconds: *see* :ref:`SpecifyingTimeIntervals`
        :type connect_timeout: *see* :ref:`SpecifyingTimeIntervals`
@@ -8215,7 +9400,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :type keepalive_count_max: `int`
        :type tcp_keepalive: `bool`
        :type utf8_decode_errors: `str`
-       :type canonicalize_hostname: `bool` or `'always'`
+       :type canonicalize_hostname: `bool` or ``'always'``
        :type canonical_domains: `list` of `str`
        :type canonicalize_fallback_local: `bool`
        :type canonicalize_max_dots: `int`
@@ -8224,11 +9409,11 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :type subsystem: `str`
        :type env: `dict` with `str` keys and values
        :type send_env: `list` of `str`
-       :type request_pty: `bool`, `'force'`, or `'auto'`
+       :type request_pty: `bool`, ``'force'``, or ``'auto'``
        :type term_type: `str`
        :type term_size: `tuple` of 2 or 4 `int` values
        :type term_modes: `dict` with `int` keys and values
-       :type x11_forwarding: `bool` or `'ignore_failure'`
+       :type x11_forwarding: `bool` or ``'ignore_failure'``
        :type x11_display: `str`
        :type x11_auth_path: `str`
        :type x11_single_connection: `bool`
@@ -8265,6 +9450,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
     gss_delegate_creds: bool
     preferred_auth: Sequence[str]
     disable_trivial_auth: bool
+    public_key_hostbound: bool
     agent_path: Optional[str]
     agent_identities: Optional[Sequence[bytes]]
     agent_forward_path: Optional[str]
@@ -8308,9 +9494,13 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                 canonicalize_permitted_cnames: DefTuple[Sequence[str]] = (),
                 kex_algs: _AlgsArg = (), encryption_algs: _AlgsArg = (),
                 mac_algs: _AlgsArg = (), compression_algs: _AlgsArg = (),
-                signature_algs: _AlgsArg = (), host_based_auth: _AuthArg = (),
-                public_key_auth: _AuthArg = (), kbdint_auth: _AuthArg = (),
-                password_auth: _AuthArg = (),
+                signature_algs: _AlgsArg = (),
+                pubkey_signature_algs: _AlgsArg = (),
+                hostbased_signature_algs: _AlgsArg = (),
+                ca_signature_algs: _AlgsArg = (),
+                host_based_auth: _AuthArg = (),
+                public_key_auth: DefTuple[Union[bool, str]] = (),
+                kbdint_auth: _AuthArg = (), password_auth: _AuthArg = (),
                 x509_trusted_certs: CertListArg = (),
                 x509_trusted_cert_paths: Sequence[FilePath] = (),
                 x509_purposes: X509CertPurposes = 'secureShellServer',
@@ -8410,6 +9600,21 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
 
         keepalive_count_max: int
 
+        if public_key_auth == ():
+            public_key_auth = cast(Union[bool, str],
+                                   config.get('PubkeyAuthentication', True))
+
+        if public_key_auth in ('unbound', 'host-bound'):
+            self.public_key_hostbound = public_key_auth == 'host-bound'
+            public_key_auth = True
+        elif isinstance(public_key_auth, str):
+            raise ValueError('Invalid public key auth setting: '
+                             f'{public_key_auth}')
+        else:
+            self.public_key_hostbound = True
+
+        public_key_auth: bool
+
         super().prepare(config, client_factory or SSHClient, client_version,
                         host, port, tunnel, passphrase, proxy_command, family,
                         local_addr, tcp_keepalive, utf8_decode_errors,
@@ -8417,11 +9622,14 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                         canonicalize_fallback_local, canonicalize_max_dots,
                         canonicalize_permitted_cnames, kex_algs,
                         encryption_algs, mac_algs, compression_algs,
-                        signature_algs, host_based_auth, public_key_auth,
-                        kbdint_auth, password_auth, x509_trusted_certs,
-                        x509_trusted_cert_paths, x509_purposes, rekey_bytes,
-                        rekey_seconds, connect_timeout, login_timeout,
-                        keepalive_interval, keepalive_count_max)
+                        signature_algs, pubkey_signature_algs,
+                        hostbased_signature_algs, ca_signature_algs,
+                        host_based_auth, public_key_auth, kbdint_auth,
+                        password_auth,
+                        x509_trusted_certs, x509_trusted_cert_paths,
+                        x509_purposes, rekey_bytes, rekey_seconds,
+                        connect_timeout, login_timeout, keepalive_interval,
+                        keepalive_count_max)
 
         if known_hosts != ():
             self.known_hosts = known_hosts
@@ -8435,9 +9643,10 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                 self.known_hosts = list(user_known_hosts) + \
                     cast(List[str], config.get('GlobalKnownHostsFile', []))
 
-        self.host_key_alias = \
-            cast(Optional[str], host_key_alias if host_key_alias != () else
-                config.get('HostKeyAlias'))
+        alias = cast(Optional[str], host_key_alias
+            if host_key_alias != () else config.get('HostKeyAlias'))
+
+        self.host_key_alias = alias.lower() if alias else alias
 
         self.server_host_key_algs = server_host_key_algs
 
@@ -8632,14 +9841,21 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :param server_host_keys: (optional)
            A list of private keys and optional certificates which can be
            used by the server as a host key. Either this argument or
-           `gss_host` must be specified. If this is not specified,
+           ``gss_host`` must be specified. If this is not specified,
            only GSS-based key exchange will be supported.
        :param server_host_certs: (optional)
            A list of optional certificates which can be paired with the
            provided server host keys.
+       :param server_host_key_algs: (optional)
+           A list of server host key algorithms to allow during the SSH
+           handshake, taken from :ref:`server host key algorithms
+           <PublicKeyAlgs>`. Only host keys and signature algorithms in
+           this list will be offered. By default, all algorithms supported
+           by the configured host keys are offered except SHA-1 RSA
+           algorithms, which must be explicitly listed to be enabled.
        :param send_server_host_keys: (optional)
            Whether or not to send a list of the allowed server host keys
-           for clients to use to update their known hosts like for the
+           for clients to use to update their known hosts list for the
            server.
 
                .. note:: Enabling this option will allow multiple server
@@ -8669,14 +9885,18 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :param known_client_hosts: (optional)
            A list of client hosts which should be trusted to perform
            host-based client authentication. If this is not specified,
-           host-based client authentication will be not be performed.
+           host-based client authentication will not be performed.
        :param trust_client_host: (optional)
            Whether or not to use the hostname provided by the client
            when performing host-based authentication. By default, the
            client-provided hostname is not trusted. Instead, if
-           `rdns_lookup` is enabled, the hostname is determined by doing
+           ``rdns_lookup`` is enabled, the hostname is determined by doing
            a verified reverse lookup of the IP address the client
            connected from. Otherwise, the client's IP address is used.
+           When this is set, a client can claim to be any host its key is
+           trusted for. So, if a key is trusted for a wildcard pattern in
+           ``known_client_hosts``, negating or revoking it for individual
+           hosts doesn't prevent it from being used.
        :param authorized_client_keys: (optional)
            A list of authorized user and CA public keys which should be
            trusted for certificate-based client public key authentication.
@@ -8696,10 +9916,12 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :param x509_trusted_cert_paths: (optional)
            A list of path names to "hash directories" containing certificates
            which should be trusted for X.509 client certificate authentication.
-           Each certificate should be in a separate file with a name of the
-           form *hash.number*, where *hash* is the OpenSSL hash value of the
-           certificate subject name and *number* is an integer counting up
-           from zero if multiple certificates have the same hash.
+           Each certificate should be in a separate PEM file with a name of
+           the form *hash.number*, where *hash* is the OpenSSL hash value of
+           the certificate subject name and *number* is an integer counting
+           up from zero if multiple certificates have the same hash.
+           Directory names can't contain ':' (or ';' on Windows), as
+           OpenSSL treats these characters as separators between paths.
        :param x509_purposes: (optional)
            A list of purposes allowed in the ExtendedKeyUsage of a
            certificate used for X.509 client certificate authentication,
@@ -8728,8 +9950,8 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            The principal name to use for the host in GSS key exchange and
            authentication. If not specified, the value returned by
            :func:`socket.gethostname` will be used if it is a fully qualified
-           name. Otherwise, the value used by :func:`socket.getfqdn` will be
-           used. If this argument is explicitly set to `None`, GSS
+           name. Otherwise, the value returned by :func:`socket.getfqdn`
+           will be used. If this argument is explicitly set to `None`, GSS
            key exchange and authentication will not be performed.
        :param gss_store: (optional)
            The GSS credential store from which to acquire credentials.
@@ -8744,13 +9966,13 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            defaulting to `True`
        :param accept_env: (optional)
            A list of environment variable names which the client is
-           allowed to set in sessions. Wildcard patterns using `'*'`
-           and `'?'` are allowed, and matching is case-sensitive.
+           allowed to set in sessions. Wildcard patterns using ``'*'``
+           and ``'?'`` are allowed, and matching is case-sensitive.
            Patterns specified as `str` are encoded as UTF-8 before
            being matched against the client's variable names.
            If not specified, the value of "AcceptEnv" in the server
            config is used. If that is also not set, this defaults to
-           `'*'`, allowing clients to set any environment variable.
+           ``'*'``, allowing clients to set any environment variable.
            Setting this to `None` or an empty list will cause all
            client environment variable requests to be rejected.
 
@@ -8799,7 +10021,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :param x11_auth_path: (optional)
            The path to the Xauthority file to write X11 authentication
            data to, defaulting to the value in the environment variable
-           `XAUTHORITY` or the file :file:`.Xauthority` in the user's
+           ``XAUTHORITY`` or the file :file:`.Xauthority` in the user's
            home directory if that's not set
        :param agent_forwarding: (optional)
            Whether or not to allow forwarding of ssh-agent requests back
@@ -8808,7 +10030,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            A `callable` or coroutine handler function which takes an AsyncSSH
            :class:`SSHServerProcess` argument that will be called each time a
            new shell, exec, or subsystem other than SFTP is requested by the
-           client. If set, this takes precedence over the `session_factory`
+           client. If set, this takes precedence over the ``session_factory``
            argument.
        :param session_factory: (optional)
            A `callable` or coroutine handler function which takes AsyncSSH
@@ -8817,7 +10039,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            requested by the client. If not specified, sessions are rejected
            by default unless the :meth:`session_requested()
            <SSHServer.session_requested>` method is overridden on the
-           :class:`SSHServer` object returned by `server_factory` to make
+           :class:`SSHServer` object returned by ``server_factory`` to make
            this decision.
        :param encoding: (optional)
            The Unicode encoding to use for data exchanged on sessions on
@@ -8838,9 +10060,9 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            either 3 or 4, defaulting to 3.
        :param allow_scp: (optional)
            Whether or not to allow incoming scp requests to be accepted.
-           This option can only be used in conjunction with `sftp_factory`.
+           This option can only be used in conjunction with ``sftp_factory``.
            If not specified, scp requests will be passed as regular
-           commands to the `process_factory` or `session_factory`.
+           commands to the ``process_factory`` or ``session_factory``.
        :param window: (optional)
            The receive window size for sessions on this server
        :param max_pktsize: (optional)
@@ -8850,10 +10072,10 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            values much smaller than the default should be avoided.
        :param server_version: (optional)
            An ASCII string to advertise to SSH clients as the version of
-           this server, defaulting to `'AsyncSSH'` and its version number.
+           this server, defaulting to ``'AsyncSSH'`` and its version number.
        :param kex_algs: (optional)
            A list of allowed key exchange algorithms in the SSH handshake,
-           taken from :ref:`key exchange algorithms <KexAlgs>`,
+           taken from :ref:`key exchange algorithms <KexAlgs>`.
        :param encryption_algs: (optional)
            A list of encryption algorithms to use during the SSH handshake,
            taken from :ref:`encryption algorithms <EncryptionAlgs>`.
@@ -8866,12 +10088,35 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            `None` to disable compression. The server defaults to allowing
            either no compression or compression after auth, depending on
            what the client requests.
+       :param pubkey_signature_algs: (optional)
+           A list of public key algorithms allowed for public key
+           authentication, taken from :ref:`signature algorithms
+           <SignatureAlgs>` and :ref:`certificate algorithms <PublicKeyAlgs>`.
+           If no certificate algorithms are listed, certificates which use
+           any of the listed signature algorithms are also allowed.
+       :param hostbased_signature_algs: (optional)
+           A list of public key algorithms allowed for host-based
+           authentication, taken from :ref:`signature algorithms
+           <SignatureAlgs>` and :ref:`certificate algorithms <PublicKeyAlgs>`.
+           If no certificate algorithms are listed, certificates which use
+           any of the listed signature algorithms are also allowed.
        :param signature_algs: (optional)
-           A list of public key signature algorithms to use during the SSH
-           handshake, taken from :ref:`signature algorithms <SignatureAlgs>`.
+           Kept solely for backward compatibility with earlier releases,
+           with no corresponding config option. New code should use
+           ``pubkey_signature_algs`` and ``hostbased_signature_algs``
+           instead. When set, this is used for either of those which
+           isn't set by its own argument or config option.
+       :param ca_signature_algs: (optional)
+           A list of signature algorithms a certificate authority is
+           allowed to use when signing OpenSSH certificates, taken from
+           :ref:`CA signature algorithms <CASignatureAlgs>`.
        :param rekey_bytes: (optional)
-           The number of bytes which can be sent before the SSH session
-           key is renegotiated, defaulting to 1 GB.
+           The number of bytes which can be sent or received before the
+           SSH session key is renegotiated, defaulting to 1 GB. Sent and
+           received bytes are counted separately. Regardless of this
+           setting, keys are also renegotiated after 2^31 packets, after
+           1 GB with ciphers with an 8-byte block size, and after 2^32
+           blocks with ciphers with a 16-byte block size.
        :param rekey_seconds: (optional)
            The maximum time in seconds before the SSH session key is
            renegotiated, defaulting to 1 hour.
@@ -8890,7 +10135,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                .. note:: This timeout only applies after the SSH TCP
                          connection is established. To set a timeout
                          which includes establishing the TCP connection,
-                         use the `connect_timeout` argument above.
+                         use the ``connect_timeout`` argument above.
        :param keepalive_interval: (optional)
            The time in seconds to wait before sending a keepalive message
            if no data has been received from the client. This defaults to
@@ -8900,6 +10145,48 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            without getting a response before disconnecting a client.
            This defaults to 3, but only applies when keepalive_interval is
            non-zero.
+       :param max_startups: (optional)
+           The maximum number of connections accepted by :func:`listen`
+           which can be waiting to authenticate at once. Additional
+           connections are refused until one of these connections
+           authenticates or closes. This can be a single number, or a
+           string of the form "start:rate:full", which randomly refuses
+           new connections with a probability of rate percent once
+           start connections are waiting, increasing linearly until all
+           new connections are refused once full connections are waiting.
+           This defaults to "10:30:100". Setting this to `None` disables
+           the limit. Listeners started with the same options object
+           share these limits. Changing these limits with the
+           :meth:`update() <SSHAcceptor.update>` method of a listener
+           also changes them for other listeners sharing them, and
+           connections already waiting to authenticate continue to
+           count against the new limits.
+
+               .. note:: Servers with a high rate of incoming connections
+                         may need to raise this limit.
+       :param per_source_max_startups: (optional)
+           The maximum number of connections accepted by :func:`listen`
+           from a single source address which can be waiting to
+           authenticate at once, in addition to ``max_startups``. This
+           defaults to `None`, which disables the limit.
+       :param per_source_net_block_size: (optional)
+           The number of bits of IPv4 and IPv6 source addresses to group
+           together when applying ``per_source_max_startups``. This can be
+           a single number for IPv4, a string of the form "ipv4:ipv6", or
+           a tuple of the two values, defaulting to "32:128", which treats
+           each address separately.
+       :param max_auth_tries: (optional)
+           The maximum number of failed authentication attempts allowed
+           on a connection before it is closed, defaulting to 6. An
+           initial "none" authentication request isn't counted. Setting
+           this to `None` disables the limit.
+       :param max_sessions: (optional)
+           The maximum number of shell, exec, and subsystem sessions which
+           can be open at once on a connection, defaulting to 10. Requests
+           to open additional sessions are refused until one of the open
+           sessions closes. Setting this to 0 refuses all sessions while
+           still allowing forwarding, and setting it to `None` disables
+           the limit.
        :param tcp_keepalive: (optional)
            Whether or not to enable keepalive probes at the TCP level to
            detect broken connections, defaulting to `True`.
@@ -8916,10 +10203,10 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
            system resolver. If set to `True`, requests that don't involve
            a proxy tunnel or command will attempt to canonicalize the hostname
            using canonical_domains and rules in canonicalize_permitted_cnames.
-           If set to `'always'`, hostname canonicalization is also applied
+           If set to ``'always'``, hostname canonicalization is also applied
            to proxied requests.
        :param canonical_domains: (optional)
-           When canonicalize_hostname is set, this specifies list of domain
+           When canonicalize_hostname is set, this specifies a list of domain
            suffixes in which to search for the hostname.
        :param canonicalize_fallback_local: (optional)
            Whether or not to fall back to looking up the hostname against
@@ -8958,6 +10245,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
        :type server_host_keys: *see* :ref:`SpecifyingPrivateKeys`
        :type server_host_certs: *see* :ref:`SpecifyingCertificates`
+       :type server_host_key_algs: `str` or `list` of `str`
        :type send_server_host_keys: `bool`
        :type passphrase: `str` or `bytes`
        :type known_client_hosts: *see* :ref:`SpecifyingKnownHosts`
@@ -9000,16 +10288,25 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :type encryption_algs: `str` or `list` of `str`
        :type mac_algs: `str` or `list` of `str`
        :type compression_algs: `str` or `list` of `str`
+       :type pubkey_signature_algs: `str` or `list` of `str`
+       :type hostbased_signature_algs: `str` or `list` of `str`
        :type signature_algs: `str` or `list` of `str`
+       :type ca_signature_algs: `str` or `list` of `str`
        :type rekey_bytes: *see* :ref:`SpecifyingByteCounts`
        :type rekey_seconds: *see* :ref:`SpecifyingTimeIntervals`
        :type connect_timeout: *see* :ref:`SpecifyingTimeIntervals`
        :type login_timeout: *see* :ref:`SpecifyingTimeIntervals`
        :type keepalive_interval: *see* :ref:`SpecifyingTimeIntervals`
        :type keepalive_count_max: `int`
+       :type max_startups: `int`, `str`, or `None`
+       :type per_source_max_startups: `int` or `None`
+       :type per_source_net_block_size: `int`, `str`, or `tuple` of
+                                        two `int` values
+       :type max_auth_tries: `int` or `None`
+       :type max_sessions: `int` or `None`
        :type tcp_keepalive: `bool`
        :type utf8_decode_errors: `str`
-       :type canonicalize_hostname: `bool` or `'always'`
+       :type canonicalize_hostname: `bool` or ``'always'``
        :type canonical_domains: `list` of `str`
        :type canonicalize_fallback_local: `bool`
        :type canonicalize_max_dots: `int`
@@ -9052,6 +10349,21 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
     allow_scp: bool
     window: int
     max_pktsize: int
+    startup_limiter: Optional[_SSHStartupLimiter]
+    _derived_limiter: bool
+    max_auth_tries: Optional[int]
+    max_sessions: Optional[int]
+
+    def __init__(self, options: Optional[_Options] = None, **kwargs: object):
+        # Share the startup limiter of the options this is based on, so
+        # listeners started with the same options share their limits,
+        # unless these options set different limits
+        self.startup_limiter = getattr(options, 'startup_limiter', None)
+        self._derived_limiter = True
+
+        super().__init__(options, **kwargs)
+
+        self._derived_limiter = False
 
     # pylint: disable=arguments-renamed
     def prepare(self, # type: ignore
@@ -9077,7 +10389,11 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                 canonicalize_permitted_cnames: DefTuple[Sequence[str]] = (),
                 kex_algs: _AlgsArg = (), encryption_algs: _AlgsArg = (),
                 mac_algs: _AlgsArg = (), compression_algs: _AlgsArg = (),
-                signature_algs: _AlgsArg = (), host_based_auth: _AuthArg = (),
+                signature_algs: _AlgsArg = (),
+                pubkey_signature_algs: _AlgsArg = (),
+                hostbased_signature_algs: _AlgsArg = (),
+                ca_signature_algs: _AlgsArg = (),
+                host_based_auth: _AuthArg = (),
                 public_key_auth: _AuthArg = (), kbdint_auth: _AuthArg = (),
                 password_auth: _AuthArg = (),
                 x509_trusted_certs: CertListArg = (),
@@ -9089,8 +10405,15 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                 login_timeout: DefTuple[Union[float, str]] = (),
                 keepalive_interval: DefTuple[Union[float, str]] = (),
                 keepalive_count_max: DefTuple[int] = (),
+                max_startups: DefTuple[Union[None, int, str]] = (),
+                per_source_max_startups: DefTuple[Optional[int]] = (),
+                per_source_net_block_size:
+                    DefTuple[Union[int, str, Tuple[int, int]]] = (),
+                max_auth_tries: DefTuple[Optional[int]] = (),
+                max_sessions: DefTuple[Optional[int]] = (),
                 server_host_keys: KeyPairListArg = (),
                 server_host_certs: CertListArg = (),
+                server_host_key_algs: _AlgsArg = (),
                 send_server_host_keys: bool = False,
                 passphrase: Optional[BytesOrStr] = None,
                 known_client_hosts: KnownHostsArg = None,
@@ -9152,11 +10475,14 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                         canonicalize_fallback_local, canonicalize_max_dots,
                         canonicalize_permitted_cnames, kex_algs,
                         encryption_algs, mac_algs, compression_algs,
-                        signature_algs, host_based_auth, public_key_auth,
-                        kbdint_auth, password_auth, x509_trusted_certs,
-                        x509_trusted_cert_paths, x509_purposes,
-                        rekey_bytes, rekey_seconds, connect_timeout,
-                        login_timeout, keepalive_interval, keepalive_count_max)
+                        signature_algs, pubkey_signature_algs,
+                        hostbased_signature_algs, ca_signature_algs,
+                        host_based_auth, public_key_auth, kbdint_auth,
+                        password_auth,
+                        x509_trusted_certs, x509_trusted_cert_paths,
+                        x509_purposes, rekey_bytes, rekey_seconds,
+                        connect_timeout, login_timeout, keepalive_interval,
+                        keepalive_count_max)
 
         if server_host_keys == ():
             server_host_keys = cast(Sequence[str], config.get('HostKey'))
@@ -9168,11 +10494,30 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
         server_keys = load_keypairs(server_host_keys, passphrase,
                                     server_host_certs, loop=loop)
 
+        if server_host_key_algs in ((), 'default'):
+            server_host_key_algs = cast(_AlgsArg,
+                                        config.get('HostKeyAlgorithms', ()))
+
+        allowed_host_key_algs: Optional[Sequence[bytes]]
+
+        if server_host_key_algs in ((), 'default'):
+            allowed_host_key_algs = None
+        else:
+            allowed_host_key_algs = \
+                _select_host_key_algs(server_host_key_algs, (), [])
+
         self.server_host_keys = OrderedDict()
         self.all_server_host_keys = OrderedDict()
 
         for keypair in server_keys:
-            for alg in keypair.host_key_algorithms:
+            if allowed_host_key_algs is None:
+                host_key_algs = [alg for alg in keypair.host_key_algorithms
+                                 if alg not in _SHA1_RSA_HOST_KEY_ALGS]
+            else:
+                host_key_algs = [alg for alg in keypair.host_key_algorithms
+                                 if alg in allowed_host_key_algs]
+
+            for alg in host_key_algs:
                 if alg in self.server_host_keys and not send_server_host_keys:
                     raise ValueError('Multiple keys of type '
                                      f'{alg.decode("ascii")} found: '
@@ -9184,6 +10529,9 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
 
                 if send_server_host_keys:
                     self.all_server_host_keys[keypair.public_data] = keypair
+
+        if server_keys and not self.server_host_keys:
+            raise ValueError('No allowed server host key algorithms found')
 
         self.known_client_hosts = known_client_hosts
         self.trust_client_host = trust_client_host
@@ -9264,6 +10612,64 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
         self.window = window
         self.max_pktsize = max_pktsize
 
+        # Startup limits are only read when a listener is created, and
+        # aren't changed when the config is reloaded for a connection
+        if not reload:
+            if max_startups == ():
+                max_startups = cast(Optional[str], config.get(
+                    'MaxStartups', _DEFAULT_MAX_STARTUPS))
+
+            if per_source_max_startups == ():
+                per_source_max_startups = cast(Optional[int], config.get(
+                    'PerSourceMaxStartups', None))
+
+            if per_source_net_block_size == ():
+                per_source_net_block_size = cast(str, config.get(
+                    'PerSourceNetBlockSize',
+                    _DEFAULT_PER_SOURCE_NET_BLOCK_SIZE))
+
+            limits = (
+                _parse_max_startups(
+                    cast(Union[None, int, str], max_startups)),
+                _parse_per_source_max_startups(
+                    cast(Optional[int], per_source_max_startups)),
+                _parse_net_block_size(
+                    cast(Union[int, str, Tuple[int, int]],
+                         per_source_net_block_size)))
+
+            if not limits[0] and not limits[1]:
+                self.startup_limiter = None
+            elif not self.startup_limiter or \
+                    (self._derived_limiter and
+                     self.startup_limiter.limits != limits):
+                self.startup_limiter = _SSHStartupLimiter(limits)
+            elif self.startup_limiter.limits != limits:
+                # Update limits in place on an update() call, so the
+                # connections already waiting are still counted
+                self.startup_limiter.set_limits(limits)
+
+        if max_auth_tries == ():
+            max_auth_tries = cast(int, config.get('MaxAuthTries',
+                                                  _DEFAULT_MAX_AUTH_TRIES))
+
+        max_auth_tries: Optional[int]
+
+        if max_auth_tries is not None and max_auth_tries <= 0:
+            raise ValueError(f'Invalid max auth tries: {max_auth_tries}')
+
+        self.max_auth_tries = max_auth_tries
+
+        if max_sessions == ():
+            max_sessions = cast(int, config.get('MaxSessions',
+                                                _DEFAULT_MAX_SESSIONS))
+
+        max_sessions: Optional[int]
+
+        if max_sessions is not None and max_sessions < 0:
+            raise ValueError(f'Invalid max sessions: {max_sessions}')
+
+        self.max_sessions = max_sessions
+
 
 @async_context_manager
 async def run_client(sock: socket.socket, config: DefTuple[ConfigPaths] = (),
@@ -9283,12 +10689,12 @@ async def run_client(sock: socket.socket, config: DefTuple[ConfigPaths] = (),
            configuration will be used as a fallback to override the
            defaults for settings which are not explicitly specified using
            AsyncSSH's configuration options. If no paths are specified and
-           no config paths were set when constructing the `options`
+           no config paths were set when constructing the ``options``
            argument (if any), an attempt will be made to load the
            configuration from the file :file:`.ssh/config`. If this
            argument is explicitly set to `None`, no new configuration
            files will be loaded, but any configuration loaded when
-           constructing the `options` argument will still apply. See
+           constructing the ``options`` argument will still apply. See
            :ref:`SupportedClientConfigOptions` for details on what
            configuration options are currently supported.
        :param options: (optional)
@@ -9386,7 +10792,7 @@ async def connect(host = '', port: DefTuple[int] = (), *,
 
            1. The connection is established and an instance of
               :class:`SSHClientConnection` is created to represent it.
-           2. The `client_factory` is called without arguments and should
+           2. The ``client_factory`` is called without arguments and should
               return an instance of :class:`SSHClient` or a subclass.
            3. The client object is tied to the connection and its
               :meth:`connection_made() <SSHClient.connection_made>` method
@@ -9438,18 +10844,18 @@ async def connect(host = '', port: DefTuple[int] = (), *,
        :param sock: (optional)
            An existing already-connected socket to run SSH over, instead of
            opening up a new connection. When this is specified, none of
-           host, port family, flags, or local_addr should be specified.
+           host, port, family, flags, or local_addr should be specified.
        :param config: (optional)
            Paths to OpenSSH client configuration files to load. This
            configuration will be used as a fallback to override the
            defaults for settings which are not explicitly specified using
            AsyncSSH's configuration options. If no paths are specified and
-           no config paths were set when constructing the `options`
+           no config paths were set when constructing the ``options``
            argument (if any), an attempt will be made to load the
            configuration from the file :file:`.ssh/config`. If this
            argument is explicitly set to `None`, no new configuration
            files will be loaded, but any configuration loaded when
-           constructing the `options` argument will still apply. See
+           constructing the ``options`` argument will still apply. See
            :ref:`SupportedClientConfigOptions` for details on what
            configuration options are currently supported.
        :param options: (optional)
@@ -9460,7 +10866,7 @@ async def connect(host = '', port: DefTuple[int] = (), *,
        :type port: `int`
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type local_addr: tuple of `str` and `int`
        :type sock: :class:`socket.socket` or `None`
        :type config: `list` of `str`
@@ -9506,7 +10912,7 @@ async def connect_reverse(
        start up a reverse-direction SSH client.
 
        Arguments to this function are the same as :func:`connect`, except
-       that the `options` are of type :class:`SSHServerConnectionOptions`
+       that the ``options`` are of type :class:`SSHServerConnectionOptions`
        instead of :class:`SSHClientConnectionOptions`.
 
        :param host: (optional)
@@ -9544,7 +10950,7 @@ async def connect_reverse(
        :param sock: (optional)
            An existing already-connected socket to run SSH over, instead of
            opening up a new connection. When this is specified, none of
-           host, port family, flags, or local_addr should be specified.
+           host, port, family, flags, or local_addr should be specified.
        :param config: (optional)
            Paths to OpenSSH server configuration files to load. This
            configuration will be used as a fallback to override the
@@ -9561,7 +10967,7 @@ async def connect_reverse(
        :type port: `int`
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type local_addr: tuple of `str` and `int`
        :type sock: :class:`socket.socket` or `None`
        :type config: `list` of `str`
@@ -9679,7 +11085,7 @@ async def listen(host = '', port: DefTuple[int] = (), *,
        :type port: `int`
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type backlog: `int`
        :type sock: :class:`socket.socket` or `None`
        :type reuse_address: `bool` or `None`
@@ -9696,7 +11102,8 @@ async def listen(host = '', port: DefTuple[int] = (), *,
     def conn_factory() -> SSHServerConnection:
         """Return an SSH server connection factory"""
 
-        return SSHServerConnection(loop, new_options, acceptor, error_handler)
+        return SSHServerConnection(loop, new_options, acceptor, error_handler,
+                                   limit_startups=True)
 
     loop = asyncio.get_event_loop()
 
@@ -9735,7 +11142,7 @@ async def listen_reverse(host = '', port: DefTuple[int] = (), *,
        reverse-direction SSH server.
 
        Arguments to this function are the same as :func:`listen`, except
-       that the `options` are of type :class:`SSHClientConnectionOptions`
+       that the ``options`` are of type :class:`SSHClientConnectionOptions`
        instead of :class:`SSHServerConnectionOptions`.
 
        The return value is an :class:`SSHAcceptor` which can be used to
@@ -9777,6 +11184,7 @@ async def listen_reverse(host = '', port: DefTuple[int] = (), *,
        :param sock: (optional)
            A pre-existing socket to use instead of creating and binding
            a new socket. When this is specified, host and port should not
+           be specified.
        :param reuse_address: (optional)
            Whether or not to reuse a local socket in the TIME_WAIT state
            without waiting for its natural timeout to expire. If not
@@ -9802,12 +11210,12 @@ async def listen_reverse(host = '', port: DefTuple[int] = (), *,
            configuration will be used as a fallback to override the
            defaults for settings which are not explicitly specified using
            AsyncSSH's configuration options. If no paths are specified and
-           no config paths were set when constructing the `options`
+           no config paths were set when constructing the ``options``
            argument (if any), an attempt will be made to load the
            configuration from the file :file:`.ssh/config`. If this
            argument is explicitly set to `None`, no new configuration
            files will be loaded, but any configuration loaded when
-           constructing the `options` argument will still apply. See
+           constructing the ``options`` argument will still apply. See
            :ref:`SupportedClientConfigOptions` for details on what
            configuration options are currently supported.
        :param options: (optional)
@@ -9818,7 +11226,7 @@ async def listen_reverse(host = '', port: DefTuple[int] = (), *,
        :type port: `int`
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type backlog: `int`
        :type sock: :class:`socket.socket` or `None`
        :type reuse_address: `bool` or `None`
@@ -9860,12 +11268,12 @@ async def create_connection(client_factory: _ClientFactory,
 
        This is a coroutine which wraps around :func:`connect`, providing
        backward compatibility with older AsyncSSH releases. The only
-       differences are that the `client_factory` argument is the first
+       differences are that the ``client_factory`` argument is the first
        positional argument in this call rather than being a keyword argument
        or specified via an :class:`SSHClientConnectionOptions` object and
        the return value is a tuple of an :class:`SSHClientConnection` and
        :class:`SSHClient` rather than just the connection, mirroring
-       :meth:`asyncio.AbstractEventLoop.create_connection`.
+       :meth:`loop.create_connection() <asyncio.loop.create_connection>`.
 
        :returns: An :class:`SSHClientConnection` and :class:`SSHClient`
 
@@ -9885,10 +11293,10 @@ async def create_server(server_factory: _ServerFactory,
 
        This is a coroutine which wraps around :func:`listen`, providing
        backward compatibility with older AsyncSSH releases. The only
-       difference is that the `server_factory` argument is the first
+       difference is that the ``server_factory`` argument is the first
        positional argument in this call rather than being a keyword argument
        or specified via an :class:`SSHServerConnectionOptions` object,
-       mirroring :meth:`asyncio.AbstractEventLoop.create_server`.
+       mirroring :meth:`loop.create_server() <asyncio.loop.create_server>`.
 
     """
 
@@ -9964,10 +11372,10 @@ async def get_server_host_key(
        :param sock: (optional)
            An existing already-connected socket to run SSH over, instead of
            opening up a new connection. When this is specified, none of
-           host, port family, flags, or local_addr should be specified.
+           host, port, family, flags, or local_addr should be specified.
        :param client_version: (optional)
            An ASCII string to advertise to the SSH server as the version of
-           this client, defaulting to `'AsyncSSH'` and its version number.
+           this client, defaulting to ``'AsyncSSH'`` and its version number.
        :param kex_algs: (optional)
            A list of allowed key exchange algorithms in the SSH handshake,
            taken from :ref:`key exchange algorithms <KexAlgs>`
@@ -9980,12 +11388,12 @@ async def get_server_host_key(
            configuration will be used as a fallback to override the
            defaults for settings which are not explicitly specified using
            AsyncSSH's configuration options. If no paths are specified and
-           no config paths were set when constructing the `options`
+           no config paths were set when constructing the ``options``
            argument (if any), an attempt will be made to load the
            configuration from the file :file:`.ssh/config`. If this
            argument is explicitly set to `None`, no new configuration
            files will be loaded, but any configuration loaded when
-           constructing the `options` argument will still apply. See
+           constructing the ``options`` argument will still apply. See
            :ref:`SupportedClientConfigOptions` for details on what
            configuration options are currently supported.
        :param options: (optional)
@@ -9998,7 +11406,7 @@ async def get_server_host_key(
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type proxy_command: `str` or `list` of `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type local_addr: tuple of `str` and `int`
        :type sock: :class:`socket.socket` or `None`
        :type client_version: `str`
@@ -10107,10 +11515,10 @@ async def get_server_auth_methods(
        :param sock: (optional)
            An existing already-connected socket to run SSH over, instead of
            opening up a new connection. When this is specified, none of
-           host, port family, flags, or local_addr should be specified.
+           host, port, family, flags, or local_addr should be specified.
        :param client_version: (optional)
            An ASCII string to advertise to the SSH server as the version of
-           this client, defaulting to `'AsyncSSH'` and its version number.
+           this client, defaulting to ``'AsyncSSH'`` and its version number.
        :param kex_algs: (optional)
            A list of allowed key exchange algorithms in the SSH handshake,
            taken from :ref:`key exchange algorithms <KexAlgs>`
@@ -10123,25 +11531,25 @@ async def get_server_auth_methods(
            configuration will be used as a fallback to override the
            defaults for settings which are not explicitly specified using
            AsyncSSH's configuration options. If no paths are specified and
-           no config paths were set when constructing the `options`
+           no config paths were set when constructing the ``options``
            argument (if any), an attempt will be made to load the
            configuration from the file :file:`.ssh/config`. If this
            argument is explicitly set to `None`, no new configuration
            files will be loaded, but any configuration loaded when
-           constructing the `options` argument will still apply. See
+           constructing the ``options`` argument will still apply. See
            :ref:`SupportedClientConfigOptions` for details on what
            configuration options are currently supported.
        :param options: (optional)
            Options to use when establishing the SSH client connection used
-           to retrieve the server host key. These options can be specified
-           either through this parameter or as direct keyword arguments to
-           this function.
+           to retrieve the server's auth methods. These options can be
+           specified either through this parameter or as direct keyword
+           arguments to this function.
        :type host: `str`
        :type port: `int`
        :type tunnel: :class:`SSHClientConnection` or `str`
        :type proxy_command: `str` or `list` of `str`
        :type family: `socket.AF_UNSPEC`, `socket.AF_INET`, or `socket.AF_INET6`
-       :type flags: flags to pass to :meth:`getaddrinfo() <socket.getaddrinfo>`
+       :type flags: flags to pass to :func:`getaddrinfo() <socket.getaddrinfo>`
        :type local_addr: tuple of `str` and `int`
        :type sock: :class:`socket.socket` or `None`
        :type client_version: `str`

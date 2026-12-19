@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import shlex
 import shutil
@@ -49,14 +50,42 @@ def _commit(repo: Path, *paths: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-@pytest.fixture
-def change_repo(tmp_path: Path) -> tuple[Path, str]:
-    repo = tmp_path / "source"
+@functools.lru_cache(maxsize=1)
+def _bash_executable() -> str:
+    if os.name == "nt":
+        # Resolve Git for Windows' Bash instead of the system WSL launcher.
+        git_exec_path = Path(
+            subprocess.run(
+                ["git", "--exec-path"],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=_environment(),
+                timeout=SUBPROCESS_TIMEOUT_SECONDS,
+            ).stdout.strip()
+        )
+        return str(git_exec_path.parents[2] / "bin/bash.exe")
+    bash = shutil.which("bash")
+    assert bash is not None
+    return bash
+
+
+@pytest.fixture(scope="module")
+def _change_repo_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
+    repo = tmp_path_factory.mktemp("change_repo_template") / "source"
     repo.mkdir()
     _git(repo, "init", "--initial-branch=main")
     _git(repo, "config", "user.name", "Change detection test")
     _git(repo, "config", "user.email", "change-test@example.invalid")
     return repo, _commit(repo)
+
+
+@pytest.fixture
+def change_repo(tmp_path: Path, _change_repo_template: tuple[Path, str]) -> tuple[Path, str]:
+    template_repo, base = _change_repo_template
+    repo = tmp_path / "source"
+    shutil.copytree(template_repo, repo)
+    return repo, base
 
 
 def _detect(
@@ -68,13 +97,7 @@ def _detect(
     extra_env: dict[str, str] | None = None,
     bash_args: list[str] | None = None,
 ) -> bool:
-    if os.name == "nt":
-        # Resolve Git for Windows' Bash instead of the system WSL launcher.
-        git_exec_path = Path(_git(repo, "--exec-path"))
-        bash = str(git_exec_path.parents[2] / "bin/bash.exe")
-    else:
-        bash = shutil.which("bash")
-        assert bash is not None
+    bash = _bash_executable()
     output = repo.parent / "github-output"
     output.write_text("", encoding="utf-8")
     env = _environment()
@@ -169,6 +192,33 @@ def test_mixed_push_builds_docs_and_checks_code_without_deploying(
     assert _detect(repo, "docs", base, head)
     assert not _detect(repo, "docs-only", base, head)
     assert not _detect(repo, "docs-deploy", base, head)
+
+
+@pytest.mark.parametrize(
+    ("paths", "deploy"),
+    [
+        (("docs/tools.md", "examples/basic.py"), True),
+        (("mkdocs.yml", "examples/basic.py"), True),
+        (("docs/tools.md", "examples/basic.py", "tests/test_tool_pattern_examples.py"), True),
+        (("docs/tools.md", "examples/basic.py", "tests/test_redis_session_example.py"), True),
+        (("docs/tools.md", "tests/test_tool_pattern_examples.py"), False),
+        (("examples/basic.py", "tests/test_tool_pattern_examples.py"), False),
+        (("docs/tools.md", "examples/basic.py", "src/agents/run.py"), False),
+        (("docs/tools.md", "examples/basic.py", "tests/test_other.py"), False),
+        (("docs/tools.md", "examples/basic.py", "tests/nested/test_tool_examples.py"), False),
+        (("docs/tools.md", "examples/basic.py", "tests/test_tool_examples.py.bak"), False),
+        (("docs/tools.md", "examples/basic.py", "README.md"), False),
+    ],
+)
+def test_docs_deploy_allows_examples_and_accompanying_example_tests(
+    change_repo: tuple[Path, str], paths: tuple[str, ...], deploy: bool
+) -> None:
+    repo, base = change_repo
+    head = _commit(repo, *paths)
+
+    assert _detect(repo, "code", base, head)
+    assert not _detect(repo, "docs-only", base, head)
+    assert _detect(repo, "docs-deploy", base, head) is deploy
 
 
 @pytest.mark.parametrize(
@@ -338,6 +388,15 @@ def test_docs_workflow_requires_positive_detector_evidence(change_repo: tuple[Pa
     base = _commit(repo)
     head = _commit(repo, "docs/index.md")
     bash_args = ["-euo", "pipefail", "-c", detection["run"]]
+    assert _detect(
+        repo,
+        "",
+        "",
+        "",
+        extra_env={"GITHUB_EVENT_NAME": "push", "BASE_SHA": base, "HEAD_SHA": head},
+        bash_args=bash_args,
+    )
+    head = _commit(repo, "examples/basic.py", "tests/test_tool_pattern_examples.py")
     assert _detect(
         repo,
         "",

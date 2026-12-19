@@ -10,6 +10,7 @@ from ldclient.impl.datasourcev2.async_polling import (
     AsyncPollingDataSource,
     PollingResult
 )
+from ldclient.impl.datasourcev2.polling_common import PollingResponse
 from ldclient.impl.util import (
     _LD_ENVID_HEADER,
     _LD_FD_FALLBACK_HEADER,
@@ -78,7 +79,7 @@ def test_name():
 @pytest.mark.asyncio
 async def test_fetch_success():
     change_set = _valid_change_set()
-    src = _make_source([_Success(value=(change_set, {_LD_ENVID_HEADER: "env1"}))])
+    src = _make_source([_Success(value=PollingResponse(change_set, {_LD_ENVID_HEADER: "env1"}))])
 
     result = await src.fetch(_ss())
     assert isinstance(result, _Success)
@@ -118,7 +119,7 @@ async def test_fetch_unrecoverable_error():
 
 @pytest.mark.asyncio
 async def test_fetch_no_changes():
-    src = _make_source([_Success(value=(ChangeSetBuilder.no_changes(), {}))])
+    src = _make_source([_Success(value=PollingResponse(ChangeSetBuilder.no_changes(), {}))])
 
     result = await src.fetch(_ss())
     assert isinstance(result, _Success)
@@ -139,7 +140,7 @@ async def test_fetch_requester_exception_is_caught():
 @pytest.mark.asyncio
 async def test_sync_yields_valid_update():
     change_set = _valid_change_set()
-    src = _make_source([_Success(value=(change_set, {_LD_ENVID_HEADER: "env1"}))], poll_interval=60)
+    src = _make_source([_Success(value=PollingResponse(change_set, {_LD_ENVID_HEADER: "env1"}))], poll_interval=60)
 
     gen = src.sync(_ss())
     update = await gen.__anext__()
@@ -166,13 +167,31 @@ async def test_sync_yields_interrupted_on_recoverable_error():
 
 
 @pytest.mark.asyncio
-async def test_sync_yields_off_on_unrecoverable_error():
+async def test_sync_reports_unexpected_failure_and_stops_on_unexpected_error():
     src = _make_source([_Fail(error="401", exception=UnsuccessfulResponseException(401))], poll_interval=60)
 
+    # Run the synchronizer until it stops.
     updates = [update async for update in src.sync(_ss())]
 
+    # It stops after one update that reports an unexpected failure.
     assert len(updates) == 1
-    assert updates[0].state == DataSourceState.OFF
+    assert updates[0].state == DataSourceState.INTERRUPTED
+    assert updates[0].unexpected_failure is True
+
+
+@pytest.mark.asyncio
+async def test_sync_second_successful_poll_in_a_row_meets_reset_threshold():
+    success = _Success(value=PollingResponse(ChangeSetBuilder.no_changes(), {}))
+    failure = _Fail(error="500", exception=UnsuccessfulResponseException(500))
+    src = _make_source([success, failure, success, success, success])
+
+    # Poll five times: a success, a failure, then three successes.
+    gen = src.sync(_ss())
+    updates = [await gen.__anext__() for _ in range(5)]
+    await gen.aclose()
+
+    # Only the second success in a row meets the threshold.
+    assert [u.reset_threshold_met for u in updates] == [False, False, False, True, False]
 
 
 @pytest.mark.asyncio
@@ -210,7 +229,8 @@ async def test_sync_fallback_to_fdv1_on_error():
     updates = [update async for update in src.sync(_ss())]
 
     assert len(updates) == 1
-    assert updates[0].state == DataSourceState.OFF
+    assert updates[0].state == DataSourceState.INTERRUPTED
+    assert updates[0].unexpected_failure is True
     assert updates[0].fallback_to_fdv1 is True
     assert updates[0].environment_id == 'env1'
 
@@ -219,7 +239,7 @@ async def test_sync_fallback_to_fdv1_on_error():
 async def test_sync_fallback_to_fdv1_on_success():
     change_set = _valid_change_set()
     headers = {_LD_FD_FALLBACK_HEADER: 'true'}
-    src = _make_source([_Success(value=(change_set, headers))], poll_interval=60)
+    src = _make_source([_Success(value=PollingResponse(change_set, headers))], poll_interval=60)
 
     gen = src.sync(_ss())
     update = await gen.__anext__()
@@ -231,7 +251,7 @@ async def test_sync_fallback_to_fdv1_on_success():
 
 @pytest.mark.asyncio
 async def test_sync_interval_is_respected():
-    requester = MockPollingRequester([_Success(value=(_valid_change_set(), {}))])
+    requester = MockPollingRequester([_Success(value=PollingResponse(_valid_change_set(), {}))])
     src = AsyncPollingDataSource(poll_interval=0.1, requester=requester)
 
     updates = []
@@ -247,7 +267,7 @@ async def test_sync_interval_is_respected():
 
 @pytest.mark.asyncio
 async def test_stop_halts_sync():
-    src = _make_source([_Success(value=(_valid_change_set(), {}))], poll_interval=60)
+    src = _make_source([_Success(value=PollingResponse(_valid_change_set(), {}))], poll_interval=60)
 
     updates = []
     first_update_received = asyncio.Event()
@@ -272,7 +292,7 @@ async def test_sync_recoverable_error_continues_polling():
     src = _make_source(
         [
             _Fail(error="500", exception=UnsuccessfulResponseException(500)),
-            _Success(value=(change_set, {})),
+            _Success(value=PollingResponse(change_set, {})),
         ],
         poll_interval=0.01,
     )
@@ -299,7 +319,7 @@ async def test_requester_is_closed_after_stop():
         async def close(self) -> None:
             self.closed = True
 
-    requester = CloseTrackingRequester([_Success(value=(_valid_change_set(), {}))])
+    requester = CloseTrackingRequester([_Success(value=PollingResponse(_valid_change_set(), {}))])
     src = AsyncPollingDataSource(poll_interval=60, requester=requester)
 
     first_update_received = asyncio.Event()
@@ -326,7 +346,7 @@ async def test_sync_requester_exception_interrupts_and_recovers():
             if not self._raised:
                 self._raised = True
                 raise ConnectionError("connection refused")
-            return _Success(value=(_valid_change_set(), {}))
+            return _Success(value=PollingResponse(_valid_change_set(), {}))
 
         async def close(self) -> None:
             pass
@@ -350,7 +370,7 @@ async def test_sync_requester_exception_interrupts_and_recovers():
 
 @pytest.mark.asyncio
 async def test_sync_does_not_poll_when_stopped_before_it_starts():
-    requester = MockPollingRequester([_Success(value=(_valid_change_set(), {}))])
+    requester = MockPollingRequester([_Success(value=PollingResponse(_valid_change_set(), {}))])
     src = AsyncPollingDataSource(poll_interval=0.01, requester=requester)
 
     await src.stop()

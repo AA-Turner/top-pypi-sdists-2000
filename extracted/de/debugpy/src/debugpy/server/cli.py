@@ -297,6 +297,9 @@ def parse_args_helper(
             raise ValueError("duplicate switch from environment: " + switch)
         # if we're parsing from the environment, and we've already seen the switch on the command line, skip it, since command line takes precedence
         elif isFromEnvironment and switch in seenFromCommandLine:
+            # also skip the switch's value, if any, so it isn't parsed as a switch or target
+            if switch and placeholder is not None:
+                next(iterator, None)
             continue
         # otherwise, the switch is new, so add it to the appropriate set
         else:
@@ -425,7 +428,10 @@ def run_code():
         log.describe_environment("Pre-launch environment:")
         log.info("Running code:\n\n{0}", options.target)
 
-        eval(code, {})
+        # Like "python -c", run the code as the __main__ module, so that __name__ is
+        # "__main__" and the classes and functions it defines can be pickled.
+        with runpy._TempModule("__main__") as main_module:
+            eval(code, main_module.module.__dict__)
     else:
         log.error("No target to run.")
 
@@ -449,6 +455,8 @@ def attach_to_pid():
     }
     setup = encode(json.dumps(setup))
 
+    # __import__ rather than an import statement, which PEP 810 lazy imports could
+    # defer past `del sys.path[0]`. The name is encoded because pydevd rejects quotes.
     python_code = """
 import codecs;
 import json;
@@ -460,7 +468,7 @@ script_dir = decode({script_dir});
 setup = json.loads(decode({setup}));
 
 sys.path.insert(0, script_dir);
-import attach_pid_injected;
+attach_pid_injected = __import__(decode({module}));
 del sys.path[0];
 
 attach_pid_injected.attach(setup);
@@ -468,7 +476,9 @@ attach_pid_injected.attach(setup);
     python_code = (
         python_code.replace("\r", "")
         .replace("\n", "")
-        .format(script_dir=script_dir, setup=setup)
+        .format(
+            script_dir=script_dir, setup=setup, module=encode("attach_pid_injected")
+        )
     )
 
     # attempt pep 768 style code injection

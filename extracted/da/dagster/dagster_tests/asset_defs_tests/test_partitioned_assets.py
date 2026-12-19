@@ -208,13 +208,12 @@ def test_access_partition_keys_from_context_direct_invocation():
     def partitioned_asset(context: AssetExecutionContext):
         assert context.partition_key == "a"
 
-    context = dg.build_asset_context(partition_key="a")
+    with dg.build_asset_context(partition_key="a") as context:
+        # check unbound context
+        assert context.partition_key == "a"
 
-    # check unbound context
-    assert context.partition_key == "a"
-
-    # check bound context
-    partitioned_asset(context)
+        # check bound context
+        partitioned_asset(context)
 
     # check failure for non-partitioned asset
     @dg.asset
@@ -224,8 +223,8 @@ def test_access_partition_keys_from_context_direct_invocation():
         ):
             _ = context.partition_key
 
-    context = dg.build_asset_context()
-    non_partitioned_asset(context)
+    with dg.build_asset_context() as context:
+        non_partitioned_asset(context)
 
 
 def test_access_partition_keys_from_context_only_one_asset_partitioned():
@@ -280,7 +279,7 @@ def test_access_partition_keys_from_context_only_one_asset_partitioned():
 
 def test_output_context_asset_partitions_time_window():
     class MyIOManager(dg.IOManager):
-        def handle_output(self, context, _obj):  # ty: ignore[invalid-method-override]
+        def handle_output(self, context, _obj):  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
             assert context.asset_partitions_time_window == dg.TimeWindow(
                 parse_time_string("2021-06-06"), parse_time_string("2021-06-07")
             )
@@ -303,7 +302,7 @@ def test_input_context_asset_partitions_time_window():
     partitions_def = dg.DailyPartitionsDefinition(start_date="2021-05-05")
 
     class MyIOManager(dg.IOManager):
-        def handle_output(self, context, _obj):  # ty: ignore[invalid-method-override]
+        def handle_output(self, context, _obj):  # ty: ignore[incompatible-method-override, lost-keyword-for-regular-parameter]
             assert context.asset_partitions_time_window == dg.TimeWindow(
                 parse_time_string("2021-06-06"), parse_time_string("2021-06-07")
             )

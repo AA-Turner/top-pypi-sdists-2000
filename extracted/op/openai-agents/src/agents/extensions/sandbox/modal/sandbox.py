@@ -75,7 +75,6 @@ from ....sandbox.session.pty_types import (
     process_id_to_prune_from_meta,
     resolve_pty_write_yield_time_ms,
 )
-from ....sandbox.session.runtime_helpers import RESOLVE_WORKSPACE_PATH_HELPER, RuntimeHelperScript
 from ....sandbox.session.sandbox_client import BaseSandboxClient, BaseSandboxClientOptions
 from ....sandbox.snapshot import SnapshotBase, SnapshotSpec, resolve_snapshot
 from ....sandbox.types import ExecResult, ExposedPortEndpoint, User
@@ -86,7 +85,11 @@ from ....sandbox.util.retry import (
     iter_exception_chain,
     retry_async,
 )
-from ....sandbox.util.tar_utils import UnsafeTarMemberError, validate_tar_bytes
+from ....sandbox.util.tar_utils import (
+    UnsafeTarMemberError,
+    prepare_tar_bytes_for_hydration,
+    validate_tar_bytes,
+)
 from ....sandbox.workspace_paths import (
     coerce_posix_path,
     posix_path_as_path,
@@ -543,9 +546,6 @@ class ModalSandboxSession(BaseSandboxSession):
 
     async def _validate_path_access(self, path: Path | str, *, for_write: bool = False) -> Path:
         return await self._validate_remote_path_access(path, for_write=for_write)
-
-    def _runtime_helpers(self) -> tuple[RuntimeHelperScript, ...]:
-        return (RESOLVE_WORKSPACE_PATH_HELPER,)
 
     def _current_runtime_helper_cache_key(self) -> object | None:
         return self.state.sandbox_id
@@ -2050,7 +2050,7 @@ class ModalSandboxSession(BaseSandboxSession):
             raise WorkspaceArchiveWriteError(path=root, context={"reason": "non_bytes_tar_payload"})
 
         try:
-            # `raw` is handed to `tar xf -` unchanged below, so validation cannot drop
+            # The archive handed to `tar xf -` retains every member, so validation cannot drop
             # a member: whatever it waves through, the extractor writes. Skipping the
             # ephemeral paths would therefore let a member under one of them past
             # member-type and link validation and still create it, so reject them
@@ -2090,6 +2090,7 @@ class ModalSandboxSession(BaseSandboxSession):
                 )
 
         try:
+            raw = prepare_tar_bytes_for_hydration(bytes(raw))
             await asyncio.wait_for(_run_extract(), timeout=60.0)
         except WorkspaceArchiveWriteError:
             raise

@@ -111,10 +111,10 @@ def test_locale_de() -> None:
     ("expression", "expected"),
     [
         ("* 0-7,19-23 * * *", "Ogni minuto, dalle 00:00 alle 07:59 e dalle 19:00 alle 23:59"),
-        ("0 8,12-14 * * *", "Alle 08:00 e dalle 12:00 alle 14:59"),
-        ("0 12-14,8 * * *", "Dalle 12:00 alle 14:59 e alle 08:00"),
-        ("0 6-7,12,18 * * *", "Dalle 06:00 alle 07:59, alle 12:00, e alle 18:00"),
-        ("0 6,12-14,18 * * *", "Alle 06:00, dalle 12:00 alle 14:59, e alle 18:00"),
+        ("0 8,12-14 * * *", "Al 0 minuto passata l'ora, alle 08:00 e dalle 12:00 alle 14:59"),
+        ("0 12-14,8 * * *", "Al 0 minuto passata l'ora, dalle 12:00 alle 14:59 e alle 08:00"),
+        ("0 6-7,12,18 * * *", "Al 0 minuto passata l'ora, dalle 06:00 alle 07:59, alle 12:00, e alle 18:00"),
+        ("0 6,12-14,18 * * *", "Al 0 minuto passata l'ora, alle 06:00, dalle 12:00 alle 14:59, e alle 18:00"),
         ("* 12-14,8 * * *", "Ogni minuto, dalle 12:00 alle 14:59 e alle 08:00"),
         ("*/5 8,12 * * *", "Ogni 5 minuti, alle 08:00 e 12:00"),
         ("0,30 6-17 * * *", "Al 0 e 30 minuto passata l'ora, tra le 06:00 e le 17:59"),
@@ -285,3 +285,26 @@ def test_translations_add_no_stray_space(locale_code: str, expression: str, expe
     description = descriptor.get_description()
     assert expected in description
     assert description == description.strip()
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("locale_code", "expression", "expected"),
+    [
+        ("pt_PT", "0 9 LW * *", "no último dia útil do mês"),
+        ("pt_PT", "0 9 1W * *", "no primeiro dia útil do mês"),
+        ("pt_PT", "0 9 15W * *", "no dia útil mais próximo do dia 15 do mês"),
+        ("fa_IR", "0 9 LW * *", "در آخرین روز کاری ماه"),
+        ("fa_IR", "0 9 1W * *", "در اولین روز کاری ماه"),
+        ("fa_IR", "0 9 15W * *", "در روز کاری نزدیک به روز 15 ماه"),
+        ("he_IL", "0 9 1W * *", "ביום העבודה הראשון של החודש"),
+        ("he_IL", "0 9 15W * *", "ביום העבודה הקרוב ל-15 של החודש"),
+        ("cs_CZ", "0 9 1W * *", "v první všední den měsíce"),
+        ("vi_VN", "0 9 LW * *", "vào ngày làm việc cuối cùng của tháng"),
+        ("vi_VN", "0 9 1W * *", "vào ngày làm việc đầu tiên của tháng"),
+        ("vi_VN", "0 9 15W * *", "vào ngày làm việc gần ngày 15 nhất của tháng"),
+    ],
+)
+def test_w_is_a_working_day(locale_code: str, expression: str, expected: str) -> None:
+    # W is the nearest Monday to Friday, not a day of the week in general.
+    descriptor = ExpressionDescriptor(expression, locale_code=locale_code, use_24hour_time_format=True)
+    assert expected in descriptor.get_description()

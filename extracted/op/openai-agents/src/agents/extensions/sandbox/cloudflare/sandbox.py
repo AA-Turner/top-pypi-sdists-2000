@@ -70,12 +70,15 @@ from ....sandbox.session.pty_types import (
     process_id_to_prune_from_meta,
     resolve_pty_write_yield_time_ms,
 )
-from ....sandbox.session.runtime_helpers import RESOLVE_WORKSPACE_PATH_HELPER, RuntimeHelperScript
 from ....sandbox.session.sandbox_client import BaseSandboxClient, BaseSandboxClientOptions
 from ....sandbox.snapshot import SnapshotBase, SnapshotSpec, resolve_snapshot
 from ....sandbox.types import ExecResult, ExposedPortEndpoint, User
 from ....sandbox.util.retry import retry_async
-from ....sandbox.util.tar_utils import UnsafeTarMemberError, validate_tar_bytes
+from ....sandbox.util.tar_utils import (
+    UnsafeTarMemberError,
+    prepare_tar_bytes_for_hydration,
+    validate_tar_bytes,
+)
 from ....sandbox.workspace_paths import coerce_posix_path, posix_path_as_path, sandbox_path_str
 
 _DEFAULT_EXEC_TIMEOUT_S = 30.0
@@ -472,9 +475,6 @@ class CloudflareSandboxSession(BaseSandboxSession):
         else:
             ws_base = base
         return f"{ws_base}/v1/sandbox/{self.state.sandbox_id}/pty?cols={cols}&rows={rows}"
-
-    def _runtime_helpers(self) -> tuple[RuntimeHelperScript, ...]:
-        return (RESOLVE_WORKSPACE_PATH_HELPER,)
 
     def _current_runtime_helper_cache_key(self) -> object | None:
         return self.state.sandbox_id
@@ -1510,7 +1510,12 @@ class CloudflareSandboxSession(BaseSandboxSession):
                 cause=e,
             ) from e
 
-        # Each upload attempt sends the same validated bytes, even for one-pass input streams.
+        # Prepare once so retries send identical bytes even for one-pass input streams.
+        try:
+            payload = prepare_tar_bytes_for_hydration(payload)
+        except Exception as e:
+            raise WorkspaceArchiveWriteError(path=root, cause=e) from e
+
         await self._post_workspace_archive(payload)
 
     @retry_async(

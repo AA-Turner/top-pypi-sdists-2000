@@ -45,6 +45,8 @@ from .._tool_identity import (
     get_tool_call_qualified_name,
     get_tool_call_trace_name,
     get_tool_trace_name_for_tool,
+    has_mcp_approval_policy,
+    is_same_mcp_server,
     resolve_tool_name_collisions,
     restore_tool_call_routing_identity,
     should_allow_bare_name_approval_alias,
@@ -58,6 +60,7 @@ from ..agent import Agent, ToolsToFinalOutputResult
 from ..agent_output import AgentOutputSchemaBase
 from ..agent_tool_state import (
     agent_tool_resume_checkpoint_owns_approval,
+    agent_tool_resume_has_mcp_approval,
     drop_agent_tool_run_result,
     get_agent_tool_resume_state,
     get_agent_tool_state_scope,
@@ -125,12 +128,12 @@ from ..tool import (
     get_function_tool_origin,
 )
 from ..tool_guardrails import ToolInputGuardrailResult, ToolOutputGuardrailResult
-from ..tracing import AgentSpanData, Span, SpanError, handoff_span
+from ..tracing import AgentSpanData, Span, SpanError, TurnSpanData, get_current_span, handoff_span
 from ..util import _coro, _error_tracing
 from ..util._approvals import evaluate_needs_approval_setting
 from ..util._asyncio_tasks import gather_with_cancel
 from .agent_bindings import AgentBindings
-from .agent_tool_configuration import register_agent_tool_configuration
+from .agent_tool_configuration import register_agent_tool_configuration, snapshot_agent_tools
 from .blocked_output import _current_response_boundary, _should_defer_interrupted_session_items
 from .error_handlers import (
     build_run_error_data,
@@ -1579,6 +1582,8 @@ async def resolve_interrupted_turn(
         except UserError:
             raise
         except Exception:
+            if has_mcp_approval_policy(run.function_tool._mcp_tool_binding):
+                raise
             return pending
 
     try:
@@ -1647,10 +1652,10 @@ async def resolve_interrupted_turn(
         return call_id
 
     def _shell_tool_name(run: ToolRunShellCall) -> str:
-        return run.shell_tool.name
+        return run._binding.name
 
     def _apply_patch_tool_name(run: ToolRunApplyPatchCall) -> str:
-        return run.apply_patch_tool.name
+        return run._binding.name
 
     def _custom_tool_name(run: ToolRunCustom) -> str:
         return run.custom_tool.name
@@ -1661,10 +1666,10 @@ async def resolve_interrupted_turn(
             run_config=run_config,
             tool_call=run.tool_call,
             tool_type="shell",
-            tool_name=run.shell_tool.name,
+            tool_name=run._binding.name,
             call_id=call_id,
             existing_pending=ToolApprovalItem(
-                agent=public_agent, raw_item=run.tool_call, tool_name=run.shell_tool.name
+                agent=public_agent, raw_item=run.tool_call, tool_name=run._binding.name
             ),
         )
         return cast(
@@ -1683,10 +1688,10 @@ async def resolve_interrupted_turn(
             run_config=run_config,
             tool_call=run.tool_call,
             tool_type="apply_patch",
-            tool_name=run.apply_patch_tool.name,
+            tool_name=run._binding.name,
             call_id=call_id,
             existing_pending=ToolApprovalItem(
-                agent=public_agent, raw_item=run.tool_call, tool_name=run.apply_patch_tool.name
+                agent=public_agent, raw_item=run.tool_call, tool_name=run._binding.name
             ),
         )
         return cast(
@@ -2302,6 +2307,60 @@ async def resolve_interrupted_turn(
         available_handoffs,
         collision_policy=run_config.tool_name_collision_policy,
     )
+    configured_native_tools = tuple(
+        tool
+        for tool in snapshot_agent_tools(execution_agent)
+        if isinstance(tool, ShellTool | ApplyPatchTool)
+    )
+
+    def _validate_native_bindings() -> None:
+        # Reuse discovery, but observe local configuration again after every callback await.
+        current_configured_tools = tuple(
+            tool
+            for tool in snapshot_agent_tools(execution_agent)
+            if isinstance(tool, ShellTool | ApplyPatchTool)
+        )
+        for native_runs, tool_type, output_type in (
+            (processed_response.shell_calls, ShellTool, "shell_call_output"),
+            (processed_response.apply_patch_calls, ApplyPatchTool, "apply_patch_call_output"),
+        ):
+            configured = next(
+                (tool for tool in configured_native_tools if isinstance(tool, tool_type)), None
+            )
+            current_configured = next(
+                (tool for tool in current_configured_tools if isinstance(tool, tool_type)), None
+            )
+            current_tool = next(
+                (tool for tool in resolved_tools if isinstance(tool, tool_type)), None
+            )
+            for native_run in native_runs:
+                call_id = extract_tool_call_id(native_run.tool_call)
+                if call_id is not None and (output_type, call_id) in output_index:
+                    continue
+                if call_id is None:
+                    raise ModelBehaviorError("Native tool call is missing call_id.")
+                name = native_run._binding.name
+                status = context_wrapper.get_approval_status(
+                    name, call_id, existing_pending=approval_items_by_call_id.get(call_id)
+                )
+                if status is False:
+                    continue
+                invocation = context_wrapper._tool_invocation_status(
+                    native_run.tool_call, tool_name=name
+                )
+                if invocation is not None and invocation[1]:
+                    continue
+                if configured is not current_configured or not native_run._binding.matches(
+                    current_tool
+                ):
+                    raise UserError(
+                        "Cannot resume pending native tool work after its tool or configuration "
+                        "changed. Restore the original tool configuration before retrying "
+                        "unstarted work. If a hook ran, check its effects before a new run."
+                    )
+
+    _validate_native_bindings()
+
     if agent_span is not None:
         agent_span.span_data.handoffs = [handoff.agent_name for handoff in resolved_handoffs]
         agent_span.span_data.tools = [
@@ -2448,7 +2507,10 @@ async def resolve_interrupted_turn(
     def _pending_nested_result(run: ToolRunFunction) -> Any | None:
         result = _cached_nested_result(run)
         live_state = get_agent_tool_resume_state(result)
-        if isinstance(live_state, RunState) and live_state._has_handoff_guardrail_requirement():
+        if isinstance(live_state, RunState) and (
+            live_state._has_handoff_guardrail_requirement()
+            or agent_tool_resume_has_mcp_approval(result)
+        ):
             return result
         return result if result and getattr(result, "interruptions", None) else None
 
@@ -2537,10 +2599,17 @@ async def resolve_interrupted_turn(
                 and approval_record.tool_origin is not None
                 and approval_record.tool_origin.type == ToolOriginType.MCP
             )
-            # Rejected calls cannot execute. MCP approvals must not authorize a
-            # different MCP recipient or a local replacement's approval policy.
+            # A restored run binds to the server discovered at restore time before fresh approval.
+            changed_server = has_mcp_approval_policy(original_binding) and (
+                stale_function is None
+                or not is_same_mcp_server(
+                    stale_function.function_tool._mcp_server_ref,
+                    current_function.function_tool._mcp_server_ref,
+                )
+            )
+            # Rejected calls cannot execute.
             if approval_status is not False and (
-                missing_mcp_binding or original_binding != current_binding
+                missing_mcp_binding or original_binding != current_binding or changed_server
             ):
                 raise UserError(
                     "Cannot resume a local MCP tool call with a missing or different recipient "
@@ -2817,6 +2886,10 @@ async def resolve_interrupted_turn(
         run_config=run_config,
     )
 
+    approved_native_calls: list[ToolRunShellCall | ToolRunApplyPatchCall] = [
+        *approved_shell_calls,
+        *approved_apply_patch_calls,
+    ]
     for current_call, nested_result in pending_nested_transfers:
         record_agent_tool_run_result(
             current_call,
@@ -2894,11 +2967,38 @@ async def resolve_interrupted_turn(
             )
         _register_tool_call_items(context_wrapper, [item])
 
+    # Keep completed formatter effects if a sibling fails validation. A rejection
+    # with no callback is still reversible until the turn commits normally.
+    if processed_response.shell_calls or processed_response.apply_patch_calls:
+        for rejected_output in [
+            *rejected_function_outputs,
+            *rejected_shell_results,
+            *rejected_apply_patch_results,
+            *rejected_custom_tool_results,
+            *rejected_custom_approval_outputs,
+            *missing_output_items,
+        ]:
+            rejected_identity = tool_output_identity(rejected_output.raw_item)
+            if rejected_identity is None:
+                continue
+            rejected_type, rejected_id = rejected_identity
+            rejected_record = context_wrapper._tool_invocations.get(rejected_id)
+            if (
+                rejected_record is not None
+                and rejected_record.invocation_type == rejected_type
+                and rejected_record.executed
+            ):
+                _commit_tool_output(rejected_output)
+    _validate_native_bindings()
+
     prior_child_results = (
         [_cached_nested_result(run) for run in function_tool_runs]
         if carried_nested_interruptions
         else []
     )
+
+    for native_run in approved_native_calls:
+        native_run._validate_binding = _validate_native_bindings
 
     try:
         (
@@ -2933,6 +3033,9 @@ async def resolve_interrupted_turn(
                 ),
             ]
         raise
+    finally:
+        for native_run in approved_native_calls:
+            native_run._validate_binding = None
 
     if carried_nested_interruptions:
         # A resumed child publishes its current approvals. The parent's carried
@@ -4131,11 +4234,21 @@ async def get_single_step_result_from_response(
         pre_step_items,
         validate_invocations=False,
     )
-    skipped_raw_item_ids = _dedupe_processed_response_invocations(
-        processed_response,
-        context_wrapper=context_wrapper,
-        existing_items=pre_step_items,
-    )
+    try:
+        skipped_raw_item_ids = _dedupe_processed_response_invocations(
+            processed_response,
+            context_wrapper=context_wrapper,
+            existing_items=pre_step_items,
+        )
+    except ModelBehaviorError:
+        try:
+            span = get_current_span()
+            if span is not None and isinstance(span.span_data, TurnSpanData) and span.error is None:
+                span.set_error(SpanError(message="Invalid tool call", data={}))
+        except Exception:
+            # Tracing must not replace the invocation-validation error.
+            pass
+        raise
 
     if after_invocation_validation is not None:
         await after_invocation_validation(processed_response)

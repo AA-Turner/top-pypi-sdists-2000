@@ -1960,6 +1960,7 @@ class StackSummaryTypeDef(TypedDict):
     RootId: NotRequired[str]
     DriftInformation: NotRequired[StackDriftInformationSummaryTypeDef]
     LastOperations: NotRequired[list[OperationEntryTypeDef]]
+    AliasName: NotRequired[str]
 
 class StackInstanceSummaryTypeDef(TypedDict):
     StackSetId: NotRequired[str]

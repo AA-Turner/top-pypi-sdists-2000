@@ -112,6 +112,7 @@ from ._exceptions import (
 from ._utils._json import openapi_dumps
 from ._utils._logs import get_http_method_for_logging
 from ._legacy_response import LegacyAPIResponse
+from ._vendor.httpx_aiohttp import Httpx2AiohttpClient
 
 log: logging.Logger = logging.getLogger(__name__)
 log.addFilter(SensitiveHeadersFilter())
@@ -131,6 +132,42 @@ class _ReadErrorWithRetryAfter(Exception):
         self.retry_headers = httpx2.Headers(
             [(key, value) for key, value in headers.raw if key.lower() in (b"retry-after", b"retry-after-ms")]
         )
+
+
+def _invalid_configuration_strict(data: object, cast_to: type) -> bool:
+    # Check the final wire values before Pydantic can coerce 1 or "true" into a boolean.
+    if not is_dict(data) or (
+        "output" not in data and data.get("type") not in ("response.output_item.done", "response.completed")
+    ):
+        return False
+
+    from .types.responses import Response, ResponseStreamEvent
+
+    if cast_to is Response:
+        output = data.get("output")
+    elif cast_to is ResponseStreamEvent and data.get("type") == "response.output_item.done":
+        output = [data.get("item")]
+    elif (
+        cast_to is ResponseStreamEvent
+        and data.get("type") == "response.completed"
+        and is_dict(body := data.get("response"))
+    ):
+        output = body.get("output")
+    else:
+        return False
+
+    if not is_list(output):
+        return False
+    for item in output:
+        if not is_dict(item) or item.get("type") != "configuration_update":
+            continue
+        text = item.get("text")
+        if not is_dict(text) or not is_dict(fmt := text.get("format")) or fmt.get("type") != "json_schema":
+            continue
+        strict = fmt.get("strict")
+        if strict is not None and not isinstance(strict, bool):
+            return True
+    return False
 
 
 def _wants_raw_response(options: FinalRequestOptions) -> bool:
@@ -868,6 +905,13 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
             if inspect.isclass(cast_to) and issubclass(cast_to, ModelBuilderProtocol):
                 return cast(ResponseT, cast_to.build(response=response, data=data))
 
+            if _invalid_configuration_strict(data, cast_to):
+                raise APIResponseValidationError(
+                    response=response,
+                    body=data,
+                    message="Expected a boolean or null for configuration_update.text.format.strict.",
+                )
+
             if self._strict_response_validation:
                 # Temporary compatibility for the file-batch discriminator typo. Keep
                 # the published Literal until the next major, but validate real responses.
@@ -884,6 +928,30 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
                         object.__setattr__(validated, "object", data["object"])
                         return cast(ResponseT, validated)
                 return validate_type(type_=cast_to, value=data)
+
+            if (
+                not PYDANTIC_V1
+                and type(data) is dict
+                and data.get("object") == "chat.completion.chunk"
+                and {"id", "model", "created"} <= data.keys()
+                and type(choices := data.get("choices")) is list
+                and all(type(c) is dict and type(c.get("delta")) is dict for c in choices)
+            ):
+                from .types.chat import ChatCompletionChunk
+
+                if cast_to is ChatCompletionChunk:
+                    # Parse the whole chunk in one pass, without coercing malformed fields.
+                    with suppress(pydantic.ValidationError):
+                        chunk = ChatCompletionChunk.model_validate(data, strict=True)
+                        # Unchecked construction keeps extras on these models but only
+                        # marks declared fields as set. Leave control keys to it.
+                        for part in (chunk, *chunk.choices, *(c.delta for c in chunk.choices)):
+                            if extra := part.model_extra:
+                                if any(key.startswith("_") for key in extra):
+                                    break
+                                part.model_fields_set.difference_update(extra)
+                        else:
+                            return cast(ResponseT, chunk)
 
             return cast(ResponseT, construct_type(type_=cast_to, value=data))
         except pydantic.ValidationError as err:
@@ -1901,27 +1969,20 @@ class _DefaultAsyncHttpxClient(httpx2.AsyncClient):
         super().__init__(**kwargs)
 
 
-_DefaultAioHttpClient: type[httpx2.AsyncClient]
+class _InstalledAioHttpClient(Httpx2AiohttpClient):
+    def __init__(self, **kwargs: Any) -> None:
+        # Load the optional transport only when constructing this client.
+        try:
+            from ._vendor.httpx_aiohttp import AiohttpTransport  # noqa: F401
+        except ImportError:
+            raise RuntimeError(
+                "To use the aiohttp client you must have installed the package with the `aiohttp` extra"
+            ) from None
 
-try:
-    from ._vendor.httpx_aiohttp import Httpx2AiohttpClient
-except ImportError:
-
-    class _MissingAioHttpClient(httpx2.AsyncClient):
-        def __init__(self, **_kwargs: Any) -> None:
-            raise RuntimeError("To use the aiohttp client you must have installed the package with the `aiohttp` extra")
-
-    _DefaultAioHttpClient = _MissingAioHttpClient
-else:
-
-    class _InstalledAioHttpClient(Httpx2AiohttpClient):
-        def __init__(self, **kwargs: Any) -> None:
-            kwargs.setdefault("timeout", DEFAULT_TIMEOUT)
-            kwargs.setdefault("limits", DEFAULT_CONNECTION_LIMITS)
-            kwargs.setdefault("follow_redirects", True)
-            super().__init__(**kwargs)
-
-    _DefaultAioHttpClient = _InstalledAioHttpClient
+        kwargs.setdefault("timeout", DEFAULT_TIMEOUT)
+        kwargs.setdefault("limits", DEFAULT_CONNECTION_LIMITS)
+        kwargs.setdefault("follow_redirects", True)
+        super().__init__(**kwargs)
 
 
 if TYPE_CHECKING:
@@ -1937,7 +1998,7 @@ if TYPE_CHECKING:
     """An alias to `httpx2.AsyncClient` that changes the default HTTP transport to `aiohttp`."""
 else:
     DefaultAsyncHttpxClient = _DefaultAsyncHttpxClient
-    DefaultAioHttpClient = _DefaultAioHttpClient
+    DefaultAioHttpClient = _InstalledAioHttpClient
 
 
 class AsyncHttpxClientWrapper(DefaultAsyncHttpxClient):

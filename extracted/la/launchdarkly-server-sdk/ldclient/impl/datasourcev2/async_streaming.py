@@ -24,10 +24,11 @@ from ldclient.impl.datasourcev2.streaming_common import (
     with_fallback_signal
 )
 from ldclient.impl.datasystem import DiagnosticAccumulator, DiagnosticSource
+from ldclient.impl.retry import STREAMING_RESET_INTERVAL, AfterHealthyFor
 from ldclient.impl.util import (
     _LD_ENVID_HEADER,
-    _LD_FD_FALLBACK_HEADER,
     current_time_millis,
+    fallback_directive_from_headers,
     log,
     monotonic_seconds
 )
@@ -165,10 +166,22 @@ class AsyncStreamingDataSource(AsyncSynchronizer, DiagnosticSource):
         # or error re-emits the signal and halts the stream, even when that event has no
         # directive header of its own.
         fallback_requested = False
+        # The Fallback TTL of the latched directive, or None if it carried none.
+        fallback_ttl: Optional[float] = None
+        # Measures how long the stream has been healthy, for the reset threshold.
+        reset_policy = AfterHealthyFor(STREAMING_RESET_INTERVAL)
+        # True once the current healthy stretch has reported its reset.
+        reset_reported = False
 
         try:
             async for action in self._sse.all:
+                if not reset_reported and reset_policy.is_satisfied():
+                    reset_reported = True
+                    yield Update(state=DataSourceState.VALID, environment_id=envid, reset_threshold_met=True)
+
                 if isinstance(action, Fault):
+                    reset_policy.note_failure()
+                    reset_reported = False
                     # If the SSE client detects the stream has closed, then it will
                     # emit a fault with no-error. We can ignore this since we want
                     # the connection to continue.
@@ -180,19 +193,20 @@ class AsyncStreamingDataSource(AsyncSynchronizer, DiagnosticSource):
 
                     (update, should_continue) = await self._handle_error(action.error, envid)
                     if update is not None:
-                        yield with_fallback_signal(update, fallback_requested)
+                        yield with_fallback_signal(update, fallback_requested, fallback_ttl)
 
-                    # The FDv1 Fallback Directive is one-way and terminal: if it
-                    # was latched on a prior Start, we must not keep retrying the
-                    # FDv2 endpoint even when the failure itself looks recoverable.
+                    # Once the FDv1 Fallback Directive is latched, do not retry the
+                    # FDv2 endpoint, even when the failure itself looks recoverable.
                     if fallback_requested or not should_continue:
                         break
                     continue
 
                 if isinstance(action, Start) and action.headers is not None:
                     envid = action.headers.get(_LD_ENVID_HEADER, envid)
-                    if action.headers.get(_LD_FD_FALLBACK_HEADER) == 'true':
+                    fallback, ttl = fallback_directive_from_headers(action.headers)
+                    if fallback:
                         fallback_requested = True
+                        fallback_ttl = ttl
 
                 if not isinstance(action, Event):
                     continue
@@ -200,16 +214,19 @@ class AsyncStreamingDataSource(AsyncSynchronizer, DiagnosticSource):
                 try:
                     update = process_message(action, change_set_builder, envid)
                     if update is not None:
-                        self._record_stream_init(False)
-                        self._connection_attempt_start_time = None
-                        if fallback_requested:
-                            # The completed update is the natural moment to honor
-                            # the latched directive: yield once with the signal,
-                            # then halt — the consumer will switch to FDv1.
-                            yield with_fallback_signal(update, fallback_requested)
+                        if update.state == DataSourceState.VALID:
+                            reset_policy.note_healthy()
+                            self._record_stream_init(False)
+                            self._connection_attempt_start_time = None
+                        if fallback_requested or update.fallback_to_fdv1:
+                            # An update that carries a directive, or completes a payload after one was
+                            # latched, ends the stream: yield it once, then halt so the consumer switches to FDv1.
+                            yield with_fallback_signal(update, fallback_requested, fallback_ttl)
                             break
                         yield update
                 except json.decoder.JSONDecodeError as e:
+                    reset_policy.note_failure()
+                    reset_reported = False
                     log.info(
                         "Error while handling stream event; will restart stream: %s", e
                     )
@@ -217,10 +234,12 @@ class AsyncStreamingDataSource(AsyncSynchronizer, DiagnosticSource):
 
                     (update, should_continue) = await self._handle_error(e, envid)
                     if update is not None:
-                        yield with_fallback_signal(update, fallback_requested)
+                        yield with_fallback_signal(update, fallback_requested, fallback_ttl)
                     if fallback_requested or not should_continue:
                         break
                 except Exception as e:  # pylint: disable=broad-except
+                    reset_policy.note_failure()
+                    reset_reported = False
                     log.info(
                         "Error while handling stream event; will restart stream: %s", e
                     )
@@ -233,7 +252,7 @@ class AsyncStreamingDataSource(AsyncSynchronizer, DiagnosticSource):
                         ),
                         fallback_to_fdv1=False,
                         environment_id=envid,
-                    ), fallback_requested)
+                    ), fallback_requested, fallback_ttl)
                     if fallback_requested:
                         break
         finally:

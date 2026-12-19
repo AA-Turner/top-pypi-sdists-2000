@@ -1,9 +1,14 @@
 """Workhorse functions for individual API requests."""
 
+import functools
+import json
+import logging
 import os
 import sys
 import threading
+import time
 from collections.abc import Generator, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager, nullcontext
 from typing import TYPE_CHECKING, AbstractSet, Any, Union  # noqa: UP035
 
@@ -14,7 +19,12 @@ import dagster._check as check
 from dagster._core.definitions import ScheduleEvaluationContext
 from dagster._core.definitions.asset_checks.asset_check_spec import AssetCheckKey
 from dagster._core.definitions.events import AssetKey
+from dagster._core.definitions.external_run_connection import (
+    ExternalRunConnection,
+    external_run_connection_from,
+)
 from dagster._core.definitions.job_definition import JobDefinition
+from dagster._core.definitions.launch_handle import ExternalRunLaunchHandle
 from dagster._core.definitions.partitions.definition import (
     DynamicPartitionsDefinition,
     MultiPartitionsDefinition,
@@ -26,14 +36,16 @@ from dagster._core.definitions.repository_definition import RepositoryDefinition
 from dagster._core.definitions.sensor_definition import SensorEvaluationContext
 from dagster._core.errors import (
     DagsterExecutionInterruptedError,
+    DagsterInvariantViolationError,
     DagsterRunNotFoundError,
     PartitionExecutionError,
     ScheduleExecutionError,
     SensorExecutionError,
     user_code_error_boundary,
 )
-from dagster._core.events import DagsterEvent, EngineEventData
+from dagster._core.events import DagsterEvent, DagsterEventType, EngineEventData
 from dagster._core.execution.api import create_execution_plan, execute_run_iterator
+from dagster._core.execution.build_resources import build_resources
 from dagster._core.execution.resume_mode import ResumeMode
 from dagster._core.instance import DagsterInstance
 from dagster._core.instance.ref import InstanceRef
@@ -53,8 +65,19 @@ from dagster._core.remote_representation.external_data import (
 )
 from dagster._core.snap.execution_plan_snapshot import snapshot_from_execution_plan
 from dagster._core.snowflake_partner import set_snowflake_partner_env_var
-from dagster._core.storage.dagster_run import DagsterRun
-from dagster._grpc.types import ExecuteExternalJobArgs, ExecutionPlanSnapshotArgs
+from dagster._core.storage.dagster_run import DagsterRun, DagsterRunStatus
+from dagster._core.storage.tags import RESUME_ATTEMPT_NUMBER_TAG
+from dagster._grpc.types import (
+    MAX_CONCURRENT_POLLS,
+    MAX_POLL_ITEMS,
+    ExecuteExternalJobArgs,
+    ExecutionPlanSnapshotArgs,
+    ExternalRunPollResult,
+    ExternalRunToPoll,
+    PollError,
+    PollErrorKind,
+    PollExternalRunsResult,
+)
 from dagster._serdes import deserialize_value
 from dagster._time import datetime_from_timestamp
 from dagster._utils import start_termination_thread
@@ -62,6 +85,7 @@ from dagster._utils.error import SerializableErrorInfo, serializable_error_info_
 from dagster._utils.interrupts import capture_interrupts
 
 if TYPE_CHECKING:
+    from dagster._core.definitions.external_run_status import ExternalRunStatus
     from dagster._core.definitions.schedule_definition import ScheduleExecutionData
     from dagster._core.definitions.sensor_definition import SensorExecutionData
 
@@ -95,6 +119,28 @@ def _report_run_failed_if_not_finished(
         yield instance.report_run_failed(dagster_run)
 
 
+def _resume_if_current_attempt(
+    instance: DagsterInstance, dagster_run: DagsterRun, resume_attempt_number: int
+) -> DagsterEvent | None:
+    """Store RUN_RESUMED, which sets the run to STARTED, only if the run is still STARTING on
+    ``resume_attempt_number``; returns the event if it was stored, else None.
+
+    The storage checks the run and stores the event atomically, so at most one worker runs.
+    """
+    run_resumed = DagsterEvent(
+        event_type_value=DagsterEventType.RUN_RESUMED.value,
+        job_name=dagster_run.job_name,
+        message=f'Resumed execution of run for "{dagster_run.job_name}".',
+    )
+    stored = instance.report_dagster_event_if_status(
+        run_resumed,
+        dagster_run.run_id,
+        expected_status=DagsterRunStatus.STARTING,
+        expected_tags={RESUME_ATTEMPT_NUMBER_TAG: str(resume_attempt_number)},
+    )
+    return run_resumed if stored else None
+
+
 def core_execute_run(
     recon_job: ReconstructableJob,
     dagster_run: DagsterRun,
@@ -102,10 +148,51 @@ def core_execute_run(
     *,
     inject_env_vars: bool,
     resume_mode: ResumeMode | None = None,
+    resume_attempt_number: int | None = None,
 ) -> Generator[DagsterEvent, None, None]:
     check.inst_param(recon_job, "recon_job", ReconstructableJob)
     check.inst_param(dagster_run, "dagster_run", DagsterRun)
     check.inst_param(instance, "instance", DagsterInstance)
+
+    if resume_mode == ResumeMode.SUSPENSION and resume_attempt_number is not None:
+        try:
+            run_resumed = _resume_if_current_attempt(instance, dagster_run, resume_attempt_number)
+        except Exception:
+            # Exit 0 without executing: a non-zero exit can make the launcher's health check fail
+            # the run. If the host did not store the event, the start timeout sets the run back to
+            # SUSPENDED; if it did, the run is STARTED with no worker and a health check fails it.
+            # Executing is unsafe either way, since this worker cannot tell whose write won.
+            message = (
+                f"Exiting without executing: storing the RUN_RESUMED event for resume attempt"
+                f" {resume_attempt_number} failed."
+            )
+            error = serializable_error_info_from_exc_info(sys.exc_info())
+            # If the host can't be reached, storing this engine event raises too. Log the message to
+            # this process's log instead, so the worker still exits with code 0.
+            try:
+                event = instance.report_engine_event(
+                    message, dagster_run, EngineEventData.engine_error(error)
+                )
+            except Exception:
+                logging.getLogger("dagster").warning(message, exc_info=True)
+            else:
+                yield event
+            return
+        if run_resumed is None:
+            current = instance.get_run_by_id(dagster_run.run_id)
+            state_message = (
+                f"its status is {current.status.value} and its resume attempt number is"
+                f" {current.tags.get(RESUME_ATTEMPT_NUMBER_TAG)}"
+                if current
+                else "it no longer exists"
+            )
+            yield instance.report_engine_event(
+                f"Exiting without executing: this worker is for resume attempt"
+                f" {resume_attempt_number}, but the run is not STARTING on that attempt; {state_message}.",
+                dagster_run,
+            )
+            return
+        yield run_resumed
 
     set_snowflake_partner_env_var()
 
@@ -201,7 +288,9 @@ def _run_in_subprocess(
     run_event_handler,
 ) -> None:
     done_event = threading.Event()
-    start_termination_thread(termination_event, done_event)
+    # Joined before this process exits: once woken, the thread briefly holds the termination
+    # event's lock, which the code server shares, and an exit then leaves it held for good.
+    termination_thread = start_termination_thread(termination_event, done_event)
 
     exit_stack = ExitStack()
     try:
@@ -232,6 +321,7 @@ def _run_in_subprocess(
         # set events to stop the termination thread on exit
         done_event.set()
         termination_event.set()
+        termination_thread.join(timeout=5)
         return
 
     subprocess_status_handler(StartRunInSubprocessSuccessful())
@@ -255,6 +345,7 @@ def _run_in_subprocess(
             instance,
             inject_env_vars=False,
             resume_mode=execute_run_args.resume_mode,
+            resume_attempt_number=execute_run_args.resume_attempt_number,
         ):
             run_event_handler(event)
     except GeneratorExit:
@@ -276,6 +367,7 @@ def _run_in_subprocess(
         # set events to stop the termination thread on exit
         done_event.set()
         termination_event.set()
+        termination_thread.join(timeout=5)
 
 
 def start_run_in_subprocess(
@@ -603,3 +695,214 @@ def get_notebook_data(notebook_path):
     with open(requested_path, "rb") as f:
         content = f.read()
         return content
+
+
+@functools.cache
+def _poll_pool() -> ThreadPoolExecutor:
+    """One pool for the server's life, capped so polls that never return cannot pile up threads."""
+    return ThreadPoolExecutor(
+        max_workers=MAX_CONCURRENT_POLLS, thread_name_prefix="external-run-poll"
+    )
+
+
+_poll_pool_lock = threading.Lock()
+# ``_poll_key`` of polls submitted and not yet finished, with when each was submitted; a handle
+# whose last poll is still running is reported as busy rather than polled again.
+_polls_in_flight: dict[tuple[str, str, str, str, str], float] = {}
+# Connections whose resources a request is building, keyed like ``_connection_lookup_key``. A
+# setup that hangs holds its request's thread, so later requests do not start another one.
+_builds_in_flight: set[tuple[str, str, str]] = set()
+
+
+def poll_external_runs(
+    repo_def: RepositoryDefinition,
+    instance_ref: InstanceRef,
+    items: Sequence[ExternalRunToPoll],
+    timeout: int,
+) -> PollExternalRunsResult:
+    """Call ``poll`` on the connection behind each external run, in parallel.
+
+    ``timeout`` covers the polls, not building the resources. A resource whose setup hangs holds
+    one request's thread; later requests for the same resources report an error instead.
+    """
+    try:
+        if len(items) > MAX_POLL_ITEMS:
+            raise DagsterInvariantViolationError(
+                f"A poll request may carry at most {MAX_POLL_ITEMS} items, got {len(items)};"
+                " split the batch."
+            )
+        if _stuck_poll_count(timeout) >= MAX_CONCURRENT_POLLS:
+            # Every poll thread is held, so nothing in this request could run: fail it as a whole
+            # rather than report each item as queued.
+            raise DagsterInvariantViolationError(
+                f"All {MAX_CONCURRENT_POLLS} poll threads on this code server are held by polls that"
+                f" have not returned within {timeout}s, so no external run can be polled. An"
+                " external-run connection's poll is likely making a network call with no time limit."
+            )
+        with ExitStack() as stack:
+            instance = stack.enter_context(DagsterInstance.from_ref(instance_ref))
+            connections = _build_connections(repo_def, items, instance, stack)
+            # a future, None for a handle whose last poll is still running, or why there is no
+            # connection to poll with
+            polls: list[Future[ExternalRunStatus] | PollError | None] = []
+            # items with the same connection and handle, such as two runs reattached to the same
+            # work, share one poll
+            submitted: dict[tuple[str, str, str, str, str], Future[ExternalRunStatus] | None] = {}
+            for item in items:
+                connection = connections[_connection_lookup_key(item)]
+                if isinstance(connection, PollError):
+                    polls.append(connection)
+                    continue
+                key = _poll_key(item)
+                if key not in submitted:
+                    submitted[key] = _submit_poll(connection, item.handle, key)
+                polls.append(submitted[key])
+            # One deadline for the batch, so hung polls cannot add up to N * timeout. Queued polls
+            # are cancelled so they do not run later against torn-down resources.
+            _, not_done = wait([p for p in polls if isinstance(p, Future)], timeout=timeout)
+            for future in not_done:
+                future.cancel()
+            results = [_poll_outcome(poll, timeout) for poll in polls]
+
+        return PollExternalRunsResult(results=results)
+    except Exception:
+        return PollExternalRunsResult(
+            results=[], error=serializable_error_info_from_exc_info(sys.exc_info())
+        )
+
+
+def _build_connections(
+    repo_def: RepositoryDefinition,
+    items: Sequence[ExternalRunToPoll],
+    instance: DagsterInstance,
+    stack: ExitStack,
+) -> dict[tuple[str, str, str], ExternalRunConnection | PollError]:
+    """One connection per job, resource key, and resource config among ``items``.
+
+    A connection that cannot be built is replaced by the reason, so the rest of the batch is still
+    polled.
+    """
+    connections: dict[tuple[str, str, str], ExternalRunConnection | PollError] = {}
+    for item in items:
+        key = _connection_lookup_key(item)
+        if key in connections:
+            continue
+        with _poll_pool_lock:
+            if key in _builds_in_flight:
+                connections[key] = PollError(
+                    kind=PollErrorKind.POLLER_BUSY,
+                    message=(
+                        f"an earlier poll is still setting up resource {item.resource_key!r} for"
+                        f" job {item.job_name}; its setup may not be returning"
+                    ),
+                )
+                continue
+            _builds_in_flight.add(key)
+        try:
+            connections[key] = _build_connection(repo_def, item, instance, stack)
+        except Exception as err:
+            connections[key] = PollError(
+                kind=PollErrorKind.RESOURCE_UNAVAILABLE,
+                message=f"could not get a connection to poll with ({type(err).__name__}: {err})",
+            )
+        finally:
+            with _poll_pool_lock:
+                _builds_in_flight.discard(key)
+    return connections
+
+
+def _submit_poll(
+    connection: ExternalRunConnection,
+    handle: ExternalRunLaunchHandle,
+    key: tuple[str, str, str, str, str],
+) -> "Future[ExternalRunStatus] | None":
+    """Queue one poll on the shared pool, or None if the handle's last poll has not finished."""
+    with _poll_pool_lock:
+        if key in _polls_in_flight:
+            return None
+        _polls_in_flight[key] = time.monotonic()
+        # under the lock, so concurrent first requests create one pool
+        pool = _poll_pool()
+
+    def _release(_: "Future[ExternalRunStatus]") -> None:
+        with _poll_pool_lock:
+            _polls_in_flight.pop(key, None)
+
+    future = pool.submit(connection.poll, handle)
+    # done callbacks also fire on cancel, so a queued poll that never runs still frees its key
+    future.add_done_callback(_release)
+    return future
+
+
+def _stuck_poll_count(timeout: int) -> int:
+    """How many polls have been running for longer than ``timeout`` seconds."""
+    now = time.monotonic()
+    with _poll_pool_lock:
+        return sum(1 for submitted in _polls_in_flight.values() if now - submitted > timeout)
+
+
+def _connection_lookup_key(item: ExternalRunToPoll) -> tuple[str, str, str]:
+    # runs of one job share a connection only when their resource config matches
+    return (item.job_name, item.resource_key, json.dumps(item.resources_config, sort_keys=True))
+
+
+def _poll_key(item: ExternalRunToPoll) -> tuple[str, str, str, str, str]:
+    # with the connection, since two engines of one kind can return the same run id
+    return (*_connection_lookup_key(item), item.handle.engine_name, item.handle.external_run_id)
+
+
+def _build_connection(
+    repo_def: RepositoryDefinition,
+    item: ExternalRunToPoll,
+    instance: DagsterInstance,
+    stack: ExitStack,
+) -> ExternalRunConnection:
+    """Instantiate the resource behind this external run and return its connection."""
+    from dagster._core.execution.resources_init import get_transitive_required_resource_keys
+
+    # A job's resources include the top-level ones and those bound to the job or its assets.
+    job_resources = repo_def.get_job(item.job_name).resource_defs
+    if item.resource_key not in job_resources:
+        raise DagsterInvariantViolationError(
+            f"Job {item.job_name} has no resource {item.resource_key!r} to poll external run"
+            f" {item.handle.external_run_id} with."
+        )
+    required_keys = get_transitive_required_resource_keys({item.resource_key}, job_resources)
+    resources = stack.enter_context(
+        build_resources(
+            {k: job_resources[k] for k in required_keys},
+            instance=instance,
+            resource_config={k: v for k, v in item.resources_config.items() if k in required_keys},
+        )
+    )
+    return external_run_connection_from(getattr(resources, item.resource_key))
+
+
+def _poll_outcome(
+    poll: "Future[ExternalRunStatus] | PollError | None", timeout: int
+) -> ExternalRunPollResult:
+    """The item's status, or why it could not be polled."""
+    if isinstance(poll, PollError):
+        error = poll
+    elif poll is None:
+        error = PollError(
+            kind=PollErrorKind.POLLER_BUSY,
+            message="an earlier poll of this handle is still running",
+        )
+    elif poll.cancelled():
+        error = PollError(
+            kind=PollErrorKind.POLLER_BUSY,
+            message=f"poll was still queued when the {timeout}s batch deadline passed",
+        )
+    elif not poll.done():
+        error = PollError(
+            kind=PollErrorKind.TIMED_OUT, message=f"poll did not return within {timeout}s"
+        )
+    else:
+        try:
+            return ExternalRunPollResult(status=poll.result())
+        except Exception as e:
+            error = PollError(
+                kind=PollErrorKind.POLL_FAILED, message=f"poll raised {type(e).__name__}: {e}"
+            )
+    return ExternalRunPollResult(status=None, error=error)

@@ -934,6 +934,23 @@ def test_serialize_server_result_drops_2026_only_keys_at_pre_2026_versions(metho
     assert "cacheScope" not in sieved
 
 
+@pytest.mark.parametrize("version", PRE_2026)
+def test_initialize_round_trips_capability_extensions_at_pre_2026_versions(version: str):
+    extensions = {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}
+    capabilities = {"tools": {}, "extensions": extensions}
+    result = {"protocolVersion": version, "capabilities": capabilities, "serverInfo": {"name": "S", "version": "1"}}
+    sieved = methods.serialize_server_result("initialize", version, result)
+    assert sieved["capabilities"] == capabilities
+    parsed = methods.parse_server_result("initialize", version, sieved)
+    assert isinstance(parsed, types.InitializeResult)
+    assert parsed.capabilities.extensions == extensions
+    client_info = {"name": "C", "version": "1"}
+    params = {"protocolVersion": version, "capabilities": {"extensions": extensions}, "clientInfo": client_info}
+    request = methods.parse_client_request("initialize", version, params)
+    assert isinstance(request, types.InitializeRequest)
+    assert request.params.capabilities.extensions == extensions
+
+
 def test_serialize_server_result_keeps_2026_only_keys_at_2026_07_28():
     dumped = MONOLITH_RESULT_FIXTURES["tools/list"].model_dump(by_alias=True, mode="json", exclude_none=True)
     sieved = methods.serialize_server_result("tools/list", "2026-07-28", dumped)
@@ -960,6 +977,19 @@ def test_serialize_server_result_preserves_open_type_extras():
     assert sieved["tools"][0]["_meta"] == nested_meta
 
 
+@pytest.mark.parametrize("input_schema", [{}, {"type": "array"}])
+def test_serialize_server_result_rejects_invalid_tool_input_schema(input_schema: dict[str, Any]) -> None:
+    """The 2026 spec requires a tool's input schema to declare `type="object"`, even though it allows extra keys."""
+    result = {
+        "tools": [{"name": "echo", "inputSchema": input_schema}],
+        "resultType": "complete",
+        "ttlMs": 0,
+        "cacheScope": "private",
+    }
+    with pytest.raises(pydantic.ValidationError):
+        methods.serialize_server_result("tools/list", "2026-07-28", result)
+
+
 def test_serialize_server_result_drops_top_level_server_info_on_discover_but_keeps_the_meta_stamp():
     """Server identity moved from the discover body to result `_meta` (spec PR #3002):
     the sieve drops the removed body key and preserves the `_meta` stamp."""
@@ -976,6 +1006,21 @@ def test_serialize_server_result_drops_top_level_server_info_on_discover_but_kee
     sieved = methods.serialize_server_result("server/discover", "2026-07-28", dumped)
     assert "serverInfo" not in sieved
     assert sieved["_meta"] == {types.SERVER_INFO_META_KEY: stamp}
+
+
+@pytest.mark.parametrize("version", PRE_2026)
+def test_initialize_round_trips_unknown_capabilities_at_pre_2026_versions(version: str):
+    """Spec-mandated: capabilities are "not a closed set", so unknown top-level keys survive the
+    `initialize` sieve on both the server result and the client params."""
+    custom: dict[str, Any] = {"events": {"enabled": True}}
+    capabilities: dict[str, Any] = {"tools": {}, **custom}
+    result = {"protocolVersion": version, "capabilities": capabilities, "serverInfo": {"name": "S", "version": "1"}}
+    sieved = methods.serialize_server_result("initialize", version, result)
+    assert sieved["capabilities"] == capabilities
+    params = {"protocolVersion": version, "capabilities": custom, "clientInfo": {"name": "C", "version": "1"}}
+    request = methods.parse_client_request("initialize", version, params)
+    assert isinstance(request, types.InitializeRequest)
+    assert request.params.capabilities.model_extra == custom
 
 
 def test_serialize_server_result_drops_an_unknown_nested_tool_field():
@@ -1003,3 +1048,32 @@ def test_importing_the_module_builds_no_adapters_and_identical_rows_share_one():
     # Identical row values at another version: no new adapters.
     fresh.parse_server_result("ping", "2024-11-05", {})
     assert fresh._adapter.cache_info().currsize == 2
+
+
+def test_client_request_validation_fails_fast_on_invalid_collection_elements():
+    """SDK-defined: invalid collection elements stop at the first failure so error count does not scale with input."""
+    small_list: dict[str, Any] = {
+        "name": "x",
+        "arguments": {},
+        "inputResponses": {"a": {"role": "assistant", "content": [{}] * 2, "model": "m"}},
+    }
+    large_list: dict[str, Any] = {
+        "name": "x",
+        "arguments": {},
+        "inputResponses": {"a": {"role": "assistant", "content": [{}] * 100, "model": "m"}},
+    }
+
+    with pytest.raises(pydantic.ValidationError) as small_exc:
+        methods.validate_client_request("tools/call", "2026-07-28", small_list)
+    with pytest.raises(pydantic.ValidationError) as large_exc:
+        methods.validate_client_request("tools/call", "2026-07-28", large_list)
+    assert len(large_exc.value.errors()) == len(small_exc.value.errors())
+
+    small_dict: dict[str, Any] = {"name": "x", "arguments": {}, "inputResponses": {f"k{i}": {} for i in range(2)}}
+    large_dict: dict[str, Any] = {"name": "x", "arguments": {}, "inputResponses": {f"k{i}": {} for i in range(100)}}
+
+    with pytest.raises(pydantic.ValidationError) as small_dict_exc:
+        methods.validate_client_request("tools/call", "2026-07-28", small_dict)
+    with pytest.raises(pydantic.ValidationError) as large_dict_exc:
+        methods.validate_client_request("tools/call", "2026-07-28", large_dict)
+    assert len(large_dict_exc.value.errors()) == len(small_dict_exc.value.errors())

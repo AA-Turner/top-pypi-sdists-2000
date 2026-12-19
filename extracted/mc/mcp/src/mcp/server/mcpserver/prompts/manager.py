@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from mcp_types import InputRequiredResult
 
+from mcp.server.mcpserver.prompts._exceptions import InvalidPromptParamsError
 from mcp.server.mcpserver.prompts.base import Message, Prompt
 from mcp.server.mcpserver.utilities.logging import get_logger
 
@@ -59,9 +60,14 @@ class PromptManager:
         arguments: dict[str, Any] | None,
         context: Context[LifespanContextT, RequestT],
     ) -> list[Message] | InputRequiredResult:
-        """Render a prompt by name with arguments."""
+        """Render a prompt by name with arguments.
+
+        Raises:
+            ValueError: If the prompt name is unknown, required arguments are missing, or rendering fails.
+            MCPError: If the prompt function raises it.
+        """
         prompt = self.get_prompt(name)
         if not prompt:
-            raise ValueError(f"Unknown prompt: {name}")
+            raise InvalidPromptParamsError(f"Unknown prompt: {name}")
 
         return await prompt.render(arguments, context)

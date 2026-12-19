@@ -44,7 +44,7 @@ dependencies = [
     "colorama; platform_system == 'Windows'",
 ]
 readme = "README.md"
-version = "0.29.4"
+version = "0.29.5"
 
 [project.urls]
 Homepage = "https://github.com/fastapi/typer"

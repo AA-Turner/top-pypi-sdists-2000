@@ -273,7 +273,7 @@ class SSHX11ClientListener:
             self._connect_args: Sequence[object] = (host + ':' + dpynum,)
         elif host in ('', 'unix'):
             self._connect_coro = loop.create_unix_connection
-            self._connect_args = ('/tmp/.X11-unix/X' + dpynum,)
+            self._connect_args = ('/tmp/.X11-unix/X' + dpynum,) # nosec B108
         else:
             self._connect_coro = loop.create_connection
             self._connect_args = (host, X11_BASE_PORT + int(dpynum))
@@ -359,6 +359,12 @@ class SSHX11ServerListener:
         else:
             return False
 
+    def close(self) -> None:
+        """Close this listener"""
+
+        self._channels.clear()
+        self._tcp_listener.close()
+
 
 def get_xauth_path(auth_path: Optional[str]) -> str:
     """Compute the path to the Xauthority file"""
@@ -425,21 +431,21 @@ async def lookup_xauth(loop: asyncio.AbstractEventLoop,
 
     dpynum = dpynum.encode('ascii')
 
-    ipv4_addrs: Sequence[str] = []
-    ipv6_addrs: Sequence[str] = []
+    ipv4_addrs: Optional[Sequence[str]] = None
+    ipv6_addrs: Optional[Sequence[str]] = None
 
     for entry in walk_xauth(auth_path):
         if entry.dpynum and entry.dpynum != dpynum:
             continue
 
         if entry.family == XAUTH_FAMILY_IPV4:
-            if not ipv4_addrs:
+            if ipv4_addrs is None:
                 ipv4_addrs = await _lookup_host(loop, host, socket.AF_INET)
 
             addr = socket.inet_ntop(socket.AF_INET, entry.addr)
             match = addr in ipv4_addrs
         elif entry.family == XAUTH_FAMILY_IPV6:
-            if not ipv6_addrs:
+            if ipv6_addrs is None:
                 ipv6_addrs = await _lookup_host(loop, host, socket.AF_INET6)
 
             addr = socket.inet_ntop(socket.AF_INET6, entry.addr)

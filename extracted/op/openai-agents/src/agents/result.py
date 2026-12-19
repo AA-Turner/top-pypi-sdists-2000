@@ -63,8 +63,10 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from .sandbox.session.base_sandbox_session import BaseSandboxSession
+    from .tool_context import ToolContext
 
 T = TypeVar("T")
+_FailureStage = Literal["model", "input_guardrail", "output_guardrail"]
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,10 @@ class AgentToolInvocation:
 
     tool_arguments: str
     """The raw JSON arguments for the nested invocation."""
+
+    @classmethod
+    def _from_tool_context(cls, context: ToolContext[Any]) -> AgentToolInvocation:
+        return cls(context.tool_name, context.tool_call_id, context.tool_arguments)
 
 
 def _reconciled_result_owned_item_refs(
@@ -525,6 +531,13 @@ class RunResultBase(abc.ABC):
         )
         return original_items + replay_items
 
+    def _restore_agent_tool_invocation(self, context: ToolContext[Any]) -> None:
+        from .tool_context import ToolContext
+
+        # Keep the plain wrapper restored from JSON. It owns the nested approvals.
+        if not isinstance(self.context_wrapper, ToolContext):
+            self._resumed_agent_tool_invocation = AgentToolInvocation._from_tool_context(context)
+
     @property
     def agent_tool_invocation(self) -> AgentToolInvocation | None:
         """Immutable metadata for results produced by `Agent.as_tool()`.
@@ -533,14 +546,9 @@ class RunResultBase(abc.ABC):
         """
         from .tool_context import ToolContext
 
-        if not isinstance(self.context_wrapper, ToolContext):
-            return None
-
-        return AgentToolInvocation(
-            tool_name=self.context_wrapper.tool_name,
-            tool_call_id=self.context_wrapper.tool_call_id,
-            tool_arguments=self.context_wrapper.tool_arguments,
-        )
+        if isinstance(self.context_wrapper, ToolContext):
+            return AgentToolInvocation._from_tool_context(self.context_wrapper)
+        return getattr(self, "_resumed_agent_tool_invocation", None)
 
     @property
     def last_response_id(self) -> str | None:
@@ -714,6 +722,7 @@ class RunResultStreaming(RunResultBase):
     # Store the asyncio tasks that we're waiting on
     run_loop_task: asyncio.Task[Any] | None = field(default=None, repr=False)
     _input_guardrails_task: asyncio.Task[Any] | None = field(default=None, repr=False)
+    _initial_input_guardrails_pending: bool = field(default=False, init=False, repr=False)
     _triggered_input_guardrail_result: InputGuardrailResult | None = field(default=None, repr=False)
     _output_guardrails_task: asyncio.Task[Any] | None = field(default=None, repr=False)
     _stored_exception: BaseException | None = field(default=None, repr=False)
@@ -784,6 +793,11 @@ class RunResultStreaming(RunResultBase):
     )
 
     def __post_init__(self, _run_impl_task: asyncio.Task[Any] | None) -> None:
+        # Keep transient diagnostics outside the public dataclass shape.
+        self._run_loop_failure: tuple[BaseException, _FailureStage] | None = None
+        self._run_loop_failure_stage: _FailureStage | None = None
+        self._stored_failure_stage: _FailureStage | None = None
+        self._failure_stage: _FailureStage | None = None
         self._current_agent_ref = weakref.ref(self.current_agent)
         # Store the original input at creation time (it will be set via input field)
         if self._original_input is None:
@@ -918,6 +932,37 @@ class RunResultStreaming(RunResultBase):
         if task is not None:
             await asyncio.shield(task)
 
+    def _record_run_loop_failure(self, error: BaseException, stage: _FailureStage) -> None:
+        self._run_loop_failure = (error, stage)
+
+    def _input_guardrail_tripwire(
+        self, result: InputGuardrailResult
+    ) -> InputGuardrailTripwireTriggered:
+        error = InputGuardrailTripwireTriggered(result)
+        self._record_run_loop_failure(error, "input_guardrail")
+        return error
+
+    def _finalize_run_loop_failure(self, error: BaseException | None) -> None:
+        failure = self._run_loop_failure
+        self._run_loop_failure_stage = (
+            failure[1] if failure is not None and failure[0] is error else None
+        )
+        # A replacement error must not retain the original through this result.
+        self._run_loop_failure = None
+
+    @property
+    def failure_stage(self) -> Literal["model", "input_guardrail", "output_guardrail"] | None:
+        """The source of the error that `stream_events()` raised.
+
+        Read this property when catching an exception from `stream_events()`.
+        It returns `model`, `input_guardrail`, or `output_guardrail` when the SDK
+        can identify the source. It returns `None` for success, cancellation,
+        and unknown or ambiguous sources, including tool, hook, and session
+        errors. A model failure recovered by a retry does not set a failure
+        stage. This property does not change the exception.
+        """
+        return self._failure_stage
+
     @property
     def run_loop_exception(self) -> BaseException | None:
         """The exception raised by the background run loop, if any.
@@ -970,8 +1015,12 @@ class RunResultStreaming(RunResultBase):
             ```
 
         Note: After calling cancel(), you should continue consuming stream_events()
-        to allow the cancellation to complete properly.
+        to allow the cancellation to complete properly. Once immediate cancellation has
+        been requested, further calls to cancel() have no effect.
         """
+        if self._cancel_mode == "immediate":
+            return
+
         # Store the cancel mode for the background task to check
         self._cancel_mode = mode
 
@@ -1020,6 +1069,7 @@ class RunResultStreaming(RunResultBase):
         - A tripwire exception if a guardrail is tripped, e.g. InputGuardrailTripwireTriggered
           or OutputGuardrailTripwireTriggered.
         """
+        self._failure_stage = None
         consumer_registered = False
         registered_consumer_task: asyncio.Task[Any] | None = None
         item_acknowledgement_pending = False
@@ -1146,6 +1196,11 @@ class RunResultStreaming(RunResultBase):
 
         stored_exception = self._stored_exception
         if stored_exception is not None:
+            self._failure_stage = (
+                None
+                if isinstance(stored_exception, asyncio.CancelledError)
+                else self._stored_failure_stage
+            )
             if _is_error_data_redacted(stored_exception):
                 _detach_data_redacted_error_traceback(stored_exception)
                 # The streaming result retains caller-visible run data. Drop the local reference
@@ -1186,6 +1241,7 @@ class RunResultStreaming(RunResultBase):
             max_turns_exc = MaxTurnsExceeded(f"Max turns ({self.max_turns}) exceeded")
             max_turns_exc.run_data = self._create_error_details()
             self._stored_exception = max_turns_exc
+            self._stored_failure_stage = None
             self._max_turns_handled = True
 
         # Fetch all the completed guardrail results from the queue and raise if needed
@@ -1195,6 +1251,7 @@ class RunResultStreaming(RunResultBase):
                 tripwire_exc = InputGuardrailTripwireTriggered(guardrail_result)
                 tripwire_exc.run_data = self._create_error_details()
                 self._stored_exception = tripwire_exc
+                self._stored_failure_stage = "input_guardrail"
 
         # Check the tasks for any exceptions
         if self.run_loop_task and self.run_loop_task.done():
@@ -1208,6 +1265,7 @@ class RunResultStreaming(RunResultBase):
                     ):
                         run_impl_exc.run_data = self._create_error_details()
                     self._stored_exception = run_impl_exc
+                    self._stored_failure_stage = self._run_loop_failure_stage
 
         if (
             not self._tool_error_selected
@@ -1224,6 +1282,7 @@ class RunResultStreaming(RunResultBase):
                     ):
                         in_guard_exc.run_data = self._create_error_details()
                     self._stored_exception = in_guard_exc
+                    self._stored_failure_stage = "input_guardrail"
 
     def _cleanup_tasks(self):
         if self.run_loop_task and not self.run_loop_task.done():
@@ -1326,6 +1385,9 @@ class RunResultStreaming(RunResultBase):
             previous_response_id=self._previous_response_id,
             auto_previous_response_id=self._auto_previous_response_id,
         )
+        if self._initial_input_guardrails_pending:
+            # Resume skips the original input checks. Only close this detached snapshot.
+            state._terminal_unrecoverable = True
         if (
             isinstance(self._state, RunState)
             and self._last_processed_response is not None

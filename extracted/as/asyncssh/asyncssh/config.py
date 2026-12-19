@@ -26,6 +26,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 
 from hashlib import sha1
 from pathlib import Path, PurePath
@@ -36,7 +37,7 @@ from typing import Sequence, Set, Tuple, Union, cast
 from .constants import DEFAULT_PORT
 from .logging import logger
 from .misc import DefTuple, FilePath, IllegalUserName, ip_address
-from .misc import split_args
+from .misc import lowercase_host, split_args
 from .pattern import HostPatternList, WildcardPatternList
 
 try:
@@ -123,8 +124,9 @@ def _split_config_line(line: str) -> List[str]:
 def _exec(cmd: str) -> bool:
     """Execute a command and return if exit status is 0"""
 
-    return subprocess.run(cmd, check=False, shell=True, stdin=DEVNULL,
-                          stdout=DEVNULL, stderr=DEVNULL).returncode == 0
+    return subprocess.run(cmd, check=False, shell=True, # nosec B602
+                          stdin=DEVNULL, stdout=DEVNULL,
+                          stderr=DEVNULL).returncode == 0
 
 
 def _get_local_ips() -> Iterator[str]:
@@ -147,11 +149,15 @@ class SSHConfig:
     """Settings from an OpenSSH config file"""
 
     _conditionals = {'match'}
+    _case_insensitive_matches: Set[str] = set()
     _no_split: Set[str] = set()
     _percent_expand = {'AuthorizedKeysFile'}
     _shell_expand: Set[str] = set()
     _shell_unsafe: Dict[str, 're.Pattern[str]'] = {}
     _handlers: Dict[str, Tuple[str, Callable]] = {}
+
+    # If set, options in Match blocks override global options
+    _match_overrides = False
 
     def __init__(self, last_config: Optional['SSHConfig'], reload: bool,
                  canonical: bool, final: bool):
@@ -167,7 +173,9 @@ class SSHConfig:
         self._line_no = 0
         self._matching = True
         self._options = self._last_options.copy()
-        self._tokens: Dict[str, str] = {}
+        self._global_options = self._options
+        self._match_options: Dict[str, object] = {}
+        self._tokens = {'%': '%'}
 
         self.loaded = False
 
@@ -250,6 +258,7 @@ class SSHConfig:
 
         old_path = self._path
         old_line_no = self._line_no
+        old_options = self._options
 
         for pattern in args:
             path = Path(pattern).expanduser()
@@ -277,6 +286,7 @@ class SSHConfig:
 
         self._path = old_path
         self._line_no = old_line_no
+        self._options = old_options
         self._matching = True
         args.clear()
 
@@ -320,23 +330,30 @@ class SSHConfig:
                 except IndexError:
                     self._error(f'Missing {match} match pattern')
 
+                if match in ('address', 'localaddress', 'localnetwork'):
+                    try:
+                        host_pat = HostPatternList(arg)
+                    except ValueError as exc:
+                        self._error(str(exc))
+
                 if matching:
                     if match == 'exec':
                         result = _exec(arg)
                     elif match in ('address', 'localaddress'):
-                        host_pat = HostPatternList(arg)
                         ip = ip_address(cast(str, match_val)) \
                             if match_val else None
+                        # pylint: disable-next=possibly-used-before-assignment
                         result = host_pat.matches(None, match_val, ip)
                     elif match == 'localnetwork':
-                        host_pat = HostPatternList(arg)
-
                         for addr in cast(Iterator[str], match_val):
                             if host_pat.matches(None, addr, ip_address(addr)):
                                 result = True
                                 break
                         else:
                             result = False
+                    elif match in self._case_insensitive_matches:
+                        wild_pat = WildcardPatternList(arg.lower())
+                        result = wild_pat.matches(cast(str, match_val).lower())
                     else:
                         wild_pat = WildcardPatternList(arg)
                         result = wild_pat.matches(match_val)
@@ -345,6 +362,9 @@ class SSHConfig:
                 matching = False
 
         self._matching = matching
+
+        if self._match_overrides:
+            self._options = self._match_options
 
     def _set_bool(self, option: str, args: List[str]) -> None:
         """Set a boolean config option"""
@@ -541,7 +561,6 @@ class SSHConfig:
         self._path = path
         self._line_no = 0
         self._matching = True
-        self._tokens = {'%': '%'}
 
         logger.debug1('Reading config from "%s"', path)
 
@@ -558,29 +577,21 @@ class SSHConfig:
                 except ValueError as exc:
                     self._error(str(exc))
 
-                args = []
-                loption = ''
-                allow_equal = True
+                # As in OpenSSH, a single '=' may separate the keyword
+                # from its first argument, with or without whitespace
+                keyword, sep, first = line_args[0].partition('=')
+                args = line_args[1:]
 
-                for i, arg in enumerate(line_args, 1):
-                    if arg.startswith('='):
-                        if len(arg) > 1:
-                            args.append(arg[1:])
-                    elif not allow_equal:
-                        args.extend(line_args[i-1:])
-                        break
-                    elif arg.endswith('='):
-                        args.append(arg[:-1])
-                    elif '=' in arg:
-                        arg, val = arg.split('=', 1)
-                        args.append(arg)
-                        args.append(val)
-                    else:
-                        args.append(arg)
+                if sep:
+                    if first:
+                        args.insert(0, first)
+                elif args and args[0].startswith('='):
+                    first = args.pop(0)[1:]
 
-                    if i == 1:
-                        loption = args.pop(0).lower()
-                        allow_equal = loption in self._conditionals
+                    if first:
+                        args.insert(0, first)
+
+                loption = keyword.lower()
 
                 if loption in self._no_split:
                     rest = line[len(loption):].lstrip()
@@ -607,22 +618,27 @@ class SSHConfig:
                 if args:
                     self._error(f'Extra data at end: {" ".join(args)}')
 
+    def _expand_options(self, options: Set[str]) -> None:
+        """Perform percent token and environment expansion on options
+
+           This is done once after all config files are parsed, so
+           values which have already been expanded are never expanded
+           again.
+
+        """
+
         self._set_tokens()
 
-        for option in self._percent_expand:
-            try:
-                value = self._options[option]
-            except KeyError:
-                pass
-            else:
-                shell = option in self._shell_expand
+        for option in options & self._percent_expand:
+            value = self._options[option]
+            shell = option in self._shell_expand
 
-                if isinstance(value, list):
-                    value = [self._expand_val(item, shell) for item in value]
-                elif isinstance(value, str):
-                    value = self._expand_val(value, shell)
+            if isinstance(value, list):
+                value = [self._expand_val(item, shell) for item in value]
+            elif isinstance(value, str):
+                value = self._expand_val(value, shell)
 
-                self._options[option] = value
+            self._options[option] = value
 
     def get_options(self, reload: bool) -> Dict[str, object]:
         """Return options to base a new config object on"""
@@ -643,9 +659,18 @@ class SSHConfig:
             else:
                 paths = config_paths
 
+            # Options inherited from a previous config were already expanded
+            inherited = set(config._options)
+
             for path in paths:
+                config._options = config._global_options
                 config.parse(Path(path))
 
+            config._options = config._global_options
+            config._options.update(config._match_options)
+
+            config._expand_options((set(config._options) - inherited) |
+                                   set(config._match_options))
             config.loaded = True
 
         return config
@@ -672,6 +697,7 @@ class SSHClientConfig(SSHConfig):
     """Settings from an OpenSSH client config file"""
 
     _conditionals = {'host', 'match'}
+    _case_insensitive_matches = {'host', 'originalhost'}
     _no_split = {'proxycommand', 'remotecommand'}
     _percent_expand = {'CertificateFile', 'ForwardAgent', 'IdentityAgent',
                        'IdentityFile', 'ProxyCommand', 'RemoteCommand'}
@@ -718,7 +744,8 @@ class SSHClientConfig(SSHConfig):
         # pylint: disable=unused-argument
 
         pattern = ','.join(args)
-        self._matching = WildcardPatternList(pattern).matches(self._orig_host)
+        self._matching = WildcardPatternList(pattern.lower()).matches(
+            self._orig_host.lower())
         args.clear()
 
     def _set_hostname(self, option: str, args: List[str]) -> None:
@@ -741,6 +768,23 @@ class SSHClientConfig(SSHConfig):
         elif value_str in ('no', 'false'):
             value = False
         elif value_str in ('force', 'auto'):
+            value = value_str
+        else:
+            self._error(f'Invalid {option} value: {value_str}')
+
+        if option not in self._options:
+            self._options[option] = value
+
+    def _set_pubkey_auth(self, option: str, args: List[str]) -> None:
+        """Set a public key authentication config option"""
+
+        value_str = args.pop(0).lower()
+
+        if value_str in ('yes', 'true'):
+            value: Union[bool, str] = True
+        elif value_str in ('no', 'false'):
+            value = False
+        elif value_str in ('unbound', 'host-bound'):
             value = value_str
         else:
             self._error(f'Invalid {option} value: {value_str}')
@@ -777,13 +821,15 @@ class SSHClientConfig(SSHConfig):
         idx = local_host.find('.')
         short_local_host = local_host if idx < 0 else local_host[:idx]
 
-        host = cast(str, self._options.get('Hostname', self._orig_host))
+        host = lowercase_host(cast(str, self._options.get('Hostname',
+                                                          self._orig_host)))
         port = str(self._options.get('Port', DEFAULT_PORT))
         user = cast(str, self._options.get('User') or self._local_user)
         home = os.path.expanduser('~')
 
         conn_info = ''.join((local_host, host, port, user))
-        conn_hash = sha1(conn_info.encode('utf-8')).hexdigest()
+        conn_hash = sha1(conn_info.encode('utf-8'),
+                         usedforsecurity=False).hexdigest()
 
         self._tokens.update({'C': conn_hash,
                              'h': host,
@@ -825,6 +871,7 @@ class SSHClientConfig(SSHConfig):
         ('GSSAPIAuthentication',            SSHConfig._set_bool),
         ('GSSAPIDelegateCredentials',       SSHConfig._set_bool),
         ('GSSAPIKeyExchange',               SSHConfig._set_bool),
+        ('HostbasedAcceptedAlgorithms',     SSHConfig._set_string),
         ('HostbasedAuthentication',         SSHConfig._set_bool),
         ('HostKeyAlgorithms',               SSHConfig._set_string),
         ('Hostname',                        _set_hostname),
@@ -841,7 +888,8 @@ class SSHClientConfig(SSHConfig):
         ('Port',                            SSHConfig._set_int),
         ('ProxyCommand',                    _set_command),
         ('ProxyJump',                       SSHConfig._set_string),
-        ('PubkeyAuthentication',            SSHConfig._set_bool),
+        ('PubkeyAcceptedAlgorithms',        SSHConfig._set_string),
+        ('PubkeyAuthentication',            _set_pubkey_auth),
         ('RekeyLimit',                      SSHConfig._set_rekey_limits),
         ('RemoteCommand',                   SSHConfig._set_string),
         ('RequestTTY',                      _set_request_tty),
@@ -859,10 +907,26 @@ class SSHClientConfig(SSHConfig):
 class SSHServerConfig(SSHConfig):
     """Settings from an OpenSSH server config file"""
 
+    # Like OpenSSH on Windows, match user names there without regard
+    # to case, since Windows user names are case-insensitive
+    _case_insensitive_matches = {'host', 'user'} if sys.platform == 'win32' \
+        else {'host'}
+    _match_overrides = True
+
+    if sys.platform == 'win32': # pragma: cover only win32
+        _system_config_dir = Path(os.environ.get('PROGRAMDATA',
+                                                 r'C:\ProgramData'), 'ssh')
+    else:
+        _system_config_dir = Path('/etc/ssh')
+
     def __init__(self, last_config: 'SSHConfig', reload: bool,
                  canonical: bool, final: bool, local_addr: str,
                  local_port: int, user: str, host: str, addr: str) -> None:
         super().__init__(last_config, reload, canonical, final)
+
+        # As in OpenSSH, relative Include paths in server config files
+        # are relative to the system SSH config directory
+        self._default_path = self._system_config_dir
 
         self._reload = reload
         self._local_addr = local_addr
@@ -936,16 +1000,24 @@ class SSHServerConfig(SSHConfig):
         ('Compression',                     SSHConfig._set_bool),
         ('GSSAPIAuthentication',            SSHConfig._set_bool),
         ('GSSAPIKeyExchange',               SSHConfig._set_bool),
+        ('HostbasedAcceptedAlgorithms',     SSHConfig._set_string),
         ('HostbasedAuthentication',         SSHConfig._set_bool),
         ('HostCertificate',                 SSHConfig._append_string),
         ('HostKey',                         SSHConfig._append_string),
+        ('HostKeyAlgorithms',               SSHConfig._set_string),
         ('KbdInteractiveAuthentication',    SSHConfig._set_bool),
         ('KexAlgorithms',                   SSHConfig._set_string),
         ('LoginGraceTime',                  SSHConfig._set_int),
         ('MACs',                            SSHConfig._set_string),
+        ('MaxAuthTries',                    SSHConfig._set_int),
+        ('MaxSessions',                     SSHConfig._set_int),
+        ('MaxStartups',                     SSHConfig._set_string),
         ('PasswordAuthentication',          SSHConfig._set_bool),
         ('PermitTTY',                       SSHConfig._set_bool),
+        ('PerSourceMaxStartups',            SSHConfig._set_string),
+        ('PerSourceNetBlockSize',           SSHConfig._set_string),
         ('Port',                            SSHConfig._set_int),
+        ('PubkeyAcceptedAlgorithms',        SSHConfig._set_string),
         ('PubkeyAuthentication',            SSHConfig._set_bool),
         ('RekeyLimit',                      SSHConfig._set_rekey_limits),
         ('SetEnv',                          SSHConfig._set_env),

@@ -6,7 +6,7 @@ import anyio
 import pytest
 from mcp_types import TextContent
 
-from docs_src.progress import tutorial001, tutorial002
+from docs_src.progress import tutorial001, tutorial002, tutorial003
 from mcp import Client
 
 # See test_index.py for why this is a per-module mark and not a conftest hook.
@@ -19,9 +19,7 @@ async def test_context_parameter_is_invisible_to_the_model() -> None:
     """tutorial001: `ctx` comes from the type hint and never reaches the input schema."""
     async with Client(tutorial001.mcp) as client:
         (tool,) = (await client.list_tools()).tools
-        assert tool.input_schema["properties"] == {
-            "urls": {"items": {"type": "string"}, "title": "Urls", "type": "array"}
-        }
+        assert tool.input_schema["properties"] == {"urls": {"items": {"type": "string"}, "type": "array"}}
         assert tool.input_schema["required"] == ["urls"]
 
 
@@ -69,6 +67,28 @@ async def test_over_a_wire_dispatcher_callbacks_race_the_result() -> None:
             await done.wait()
     assert sorted(finished) == [1, 2]
     assert result.structured_content == {"result": "Imported 2 records."}
+
+
+async def test_a_lock_saves_updates_one_at_a_time_and_done_last(monkeypatch: pytest.MonkeyPatch) -> None:
+    """tutorial003: while the first save is held up, the later updates and `Done` wait their turn."""
+    release = anyio.Event()
+    started: list[str] = []
+
+    async def save_status(status: str) -> None:
+        started.append(status)
+        await release.wait()
+
+    monkeypatch.setattr(tutorial003, "save_status", save_status)
+
+    # `mode="legacy"` runs each callback in its own task, as stdio and HTTP do.
+    async with Client(tutorial001.mcp, mode="legacy") as client:
+        with anyio.fail_after(5):
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(tutorial003.run_import, client, URLS)
+                await anyio.wait_all_tasks_blocked()
+                assert started == ["1.0/2.0"]
+                release.set()
+        assert started == ["1.0/2.0", "2.0/2.0", "Done"]
 
 
 async def test_without_a_callback_report_progress_is_a_no_op() -> None:

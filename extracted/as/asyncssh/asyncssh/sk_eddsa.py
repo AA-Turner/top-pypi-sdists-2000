@@ -29,7 +29,8 @@ from .public_key import KeyExportError, KeyImportError
 from .public_key import SSHKey, SSHOpenSSHCertificateV01
 from .public_key import register_public_key_alg, register_certificate_alg
 from .public_key import register_sk_alg
-from .sk import SSH_SK_ED25519, SSH_SK_USER_PRESENCE_REQD, sk_enroll, sk_sign
+from .sk import SSH_SK_ED25519, SSH_SK_USER_PRESENCE_REQD
+from .sk import SSH_SK_USER_VERIFICATION_REQD, sk_enroll, sk_sign
 
 
 _PrivateKeyArgs = Tuple[bytes, str, int, bytes, bytes]
@@ -174,15 +175,23 @@ class _SKEd25519Key(SSHKey):
         if self._touch_required and not flags & SSH_SK_USER_PRESENCE_REQD:
             return False
 
+        if self._verify_required and \
+                not flags & SSH_SK_USER_VERIFICATION_REQD:
+            return False
+
         return self._key.verify(self._app_hash + Byte(flags) +
                                 UInt32(counter) + sha256(data).digest(), sig)
 
 
-if ed25519_available: # pragma: no branch
-    register_sk_alg(SSH_SK_ED25519, _SKEd25519Key)
+def register_algorithms() -> None:
+    """Register U2F Ed25519 public key and certificate algorithms"""
 
-    register_public_key_alg(b'sk-ssh-ed25519@openssh.com', _SKEd25519Key, True)
+    if ed25519_available: # pragma: no branch
+        register_sk_alg(SSH_SK_ED25519, _SKEd25519Key)
 
-    register_certificate_alg(1, b'sk-ssh-ed25519@openssh.com',
-                             b'sk-ssh-ed25519-cert-v01@openssh.com',
-                             _SKEd25519Key, SSHOpenSSHCertificateV01, True)
+        register_public_key_alg(b'sk-ssh-ed25519@openssh.com',
+                                _SKEd25519Key, True)
+
+        register_certificate_alg(1, b'sk-ssh-ed25519@openssh.com',
+                                 b'sk-ssh-ed25519-cert-v01@openssh.com',
+                                 _SKEd25519Key, SSHOpenSSHCertificateV01, True)

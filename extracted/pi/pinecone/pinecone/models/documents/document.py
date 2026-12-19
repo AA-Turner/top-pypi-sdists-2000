@@ -22,8 +22,7 @@ import difflib
 import re
 from typing import Any
 
-import orjson
-
+from pinecone._internal.json_codec import dumps
 from pinecone.errors.exceptions import PineconeValueError
 
 __all__ = ["Document", "DocumentRecord", "UpdateDocumentRecord"]
@@ -68,9 +67,10 @@ class Document:
 
     **Read the identifier as ``doc.id``.** ``doc._id`` returns the same string and is kept
     so that code written against the wire shape keeps working, but ``doc.id`` is the
-    canonical spelling in this SDK and the one every example uses. The same holds for
-    ``doc.score`` over ``doc._score``. The underscore forms belong to the JSON, not to
-    your Python.
+    canonical spelling in this SDK and the one every example uses.
+
+    The same holds for ``doc.score`` over ``doc._score``. The underscore forms belong to
+    the JSON, not to your Python.
 
     Your own fields are reachable as attributes (``doc.title``), by key
     (``doc["title"]``) and through :meth:`get`; ``"title" in doc`` tells you whether one
@@ -177,7 +177,7 @@ class Document:
 
     def to_json(self) -> str:
         """Return the document as a compact JSON string, already decoded to ``str``."""
-        return orjson.dumps(self._data).decode()
+        return dumps(self._data).decode()
 
     def __getattr__(self, name: str) -> Any:
         # __slots__ attributes are resolved before __getattr__, so _data is safe.
@@ -278,19 +278,21 @@ class DocumentRecord:
 
     Your field values are the same shapes metadata takes: a string, a number, a boolean,
     or a list of strings. Pinecone stores numbers as 64-bit floats, so an integer above
-    2**53 in magnitude is stored rounded; to keep one exact, store it as a string. A field
-    the index schema declares as ``dense_vector`` takes a list of floats, and one declared
-    ``sparse_vector`` takes sparse values. Field values are checked against the index
-    schema server-side, so a type mismatch surfaces on upsert rather than here.
+    2**53 in magnitude is stored rounded; to keep one exact, store it as a string.
+
+    A field the index schema declares as ``dense_vector`` takes a list of floats, and one
+    declared ``sparse_vector`` takes sparse values. Field values are checked against the
+    index schema server-side, so a type mismatch surfaces on upsert rather than here.
 
     The index schema also decides which fields every record must carry; read it with
     ``pc.indexes.describe(name).schema``. Each ``dense_vector`` field is required, and so
     is each ``string`` field declared with ``embed``, whose text Pinecone embeds on write.
     ``sparse_vector`` fields, ``string`` fields with only ``sparse_embed`` or full-text
-    search, and metadata are optional, but a record needs at least one searchable schema
-    field: a vector field, or a ``string`` field with full-text search, ``embed`` or
-    ``sparse_embed``. A missing required field is likewise reported by the server on
-    upsert, as a 400 naming the field.
+    search, and metadata are optional.
+
+    A record needs at least one searchable schema field: a vector field, or a ``string``
+    field with full-text search, ``embed`` or ``sparse_embed``. A missing required field
+    is likewise reported by the server on upsert, as a 400 naming the field.
 
     Only the ``_id`` is validated on construction, as a non-empty ASCII string within the
     ID length limit, so a bad ID is reported at the line that wrote it. A ``_score`` key
@@ -366,7 +368,7 @@ class DocumentRecord:
 
     def to_json(self) -> str:
         """Return the record as a compact JSON string, already decoded to ``str``."""
-        return orjson.dumps(self._data).decode()
+        return dumps(self._data).decode()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, DocumentRecord):
@@ -386,9 +388,11 @@ class UpdateDocumentRecord:
 
     Two reserved keys shape the patch, and neither one stores a value: ``_id`` says which
     document to patch, and ``_remove_fields`` lists field names to delete from it. Every
-    *other* key is a field being set to a new value. So in a patch dict the underscore
-    keys are instructions and the plain keys are data, even though they appear in the same
-    dict at the same level. Keyword arguments make that split easier to read.
+    *other* key is a field being set to a new value.
+
+    So in a patch dict the underscore keys are instructions and the plain keys are data,
+    even though they appear in the same dict at the same level. Keyword arguments make
+    that split easier to read.
 
     A field cannot be both set and removed in one patch; asking for both is rejected here
     rather than resolved silently in one direction.
@@ -487,7 +491,7 @@ class UpdateDocumentRecord:
 
     def to_json(self) -> str:
         """Return the patch as a compact JSON string, already decoded to ``str``."""
-        return orjson.dumps(self._data).decode()
+        return dumps(self._data).decode()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, UpdateDocumentRecord):

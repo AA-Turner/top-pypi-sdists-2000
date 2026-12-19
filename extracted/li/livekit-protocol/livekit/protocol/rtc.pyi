@@ -13,6 +13,20 @@ class SignalTarget(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PUBLISHER: _ClassVar[SignalTarget]
     SUBSCRIBER: _ClassVar[SignalTarget]
 
+class FECProtectionMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    FEC_MODE_DISABLED: _ClassVar[FECProtectionMode]
+    FEC_MODE_ADAPTIVE: _ClassVar[FECProtectionMode]
+    FEC_MODE_FIXED: _ClassVar[FECProtectionMode]
+    FEC_MODE_MINIMUM: _ClassVar[FECProtectionMode]
+
+class FECProtectionLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    FEC_LEVEL_UNSPECIFIED: _ClassVar[FECProtectionLevel]
+    FEC_LEVEL_LOW: _ClassVar[FECProtectionLevel]
+    FEC_LEVEL_MEDIUM: _ClassVar[FECProtectionLevel]
+    FEC_LEVEL_HIGH: _ClassVar[FECProtectionLevel]
+
 class StreamState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     ACTIVE: _ClassVar[StreamState]
@@ -32,6 +46,14 @@ class CandidateProtocol(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     TLS: _ClassVar[CandidateProtocol]
 PUBLISHER: SignalTarget
 SUBSCRIBER: SignalTarget
+FEC_MODE_DISABLED: FECProtectionMode
+FEC_MODE_ADAPTIVE: FECProtectionMode
+FEC_MODE_FIXED: FECProtectionMode
+FEC_MODE_MINIMUM: FECProtectionMode
+FEC_LEVEL_UNSPECIFIED: FECProtectionLevel
+FEC_LEVEL_LOW: FECProtectionLevel
+FEC_LEVEL_MEDIUM: FECProtectionLevel
+FEC_LEVEL_HIGH: FECProtectionLevel
 ACTIVE: StreamState
 PAUSED: StreamState
 NDCI_INVALID: NegotiatedDataChannelID
@@ -91,7 +113,7 @@ class SignalRequest(_message.Message):
     def __init__(self, offer: _Optional[_Union[SessionDescription, _Mapping]] = ..., answer: _Optional[_Union[SessionDescription, _Mapping]] = ..., trickle: _Optional[_Union[TrickleRequest, _Mapping]] = ..., add_track: _Optional[_Union[AddTrackRequest, _Mapping]] = ..., mute: _Optional[_Union[MuteTrackRequest, _Mapping]] = ..., subscription: _Optional[_Union[UpdateSubscription, _Mapping]] = ..., track_setting: _Optional[_Union[UpdateTrackSettings, _Mapping]] = ..., leave: _Optional[_Union[LeaveRequest, _Mapping]] = ..., update_layers: _Optional[_Union[UpdateVideoLayers, _Mapping]] = ..., subscription_permission: _Optional[_Union[SubscriptionPermission, _Mapping]] = ..., sync_state: _Optional[_Union[SyncState, _Mapping]] = ..., simulate: _Optional[_Union[SimulateScenario, _Mapping]] = ..., ping: _Optional[int] = ..., update_metadata: _Optional[_Union[UpdateParticipantMetadata, _Mapping]] = ..., ping_req: _Optional[_Union[Ping, _Mapping]] = ..., update_audio_track: _Optional[_Union[UpdateLocalAudioTrack, _Mapping]] = ..., update_video_track: _Optional[_Union[UpdateLocalVideoTrack, _Mapping]] = ..., publish_data_track_request: _Optional[_Union[PublishDataTrackRequest, _Mapping]] = ..., unpublish_data_track_request: _Optional[_Union[UnpublishDataTrackRequest, _Mapping]] = ..., update_data_subscription: _Optional[_Union[UpdateDataSubscription, _Mapping]] = ..., store_data_blob_request: _Optional[_Union[StoreDataBlobRequest, _Mapping]] = ..., get_data_blob_request: _Optional[_Union[GetDataBlobRequest, _Mapping]] = ...) -> None: ...
 
 class SignalResponse(_message.Message):
-    __slots__ = ("join", "answer", "offer", "trickle", "update", "track_published", "leave", "mute", "speakers_changed", "room_update", "connection_quality", "stream_state_update", "subscribed_quality_update", "subscription_permission_update", "refresh_token", "track_unpublished", "pong", "reconnect", "pong_resp", "subscription_response", "request_response", "track_subscribed", "room_moved", "media_sections_requirement", "subscribed_audio_codec_update", "publish_data_track_response", "unpublish_data_track_response", "data_track_subscriber_handles", "store_data_blob_response", "get_data_blob_response")
+    __slots__ = ("join", "answer", "offer", "trickle", "update", "track_published", "leave", "mute", "speakers_changed", "room_update", "connection_quality", "stream_state_update", "subscribed_quality_update", "subscription_permission_update", "refresh_token", "track_unpublished", "pong", "reconnect", "pong_resp", "subscription_response", "request_response", "track_subscribed", "room_moved", "media_sections_requirement", "subscribed_audio_codec_update", "publish_data_track_response", "unpublish_data_track_response", "data_track_subscriber_handles", "data_track_demand_update", "store_data_blob_response", "get_data_blob_response")
     JOIN_FIELD_NUMBER: _ClassVar[int]
     ANSWER_FIELD_NUMBER: _ClassVar[int]
     OFFER_FIELD_NUMBER: _ClassVar[int]
@@ -120,6 +142,7 @@ class SignalResponse(_message.Message):
     PUBLISH_DATA_TRACK_RESPONSE_FIELD_NUMBER: _ClassVar[int]
     UNPUBLISH_DATA_TRACK_RESPONSE_FIELD_NUMBER: _ClassVar[int]
     DATA_TRACK_SUBSCRIBER_HANDLES_FIELD_NUMBER: _ClassVar[int]
+    DATA_TRACK_DEMAND_UPDATE_FIELD_NUMBER: _ClassVar[int]
     STORE_DATA_BLOB_RESPONSE_FIELD_NUMBER: _ClassVar[int]
     GET_DATA_BLOB_RESPONSE_FIELD_NUMBER: _ClassVar[int]
     join: JoinResponse
@@ -150,9 +173,10 @@ class SignalResponse(_message.Message):
     publish_data_track_response: PublishDataTrackResponse
     unpublish_data_track_response: UnpublishDataTrackResponse
     data_track_subscriber_handles: DataTrackSubscriberHandles
+    data_track_demand_update: DataTrackDemandUpdate
     store_data_blob_response: StoreDataBlobResponse
     get_data_blob_response: GetDataBlobResponse
-    def __init__(self, join: _Optional[_Union[JoinResponse, _Mapping]] = ..., answer: _Optional[_Union[SessionDescription, _Mapping]] = ..., offer: _Optional[_Union[SessionDescription, _Mapping]] = ..., trickle: _Optional[_Union[TrickleRequest, _Mapping]] = ..., update: _Optional[_Union[ParticipantUpdate, _Mapping]] = ..., track_published: _Optional[_Union[TrackPublishedResponse, _Mapping]] = ..., leave: _Optional[_Union[LeaveRequest, _Mapping]] = ..., mute: _Optional[_Union[MuteTrackRequest, _Mapping]] = ..., speakers_changed: _Optional[_Union[SpeakersChanged, _Mapping]] = ..., room_update: _Optional[_Union[RoomUpdate, _Mapping]] = ..., connection_quality: _Optional[_Union[ConnectionQualityUpdate, _Mapping]] = ..., stream_state_update: _Optional[_Union[StreamStateUpdate, _Mapping]] = ..., subscribed_quality_update: _Optional[_Union[SubscribedQualityUpdate, _Mapping]] = ..., subscription_permission_update: _Optional[_Union[SubscriptionPermissionUpdate, _Mapping]] = ..., refresh_token: _Optional[str] = ..., track_unpublished: _Optional[_Union[TrackUnpublishedResponse, _Mapping]] = ..., pong: _Optional[int] = ..., reconnect: _Optional[_Union[ReconnectResponse, _Mapping]] = ..., pong_resp: _Optional[_Union[Pong, _Mapping]] = ..., subscription_response: _Optional[_Union[SubscriptionResponse, _Mapping]] = ..., request_response: _Optional[_Union[RequestResponse, _Mapping]] = ..., track_subscribed: _Optional[_Union[TrackSubscribed, _Mapping]] = ..., room_moved: _Optional[_Union[RoomMovedResponse, _Mapping]] = ..., media_sections_requirement: _Optional[_Union[MediaSectionsRequirement, _Mapping]] = ..., subscribed_audio_codec_update: _Optional[_Union[SubscribedAudioCodecUpdate, _Mapping]] = ..., publish_data_track_response: _Optional[_Union[PublishDataTrackResponse, _Mapping]] = ..., unpublish_data_track_response: _Optional[_Union[UnpublishDataTrackResponse, _Mapping]] = ..., data_track_subscriber_handles: _Optional[_Union[DataTrackSubscriberHandles, _Mapping]] = ..., store_data_blob_response: _Optional[_Union[StoreDataBlobResponse, _Mapping]] = ..., get_data_blob_response: _Optional[_Union[GetDataBlobResponse, _Mapping]] = ...) -> None: ...
+    def __init__(self, join: _Optional[_Union[JoinResponse, _Mapping]] = ..., answer: _Optional[_Union[SessionDescription, _Mapping]] = ..., offer: _Optional[_Union[SessionDescription, _Mapping]] = ..., trickle: _Optional[_Union[TrickleRequest, _Mapping]] = ..., update: _Optional[_Union[ParticipantUpdate, _Mapping]] = ..., track_published: _Optional[_Union[TrackPublishedResponse, _Mapping]] = ..., leave: _Optional[_Union[LeaveRequest, _Mapping]] = ..., mute: _Optional[_Union[MuteTrackRequest, _Mapping]] = ..., speakers_changed: _Optional[_Union[SpeakersChanged, _Mapping]] = ..., room_update: _Optional[_Union[RoomUpdate, _Mapping]] = ..., connection_quality: _Optional[_Union[ConnectionQualityUpdate, _Mapping]] = ..., stream_state_update: _Optional[_Union[StreamStateUpdate, _Mapping]] = ..., subscribed_quality_update: _Optional[_Union[SubscribedQualityUpdate, _Mapping]] = ..., subscription_permission_update: _Optional[_Union[SubscriptionPermissionUpdate, _Mapping]] = ..., refresh_token: _Optional[str] = ..., track_unpublished: _Optional[_Union[TrackUnpublishedResponse, _Mapping]] = ..., pong: _Optional[int] = ..., reconnect: _Optional[_Union[ReconnectResponse, _Mapping]] = ..., pong_resp: _Optional[_Union[Pong, _Mapping]] = ..., subscription_response: _Optional[_Union[SubscriptionResponse, _Mapping]] = ..., request_response: _Optional[_Union[RequestResponse, _Mapping]] = ..., track_subscribed: _Optional[_Union[TrackSubscribed, _Mapping]] = ..., room_moved: _Optional[_Union[RoomMovedResponse, _Mapping]] = ..., media_sections_requirement: _Optional[_Union[MediaSectionsRequirement, _Mapping]] = ..., subscribed_audio_codec_update: _Optional[_Union[SubscribedAudioCodecUpdate, _Mapping]] = ..., publish_data_track_response: _Optional[_Union[PublishDataTrackResponse, _Mapping]] = ..., unpublish_data_track_response: _Optional[_Union[UnpublishDataTrackResponse, _Mapping]] = ..., data_track_subscriber_handles: _Optional[_Union[DataTrackSubscriberHandles, _Mapping]] = ..., data_track_demand_update: _Optional[_Union[DataTrackDemandUpdate, _Mapping]] = ..., store_data_blob_response: _Optional[_Union[StoreDataBlobResponse, _Mapping]] = ..., get_data_blob_response: _Optional[_Union[GetDataBlobResponse, _Mapping]] = ...) -> None: ...
 
 class SimulcastCodec(_message.Message):
     __slots__ = ("codec", "cid", "layers", "video_layer_mode")
@@ -259,6 +283,14 @@ class DataTrackSubscriberHandles(_message.Message):
     SUB_HANDLES_FIELD_NUMBER: _ClassVar[int]
     sub_handles: _containers.MessageMap[int, DataTrackSubscriberHandles.PublishedDataTrack]
     def __init__(self, sub_handles: _Optional[_Mapping[int, DataTrackSubscriberHandles.PublishedDataTrack]] = ...) -> None: ...
+
+class DataTrackDemandUpdate(_message.Message):
+    __slots__ = ("pub_handle", "has_subscribers")
+    PUB_HANDLE_FIELD_NUMBER: _ClassVar[int]
+    HAS_SUBSCRIBERS_FIELD_NUMBER: _ClassVar[int]
+    pub_handle: int
+    has_subscribers: bool
+    def __init__(self, pub_handle: _Optional[int] = ..., has_subscribers: bool = ...) -> None: ...
 
 class TrickleRequest(_message.Message):
     __slots__ = ("candidateInit", "target", "final")
@@ -422,8 +454,16 @@ class GetDataBlobResponse(_message.Message):
     blob: _models.DataBlob
     def __init__(self, request_id: _Optional[int] = ..., blob: _Optional[_Union[_models.DataBlob, _Mapping]] = ...) -> None: ...
 
+class FECProtection(_message.Message):
+    __slots__ = ("mode", "level")
+    MODE_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    mode: FECProtectionMode
+    level: FECProtectionLevel
+    def __init__(self, mode: _Optional[_Union[FECProtectionMode, str]] = ..., level: _Optional[_Union[FECProtectionLevel, str]] = ...) -> None: ...
+
 class UpdateTrackSettings(_message.Message):
-    __slots__ = ("track_sids", "disabled", "quality", "width", "height", "fps", "priority")
+    __slots__ = ("track_sids", "disabled", "quality", "width", "height", "fps", "priority", "fec")
     TRACK_SIDS_FIELD_NUMBER: _ClassVar[int]
     DISABLED_FIELD_NUMBER: _ClassVar[int]
     QUALITY_FIELD_NUMBER: _ClassVar[int]
@@ -431,6 +471,7 @@ class UpdateTrackSettings(_message.Message):
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
     FPS_FIELD_NUMBER: _ClassVar[int]
     PRIORITY_FIELD_NUMBER: _ClassVar[int]
+    FEC_FIELD_NUMBER: _ClassVar[int]
     track_sids: _containers.RepeatedScalarFieldContainer[str]
     disabled: bool
     quality: _models.VideoQuality
@@ -438,7 +479,8 @@ class UpdateTrackSettings(_message.Message):
     height: int
     fps: int
     priority: int
-    def __init__(self, track_sids: _Optional[_Iterable[str]] = ..., disabled: bool = ..., quality: _Optional[_Union[_models.VideoQuality, str]] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., fps: _Optional[int] = ..., priority: _Optional[int] = ...) -> None: ...
+    fec: FECProtection
+    def __init__(self, track_sids: _Optional[_Iterable[str]] = ..., disabled: bool = ..., quality: _Optional[_Union[_models.VideoQuality, str]] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., fps: _Optional[int] = ..., priority: _Optional[int] = ..., fec: _Optional[_Union[FECProtection, _Mapping]] = ...) -> None: ...
 
 class UpdateLocalAudioTrack(_message.Message):
     __slots__ = ("track_sid", "features")
@@ -796,21 +838,23 @@ class TrackSubscribed(_message.Message):
     def __init__(self, track_sid: _Optional[str] = ...) -> None: ...
 
 class ConnectionSettings(_message.Message):
-    __slots__ = ("auto_subscribe", "adaptive_stream", "subscriber_allow_pause", "disable_ice_lite", "auto_subscribe_data_track")
+    __slots__ = ("auto_subscribe", "adaptive_stream", "subscriber_allow_pause", "disable_ice_lite", "auto_subscribe_data_track", "candidate_protocol")
     AUTO_SUBSCRIBE_FIELD_NUMBER: _ClassVar[int]
     ADAPTIVE_STREAM_FIELD_NUMBER: _ClassVar[int]
     SUBSCRIBER_ALLOW_PAUSE_FIELD_NUMBER: _ClassVar[int]
     DISABLE_ICE_LITE_FIELD_NUMBER: _ClassVar[int]
     AUTO_SUBSCRIBE_DATA_TRACK_FIELD_NUMBER: _ClassVar[int]
+    CANDIDATE_PROTOCOL_FIELD_NUMBER: _ClassVar[int]
     auto_subscribe: bool
     adaptive_stream: bool
     subscriber_allow_pause: bool
     disable_ice_lite: bool
     auto_subscribe_data_track: bool
-    def __init__(self, auto_subscribe: bool = ..., adaptive_stream: bool = ..., subscriber_allow_pause: bool = ..., disable_ice_lite: bool = ..., auto_subscribe_data_track: bool = ...) -> None: ...
+    candidate_protocol: CandidateProtocol
+    def __init__(self, auto_subscribe: bool = ..., adaptive_stream: bool = ..., subscriber_allow_pause: bool = ..., disable_ice_lite: bool = ..., auto_subscribe_data_track: bool = ..., candidate_protocol: _Optional[_Union[CandidateProtocol, str]] = ...) -> None: ...
 
 class JoinRequest(_message.Message):
-    __slots__ = ("client_info", "connection_settings", "metadata", "participant_attributes", "add_track_requests", "publisher_offer", "reconnect", "reconnect_reason", "participant_sid", "sync_state")
+    __slots__ = ("client_info", "connection_settings", "metadata", "participant_attributes", "add_track_requests", "publisher_offer", "reconnect", "reconnect_reason", "participant_sid", "sync_state", "last_pong_timestamp")
     class ParticipantAttributesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -828,6 +872,7 @@ class JoinRequest(_message.Message):
     RECONNECT_REASON_FIELD_NUMBER: _ClassVar[int]
     PARTICIPANT_SID_FIELD_NUMBER: _ClassVar[int]
     SYNC_STATE_FIELD_NUMBER: _ClassVar[int]
+    LAST_PONG_TIMESTAMP_FIELD_NUMBER: _ClassVar[int]
     client_info: _models.ClientInfo
     connection_settings: ConnectionSettings
     metadata: str
@@ -838,7 +883,8 @@ class JoinRequest(_message.Message):
     reconnect_reason: _models.ReconnectReason
     participant_sid: str
     sync_state: SyncState
-    def __init__(self, client_info: _Optional[_Union[_models.ClientInfo, _Mapping]] = ..., connection_settings: _Optional[_Union[ConnectionSettings, _Mapping]] = ..., metadata: _Optional[str] = ..., participant_attributes: _Optional[_Mapping[str, str]] = ..., add_track_requests: _Optional[_Iterable[_Union[AddTrackRequest, _Mapping]]] = ..., publisher_offer: _Optional[_Union[SessionDescription, _Mapping]] = ..., reconnect: bool = ..., reconnect_reason: _Optional[_Union[_models.ReconnectReason, str]] = ..., participant_sid: _Optional[str] = ..., sync_state: _Optional[_Union[SyncState, _Mapping]] = ...) -> None: ...
+    last_pong_timestamp: int
+    def __init__(self, client_info: _Optional[_Union[_models.ClientInfo, _Mapping]] = ..., connection_settings: _Optional[_Union[ConnectionSettings, _Mapping]] = ..., metadata: _Optional[str] = ..., participant_attributes: _Optional[_Mapping[str, str]] = ..., add_track_requests: _Optional[_Iterable[_Union[AddTrackRequest, _Mapping]]] = ..., publisher_offer: _Optional[_Union[SessionDescription, _Mapping]] = ..., reconnect: bool = ..., reconnect_reason: _Optional[_Union[_models.ReconnectReason, str]] = ..., participant_sid: _Optional[str] = ..., sync_state: _Optional[_Union[SyncState, _Mapping]] = ..., last_pong_timestamp: _Optional[int] = ...) -> None: ...
 
 class WrappedJoinRequest(_message.Message):
     __slots__ = ("compression", "join_request")

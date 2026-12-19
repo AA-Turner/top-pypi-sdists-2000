@@ -1,6 +1,6 @@
 import os
 import warnings
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import onnxruntime as ort
@@ -15,24 +15,7 @@ class BaseSession:
         """Initialize an instance of the BaseSession class."""
         self.model_name = model_name
 
-        if "providers" in kwargs and isinstance(kwargs["providers"], list):
-            providers = kwargs.pop("providers")
-        else:
-            device_type = ort.get_device()
-            if (
-                device_type == "GPU"
-                and "CUDAExecutionProvider" in ort.get_available_providers()
-            ):
-                providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-            elif (
-                device_type[0:3] == "GPU"
-                and "ROCMExecutionProvider" in ort.get_available_providers()
-            ):
-                providers = ["ROCMExecutionProvider", "CPUExecutionProvider"]
-            elif "OpenVINOExecutionProvider" in ort.get_available_providers():
-                providers = ["OpenVINOExecutionProvider", "CPUExecutionProvider"]
-            else:
-                providers = ["CPUExecutionProvider"]
+        providers = self._select_providers(kwargs)
 
         self.inner_session = ort.InferenceSession(
             str(self.__class__.download_models(*args, **kwargs)),
@@ -43,28 +26,61 @@ class BaseSession:
         self._warn_on_provider_fallback(providers)
 
     @staticmethod
+    def _select_providers(kwargs: Dict) -> List[str]:
+        """Pop the caller's `providers` list, or pick the best one available.
+
+        onnxruntime runs on CPU alone when no providers are passed, even when a
+        GPU provider is installed, so every InferenceSession needs this list.
+        """
+        if "providers" in kwargs and isinstance(kwargs["providers"], list):
+            return kwargs.pop("providers")
+
+        device_type = ort.get_device()
+        if (
+            device_type == "GPU"
+            and "CUDAExecutionProvider" in ort.get_available_providers()
+        ):
+            return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        if (
+            device_type[0:3] == "GPU"
+            and "ROCMExecutionProvider" in ort.get_available_providers()
+        ):
+            return ["ROCMExecutionProvider", "CPUExecutionProvider"]
+        if "OpenVINOExecutionProvider" in ort.get_available_providers():
+            return ["OpenVINOExecutionProvider", "CPUExecutionProvider"]
+        return ["CPUExecutionProvider"]
+
+    @staticmethod
     def _accelerated_providers(providers: List[str]) -> List[str]:
         return [p for p in providers if p != "CPUExecutionProvider"]
 
-    def _warn_on_provider_fallback(self, requested: List[str]) -> None:
-        """Warn when an accelerator was asked for but the session runs on CPU.
+    def _warn_on_provider_fallback(
+        self, requested: List[str], sessions: Optional[Sequence[Any]] = None
+    ) -> None:
+        """Warn when an accelerator was asked for but a session runs on CPU.
 
         `get_available_providers()` lists a provider whenever its shim ships
         with onnxruntime, even if the CUDA/cuDNN libraries it links against are
         absent. Session creation then logs to stderr and quietly falls back to
         CPU, so inference is 10-20x slower with no signal in Python. Compare
         what was asked for against what the session actually got.
+
+        `sessions` defaults to `inner_session`; pass every InferenceSession a
+        subclass builds (SAM has an encoder and a decoder) to check them all.
         """
         wanted = self._accelerated_providers(requested)
         if not wanted:
             return
 
+        if sessions is None:
+            sessions = [self.inner_session]
+
         try:
-            active = self.inner_session.get_providers()
+            actives = [session.get_providers() for session in sessions]
         except Exception:  # pragma: no cover - defensive
             return
 
-        if self._accelerated_providers(active):
+        if all(self._accelerated_providers(active) for active in actives):
             return
 
         warnings.warn(

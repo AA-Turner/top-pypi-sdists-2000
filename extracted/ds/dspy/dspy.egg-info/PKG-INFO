@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: dspy
-Version: 3.5.0
+Version: 3.5.1
 Summary: The framework for programming—rather than prompting—language models.
 Author-email: Omar Khattab <okhattab@stanford.edu>
 License: MIT License
@@ -34,7 +34,6 @@ Requires-Python: <3.16,>=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: regex>=2023.10.3
-Requires-Dist: orjson>=3.9.0
 Requires-Dist: tqdm>=4.66.1
 Requires-Dist: requests>=2.31.0
 Requires-Dist: certifi>=2026.10.19
@@ -56,7 +55,7 @@ Requires-Dist: weaviate-client<4.22.0,>=4.5.4; extra == "weaviate"
 Provides-Extra: mcp
 Requires-Dist: mcp; python_version >= "3.10" and extra == "mcp"
 Provides-Extra: deno
-Requires-Dist: deno<3.0.0,>=2.4.5; extra == "deno"
+Requires-Dist: deno<3.0.0,>=2.9.9; extra == "deno"
 Provides-Extra: langchain
 Requires-Dist: langchain_core>=0.3.0; extra == "langchain"
 Provides-Extra: optuna
@@ -71,6 +70,7 @@ Requires-Dist: pytest>=6.2.5; extra == "dev"
 Requires-Dist: pytest-mock>=3.12.0; extra == "dev"
 Requires-Dist: pytest-asyncio>=0.26.0; extra == "dev"
 Requires-Dist: pytest-xdist>=3.5.0; extra == "dev"
+Requires-Dist: pytest-codspeed<6,>=5.1.0; extra == "dev"
 Requires-Dist: ruff>=0.3.0; extra == "dev"
 Requires-Dist: ty==0.0.89; extra == "dev"
 Requires-Dist: pre-commit>=3.7.0; extra == "dev"
