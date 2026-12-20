@@ -3,6 +3,7 @@ import pytest
 import numpy as np
 from numpy.testing import assert_array_equal, assert_array_almost_equal
 import pynndescent.distances as dist
+from pynndescent import NNDescent
 import pynndescent.sparse as spdist
 from scipy import stats
 from scipy.sparse import csr_matrix
@@ -409,6 +410,23 @@ def test_jensen_shannon():
             assert np.isclose(d1, d2, rtol=1e-4)
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_smoothed_divergences_on_zero_and_empty_histograms(dtype):
+    x = np.zeros(3, dtype=dtype)
+    y = np.array([0, 9, 1, 9, 2], dtype=dtype)[::2]
+    px = np.full(3, 1 / 3)
+    py = y.astype(np.float64) + dist.FLOAT32_EPS
+    py /= py.sum()
+    m = (px + py) / 2
+
+    js = dist.jensen_shannon_divergence
+    skl = dist.symmetric_kl_divergence
+    assert js(x, y) == pytest.approx((stats.entropy(px, m) + stats.entropy(py, m)) / 2)
+    assert skl(x, y) == pytest.approx(stats.entropy(px, py) + stats.entropy(py, px))
+    assert js(x[:0], y[:0]) == 0.0
+    assert skl(x[:0], y[:0]) == 0.0
+
+
 def test_sparse_jensen_shannon():
     test_data = np.random.random(size=(10, 100))
     # sparsify
@@ -469,6 +487,17 @@ def test_wasserstein_1d(p):
                 p,
             )
             assert np.isclose(d1, d2)
+
+
+def test_sparse_wasserstein_1d_widely_spaced_bins():
+    # Both CDFs reach 1/2 by bin 1 and stay equal across the gap.
+    i1 = np.array([0, 1, 10_000_000], dtype=np.int32)
+    i2 = np.array([0, 10_000_000], dtype=np.int32)
+    x = np.array([1, 2, 3], dtype=np.float32)
+    y = np.array([3, 3], dtype=np.float32)
+
+    expected = stats.wasserstein_distance(i1, i2, x, y)
+    assert spdist.sparse_wasserstein_1d(i1, x, i2, y) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -602,6 +631,50 @@ def test_tsss_matches_definition():
     triangle = norm_x * norm_y * np.sin(theta) / 2
     sector = (np.linalg.norm(x - y) + abs(norm_x - norm_y)) ** 2 * theta / 2
     assert dist.tsss(x, y) == pytest.approx(triangle * sector)
+
+
+def _tsss_reference(x, y):
+    x = x.astype(np.float64)
+    y = y.astype(np.float64)
+    norm_x = np.linalg.norm(x)
+    norm_y = np.linalg.norm(y)
+    cos = np.clip(x @ y / (norm_x * norm_y), -1.0, 1.0)
+    theta = np.arccos(cos) + np.radians(10)
+    triangle = norm_x * norm_y * np.sin(theta) / 2
+    sector = (np.linalg.norm(x - y) + abs(norm_x - norm_y)) ** 2 * theta / 2
+    return triangle * sector
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_tsss_identical_and_parallel_vectors(dtype):
+    # The cosine of parallel vectors can exceed 1 by one rounding step, and
+    # arccos of such a value is NaN.
+    X = np.random.default_rng(0).normal(size=(2000, 8)).astype(dtype)
+    self_dists = np.array([dist.tsss(x, x) for x in X])
+    assert np.all(self_dists == 0.0)
+    x = X[2]
+    for factor in (dtype(1.0000001), dtype(2.0)):
+        y = x * factor
+        assert np.isfinite(dist.tsss(x, y))
+        assert dist.tsss(x, y) == pytest.approx(_tsss_reference(x, y), rel=1e-4)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_tsss_antiparallel_vectors(dtype):
+    # The cosine of antiparallel vectors can fall below -1 by one rounding
+    # step.
+    X = np.random.default_rng(0).normal(size=(2000, 8)).astype(dtype)
+    assert np.all(np.isfinite([dist.tsss(x, -x) for x in X]))
+    x = X[2]
+    assert dist.tsss(x, -x) == pytest.approx(_tsss_reference(x, -x), rel=1e-4)
+
+
+def test_tsss_query_returns_training_points_first():
+    X = np.random.default_rng(0).normal(size=(300, 8)).astype(np.float32)
+    index = NNDescent(X, metric="tsss", n_neighbors=10, random_state=0, n_jobs=1)
+    indices, distances = index.query(X, k=1, epsilon=0.3)
+    assert np.all(np.isfinite(distances))
+    assert_array_equal(indices[:, 0], np.arange(300))
 
 
 def test_sparse_correlation_with_zero_centred_shared_entry():

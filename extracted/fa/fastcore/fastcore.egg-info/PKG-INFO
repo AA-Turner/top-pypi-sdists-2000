@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: fastcore
-Version: 2.3.25
+Version: 2.3.27
 Summary: Python supercharged for fastai development
 Author-email: Jeremy Howard and Sylvain Gugger <infos@fast.ai>
 License-Expression: Apache-2.0
@@ -25,6 +25,7 @@ Requires-Dist: nbclassic; extra == "dev"
 Requires-Dist: plum-dispatch; extra == "dev"
 Requires-Dist: remold; extra == "dev"
 Requires-Dist: fastship; extra == "dev"
+Requires-Dist: ipycore>=0.1.1; extra == "dev"
 Dynamic: license-file
 
 # Welcome to fastcore

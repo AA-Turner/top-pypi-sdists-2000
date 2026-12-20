@@ -49,7 +49,7 @@ class gmatmul(Atom):
         # NB: It is important that the exponent is an attribute, not
         # an argument. This prevents parametrized exponents from being replaced
         # with their logs in Dgp2Dcp.
-        self.A = Atom.cast_to_const(A)
+        self.A = Atom.cast(A)
         super(gmatmul, self).__init__(X)
 
     def numeric(self, values):
@@ -96,7 +96,7 @@ class gmatmul(Atom):
     def copy(self, args=None, id_objects=None):
         """Returns a shallow copy; ``A`` is the first constructor argument."""
         args = self.args if args is None else args
-        return type(self)(self.A, *args)
+        return self._copy_label(type(self)(self.A, *args))
 
     def sign_from_args(self) -> tuple[bool, bool]:
         """Returns sign (is positive, is negative) of the expression.

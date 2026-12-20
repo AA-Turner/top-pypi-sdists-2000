@@ -104,7 +104,7 @@ _TEST_RESULT_JSON_SEQUENTIAL_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-
 @pytest.mark.integration
 def test_result_json_sequential(
     tox_project: ToxProjectCreator,
-    enable_pip_pypi_access: str | None,  # ruff:ignore[unused-function-argument]  # interface signature
+    enable_pip_pypi_access: str | None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> None:
     cmd = [
         "- python -c 'import sys; print(\"magic fail\", file=sys.stderr); sys.exit(1)'",
@@ -803,14 +803,14 @@ def test_no_capture_short_flag_with_result_json_fails(tox_project: ToxProjectCre
 
 def test_no_capture_flag_parsed(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\ncommands=python -c 'print(\"hello\")'"})
-    execute_calls = project.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-argument]  # callback signature
+    execute_calls = project.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-parameter]  # callback signature
     project.run("r", "-e", "py", "--no-capture").assert_success()
     assert execute_calls.call_count > 0
 
 
 def test_no_capture_short_flag_parsed(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\ncommands=python -c 'print(\"hello\")'"})
-    execute_calls = project.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-argument]  # callback signature
+    execute_calls = project.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-parameter]  # callback signature
     project.run("r", "-e", "py", "-i").assert_success()
     assert execute_calls.call_count > 0
 
@@ -979,6 +979,56 @@ def test_unexpected_run_error_reports_internal_error(tox_project: ToxProjectCrea
     outcome.assert_failed(code=2)
     assert "internal error" in outcome.out + outcome.err
     assert "plugin failed" in outcome.out + outcome.err
+
+
+@pytest.mark.parametrize(
+    "directory",
+    [pytest.param("blocker", id="file"), pytest.param("blocker/sub", id="parent-is-file")],
+)
+def test_change_dir_blocked_by_file(tox_project: ToxProjectCreator, directory: str) -> None:
+    ini = f"[testenv]\npackage = skip\nchange_dir = {{tox_root}}/{directory}\ncommands = python --version"
+    project = tox_project({"tox.ini": ini, "blocker": ""})
+
+    outcome = project.run("r")
+
+    outcome.assert_failed(code=1)
+    assert "internal error" not in outcome.out + outcome.err
+    assert "Traceback" not in outcome.out + outcome.err
+    path = project.path / directory
+    with pytest.raises(OSError, match="blocker") as error:
+        path.mkdir(parents=True, exist_ok=True)
+    assert f"cannot create change_dir {path}: {error.value.strerror}" in outcome.out
+    assert outcome.out.count(str(path)) == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX directory permissions")
+def test_change_dir_read_only_parent_does_not_stop_other_envs(tox_project: ToxProjectCreator) -> None:
+    ini = dedent(
+        """
+        [tox]
+        env_list = a, b
+        [testenv]
+        package = skip
+        commands = python --version
+        [testenv:a]
+        change_dir = {tox_root}/ro/sub
+        """
+    )
+    project = tox_project({"tox.ini": ini})
+    read_only = project.path / "ro"
+    read_only.mkdir()
+    read_only.chmod(0o500)
+    try:
+        with pytest.raises(PermissionError) as error:
+            (read_only / "sub").mkdir()
+        outcome = project.run("r")
+    finally:
+        read_only.chmod(0o700)
+
+    outcome.assert_failed(code=1)
+    assert "internal error" not in outcome.out + outcome.err
+    assert f"cannot create change_dir {read_only / 'sub'}: {error.value.strerror}" in outcome.out
+    assert "b: OK" in outcome.out
 
 
 def test_result_json_marks_skipped(tox_project: ToxProjectCreator) -> None:

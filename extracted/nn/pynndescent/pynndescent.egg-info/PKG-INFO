@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pynndescent
-Version: 0.8.1
+Version: 0.8.2
 Summary: Nearest Neighbor Descent
 Author-email: Leland McInnes <leland.mcinnes@gmail.com>
 Maintainer-email: Leland McInnes <leland.mcinnes@gmail.com>

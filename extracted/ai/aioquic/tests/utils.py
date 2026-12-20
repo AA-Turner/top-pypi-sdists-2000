@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, ParamSpec, TypeVar
 from unittest.mock import patch
 
 from aioquic import tls
-from aioquic.buffer import Buffer
+from aioquic.buffer import BufferWriter
 from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.packet import QuicPacketType
 from aioquic.quic.packet_builder import QuicSentPacket
@@ -57,8 +57,10 @@ class TestCase(unittest.TestCase):
 def ack_eliciting_packet(
     *,
     epoch: tls.Epoch = tls.Epoch.ONE_RTT,
+    is_mtu_probe: bool = False,
     packet_number: int = 0,
     packet_type: QuicPacketType = QuicPacketType.ONE_RTT,
+    sent_bytes: int = 1280,
     sent_time: float,
 ) -> QuicSentPacket:
     """
@@ -66,16 +68,17 @@ def ack_eliciting_packet(
     acknowledgment.
 
     It defaults to 1-RTT, as congestion controllers ignore the packet number
-    space. Its packet number defaults to 0 and its size is 1280 bytes.
+    space. Its packet number defaults to 0 and its size to 1280 bytes.
     """
     return QuicSentPacket(
         epoch=epoch,
         in_flight=True,
         is_ack_eliciting=True,
         is_crypto_packet=False,
+        is_mtu_probe=is_mtu_probe,
         packet_number=packet_number,
         packet_type=packet_type,
-        sent_bytes=1280,
+        sent_bytes=sent_bytes,
         sent_time=sent_time,
     )
 
@@ -398,7 +401,7 @@ def send_first_key_share_only() -> Iterator[None]:
     """
     real_push_client_hello = tls.push_client_hello
 
-    def push_client_hello(buf: Buffer, hello: tls.ClientHello) -> None:
+    def push_client_hello(buf: BufferWriter, hello: tls.ClientHello) -> None:
         # Change the ClientHello in place, so the client knows what it sent.
         hello.key_share = hello.key_share[:1]
         real_push_client_hello(buf, hello)

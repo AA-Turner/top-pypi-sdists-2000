@@ -15,6 +15,7 @@ limitations under the License.
 """
 
 import unittest
+import warnings
 from fractions import Fraction
 from unittest.mock import patch
 
@@ -113,6 +114,66 @@ class TestAtoms(BaseTest):
         self.assertEqual(prob.status, cp.OPTIMAL)
         self.assertItemsAlmostEqual(t.value, np.linalg.norm(X_val, 1, axis=1, keepdims=True))
 
+    def test_axis_atom_copy_keeps_keepdims(self) -> None:
+        """Rebuilding an axis atom with copy() keeps keepdims.
+
+        Reductions such as Complex2Real, EvalParams, and CvxAttr2Constr
+        rebuild atoms through copy(), which passes get_data() back to the
+        constructor. Each atom here reduces a (3, 2) argument along axis 1
+        with keepdims=True, so its shape is (3, 1). The copy, with a fresh
+        argument, must have that shape too.
+        """
+        X = Variable((3, 2), pos=True)
+        Y = Variable((3, 2), pos=True)
+        atoms = {
+            "sum": cp.sum(X, axis=1, keepdims=True),
+            "max": cp.max(X, axis=1, keepdims=True),
+            "min": cp.min(X, axis=1, keepdims=True),
+            "prod": cp.prod(X, axis=1, keepdims=True),
+            "log_sum_exp": cp.log_sum_exp(X, axis=1, keepdims=True),
+            "norm1": cp.norm(X, 1, axis=1, keepdims=True),
+            "norm2": cp.norm(X, 2, axis=1, keepdims=True),
+            "norm_inf": cp.norm(X, "inf", axis=1, keepdims=True),
+            "sum_largest": cp.sum_largest(X, 1, axis=1, keepdims=True),
+            "geo_mean": cp.geo_mean(X, axis=1, keepdims=True),
+            "quad_over_lin": cp.quad_over_lin(X, 1, axis=1, keepdims=True),
+        }
+        for name, atom in atoms.items():
+            with self.subTest(atom=name):
+                self.assertEqual(atom.shape, (3, 1))
+                copy = atom.copy([Y] + list(atom.args[1:]))
+                self.assertEqual(copy.shape, (3, 1))
+
+    def test_norm_keepdims_survives_reductions_that_copy(self) -> None:
+        """norm1 and norm_inf with keepdims=True solve correctly after a copy.
+
+        The constraint norm(X, p, axis=1, keepdims=True) <= t has a (3, 1)
+        t. If a reduction's copy dropped keepdims, the norm would become (3,)
+        and broadcast against t to (3, 3). Every entry of t would then rise
+        to the largest row norm while the solver still reported optimal. Two
+        reductions copy the atom: Complex2Real for a complex argument, and
+        EvalParams for a parameter solved with ignore_dpp=True. For each,
+        t must equal the row norms.
+        """
+        X_val = np.array([[1.0, -2.0], [3.0, 0.5], [0.25, 4.0]])
+        for p in (1, np.inf):
+            expected = np.linalg.norm(X_val, p, axis=1, keepdims=True)
+            with self.subTest(p=p, reduction="Complex2Real"):
+                X = Variable((3, 2), complex=True)
+                t = Variable((3, 1))
+                prob = cp.Problem(cp.Minimize(cp.sum(t)),
+                                  [cp.norm(X, p, axis=1, keepdims=True) <= t, X == X_val])
+                prob.solve(solver=cp.CLARABEL)
+                self.assertItemsAlmostEqual(t.value, expected, places=4)
+            with self.subTest(p=p, reduction="EvalParams"):
+                P = cp.Parameter((3, 2), value=X_val)
+                X = Variable((3, 2))
+                t = Variable((3, 1))
+                prob = cp.Problem(cp.Minimize(cp.sum(t)),
+                                  [cp.norm(X + P, p, axis=1, keepdims=True) <= t, X == 0])
+                prob.solve(solver=cp.CLARABEL, ignore_dpp=True)
+                self.assertItemsAlmostEqual(t.value, expected, places=4)
+
     def test_list_input(self) -> None:
         """Test that list input is rejected.
         """
@@ -145,20 +206,31 @@ class TestAtoms(BaseTest):
         self.assertTrue(str(cm.exception) in (
             "Unsupported norm option nuc for non-matrix."))
 
-        # A matrix norm has no meaning along a single axis. This used to return
-        # the norm of the whole array for axis=0 and raise an AxisError from
-        # inside the flattened expression for anything else.
+        # Matrix norms are not supported for a single axis.
         X = cp.Variable((3, 4))
         for p in ('fro', 'nuc', 'Fro'):
-            for axis in (0, 1, (0, 1)):
+            for axis in (0, 1, (0,), (1,)):
                 with self.assertRaises(ValueError) as cm:
                     cp.norm(X, p, axis=axis)
                 assert "not supported for the" in str(cm.exception)
 
-        # Without an axis both are unchanged.
+        # Three or more axes are not supported.
+        with self.assertRaises(NotImplementedError) as cm:
+            cp.norm(X, 'nuc', axis=(0, 1, 2))
+        assert "more than two axis entries" in str(cm.exception)
+
+        # Norms without an axis retain NumPy-compatible behavior.
         A = np.arange(12., dtype=float).reshape(3, 4)
-        assert np.isclose(cp.norm(cp.Constant(A), 'fro').value, np.linalg.norm(A, 'fro'))
-        assert np.isclose(cp.norm(cp.Constant(A), 'nuc').value, np.linalg.norm(A, 'nuc'))
+        assert np.isclose(cp.norm(cp.Constant(A), 'fro').value,
+                          np.linalg.norm(A, 'fro'))
+        assert np.isclose(cp.norm(cp.Constant(A), 'nuc').value,
+                          np.linalg.norm(A, 'nuc'))
+
+        # A full two-axis tuple computes the Frobenius matrix norm.
+        assert np.isclose(
+            cp.norm(cp.Constant(A), 'fro', axis=(0, 1)).value,
+            np.linalg.norm(A, 'fro')
+        )
 
     def test_quad_form(self) -> None:
         """Test quad_form atom.
@@ -207,6 +279,34 @@ class TestAtoms(BaseTest):
                 self.assertEqual(copy.get_data(), atom.get_data())
 
         assert cp.power(-1, 2).value == 1
+
+    def test_power_curvature_follows_rational_approximation(self) -> None:
+        """Curvature and sign follow p_used, not the input exponent.
+
+        ``power`` approximates ``p`` by a rational with denominator at most
+        ``max_denom``. An exponent that approximates to exactly 1 must behave
+        like ``power(x, 1)``, matching is_incr/is_decr, which already use
+        ``p_used``.
+        """
+        x = Variable()
+
+        # 1.0001 approximates to p_used == 1, so it is affine like power(x, 1).
+        near_one = cp.power(x, 1.0001)
+        self.assertEqual(near_one.p_used, 1)
+        self.assertEqual(near_one.curvature, s.AFFINE)
+        self.assertEqual(near_one.curvature, cp.power(x, 1).curvature)
+        self.assertEqual(near_one.sign, cp.power(x, 1).sign)
+
+        # 1.001 does not, so it stays convex and nonnegative.
+        approx = cp.power(x, 1.001)
+        self.assertEqual(approx.p_used, Fraction(1001, 1000))
+        self.assertEqual(approx.curvature, s.CONVEX)
+        self.assertEqual(approx.sign, s.NONNEG)
+
+        # A parametrized exponent has no approximation and stays unknown.
+        param = cp.power(x, Parameter())
+        self.assertIsNone(param.p_used)
+        self.assertEqual(param.curvature, s.UNKNOWN)
 
     # Test the xexp class
     def test_xexp(self) -> None:
@@ -299,6 +399,52 @@ class TestAtoms(BaseTest):
         self.assertEqual(atom.shape, tuple())
         self.assertEqual(atom.curvature, s.CONCAVE)
         self.assertEqual(atom.sign, s.NONNEG)
+
+    def test_harmonic_mean_negative_entries_fail_fast(self) -> None:
+        """Arguments known to have negative entries raise at construction
+        instead of silently evaluating to -inf.
+        """
+        x = Variable(2)
+        bad_args = [
+            [-1.0, 2.0],  # numeric data with mixed sign
+            Constant([-1.0, -2.0]),
+            Constant([1.0, 2.0]) - 3.0,  # a compound constant expression
+            -cp.abs(x),  # a provably nonpositive expression
+        ]
+        for i, bad_arg in enumerate(bad_args):
+            with self.subTest(case=i):
+                with self.assertRaises(ValueError):
+                    cp.harmonic_mean(bad_arg)
+        with self.assertRaises(ValueError) as cm:
+            cp.harmonic_mean([-1.0, 2.0])
+        self.assertEqual(
+            str(cm.exception),
+            "harmonic_mean is only defined for arguments with positive entries, "
+            "but the argument is known to have negative entries.")
+
+    def test_harmonic_mean_valid_arguments(self) -> None:
+        """Nonnegative and unknown-sign arguments keep working.
+
+        Zero entries give the limiting harmonic mean of zero, unknown-sign
+        arguments get their nonnegativity enforced as a domain constraint,
+        and a parameter's current value must not trigger the check.
+        """
+        # A bare variable: the atom stays concave; the solver enforces the
+        # domain constraint x >= 0.
+        atom = cp.harmonic_mean(self.x)
+        self.assertEqual(atom.curvature, s.CONCAVE)
+        # Zero entries evaluate to the limiting harmonic mean of zero.
+        self.assertEqual(cp.harmonic_mean([0.0, 0.0]).value, 0.0)
+        # Positive numeric data evaluates to the true harmonic mean.
+        self.assertAlmostEqual(cp.harmonic_mean([1.0, 2.0]).value, 4.0 / 3.0)
+        # A parameter is exempt from value checks because its value is
+        # mutable, even when it currently holds negative entries. Outside
+        # a DPP scope, a parameter-only expression reads as constant.
+        param = Parameter(2)
+        param.value = [-1.0, 2.0]
+        atom = cp.harmonic_mean(param)
+        self.assertEqual(atom.shape, tuple())
+        self.assertEqual(atom.curvature, s.CONSTANT)
 
     # Test the pnorm class.
     def test_pnorm(self) -> None:
@@ -598,6 +744,19 @@ class TestAtoms(BaseTest):
 
         A = sp.eye_array(3)
         self.assertItemsAlmostEqual(cp.sum(A, axis=0).value, [1, 1, 1])
+
+    def test_sparse_sum_keepdims(self) -> None:
+        """Sparse row, column, and full sums keep the same dimensions as dense sums."""
+        values = np.array([[1., 0., 2.], [0., 4., 0.]])
+        sparse = sp.csc_array(values)
+        for axis in (0, 1, None):
+            with self.subTest(axis=axis):
+                expr = cp.sum(sparse, axis=axis, keepdims=True)
+                expected = values.sum(axis=axis, keepdims=True)
+                self.assertEqual(expr.shape, expected.shape)
+                actual = expr.value
+                self.assertEqual(np.shape(actual), expected.shape)
+                np.testing.assert_array_equal(actual, expected)
 
     def test_multiply(self) -> None:
         """Test the multiply atom.
@@ -1020,6 +1179,10 @@ class TestAtoms(BaseTest):
         self.assertEqual(str(cm.exception),
                          "Argument to trace must have ndim >= 2 with equal last two dimensions.")
 
+        # The shortcut can broadcast these factors even though their product is nonsquare.
+        with self.assertRaisesRegex(ValueError, "Argument to trace must"):
+            cp.trace(cp.Variable((1, 3)) @ cp.Variable((3, 2)))
+
     def test_trace_sign_psd(self) -> None:
         """Test sign of trace for psd/nsd inputs.
         """
@@ -1089,6 +1252,16 @@ class TestAtoms(BaseTest):
         prob.solve(solver=cp.CLARABEL)
         self.assertAlmostEqual(prob.value, np.trace(C @ X.value), places=4)
 
+    def test_trace_batched_product(self) -> None:
+        # Rectangular complex factors broadcast to two batch axes.
+        a = (1 + 2j) * np.arange(1., 13.).reshape(2, 1, 2, 3)
+        b = (1 - 1j) * np.arange(1., 19.).reshape(1, 3, 3, 2)
+        A = cp.Variable(a.shape, complex=True, value=a)
+        B = cp.Variable(b.shape, complex=True, value=b)
+        result = cp.trace(A @ B)
+        self.assertEqual(result.shape, (2, 3))
+        np.testing.assert_allclose(result.value, np.linalg.trace(a @ b))
+
     def test_trace_scalar_real_products(self) -> None:
         """Real scalar-shaped products should canonicalize without real()."""
         X = cp.Variable((1, 1))
@@ -1145,7 +1318,11 @@ class TestAtoms(BaseTest):
         self.assertEqual(expr.sign, s.NONPOS)
 
     def test_entr(self) -> None:
-        """Test the entr atom, including sparse constants."""
+        """Test the entr atom, including sparse constants.
+
+        entr was the only elementwise atom missing numpy_numeric, so sparse
+        inputs reached scipy's xlogy undensified and raised a TypeError.
+        """
         dense = np.array([[0.5, 0.0], [0.0, 2.0]])
         expected = np.array([[0.5 * np.log(2), 0.0], [0.0, -2 * np.log(2)]])
         self.assertItemsAlmostEqual(cp.entr(cp.Constant(dense)).value, expected)
@@ -1297,6 +1474,264 @@ class TestAtoms(BaseTest):
         result = problem.solve()
         self.assertAlmostEqual(result, 2.5)
         self.assertAlmostEqual(x.value, 1.5)
+
+    def test_huber_perspective(self) -> None:
+        """Tests for the three-argument perspective Huber atom (HuberPerspectiveAtom)."""
+        # -- t <= 0 → Inf --
+        self.assertTrue(np.isinf(cp.huber(1.0, M=1, t=0).value))
+        self.assertTrue(np.isinf(cp.huber(1.0, M=1, t=-1).value))
+
+        # -- Inner region: |x/t| <= M → x^2/t --
+        self.assertAlmostEqual(cp.huber(0.5, M=1, t=2).value, 0.125)   # 0.25/2
+        self.assertAlmostEqual(cp.huber(0.5, M=1, t=3).value, 1.0/12)  # 0.25/3
+
+        # -- Boundary: |x/t| == M → M^2 * t (both branches agree) --
+        # x=2, M=1, t=2: inner → 4/2=2; outer → 2*1*2 - 1*2=2
+        self.assertAlmostEqual(cp.huber(2.0, M=1, t=2).value, 2.0)
+        # x=3, M=1, t=3: inner → 9/3=3; outer → 2*1*3 - 1*3=3
+        self.assertAlmostEqual(cp.huber(3.0, M=1, t=3).value, 3.0)
+
+        # -- Outer region: |x/t| > M → 2M|x| - M^2*t --
+        # x=3, M=1, t=2: |3/2|=1.5>1 → 2*1*3 - 1*2 = 4
+        self.assertAlmostEqual(cp.huber(3.0, M=1, t=2).value, 4.0)
+
+        # -- Symmetry --
+        self.assertAlmostEqual(cp.huber(-0.5, M=1, t=2).value, 0.125)
+        self.assertAlmostEqual(cp.huber(-3.0, M=1, t=2).value, 4.0)
+
+        # -- Reduction to standard Huber when t=1 --
+        for x_val, M_val in [(0.5, 1.0), (1.0, 1.0), (2.0, 1.0), (3.0, 2.0)]:
+            self.assertAlmostEqual(
+                cp.huber(x_val, M=M_val, t=1).value,
+                cp.huber(x_val, M=M_val).value,
+            )
+
+        # -- Scaling property: huber(α*x, M, α*t) == α * huber(x, M, t) --
+        for alpha in [0.5, 2.0, 3.0]:
+            x_val, M_val, t_val = 1.5, 1.0, 2.0
+            self.assertAlmostEqual(
+                cp.huber(alpha * x_val, M=M_val, t=alpha * t_val).value,
+                alpha * cp.huber(x_val, M=M_val, t=t_val).value,
+            )
+
+        # -- Vector input: [inner, boundary, outer] with M=1, t=2 --
+        # |x/t|: 0.25, 1.0, 1.5 → inner, boundary, outer
+        self.assertItemsAlmostEqual(
+            cp.huber(np.array([0.5, 2.0, 3.0]), M=1, t=2).value,
+            [0.125, 2.0, 4.0],
+        )
+
+        # -- 2-D matrix input --
+        # M=1, t=2: 0.5→0.125 (inner), 3.0→4.0 (outer), 2.0→2.0 (boundary), 1.0→0.5 (inner)
+        self.assertItemsAlmostEqual(
+            cp.huber(np.array([[0.5, 3.0], [2.0, 1.0]]), M=1, t=2).value,
+            np.array([[0.125, 4.0], [2.0, 0.5]]),
+        )
+
+        # -- Sparse constant input --
+        dense = np.array([[0.5, 0.0], [0.0, 3.0]])
+        expected = np.array([[0.125, 0.0], [0.0, 4.0]])
+        self.assertItemsAlmostEqual(cp.huber(cp.Constant(dense), M=1, t=2).value, expected)
+        sparse = sp.csc_array(dense)
+        self.assertItemsAlmostEqual(cp.huber(cp.Constant(sparse), M=1, t=2).value, expected)
+
+        # -- t as Parameter --
+        t_param = cp.Parameter(pos=True)
+        t_param.value = 2.0
+        self.assertAlmostEqual(cp.huber(0.5, M=1, t=t_param).value, 0.125)
+        t_param.value = 3.0
+        self.assertAlmostEqual(cp.huber(0.5, M=1, t=t_param).value, 1.0/12)
+
+        # -- validate_arguments rejects invalid configurations --
+        y = cp.Variable()
+        with self.assertRaises(ValueError) as cm:
+            cp.huber(y, M=-1, t=2)
+        self.assertEqual(str(cm.exception),
+                         "M must be a non-negative scalar constant or Parameter.")
+        with self.assertRaises(ValueError) as cm:
+            cp.huber(y, M=1, t=cp.Variable(3, nonneg=True))
+        self.assertIn("t must be a scalar expression", str(cm.exception))
+        # t must be affine or concave; a convex (non-affine) t is rejected
+        with self.assertRaises(ValueError) as cm:
+            cp.huber(y, M=1, t=cp.square(cp.Variable()))
+        self.assertIn("concave or affine", str(cm.exception))
+
+        # -- _grad: gradient w.r.t. x and t --
+        # d/dt [t*huber(x/t, M)] = -min(|x/t|, M)^2, verified by finite differences.
+        atom = cp.huber(y, M=1, t=cp.Variable(pos=True))
+        g = atom._grad([np.array(0.5), 2.0])
+        self.assertAlmostEqual(g[0].toarray().item(), 0.5)
+        self.assertAlmostEqual(g[1].toarray().item(), -0.0625)
+        g = atom._grad([np.array(3.0), 2.0])
+        self.assertAlmostEqual(g[0].toarray().item(), 2.0)
+        self.assertAlmostEqual(g[1].toarray().item(), -1.0)
+        g = atom._grad([np.array(-3.0), 2.0])
+        self.assertAlmostEqual(g[0].toarray().item(), -2.0)
+        self.assertAlmostEqual(g[1].toarray().item(), -1.0)
+        yv = cp.Variable(3)
+        atom_v = cp.huber(yv, M=1, t=cp.Variable(pos=True))
+        g = atom_v._grad([np.array([0.5, 3.0, -3.0]), 2.0])
+        self.assertItemsAlmostEqual(g[0].toarray(), np.diag([0.5, 2.0, -2.0]))
+        self.assertItemsAlmostEqual(g[1].toarray(), [-0.0625, -1.0, -1.0])
+        g = atom._grad([np.array(0.5), 0.0])
+        self.assertIsNone(g[0])
+        self.assertIsNone(g[1])
+        # Chain rule through Atom.grad: d/dt sum_i t*huber(2*x_i/t) at the kink |2x/t| = M.
+        xv, tv = cp.Variable(2), cp.Variable(pos=True)
+        xv.value, tv.value = np.array([1.0, -1.0]), 2.0
+        expr = cp.sum(cp.huber(2 * xv, M=1, t=tv))
+        self.assertItemsAlmostEqual(expr.grad[xv].toarray(), [4.0, -4.0])
+        self.assertAlmostEqual(expr.grad[tv], -2.0)
+
+        # -- Copy --
+        atom = cp.huber(self.x, M=2, t=3)
+        copy = atom.copy()
+        self.assertIs(type(copy), type(atom))
+        self.assertEqual(len(copy.args), len(atom.args))
+        self.assertEqual(copy.get_data()[0].value, atom.get_data()[0].value)
+
+        # -- DPP with perspective form: M and t as Parameters re-solve correctly --
+        x = cp.Variable()
+        M_p = cp.Parameter(nonneg=True, value=1.0)
+        t_p = cp.Parameter(pos=True, value=1.0)
+        prob = cp.Problem(cp.Minimize(x**2 + cp.huber(2*x - 3, M=M_p, t=t_p)), [x >= 0.5])
+        self.assertTrue(prob.is_dpp())
+        self.assertAlmostEqual(prob.solve(solver=cp.CLARABEL), 1.80, places=4)
+        self.assertAlmostEqual(float(x.value), 1.2, places=4)
+        t_p.value = 2.0
+        self.assertAlmostEqual(prob.solve(solver=cp.CLARABEL), 1.50, places=4)
+        self.assertAlmostEqual(float(x.value), 1.0, places=4)
+
+    def test_huber_dcp(self) -> None:
+        """DCP curvature, sign, and monotonicity properties for Huber atoms."""
+        x = cp.Variable()
+
+        # -- HuberAtom --
+        atom2 = cp.huber(x, M=1)
+        self.assertTrue(atom2.is_convex())
+        self.assertFalse(atom2.is_concave())
+        self.assertTrue(atom2.is_nonneg())
+        self.assertTrue(atom2.is_quadratic())
+        self.assertTrue(atom2.has_quadratic_term())
+
+        # Monotonicity: non-decreasing for x >= 0, non-increasing for x <= 0
+        self.assertTrue(cp.huber(cp.Variable(nonneg=True), 1).is_incr(0))
+        self.assertFalse(cp.huber(cp.Variable(nonneg=True), 1).is_decr(0))
+        self.assertTrue(cp.huber(cp.Variable(nonpos=True), 1).is_decr(0))
+        self.assertFalse(cp.huber(cp.Variable(nonpos=True), 1).is_incr(0))
+
+        # -- HuberPerspectiveAtom --
+        t_const = 2.0
+        t_var = cp.Variable(nonneg=True)
+        atom3 = cp.huber(x, M=1, t=t_const)
+        self.assertTrue(atom3.is_convex())
+        self.assertFalse(atom3.is_concave())
+        self.assertTrue(atom3.is_nonneg())
+
+        # is_quadratic / has_quadratic_term: True iff t is constant
+        self.assertTrue(atom3.is_quadratic())
+        self.assertTrue(atom3.has_quadratic_term())
+        self.assertFalse(cp.huber(x, M=1, t=t_var).is_quadratic())
+        self.assertFalse(cp.huber(x, M=1, t=t_var).has_quadratic_term())
+
+        # Monotonicity in x and t
+        self.assertTrue(cp.huber(cp.Variable(nonneg=True), 1, t=t_const).is_incr(0))
+        self.assertFalse(cp.huber(cp.Variable(nonneg=True), 1, t=t_const).is_decr(0))
+        self.assertTrue(cp.huber(cp.Variable(nonpos=True), 1, t=t_const).is_decr(0))
+        self.assertFalse(atom3.is_incr(1))  # non-increasing in t
+        self.assertTrue(atom3.is_decr(1))
+
+    def test_huber_variable_t(self) -> None:
+        """Solve tests for huber with t as a Variable (concomitant scale estimation).
+
+        Verification: solve the perspective problem to get (x*, t*), then at the
+        returned t* re-solve with the 2-arg HuberAtom — an independent
+        canonicalization. Both paths must agree on x* and objective value.
+        """
+        # -- Scalar x --
+        x = cp.Variable()
+        t = cp.Variable(nonneg=True)
+        prob = cp.Problem(cp.Minimize(cp.huber(x - 2.0, M=1, t=t) + t), [t >= 0.1])
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+
+        # reference problem
+        t_star = float(t.value)
+        x_ref = cp.Variable()
+        ref_prob = cp.Problem(cp.Minimize(
+            t_star * cp.huber((x_ref - 2.0) / t_star, M=1) + t_star
+        ))
+        ref_prob.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(float(x.value), float(x_ref.value), places=3)
+        self.assertAlmostEqual(prob.value, ref_prob.value, places=3)
+
+        # -- Vector x --
+        target = np.array([0.0, 1.0, 2.0])
+        xv = cp.Variable(3)
+        t = cp.Variable(nonneg=True)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(cp.huber(xv - target, M=1, t=t)) + 3 * t),
+            [t >= 0.01]
+        )
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+
+        # reference problem
+        t_star = float(t.value)
+        xv_ref = cp.Variable(3)
+        ref_prob = cp.Problem(cp.Minimize(
+            t_star * cp.sum(cp.huber((xv_ref - target) / t_star, M=1)) + 3 * t_star
+        ))
+        ref_prob.solve(solver=cp.CLARABEL)
+        self.assertItemsAlmostEqual(xv.value, xv_ref.value, places=3)
+        self.assertAlmostEqual(prob.value, ref_prob.value, places=3)
+
+        # -- 2-D matrix x: exercises the reshape path in the canonicalization --
+        X_tgt = np.array([[0.5, -1.0, 2.0], [1.0, 0.0, -0.5]])
+        Xv = cp.Variable((2, 3))
+        t = cp.Variable(nonneg=True)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(cp.huber(Xv - X_tgt, M=1, t=t)) + 6 * t),
+            [t >= 0.01]
+        )
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+
+        # reference problem
+        t_star = float(t.value)
+        Xv_ref = cp.Variable((2, 3))
+        ref_prob = cp.Problem(cp.Minimize(
+            t_star * cp.sum(cp.huber((Xv_ref - X_tgt) / t_star, M=1)) + 6 * t_star
+        ))
+        ref_prob.solve(solver=cp.CLARABEL)
+        self.assertItemsAlmostEqual(Xv.value.ravel(), Xv_ref.value.ravel(), places=3)
+        self.assertAlmostEqual(prob.value, ref_prob.value, places=3)
+
+        # -- Concomitant M-estimation: robust location + scale on contaminated data --
+        # 22 obs from N(5, 1) plus 3 gross outliers. M=1.345 → 95% Gaussian efficiency.
+        rng = np.random.default_rng(0)
+        y = np.concatenate([rng.standard_normal(22) + 5.0, [50.0, -40.0, 30.0]])
+        mu = cp.Variable()
+        sigma = cp.Variable(nonneg=True)
+        n = len(y)
+        prob = cp.Problem(
+            cp.Minimize(cp.sum(cp.huber(y - mu, M=1.345, t=sigma)) + n * sigma),
+            [sigma >= 0.01]
+        )
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+
+        # reference problem
+        sigma_star = float(sigma.value)
+        mu_ref = cp.Variable()
+        ref_prob = cp.Problem(cp.Minimize(
+            sigma_star * cp.sum(cp.huber((y - mu_ref) / sigma_star, M=1.345)) + n * sigma_star
+        ))
+        ref_prob.solve(solver=cp.CLARABEL)
+        self.assertAlmostEqual(float(mu.value), float(mu_ref.value), places=3)
+        self.assertAlmostEqual(prob.value, ref_prob.value, places=3)
+        # Sanity: robust mu is close to the true mean (5.0) despite three big outliers
+        self.assertLess(abs(float(mu.value) - 5.0), 0.5)
 
     def test_sum_largest(self) -> None:
         """Test the sum_largest atom and related atoms.
@@ -1603,6 +2038,72 @@ class TestAtoms(BaseTest):
         cvar_value = cp.cvar(A @ x.value, beta).value
         self.assertTrue(cvar_value <= kappa)
 
+    def test_sum_largest_argument_with_value(self) -> None:
+        """sum_largest and cvar canonicalize when their argument already has a value,
+        e.g. after an earlier solve.
+        """
+        rng = np.random.default_rng(0)
+        R = rng.standard_normal((20, 3))
+        w = cp.Variable(3)
+        w.value = np.ones(3) / 3
+        # k = (1 - 0.9) * 20 is not an integer.
+        prob = cp.Problem(cp.Minimize(cp.cvar(R @ w, 0.9)), [cp.sum(w) == 1, w >= 0])
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, cp.cvar(R @ w.value, 0.9).value, places=5)
+
+        A = np.arange(6.0).reshape((2, 3))
+        X = cp.Variable((2, 3))
+        X.value = A
+        prob = cp.Problem(cp.Minimize(cp.sum_largest(X, 2)), [X >= A])
+        prob.solve(solver=cp.CLARABEL)
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 9.0, places=5)
+
+    def test_cvar_axis(self) -> None:
+        """cvar reduces along an axis the way the other stats atoms do."""
+        rng = np.random.default_rng(0)
+        a = rng.standard_normal((5, 4, 3))
+
+        # The output shape follows the same reduction rule as the other atoms.
+        for axis in [0, 1, 2, (0, 1), (1, 2), (0, 2), None]:
+            for keepdims in [True, False]:
+                expr = cp.cvar(a, 0.9, axis=axis, keepdims=keepdims)
+                assert expr.shape == np.mean(a, axis=axis, keepdims=keepdims).shape
+
+        # Reducing over one axis agrees with the atom applied to each slice.
+        m = rng.standard_normal((6, 4))
+        for beta in [0.0, 0.5, 0.9]:
+            assert np.allclose(cp.cvar(m, beta, axis=0).value,
+                               [cp.cvar(m[:, j], beta).value for j in range(m.shape[1])])
+            assert np.allclose(cp.cvar(m, beta, axis=1).value,
+                               [cp.cvar(m[i, :], beta).value for i in range(m.shape[0])])
+
+        # A tuple of axes pools the samples of every axis it names.
+        pooled = cp.cvar(a, 0.9, axis=(0, 2)).value
+        assert np.allclose(pooled,
+                           [cp.cvar(a[:, j, :].flatten(), 0.9).value for j in range(a.shape[1])])
+
+        # Negative axes count from the end.
+        assert np.allclose(cp.cvar(a, 0.9, axis=-1).value, cp.cvar(a, 0.9, axis=2).value)
+
+        # Without an axis the whole array is one distribution.
+        assert np.isclose(cp.cvar(a, 0.9).value, cp.cvar(a.flatten(), 0.9).value)
+
+        # beta = 0 keeps every sample, so cvar is the mean.
+        for axis in [0, 1, (0, 2), None]:
+            assert np.allclose(cp.cvar(a, 0.0, axis=axis).value, np.mean(a, axis=axis))
+
+        # The axis form canonicalizes and solves.
+        X = cp.Variable((6, 4))
+        prob = cp.Problem(cp.Minimize(cp.sum(cp.cvar(X, 0.75, axis=0))), [X >= 1])
+        prob.solve()
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 4.0)
+
+        with self.assertRaises(ValueError):
+            cp.cvar(a, 1.0, axis=0)
+
     def test_index(self) -> None:
         """Test the copy function for index.
         """
@@ -1670,6 +2171,89 @@ class TestAtoms(BaseTest):
         ref = np.block([[7.0, x.value.T], [x.value, np.identity(2)]])
         self.assertItemsAlmostEqual(expr.value, ref)
 
+    def test_block_bare_expression(self) -> None:
+        """Test block with a bare expression."""
+        x = cp.Variable((2, 3))
+
+        expr = cp.block(x)
+
+        self.assertEqual(expr.shape, (2, 3))
+        self.assertTrue(expr.is_affine())
+
+    def test_block_flat_list(self) -> None:
+        """Test block concatenates a flat list along the last axis."""
+        x = cp.Variable((2, 2))
+        y = cp.Variable((2, 3))
+
+        expr = cp.block([x, y])
+
+        self.assertEqual(expr.shape, (2, 5))
+        self.assertTrue(expr.is_affine())
+
+    def test_block_nested_2d(self) -> None:
+        """Test arbitrary nesting depth and 2-D concatenation axes."""
+        A = np.array([[1.0, 2.0], [3.0, 4.0]])
+        B = np.array([[5.0], [6.0]])
+        C = np.array([[7.0, 8.0]])
+        D = np.array([[9.0]])
+
+        expr = cp.block([[A, B], [C, D]])
+        ref = np.block([[A, B], [C, D]])
+
+        self.assertEqual(expr.shape, ref.shape)
+        self.assertItemsAlmostEqual(expr.value, ref)
+
+    def test_block_nested_nd(self) -> None:
+        """Test arbitrary nesting depth and N-D concatenation axes."""
+        arrays = [
+            [
+                [np.array([[[1.0]]]), np.array([[[2.0]]])],
+                [np.array([[[3.0]]]), np.array([[[4.0]]])],
+            ],
+            [
+                [np.array([[[5.0]]]), np.array([[[6.0]]])],
+                [np.array([[[7.0]]]), np.array([[[8.0]]])],
+            ],
+        ]
+
+        expr = cp.block(arrays)
+        ref = np.block(arrays)
+
+        self.assertEqual(expr.shape, ref.shape)
+        self.assertItemsAlmostEqual(expr.value, ref)
+
+    def test_block_nd(self) -> None:
+        """Test block supports N-dimensional inputs."""
+        A = np.ones((2, 3, 4))
+        B = 2 * np.ones((2, 3, 5))
+
+        expr = cp.block([A, B])
+        ref = np.block([A, B])
+
+        self.assertEqual(expr.shape, ref.shape)
+        self.assertItemsAlmostEqual(expr.value, ref)
+
+    def test_block_promotes_scalars(self) -> None:
+        """Test block promotes scalars and 1-D inputs like numpy.block."""
+        expr = cp.block([[1, np.array([2.0, 3.0])]])
+        ref = np.block([[1, np.array([2.0, 3.0])]])
+
+        self.assertEqual(expr.shape, ref.shape)
+        self.assertItemsAlmostEqual(expr.value, ref)
+
+    def test_block_empty_list(self) -> None:
+        """Test block rejects empty lists."""
+        with self.assertRaises(ValueError):
+            cp.block([])
+
+        with self.assertRaises(ValueError):
+            cp.block([[]])
+
+    def test_block_mismatched_depth(self) -> None:
+        """Test block rejects mismatched list depths."""
+        with self.assertRaises(ValueError):
+            cp.block([[1, 2], 3])
+
     def test_conv(self) -> None:
         """Test the conv atom.
         """
@@ -1730,6 +2314,16 @@ class TestAtoms(BaseTest):
 
             assert np.allclose(expr.value, target)
 
+    def test_cumprod_monotonicity(self) -> None:
+        assert not cp.cumprod(self.x).is_incr(0)
+        assert not cp.cumprod(self.x).is_decr(0)
+
+        x = cp.Variable(2, pos=True)
+        expr = cp.cumprod(x + 1)
+        assert expr.is_incr(0)
+        assert not expr.is_decr(0)
+        assert expr.is_log_log_convex()
+
     def test_kron_expr(self) -> None:
         """Test the kron atom.
         """
@@ -1771,7 +2365,9 @@ class TestAtoms(BaseTest):
         problem = cp.Problem(cp.Minimize(cp.convolve(p, x)), [0 <= x, x <= 1])
 
         p.value = -1.0
-        result = problem.solve(canon_backend=cp.CPP_CANON_BACKEND)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')  # non-DPP warning
+            result = problem.solve()
         self.assertAlmostEqual(result, -1)
         self.assertAlmostEqual(x.value, 1)
 
@@ -1845,15 +2441,22 @@ class TestAtoms(BaseTest):
                 assert np.allclose(a.mean(axis=axis, keepdims=keepdims), expr_mean.value)
                 assert np.allclose(a.var(axis=axis, keepdims=keepdims), expr_var.value)
 
-        for axis in [0, 1, 2]:
+        for axis in [0, 1, 2, (0, 1), (1, 2), (0, 2), (0,), (0, 1, 2), (-3, -1)]:
             for keepdims in [True, False]:
-                expr_std = cp.std(a, axis=axis, keepdims=keepdims)
+                for ddof in [0, 1]:
+                    expr_std = cp.std(a, axis=axis, keepdims=keepdims, ddof=ddof)
+                    want = a.std(axis=axis, keepdims=keepdims, ddof=ddof)
 
-                assert expr_std.shape == a.std(axis=axis, keepdims=keepdims).shape
-                assert np.allclose(a.std(axis=axis, keepdims=keepdims), expr_std.value)
+                    assert expr_std.shape == want.shape
+                    assert np.allclose(want, expr_std.value)
 
-        with self.assertRaises(ValueError):
-            cp.std(a, axis=(0, 1))
+        # A tuple of axes stays DCP and solves.
+        X = cp.Variable((2, 3, 4))
+        prob = cp.Problem(cp.Minimize(cp.sum(cp.std(X, axis=(0, 2)))), [X >= 1])
+        assert prob.is_dcp()
+        prob.solve()
+        self.assertEqual(prob.status, cp.OPTIMAL)
+        self.assertAlmostEqual(prob.value, 0.0, places=6)
 
     def test_partial_optimize_dcp(self) -> None:
         """Test DCP properties of partial optimize.
@@ -2035,6 +2638,19 @@ class TestAtoms(BaseTest):
         self.assertAlmostEqual(result, y.value)
         self.assertAlmostEqual(y.value, 42)
         self.assertAlmostEqual(p2.constraints[0].dual_value, 42)
+
+    def test_partial_optimize_tree_copy(self) -> None:
+        """Copy a 1-norm from x to y and check its value and gradient at y = (-3, 4)."""
+        x, y, t = Variable(2), Variable(2), Variable(2)
+        problem = Problem(Minimize(cp.sum(t)), [-t <= x, x <= t])
+        f = partial_optimize(problem, opt_vars=[t], solver=cp.CLARABEL)
+        g = f.tree_copy({id(x): y})
+
+        x.value = [1, 1]
+        y.value = [-3, 4]
+        self.assertAlmostEqual(g.value, 7)
+        np.testing.assert_allclose(g.grad[y].toarray(), [[-1], [1]], atol=1e-6)
+        self.assertAlmostEqual(f.value, 2)
 
     def test_partial_optimize_stacked(self) -> None:
         """Minimize the 1-norm in the usual way
@@ -3095,7 +3711,7 @@ class TestDotsort(BaseTest):
         with self.assertRaises(Exception) as cm:
             cp.dotsort(self.x, [1, 2, 3, 4, 5, 8])
         self.assertEqual(str(cm.exception),
-                         "The size of of W must be less or equal to the size of X.")
+                         "The size of W must be less or equal to the size of X.")
 
         # two variable expressions
         with self.assertRaises(Exception) as cm:
@@ -3120,6 +3736,25 @@ class TestDotsort(BaseTest):
         with self.assertRaises(Exception) as cm:
             cp.Problem(cp.Minimize(cp.dotsort(self.x, p_squared))).solve(enforce_dpp=True)
         assert "You are solving a parameterized problem that is not DPP" in str(cm.exception)
+
+
+@pytest.mark.parametrize("values, k, axis", [
+    (np.array([1., 2.]), 3, None),
+    (np.array([[-4., 1., 3.], [2., -5., 7.]]), 2.5, 0),
+])
+@pytest.mark.parametrize("initialize", [False, True])
+def test_sum_largest_oversized_k(values, k, axis, initialize) -> None:
+    """Taking more entries than a slice contains sums the whole slice."""
+    x = cp.Variable(values.shape)
+    if initialize:
+        x.value = values
+    largest = cp.sum_largest(x, k, axis=axis)
+    t = cp.Variable(largest.shape)
+    problem = cp.Problem(cp.Minimize(cp.sum(t)), [x == values, largest <= t])
+    problem.solve(solver=cp.CLARABEL)
+
+    assert problem.status == cp.OPTIMAL
+    np.testing.assert_allclose(t.value, values.sum(axis=axis), atol=1e-6)
 
 
 GEO_MEAN_AXES = [None, 0, 1, 2, -1, -2, -3, (0, 1), (1, 2), (0, 2), (0, 1, 2)]
@@ -3155,3 +3790,46 @@ def test_geo_mean_axis_with_weights() -> None:
     M = np.arange(1.0, 7.0).reshape(2, 3)
     got = cp.geo_mean(cp.Constant(M), [3, 1], axis=0)
     assert np.allclose(np.array(got.value), (M[0] ** 3 * M[1]) ** (1 / 4))
+
+
+@pytest.mark.parametrize("approx", [False, True])
+def test_geo_mean_zero_weight_patterns(approx) -> None:
+    """Maximize the sum of two geometric means with different zero-weight positions.
+
+    Solve with Clarabel at x <= [1, 4, 9] so the two means achieve sqrt(1 * 9) = 3
+    and sqrt(4 * 9) = 6 (total 9); a cache collision collapses them to 3 + 3 = 6.
+    """
+    x = cp.Variable(3, nonneg=True)
+    first = cp.geo_mean(x, [1, 0, 1], approx=approx)
+    second = cp.geo_mean(x, [0, 1, 1], approx=approx)
+    problem = cp.Problem(cp.Maximize(first + second), [x <= [1, 4, 9]])
+    problem.solve(solver=cp.CLARABEL)
+    np.testing.assert_allclose(problem.value, 9.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("approx", [False, True])
+def test_geo_mean_copy_with_zero_weights(approx) -> None:
+    """Copy a weighted row-wise mean and verify its values and argument validation."""
+    x, y = cp.Variable((2, 3)), cp.Variable((2, 3))
+    weights = [Fraction(1, 3), 0, Fraction(2, 3)]
+    mean = cp.geo_mean(x, weights, approx=approx, axis=1, keepdims=True)
+    copied = mean.copy(args=[y])
+    rebuilt = type(mean)(y, *mean.get_data())
+    y.value = np.array([[1, -10, 8], [8, -20, 27]])
+
+    for expr in (copied, rebuilt):
+        assert expr.args[0] is y
+        assert expr.w == mean.w
+        np.testing.assert_allclose(expr.value, [[4], [18]])
+
+    assert mean.copy(id_objects={id(mean): copied}) is copied
+    with pytest.raises(ValueError, match="x and p must have the same number of elements"):
+        mean.copy(args=[cp.Variable((2, 2))])
+
+
+@pytest.mark.parametrize("approx", [False, True])
+@pytest.mark.parametrize("weights", [[1, -1, 1], [0, 0, 0]])
+def test_geo_mean_rejects_invalid_weights(approx, weights) -> None:
+    """Check that constructing either mean rejects negative and all-zero weights."""
+    with pytest.raises(ValueError, match="powers must be nonnegative and not all zero"):
+        cp.geo_mean(cp.Variable(3), weights, approx=approx)

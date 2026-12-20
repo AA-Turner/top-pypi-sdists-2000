@@ -67,9 +67,16 @@ class QuicConfiguration:
     `None` to not accept them.
     """
 
-    max_datagram_size: int = SMALLEST_MAX_DATAGRAM_SIZE
+    max_datagram_size: int | None = None
     """
     The maximum QUIC payload size in bytes to send, excluding UDP or IP overhead.
+
+    By default this is 1200 bytes, or 1452 bytes once
+    :meth:`~aioquic.quic.connection.QuicConnection.enable_path_mtu_discovery`
+    was called, in which case it is only reached if the network path allows it.
+
+    The asyncio API enables path MTU discovery on Linux, Windows and macOS 15 or
+    later. Set this to 1200 to never send larger datagrams.
     """
 
     max_stream_data: int = 1048576

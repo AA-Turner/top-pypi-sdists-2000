@@ -32,6 +32,7 @@
 #include <Python.h>
 #include <git2.h>
 #include <git2/sys/filter.h>
+#include <git2/sys/odb_backend.h>
 
 #if !(LIBGIT2_VER_MAJOR == 1 && LIBGIT2_VER_MINOR == 9)
 #error You need a compatible libgit2 version (1.9.x)
@@ -62,9 +63,34 @@ typedef struct {
     git_odb *odb;
 } Odb;
 
+/*
+ * pgit_odb_backend is a container for the state associated with a custom
+ * implementation of git_odb_backend. The git_odb_backend field's function
+ * pointers are assigned to the pgit_odb_backend_* functions, which handle
+ * translating between the libgit2 ABI and the Python ABI.
+ * It holds a pointer to the <OdbBackend> subclass, which must implement
+ * the callbacks in Python.
+ */
+typedef struct {
+    git_odb_backend backend;
+    PyObject *py_backend;
+} pgit_odb_backend;
+
+typedef enum {
+    ODB_BACKEND_BUILTIN = 0, /* default for zero-filled objects */
+    ODB_BACKEND_CUSTOM,
+} OdbBackendKind;
+
 typedef struct {
     PyObject_HEAD
-    git_odb_backend *odb_backend;
+    OdbBackendKind kind;
+    union {
+        struct {
+            git_odb_backend *odb_backend;
+            Odb *parent; /* Built-in backends are owned by Odb in C */
+        } builtin;
+        pgit_odb_backend custom; /* Custom backends only transfer a strong reference */
+    };
 } OdbBackend;
 
 typedef struct {
@@ -78,6 +104,7 @@ typedef struct {
 typedef struct {
     PyObject_HEAD
     git_refdb *refdb;
+    Repository *repo;
 } Refdb;
 
 typedef struct {
@@ -91,6 +118,7 @@ typedef struct {
 
 typedef struct {
     PyObject_HEAD
+    Repository *repo;
     git_reference_iterator *iterator;
 } RefsIterator;
 
@@ -126,7 +154,7 @@ SIMPLE_TYPE(Worktree, git_worktree, worktree)
 typedef struct {
     PyObject_HEAD
     Repository *repo;
-    const char *ref;
+    char *ref;
     PyObject *annotated_id;
     PyObject *id;
     git_note *note;
@@ -143,8 +171,9 @@ typedef struct {
 typedef struct {
     PyObject_HEAD
     git_patch *patch;
-    Blob* oldblob;
-    Blob* newblob;
+    PyObject *oldobj; /* Either a Blob or a bytes object */
+    PyObject *newobj; /* Either a Blob or a bytes object */
+    Repository *repo; /* Keeps repo alive for patches from a Diff, else NULL */
 } Patch;
 
 /* git_diff */

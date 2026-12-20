@@ -1,4 +1,4 @@
-from aioquic.buffer import Buffer, BufferReadError
+from aioquic.buffer import Buffer, BufferReadError, BufferWriter
 from aioquic.quic import packet
 from aioquic.quic.packet import (
     QuicPacketType,
@@ -294,9 +294,9 @@ class ParamsTest(TestCase):
         )
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(len(buf.data), len(data))
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(len(writer), len(data))
 
     def test_params_disable_active_migration(self) -> None:
         data = bytes.fromhex("0c00")
@@ -307,9 +307,9 @@ class ParamsTest(TestCase):
         self.assertEqual(params, QuicTransportParameters(disable_active_migration=True))
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(writer, data)
 
     def test_params_max_ack_delay(self) -> None:
         data = bytes.fromhex("0b010a")
@@ -320,9 +320,9 @@ class ParamsTest(TestCase):
         self.assertEqual(params, QuicTransportParameters(max_ack_delay=10))
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(writer, data)
 
     def test_params_max_ack_delay_length_mismatch(self) -> None:
         buf = Buffer(data=bytes.fromhex("0b020a"))
@@ -353,9 +353,9 @@ class ParamsTest(TestCase):
         )
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(writer, data)
 
     def test_params_reset_stream_at(self) -> None:
         data = bytes.fromhex("1d00")
@@ -366,9 +366,9 @@ class ParamsTest(TestCase):
         self.assertEqual(params, QuicTransportParameters(reset_stream_at=True))
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(writer, data)
 
     def test_params_reset_stream_at_not_empty(self) -> None:
         buf = Buffer(data=bytes.fromhex("1d0100"))
@@ -405,9 +405,9 @@ class ParamsTest(TestCase):
         )
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_transport_parameters(buf, params)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_transport_parameters(writer, params)
+        self.assertEqual(writer, data)
 
     def test_params_version_information_available_version_0(self) -> None:
         buf = Buffer(data=bytes.fromhex("11080000000100000000"))
@@ -455,24 +455,23 @@ class ParamsTest(TestCase):
         )
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_preferred_address(buf, preferred_address)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_preferred_address(writer, preferred_address)
+        self.assertEqual(writer, data)
 
     def test_preferred_address_invalid_connection_id_length(self) -> None:
         for connection_id_length in [0, 21]:
             with self.subTest(connection_id_length=connection_id_length):
-                buf = Buffer(capacity=64)
+                buf = BufferWriter()
                 buf.push_bytes(bytes(24))
                 buf.push_uint8(connection_id_length)
                 buf.push_bytes(bytes(connection_id_length + 16))
-                buf.seek(0)
                 with self.assertRaisesMessage(
                     ValueError,
                     "Invalid preferred address CID length "
                     f"({connection_id_length} bytes)",
                 ):
-                    pull_quic_preferred_address(buf)
+                    pull_quic_preferred_address(Buffer(data=bytes(buf)))
 
     def test_preferred_address_ipv6_only(self) -> None:
         data = bytes.fromhex(
@@ -494,9 +493,9 @@ class ParamsTest(TestCase):
         )
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        push_quic_preferred_address(buf, preferred_address)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        push_quic_preferred_address(writer, preferred_address)
+        self.assertEqual(writer, data)
 
 
 class FrameTest(TestCase):
@@ -510,9 +509,9 @@ class FrameTest(TestCase):
         self.assertEqual(delay, 2)
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        packet.push_ack_frame(buf, rangeset, delay, buf.capacity)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        packet.push_ack_frame(writer, rangeset, delay, len(data))
+        self.assertEqual(writer, data)
 
     def test_ack_frame_truncated(self) -> None:
         small = RangeSet([range(0, 1), range(2, 3), range(4, 5)])
@@ -532,11 +531,11 @@ class FrameTest(TestCase):
             (large, 9, 1, b"\x43\xe8\x02\x00\x00"),
         ]:
             with self.subTest(rangeset=rangeset, capacity=capacity):
-                buf = Buffer(capacity=capacity)
+                writer = BufferWriter()
                 self.assertEqual(
-                    packet.push_ack_frame(buf, rangeset, 2, capacity), ranges
+                    packet.push_ack_frame(writer, rangeset, 2, capacity), ranges
                 )
-                self.assertEqual(buf.data, data)
+                self.assertEqual(writer, data)
 
                 # The newest ranges are pushed.
                 buf = Buffer(data=data)
@@ -570,9 +569,9 @@ class FrameTest(TestCase):
         self.assertEqual(delay, 2)
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        packet.push_ack_frame(buf, rangeset, delay, buf.capacity)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        packet.push_ack_frame(writer, rangeset, delay, len(data))
+        self.assertEqual(writer, data)
 
     def test_ack_frame_with_one_range_2(self) -> None:
         data = b"\x05\x02\x01\x00\x00\x03"
@@ -584,9 +583,9 @@ class FrameTest(TestCase):
         self.assertEqual(delay, 2)
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        packet.push_ack_frame(buf, rangeset, delay, buf.capacity)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        packet.push_ack_frame(writer, rangeset, delay, len(data))
+        self.assertEqual(writer, data)
 
     def test_ack_frame_with_one_range_3(self) -> None:
         data = b"\x05\x02\x01\x00\x01\x02"
@@ -598,9 +597,9 @@ class FrameTest(TestCase):
         self.assertEqual(delay, 2)
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        packet.push_ack_frame(buf, rangeset, delay, buf.capacity)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        packet.push_ack_frame(writer, rangeset, delay, len(data))
+        self.assertEqual(writer, data)
 
     def test_ack_frame_with_two_ranges(self) -> None:
         data = b"\x04\x02\x02\x00\x00\x00\x00\x00"
@@ -612,6 +611,6 @@ class FrameTest(TestCase):
         self.assertEqual(delay, 2)
 
         # serialize
-        buf = Buffer(capacity=len(data))
-        packet.push_ack_frame(buf, rangeset, delay, buf.capacity)
-        self.assertEqual(buf.data, data)
+        writer = BufferWriter()
+        packet.push_ack_frame(writer, rangeset, delay, len(data))
+        self.assertEqual(writer, data)

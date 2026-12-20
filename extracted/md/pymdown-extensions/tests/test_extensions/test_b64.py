@@ -105,6 +105,47 @@ class TestB64(util.MdCase):
             True
         )
 
+    def test_unquoted_src(self):
+        """Test that an image with an unquoted `src` value is still converted."""
+
+        self.check_markdown(
+            '<img src=_assets/bg.png>',
+            '<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAMAAAAOusbgAAAAqFBMVEU5eZdll66Yucjd7h7d7h7d7h5ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll66YuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYucgXVONTAAABDklEQVRoge3XR3ICQRBE0b/Ce2+FAAnkLeb+N9MRNBvFR0H2vuJFT3dX5VAqV6q1eqPZane6vf5gOBpPprP5YnnD72t1u95s7+53+4fHp+eX17f3j8+v78PxdC5Qi+SWkNwykltBcqtIbg3JrSO5DSS3ieS2kNw2kttBcrtIbg/J7SO5AyR3iOSOkNwxkjtBcqdI7gzJnSO5CyR3WaD0T1xrv3Hjxo0bN27cuHHjxo0bN27c63Sx9ov1nbHOF+teYd1nrHeE9X6x+gZWv8Lqk1j9GWsuYM0jrDmINX+x5j5W3sDKOVj5CivXYeVJrByLlZ+xcnuB0n/5vxA3bty4cePGjRs3bty4cePGvUj3B2JzyvcNRmTGAAAAAElFTkSuQmCC"></p>',  # noqa: E501
+            True
+        )
+
+        self.check_markdown(
+            '<img src=_assets/bg.png width=100>',
+            '<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAMAAAAOusbgAAAAqFBMVEU5eZdll66Yucjd7h7d7h7d7h5ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll65ll66YuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYuciYucgXVONTAAABDklEQVRoge3XR3ICQRBE0b/Ce2+FAAnkLeb+N9MRNBvFR0H2vuJFT3dX5VAqV6q1eqPZane6vf5gOBpPprP5YnnD72t1u95s7+53+4fHp+eX17f3j8+v78PxdC5Qi+SWkNwykltBcqtIbg3JrSO5DSS3ieS2kNw2kttBcrtIbg/J7SO5AyR3iOSOkNwxkjtBcqdI7gzJnSO5CyR3WaD0T1xrv3Hjxo0bN27cuHHjxo0bN27c63Sx9ov1nbHOF+teYd1nrHeE9X6x+gZWv8Lqk1j9GWsuYM0jrDmINX+x5j5W3sDKOVj5CivXYeVJrByLlZ+xcnuB0n/5vxA3bty4cePGjRs3bty4cePGvUj3B2JzyvcNRmTGAAAAAElFTkSuQmCC" width=100></p>',  # noqa: E501
+            True
+        )
+
+    def test_browser_attributes(self):
+        """Test that attributes are read the way browsers do."""
+
+        run = self.md.postprocessors['b64'].run
+        for html in (
+            '<img @click="x" src="_assets/bg.png">',
+            '<img / src="_assets/bg.png">',
+            '<img/src="_assets/bg.png"/alt="x">',
+            '<img alt="x"src="_assets/bg.png">',
+            '<img src="_assets/bg.png" / >',
+            '<img src=_assets/bg.png?a=1>'
+        ):
+            with self.subTest(html=html):
+                self.assertIn(' src="data:image/png;base64,', run(html))
+
+        for html in (
+            '<img alt=x/src="_assets/bg.png">',
+            '<img data-src="_assets/bg.png">',
+            '<img src>',
+            '<img src=>',
+            '<img src="_assets/bg.png>',
+            '<img src="_assets/bg.png"'
+        ):
+            with self.subTest(html=html):
+                self.assertEqual(run(html), html)
+
     def test_relative_path_outside(self):
         """Test relative path."""
 

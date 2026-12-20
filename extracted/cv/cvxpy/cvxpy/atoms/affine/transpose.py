@@ -21,6 +21,7 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.atoms.affine.affine_atom import AffAtom
 from cvxpy.constraints.constraint import Constraint
+from cvxpy.expressions.expression import Expression
 from cvxpy.utilities import bounds as bounds_utils
 
 
@@ -69,20 +70,42 @@ class transpose(AffAtom):
         lb, ub = self.args[0].get_bounds()
         return bounds_utils.transpose_bounds(lb, ub, self.axes)
 
+    def _preserves_matrix_axes(self) -> bool:
+        """Whether the permutation keeps both matrix axes as matrix axes."""
+        ndim = self.args[0].ndim
+        if ndim <= 2:
+            return True
+        if self.axes is None:
+            return False
+        # shape_from_args has already validated the permutation.
+        return {axis % ndim for axis in self.axes[-2:]} == {ndim - 2, ndim - 1}
+
+    def is_psd(self) -> bool:
+        return self._preserves_matrix_axes() and self.args[0].is_psd()
+
+    def is_nsd(self) -> bool:
+        return self._preserves_matrix_axes() and self.args[0].is_nsd()
+
     def is_symmetric(self) -> bool:
         """Is the expression symmetric?
         """
-        return self.args[0].is_symmetric()
+        return self._preserves_matrix_axes() and self.args[0].is_symmetric()
 
     def is_skew_symmetric(self) -> bool:
         """Is the expression skew-symmetric?
         """
-        return self.args[0].is_skew_symmetric()
+        return self._preserves_matrix_axes() and self.args[0].is_skew_symmetric()
 
     def is_hermitian(self) -> bool:
         """Is the expression Hermitian?
         """
-        return self.args[0].is_hermitian()
+        return self._preserves_matrix_axes() and self.args[0].is_hermitian()
+
+    def is_incr(self, idx) -> bool:
+        return True
+
+    def is_decr(self, idx) -> bool:
+        return False
 
     def shape_from_args(self) -> tuple[int, ...]:
         """Returns the shape of the transpose expression.
@@ -116,7 +139,7 @@ class transpose(AffAtom):
         """
         return (lu.transpose(arg_objs[0], self.axes), [])
 
-def permute_dims(expr, axes: list[int]):
+def permute_dims(expr, axes: list[int]) -> Expression:
     """Permute the dimensions of the expression.
 
     Alias for transpose with specified axes.
@@ -135,7 +158,7 @@ def permute_dims(expr, axes: list[int]):
     """
     return transpose(expr, axes=axes)
 
-def swapaxes(expr, axis1: int, axis2: int):
+def swapaxes(expr, axis1: int, axis2: int) -> Expression:
     """Swap two axes of the expression.
 
     Parameters
@@ -156,7 +179,7 @@ def swapaxes(expr, axis1: int, axis2: int):
     axes[axis1], axes[axis2] = axes[axis2], axes[axis1]
     return transpose(expr, axes=axes)
 
-def moveaxis(expr, source, destination):
+def moveaxis(expr, source, destination) -> Expression:
     """Move axes of the expression to new positions.
 
     Parameters

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import copy
+from typing import TYPE_CHECKING, Self
 
 from ._base import Dependency, current_execution
 
@@ -31,28 +32,43 @@ class Progress(Dependency["Progress"]):
     def __init__(self) -> None:
         self._progress: ExecutionProgress | None = None
 
-    async def __aenter__(self) -> Progress:
-        execution = current_execution.get()
-        self._progress = execution.progress
-        return self
+    async def __aenter__(self) -> Self:
+        # Each execution gets a copy of the declared instance, so concurrent
+        # executions of the same task each report on their own progress
+        # instead of whichever execution entered last.  Copying keeps a
+        # subclass and its state without calling its constructor, whose
+        # arguments may differ from this class's.
+        progress = copy.copy(self)
+        progress._progress = current_execution.get().progress
+        return progress
+
+    @property
+    def _read_tracker(self) -> ExecutionProgress:
+        if self._progress is not None:
+            return self._progress
+
+        # AsyncExitStack calls __aexit__ on the shared declaration. Resolve
+        # the tracker in the exiting task's context so concurrent executions
+        # can read their own progress. Writes still require the injected copy
+        # because a late write can recreate a completed task's progress hash.
+        execution = current_execution.get(None)
+        assert execution is not None, "Progress must be used as a dependency"
+        return execution.progress
 
     @property
     def current(self) -> int | None:
         """Current progress value."""
-        assert self._progress is not None, "Progress must be used as a dependency"
-        return self._progress.current
+        return self._read_tracker.current
 
     @property
     def total(self) -> int:
         """Total/target value for progress tracking."""
-        assert self._progress is not None, "Progress must be used as a dependency"
-        return self._progress.total
+        return self._read_tracker.total
 
     @property
     def message(self) -> str | None:
         """User-provided status message."""
-        assert self._progress is not None, "Progress must be used as a dependency"
-        return self._progress.message
+        return self._read_tracker.message
 
     async def set_total(self, total: int) -> None:
         """Set the total/target value for progress tracking."""

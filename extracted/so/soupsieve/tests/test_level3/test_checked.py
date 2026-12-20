@@ -66,6 +66,28 @@ class TestChecked(util.TestCase):
             flags=util.HTML
         )
 
+    def test_detached_radio(self):
+        """Test that a checked radio button is still checked when it is its own tree."""
+
+        for parser in util.available_parsers('html.parser', 'lxml', 'html5lib'):
+            el = self.soup('<input type="radio" name="a" checked>', parser).input.extract()
+            self.assertTrue(sv.match(':checked', el))
+
+    def test_detached_radio_group_form_attribute(self):
+        """Test that the `form` attribute does not add a radio button to a group in a detached tree."""
+
+        markup = """
+        <div>
+        <form id="f"><input type="radio" name="a" id="1" checked></form>
+        <input type="radio" name="a" id="2" form="f" checked>
+        </div>
+        """
+        for parser in util.available_parsers('html.parser', 'lxml', 'html5lib'):
+            div = self.soup(markup, parser).div
+            self.assertEqual([el['id'] for el in sv.select(':checked', div)], ['2'])
+            div.extract()
+            self.assertEqual([el['id'] for el in sv.select(':checked', div)], ['1', '2'])
+
     def test_radio_group_forms(self):
         """Test that radio buttons with the same name in different forms are in different groups."""
 
@@ -291,6 +313,23 @@ class TestChecked(util.TestCase):
             markup,
             ":checked",
             ['2'],
+            flags=util.XHTML
+        )
+
+    def test_checked_type_case_xhtml(self):
+        """Test that the `type` of an `input` is not case sensitive in XHTML, as it is an enumerated attribute."""
+
+        markup = self.wrap_xhtml("""
+        <input type="CheckBox" id="1" checked="checked"/>
+        <input type="Radio" name="a" id="2" checked="checked"/>
+        <input type="Radio" id="3" checked="checked"/>
+        <input type="Text" id="4" checked="checked"/>
+        """)
+
+        self.assert_selector(
+            markup,
+            ":checked",
+            ['1', '2', '3'],
             flags=util.XHTML
         )
 

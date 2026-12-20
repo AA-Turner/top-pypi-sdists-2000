@@ -24,6 +24,7 @@
 # Boston, MA 02110-1301, USA.
 
 import operator
+import sys
 
 import pytest
 
@@ -35,6 +36,15 @@ from . import utils
 
 TREE_SHA = '967fce8df97cc71722d3c2a5930ef3e6f1d27b12'
 SUBTREE_SHA = '614fd9a3094bf618ea938fffc00e7d1a54f89ad0'
+
+
+@pytest.mark.parametrize('value', [0, 1.0, None, 'a'])
+def test_reflected_division(barerepo: Repository, value: object) -> None:
+    tree = barerepo[TREE_SHA]
+    assert isinstance(tree, Tree)
+
+    with pytest.raises(TypeError):
+        value / tree  # type: ignore[operator]
 
 
 def assertTreeEntryEqual(entry: Object, sha: str, name: str, filemode: int) -> None:
@@ -211,3 +221,26 @@ def test_deep_contains(barerepo: Repository) -> None:
     assert isinstance(tree['c'], Tree)
     assert 'd' in tree['c']
     assert 'e' not in tree['c']
+
+
+@utils.requires_refcount
+def test_lookup_does_not_leak_path(barerepo: Repository) -> None:
+    # Regression test: looking up a path must not leak a reference to it.
+    tree = barerepo[TREE_SHA]
+    assert isinstance(tree, Tree)
+    found = ''.join(['c/', 'd'])  # build new str objects, not interned
+    missing = ''.join(['c/', 'e'])
+    found_refcount = sys.getrefcount(found)
+    missing_refcount = sys.getrefcount(missing)
+    for _ in range(3):
+        assert found in tree
+        assert tree[found].name == 'd'
+        assert missing not in tree
+        with pytest.raises(KeyError):
+            tree[missing]
+    # Keep the getrefcount calls out of the asserts, see
+    # test_refdb_backend.py::test_iterator_callback_no_leak
+    new_found_refcount = sys.getrefcount(found)
+    new_missing_refcount = sys.getrefcount(missing)
+    assert new_found_refcount == found_refcount
+    assert new_missing_refcount == missing_refcount

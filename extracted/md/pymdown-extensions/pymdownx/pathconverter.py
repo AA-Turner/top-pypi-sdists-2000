@@ -44,37 +44,25 @@ from urllib.parse import urlunparse
 RE_TAG_HTML = r'''(?xusi)
     (?:
         (?P<avoid>
-            (?P<script_open><\s*(?P<script_name>script|style))(?=[\s\/>])
+            (?P<script_open><\s*(?P<script_name>script|style))(?=[ \t\n\r\f/>])
+            (?P<script_attr>(?:{attr})*)
             (?:
-                (?P<script_attr>(?:\s+[\w\-:]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'`=<>]+))?)*)
-                (?:
-                    (?P<script_self_close>\s*\/>)|
-                    (?P<script_close>\s*>).*?(?:</\s*(?P=script_name)\s*>|\Z)
-                )|
-                [^>]*\/>|
-                [^>]*>.*?(?:</\s*(?P=script_name)\s*>|\Z)
-            ) |
+                (?P<script_self_close>[ \t\n\r\f/]*/>)|
+                (?P<script_close>[ \t\n\r\f/]*>).*?(?:</\s*(?P=script_name)\s*>|\Z)
+            )|
             <!--[\s\S]*?(?:-->|\Z)
         )|
         (?P<open><\s*(?P<tag>(?:%s)))
-        (?P<attr>(?:\s+[\w\-:]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'`=<>]+))?)*)
-        (?P<close>\s*(?:\/?)>)
+        (?P<attr>(?:{attr})*)
+        (?P<close>[ \t\n\r\f/]*>)
     )
-    '''
+    '''.format(attr=util.HTML_ATTR)
 
-# Walk the attributes in order so that only real `href`/`src` attributes are converted
-# and never something that merely looks like one inside another attribute's value.
-RE_TAG_LINK_ATTR = re.compile(
-    r'''(?xusi)
-    (?:
-        (?P<attr>
-            (?P<name>\s+(?:href|src)\s*=\s*)
-            (?P<path>"[^"]*"|'[^']*')
-        )|
-        \s+[\w\-:]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'`=<>]+))?
-    )
-    '''
-)
+
+def is_directory(path):
+    """Check if the URL path ends with a directory separator (backslash is also a separator on Windows)."""
+
+    return path.endswith(('/', '\\') if util.is_win() else '/')
 
 
 def build_url(original, scheme, netloc, path, params, query, fragment):
@@ -94,13 +82,19 @@ def repl_relative(m, base_path, relative_path):
     """Replace path with relative path."""
 
     link = m.group(0)
+    path = m.group('value')
+    name = link[:-len(path)]
+    if path[0] in ("'", '"'):
+        path = path[1:-1]
+
     try:
-        original = util.unescape_attribute(m.group('path')[1:-1])
+        original = util.unescape_attribute(path)
         scheme, netloc, path, params, query, fragment, is_url, is_absolute = util.parse_url(original, unescape=False)
 
         if not is_url:
             # Get the absolute path of the file or return
             # if we can't resolve the path
+            directory = is_directory(path)
             path = util.url2path(path)
             if (not is_absolute):
                 # Convert current relative path to absolute
@@ -110,8 +104,10 @@ def repl_relative(m, base_path, relative_path):
                 )
                 # Convert the path, URL encode it, and format it as a link
                 path = util.path2url(path)
+                if directory and not path.endswith('/'):
+                    path += '/'
                 link = '{}"{}"'.format(
-                    m.group('name'),
+                    name,
                     build_url(original, scheme, netloc, path, params, query, fragment)
                 )
     except Exception:  # pragma: no cover
@@ -125,25 +121,33 @@ def repl_absolute(m, base_path, file_scheme):
     """Replace path with absolute path."""
 
     link = m.group(0)
+    path = m.group('value')
+    name = link[:-len(path)]
+    if path[0] in ("'", '"'):
+        path = path[1:-1]
+
     try:
-        original = util.unescape_attribute(m.group('path')[1:-1])
+        original = util.unescape_attribute(path)
         scheme, netloc, path, params, query, fragment, is_url, is_absolute = util.parse_url(original, unescape=False)
 
         if (not is_absolute and not is_url):
+            directory = is_directory(path)
             path = util.url2path(path)
             path = os.path.normpath(os.path.join(base_path, path))
             path = util.path2url(path)
+            if directory and not path.endswith('/'):
+                path += '/'
             if file_scheme:
                 if not path.startswith('/'):
                     path = '/' + path
                 link = '{}"{}"'.format(
-                    m.group('name'),
+                    name,
                     build_url(original, "file", netloc, path, params, query, fragment)
                 )
             else:
                 start = '/' if not path.startswith('/') else ''
                 link = '{}"{}{}"'.format(
-                    m.group('name'),
+                    name,
                     start,
                     build_url(original, scheme, netloc, path, params, query, fragment)
                 )
@@ -180,15 +184,18 @@ def repl(m, base_path, rel_path=None, file_scheme=None, tags=()):
 def convert_attrs(attrs, base_path, rel_path=None, file_scheme=None):
     """Convert the `href` and `src` attributes."""
 
-    if rel_path is None:
-        return RE_TAG_LINK_ATTR.sub(
-            lambda m2: repl_absolute(m2, base_path, file_scheme) if m2.group('attr') else m2.group(0),
-            attrs
-        )
-    return RE_TAG_LINK_ATTR.sub(
-        lambda m2: repl_relative(m2, base_path, rel_path) if m2.group('attr') else m2.group(0),
-        attrs
-    )
+    def convert(m):
+        """Convert the attribute if it is a link with a value."""
+
+        if not m.group('value') or m.group('name').lower() not in ('href', 'src'):
+            return m.group(0)
+        if rel_path is None:
+            return repl_absolute(m, base_path, file_scheme)
+        return repl_relative(m, base_path, rel_path)
+
+    # Walk the attributes in order so that only real `href`/`src` attributes are converted
+    # and never something that merely looks like one inside another attribute's value.
+    return util.RE_HTML_ATTR.sub(convert, attrs)
 
 
 class PathConverterPostprocessor(Postprocessor):
@@ -204,10 +211,18 @@ class PathConverterPostprocessor(Postprocessor):
         tag_names = self.config['tags'].split()
         tags = re.compile(RE_TAG_HTML % '|'.join(tag_names))
         tag_set = frozenset(t.lower() for t in tag_names)
+        # There are no tags after the last `>`, see `HTML_ATTR`
+        limit = text.rfind('>') + 1
         if not absolute and basepath and relativepath:
-            text = tags.sub(lambda m: repl(m, basepath, rel_path=relativepath, tags=tag_set), text)
+            text = tags.sub(
+                lambda m: repl(m, basepath, rel_path=relativepath, tags=tag_set),
+                text[:limit]
+            ) + text[limit:]
         elif absolute and basepath:
-            text = tags.sub(lambda m: repl(m, basepath, file_scheme=filescheme, tags=tag_set), text)
+            text = tags.sub(
+                lambda m: repl(m, basepath, file_scheme=filescheme, tags=tag_set),
+                text[:limit]
+            ) + text[limit:]
         return text
 
 

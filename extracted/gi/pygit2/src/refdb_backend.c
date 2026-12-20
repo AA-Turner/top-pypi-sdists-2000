@@ -187,6 +187,7 @@ pygit2_refdb_iterator_free(git_reference_iterator *_iter)
     Py_CLEAR(iter->current);
     Py_DECREF(iter->iterator);
     free(iter->glob);
+    free(iter);
 }
 
 static int
@@ -196,7 +197,8 @@ pygit2_refdb_backend_iterator(git_reference_iterator **iter,
 {
     struct pygit2_refdb_backend *be = (struct pygit2_refdb_backend *)_be;
     PyObject *iterator = PyObject_GetIter((PyObject *)be->RefdbBackend);
-    assert(iterator);
+    if (iterator == NULL)
+        return GIT_EUSER;
 
     struct pygit2_refdb_iterator *pyiter = calloc(1, sizeof(struct pygit2_refdb_iterator));
     if (pyiter == NULL) {
@@ -331,7 +333,8 @@ pygit2_refdb_backend_write(git_refdb_backend *_be,
         return GIT_EUSER;
     }
 
-    PyObject_CallObject(be->write, args);
+    PyObject *result = PyObject_CallObject(be->write, args);
+    Py_XDECREF(result);
     err = git_error_for_exc();
     Py_DECREF(args);
     return err;
@@ -387,17 +390,23 @@ static int
 pygit2_refdb_backend_del(git_refdb_backend *_be,
         const char *ref_name, const git_oid *_old, const char *old_target)
 {
-    PyObject *args, *old;
+    PyObject *args, *old, *result;
     struct pygit2_refdb_backend *be = (struct pygit2_refdb_backend *)_be;
-    old = git_oid_to_python(_old);
 
-    if ((args = Py_BuildValue("(sOs)", ref_name, old, old_target)) == NULL) {
-        Py_DECREF(old);
+    // libgit2 passes no old id when deleting a symbolic reference
+    if (_old == NULL) {
+        old = Py_None;
+        Py_INCREF(old);
+    } else if ((old = git_oid_to_python(_old)) == NULL) {
         return GIT_EUSER;
     }
-    PyObject_CallObject(be->rename, args);
-    Py_DECREF(old);
+
+    // Py_BuildValue takes ownership of old (N format), even on failure
+    if ((args = Py_BuildValue("(sNz)", ref_name, old, old_target)) == NULL)
+        return GIT_EUSER;
+    result = PyObject_CallObject(be->delete, args);
     Py_DECREF(args);
+    Py_XDECREF(result);
     return git_error_for_exc();
 }
 
@@ -405,7 +414,8 @@ static int
 pygit2_refdb_backend_compress(git_refdb_backend *_be)
 {
     struct pygit2_refdb_backend *be = (struct pygit2_refdb_backend *)_be;
-    PyObject_CallObject(be->rename, NULL);
+    PyObject *result = PyObject_CallObject(be->compress, NULL);
+    Py_XDECREF(result);
     return git_error_for_exc();
 }
 
@@ -500,7 +510,138 @@ static void
 pygit2_refdb_backend_free(git_refdb_backend *_be)
 {
     struct pygit2_refdb_backend *be = (struct pygit2_refdb_backend *)_be;
+    PyGILState_STATE gil = PyGILState_Ensure();
     Py_DECREF(be->RefdbBackend);
+    PyGILState_Release(gil);
+}
+
+/*
+ * The callbacks above may be called by libgit2 without the GIL: cffi releases
+ * it around every C call, and functions such as git_checkout_head or
+ * git_rebase_finish end up here. So these wrappers acquire it before calling
+ * into Python.
+ */
+
+static int
+pygit2_refdb_iterator_next_gil(git_reference **out, git_reference_iterator *iter)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_iterator_next(out, iter);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_iterator_next_name_gil(const char **ref_name, git_reference_iterator *iter)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_iterator_next_name(ref_name, iter);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static void
+pygit2_refdb_iterator_free_gil(git_reference_iterator *iter)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    pygit2_refdb_iterator_free(iter);
+    PyGILState_Release(gil);
+}
+
+static int
+pygit2_refdb_backend_iterator_gil(git_reference_iterator **iter,
+        struct git_refdb_backend *be, const char *glob)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_iterator(iter, be, glob);
+    if (err == 0) {
+        (*iter)->next = pygit2_refdb_iterator_next_gil;
+        (*iter)->next_name = pygit2_refdb_iterator_next_name_gil;
+        (*iter)->free = pygit2_refdb_iterator_free_gil;
+    }
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_exists_gil(int *exists, git_refdb_backend *be,
+        const char *ref_name)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_exists(exists, be, ref_name);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_lookup_gil(git_reference **out, git_refdb_backend *be,
+        const char *ref_name)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_lookup(out, be, ref_name);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_write_gil(git_refdb_backend *be,
+        const git_reference *ref, int force, const git_signature *who,
+        const char *message, const git_oid *old, const char *old_target)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_write(be, ref, force, who, message, old,
+                                         old_target);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_rename_gil(git_reference **out, git_refdb_backend *be,
+        const char *old_name, const char *new_name, int force,
+        const git_signature *who, const char *message)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_rename(out, be, old_name, new_name, force,
+                                          who, message);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_del_gil(git_refdb_backend *be, const char *ref_name,
+        const git_oid *old, const char *old_target)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_del(be, ref_name, old, old_target);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_compress_gil(git_refdb_backend *be)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_compress(be);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_has_log_gil(git_refdb_backend *be, const char *refname)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_has_log(be, refname);
+    PyGILState_Release(gil);
+    return err;
+}
+
+static int
+pygit2_refdb_backend_ensure_log_gil(git_refdb_backend *be, const char *refname)
+{
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int err = pygit2_refdb_backend_ensure_log(be, refname);
+    PyGILState_Release(gil);
+    return err;
 }
 
 int
@@ -525,47 +666,47 @@ RefdbBackend_init(RefdbBackend *self, PyObject *args, PyObject *kwds)
     be->RefdbBackend = (PyObject *)self;
 
     if (PyIter_Check((PyObject *)self)) {
-        be->backend.iterator = pygit2_refdb_backend_iterator;
+        be->backend.iterator = pygit2_refdb_backend_iterator_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "exists")) {
         be->exists = PyObject_GetAttrString((PyObject *)self, "exists");
-        be->backend.exists = pygit2_refdb_backend_exists;
+        be->backend.exists = pygit2_refdb_backend_exists_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "lookup")) {
         be->lookup = PyObject_GetAttrString((PyObject *)self, "lookup");
-        be->backend.lookup = pygit2_refdb_backend_lookup;
+        be->backend.lookup = pygit2_refdb_backend_lookup_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "write")) {
         be->write = PyObject_GetAttrString((PyObject *)self, "write");
-        be->backend.write = pygit2_refdb_backend_write;
+        be->backend.write = pygit2_refdb_backend_write_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "rename")) {
         be->rename = PyObject_GetAttrString((PyObject *)self, "rename");
-        be->backend.rename = pygit2_refdb_backend_rename;
+        be->backend.rename = pygit2_refdb_backend_rename_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "delete")) {
         be->delete = PyObject_GetAttrString((PyObject *)self, "delete");
-        be->backend.del = pygit2_refdb_backend_del;
+        be->backend.del = pygit2_refdb_backend_del_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "compress")) {
         be->compress = PyObject_GetAttrString((PyObject *)self, "compress");
-        be->backend.compress = pygit2_refdb_backend_compress;
+        be->backend.compress = pygit2_refdb_backend_compress_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "has_log")) {
         be->has_log = PyObject_GetAttrString((PyObject *)self, "has_log");
-        be->backend.has_log = pygit2_refdb_backend_has_log;
+        be->backend.has_log = pygit2_refdb_backend_has_log_gil;
     }
 
     if (PyObject_HasAttrString((PyObject *)self, "ensure_log")) {
         be->ensure_log = PyObject_GetAttrString((PyObject *)self, "ensure_log");
-        be->backend.ensure_log = pygit2_refdb_backend_ensure_log;
+        be->backend.ensure_log = pygit2_refdb_backend_ensure_log_gil;
     }
 
     /* TODO: First-class reflog support */

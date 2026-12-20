@@ -196,6 +196,9 @@ class TestFnMatch:
         ['[-[:alnum:]]bc', '-bc', True, 0],
         ['[a-[:alnum:]]bc', '-bc', True, 0],
         ['[[:alnum:]-z]bc', '-bc', True, 0],
+        ['[a-[:digit:]x-z]', 'y', True, 0],
+        ['[&-[:alpha:]&]', 'a', True, 0],
+        ['[a-[:alpha:][:digit:]]', '1', True, 0],
 
         # Negation
         ['[![:alnum:]]bc', '!bc', True, 0],
@@ -219,6 +222,33 @@ class TestFnMatch:
         ['[!z-a]', 'a', True, 0],
         ['[!a-z]', 'a', False, 0],
         ['[9--]', '9', False, 0],
+
+        # A hyphen after a range that ends with an escaped character is not a range delimiter,
+        # just as when the character is not escaped
+        ['[a-}-x]', 'b', True, 0],
+        [R'[a-\}-x]', 'b', True, 0],
+        [R'[a-\}-x]', 'x', True, 0],
+        [R'[a-\}-x]', '-', True, 0],
+        [R'[a-\}-x]', '0', False, 0],
+        [R'[!a-\}-x]', 'b', False, 0],
+        [R'[!a-\}-x]', '0', True, 0],
+        [R'[a-\}-x0]', '0', True, 0],
+        [rb'[a-\}-x0]', b'0', True, 0],
+        [R'[a-\}--0]', '.', True, 0],
+        [R'[a-\]-0]', '0', True, 0],
+        [R'[a-\]-0]', ']', False, 0],
+        [R'[!a-\]-0]', ']', True, 0],
+
+        # A `^` left first by a removed backwards range is a character, not a negation
+        ['[b-a^]', '^', True, 0],
+        ['[b-a^]', 'a', False, 0],
+        [R'[a-\]^]', 'a', False, 0],
+        ['[--!^]', 'a', False, 0],
+        ['[b-a^x]', 'x', True, 0],
+        ['[b-a^x]', 'a', False, 0],
+        ['[b-a^-z]', 'z', True, 0],
+        ['[!b-a^]', '^', False, 0],
+        [b'[b-a^]', b'a', False, 0],
 
         # Escaped slashes are just slashes as they aren't treated special beyond normalization.
         [R'a\/b', ('a/b' if util.is_case_sensitive() else 'a\\b'), True, 0],
@@ -445,6 +475,12 @@ class TestFnMatchTranslate(unittest.TestCase):
 
         p1 = self.split_translate('test[[:upper:]|]', flags=flags)[0]
         self.assertEqual(p1, ['^(?s:test[A-Z\\|])\\Z'])
+
+    def test_removed_range_first_char(self):
+        """Test that a character left first by a removed backwards range stays a character."""
+
+        self.assertEqual(fnmatch.translate('[b-a^]', flags=self.flags | fnmatch.U | fnmatch.C), ([r'^(?s:[\^])\Z'], []))
+        self.assertEqual(fnmatch.translate('[b-a[]', flags=self.flags | fnmatch.U | fnmatch.C), ([r'^(?s:[\[])\Z'], []))
 
     def test_posix_range(self):
         """Test posix range."""
@@ -1014,12 +1050,17 @@ class TestExtendedCases(unittest.TestCase):
             ('*<->1*1', '1011'),
             ('*a<10->1*1', 'a95500151'),
             ('*<5->*<5->*0', '5100'),
-            ('*<5-100>*0', '100')
+            ('*<5-100>*0', '100'),
+            ('<0->*<0->.log', '100.log'),
+            ('<0-><5-5>*', '125'),
+            ('<10-><5-5>*0', '10050'),
+            ('cam<0-9>*<0-59>.jpg', 'cam0059.jpg')
         ):
             with self.subTest(pattern=pattern, name=name):
                 self.assertTrue(fnmatch.fnmatch(name, pattern, flags=flags))
 
         self.assertFalse(fnmatch.fnmatch('40', '*<5->*0', flags=flags))
+        self.assertFalse(fnmatch.fnmatch('1.log', '<0->*<0->.log', flags=flags))
 
     def test_and(self):
         """Test reduction of the `@` group and other groups."""

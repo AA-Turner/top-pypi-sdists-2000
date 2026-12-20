@@ -77,6 +77,34 @@ class TestDefault(util.TestCase):
             flags=util.HTML
         )
 
+    def test_detached_form(self):
+        """Test that a detached form still owns its first submit button."""
+
+        markup = '<form><button id="1"></button><button id="2"></button></form>'
+        for parser in util.available_parsers('html.parser', 'lxml', 'html5lib'):
+            form = self.soup(markup, parser).form.extract()
+            self.assertEqual([el['id'] for el in sv.select(':default', form)], ['1'])
+
+    def test_detached_form_attribute(self):
+        """Test that the `form` attribute only applies while connected to a document."""
+
+        markup = '<form><button form="nope" id="1"></button><button id="2"></button></form>'
+        for parser in util.available_parsers('html.parser', 'lxml', 'html5lib'):
+            form = self.soup(markup, parser).form
+            self.assertEqual([el['id'] for el in sv.select(':default', form)], ['2'])
+            form.extract()
+            self.assertEqual([el['id'] for el in sv.select(':default', form)], ['1'])
+
+    def test_detached_valid_form_attribute(self):
+        """Test that a `form` attribute that refers to a form in the same detached tree is not used."""
+
+        markup = '<div><form id="f"></form><button form="f" id="1"></button></div>'
+        for parser in util.available_parsers('html.parser', 'lxml', 'html5lib'):
+            div = self.soup(markup, parser).div
+            self.assertEqual([el['id'] for el in sv.select(':default', div)], ['1'])
+            div.extract()
+            self.assertEqual([el['id'] for el in sv.select(':default', div)], [])
+
     def test_default_submit_buttons(self):
         """
         Test submit buttons that are not `type="submit"`.
@@ -127,6 +155,31 @@ class TestDefault(util.TestCase):
             ":default",
             ['d1', 'd2', 'd3', 'd4', 'd5'],
             flags=util.HTML
+        )
+
+    def test_default_type_case_xhtml(self):
+        """Test that the `type` of an `input` or `button` is not case sensitive in XHTML, as it is enumerated."""
+
+        markup = self.wrap_xhtml("""
+        <form>
+        <input id="1" type="CheckBox" checked="checked"/>
+        <input id="2" type="Radio" name="a" checked="checked"/>
+        <input id="3" type="Submit"/>
+        <input id="4" type="submit"/>
+        </form>
+        <form>
+        <input id="5" type="Image"/>
+        </form>
+        <form>
+        <button id="6" type="Submit" command="--x" commandfor="y"></button>
+        </form>
+        """)
+
+        self.assert_selector(
+            markup,
+            ":default",
+            ['1', '2', '3', '5', '6'],
+            flags=util.XHTML
         )
 
     def test_iframe(self):

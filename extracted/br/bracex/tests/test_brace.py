@@ -57,11 +57,18 @@ class TestBraces:
         ['{${a,b},c}', ['${a,b}', 'c']],
         ['{a,${b{c}d}e}', ['a', '${b{c}d}e']],
         [r'{a,${b\}c}}', ['a', '${b}c}']],
-        ['${x{1..2}}', ['${x1}', '${x2}']],
-        ['${x{a,b}}', ['${xa}', '${xb}']],
-        ['{a,${x{1..2}}}', ['a', '${x1}', '${x2}']],
-        ['{a,${x{c,d}}}', ['a', '${xc}', '${xd}']],
-        ['x${y{a,b}}z', ['x${ya}z', 'x${yb}z']],
+        # Like Bash, `${` inhibits brace expansion until its closing `}`
+        ['${x{1..2}}', ['${x{1..2}}']],
+        ['${x{a,b}}', ['${x{a,b}}']],
+        ['{a,${x{1..2}}}', ['a', '${x{1..2}}']],
+        ['{a,${x{c,d}}}', ['a', '${x{c,d}}']],
+        ['x${y{a,b}}z', ['x${y{a,b}}z']],
+        ['${u:-{1..2}}', ['${u:-{1..2}}']],
+        ['a${u-{b,c}}d', ['a${u-{b,c}}d']],
+        ['${u:-${v:+{a,b}}}', ['${u:-${v:+{a,b}}}']],
+        ['${u:-{1..2}}{a,b}', ['${u:-{1..2}}a', '${u:-{1..2}}b']],
+        ['${u:-{a,b}', ['${u:-{a,b}']],
+        [r'${u:-{a,b\}}', ['${u:-{a,b}}']],
         ['q{b}${b,c}z', ['q{b}${b,c}z']],
         ['{a${x:-..b}},c}', ['a${x:-..b}}', 'c']]
     ]
@@ -170,6 +177,30 @@ class TestBraces:
         self.assert_equal(bracex.expand(pattern, limit=0), ['a', '1', 'bc', 'bd'] * 1200)
         with pytest.raises(bracex.ExpansionLimitException):
             bracex.expand(pattern, limit=4799)
+
+    def test_range_is_lazy(self):
+        """Requesting one expansion should only format one range value, even with surrounding text."""
+
+        format_values = bracex.ExpandBrace.format_values
+
+        for pattern, expected in (
+            ('{01..03}', ['01', '02', '03']),
+            ('a{01..03}b', ['a01b', 'a02b', 'a03b']),
+            ('{x,a{01..03}b}', ['x', 'a01b', 'a02b', 'a03b']),
+            ('{01..03}{a,b}', ['01a', '01b', '02a', '02b', '03a', '03b']),
+        ):
+            formatted = []
+
+            def track_values(self, values, padding, formatted=formatted):
+                for value in format_values(self, values, padding):
+                    formatted.append(value)
+                    yield value
+
+            with mock.patch.object(bracex.ExpandBrace, 'format_values', track_values):
+                results = bracex.iexpand(pattern)
+                first = next(results)
+                assert formatted == ([] if expected[0] == 'x' else ['01'])
+                self.assert_equal([first, *results], expected)
 
     def test_limit_stops_parsing_adjacent_groups(self):
         """The limit is raised by the group that exceeds it, without parsing the groups that follow."""
@@ -377,6 +408,14 @@ class TestMisc(unittest.TestCase):
         """Return at least `[""]` if there are no expansions."""
 
         self.assertEqual(bracex.expand('{,,,}', return_empty=True), [''])
+
+    def test_adjacent_empty_groups(self):
+        """Adjacent groups of only empty alternatives produce nothing, but keep text around them."""
+
+        self.assertEqual(bracex.expand('{,}{,}'), [])
+        self.assertEqual(bracex.expand('{,}{,}', return_empty=True), [''])
+        self.assertEqual(bracex.expand('a{,}{,}'), ['a'] * 4)
+        self.assertEqual(bracex.expand('{,}{,}b'), ['b'] * 4)
 
 
 class TestExpansionLimit(unittest.TestCase):

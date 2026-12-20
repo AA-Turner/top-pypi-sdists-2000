@@ -22,9 +22,10 @@ import cvxpy.lin_ops.lin_op as lo
 import cvxpy.lin_ops.lin_utils as lu
 from cvxpy.atoms.affine.affine_atom import AffAtom
 from cvxpy.constraints.constraint import Constraint
+from cvxpy.expressions.expression import Expression
 
 
-def concatenate(arg_list, axis: int | None = 0):
+def concatenate(arg_list, axis: int | None = 0) -> Expression:
     assert axis is None or (isinstance(axis, int) and axis >= 0)
     return Concatenate(*(arg_list + [axis]))
 
@@ -45,6 +46,9 @@ class Concatenate(AffAtom):
     def _supports_cpp(self) -> bool:
         return False
 
+    def _supports_diffengine(self) -> bool:
+        return False
+
     def is_atom_log_log_convex(self) -> bool:
         return True
 
@@ -52,6 +56,7 @@ class Concatenate(AffAtom):
         return True
 
     # Returns the concatenation of the values along the specified axis.
+    @AffAtom.numpy_numeric
     def numeric(self, values):
         return np.concatenate(values, axis=self.axis)
 
@@ -62,6 +67,12 @@ class Concatenate(AffAtom):
         # Validates that the input shapes in `self.args` are suitable for
         # concatenation along a specified axis using numpy API with empty arrays
         self.shape_from_args()
+
+    def is_incr(self, idx) -> bool:
+        return True
+
+    def is_decr(self, idx) -> bool:
+        return False
 
     def shape_from_args(self) -> tuple[int, ...]:
         try:

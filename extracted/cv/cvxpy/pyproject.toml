@@ -24,6 +24,7 @@ select = [
     "UP007",  # Use X | Y for union types instead of Union/Optional
     "UP035",  # Use collections.abc / builtins instead of deprecated typing imports
     "W605",  # Check for invalid escape sequences in docstrings (errors in py >= 3.11)
+    "RUF013",  # Implicit Optional: PEP 484 prohibits `x: int = None`
 ]
 
 ignore = [
@@ -40,19 +41,16 @@ exclude = ["cvxpy/tests", "cvxpy/cvxcore"]
 reportMissingImports = false
 reportMissingModuleSource = false
 
-# Existing violations to be fixed incrementally (error counts as of 2026-03-23):
-reportArgumentType = false          # 175 errors
-reportAttributeAccessIssue = false  # 188 errors
-reportReturnType = false            # 77 errors
-reportOptionalSubscript = false     # 61 errors
-reportCallIssue = false             # 52 errors
-reportOptionalMemberAccess = false  # 32 errors
-reportGeneralTypeIssues = false     # 33 errors
-reportAssignmentType = false        # 19 errors
-reportInvalidTypeForm = false       # 27 errors
-reportIndexIssue = false            # 18 errors
-reportOptionalOperand = false       # 22 errors
-reportOperatorIssue = false         # 22 errors
+# Existing violations to be fixed incrementally (error counts as of 2026-05-22):
+reportArgumentType = false          # 213 errors
+reportAttributeAccessIssue = false  # 307 errors
+reportReturnType = false            # 81 errors
+reportOptionalSubscript = false     # 20 errors
+reportCallIssue = false             # 75 errors
+reportOptionalMemberAccess = false  # 34 errors
+reportGeneralTypeIssues = false     # 27 errors
+reportIndexIssue = false            # 17 errors
+reportOperatorIssue = false         # 48 errors
 
 [tool.pytest.ini_options]
 testpaths = [
@@ -60,6 +58,7 @@ testpaths = [
 ]
 markers = [
     "knitro: tests that load the native KNITRO runtime; run in a separate process from other native solvers (see test_nlp_solvers.yml)",
+    "ortools: tests that load the native OR-Tools runtime (libortools.so bundles HiGHS); run in a separate process from HiGHS tests (google/or-tools#5246)",
 ]
 
 [build-system]
@@ -68,6 +67,7 @@ requires = [
     "scipy >= 1.13.0",
     # 68.1.0 Promoted pyproject.toml's [tool.setuptools] out of beta.
     "setuptools >= 68.1.0",
+    "setuptools-scm >= 8",
     "wheel",
     "pybind11"
 ]
@@ -113,7 +113,9 @@ COPT = ["coptpy>=8.0.3"]
 # CUOPT dependency group is disabled since it was breaking uv sync.
 # CUOPT = ["cuopt-cu12>=25.5", "nvidia-cuda-runtime-cu12>=12.8,<13.0"]
 CVXOPT = ["cvxopt"]
-DIFFCP = ["diffcp"]
+# diffcp >= 1.1.9 dropped its `cvxpy` runtime dependency; older versions
+# create a circular dependency that breaks resolution against this project.
+DIFFCP = ["diffcp >= 1.1.9"]
 ECOS = ["ecos"]
 ECOS_BB = ["ecos"]
 GLOP = ["ortools>=9.7,<9.15"]
@@ -122,7 +124,7 @@ GLPK_MI = ["cvxopt"]
 GUROBI = ["gurobipy"]
 HIGHS = ["highspy"]
 MOREAU = ["moreau>=0.4.1"]
-MOSEK = ["Mosek"]
+MOSEK = ["Mosek >= 10.0.0"]
 OSQP = []
 PDLP = ["ortools>=9.7,<9.15"]
 PIQP = ["piqp"]
@@ -135,7 +137,7 @@ SCS = []
 XPRESS = ["xpress>=9.5"]
 DAQP = ["daqp"]
 KNITRO = ["knitro"]
-UNO = ["unopy"]
+UNO = ["unopy>=0.5.0"]
 # IPOPT = ["cyipopt"]  # requires system IPOPT; excluded from --all-extras
 testing = ["pytest", "hypothesis"]
 doc = ["sphinx",
@@ -157,3 +159,24 @@ include-package-data = false
 # returned by Expression.grad). Running pyright via `uv run` puts it inside
 # this environment so numpy/scipy imports resolve.
 dev = ["pyright", "scipy-stubs"]
+
+[tool.setuptools_scm]
+# Writes the resolved version to cvxpy/_version.py at build time so the
+# version is available at runtime via `cvxpy.__version__` even outside a
+# git checkout (e.g., from an installed wheel or sdist).
+version_file = "cvxpy/_version.py"
+# `semver-pep440-release-branch` bumps the minor on `master` between releases
+# (so post-tag dev versions look like `1.10.0.devN+g<sha>` while developing
+# 1.10 after `v1.9.0`), and bumps the patch on `release/<x.y>.x` branches.
+version_scheme = "semver-pep440-release-branch"
+# Used when building outside a git checkout with no PKG-INFO (e.g. GitHub
+# "Download ZIP" tarballs, which are not proper sdists). Real sdists embed
+# the version in PKG-INFO and don't hit this fallback.
+fallback_version = "0.0.0"
+
+[tool.setuptools_scm.scm.git]
+# `v*` matches real release tags. `dummy-v*` matches the anchor tag placed on
+# `master` at each minor branch point: real release tags live on `release/*`
+# branches and are not ancestors of `master`, so without an anchor `git
+# describe` would fall back to an ancient tag and compute the wrong version.
+describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v*", "--match", "dummy-v*"]

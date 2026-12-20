@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: aioquic
-Version: 1.9.3
+Version: 1.10.0
 Summary: An implementation of QUIC and HTTP/3
 Author-email: Jeremy Lainé <jeremy.laine@m4x.org>
 License-Expression: BSD-3-Clause
@@ -106,6 +106,7 @@ Features
    * Reno and CUBIC (`RFC 9438`_) congestion control
    * IPv4 and IPv6 support
    * connection migration, NAT rebinding and server preferred addresses
+   * path MTU discovery (`RFC 8899`_)
    * datagram frames conforming with `RFC 9221`_
    * logging TLS traffic secrets
    * logging QUIC events in QLOG format
@@ -124,18 +125,6 @@ The easiest way to install ``aioquic`` is to run:
 .. code:: bash
 
     pip install aioquic
-
-Building from source
---------------------
-
-If there are no wheels for your system or if you wish to build ``aioquic``
-from source you will need a C compiler and the Python development headers.
-
-On Debian/Ubuntu run:
-
-.. code-block:: console
-
-   sudo apt install python3-dev
 
 Running the examples
 --------------------
@@ -161,6 +150,7 @@ License
 .. _security policy: https://github.com/aiortc/aioquic/blob/main/SECURITY.md
 .. _security advisories: https://github.com/aiortc/aioquic/security/advisories
 .. _RFC 9846: https://datatracker.ietf.org/doc/html/rfc9846
+.. _RFC 8899: https://datatracker.ietf.org/doc/html/rfc8899
 .. _RFC 9000: https://datatracker.ietf.org/doc/html/rfc9000
 .. _RFC 9001: https://datatracker.ietf.org/doc/html/rfc9001
 .. _RFC 9002: https://datatracker.ietf.org/doc/html/rfc9002

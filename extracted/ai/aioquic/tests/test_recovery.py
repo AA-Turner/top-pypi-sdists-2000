@@ -4,6 +4,7 @@ from aioquic import tls
 from aioquic.quic.congestion.base import K_MINIMUM_WINDOW
 from aioquic.quic.packet import QuicPacketType
 from aioquic.quic.packet_builder import QuicDeliveryState, QuicSentPacket
+from aioquic.quic.path_mtu import QuicPathMtuDiscovery
 from aioquic.quic.rangeset import RangeSet
 from aioquic.quic.recovery import (
     MAX_ACK_RANGES,
@@ -14,6 +15,27 @@ from aioquic.quic.recovery import (
 )
 
 from .utils import TestCase, ack_eliciting_packet
+
+
+def send_mtu_probe(
+    recovery: QuicPacketRecovery,
+    space: QuicPacketSpace,
+    *,
+    packet_number: int,
+    sent_time: float,
+) -> None:
+    """
+    Send an MTU probe, which requires path MTU discovery to be active.
+    """
+    recovery.on_packet_sent(
+        packet=ack_eliciting_packet(
+            is_mtu_probe=True,
+            packet_number=packet_number,
+            sent_bytes=1452,
+            sent_time=sent_time,
+        ),
+        space=space,
+    )
 
 
 def send_one_rtt_packets(
@@ -29,13 +51,6 @@ def send_one_rtt_packets(
             ),
             space=space,
         )
-
-
-def send_probe() -> None:
-    """
-    Stand in for the connection, which would send an ack-eliciting packet
-    when the PTO fires.
-    """
 
 
 def send_watched_packets(
@@ -141,6 +156,16 @@ class QuicPacketPacerTest(TestCase):
         self.assertIsNone(self.pacer.next_send_time(now=0.0))
         self.pacer.update_after_send(now=0.0)
 
+    def test_update_max_datagram_size(self) -> None:
+        self.pacer.update_rate(congestion_window=1280000, smoothed_rtt=0.05)
+        self.assertEqual(self.pacer.packet_time, 0.00005)
+
+        # The next rate update spaces the packets by the new size.
+        self.pacer.update_max_datagram_size(max_datagram_size=640)
+        self.assertEqual(self.pacer.packet_time, 0.00005)
+        self.pacer.update_rate(congestion_window=1280000, smoothed_rtt=0.05)
+        self.assertEqual(self.pacer.packet_time, 0.000025)
+
     def test_with_measurement(self) -> None:
         self.assertIsNone(self.pacer.next_send_time(now=0.0))
         self.pacer.update_after_send(now=0.0)
@@ -180,18 +205,25 @@ class QuicPacketRecoveryTest(TestCase):
         self.HANDSHAKE_SPACE = QuicPacketSpace()
         self.ONE_RTT_SPACE = QuicPacketSpace(is_application_data=True)
 
+        # The number of probes requested, which the connection would send.
+        self.probes: list[int] = []
         self.recovery = QuicPacketRecovery(
             congestion_control_algorithm="reno",
             initial_rtt=0.1,
             max_datagram_size=1280,
             peer_completed_address_validation=True,
-            send_probe=send_probe,
+            send_probe=self.probes.append,
         )
         self.recovery.spaces = [
             self.INITIAL_SPACE,
             self.HANDSHAKE_SPACE,
             self.ONE_RTT_SPACE,
         ]
+
+    def start_path_mtu_discovery(self) -> None:
+        self.recovery.path_mtu_discovery = QuicPathMtuDiscovery(
+            max_size=1452, now=0.0, size_handler=lambda size: None
+        )
 
     def test_discard_space(self) -> None:
         self.recovery.discard_space(self.INITIAL_SPACE)
@@ -419,6 +451,36 @@ class QuicPacketRecoveryTest(TestCase):
         )
         self.assertEqual(self.recovery._pto_count, 0)
 
+    def test_on_early_data_rejected(self) -> None:
+        deliveries = send_watched_packets(
+            self.recovery, self.ONE_RTT_SPACE, {0: 1.0, 1: 1.0}
+        )
+        congestion_window = self.recovery.congestion_window
+
+        # The packets are no longer in flight and their data is sent again, but the
+        # congestion window is not reduced.
+        self.recovery.on_early_data_rejected(now=2.0, space=self.ONE_RTT_SPACE)
+        self.assertEqual(
+            deliveries, [(QuicDeliveryState.LOST, 0), (QuicDeliveryState.LOST, 1)]
+        )
+        self.assertEqual(self.recovery.bytes_in_flight, 0)
+        self.assertEqual(self.recovery.congestion_window, congestion_window)
+        self.assertEqual(self.ONE_RTT_SPACE.ack_eliciting_in_flight, 0)
+        self.assertEqual(self.ONE_RTT_SPACE.sent_packets, {})
+
+    def test_on_loss_detection_timeout_keeps_mtu_probe(self) -> None:
+        self.recovery.handshake_confirmed = True
+        self.start_path_mtu_discovery()
+        send_mtu_probe(
+            self.recovery, self.ONE_RTT_SPACE, packet_number=0, sent_time=1.0
+        )
+        deliveries = send_watched_packets(self.recovery, self.ONE_RTT_SPACE, {1: 1.1})
+
+        # The probe is older, but only the other packet has data to retransmit.
+        self.recovery.on_loss_detection_timeout(now=2.0)
+        self.assertEqual(deliveries, [(QuicDeliveryState.LOST, 1)])
+        self.assertEqual(list(self.ONE_RTT_SPACE.sent_packets), [0])
+
     def test_on_loss_detection_timeout_retransmits_oldest_packet(self) -> None:
         self.recovery.handshake_confirmed = True
         deliveries = send_watched_packets(
@@ -426,12 +488,14 @@ class QuicPacketRecoveryTest(TestCase):
         )
         congestion_window = self.recovery.congestion_window
 
-        # The oldest packet's data is retransmitted, without a congestion event.
+        # The oldest packet's data is retransmitted, without a congestion event,
+        # and two probes are requested.
         self.recovery.on_loss_detection_timeout(now=2.0)
         self.assertEqual(deliveries, [(QuicDeliveryState.LOST, 0)])
         self.assertEqual(list(self.ONE_RTT_SPACE.sent_packets), [1])
         self.assertEqual(self.recovery.bytes_in_flight, 1280)
         self.assertEqual(self.recovery.congestion_window, congestion_window)
+        self.assertEqual(self.probes, [2])
 
     def test_on_loss_detection_timeout_retransmits_oldest_packet_unconfirmed(
         self,
@@ -521,6 +585,70 @@ class QuicPacketRecoveryTest(TestCase):
         self.assertEqual(space.ack_eliciting_in_flight, 0)
         self.assertEqual(len(space.sent_packets), 0)
 
+    def test_on_packet_sent_many_non_ack_eliciting(self) -> None:
+        """
+        Check only the last packets which do not elicit an ACK are tracked.
+        """
+        space = self.ONE_RTT_SPACE
+
+        # Packet 0 is ack-eliciting, the others are not but count as in flight,
+        # as if they were padded.
+        self.recovery.on_packet_sent(
+            packet=ack_eliciting_packet(packet_number=0, sent_time=0.0), space=space
+        )
+        self.assertEqual(self.recovery.bytes_in_flight, 1280)
+        for packet_number in range(1, 601):
+            self.recovery.on_packet_sent(
+                packet=QuicSentPacket(
+                    epoch=tls.Epoch.ONE_RTT,
+                    in_flight=True,
+                    is_ack_eliciting=False,
+                    is_crypto_packet=False,
+                    packet_number=packet_number,
+                    packet_type=QuicPacketType.ONE_RTT,
+                    sent_bytes=10,
+                    sent_time=0.0,
+                ),
+                space=space,
+            )
+        self.assertEqual(list(space.sent_packets), [0, *range(89, 601)])
+        self.assertEqual(space.ack_eliciting_in_flight, 1)
+        self.assertEqual(self.recovery.bytes_in_flight, 1280 + 512 * 10)
+
+        # All the packets are acknowledged, including those no longer tracked.
+        self.recovery.on_ack_received(
+            ack_rangeset=RangeSet([range(0, 601)]),
+            ack_delay=0.0,
+            now=0.1,
+            space=space,
+        )
+        self.assertEqual(list(space.sent_packets), [])
+        self.assertEqual(space.ack_eliciting_in_flight, 0)
+        self.assertEqual(self.recovery.bytes_in_flight, 0)
+        self.assertTrue(self.recovery._rtt_initialized)
+
+    def test_on_packets_lost_mtu_probe(self) -> None:
+        take_rtt_sample(self.recovery, self.INITIAL_SPACE)
+        congestion_window = self.recovery.congestion_window
+        self.start_path_mtu_discovery()
+
+        # The probe is lost, which does not reduce the congestion window.
+        send_mtu_probe(
+            self.recovery, self.ONE_RTT_SPACE, packet_number=1, sent_time=1.0
+        )
+        send_one_rtt_packets(self.recovery, self.ONE_RTT_SPACE, {2: 2.0})
+        self.assertEqual(self.recovery.bytes_in_flight, 1452 + 1280)
+        self.recovery.on_ack_received(
+            ack_rangeset=RangeSet([range(2, 3)]),
+            ack_delay=0.0,
+            now=2.1,
+            space=self.ONE_RTT_SPACE,
+        )
+        self.assertEqual(self.recovery.bytes_in_flight, 0)
+        self.assertEqual(self.recovery.congestion_window, congestion_window + 1280)
+        self.assertEqual(self.ONE_RTT_SPACE.ack_eliciting_in_flight, 0)
+        self.assertEqual(self.ONE_RTT_SPACE.sent_packets, {})
+
     def test_on_packets_lost_persistent_congestion(self) -> None:
         take_rtt_sample(self.recovery, self.INITIAL_SPACE)
 
@@ -565,6 +693,24 @@ class QuicPacketRecoveryTest(TestCase):
         )
         self.assertEqual(self.recovery.congestion_window, 7040)
 
+    def test_on_packets_lost_persistent_congestion_mtu_probe(self) -> None:
+        take_rtt_sample(self.recovery, self.INITIAL_SPACE)
+        self.start_path_mtu_discovery()
+
+        # An MTU probe and packet 2 are lost. They are far enough apart, but the
+        # probe may have been lost because of its size.
+        send_mtu_probe(
+            self.recovery, self.ONE_RTT_SPACE, packet_number=1, sent_time=1.0
+        )
+        send_one_rtt_packets(self.recovery, self.ONE_RTT_SPACE, {2: 2.0, 3: 2.1})
+        self.recovery.on_ack_received(
+            ack_rangeset=RangeSet([range(3, 4)]),
+            ack_delay=0.0,
+            now=2.2,
+            space=self.ONE_RTT_SPACE,
+        )
+        self.assertEqual(self.recovery.congestion_window, 7040)
+
     def test_on_packets_lost_persistent_congestion_short_period(self) -> None:
         take_rtt_sample(self.recovery, self.INITIAL_SPACE)
 
@@ -585,7 +731,14 @@ class QuicPacketRecoveryTest(TestCase):
         self.recovery.handshake_confirmed = True
         deliveries = send_watched_packets(self.recovery, self.ONE_RTT_SPACE, {0: 1.0})
 
-        # Speeding up handshake completion only retransmits CRYPTO data.
+        # Speeding up handshake completion only retransmits CRYPTO data, in a
+        # single probe.
         self.recovery.reschedule_data(now=2.0, speed_up_handshake=True)
         self.assertEqual(deliveries, [])
         self.assertEqual(list(self.ONE_RTT_SPACE.sent_packets), [0])
+        self.assertEqual(self.probes, [1])
+
+    def test_update_max_datagram_size(self) -> None:
+        self.recovery.update_max_datagram_size(max_datagram_size=1452)
+        self.assertEqual(self.recovery._cc._max_datagram_size, 1452)
+        self.assertEqual(self.recovery._pacer._max_datagram_size, 1452)

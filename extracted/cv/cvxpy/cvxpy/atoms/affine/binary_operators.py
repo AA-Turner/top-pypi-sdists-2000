@@ -39,6 +39,12 @@ from cvxpy.expressions.expression import Expression
 from cvxpy.utilities import bounds as bounds_utils
 
 
+def _as_sparse_array(value):
+    if isinstance(value, sp.spmatrix):
+        return sp.coo_array(value)
+    return value
+
+
 class BinaryOperator(AffAtom):
     """
     Base class for expressions involving binary operators. (other than addition)
@@ -174,8 +180,8 @@ class MulExpression(BinaryOperator):
         prepending a 1 to its shape (lhs) or appending a 1 (rhs) before
         broadcasting; it is never broadcast along batch dimensions itself.
         """
-        lh_exp = Expression.cast_to_const(lh_exp)
-        rh_exp = Expression.cast_to_const(rh_exp)
+        lh_exp = Expression.cast(lh_exp)
+        rh_exp = Expression.cast(rh_exp)
 
         # Only apply batch broadcasting for ND arrays (ndim > 2)
         if lh_exp.ndim <= 2 and rh_exp.ndim <= 2:
@@ -240,9 +246,9 @@ class MulExpression(BinaryOperator):
         """Matrix multiplication.
         """
         if values[0].shape == () or values[1].shape == ():
-            return values[0] * values[1]
+            return _as_sparse_array(values[0] * values[1])
         else:
-            return values[0] @ values[1]
+            return _as_sparse_array(values[0] @ values[1])
 
     def shape_from_args(self) -> tuple[int, ...]:
         """Returns the (row, col) shape of the expression.
@@ -436,9 +442,9 @@ class multiply(MulExpression):
     def numeric(self, values):
         """Multiplies the values elementwise."""
         if sp.issparse(values[0]):
-            return values[0].multiply(values[1])
+            return _as_sparse_array(values[0].multiply(values[1]))
         elif sp.issparse(values[1]):
-            return values[1].multiply(values[0])
+            return _as_sparse_array(values[1].multiply(values[0]))
         else:
             return np.multiply(values[0], values[1])
 
@@ -499,8 +505,8 @@ class multiply(MulExpression):
         y_flat = np.asarray(Y).flatten(order='F')
 
         # Gradient is diagonal: grad_x[i, i] = y[i], grad_y[i, i] = x[i]
-        DX = sp.diags(y_flat, format='csc')
-        DY = sp.diags(x_flat, format='csc')
+        DX = sp.diags_array(y_flat, format='csc')
+        DY = sp.diags_array(x_flat, format='csc')
 
         return [DX, DY]
 
@@ -555,6 +561,31 @@ class DivExpression(BinaryOperator):
             if sp.issparse(values[i]):
                 values[i] = values[i].toarray()
         return np.divide(values[0], values[1])
+
+    def _grad(self, values):
+        """Gives the (sub/super)gradient of elementwise division.
+
+        For z = x / y, we have z[i] = x[i] / y[i].
+        Gradient is diagonal: grad_x = diag(1 / y), grad_y = diag(-x / y**2).
+        CVXPY convention: grad[i, j] = d(output[j]) / d(input[i])
+
+        Args:
+            values: A list of numeric values for the arguments.
+
+        Returns:
+            A list of SciPy CSC sparse matrices or None.
+        """
+        if self.args[1].is_constant():
+            return super(DivExpression, self)._grad(values)
+
+        values = [v.toarray() if sp.issparse(v) else v for v in values]
+        x_flat = np.asarray(values[0], dtype=float).flatten(order='F')
+        y_flat = np.asarray(values[1], dtype=float).flatten(order='F')
+
+        DX = sp.diags_array(1.0 / y_flat, format='csc')
+        DY = sp.diags_array(-x_flat / y_flat**2, format='csc')
+
+        return [DX, DY]
 
     def is_quadratic(self) -> bool:
         return self.args[0].is_quadratic() and self.args[1].is_constant()
@@ -640,7 +671,7 @@ class DivExpression(BinaryOperator):
         return (lu.div_expr(arg_objs[0], arg_objs[1]), [])
 
 
-def vdot(x, y):
+def vdot(x, y) -> Expression:
     """
     Return the standard inner product (or "scalar product") of (x,y).
 
@@ -672,14 +703,14 @@ def vdot(x, y):
     return cvxpy_sum(prod)
 
 
-def scalar_product(x, y):
+def scalar_product(x, y) -> Expression:
     """
     Alias for vdot.
     """
     return vdot(x, y)
 
 
-def outer(x, y):
+def outer(x, y) -> Expression:
     """
     Return the outer product of (x,y).
 
@@ -697,10 +728,10 @@ def outer(x, y):
     expr : Expression
         The outer product of (x,y), linear in x and transposed-linear in y.
     """
-    x = Expression.cast_to_const(x)
+    x = Expression.cast(x)
     if x.ndim > 1:
         raise ValueError("x must be a 1-d array.")
-    y = Expression.cast_to_const(y)
+    y = Expression.cast(y)
     if y.ndim > 1:
         raise ValueError("y must be a 1-d array.")
 

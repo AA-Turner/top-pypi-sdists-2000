@@ -1254,6 +1254,7 @@ def tsss(x, y):
     norm_y = np.sqrt(norm_y)
     magnitude_difference = np.abs(norm_x - norm_y)
     d_cos /= norm_x * norm_y
+    d_cos = min(max(d_cos, -1.0), 1.0)
     theta = np.arccos(d_cos) + np.radians(10)  # Add 10 degrees as an "epsilon" to
     # avoid problems
     sector = ((np.sqrt(d_euc_squared) + magnitude_difference) ** 2) * theta / 2.0
@@ -1650,14 +1651,16 @@ def jensen_shannon_divergence(x, y):
     l1_norm_x += FLOAT32_EPS * dim
     l1_norm_y += FLOAT32_EPS * dim
 
-    pdf_x = (x + FLOAT32_EPS) / l1_norm_x
-    pdf_y = (y + FLOAT32_EPS) / l1_norm_y
-    m = 0.5 * (pdf_x + pdf_y)
+    if dim == 0:
+        return 0.0
 
+    inv_x = 1.0 / l1_norm_x
+    inv_y = 1.0 / l1_norm_y
     for i in range(dim):
-        result += 0.5 * (
-            pdf_x[i] * np.log(pdf_x[i] / m[i]) + pdf_y[i] * np.log(pdf_y[i] / m[i])
-        )
+        px = (x[i] + FLOAT32_EPS) * inv_x
+        py = (y[i] + FLOAT32_EPS) * inv_y
+        m = 0.5 * (px + py)
+        result += 0.5 * (px * np.log(px / m) + py * np.log(py / m))
 
     return result
 
@@ -1775,13 +1778,15 @@ def symmetric_kl_divergence(x, y):
     l1_norm_x += FLOAT32_EPS * dim
     l1_norm_y += FLOAT32_EPS * dim
 
-    pdf_x = (x + FLOAT32_EPS) / l1_norm_x
-    pdf_y = (y + FLOAT32_EPS) / l1_norm_y
+    if dim == 0:
+        return 0.0
 
+    inv_x = 1.0 / l1_norm_x
+    inv_y = 1.0 / l1_norm_y
     for i in range(dim):
-        result += pdf_x[i] * np.log(pdf_x[i] / pdf_y[i]) + pdf_y[i] * np.log(
-            pdf_y[i] / pdf_x[i]
-        )
+        px = (x[i] + FLOAT32_EPS) * inv_x
+        py = (y[i] + FLOAT32_EPS) * inv_y
+        result += px * np.log(px / py) + py * np.log(py / px)
 
     return result
 

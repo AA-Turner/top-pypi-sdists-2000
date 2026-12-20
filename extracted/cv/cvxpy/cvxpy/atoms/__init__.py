@@ -18,6 +18,7 @@ from cvxpy.atoms.affine.add_expr import AddExpression
 from cvxpy.atoms.affine.binary_operators import (matmul, MulExpression, multiply,
                                                  vdot, scalar_product, outer,)
 from cvxpy.atoms.affine.bmat import bmat
+from cvxpy.atoms.affine.block import block
 from cvxpy.atoms.affine.broadcast_to import broadcast_to
 from cvxpy.atoms.affine.conj import conj
 from cvxpy.atoms.affine.conv import conv, convolve
@@ -54,7 +55,7 @@ from cvxpy.atoms.elementwise.abs import abs
 from cvxpy.atoms.elementwise.ceil import ceil, floor
 from cvxpy.atoms.elementwise.entr import entr
 from cvxpy.atoms.elementwise.exp import exp
-from cvxpy.atoms.elementwise.huber import huber
+from cvxpy.atoms.elementwise.huber import huber, HuberAtom, HuberPerspectiveAtom
 from cvxpy.atoms.elementwise.inv_pos import inv_pos
 from cvxpy.atoms.elementwise.kl_div import kl_div
 from cvxpy.atoms.elementwise.log import log
@@ -123,7 +124,8 @@ SOC_ATOMS = [
     QuadForm,
     quad_over_lin,
     PowerApprox,
-    huber,
+    HuberAtom,
+    HuberPerspectiveAtom,
     std,
 ]
 
@@ -157,10 +159,10 @@ PSD_ATOMS = [
     von_neumann_entr,
 ]
 
-NONPOS_ATOMS = [
+NONNEG_ATOMS = [
     norm1,
     abs,
-    huber,
+    HuberAtom,
     ptp
 ]
 
@@ -182,7 +184,7 @@ GP_EXP_ATOMS = [
 ]
 
 # DGP atoms whose Dgp2Dcp canonicalization produces NonNeg constraints.
-GP_NONPOS_ATOMS = [
+GP_NONNEG_ATOMS = [
     norm_inf,
     max,
     min,

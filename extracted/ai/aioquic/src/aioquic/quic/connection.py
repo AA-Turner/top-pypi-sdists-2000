@@ -15,6 +15,7 @@ from ..buffer import (
     UINT_VAR_MAX_SIZE,
     Buffer,
     BufferReadError,
+    BufferWriter,
     size_uint_var,
 )
 from . import events
@@ -60,6 +61,7 @@ from .packet_builder import (
     QuicPacketBuilder,
     QuicPacketBuilderStop,
 )
+from .path_mtu import QuicPathMtuDiscovery
 from .recovery import MAX_ACK_RANGES, QuicPacketRecovery, QuicPacketSpace
 from .stream import (
     ErrorCodeChangedError,
@@ -71,7 +73,6 @@ from .stream import (
 
 logger = logging.getLogger("quic")
 
-CRYPTO_BUFFER_SIZE = 16384
 EPOCH_SHORTCUTS = {
     "I": tls.Epoch.INITIAL,
     "H": tls.Epoch.HANDSHAKE,
@@ -188,6 +189,26 @@ def stream_is_unidirectional(stream_id: int) -> bool:
     return bool(stream_id & 2)
 
 
+def truncate_reason_phrase(reason_phrase: str, max_size: int) -> str:
+    """
+    Return the reason phrase, shortened if its UTF-8 encoding is larger than
+    `max_size` bytes.
+
+    A shortened reason phrase ends with an ellipsis, or is empty if there is no
+    room for one.
+    """
+    data = reason_phrase.encode("utf8")
+    if len(data) <= max_size:
+        return reason_phrase
+
+    ellipsis = "…"
+    text_size = max_size - len(ellipsis.encode("utf8"))
+    if text_size < 0:
+        return ""
+    # Leave out the last character if it was split.
+    return data[:text_size].decode("utf8", errors="ignore") + ellipsis
+
+
 def validate_error_code(error_code: int) -> None:
     """
     Raises `OutOfRangeError` if the error code is not between 0 and 2^62 - 1
@@ -204,6 +225,17 @@ def validate_frame_type(frame_type: int) -> None:
     """
     if not 0 <= frame_type <= UINT_VAR_MAX:
         raise OutOfRangeError("Frame type must be between 0 and 2^62 - 1")
+
+
+def validate_reason_phrase(reason_phrase: str) -> None:
+    """
+    Raises `OutOfRangeError` if the reason phrase cannot be encoded as UTF-8
+    (RFC 9000 section 19.19).
+    """
+    try:
+        reason_phrase.encode("utf8")
+    except UnicodeEncodeError as exc:
+        raise OutOfRangeError("Reason phrase cannot be encoded as UTF-8") from exc
 
 
 def validate_reliable_size(reliable_size: int) -> None:
@@ -346,7 +378,10 @@ class QuicConnection:
         session_ticket_handler: tls.SessionTicketHandler | None = None,
         token_handler: QuicTokenHandler | None = None,
     ) -> None:
-        if configuration.max_datagram_size < SMALLEST_MAX_DATAGRAM_SIZE:
+        if (
+            configuration.max_datagram_size is not None
+            and configuration.max_datagram_size < SMALLEST_MAX_DATAGRAM_SIZE
+        ):
             raise ConnectionConfigurationError(
                 "The smallest allowed maximum datagram size is "
                 f"{SMALLEST_MAX_DATAGRAM_SIZE} bytes"
@@ -403,8 +438,9 @@ class QuicConnection:
         self._connect_called = False
         self._cryptos: dict[tls.Epoch, CryptoPair] = {}
         self._cryptos_initial: dict[int, CryptoPair] = {}
-        self._crypto_buffers: dict[tls.Epoch, Buffer] = {}
+        self._crypto_buffers: dict[tls.Epoch, BufferWriter] = {}
         self._crypto_frame_type: int | None = None
+        self._crypto_packet_time = 0.0
         self._crypto_packet_version: int | None = None
         self._crypto_retransmitted = False
         self._crypto_streams: dict[tls.Epoch, QuicStream] = {}
@@ -448,10 +484,13 @@ class QuicConnection:
         self._local_next_stream_id_bidi = 0 if self._is_client else 1
         self._local_next_stream_id_uni = 2 if self._is_client else 3
         self._loss_at: float | None = None
-        self._max_datagram_size = configuration.max_datagram_size
+        self._max_datagram_size = (
+            configuration.max_datagram_size or SMALLEST_MAX_DATAGRAM_SIZE
+        )
         self._network_paths: list[QuicNetworkPath] = []
         self._pacing_at: float | None = None
         self._packet_number = 0
+        self._path_mtu_discovery_enabled = False
         self._peer_cid = QuicConnectionId(
             cid=os.urandom(configuration.connection_id_length), sequence_number=None
         )
@@ -473,6 +512,8 @@ class QuicConnection:
         self._remote_max_stream_data_uni = 0
         self._remote_max_streams_bidi = 0
         self._remote_max_streams_uni = 0
+        # The default is the largest UDP payload (RFC 9000 section 18.2).
+        self._remote_max_udp_payload_size = 65527
         self._remote_preferred_address: QuicPreferredAddress | None = None
         self._remote_reset_stream_at = False
         self._remote_transport_parameters: bytes | None = None
@@ -484,7 +525,8 @@ class QuicConnection:
         self._spin_highest_pn = 0
         self._state = QuicConnectionState.FIRSTFLIGHT
         self._streams: dict[int, QuicStream] = {}
-        self._streams_queue: list[QuicStream] = []
+        # The streams which may have something to send, in service order.
+        self._streams_queue: dict[int, QuicStream] = {}
         self._streams_blocked_bidi: list[QuicStream] = []
         self._streams_blocked_uni: list[QuicStream] = []
         self._version: int | None = None
@@ -524,7 +566,11 @@ class QuicConnection:
         self._datagrams_pending: deque[bytes] = deque()
         self._handshake_done_pending = False
         self._ping_pending: list[int] = []
+        # The next datagrams must be ACK-eliciting and may exceed the congestion
+        # window; cleared once a probe is written.
         self._probe_pending = False
+        # A PTO asked for a second probe datagram, built after the first is sent.
+        self._second_probe_pending = False
         self._retire_connection_ids: list[int] = []
         self._streams_blocked_pending = False
 
@@ -633,11 +679,13 @@ class QuicConnection:
         :param reason_phrase: A human-readable explanation of why the
                               connection is being closed.
         :raises ~aioquic.quic.exceptions.OutOfRangeError:
-            If the error code or frame type is out of range.
+            If the error code or frame type is out of range, or the reason phrase
+            cannot be encoded as UTF-8.
         """
         validate_error_code(error_code)
         if frame_type is not None:
             validate_frame_type(frame_type)
+        validate_reason_phrase(reason_phrase)
 
         if self._close_event is None and self._state not in END_STATES:
             self._close_event = events.ConnectionTerminated(
@@ -696,82 +744,23 @@ class QuicConnection:
 
         network_path = self._network_paths[0]
 
-        # build datagrams
-        builder = QuicPacketBuilder(
-            host_cid=self.host_cid,
-            is_client=self._is_client,
-            max_datagram_size=self._max_datagram_size,
-            packet_number=self._packet_number,
-            peer_cid=self._peer_cid.cid,
-            peer_token=self._peer_token,
-            quic_logger=self._quic_logger,
-            spin_bit=self._spin_bit,
-            version=self._version,
-        )
-        if self._close_pending:
-            epoch_packet_types = []
-            if not self._handshake_confirmed:
-                epoch_packet_types += [
-                    (tls.Epoch.INITIAL, QuicPacketType.INITIAL),
-                    (tls.Epoch.HANDSHAKE, QuicPacketType.HANDSHAKE),
-                ]
-            epoch_packet_types.append((tls.Epoch.ONE_RTT, QuicPacketType.ONE_RTT))
-            for epoch, packet_type in epoch_packet_types:
-                crypto = self._cryptos[epoch]
-                if crypto.send.is_valid():
-                    builder.start_packet(packet_type, crypto)
-                    self._write_connection_close_frame(
-                        builder=builder,
-                        epoch=epoch,
-                        error_code=self._close_event.error_code,
-                        frame_type=self._close_event.frame_type,
-                        reason_phrase=self._close_event.reason_phrase,
-                    )
-            self._logger.info(
-                "Connection close sent (code 0x%X, reason %s)",
-                self._close_event.error_code,
-                self._close_event.reason_phrase,
-            )
-            self._close_pending = False
-            self._close_begin(is_initiator=True, now=now)
-        else:
-            # Only pacing holding back this attempt sets the pacing time, so that an
-            # older one cannot stay in the past when something else holds it back,
-            # such as the anti-amplification limit (RFC 9002 section 7.7).
-            self._pacing_at = None
+        datagrams = self._build_datagrams(network_path=network_path, now=now)
 
-            # congestion control
-            builder.max_flight_bytes = (
-                self._loss.congestion_window - self._loss.bytes_in_flight
-            )
-            # RFC 9002 section 7 only lets probes exceed the congestion window.
-            # Deviate from it for stranded HANDSHAKE data, which would otherwise
-            # deadlock the handshake until the idle timeout.
-            if (
-                self._probe_pending or self._handshake_data_stranded()
-            ) and builder.max_flight_bytes < self._max_datagram_size:
-                builder.max_flight_bytes = self._max_datagram_size
-
-            # limit data on un-validated network paths
-            if not network_path.is_validated:
-                builder.max_total_bytes = (
-                    network_path.bytes_received * 3 - network_path.bytes_sent
-                )
-
-            try:
-                if not self._handshake_confirmed:
-                    for epoch in [tls.Epoch.INITIAL, tls.Epoch.HANDSHAKE]:
-                        self._write_handshake(builder, epoch, now)
-                self._write_application(builder, network_path, now)
-            except QuicPacketBuilderStop:
-                pass
-
-        ret = self._flush_builder(
-            builder=builder,
-            network_path=network_path,
-            peer_cid=self._peer_cid.cid,
-            now=now,
-        )
+        # A PTO sends a second probe with the data of the oldest packet in
+        # flight, which is the first probe if nothing else is, unless the first
+        # one had no data or took two datagrams (RFC 9002 section 6.2.4). Scheduling it
+        # declares that packet lost, so it is skipped when the anti-amplification
+        # limit leaves no room for a probe.
+        if (
+            self._second_probe_pending
+            and not self._probe_pending
+            and self._state not in END_STATES
+        ):
+            self._second_probe_pending = False
+            _, probe_blocked = self._amplification_blocked_timers()
+            if len(datagrams) < 2 and not probe_blocked:
+                self._loss.reschedule_data(now=now)
+                datagrams += self._build_datagrams(network_path=network_path, now=now)
 
         if self._handshake_complete and self._state not in END_STATES:
             # RFC 9000 section 9.6.1 says that once the handshake is confirmed, the
@@ -793,11 +782,28 @@ class QuicConnection:
                     if probe_path.peer_cid is None and self._peer_cid_available:
                         probe_path.peer_cid = self._peer_cid_available.pop(0)
                     if probe_path.peer_cid is not None:
-                        ret += self._send_probing_frames(
+                        datagrams += self._send_probing_frames(
                             network_path=probe_path, now=now
                         )
 
-        return ret
+        return datagrams
+
+    def enable_path_mtu_discovery(self) -> None:
+        """
+        Search for the largest datagrams the network path can carry, and send
+        datagrams of that size.
+
+        Only call this if the UDP socket sets the Don't Fragment bit and never
+        fragments datagrams itself. Otherwise datagrams which are too large for
+        the path may still reach the peer, as fragments.
+
+        Until the handshake is confirmed, datagrams have at most 1200 bytes. The
+        search then goes up to the configuration's `max_datagram_size`, and starts
+        again when the connection migrates to another path.
+        """
+        if not self._path_mtu_discovery_enabled:
+            self._path_mtu_discovery_enabled = True
+            self._set_max_datagram_size(SMALLEST_MAX_DATAGRAM_SIZE)
 
     def get_datagram_frame_capacity(self) -> int | None:
         """
@@ -1378,8 +1384,7 @@ class QuicConnection:
                 and packet_number > space.largest_received_packet
             ):
                 self._logger.debug("Network path %s promoted", network_path.addr)
-                self._network_paths.pop(idx)
-                self._network_paths.insert(0, network_path)
+                self._promote_network_path(network_path)
                 if network_path.peer_cid is not None:
                     self._use_reserved_peer_cid(network_path)
 
@@ -1456,6 +1461,7 @@ class QuicConnection:
 
         stream = self._get_or_create_stream_for_send(stream_id)
         stream.sender.reset(error_code=error_code)
+        self._queue_stream(stream)
 
     def reset_stream_at(
         self, stream_id: int, error_code: int, reliable_size: int
@@ -1511,6 +1517,7 @@ class QuicConnection:
             return
         stream = self._get_or_create_stream_for_send(stream_id)
         stream.sender.reset_at(error_code=error_code, reliable_size=reliable_size)
+        self._queue_stream(stream)
 
     def send_ping(self, uid: int) -> None:
         """
@@ -1568,6 +1575,7 @@ class QuicConnection:
 
         stream = self._get_or_create_stream_for_send(stream_id)
         stream.sender.write(data, end_stream=end_stream)
+        self._queue_stream(stream)
 
     def stop_stream(self, stream_id: int, error_code: int) -> None:
         """
@@ -1603,6 +1611,7 @@ class QuicConnection:
             raise StreamStateError("Cannot stop receiving on an unknown stream")
 
         stream.receiver.stop(error_code)
+        self._queue_stream(stream)
 
     # Private
 
@@ -1631,14 +1640,28 @@ class QuicConnection:
 
         self._logger.debug("Network path %s restored", validated_path.addr)
         self._network_paths.remove(network_path)
-        self._network_paths.remove(validated_path)
-        self._network_paths.insert(0, validated_path)
+        self._promote_network_path(validated_path)
 
     def _alpn_handler(self, alpn_protocol: str) -> None:
         """
         Callback which is invoked by the TLS engine at most once, when the
         ALPN negotiation completes.
         """
+        # A client must not send its 0-RTT data again if the server selects another
+        # protocol than the session ticket's (RFC 9846 section 4.3.10).
+        session_ticket = self._configuration.session_ticket
+        if (
+            self._is_client
+            and session_ticket is not None
+            and session_ticket.alpn_protocol != alpn_protocol
+            and any(stream.sender.highest_offset for stream in self._streams.values())
+        ):
+            raise QuicConnectionError(
+                error_code=QuicErrorCode.APPLICATION_ERROR,
+                frame_type=self._crypto_frame_type,
+                reason_phrase="0-RTT data was sent for another ALPN protocol",
+            )
+
         # Notify the application.
         self._events.append(events.ProtocolNegotiated(alpn_protocol=alpn_protocol))
 
@@ -1699,6 +1722,120 @@ class QuicConnection:
                 frame_type=frame_type,
                 reason_phrase="Stream is receive-only",
             )
+
+    def _build_datagrams(
+        self, network_path: QuicNetworkPath, now: float
+    ) -> list[tuple[bytes, NetworkAddress]]:
+        """
+        Build and register the datagrams to send on the main network path.
+        """
+        # Probe first, as application data can use up the congestion window. Probes are
+        # subject to congestion control too (RFC 9000 section 14.4).
+        ret = []
+        mtu_probe_size = self._next_mtu_probe_size(network_path=network_path, now=now)
+        if (
+            mtu_probe_size is not None
+            and self._loss.bytes_in_flight + mtu_probe_size
+            <= self._loss.congestion_window
+            and self._loss._pacer.next_send_time(now=now) is None
+        ):
+            ret = self._send_mtu_probe(
+                network_path=network_path, now=now, size=mtu_probe_size
+            )
+            mtu_probe_size = None
+
+        # build datagrams
+        builder = QuicPacketBuilder(
+            host_cid=self.host_cid,
+            is_client=self._is_client,
+            max_datagram_size=self._max_datagram_size,
+            packet_number=self._packet_number,
+            peer_cid=self._peer_cid.cid,
+            peer_token=self._peer_token,
+            quic_logger=self._quic_logger,
+            spin_bit=self._spin_bit,
+            version=self._version,
+        )
+        if self._close_pending:
+            epoch_packet_types = []
+            if not self._handshake_confirmed:
+                epoch_packet_types += [
+                    (tls.Epoch.INITIAL, QuicPacketType.INITIAL),
+                    (tls.Epoch.HANDSHAKE, QuicPacketType.HANDSHAKE),
+                ]
+            epoch_packet_types.append((tls.Epoch.ONE_RTT, QuicPacketType.ONE_RTT))
+            for epoch, packet_type in epoch_packet_types:
+                crypto = self._cryptos[epoch]
+                if crypto.send.is_valid():
+                    builder.start_packet(packet_type, crypto)
+                    self._write_connection_close_frame(
+                        builder=builder,
+                        epoch=epoch,
+                        error_code=self._close_event.error_code,
+                        frame_type=self._close_event.frame_type,
+                        reason_phrase=self._close_event.reason_phrase,
+                    )
+            self._logger.info(
+                "Connection close sent (code 0x%X, reason %s)",
+                self._close_event.error_code,
+                self._close_event.reason_phrase,
+            )
+            self._close_pending = False
+            self._close_begin(is_initiator=True, now=now)
+        else:
+            # Only pacing holding back this attempt sets the pacing time, so that an
+            # older one cannot stay in the past when something else holds it back,
+            # such as the anti-amplification limit (RFC 9002 section 7.7).
+            self._pacing_at = None
+
+            # congestion control
+            builder.max_flight_bytes = (
+                self._loss.congestion_window - self._loss.bytes_in_flight
+            )
+            # Keep the room an MTU probe is waiting for, unless the congestion window
+            # is too small for it.
+            if (
+                mtu_probe_size is not None
+                and builder.max_flight_bytes
+                < mtu_probe_size
+                <= self._loss.congestion_window
+            ):
+                builder.max_flight_bytes = 0
+            # RFC 9002 section 7 only lets probes exceed the congestion window.
+            # Deviate from it for stranded HANDSHAKE data, which would otherwise
+            # deadlock the handshake until the idle timeout.
+            if (
+                self._probe_pending or self._handshake_data_stranded()
+            ) and builder.max_flight_bytes < self._max_datagram_size:
+                builder.max_flight_bytes = self._max_datagram_size
+
+            # limit data on un-validated network paths
+            if not network_path.is_validated:
+                builder.max_total_bytes = (
+                    network_path.bytes_received * 3 - network_path.bytes_sent
+                )
+
+            try:
+                if not self._handshake_confirmed:
+                    for epoch in [tls.Epoch.INITIAL, tls.Epoch.HANDSHAKE]:
+                        self._write_handshake(builder, epoch, now)
+                self._write_application(builder, network_path, now)
+            except QuicPacketBuilderStop:
+                pass
+
+        # Without data to send, a PTO only sends a single PING (RFC 9002 section
+        # 6.2.4).
+        if not (self._probe_pending or builder.has_data):
+            self._second_probe_pending = False
+
+        ret += self._flush_builder(
+            builder=builder,
+            network_path=network_path,
+            peer_cid=self._peer_cid.cid,
+            now=now,
+        )
+
+        return ret
 
     def _consume_peer_cid(self) -> None:
         """
@@ -1802,6 +1939,24 @@ class QuicConnection:
             self._loss.discard_space(self._spaces[epoch])
             self._spaces[epoch].discarded = True
 
+    def _discard_oversized_datagrams(self) -> None:
+        """
+        Discard the queued DATAGRAM frames which can no longer be sent, as they
+        would block the ones behind them.
+        """
+        capacity = self.get_datagram_frame_capacity()
+        kept = deque(
+            data
+            for data in self._datagrams_pending
+            if capacity is not None and len(data) <= capacity
+        )
+        if len(kept) < len(self._datagrams_pending):
+            self._logger.info(
+                "Dropping %d datagrams which exceed the capacity of a DATAGRAM frame",
+                len(self._datagrams_pending) - len(kept),
+            )
+        self._datagrams_pending = kept
+
     def _fetch_session_ticket(self, label: bytes) -> tls.SessionTicket | None:
         ticket = self._session_ticket_fetcher(label)
 
@@ -1813,6 +1968,14 @@ class QuicConnection:
         # A ticket which does not allow 0-RTT data needs no further checks.
         if ticket.max_early_data_size is None:
             return ticket
+
+        # Reject 0-RTT data sent for another application protocol (RFC 9846 section
+        # 4.3.10).
+        if ticket.alpn_protocol != self.tls.alpn_negotiated:
+            self._logger.info(
+                "Rejecting 0-RTT data as the ticket is for another ALPN protocol"
+            )
+            return replace(ticket, max_early_data_size=None)
 
         # Reject 0-RTT data unless the limits and extensions the client remembers
         # from the ticket are still supported (RFC 9000 section 7.4.1, RFC 9221
@@ -2023,7 +2186,6 @@ class QuicConnection:
                     max_stream_data_remote=max_stream_data_remote,
                     writable=not stream_is_unidirectional(stream_id),
                 )
-                self._streams_queue.append(stream)
             max_streams.used = stream_count
         return stream
 
@@ -2068,7 +2230,6 @@ class QuicConnection:
                 max_stream_data_remote=max_stream_data_remote,
                 readable=not is_unidirectional,
             )
-            self._streams_queue.append(stream)
             if is_unidirectional:
                 self._local_next_stream_id_uni = stream_id + 4
             else:
@@ -2204,9 +2365,14 @@ class QuicConnection:
             self.tls.session_ticket = self._configuration.session_ticket
 
             # 0-RTT requires a max_early_data_size of 0xffffffff (RFC 9001 section
-            # 4.6.1) and the server's transport parameters (RFC 9000 section 7.4.1).
+            # 4.6.1), an application protocol we still offer (RFC 9846 section 4.3.10)
+            # and the server's transport parameters (RFC 9000 section 7.4.1).
             if session_ticket.max_early_data_size is not None:
-                usable = session_ticket.max_early_data_size == MAX_EARLY_DATA
+                usable = (
+                    session_ticket.max_early_data_size == MAX_EARLY_DATA
+                    and session_ticket.alpn_protocol
+                    in (self._configuration.alpn_protocols or [None])
+                )
                 if usable:
                     try:
                         quic_transport_parameters = self._parse_transport_parameters(
@@ -2270,9 +2436,9 @@ class QuicConnection:
         self._cryptos[tls.Epoch.INITIAL] = self._cryptos_initial[self._version]
 
         self._crypto_buffers = {
-            tls.Epoch.INITIAL: Buffer(capacity=CRYPTO_BUFFER_SIZE),
-            tls.Epoch.HANDSHAKE: Buffer(capacity=CRYPTO_BUFFER_SIZE),
-            tls.Epoch.ONE_RTT: Buffer(capacity=CRYPTO_BUFFER_SIZE),
+            tls.Epoch.INITIAL: BufferWriter(),
+            tls.Epoch.HANDSHAKE: BufferWriter(),
+            tls.Epoch.ONE_RTT: BufferWriter(),
         }
         self._crypto_streams = {
             tls.Epoch.INITIAL: QuicStream(),
@@ -2448,6 +2614,7 @@ class QuicConnection:
             # - _handle_tls_extensions
             # - _update_traffic_key
             self._crypto_frame_type = frame_type
+            self._crypto_packet_time = context.time
             self._crypto_packet_version = context.version
             try:
                 self.tls.handle_message(event.data, self._crypto_buffers)
@@ -2908,8 +3075,7 @@ class QuicConnection:
         if self._is_client and network_path.peer_cid is not None:
             self._logger.debug("Migrating to server address %s", network_path.addr)
             self._use_reserved_peer_cid(network_path)
-            self._network_paths.remove(network_path)
-            self._network_paths.insert(0, network_path)
+            self._promote_network_path(network_path)
 
     def _handle_ping_frame(
         self, context: QuicReceiveContext, frame_type: int, buf: Buffer
@@ -3005,6 +3171,7 @@ class QuicConnection:
         if event is not None:
             self._report_stream_reset(event, stream)
         self._local_max_data.used += newly_received
+        self._queue_stream(stream)
 
     def _handle_retire_connection_id_frame(
         self, context: QuicReceiveContext, frame_type: int, buf: Buffer
@@ -3076,6 +3243,7 @@ class QuicConnection:
         stream = self._get_or_create_stream(frame_type, stream_id)
         was_ended = stream.sender.is_ended
         stream.sender.reset(error_code=error_code)
+        self._queue_stream(stream)
 
         # Only report a stop which ends the sending part: once the application
         # ended it, with a FIN or a reset, it has nothing left to send.
@@ -3158,6 +3326,7 @@ class QuicConnection:
             self._report_stream_reset(pending_reset_event, stream)
 
         self._local_max_data.used += newly_received
+        self._queue_stream(stream)
 
     def _handle_stream_data_blocked_frame(
         self, context: QuicReceiveContext, frame_type: int, buf: Buffer
@@ -3243,6 +3412,38 @@ class QuicConnection:
                 data={"key_type": key_type, "trigger": trigger},
             )
 
+    def _next_mtu_probe_size(
+        self, *, network_path: QuicNetworkPath, now: float
+    ) -> int | None:
+        """
+        Return the size of the MTU probe which is due on the active path, or `None`
+        if there is none.
+
+        Probes need no timer of their own: loss detection covers them, and any
+        datagram which is acknowledged or lost leads to another call.
+        """
+        if (
+            self._close_pending
+            or not self._handshake_confirmed
+            or not self._path_mtu_discovery_enabled
+            or not network_path.is_validated
+            # Wait for the loss probe when there is one.
+            or self._probe_pending
+        ):
+            return None
+
+        if self._loss.path_mtu_discovery is None:
+            self._loss.path_mtu_discovery = QuicPathMtuDiscovery(
+                max_size=min(
+                    # By default, fill a 1500 byte IPv6 packet.
+                    self._configuration.max_datagram_size or 1452,
+                    self._remote_max_udp_payload_size,
+                ),
+                now=now,
+                size_handler=self._set_max_datagram_size,
+            )
+        return self._loss.path_mtu_discovery.next_probe_size(now=now)
+
     def _on_ack_delivery(
         self, delivery: QuicDeliveryState, space: QuicPacketSpace, highest_acked: int
     ) -> None:
@@ -3276,6 +3477,7 @@ class QuicConnection:
         """
         if delivery != QuicDeliveryState.ACKED:
             stream.max_stream_data_local_sent = 0
+            self._queue_stream(stream)
 
     def _on_new_connection_id_delivery(
         self, delivery: QuicDeliveryState, connection_id: QuicConnectionId
@@ -3322,6 +3524,41 @@ class QuicConnection:
         """
         if delivery != QuicDeliveryState.ACKED:
             self._retire_connection_ids.append(sequence_number)
+
+    def _on_stop_sending_delivery(
+        self, delivery: QuicDeliveryState, stream: QuicStream
+    ) -> None:
+        """
+        Callback when a STOP_SENDING frame is acknowledged or lost.
+        """
+        stream.receiver.on_stop_sending_delivery(delivery)
+        if stream.is_pending:
+            self._queue_stream(stream)
+
+    def _on_stream_data_delivery(
+        self,
+        delivery: QuicDeliveryState,
+        stream: QuicStream,
+        start: int,
+        stop: int,
+        fin: bool,
+    ) -> None:
+        """
+        Callback when a STREAM frame is acknowledged or lost.
+        """
+        stream.sender.on_data_delivery(delivery, start, stop, fin)
+        if stream.is_pending:
+            self._queue_stream(stream)
+
+    def _on_stream_reset_delivery(
+        self, delivery: QuicDeliveryState, stream: QuicStream, reliable_size: int
+    ) -> None:
+        """
+        Callback when a RESET_STREAM or RESET_STREAM_AT frame is acknowledged or lost.
+        """
+        stream.sender.on_reset_delivery(delivery, reliable_size)
+        if stream.is_pending:
+            self._queue_stream(stream)
 
     def _path_validation_deadline(self) -> float | None:
         """
@@ -3425,6 +3662,16 @@ class QuicConnection:
         network_path.peer_cid = self._peer_cid_available.pop(0)
         self._add_network_path(network_path)
         self._logger.debug("Probing server preferred address %s", addr)
+
+    def _queue_stream(self, stream: QuicStream) -> None:
+        """
+        Queue a stream which may have something to send, unless it already is.
+
+        It joins at the back, so streams already waiting are served first.
+        """
+        # A frame can be lost after its stream was discarded.
+        if stream.stream_id in self._streams:
+            self._streams_queue.setdefault(stream.stream_id, stream)
 
     def _receive_retry_packet(
         self, header: QuicHeader, packet_without_tag: bytes, now: float
@@ -3631,13 +3878,54 @@ class QuicConnection:
         )
         self._retire_connection_ids.append(connection_id.sequence_number)
 
+    def _promote_network_path(self, network_path: QuicNetworkPath) -> None:
+        """
+        Make a network path the active one.
+
+        Each path has its own MTU (RFC 9000 section 14.2), so path MTU discovery
+        starts again.
+        """
+        self._network_paths.remove(network_path)
+        self._network_paths.insert(0, network_path)
+        if self._path_mtu_discovery_enabled:
+            self._loss.path_mtu_discovery = None
+            self._set_max_datagram_size(SMALLEST_MAX_DATAGRAM_SIZE)
+
     def _push_crypto_data(self) -> None:
         for epoch, buf in self._crypto_buffers.items():
-            self._crypto_streams[epoch].sender.write(buf.data)
-            buf.seek(0)
+            self._crypto_streams[epoch].sender.write(bytes(buf))
+            buf.clear()
 
-    def _send_probe(self) -> None:
+    def _send_mtu_probe(
+        self, *, network_path: QuicNetworkPath, now: float, size: int
+    ) -> list[tuple[bytes, NetworkAddress]]:
+        """
+        Send an MTU probe of the given size on the active path.
+        """
+        builder = QuicPacketBuilder(
+            host_cid=self.host_cid,
+            is_client=self._is_client,
+            is_mtu_probe=True,
+            max_datagram_size=size,
+            packet_number=self._packet_number,
+            peer_cid=self._peer_cid.cid,
+            quic_logger=self._quic_logger,
+            spin_bit=self._spin_bit,
+            version=self._version,
+        )
+        builder.start_packet(QuicPacketType.ONE_RTT, self._cryptos[tls.Epoch.ONE_RTT])
+        self._write_ping_frame(builder, comment="MTU probe")
+        self._loss._pacer.update_after_send(now=now)
+        return self._flush_builder(
+            builder=builder,
+            network_path=network_path,
+            peer_cid=self._peer_cid.cid,
+            now=now,
+        )
+
+    def _send_probe(self, probes: int) -> None:
         self._probe_pending = True
+        self._second_probe_pending = probes > 1
 
     def _parse_transport_parameters(
         self, extensions: Iterable[tls.Extension], from_session_ticket: bool = False
@@ -3868,12 +4156,13 @@ class QuicConnection:
                 quic_transport_parameters.version_information
             )
 
-        if quic_transport_parameters.active_connection_id_limit is not None:
-            self._remote_active_connection_id_limit = (
-                quic_transport_parameters.active_connection_id_limit
-            )
+        # The handshake's parameters replace those of the session ticket, so limits
+        # which are absent get their default value (RFC 9000 section 18.2).
+        self._remote_active_connection_id_limit = (
+            quic_transport_parameters.active_connection_id_limit or 2
+        )
         # A peer which advertises 0, or nothing, has no preference (RFC 9000
-        # section 10.1). The handshake's parameters replace those of the ticket.
+        # section 10.1).
         if quic_transport_parameters.max_idle_timeout:
             self._remote_max_idle_timeout = (
                 quic_transport_parameters.max_idle_timeout / 1000.0
@@ -3886,18 +4175,11 @@ class QuicConnection:
         if not from_session_ticket:
             # Only a server which accepts 0-RTT data must keep the limit stored in
             # the session ticket (RFC 9221 section 3).
-            capacity = self.get_datagram_frame_capacity()
-            kept = deque(
-                data
-                for data in self._datagrams_pending
-                if capacity is not None and len(data) <= capacity
+            self._discard_oversized_datagrams()
+        if quic_transport_parameters.max_udp_payload_size is not None:
+            self._remote_max_udp_payload_size = (
+                quic_transport_parameters.max_udp_payload_size
             )
-            if len(kept) < len(self._datagrams_pending):
-                self._logger.info(
-                    "Dropping %d datagrams which the peer does not accept",
-                    len(self._datagrams_pending) - len(kept),
-                )
-            self._datagrams_pending = kept
         self._remote_reset_stream_at = bool(quic_transport_parameters.reset_stream_at)
         for param in [
             "max_data",
@@ -3908,8 +4190,7 @@ class QuicConnection:
             "max_streams_uni",
         ]:
             value = getattr(quic_transport_parameters, "initial_" + param)
-            if value is not None:
-                setattr(self, "_remote_" + param, value)
+            setattr(self, "_remote_" + param, value or 0)
 
         # Streams opened before the peer's limits were known can now be sent.
         self._unblock_streams(is_unidirectional=False)
@@ -3945,7 +4226,7 @@ class QuicConnection:
         builder = QuicPacketBuilder(
             host_cid=self.host_cid,
             is_client=self._is_client,
-            max_datagram_size=self._max_datagram_size,
+            max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
             packet_number=self._packet_number,
             peer_cid=network_path.peer_cid.cid,
             quic_logger=self._quic_logger,
@@ -3992,6 +4273,29 @@ class QuicConnection:
             now=now,
         )
 
+    def _rewind_streams(self) -> None:
+        """
+        Prepare a client's streams to be sent from the start, as the server did not
+        process any 0-RTT packet (RFC 9001 section 4.6.2).
+
+        The streams are blocked until the server's limits are applied, which may be
+        lower than those of the session ticket.
+        """
+        self._loss.on_early_data_rejected(
+            now=self._crypto_packet_time, space=self._spaces[tls.Epoch.ONE_RTT]
+        )
+        self._remote_max_data_used = 0
+        self._streams_blocked_bidi.clear()
+        self._streams_blocked_uni.clear()
+        for stream in self._streams.values():
+            stream.is_blocked = True
+            stream.sender.highest_offset = 0
+            if stream_is_unidirectional(stream.stream_id):
+                self._streams_blocked_uni.append(stream)
+            else:
+                self._streams_blocked_bidi.append(stream)
+        self._streams_blocked_pending = True
+
     def _serialize_transport_parameters(self) -> bytes:
         quic_transport_parameters = QuicTransportParameters(
             ack_delay_exponent=self._local_ack_delay_exponent,
@@ -4035,9 +4339,30 @@ class QuicConnection:
                 ),
             )
 
-        buf = Buffer(capacity=3 * self._max_datagram_size)
+        buf = BufferWriter()
         push_quic_transport_parameters(buf, quic_transport_parameters)
-        return buf.data
+        return bytes(buf)
+
+    def _set_max_datagram_size(self, max_datagram_size: int) -> None:
+        """
+        Change the maximum size of the datagrams sent on the active path.
+        """
+        if max_datagram_size == self._max_datagram_size:
+            return
+
+        self._logger.debug(
+            "Maximum datagram size changed from %d to %d",
+            self._max_datagram_size,
+            max_datagram_size,
+        )
+        if self._quic_logger is not None:
+            self._quic_logger.log_event(
+                name="quic:mtu_updated",
+                data={"new": max_datagram_size, "old": self._max_datagram_size},
+            )
+        self._max_datagram_size = max_datagram_size
+        self._loss.update_max_datagram_size(max_datagram_size=max_datagram_size)
+        self._discard_oversized_datagrams()
 
     def _set_state(self, state: QuicConnectionState) -> None:
         self._logger.debug("%s -> %s", self._state, state)
@@ -4146,6 +4471,8 @@ class QuicConnection:
                 and epoch == tls.Epoch.ONE_RTT
                 and self._pending_server_transport_parameters is not None
             ):
+                if not self.tls.early_data_accepted:
+                    self._rewind_streams()
                 self._apply_transport_parameters(
                     self._pending_server_transport_parameters
                 )
@@ -4279,7 +4606,7 @@ class QuicConnection:
                 self._write_connection_limits(builder=builder, space=space)
 
             # stream-level limits
-            for stream in self._streams.values():
+            for stream in self._streams_queue.values():
                 self._write_stream_limits(builder=builder, space=space, stream=stream)
 
             # PING (user-request)
@@ -4310,67 +4637,55 @@ class QuicConnection:
                 except QuicPacketBuilderStop:
                     break
 
-            sent: set[QuicStream] = set()
-            discarded: set[QuicStream] = set()
-            try:
-                for stream in self._streams_queue:
-                    # if the stream is finished, discard it
-                    if stream.is_finished:
-                        self._logger.debug("Stream %d discarded", stream.stream_id)
-                        self._streams.pop(stream.stream_id)
-                        if (
-                            stream_is_client_initiated(stream.stream_id)
-                            != self._is_client
-                        ):
-                            # Let the peer open a new stream for each one that
-                            # closes (RFC 9000 section 4.6).
-                            self._stream_limit(stream.stream_id).value += 1
-                        discarded.add(stream)
-                        continue
+            discarded = False
+            for stream in list(self._streams_queue.values()):
+                # Discard the stream if it is finished.
+                if stream.is_finished:
+                    self._logger.debug("Stream %d discarded", stream.stream_id)
+                    del self._streams[stream.stream_id]
+                    del self._streams_queue[stream.stream_id]
+                    if stream_is_client_initiated(stream.stream_id) != self._is_client:
+                        # Let the peer open a new stream for each one that
+                        # closes (RFC 9000 section 4.6).
+                        self._stream_limit(stream.stream_id).value += 1
+                    discarded = True
+                    continue
 
-                    # Any frame would open a stream the peer does not allow yet
-                    # (RFC 9000 section 4.6).
-                    if stream.is_blocked:
-                        continue
+                # Any frame would open a stream the peer does not allow yet
+                # (RFC 9000 section 4.6).
+                if stream.is_blocked:
+                    continue
 
-                    if stream.receiver.stop_pending:
-                        # STOP_SENDING
-                        self._write_stop_sending_frame(builder=builder, stream=stream)
+                if stream.receiver.stop_pending:
+                    # STOP_SENDING
+                    self._write_stop_sending_frame(builder=builder, stream=stream)
 
-                    if stream.sender.reset_pending:
-                        # RESET_STREAM or RESET_STREAM_AT
-                        self._write_reset_stream_frame(builder=builder, stream=stream)
-                    if not stream.sender.buffer_is_empty:
-                        # STREAM, which after a RESET_STREAM_AT only carries data
-                        # up to the reliable size. The reset may be waiting for
-                        # the credit this data makes the peer grant.
-                        used = self._write_stream_frame(
-                            builder=builder,
-                            space=space,
-                            stream=stream,
-                            max_offset=min(
-                                stream.sender.highest_offset
-                                + self._remote_max_data
-                                - self._remote_max_data_used,
-                                stream.max_stream_data_remote,
-                            ),
-                        )
-                        self._remote_max_data_used += used
-                        if used > 0:
-                            sent.add(stream)
+                if stream.sender.reset_pending:
+                    # RESET_STREAM or RESET_STREAM_AT
+                    self._write_reset_stream_frame(builder=builder, stream=stream)
+                if not stream.sender.buffer_is_empty:
+                    # STREAM, which after a RESET_STREAM_AT only carries data
+                    # up to the reliable size. The reset may be waiting for
+                    # the credit this data makes the peer grant.
+                    used = self._write_stream_frame(
+                        builder=builder,
+                        space=space,
+                        stream=stream,
+                        max_offset=min(
+                            stream.sender.highest_offset
+                            + self._remote_max_data
+                            - self._remote_max_data_used,
+                            stream.max_stream_data_remote,
+                        ),
+                    )
+                    self._remote_max_data_used += used
+                    if used > 0:
+                        # Let the other streams send before this one does again.
+                        del self._streams_queue[stream.stream_id]
+                        self._streams_queue[stream.stream_id] = stream
 
-            finally:
-                # Make a new stream service order, putting served ones at the end.
-                #
-                # This method of updating the streams queue ensures that discarded
-                # streams are removed and ones which sent are moved to the end even
-                # if an exception occurs in the loop.
-                self._streams_queue = [
-                    stream
-                    for stream in self._streams_queue
-                    if not (stream in discarded or stream in sent)
-                ]
-                self._streams_queue.extend(sent)
+                if not stream.is_pending:
+                    del self._streams_queue[stream.stream_id]
 
             if builder.packet_is_empty:
                 # Discarded streams may let the peer open new ones, which the next
@@ -4449,8 +4764,14 @@ class QuicConnection:
                 )
             )
 
-        # check if we need to trigger an ACK-of-ACK
-        if ranges > 1 and builder.packet_number % 8 == 0:
+        # Packets which only contain an ACK frame do not cause the peer to send an
+        # ACK. Occasionally add a PING to elicit one (RFC 9000 section 13.2.4):
+        # - If there are several ACK ranges, so that old ones can be dropped.
+        # - If many sent packets are tracked, so that they can be forgotten. One
+        #   PING in flight is enough.
+        if (ranges > 1 and builder.packet_number % 8 == 0) or (
+            space.ack_eliciting_in_flight == 0 and len(space.sent_packets) >= 20
+        ):
             self._write_ping_frame(builder, comment="ACK-of-ACK trigger")
 
     def _write_connection_close_frame(
@@ -4467,21 +4788,28 @@ class QuicConnection:
             frame_type = QuicFrameType.PADDING
             reason_phrase = ""
 
+        if frame_type is None:
+            capacity = APPLICATION_CLOSE_FRAME_CAPACITY
+        else:
+            capacity = TRANSPORT_CLOSE_FRAME_CAPACITY
+
+        # The frame cannot be split between packets (RFC 9000 section 19.19).
+        reason_phrase = truncate_reason_phrase(
+            reason_phrase, max_size=builder.remaining_buffer_space - capacity
+        )
         reason_bytes = reason_phrase.encode("utf8")
         reason_length = len(reason_bytes)
 
         if frame_type is None:
             buf = builder.start_frame(
-                QuicFrameType.APPLICATION_CLOSE,
-                capacity=APPLICATION_CLOSE_FRAME_CAPACITY + reason_length,
+                QuicFrameType.APPLICATION_CLOSE, capacity=capacity + reason_length
             )
             buf.push_uint_var(error_code)
             buf.push_uint_var(reason_length)
             buf.push_bytes(reason_bytes)
         else:
             buf = builder.start_frame(
-                QuicFrameType.TRANSPORT_CLOSE,
-                capacity=TRANSPORT_CLOSE_FRAME_CAPACITY + reason_length,
+                QuicFrameType.TRANSPORT_CLOSE, capacity=capacity + reason_length
             )
             buf.push_uint_var(error_code)
             buf.push_uint_var(frame_type)
@@ -4723,8 +5051,8 @@ class QuicConnection:
         buf = builder.start_frame(
             frame_type=frame_type,
             capacity=capacity,
-            handler=stream.sender.on_reset_delivery,
-            handler_args=(reliable_size,),
+            handler=self._on_stream_reset_delivery,
+            handler_args=(stream, reliable_size),
         )
         frame = stream.sender.get_reset_frame()
         self._remote_max_data_used += newly_sent
@@ -4770,7 +5098,8 @@ class QuicConnection:
         buf = builder.start_frame(
             frame_type=QuicFrameType.STOP_SENDING,
             capacity=STOP_SENDING_FRAME_CAPACITY,
-            handler=stream.receiver.on_stop_sending_delivery,
+            handler=self._on_stop_sending_delivery,
+            handler_args=(stream,),
         )
         frame = stream.receiver.get_stop_frame()
         buf.push_uint_var(frame.stream_id)
@@ -4816,8 +5145,13 @@ class QuicConnection:
             buf = builder.start_frame(
                 frame_type,
                 capacity=frame_overhead,
-                handler=stream.sender.on_data_delivery,
-                handler_args=(frame.offset, frame.offset + len(frame.data), frame.fin),
+                handler=self._on_stream_data_delivery,
+                handler_args=(
+                    stream,
+                    frame.offset,
+                    frame.offset + len(frame.data),
+                    frame.fin,
+                ),
             )
             buf.push_uint_var(stream.stream_id)
             if frame.offset:

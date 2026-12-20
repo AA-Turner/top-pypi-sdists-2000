@@ -23,10 +23,15 @@
 # the Free Software Foundation, 51 Franklin Street, Fifth Floor,
 # Boston, MA 02110-1301, USA.
 
+import gc
+import weakref
+
 import pytest
 
 import pygit2
 from pygit2 import Blob, Repository
+
+from . import utils
 
 BLOB_OLD_SHA = 'a520c24d85fbfc815d385957eed41406ca5a860b'
 BLOB_NEW_SHA = '3b18e512dba79e4c8300dd08aeb37f8e728b8dad'
@@ -89,6 +94,32 @@ def test_patch_create_from_buffers() -> None:
         new_as_path=BLOB_NEW_PATH,
     )
 
+    assert patch.text == BLOB_PATCH
+
+
+def test_patch_create_from_buffers_delete() -> None:
+    old_copy = bytes(bytearray(BLOB_OLD_CONTENT))
+    new_copy = bytes(bytearray(BLOB_NEW_CONTENT[::]))
+    assert old_copy is not BLOB_OLD_CONTENT
+    assert isinstance(old_copy, bytes)
+    assert new_copy is not BLOB_NEW_CONTENT
+    assert isinstance(new_copy, bytes)
+    patch = pygit2.Patch.create_from(
+        old_copy,
+        new_copy,
+        old_as_path=BLOB_OLD_PATH,
+        new_as_path=BLOB_NEW_PATH,
+    )
+
+    # Test that also old/new as bytes are correctly refcounted by patch
+    del old_copy
+    del new_copy
+
+    # Create new objects to more reliably crash.
+    # Should trigger buffer reuse and let the assert fail consistently
+    # if the patch does not keep a strong reference to either of the buffers.
+    _spray1 = bytes(bytearray(b'o' * len(BLOB_OLD_CONTENT) + b'\n'))
+    _spray2 = bytes(bytearray(b'n' * len(BLOB_NEW_CONTENT) + b'\n'))
     assert patch.text == BLOB_PATCH
 
 
@@ -285,3 +316,27 @@ def test_patch_multi_blob(testrepo: Repository) -> None:
     assert patch_text == patch.text
     assert patch_text2 == patch2.text
     assert patch.text == patch2.text
+
+
+@utils.requires_refcount
+@pytest.mark.parametrize('kind', ['index', 'iter'])
+def test_patch_delete_repo(testrepo: Repository, kind: str) -> None:
+    repo = pygit2.Repository(testrepo.path)
+    repo_ref = weakref.ref(repo)
+    diff = repo.diff('HEAD~1', 'HEAD')
+    if kind == 'index':
+        patch = diff[0]
+    else:
+        patch = next(iter(diff))
+    assert isinstance(patch, pygit2.Patch)
+    before = patch.text
+    del diff, repo
+    gc.collect()
+
+    # Patch keeps the repository alive after our reference is dropped.
+    assert repo_ref() is not None
+    assert patch.text == before
+
+    del patch
+    gc.collect()
+    assert repo_ref() is None

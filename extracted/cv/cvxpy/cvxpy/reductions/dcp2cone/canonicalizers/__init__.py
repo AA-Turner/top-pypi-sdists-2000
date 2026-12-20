@@ -16,6 +16,7 @@ limitations under the License.
 
 from cvxpy.atoms import *
 from cvxpy.atoms.affine.index import special_index
+from cvxpy.atoms.perspective import PerspectiveAtom
 from cvxpy.atoms.suppfunc import SuppFuncAtom
 from cvxpy.reductions.cone2cone.approx import (
     von_neumann_entr_canon_dispatch,)
@@ -23,6 +24,7 @@ from cvxpy.reductions.dcp2cone.canonicalizers.quantum_rel_entr_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.entr_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.exp_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.geo_mean_canon import *
+from cvxpy.atoms.elementwise.huber import HuberAtom, HuberPerspectiveAtom
 from cvxpy.reductions.dcp2cone.canonicalizers.huber_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.indicator_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.kl_div_canon import *
@@ -88,14 +90,15 @@ CANON_METHODS = {
     abs : abs_canon,
     entr : entr_canon,
     exp : exp_canon,
-    huber : huber_canon,
+    HuberAtom : huber_canon,
+    HuberPerspectiveAtom : huber_perspective_canon,
     kl_div : kl_div_canon,
     log : log_canon,
     log1p : log1p_canon,
     logistic : logistic_canon,
     maximum : maximum_canon,
     minimum : minimum_canon,
-    perspective : perspective_canon,
+    PerspectiveAtom : perspective_canon,
     Power : power_exact_canon,
     PowerApprox : power_approx_canon,
     rel_entr : rel_entr_canon,

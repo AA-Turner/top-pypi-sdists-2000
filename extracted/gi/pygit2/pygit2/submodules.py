@@ -45,6 +45,12 @@ if TYPE_CHECKING:
 
 
 class Submodule:
+    """A submodule in a repository.
+
+    Accessed via Repository.submodules. Provides methods to init, update,
+    open, and inspect the submodule.
+    """
+
     _repo: BaseRepository
     _subm: 'GitSubmoduleC'
 
@@ -200,6 +206,7 @@ class SubmoduleCollection:
         return self.get(name) is not None
 
     def __iter__(self) -> Iterator[Submodule]:
+        """Yield the submodules registered in the repository."""
         for s in self._repository.listall_submodules():
             yield self[s]
 

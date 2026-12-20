@@ -16,6 +16,31 @@ class TestSoupSieve(util.TestCase):
         with self.assertRaises(sv.SelectorSyntaxError):
             sv.compile('*:has(a)', ignore=[':has'])
 
+    def test_ignore_compiled_pattern(self):
+        """Test that `ignore` and `max_selectors` cannot be bypassed with a compiled pattern."""
+
+        pattern = sv.compile('*:has(a)')
+        with self.assertRaises(ValueError):
+            sv.compile(pattern, ignore=[':has'])
+        with self.assertRaises(ValueError):
+            sv.compile(pattern, max_selectors=1)
+        # Explicitly setting the limit is rejected, even if it happens to be the default.
+        with self.assertRaises(ValueError):
+            sv.compile(pattern, max_selectors=8192)
+        # `None` is the same as not setting them.
+        self.assertIs(sv.compile(pattern, ignore=None, max_selectors=None), pattern)
+
+    def test_max_selectors_default(self):
+        """Test that not setting `max_selectors` uses the default limit, and shares its cached pattern."""
+
+        sv.purge()
+        pattern = sv.compile('p, a')
+        self.assertIs(sv.compile('p, a', max_selectors=None), pattern)
+        self.assertIs(sv.compile('p, a', max_selectors=8192), pattern)
+
+        with self.assertRaises(ValueError):
+            sv.compile(','.join(['a'] * 8193), max_selectors=None)
+
     def test_ignore_escaped_and_cased_names(self):
         """Test that an ignored pseudo-class can't be used by writing its name with escapes or another case."""
 
@@ -34,6 +59,71 @@ class TestSoupSieve(util.TestCase):
             sv.purge()
             with self.assertRaises(sv.SelectorSyntaxError, msg=selector):
                 sv.compile(selector, ignore=ignore)
+
+    def test_ignore_names_with_a_null_or_a_non_ascii_letter(self):
+        """Test that a name with a null or a non-ASCII letter is ignored as the parser reads the name."""
+
+        # `:--Uberschrift` and `:--uberschrift`, with `U+00DC` and `U+00FC`.
+        upper = ':--Überschrift'
+        lower = ':--überschrift'
+        custom = {upper: 'h1', lower: 'h2', ':--foo\x00bar': 'p'}
+
+        for ignore, selector in (
+            ([upper], upper),
+            ([lower], lower),
+            ([':--foo\x00bar'], ':--foo\x00bar'),
+            ([':--foo�bar'], ':--foo\x00bar'),
+            ([r':--foo\0 bar'], ':--foo\x00bar')
+        ):
+            sv.purge()
+            with self.subTest(selector=selector), self.assertRaises(sv.SelectorSyntaxError):
+                sv.compile(selector, custom=custom, ignore=ignore)
+
+        # Only ASCII letters are lowered, so these are two different pseudo-classes.
+        sv.purge()
+        sv.compile(lower, custom=custom, ignore=[upper])
+        sv.compile(upper, custom=custom, ignore=[lower])
+
+    def test_names_agree(self):
+        """Test that a name means the same as a custom selector name, an `ignore` name and in a selector."""
+
+        names = (
+            ':--foo', ':--FOO', r':--f\6f o', r':--\66 oo', ':--foo\x00', r':--foo\0 ', ':--foo�',
+            ':--Über', ':--über', r':--\00dc ber', ':--x', r':\--x', r':-\-x'
+        )
+        for defined in names:
+            for used in names:
+                for ignored in names:
+                    with self.subTest(defined=defined, used=used, ignored=ignored):
+                        sv.purge()
+                        same_def = sv.cp.normalize_name(defined) == sv.cp.normalize_name(used)
+                        same_ign = sv.cp.normalize_name(ignored) == sv.cp.normalize_name(used)
+                        try:
+                            custom = sv.CustomSelectors({defined: 'p'})
+                        except sv.SelectorSyntaxError:
+                            continue
+                        try:
+                            sv.compile(used, custom=custom, ignore=[ignored])
+                        except sv.SelectorSyntaxError:
+                            # Blocked when it is ignored, otherwise undefined or not a custom name.
+                            self.assertTrue(same_ign or not same_def)
+                        else:
+                            self.assertTrue(same_def and not same_ign)
+
+    def test_ignore_invalid_names(self):
+        """Test that a name in `ignore` that could never match a pseudo-class is refused."""
+
+        for name in ('has', ':has()', ':has(', ' :has', ':has ', '::before', ':', ''):
+            sv.purge()
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                sv.compile('div:has(p)', ignore=[name])
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                sv.CustomSelectors({':--a': 'p'}, ignore=[name])
+
+        for name in (None, 3, b':has'):
+            sv.purge()
+            with self.subTest(name=name), self.assertRaises(TypeError):
+                sv.compile('div:has(p)', ignore=[name])  # type: ignore[list-item]
 
     def test_ignore_aliases(self):
         """Test that an alias of a pseudo-class must be ignored separately."""
@@ -565,6 +655,29 @@ class TestSoupSieve(util.TestCase):
         # Without that, all 64 would be alive at the end.
         self.assertLess(memory.peak, 8 * size)
 
+    def test_select_skips_tag_names_without_caching_them(self):
+        """Test that skipping elements by tag name in `select()` doesn't cache the names of the elements it skips."""
+
+        from bs4 import BeautifulSoup
+
+        n = 8000
+        soup = BeautifulSoup('<div>' + ''.join(f'<t{i}></t{i}>' for i in range(n)) + '<p></p></div>', 'html.parser')
+        matcher = sv.css_match.CSSMatch(sv.compile('p').selectors, soup, None, 0)
+        self.assertEqual([el.name for el in matcher.select()], ['p'])
+        # Only names of the length of `p` are lowered, as matching would, so the other names are never cached.
+        self.assertLessEqual(set(matcher.lower_cache), {'p'})
+
+    @util.requires_lxml
+    def test_select_skips_tag_names_exactly_in_xml(self):
+        """Test that skipping elements by tag name in `select()` compares names exactly in XML."""
+
+        from bs4 import BeautifulSoup
+
+        # In XML, names are compared exactly, so a name that differs only in case is skipped.
+        soup = BeautifulSoup('<root><P/><q/><p/></root>', 'xml')
+        matcher = sv.css_match.CSSMatch(sv.compile('p').selectors, soup, None, 0)
+        self.assertEqual([el.name for el in matcher.select()], ['p'])
+
     def test_uses_scope(self):
         """Test finding `:scope` or `&` in any part of a selector, nested ones included."""
 
@@ -792,6 +905,37 @@ class TestSoupSieve(util.TestCase):
         self.assertTrue(p5 is not p3)
         self.assertTrue(p5 == p3)
         self.assertTrue(p5 is not p4)
+
+    def test_pickle_mapping_hash(self):
+        """Test that mappings loaded from a pickle recompute their hashes instead of keeping the pickled ones."""
+
+        namespaces = {'m': 'urn:example'}
+        custom = {':--entry': 'div, p'}
+        expected = sv.compile('m|item:--entry', namespaces, custom=custom)
+
+        # A pickle from another process carries hashes made with that process's hash seed.
+        # Simulate it by giving fresh mappings a cached hash that does not match their content.
+        ns = sv.ct.Namespaces(namespaces)
+        cs = sv.ct.CustomSelectors(custom)
+        ns._hash = hash(ns) + 1
+        cs._hash = hash(cs) + 1
+        stale = sv.cm.SoupSieve(expected.pattern, expected.selectors, ns, cs, expected.flags)
+        self.assertNotEqual(stale, expected)
+
+        actual = pickle.loads(pickle.dumps(stale))
+        self.assertEqual(hash(actual.namespaces), hash(expected.namespaces))
+        self.assertEqual(hash(actual.custom), hash(expected.custom))
+        self.assertEqual(actual, expected)
+        self.assertIn(actual, {expected})
+
+    def test_custom_hash_selector_limit(self):
+        """Test that equal compiled mappings hash alike regardless of their original selector limits."""
+
+        custom = {':--entry': 'div, p'}
+        a = sv.CustomSelectors(custom)
+        b = sv.CustomSelectors(custom, max_selectors=10)
+        self.assertEqual(a, b)
+        self.assertIn(a, {b})
 
     def test_pickle_nested(self):
         """Test pickling selectors that contain nested selector objects."""

@@ -24,6 +24,7 @@
 # Boston, MA 02110-1301, USA.
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -81,10 +82,11 @@ def test_get_workdir(testrepo_path: tuple[Repository, Path]) -> None:
     assert Path(testrepo.workdir).resolve() == path.resolve()
 
 
-def test_set_workdir(testrepo: Repository) -> None:
-    directory = tempfile.mkdtemp()
-    testrepo.workdir = directory
-    assert Path(testrepo.workdir).resolve() == Path(directory).resolve()
+def test_set_workdir(testrepo: Repository, tmp_path: Path) -> None:
+    directory = tmp_path / 'workdir'
+    directory.mkdir()
+    testrepo.workdir = str(directory)
+    assert Path(testrepo.workdir).resolve() == directory.resolve()
 
 
 def test_checkout_ref(testrepo: Repository) -> None:
@@ -708,9 +710,20 @@ def test_discover_repo_aspath(tmp_path: Path) -> None:
 
 
 def test_discover_repo_not_found() -> None:
-    tempdir = tempfile.tempdir
-    assert tempdir is not None
+    tempdir = tempfile.gettempdir()
     assert discover_repository(tempdir) is None
+
+
+@utils.requires_refcount
+def test_discover_repo_not_found_none_refcount() -> None:
+    # None is immortal from Python 3.12, so this only catches a missing
+    # incref on 3.11
+    tempdir = tempfile.gettempdir()
+    before = sys.getrefcount(None)
+    for _ in range(100):
+        discover_repository(tempdir)
+    after = sys.getrefcount(None)
+    assert after == before
 
 
 def test_repository_init(barerepo_path: tuple[Repository, Path]) -> None:
@@ -862,12 +875,9 @@ def test_clone_with_proxy(tmp_path: Path) -> None:
 #    # assert repo.remotes[0].fetchspec == "refs/heads/test"
 
 
-def test_worktree(testrepo: Repository) -> None:
+def test_worktree(testrepo: Repository, tmp_path: Path) -> None:
     worktree_name = 'foo'
-    worktree_dir = Path(tempfile.mkdtemp())
-    # Delete temp path so that it's not present when we attempt to add the
-    # worktree later
-    worktree_dir.rmdir()
+    worktree_dir = tmp_path / 'worktree'
 
     def _check_worktree(worktree: Worktree) -> None:
         # Confirm the name attribute matches the specified name
@@ -904,28 +914,22 @@ def test_worktree(testrepo: Repository) -> None:
     assert testrepo.list_worktrees() == []
 
 
-def test_worktree_aspath(testrepo: Repository) -> None:
+def test_worktree_aspath(testrepo: Repository, tmp_path: Path) -> None:
     worktree_name = 'foo'
-    worktree_dir = Path(tempfile.mkdtemp())
-    # Delete temp path so that it's not present when we attempt to add the
-    # worktree later
-    worktree_dir.rmdir()
+    worktree_dir = tmp_path / 'worktree'
     testrepo.add_worktree(worktree_name, worktree_dir)
     assert testrepo.list_worktrees() == [worktree_name]
 
 
-def test_worktree_custom_ref(testrepo: Repository) -> None:
+def test_worktree_custom_ref(testrepo: Repository, tmp_path: Path) -> None:
     worktree_name = 'foo'
-    worktree_dir = Path(tempfile.mkdtemp())
+    worktree_dir = tmp_path / 'worktree'
     branch_name = 'version1'
 
     # New branch based on head
     tip = testrepo.revparse_single('HEAD')
     assert isinstance(tip, Commit)
     worktree_ref = testrepo.branches.create(branch_name, tip)
-    # Delete temp path so that it's not present when we attempt to add the
-    # worktree later
-    worktree_dir.rmdir()
 
     # Add a worktree for the given ref
     worktree = testrepo.add_worktree(worktree_name, str(worktree_dir), worktree_ref)

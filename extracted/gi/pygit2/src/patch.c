@@ -32,6 +32,7 @@
 #include "error.h"
 #include "object.h"
 #include "oid.h"
+#include "patch.h"
 #include "types.h"
 #include "utils.h"
 
@@ -41,7 +42,7 @@ PyTypeObject PatchType;
 
 
 PyObject *
-wrap_patch(git_patch *patch, Blob *oldblob, Blob *newblob)
+wrap_patch(git_patch *patch, PyObject *oldobj, PyObject *newobj, Repository *repo)
 {
     Patch *py_patch;
 
@@ -51,11 +52,14 @@ wrap_patch(git_patch *patch, Blob *oldblob, Blob *newblob)
     if (py_patch) {
         py_patch->patch = patch;
 
-        Py_XINCREF(oldblob);
-        py_patch->oldblob = oldblob;
+        Py_XINCREF(oldobj);
+        py_patch->oldobj = oldobj;
 
-        Py_XINCREF(newblob);
-        py_patch->newblob = newblob;
+        Py_XINCREF(newobj);
+        py_patch->newobj = newobj;
+
+        Py_XINCREF(repo);
+        py_patch->repo = repo;
     }
 
     return (PyObject*) py_patch;
@@ -64,9 +68,10 @@ wrap_patch(git_patch *patch, Blob *oldblob, Blob *newblob)
 static void
 Patch_dealloc(Patch *self)
 {
-    Py_CLEAR(self->oldblob);
-    Py_CLEAR(self->newblob);
+    Py_CLEAR(self->oldobj);
+    Py_CLEAR(self->newobj);
     git_patch_free(self->patch);
+    Py_CLEAR(self->repo);
     PyObject_Del(self);
 }
 
@@ -167,7 +172,7 @@ Patch_create_from(PyObject *self, PyObject *args, PyObject *kwds)
   if (err < 0)
     return Error_set(err);
 
-  return wrap_patch(patch, oldblob, newblob);
+  return wrap_patch(patch, oldobj, newobj, NULL);
 }
 
 PyDoc_STRVAR(Patch_data__doc__, "The raw bytes of the patch's contents.");

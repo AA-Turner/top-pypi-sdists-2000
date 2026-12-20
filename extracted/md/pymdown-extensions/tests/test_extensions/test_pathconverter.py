@@ -17,6 +17,14 @@ class TestRelative(util.MdCase):
         }
     }
 
+    def test_directory_link(self):
+        """Keep the directory slash before a query and fragment."""
+
+        self.check_markdown(
+            '[guide](guide/?lang=en#intro)',
+            '<p><a href="test_extensions/guide/?lang=en#intro">guide</a></p>'
+        )
+
     def test_ambiguous_ampersand(self):
         """Parameters that start with the name of a character reference are not changed."""
 
@@ -173,6 +181,60 @@ var str = '<img alt="picture" src="../test_extensions/_assets/bg.png" />'
             r'<p><img alt="picture" src="test_extensions/_assets/bg.png" width=100></p>'
         )
 
+    def test_unquoted_src_href(self):
+        """Test that unquoted `src` and `href` values are still converted."""
+
+        self.check_markdown(
+            r'<img src=../test_extensions/_assets/bg.png>',
+            r'<p><img src="test_extensions/_assets/bg.png"></p>'
+        )
+
+        self.check_markdown(
+            r'<img src=../test_extensions/_assets/bg.png alt=x>',
+            r'<p><img src="test_extensions/_assets/bg.png" alt=x></p>'
+        )
+
+        self.check_markdown(
+            r'<a href=../test_extensions/page.html>page</a>',
+            r'<p><a href="test_extensions/page.html">page</a></p>'
+        )
+
+    def test_browser_attributes(self):
+        """Test that attributes are read the way browsers do."""
+
+        run = self.md.postprocessors['path-converter'].run
+        for before, after in (
+            ('<a @click="x" href="{}p.html">', '<a @click="x" href="{}p.html">'),
+            ('<a x.y=1 [z] href={}p.html>', '<a x.y=1 [z] href="{}p.html">'),
+            ('<a / href="{}p.html">', '<a / href="{}p.html">'),
+            ('<a/href="{}p.html"/title="x">', '<a/href="{}p.html"/title="x">'),
+            ('<a title="x"href="{}p.html">', '<a title="x"href="{}p.html">'),
+            ('<a href="{}p.html" / >', '<a href="{}p.html" / >'),
+            ('<a href={}p.html?a=1&b=2>', '<a href="{}p.html?a=1&amp;b=2">'),
+            ('<a title=`x` href="{}p.html">', '<a title=`x` href="{}p.html">'),
+            ('<script @x src="{}p.js">"<a href=\'p\'>"</script>', '<script @x src="{}p.js">"<a href=\'p\'>"</script>')
+        ):
+            with self.subTest(html=before):
+                self.assertEqual(run(before.format('../test_extensions/')), after.format('test_extensions/'))
+
+    def test_browser_attributes_not_links(self):
+        """Test that what browsers do not read as a link is not converted."""
+
+        run = self.md.postprocessors['path-converter'].run
+        for html in (
+            '<a title=x/href="p.html">',
+            '<a data-href="p.html" @href="p.html">',
+            '<a href>',
+            '<a href=>',
+            '<a href = >',
+            '<a href="">',
+            '<a href="p.html>',
+            "<a href='>",
+            '<a href="p.html"'
+        ):
+            with self.subTest(html=html):
+                self.assertEqual(run(html), html)
+
     def test_file_win_file_path_root(self):
         """Test windows file:// path with root slash."""
 
@@ -283,6 +345,14 @@ class TestAbsolute(util.MdCase):
         }
     }
 
+    def test_directory_link(self):
+        """Keep the directory slash before a query and fragment."""
+
+        self.check_markdown(
+            '[guide](guide/?lang=en#intro)',
+            '<p><a href="/Some/fake/path/guide/?lang=en#intro">guide</a></p>'
+        )
+
     def test_ambiguous_ampersand(self):
         """Parameters that start with the name of a character reference are not changed."""
 
@@ -348,6 +418,24 @@ class TestAbsolute(util.MdCase):
         self.check_markdown(
             r'<a href="./test_extensions/page.html" class=link>page</a>',
             r'<p><a href="/Some/fake/path/test_extensions/page.html" class=link>page</a></p>'
+        )
+
+    def test_unquoted_src_href(self):
+        """Test that unquoted `src` and `href` values are still converted."""
+
+        self.check_markdown(
+            r'<img src=./test_extensions/_assets/bg.png>',
+            r'<p><img src="/Some/fake/path/test_extensions/_assets/bg.png"></p>'
+        )
+
+        self.check_markdown(
+            r'<a href=./test_extensions/page.html>page</a>',
+            r'<p><a href="/Some/fake/path/test_extensions/page.html">page</a></p>'
+        )
+
+        self.check_markdown(
+            r'<a href=./test_extensions/>x</a>',
+            r'<p><a href="/Some/fake/path/test_extensions/">x</a></p>'
         )
 
     def test_file_win_file_path_root(self):
@@ -461,12 +549,38 @@ class TestAbsoluteFileScheme(TestAbsolute):
         }
     }
 
+    def test_directory_link(self):
+        """Keep the directory slash before a query and fragment."""
+
+        self.check_markdown(
+            '[guide](guide/?lang=en#intro)',
+            '<p><a href="file:///Some/fake/path/guide/?lang=en#intro">guide</a></p>'
+        )
+
     def test_ambiguous_ampersand(self):
         """Parameters that start with the name of a character reference are not changed."""
 
         self.check_markdown(
             '<a href="page.html?a=1&region=us&copy=2">link</a>',
             '<p><a href="file:///Some/fake/path/page.html?a=1&amp;region=us&amp;copy=2">link</a></p>'
+        )
+
+    def test_unquoted_src_href(self):
+        """Test that unquoted `src` and `href` values are still converted."""
+
+        self.check_markdown(
+            r'<img src=./test_extensions/_assets/bg.png>',
+            r'<p><img src="file:///Some/fake/path/test_extensions/_assets/bg.png"></p>'
+        )
+
+        self.check_markdown(
+            r'<a href=./test_extensions/page.html>page</a>',
+            r'<p><a href="file:///Some/fake/path/test_extensions/page.html">page</a></p>'
+        )
+
+        self.check_markdown(
+            r'<a href=./test_extensions/>x</a>',
+            r'<p><a href="file:///Some/fake/path/test_extensions/">x</a></p>'
         )
 
     def test_empty_query_fragment(self):
@@ -529,6 +643,20 @@ class TestWindowsAbs(util.MdCase):
                 r'<p><img alt="picture" src="/C%3A/Some/fake/path/extensions/_assets/bg.png" /></p>'
             )
 
+    def test_windows_directory_link(self):
+        """Test that a trailing backslash is treated as a directory separator only on Windows."""
+
+        if util.is_win():
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="/C:/Some/fake/path/guide/?lang=en#intro">guide</a></p>'
+            )
+        else:
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="/C%3A/Some/fake/path/guide%5C?lang=en#intro">guide</a></p>'
+            )
+
 
 class TestWindowsAbsFileScheme(util.MdCase):
     """Test windows specific cases for absolute with file:// scheme."""
@@ -555,6 +683,20 @@ class TestWindowsAbsFileScheme(util.MdCase):
                 r'<p><img alt="picture" src="file:///C%3A/Some/fake/path/extensions/_assets/bg.png" /></p>'
             )
 
+    def test_windows_directory_link(self):
+        """Test that a trailing backslash is treated as a directory separator only on Windows."""
+
+        if util.is_win():
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="file:///C:/Some/fake/path/guide/?lang=en#intro">guide</a></p>'
+            )
+        else:
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="file:///C%3A/Some/fake/path/guide%5C?lang=en#intro">guide</a></p>'
+            )
+
 
 class TestWindowsRel(util.MdCase):
     """Test windows specific cases for relative."""
@@ -579,6 +721,20 @@ class TestWindowsRel(util.MdCase):
             self.check_markdown(
                 r'![picture](./extensions/_assets/bg.png)',
                 r'<p><img alt="picture" src="../../fake/path/extensions/_assets/bg.png" /></p>'
+            )
+
+    def test_windows_directory_link(self):
+        """Test that a trailing backslash is treated as a directory separator only on Windows."""
+
+        if util.is_win():
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="../../fake/path/guide/?lang=en#intro">guide</a></p>'
+            )
+        else:
+            self.check_markdown(
+                r'<a href="guide\?lang=en#intro">guide</a>',
+                r'<p><a href="../../fake/path/guide%5C?lang=en#intro">guide</a></p>'
             )
 
 

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: cvxpy
-Version: 1.9.4
+Version: 1.10.0
 Summary: A domain-specific language for modeling convex optimization problems in Python.
 Author-email: Steven Diamond <stevend2@stanford.edu>, akshayka@cs.stanford.edu, Eric Chu <echu508@stanford.edu>, Stephen Boyd <boyd@stanford.edu>
 License-Expression: Apache-2.0
@@ -24,7 +24,7 @@ Requires-Dist: coptpy>=8.0.3; extra == "copt"
 Provides-Extra: cvxopt
 Requires-Dist: cvxopt; extra == "cvxopt"
 Provides-Extra: diffcp
-Requires-Dist: diffcp; extra == "diffcp"
+Requires-Dist: diffcp>=1.1.9; extra == "diffcp"
 Provides-Extra: ecos
 Requires-Dist: ecos; extra == "ecos"
 Provides-Extra: ecos-bb
@@ -42,7 +42,7 @@ Requires-Dist: highspy; extra == "highs"
 Provides-Extra: moreau
 Requires-Dist: moreau>=0.4.1; extra == "moreau"
 Provides-Extra: mosek
-Requires-Dist: Mosek; extra == "mosek"
+Requires-Dist: Mosek>=10.0.0; extra == "mosek"
 Provides-Extra: osqp
 Provides-Extra: pdlp
 Requires-Dist: ortools<9.15,>=9.7; extra == "pdlp"
@@ -66,7 +66,7 @@ Requires-Dist: daqp; extra == "daqp"
 Provides-Extra: knitro
 Requires-Dist: knitro; extra == "knitro"
 Provides-Extra: uno
-Requires-Dist: unopy; extra == "uno"
+Requires-Dist: unopy>=0.5.0; extra == "uno"
 Provides-Extra: testing
 Requires-Dist: pytest; extra == "testing"
 Requires-Dist: hypothesis; extra == "testing"
@@ -105,7 +105,7 @@ CVXPY is a Python-embedded modeling language for convex optimization problems. I
 
 For example, the following code solves a least-squares problem where the variable is constrained by lower and upper bounds:
 
-```python3
+```python
 import cvxpy as cp
 import numpy
 
@@ -150,12 +150,12 @@ many people, across many institutions and countries.
 
 ## Installation
 CVXPY is available on PyPI, and can be installed with
-```
+```bash
 pip install cvxpy
 ```
 
 CVXPY can also be installed with conda, using
-```
+```bash
 conda install -c conda-forge cvxpy
 ```
 

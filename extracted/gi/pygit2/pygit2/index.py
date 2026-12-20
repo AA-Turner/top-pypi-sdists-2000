@@ -40,6 +40,14 @@ if typing.TYPE_CHECKING:
 
 
 class Index:
+    """In-memory representation of a Git index.
+
+    Returned by Repository.index, or created standalone with Index(path)
+    to read and write an index file at the given path. Supports len(),
+    membership tests, lookup by path or position, and iteration over
+    IndexEntry objects.
+    """
+
     # XXX Implement the basic features in C (_pygit2.Index) and make
     # pygit2.Index to inherit from _pygit2.Index? This would allow for
     # a proper implementation in some places: e.g. checking the index type
@@ -51,6 +59,8 @@ class Index:
         If path is supplied, the read and write methods will use that path
         to read from and write to.
         """
+        # git_index_free() accepts NULL, so __del__ stays safe if opening fails
+        self._index: ffi.NULL_TYPE | ffi.GitIndexC = ffi.NULL
         cindex = ffi.new('git_index **')
         err = C.git_index_open(cindex, encode_fs_path(path))
         check_error(err)
@@ -61,6 +71,7 @@ class Index:
 
     @classmethod
     def from_c(cls, repo, ptr):
+        """Create an Index from a C pointer. For internal use only."""
         index = cls.__new__(cls)
         index._repo = repo
         index._index = ptr[0]
@@ -76,9 +87,11 @@ class Index:
         C.git_index_free(self._index)
 
     def __len__(self) -> int:
+        """The number of entries in the index."""
         return C.git_index_entrycount(self._index)
 
     def __contains__(self, path) -> bool:
+        """Return True if the index contains an entry for the given path."""
         err = C.git_index_find(ffi.NULL, self._index, encode_fs_path(path))
         if err == C.GIT_ENOTFOUND:
             return False
@@ -87,6 +100,10 @@ class Index:
         return True
 
     def __getitem__(self, key: str | int | PathLike[str]) -> 'IndexEntry':
+        """Return the entry at the given path or integer position.
+
+        Raises KeyError if no entry matches the path or position.
+        """
         centry = ffi.NULL
         if isinstance(key, str) or hasattr(key, '__fspath__'):
             centry = C.git_index_get_bypath(self._index, encode_fs_path(key), 0)
@@ -103,7 +120,8 @@ class Index:
 
         return IndexEntry._from_c(centry)
 
-    def __iter__(self):
+    def __iter__(self) -> typing.Iterator['IndexEntry']:
+        """Iterate over the entries in the index."""
         return GenericIterator(self)
 
     def read(self, force: bool = True) -> None:
@@ -126,6 +144,7 @@ class Index:
         check_error(err, io=True)
 
     def clear(self) -> None:
+        """Remove all entries from the index."""
         err = C.git_index_clear(self._index)
         check_error(err)
 
@@ -428,6 +447,8 @@ class MergeFileResult:
 
 
 class IndexEntry:
+    """An entry in a Git index, mapping a file path to an object id and mode."""
+
     path: str | PathLike[str]
     'The path of this entry'
 
@@ -445,7 +466,8 @@ class IndexEntry:
         self.mode = mode
 
     @property
-    def oid(self):
+    def oid(self) -> Oid:
+        """Deprecated alias for id; use id instead."""
         warnings.warn('Use entry.id', DeprecationWarning)
         return self.id
 
