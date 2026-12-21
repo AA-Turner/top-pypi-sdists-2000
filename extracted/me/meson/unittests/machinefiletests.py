@@ -41,7 +41,9 @@ from run_tests import (
 )
 
 from .baseplatformtests import BasePlatformTests
-from .helpers import *
+from .helpers import (
+    skip_if_not_language, skipIfNoExecutable, get_classpath, skip_if_env_set
+)
 
 @functools.lru_cache()
 def is_real_gnu_compiler(path):
@@ -92,6 +94,30 @@ class MachineFileStoreTests(TestCase):
             self.assertEqual(parser.sections['binaries']['cpp'], str(home / 'sdk' / 'bin' / 'g++'))
         finally:
             os.unlink(fname)
+
+class SubprojectsUpdateTests(TestCase):
+
+    def test_subprojects_update_relpath_cross_mount(self):
+        """msubprojects.run() must not crash with an unhandled ValueError
+        when os.path.relpath() cannot compute a relative path (as happens
+        on Windows when the source directory is on a different mount/UNC
+        share than the current working directory)."""
+        import mesonbuild.msubprojects as msubprojects
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            options = mock.Mock()
+            options.sourcedir = tmpdir
+            options.allow_insecure = False
+
+            def raising_relpath(*args, **kwargs):
+                raise ValueError("path is on mount 'Z:', start on mount 'C:'")
+
+            with mock.patch('os.path.relpath', side_effect=raising_relpath):
+                # No meson.build in tmpdir, so run() should reach the
+                # "does not seem to be a Meson source directory" error
+                # path and return 1, rather than raising ValueError.
+                result = msubprojects.run(options)
+            self.assertEqual(result, 1)
 
 class NativeFileTests(BasePlatformTests):
 
@@ -234,6 +260,81 @@ class NativeFileTests(BasePlatformTests):
     def test_find_program(self):
         self._simple_test('find_program', 'bash')
 
+    def test_find_program_machine_file_version(self):
+        old = self.helper_create_binary_wrapper('unused', version='1.0', release='1.0')
+        new = self.helper_create_binary_wrapper('unused', version='2.0', release='4.0')
+        system = self.helper_create_binary_wrapper('unused', version='3.0', release='5.0')
+        config = self.helper_create_native_file({'binaries': {
+            'meson-test-old': old,
+            'meson-test-new': new,
+            'meson-test-missing': 'meson-test-nonexistent-command',
+            'meson-test-python3': old,
+        }})
+        cases = [
+            ('unsuitable configured program',
+             "'meson-test-old', version: '>=2.0', required: false",
+             'assert(not prog.found())'),
+            ('required unsuitable configured program',
+             "'meson-test-old', version: '>=2.0'", None),
+            ('unsuitable configured program with disabler',
+             "'meson-test-old', version: '>=2.0', required: false, disabler: true",
+             'assert(is_disabler(prog))'),
+            ('next configured alternative',
+             "'meson-test-old', 'meson-test-new', version: '>=2.0'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '2.0')"),
+            ('next unconfigured alternative',
+             "'meson-test-old', 'meson-test-unconfigured', version: '>=2.0'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '3.0')"),
+            ('suitable configured program',
+             "'meson-test-new', version: '>=2.0'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '2.0')"),
+            ('unconfigured alternative before configured alternative',
+             "'meson-test-unconfigured', 'meson-test-new', version: '>=2.0'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '3.0')"),
+            ('unconfigured alternative first without version requirement',
+             "'meson-test-unconfigured', 'meson-test-new'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '3.0')"),
+            ('configured python3 does not fall back to the current interpreter',
+             "'meson-test-python3', version: '>=2.0', required: false",
+             'assert(not prog.found())'),
+            ('custom version argument',
+             "'meson-test-old', 'meson-test-new', version: '>=4.0', version_argument: '--release'",
+             "assert(run_command(prog, '--release', check: true).stdout().strip() == '4.0')"),
+            ('custom version argument for unconfigured alternative',
+             "'meson-test-old', 'meson-test-unconfigured', version: '>=5.0', version_argument: '--release'",
+             "assert(run_command(prog, '--release', check: true).stdout().strip() == '5.0')"),
+            ('missing configured program',
+             "'meson-test-missing', version: '>=2.0', required: false",
+             'assert(not prog.found())'),
+            ('missing configured program with alternative',
+             "'meson-test-missing', 'meson-test-new', version: '>=2.0'",
+             "assert(run_command(prog, '--version', check: true).stdout().strip() == '2.0')"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            bindir = Path(d) / 'bin'
+            bindir.mkdir()
+            # Every configured name also has a newer program on PATH. A
+            # machine-file binding must prevent searching PATH for that name.
+            for name in ('old', 'new', 'missing', 'unconfigured'):
+                suffix = '.bat' if is_windows() else ''
+                shutil.copyfile(system, bindir / f'meson-test-{name}{suffix}')
+                if not is_windows():
+                    (bindir / f'meson-test-{name}').chmod(0o755)
+            env = {'PATH': str(bindir) + os.pathsep + os.environ['PATH']}
+            for name, args, assertion in cases:
+                with self.subTest(name):
+                    self.new_builddir()
+                    (Path(d) / 'meson.build').write_text(
+                        "project('machine-file program versions')\n"
+                        f'prog = find_program({args})\n' + (assertion or ''),
+                        encoding='utf-8')
+                    if assertion is None:
+                        with self.assertRaises(subprocess.CalledProcessError) as cm:
+                            self.init(d, extra_args=['--native-file', config], override_envvars=env)
+                        self.assertIn("Program 'meson-test-old' not found or not executable", cm.exception.output)
+                    else:
+                        self.init(d, extra_args=['--native-file', config], override_envvars=env)
+
     @skipIfNoExecutable('llvm-config')
     def test_config_tool_dep(self):
         # Do the skip at this level to avoid screwing up the cache
@@ -314,7 +415,7 @@ class NativeFileTests(BasePlatformTests):
             self.helper_for_compiler('objc', cb)
         except mesonlib.EnvironmentException as e:
             if 'GCC was not built with support for objective-c' in str(e):
-                raise unittest.SkipTest("GCC doesn't support objective-c, test cannot run")
+                raise SkipTest("GCC doesn't support objective-c, test cannot run")
             raise
 
     @skip_if_not_language('objcpp')
@@ -332,7 +433,7 @@ class NativeFileTests(BasePlatformTests):
             self.helper_for_compiler('objcpp', cb)
         except mesonlib.EnvironmentException as e:
             if 'GCC was not built with support for objective-c++' in str(e):
-                raise unittest.SkipTest("G++ doesn't support objective-c++, test cannot run")
+                raise SkipTest("G++ doesn't support objective-c++, test cannot run")
             raise
 
     @skip_if_not_language('d')
@@ -380,6 +481,16 @@ class NativeFileTests(BasePlatformTests):
                         return 'ifort', 'intel-cl'
                     return 'ifort', 'intel'
                 elif shutil.which('flang'):
+                    # No better idea than copying what mesonbuild/compilers/detect.py
+                    # does, and look at the same help strings.
+                    help_out = subprocess.run(['flang', '--help'], capture_output=True,
+                                              text=True, check=False).stdout
+                    if 'flang LLVM compiler' in help_out:
+                        return 'flang', 'llvm-flang'
+                    out = subprocess.run(['flang', '--version'], capture_output=True,
+                                         text=True, check=False).stdout
+                    if 'flang-new' in out:
+                        return 'flang', 'llvm-flang'
                     return 'flang', 'flang'
                 elif shutil.which('pgfortran'):
                     return 'pgfortran', 'pgi'
@@ -549,6 +660,23 @@ class NativeFileTests(BasePlatformTests):
         else:
             self.fail('Did not find werror in build options?')
 
+    def test_builtin_options_backend(self):
+        # Backend options from the machine file must exist for the backend
+        # that is in use, like those from the command line.
+        if self.backend is not Backend.ninja:
+            raise SkipTest('Test uses options of the Ninja backend')
+        testcase = os.path.join(self.common_test_dir, '1 trivial')
+
+        config = self.helper_create_native_file({'built-in options': {'backend_max_links': 2}})
+        self.init(testcase, extra_args=['--native-file', config])
+        self.assertEqual(self.getconf('backend_max_links'), 2)
+
+        self.new_builddir()
+        config = self.helper_create_native_file({'built-in options': {'backend_startup_project': 'foo'}})
+        with self.assertRaises(subprocess.CalledProcessError) as cm:
+            self.init(testcase, extra_args=['--native-file', config])
+        self.assertIn('Unknown option', cm.exception.stdout)
+
     def test_builtin_options_conf_overrides_env(self):
         testcase = os.path.join(self.common_test_dir, '2 cpp')
         config = self.helper_create_native_file({'built-in options': {'pkg_config_path': '/foo'}})
@@ -581,9 +709,7 @@ class NativeFileTests(BasePlatformTests):
             elif each['name'] == 'sub:default_library':
                 self.assertEqual(each['value'], 'static')
                 found += 1
-        # FIXME: check that the subproject option has beeb added
-        # into augments.
-        self.assertEqual(found, 2, 'Did not find all two sections')
+        self.assertEqual(found, 3, 'Did not find all three sections')
 
     def test_builtin_options_machinefile_overrides_subproject(self):
         # The buildfile says subproject(... default_library: static), the machinefile overrides it

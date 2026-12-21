@@ -168,7 +168,10 @@ from datamodel_code_generator.types import (
     _copy_data_type,
     _hint_null,
     _hints_in_one_string,
+    _uses_default_attr,
     chain_as_tuple,
+    merge_normalized_constraint,
+    strict_number_constraint,
 )
 
 if TYPE_CHECKING:
@@ -619,8 +622,6 @@ def _normalized_constraint_kwargs(
     A constraint that ``drop`` returns an entry for, given its item, keyword, value and normalized form (None where
     ``strict_number_constraint`` leaves it out), goes to ``omitted`` as that entry.
     """
-    from datamodel_code_generator.types import merge_normalized_constraint, strict_number_constraint  # noqa: PLC0415
-
     values: dict[str, Any] = {}
     sources: dict[str, tuple[str, ...]] = {}
     for k, v in constraints.items():
@@ -1053,6 +1054,10 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     @property
     def docstring(self) -> str | None:
         """Get the docstring for this field from its description and/or example."""
+        if type(self.extras) is dict and not (
+            self.use_field_description or self.use_field_description_example or self.use_inline_field_description
+        ):
+            return None
         parts = []
         description = self.extras.get("description")
         if self.use_field_description:
@@ -1146,10 +1151,17 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
     def _build_frozen_render_plan(self) -> FieldRenderPlan | None:
         """Build the render plan the parse freezes for this field at B2, or return None when it renders without one.
 
-        A field that renders from a plan (``_FREEZES_RENDER_PLAN``) builds it from its facts, final at B2, as
-        ``RenderReady`` rebuilds it while it compares or refreshes a frozen plan.
+        A field that renders from a plan (``_FREEZES_RENDER_PLAN``) builds it from its facts, final at B2, reusing a
+        live plan already kept in the parse's memo when its revisions still hold and no custom template can mutate the
+        field, and rebuilding anew while ``RenderReady`` compares or refreshes a frozen plan.
         """
-        return self._build_render_plan() if self._FREEZES_RENDER_PLAN else None
+        if not self._FREEZES_RENDER_PLAN:
+            return None
+        if (self.parent is None or self.parent.custom_template_dir is None) and (
+            type(self.data_type) is DataType or _model_package_class(type(self.data_type))
+        ):
+            return live_render_plan(self)
+        return self._build_render_plan()
 
     def _render_inputs(self) -> RenderInputs:
         """Return what the field's render plan reads from the field, to compare when it renders (``RenderReady``)."""
@@ -1356,8 +1368,6 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         and takes every field value in ``values`` when it is made, so no caller finishes it by hand. A copy given
         ``extras`` or ``default`` owns those instead of a copy of this field's.
         """
-        from datamodel_code_generator.types import _copy_data_type  # noqa: PLC0415
-
         copied_data_type = data_type or _copy_data_type(self.data_type, register_references=register_references)
         update: dict[str, Any] = {"data_type": copied_data_type, "parent": None}
         if "extras" not in values:
@@ -1760,7 +1770,10 @@ class _FieldRender:
         view = _plan_view(field, ready)
         if (known := field.WRITES_NO_CALL_WITHOUT_PLAN) is not None and (
             kept := memo.derived(
-                MemoTable.FIELD_IMPORTS, field, (_WITHOUT_PLAN, view), lambda: field.imports if known(field) else None
+                MemoTable.FIELD_IMPORTS,
+                field,
+                (_WITHOUT_PLAN, view),
+                lambda: field.imports if known(field) else None,
             )
         ) is not None:
             return kept
@@ -2305,7 +2318,7 @@ class TemplateBase(ABC):
 
     @abstractmethod
     def render(self) -> str:
-        """Render the template to a string."""
+        """Render the Jinja2 template with subclass-supplied context variables."""
         raise NotImplementedError
 
     def _render(self, *args: Any, **kwargs: Any) -> str:
@@ -4265,9 +4278,25 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
     @property
     def rendered_fields(self) -> list[DataModelFieldBase | _RenderedDataModelField]:
         """Return fields with docstrings prepared for built-in templates."""
+        if not (fields := _class_body_fields(self)):
+            return []
+        if "_format_docstring" not in self.__dict__ and _uses_default_attr(
+            type(self), DataModel, "_format_docstring", "use_single_line_docstring"
+        ):
+            single_line = self.use_single_line_docstring
+            indent = self.FIELD_DOCSTRING_INDENT
+            return [
+                _RenderedDataModelField(
+                    field,
+                    format_docstring(docstring, indent, use_single_line_docstring=single_line)
+                    if (docstring := field.docstring)
+                    else "",
+                )
+                for field in fields
+            ]
         return [
             _RenderedDataModelField(field, self._format_docstring(field.docstring, self.FIELD_DOCSTRING_INDENT))
-            for field in _class_body_fields(self)
+            for field in fields
         ]
 
 

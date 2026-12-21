@@ -15,6 +15,14 @@ from .users import (
     UsersResourceWithStreamingResponse,
     AsyncUsersResourceWithStreamingResponse,
 )
+from .views import (
+    ViewsResource,
+    AsyncViewsResource,
+    ViewsResourceWithRawResponse,
+    AsyncViewsResourceWithRawResponse,
+    ViewsResourceWithStreamingResponse,
+    AsyncViewsResourceWithStreamingResponse,
+)
 from ...types import (
     session_create_params,
     session_update_params,
@@ -52,6 +60,10 @@ __all__ = ["SessionsResource", "AsyncSessionsResource"]
 
 
 class SessionsResource(SyncAPIResource):
+    @cached_property
+    def views(self) -> ViewsResource:
+        return ViewsResource(self._client)
+
     @cached_property
     def users(self) -> UsersResource:
         return UsersResource(self._client)
@@ -801,12 +813,32 @@ class SessionsResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> Session:
         """
-        Updates supplied fields and returns the refreshed resource without optional run
-        statistics. Omitted fields remain unchanged. Null clears description,
-        default_dataset_id, end_time, or extra. Extra merges top-level keys; null values
-        remove keys.
+        Updates the supplied fields of a tracing project or experiment and returns the
+        refreshed project without optional run statistics. Omitted fields remain
+        unchanged. Null clears description, default_dataset_id, end_time, or extra.
+        Extra merges top-level keys; null values remove keys.
 
         Args:
+          default_dataset_id: The project's default dataset, used when adding its runs to a dataset. Null
+              clears it.
+
+          description: Project description. Null clears it.
+
+          end_time: When the project ended, as an ISO 8601 timestamp. Null clears it.
+
+          extra: Project metadata. Its top-level keys are merged into the existing value; a key
+              set to null is removed. Null clears all of it.
+
+          longlived_ttl_days: Retention in days for traces while trace_tier is LONG_LIVED. One of the
+              deployment's allowed values (allowed_longlived_ttl_days in /info). The value is
+              kept while trace_tier is SHORT_LIVED. Null means the project uses the workspace
+              retention.
+
+          name: New project name. Cannot be null.
+
+          trace_tier: Retention tier for new traces: LONG_LIVED or SHORT_LIVED. Changing it requires
+              the permission to increase or decrease the project's trace tier.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -839,6 +871,10 @@ class SessionsResource(SyncAPIResource):
 
 
 class AsyncSessionsResource(AsyncAPIResource):
+    @cached_property
+    def views(self) -> AsyncViewsResource:
+        return AsyncViewsResource(self._client)
+
     @cached_property
     def users(self) -> AsyncUsersResource:
         return AsyncUsersResource(self._client)
@@ -1590,12 +1626,32 @@ class AsyncSessionsResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> Session:
         """
-        Updates supplied fields and returns the refreshed resource without optional run
-        statistics. Omitted fields remain unchanged. Null clears description,
-        default_dataset_id, end_time, or extra. Extra merges top-level keys; null values
-        remove keys.
+        Updates the supplied fields of a tracing project or experiment and returns the
+        refreshed project without optional run statistics. Omitted fields remain
+        unchanged. Null clears description, default_dataset_id, end_time, or extra.
+        Extra merges top-level keys; null values remove keys.
 
         Args:
+          default_dataset_id: The project's default dataset, used when adding its runs to a dataset. Null
+              clears it.
+
+          description: Project description. Null clears it.
+
+          end_time: When the project ended, as an ISO 8601 timestamp. Null clears it.
+
+          extra: Project metadata. Its top-level keys are merged into the existing value; a key
+              set to null is removed. Null clears all of it.
+
+          longlived_ttl_days: Retention in days for traces while trace_tier is LONG_LIVED. One of the
+              deployment's allowed values (allowed_longlived_ttl_days in /info). The value is
+              kept while trace_tier is SHORT_LIVED. Null means the project uses the workspace
+              retention.
+
+          name: New project name. Cannot be null.
+
+          trace_tier: Retention tier for new traces: LONG_LIVED or SHORT_LIVED. Changing it requires
+              the permission to increase or decrease the project's trace tier.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -1677,6 +1733,10 @@ class SessionsResourceWithRawResponse:
         )
 
     @cached_property
+    def views(self) -> ViewsResourceWithRawResponse:
+        return ViewsResourceWithRawResponse(self._sessions.views)
+
+    @cached_property
     def users(self) -> UsersResourceWithRawResponse:
         return UsersResourceWithRawResponse(self._sessions.users)
 
@@ -1729,6 +1789,10 @@ class AsyncSessionsResourceWithRawResponse:
         self.update_v2 = async_to_raw_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def views(self) -> AsyncViewsResourceWithRawResponse:
+        return AsyncViewsResourceWithRawResponse(self._sessions.views)
 
     @cached_property
     def users(self) -> AsyncUsersResourceWithRawResponse:
@@ -1785,6 +1849,10 @@ class SessionsResourceWithStreamingResponse:
         )
 
     @cached_property
+    def views(self) -> ViewsResourceWithStreamingResponse:
+        return ViewsResourceWithStreamingResponse(self._sessions.views)
+
+    @cached_property
     def users(self) -> UsersResourceWithStreamingResponse:
         return UsersResourceWithStreamingResponse(self._sessions.users)
 
@@ -1837,6 +1905,10 @@ class AsyncSessionsResourceWithStreamingResponse:
         self.update_v2 = async_to_streamed_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def views(self) -> AsyncViewsResourceWithStreamingResponse:
+        return AsyncViewsResourceWithStreamingResponse(self._sessions.views)
 
     @cached_property
     def users(self) -> AsyncUsersResourceWithStreamingResponse:

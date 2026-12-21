@@ -2,7 +2,7 @@
 # Copyright 2016-2021 The Meson development team
 
 import os
-import shutil
+import subprocess
 import unittest
 import platform
 
@@ -14,7 +14,9 @@ from mesonbuild.mesonlib import MesonException
 
 
 from .baseplatformtests import BasePlatformTests
-from .helpers import *
+from .helpers import (
+    skipIfNoPkgconfig, skipIfNoExecutable
+)
 
 class BaseLinuxCrossTests(BasePlatformTests):
     # Don't pass --libdir when cross-compiling. We have tests that
@@ -23,9 +25,22 @@ class BaseLinuxCrossTests(BasePlatformTests):
 
 
 def should_run_cross_arm_tests():
-    return shutil.which('armv7l-unknown-linux-gnueabihf-gcc') and not platform.machine().lower().startswith('arm')
+    if is_windows():
+        return False
 
-@unittest.skipUnless(not is_windows() and should_run_cross_arm_tests(), "requires ability to cross compile to ARM")
+    if not platform.machine().lower().startswith('arm'):
+        return False
+
+    try:
+        # Check by calling the compiler rather than just checking that
+        # the file exists.  The compiler binary could be a symlink to
+        # ccache, in which case it will appear to exist but will fail
+        # when called.
+        return subprocess.call(['armv7l-unknown-linux-gnueabihf-gcc', '--version'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    except FileNotFoundError:
+        return False
+
+@unittest.skipUnless(should_run_cross_arm_tests(), "requires ability to cross compile to ARM")
 class LinuxCrossArmTests(BaseLinuxCrossTests):
     '''
     Tests that cross-compilation to Linux/ARM works
@@ -106,7 +121,7 @@ class LinuxCrossArmTests(BaseLinuxCrossTests):
             if i['name'] == 'libdir':
                 self.assertEqual(i['value'], 'lib')
                 return
-        self.assertTrue(False, 'Option libdir not in introspect data.')
+        self.fail('Option libdir not in introspect data.')
 
     def test_cross_libdir_subproject(self):
         # Guard against a regression where calling "subproject"
@@ -117,7 +132,7 @@ class LinuxCrossArmTests(BaseLinuxCrossTests):
             if i['name'] == 'libdir':
                 self.assertEqual(i['value'], 'fuf')
                 return
-        self.assertTrue(False, 'Libdir specified on command line gets reset.')
+        self.fail('Libdir specified on command line gets reset.')
 
     def test_std_remains(self):
         # C_std defined in project options must be in effect also when cross compiling.
@@ -151,9 +166,19 @@ class LinuxCrossArmTests(BaseLinuxCrossTests):
 
 
 def should_run_cross_mingw_tests():
-    return shutil.which('x86_64-w64-mingw32-gcc') and not (is_windows() or is_cygwin())
+    if is_windows() or is_cygwin():
+        return False
 
-@unittest.skipUnless(not is_windows() and should_run_cross_mingw_tests(), "requires ability to cross compile with MinGW")
+    try:
+        # Check by calling the compiler rather than just checking that
+        # the file exists.  The compiler binary could be a symlink to
+        # ccache, in which case it will appear to exist but will fail
+        # when called.
+        return subprocess.call(['x86_64-w64-mingw32-gcc', '--version'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    except FileNotFoundError:
+        return False
+
+@unittest.skipUnless(should_run_cross_mingw_tests(), "requires ability to cross compile with MinGW")
 class LinuxCrossMingwTests(BaseLinuxCrossTests):
     '''
     Tests that cross-compilation to Windows/MinGW works
@@ -214,3 +239,40 @@ class LinuxCrossMingwTests(BaseLinuxCrossTests):
             '-Dbuild.pkg_config_path=' + os.path.join(testdir, 'build_extra_path'),
             '-Dpkg_config_path=' + os.path.join(testdir, 'host_extra_path'),
         ])
+
+
+def should_run_sdcc_tests():
+    try:
+        return subprocess.call(['sdcc', '--version'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    except FileNotFoundError:
+        return False
+
+@unittest.skipUnless(should_run_sdcc_tests(), "requires SDCC")
+class SdccCrossTests(BaseLinuxCrossTests):
+    '''
+    Tests that cross-compilation with SDCC works
+    '''
+
+    def setUp(self):
+        super().setUp()
+        self.meson_cross_files = [os.path.join(self.src_root, 'cross', 'sdcc-mcs51.txt')]
+
+    def test_debug_file(self):
+        '''
+        SDCC only writes the .cdb when the link gets --debug as well, so a
+        debug executable has to pass it there and declare the .cdb as an output.
+        '''
+        testdir = os.path.join(self.unit_test_dir, '147 sdcc debug file')
+        self.init(testdir, extra_args=['-Ddebug=true'])
+        self.build()
+        self.assertPathExists(os.path.join(self.builddir, 'prog.cdb'))
+        self.assertPathDoesNotExist(os.path.join(self.builddir, 'nodebug.cdb'))
+        with open(os.path.join(self.builddir, 'build.ninja'), encoding='utf-8') as f:
+            self.assertRegex(f.read(), r'build prog\.ihx \| prog\.cdb: ')
+
+    def test_no_debug_file(self):
+        testdir = os.path.join(self.unit_test_dir, '147 sdcc debug file')
+        self.init(testdir, extra_args=['-Ddebug=false'])
+        self.build()
+        self.assertPathExists(os.path.join(self.builddir, 'prog.ihx'))
+        self.assertPathDoesNotExist(os.path.join(self.builddir, 'prog.cdb'))

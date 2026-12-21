@@ -21,38 +21,85 @@ import unittest
 import mesonbuild.mlog
 import mesonbuild.depfile
 import mesonbuild.dependencies.base
+import mesonbuild.dependencies.dev
 import mesonbuild.dependencies.factory
 import mesonbuild.envconfig
 import mesonbuild.environment
+import mesonbuild.modules.cuda
 import mesonbuild.modules.gnome
+import mesonbuild.scripts.depfixer
 import mesonbuild.scripts.env2mfile
+import mesonbuild.scripts.symbolextractor
 from mesonbuild import coredata
-from mesonbuild.compilers.c import ClangCCompiler, GnuCCompiler, VisualStudioCCompiler
-from mesonbuild.compilers.compilers import Compiler, CompileCheckMode, ManyInOneLinkerOptionStyle
-from mesonbuild.compilers.cpp import VisualStudioCPPCompiler
-from mesonbuild.compilers.d import DmdDCompiler
+from mesonbuild.compilers import Compiler
+from mesonbuild.compilers.c import ClangCCompiler, GnuCCompiler, QccCCompiler, VisualStudioCCompiler
+from mesonbuild.compilers.compilers import CompileCheckMode, ManyInOneLinkerOptionStyle
+from mesonbuild.compilers.cpp import ClangCPPCompiler, GnuCPPCompiler, VisualStudioCPPCompiler, QccCPPCompiler
+from mesonbuild.compilers.objcpp import ClangObjCPPCompiler, GnuObjCPPCompiler
+from mesonbuild.compilers.d import DmdDCompiler, LLVMDCompiler
+from mesonbuild.compilers.cuda import CudaCompiler
 from mesonbuild.compilers.detect import detect_c_compiler
 from mesonbuild.compilers.mixins.visualstudio import MSVCCompiler, ClangClCompiler
 from mesonbuild.linkers import linkers
-from mesonbuild.interpreterbase import typed_pos_args, InvalidArguments, ObjectHolder
-from mesonbuild.interpreterbase import typed_pos_args, InvalidArguments, typed_kwargs, ContainerTypeInfo, KwargInfo
+from mesonbuild.interpreterbase import (
+    ObjectHolder, DefaultObject, InvalidArguments, TypedArgs, ContainerTypeInfo,
+    KwargInfo, PosArgInfo, VarArgInfo,
+)
 from mesonbuild.mesonlib import (
-    LibType, MachineChoice, PerMachine, SimpleABC, Version, is_windows, is_osx,
+    EnvironmentVariables, FileMode, LibType, MachineChoice, SimpleABC, Version, is_windows, is_osx,
     is_cygwin, is_openbsd, search_version, MesonException, EnvironmentException, python_command,
     version_check_to_range,
 )
-from mesonbuild.options import OptionKey
-from mesonbuild.interpreter.type_checking import in_set_validator, NoneType
+from mesonbuild.options import OptionKey, UserBooleanOption
+from mesonbuild.interpreter.type_checking import (
+    STR_PARG, INT_PARG, BOOL_PARG, STR_OARG, INT_OARG, STR_VARG,
+    INSTALL_MODE_KW, in_set_validator, NoneType, _pkgconfig_define_feature_validator,
+)
 from mesonbuild.dependencies.pkgconfig import PkgConfigDependency, PkgConfigInterface, PkgConfigCLI
+from mesonbuild.minstall import DirMaker
 from mesonbuild.programs import ExternalProgram
 import mesonbuild.modules.pkgconfig
-from mesonbuild import utils
 
 from run_tests import get_fake_env, get_fake_options
 
-from .helpers import *
+from .helpers import IS_CI, chdir, skipIfNoPkgconfig
 
 class InternalTests(unittest.TestCase):
+
+    def test_cached_compiler_environment(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            old_env = get_fake_env(bdir=tmpdir)
+            for machine in MachineChoice:
+                linker = linkers.GnuBFDDynamicLinker(['ld'], old_env, machine, None, [])
+                cpp = GnuCPPCompiler([], ['c++'], '12.0', machine, old_env, linker=linker)
+                cpp.get_preprocessor()
+                with mock.patch.object(cpp, 'get_default_include_dirs', return_value=[]):
+                    cuda = CudaCompiler([], ['nvcc'], '12.0', machine, cpp, old_env, linker=linker)
+                old_env.coredata.compilers[machine]['cuda'] = cuda
+            old_env.dump_coredata()
+
+            env = get_fake_env(bdir=tmpdir)
+            self.assertFalse(env.first_invocation)
+            for machine in MachineChoice:
+                cuda = env.coredata.compilers[machine]['cuda']
+                self.assertIsNot(cuda, old_env.coredata.compilers[machine]['cuda'])
+                cpp = cuda.host_compiler
+                for compiler in (cuda, cpp, cpp.get_preprocessor()):
+                    self.assertIs(compiler.environment, env)
+                    self.assertIs(compiler.linker.environment, env)
+
+    @unittest.skipIf(is_windows() or is_cygwin() or os.geteuid() == 0, 'needs a directory the test user cannot traverse')
+    def test_cmake_user_registry_unreadable_home(self):
+        from mesonbuild.dependencies.cmake import CMakeDependency
+        with tempfile.TemporaryDirectory() as tmpdir:
+            home = Path(tmpdir) / 'home'
+            (home / '.cmake' / 'packages' / 'Foo').mkdir(parents=True)
+            with mock.patch.dict(os.environ, {'HOME': str(home)}):
+                self.assertTrue(CMakeDependency._in_cmake_user_registry('Foo', 'foo'))
+                self.assertFalse(CMakeDependency._in_cmake_user_registry('Bar', 'bar'))
+                home.chmod(0)
+                CMakeDependency._cached_isdir.cache_clear()
+                self.assertFalse(CMakeDependency._in_cmake_user_registry('Foo', 'foo'))
 
     def test_cmake_skip_compiler_test_invalid(self):
         properties = mesonbuild.envconfig.Properties({'cmake_skip_compiler_test': True})
@@ -60,6 +107,25 @@ class InternalTests(unittest.TestCase):
                 EnvironmentException,
                 '"True" is not a valid value for cmake_skip_compiler_test'):
             properties.get_cmake_skip_compiler_test()
+
+    def test_environment_variables_merge_can_use_env(self):
+        # Only set(): the merged env can still be passed via /usr/bin/env
+        env = EnvironmentVariables({'CC': 'cc'})
+        env.merge(EnvironmentVariables({'FOO': 'bar'}))
+        self.assertTrue(env.can_use_env)
+
+        # append()/prepend() need the inherited value, so merging them in must
+        # disable the shortcut
+        for method, expected in (('append', ['/existing', '/build']),
+                                 ('prepend', ['/build', '/existing'])):
+            with self.subTest(method=method):
+                other = EnvironmentVariables()
+                getattr(other, method)('LD_LIBRARY_PATH', ['/build'])
+                env = EnvironmentVariables({'CC': 'cc'})
+                env.merge(other)
+                self.assertFalse(env.can_use_env)
+                result = env.get_env({'LD_LIBRARY_PATH': '/existing'})
+                self.assertEqual(result['LD_LIBRARY_PATH'], os.pathsep.join(expected))
 
     def test_machine_info_is_ohos(self):
         def machine(system: str, subsystem: str) -> mesonbuild.envconfig.MachineInfo:
@@ -77,8 +143,101 @@ class InternalTests(unittest.TestCase):
         # A non-Android system with an 'ohos' subsystem is not OHOS either.
         self.assertFalse(machine('linux', 'ohos').is_ohos())
 
+    def test_get_env_for_paths(self):
+        machines = {
+            system: mesonbuild.envconfig.MachineInfo(
+                system=system, cpu_family='x86_64', cpu='x86_64',
+                endian='little', kernel=None, subsystem=None)
+            for system in ('linux', 'windows', 'cygwin', 'darwin')
+        }
+
+        env = get_fake_env()
+
+        # Cross-compiling to Windows from a non-Windows build machine: Wine
+        # is used to run host binaries. 'extra_paths' (PATH-only entries,
+        # e.g. an executable's own directory) must still end up in WINEPATH
+        # too, so that "wine foo.exe" can find any DLLs sitting next to it,
+        # in addition to being in PATH itself (so "foo.exe" can be run
+        # directly via wine-binfmt, and so bash completion works). Callers
+        # such as Backend.get_devenv() rely on this to be able to put
+        # Windows DLL search directories into 'extra_paths' and still have
+        # them reach WINEPATH.
+        with self.subTest('cross-compiling to windows via wine'):
+            env.machines.build = machines['linux']
+            env.machines.host = machines['windows']
+            envvars = env.get_env_for_paths({'/lib/dir'}, {'/dll/dir'}).get_env({})
+            self.assertIn('WINEPATH', envvars)
+            self.assertIn('/lib/dir', envvars['WINEPATH'])
+            self.assertIn('/dll/dir', envvars['WINEPATH'])
+            self.assertIn('PATH', envvars)
+            self.assertIn('/dll/dir', envvars['PATH'])
+            self.assertNotIn('LD_LIBRARY_PATH', envvars)
+            self.assertNotIn('DYLD_LIBRARY_PATH', envvars)
+
+        # Natively building/running on Windows (build == host == windows, so
+        # need_wine is False): there is no WINEPATH, and library_paths is
+        # merged into extra_paths so everything ends up in PATH, since
+        # Windows has no rpath equivalent.
+        with self.subTest('native windows'):
+            env.machines.build = machines['windows']
+            env.machines.host = machines['windows']
+            envvars = env.get_env_for_paths({'/lib/dir'}, {'/dll/dir'}).get_env({})
+            self.assertNotIn('WINEPATH', envvars)
+            self.assertIn('PATH', envvars)
+            self.assertIn('/lib/dir', envvars['PATH'])
+            self.assertIn('/dll/dir', envvars['PATH'])
+
+        # Cygwin behaves like Windows here (no rpath), but is a distinct
+        # 'system' from 'windows', so it needs its own check of the `or
+        # host.is_cygwin()` branch. A Cygwin host also does not trigger
+        # need_wine (Wine cannot run Cygwin binaries), even when
+        # cross-compiling from a non-Windows build machine.
+        with self.subTest('cygwin'):
+            env.machines.build = machines['linux']
+            env.machines.host = machines['cygwin']
+            envvars = env.get_env_for_paths({'/lib/dir'}, {'/dll/dir'}).get_env({})
+            self.assertNotIn('WINEPATH', envvars)
+            self.assertIn('PATH', envvars)
+            self.assertIn('/lib/dir', envvars['PATH'])
+            self.assertIn('/dll/dir', envvars['PATH'])
+
+        # On Darwin, rpath works, so library_paths and extra_paths are kept
+        # separate instead of being merged: library_paths only need
+        # DYLD_LIBRARY_PATH as a fallback and are not also added to PATH.
+        with self.subTest('darwin'):
+            env.machines.build = machines['darwin']
+            env.machines.host = machines['darwin']
+            envvars = env.get_env_for_paths({'/lib/dir'}, {'/dll/dir'}).get_env({})
+            self.assertNotIn('WINEPATH', envvars)
+            self.assertIn('DYLD_LIBRARY_PATH', envvars)
+            self.assertIn('/lib/dir', envvars['DYLD_LIBRARY_PATH'])
+            self.assertNotIn('/dll/dir', envvars['DYLD_LIBRARY_PATH'])
+            self.assertIn('PATH', envvars)
+            self.assertIn('/dll/dir', envvars['PATH'])
+            self.assertNotIn('/lib/dir', envvars['PATH'])
+
+        # On Linux (and other Unix-likes), same shape as Darwin but using
+        # LD_LIBRARY_PATH instead.
+        with self.subTest('linux'):
+            env.machines.build = machines['linux']
+            env.machines.host = machines['linux']
+            envvars = env.get_env_for_paths({'/lib/dir'}, {'/dll/dir'}).get_env({})
+            self.assertNotIn('WINEPATH', envvars)
+            self.assertIn('LD_LIBRARY_PATH', envvars)
+            self.assertIn('/lib/dir', envvars['LD_LIBRARY_PATH'])
+            self.assertNotIn('/dll/dir', envvars['LD_LIBRARY_PATH'])
+            self.assertIn('PATH', envvars)
+            self.assertIn('/dll/dir', envvars['PATH'])
+            self.assertNotIn('/lib/dir', envvars['PATH'])
+
+        # Empty inputs should produce no environment variables at all.
+        with self.subTest('empty paths'):
+            envvars = env.get_env_for_paths(set(), set()).get_env({})
+            self.assertEqual(envvars, {})
+
     def test_version_number(self):
         self.assertEqual(search_version('foobar 1.2.3'), '1.2.3')
+        self.assertEqual(search_version('foobar 1.2.3-4and5.6-7-'), '1.2.3-4and5.6-7-')
         self.assertEqual(search_version('1.2.3'), '1.2.3')
         self.assertEqual(search_version('foobar 2016.10.28 1.2.3'), '1.2.3')
         self.assertEqual(search_version('2016.10.28 1.2.3'), '1.2.3')
@@ -94,6 +253,10 @@ class InternalTests(unittest.TestCase):
         self.assertEqual(search_version(r'''(FooBar LLVM-Linux 5.0.0) clang version 21.9.0
 Target: riscv64-unknown-linux-gnu
 Thread model: posix'''), '21.9.0')
+        self.assertEqual(search_version(r'''Ubuntu clang version 14.0.0-1ubuntu1.1
+Target: x86_64-pc-linux-gnu
+Thread model: posix
+InstalledDir: /usr/bin'''), '14.0.0-1ubuntu1.1')
 
         # Literal output of mvn
         self.assertEqual(search_version(r'''\
@@ -295,6 +458,91 @@ Thread model: posix'''), '21.9.0')
         self.assertEqual(l, ['-Lfoodir', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath])
 
 
+    def test_objcpp_cpp_rtti(self) -> None:
+        # Objective-C++ shares the cpp_rtti option, so it must produce
+        # the same flags as the matching C++ compiler.
+        # https://github.com/mesonbuild/meson/issues/16189
+        key = OptionKey('cpp_rtti', machine=MachineChoice.HOST)
+        compilers = (
+            (GnuObjCPPCompiler, GnuCPPCompiler),
+            (ClangObjCPPCompiler, ClangCPPCompiler),
+        )
+        for objcpp_cls, cpp_cls in compilers:
+            for value in (True, False):
+                env = get_fake_env()
+                ref = cpp_cls([], ['c++'], 'fake', MachineChoice.HOST, env)
+                for k, o in ref.get_options().items():
+                    if k.name == 'rtti':
+                        o = UserBooleanOption('cpp_rtti', 'Enable RTTI', value)
+                    env.coredata.optstore.add_compiler_option('cpp', k, o)
+                comp = objcpp_cls([], ['c++'], 'fake', MachineChoice.HOST, env)
+                self.assertEqual(comp.form_compileropt_key('rtti'), key)
+                self.assertIn(key, comp.get_options())
+                self.assertEqual(comp.get_option_compile_args(None),
+                                 ref.get_option_compile_args(None))
+
+    def test_msvc_import_std_id(self):
+        env = get_fake_env()
+        linker = linkers.MSVCDynamicLinker(env, MachineChoice.HOST, [])
+        cc = VisualStudioCPPCompiler([], ['cl'], '19.44.35219', MachineChoice.HOST, env, 'x64', linker=linker)
+        std_id = cc.get_import_std_id
+        base = ['/MD', '/nologo', '/utf-8', '/EHsc', '/std:c++latest', '/permissive-']
+
+        # What does not matter to the standard library module
+        for irrelevant in (['-Isome/dir', '/I.'], ['/W4', '/wd4251', '/WX'], ['/Od'], ['/O2'], ['/Z7'],
+                           ['/Fdtarget.pdb', '/Fofile.obj'], ['/showIncludes'], ['/GL', '/Gy'],
+                           ['/DNOMINMAX', '-DFOO=1'], ['file.cpp']):
+            with self.subTest(irrelevant=irrelevant):
+                self.assertEqual(std_id(base + irrelevant), std_id(base))
+
+        # The same arguments in another form
+        self.assertEqual(std_id(reversed(base)), std_id(base))
+        self.assertEqual(std_id(base + base), std_id(base))
+        self.assertEqual(std_id(['-MD', '-nologo', '-utf-8', '-EHsc', '-std:c++latest', '-permissive-']), std_id(base))
+        self.assertEqual(std_id(['/MDd', '/MT'] + base), std_id(base))  # the last C runtime wins
+        self.assertEqual(std_id(base + ['/D_HAS_EXCEPTIONS']), std_id(base + ['/D_HAS_EXCEPTIONS=1']))
+
+        # What matters, as reported by MSVC with the warning C5050
+        for relevant in (['/MDd'], ['/MT'], ['/MTd'], ['/GR-'], ['/fp:fast'], ['/J'], ['/sdl'],
+                         ['/guard:cf'], ['/std:c++20'], ['/openmp'], ['/D_ITERATOR_DEBUG_LEVEL=0'],
+                         ['/D_HAS_EXCEPTIONS=0'], ['/Zc:wchar_t-'], ['/Zp4'], ['/arch:AVX2'], ['/Gz']):
+            with self.subTest(relevant=relevant):
+                self.assertNotEqual(std_id(base + relevant), std_id(base))
+        self.assertNotEqual(std_id([a for a in base if a != '/utf-8']), std_id(base))
+
+        # A module is only valid for the compiler which built it
+        other_version = VisualStudioCPPCompiler([], ['cl'], '19.50.0', MachineChoice.HOST, env, 'x64', linker=linker)
+        self.assertNotEqual(other_version.get_import_std_id(base), std_id(base))
+        other_arch = VisualStudioCPPCompiler([], ['cl'], '19.44.35219', MachineChoice.HOST, env, 'x86', linker=linker)
+        self.assertNotEqual(other_arch.get_import_std_id(base), std_id(base))
+
+        # The arguments are the ones to compile the module with
+        self.assertEqual(cc.get_import_std_args(base + ['/Isome', '/Od', '/D_HAS_EXCEPTIONS']),
+                         ['/D_HAS_EXCEPTIONS=1', '/EHsc', '/MD', '/permissive-', '/std:c++latest', '/utf-8'])
+
+    def test_intel_fortran_standard_args(self):
+        from mesonbuild.compilers.fortran import (
+            IntelFortranCompiler, IntelLLVMFortranCompiler,
+            IntelClFortranCompiler, IntelLLVMClFortranCompiler,
+        )
+        standards = {'none': None, 'legacy': 'none', 'f95': 'f95',
+                     'f2003': 'f03', 'f2008': 'f08', 'f2018': 'f18'}
+        for compiler_class in (IntelFortranCompiler, IntelLLVMFortranCompiler,
+                               IntelClFortranCompiler, IntelLLVMClFortranCompiler):
+            compiler = object.__new__(compiler_class)
+            for standard, value in standards.items():
+                with self.subTest(compiler=compiler_class.id, standard=standard):
+                    if value is None:
+                        expected = []
+                    elif compiler_class is IntelLLVMFortranCompiler:
+                        expected = ['-stand', value]
+                    elif compiler_class is IntelFortranCompiler:
+                        expected = ['-stand=' + value]
+                    else:
+                        expected = ['/stand:' + value]
+                    with mock.patch.object(compiler, 'get_compileropt_value', return_value=standard):
+                        self.assertEqual(compiler.get_option_std_args(None), expected)
+
     def test_compiler_args_class_visualstudio(self):
         env = get_fake_env()
         linker = linkers.MSVCDynamicLinker(env, MachineChoice.HOST, [])
@@ -373,6 +621,23 @@ Thread model: posix'''), '21.9.0')
         self.assertEqual(ClangClCompiler.unix_args_to_native(['-idirafter', 'foo']), ['/clang:-idirafterfoo'])
         self.assertEqual(ClangClCompiler.unix_args_to_native(['-iquote', 'foo']), ['/clang:-iquotefoo'])
 
+    def test_d_unix_args_to_native(self):
+        env = get_fake_env()
+        linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+        dmd = DmdDCompiler([], 'fake', MachineChoice.HOST, env, 'arch', linker=linker)
+        ldc = LLVMDCompiler([], 'fake', MachineChoice.HOST, env, 'arch', linker=linker)
+
+        for comp in (dmd, ldc):
+            with self.subTest(compiler=comp.id):
+                self.assertEqual(
+                    comp.unix_args_to_native(['/usr/lib/libfoo.so', 'libbar.so', 'libbaz.a', 'libqux.lib']),
+                    ['-L=/usr/lib/libfoo.so', '-L=libbar.so', '-L=libbaz.a', '-L=libqux.lib']
+                )
+                self.assertEqual(
+                    comp.unix_args_to_native(['-lfoo', '-L/usr/local/lib', '-pthread', '-Wl,-rpath=/foo']),
+                    ['-L=-lfoo', '-L=-L/usr/local/lib', '-L=-rpath=/foo']
+                )
+
     def _fake_msvc_cc(self, cflags='-DCFLAG', ldflags='/SUBSYSTEM:CONSOLE'):
         with mock.patch.dict(os.environ, {'CFLAGS': cflags, 'LDFLAGS': ldflags}):
             env = get_fake_env()
@@ -407,7 +672,22 @@ Thread model: posix'''), '21.9.0')
         # external compile args are passed to the compiler, not to the linker
         self.assertNotIn('-DCFLAG', largs)
         self.assertEqual(args.count('-DCFLAG'), 1, args)
+        # linking, so name the executable with /Fe even if it is not a .exe
         self.assertIn('/Fet.exe', args)
+        dll_args, _ = cc._sanity_check_compile_args('t.c', 't.dll')
+        self.assertIn('/Fet.dll', dll_args)
+
+    def test_sanity_check_args_msvc_compile_only(self):
+        cc = self._fake_msvc_cc()
+        cc.is_cross = True
+        with mock.patch.object(cc.environment, 'has_exe_wrapper', lambda: False):
+            args, largs = cc._sanity_check_compile_args('t.c', 't.exe')
+        # not linking: no linker arguments at all, and the output is an object
+        self.assertEqual(largs, [])
+        self.assertNotIn('/link', args)
+        self.assertNotIn('/SUBSYSTEM:CONSOLE', args)
+        self.assertIn('/Fot.exe', args)
+        self.assertIn(cc.get_compile_only_args()[0], args)
 
     def test_sanity_check_args_gnu(self):
         cc = self._fake_gnu_cc()
@@ -447,47 +727,265 @@ Thread model: posix'''), '21.9.0')
 
     def test_compiler_args_class_gnuld(self):
         ## Test --start/end-group
-        env = get_fake_env()
-        linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
-        gcc = GnuCCompiler([], [], 'fake', MachineChoice.HOST, env, linker=linker)
-        ## Ensure that the fake compiler is never called by overriding the relevant function
-        gcc.get_default_include_dirs = lambda: ['/usr/include', '/usr/share/include', '/usr/local/include']
-        ## Test that 'direct' append and extend works
-        l = gcc.compiler_args(['-Lfoodir', '-lfoo'])
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo'])
-        # Direct-adding a library and a libpath appends both correctly
-        l.extend_direct(['-Lbardir', '-lbar'])
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-Wl,--end-group'])
-        # Direct-adding the same library again still adds it
-        l.append_direct('-lbar')
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', '-Wl,--end-group'])
-        # Direct-adding with absolute path deduplicates
-        abspath = str(Path('/libbaz.a').resolve())
-        l.append_direct(abspath)
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group'])
-        # Adding libbaz again does nothing
-        l.append_direct(abspath)
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group'])
-        # Adding a non-library argument doesn't include it in the group
-        l += ['-Lfoo', '-Wl,--export-dynamic']
-        self.assertEqual(l.to_native(copy=True), ['-Lfoo', '-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group', '-Wl,--export-dynamic'])
-        # -Wl,-lfoo is detected as a library and gets added to the group
-        l.append('-Wl,-ldl')
-        self.assertEqual(l.to_native(copy=True), ['-Lfoo', '-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--export-dynamic', '-Wl,-ldl', '-Wl,--end-group'])
+        # QccCCompiler shares GnuCCompiler's GNU-linker group/dedup handling
+        # unmodified, so it must behave identically here.
+        for cls in (GnuCCompiler, QccCCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+                gcc = cls([], [], 'fake', MachineChoice.HOST, env, linker=linker)
+                ## Ensure that the fake compiler is never called by overriding the relevant function
+                gcc.get_default_include_dirs = mock.Mock(return_value=['/usr/include', '/usr/share/include', '/usr/local/include'])
+                ## Test that 'direct' append and extend works
+                l = gcc.compiler_args(['-Lfoodir', '-lfoo'])
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo'])
+                # Direct-adding a library and a libpath appends both correctly
+                l.extend_direct(['-Lbardir', '-lbar'])
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-Wl,--end-group'])
+                # Direct-adding the same library again still adds it
+                l.append_direct('-lbar')
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', '-Wl,--end-group'])
+                # Direct-adding with absolute path deduplicates
+                abspath = str(Path('/libbaz.a').resolve())
+                l.append_direct(abspath)
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group'])
+                # Adding libbaz again does nothing
+                l.append_direct(abspath)
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group'])
+                # Adding a non-library argument doesn't include it in the group
+                l += ['-Lfoo', '-Wl,--export-dynamic']
+                self.assertEqual(l.to_native(copy=True), ['-Lfoo', '-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--end-group', '-Wl,--export-dynamic'])
+                # -Wl,-lfoo is detected as a library and gets added to the group
+                l.append('-Wl,-ldl')
+                self.assertEqual(l.to_native(copy=True), ['-Lfoo', '-Lfoodir', '-Wl,--start-group', '-lfoo', '-Lbardir', '-lbar', '-lbar', abspath, '-Wl,--export-dynamic', '-Wl,-ldl', '-Wl,--end-group'])
 
     def test_compiler_args_remove_system(self):
         ## Test --start/end-group
-        env = get_fake_env()
-        linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
-        gcc = GnuCCompiler([], [], 'fake', MachineChoice.HOST, env, linker=linker)
-        ## Ensure that the fake compiler is never called by overriding the relevant function
-        gcc.get_default_include_dirs = lambda: ['/usr/include', '/usr/share/include', '/usr/local/include']
-        ## Test that 'direct' append and extend works
-        l = gcc.compiler_args(['-Lfoodir', '-lfoo'])
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo'])
-        ## Test that to_native removes all system includes
-        l += ['-isystem/usr/include', '-isystem=/usr/share/include', '-DSOMETHING_IMPORTANT=1', '-isystem', '/usr/local/include']
-        self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo', '-DSOMETHING_IMPORTANT=1'])
+        # See test_compiler_args_class_gnuld for why QccCCompiler is included
+        # here too.
+        for cls in (GnuCCompiler, QccCCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+                gcc = cls([], [], 'fake', MachineChoice.HOST, env, linker=linker)
+                ## Ensure that the fake compiler is never called by overriding the relevant function
+                gcc.get_default_include_dirs = mock.Mock(return_value=['/usr/include', '/usr/share/include', '/usr/local/include'])
+                ## Test that 'direct' append and extend works
+                l = gcc.compiler_args(['-Lfoodir', '-lfoo'])
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo'])
+                ## Test that to_native removes all system includes
+                l += ['-isystem/usr/include', '-isystem=/usr/share/include', '-DSOMETHING_IMPORTANT=1', '-isystem', '/usr/local/include']
+                self.assertEqual(l.to_native(copy=True), ['-Lfoodir', '-lfoo', '-DSOMETHING_IMPORTANT=1'])
+
+    def test_qnx_platform_disables_pthread_flags(self):
+        # Threading is a platform property (QNX's libc includes pthreads)
+        # handled via MachineInfo.is_qnx() - so this applies to any compiler on QNX.
+        qnx = mesonbuild.envconfig.MachineInfo(
+            system='qnx', cpu_family='x86_64', cpu='x86_64',
+            endian='little', kernel=None, subsystem=None)
+
+        for cls in (GnuCCompiler, QccCCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                env.machines.host = qnx
+                linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+                cc = cls([], [], 'fake', MachineChoice.HOST, env, linker=linker)
+
+                self.assertEqual(cc.thread_flags(), [])
+                self.assertEqual(cc.thread_link_flags(), [])
+
+        # A non-QNX target still gets the normal -pthread.
+        linux = mesonbuild.envconfig.MachineInfo(
+            system='linux', cpu_family='x86_64', cpu='x86_64',
+            endian='little', kernel='linux', subsystem=None)
+        for cls in (GnuCCompiler, QccCCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                env.machines.host = linux
+                linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+                cc = cls([], [], 'fake', MachineChoice.HOST, env, linker=linker)
+
+                self.assertEqual(cc.thread_flags(), ['-pthread'])
+                self.assertEqual(cc.thread_link_flags(), ['-pthread'])
+
+    def test_symbolextractor_dispatches_qnx_to_gnu_syms(self):
+        # QNX ships GNU binutils, so a native QNX build should use the same
+        # readelf/nm-based extraction as Linux/Hurd/Haiku, not dummy_syms()
+        # (which forces a relink every time).
+        se = mesonbuild.scripts.symbolextractor
+        with mock.patch.object(se.mesonlib, 'is_linux', return_value=False), \
+             mock.patch.object(se.mesonlib, 'is_hurd', return_value=False), \
+             mock.patch.object(se.mesonlib, 'is_haiku', return_value=False), \
+             mock.patch.object(se.mesonlib, 'is_qnx', return_value=True), \
+             mock.patch.object(se, 'gnu_syms') as mock_gnu_syms, \
+             mock.patch.object(se, 'dummy_syms') as mock_dummy_syms:
+            options = argparse.Namespace(cross_host=None, builddir='builddir',
+                                         libfilename='lib.so', impfilename='lib.imp',
+                                         outfilename='out.symbols')
+            se.gen_symbols(options)
+            mock_gnu_syms.assert_called_once_with('lib.so', 'out.symbols')
+            mock_dummy_syms.assert_not_called()
+
+    def test_jni_platform_include_dir_qnx(self):
+        # JNI's jni_md.h lives in a per-OS subdirectory of a JDK's include/
+        # dir; QNX-targeting JDKs use 'qnx', matching the lowercase-OS-name
+        # convention used for every other platform here.
+        to_dir = mesonbuild.dependencies.dev.JNISystemDependency.get_platform_include_dir
+
+        def machine(system: str) -> mesonbuild.envconfig.MachineInfo:
+            return mesonbuild.envconfig.MachineInfo(
+                system=system, cpu_family='x86_64', cpu='x86_64',
+                endian='little', kernel=None, subsystem=None)
+
+        self.assertEqual(to_dir(machine('qnx')), 'qnx')
+        self.assertEqual(to_dir(machine('linux')), 'linux')
+        self.assertIsNone(to_dir(machine('some-made-up-os')))
+
+    def test_qcc_dependency_and_coverage_args(self):
+        # qcc/q++ mixin overrides that are pure argument-list transforms and
+        # need no real compiler binary or environment plumbing to exercise.
+        for cls in (QccCCompiler, QccCPPCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                qcc = cls([], [], 'fake', MachineChoice.HOST, env)
+
+                # Plain '-MD'/'-MF'/'-MQ' collide with qcc's own flag meanings; see
+                # get_dependency_gen_args().
+                self.assertEqual(
+                    qcc.get_dependency_gen_args('out.o', 'out.o.d'),
+                    ['-Wc,-MQ,out.o', '-Wc,-MMD', '-Wc,-MP', '-Wc,-MF,out.o.d'])
+
+                self.assertEqual(qcc.get_coverage_args(), ['-fprofile-arcs', '-ftest-coverage'])
+                self.assertEqual(qcc.get_coverage_link_args(), ['-fprofile-arcs', '-ftest-coverage'])
+
+    def test_qcc_runtime_library_auto_link_args(self):
+        # qcc's driver doesn't auto-link the runtime for '-fopenmp',
+        # '-fprofile-generate', or '-fsanitize=<name>' like gcc's driver does.
+        for cls in (QccCCompiler, QccCPPCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+                qcc = cls([], [], 'fake', MachineChoice.HOST, env, linker=linker)
+
+                self.assertEqual(qcc.openmp_link_flags(), ['-fopenmp', '-lgomp'])
+
+                self.assertEqual(qcc.get_profile_generate_args(), ['-fprofile-generate', '-fprofile-arcs'])
+
+                # A trailing forced '-lc' accompanies any linked sanitizer runtime:
+                # on SDP 8.0, libgcc_eh.a's __gthread_once needs pthread_once,
+                # which '-Wl,--as-needed' will otherwise drop from a shared
+                # library link with no other pthread-touching reference.
+                keep_libc = ['-Wl,--no-as-needed', '-lc', '-Wl,--as-needed']
+                self.assertEqual(qcc.sanitizer_link_args(None, ['address']),
+                                 ['-fsanitize=address', '-lasan'] + keep_libc)
+                self.assertEqual(qcc.sanitizer_link_args(None, ['undefined']),
+                                 ['-fsanitize=undefined', '-lubsan'] + keep_libc)
+                self.assertEqual(qcc.sanitizer_link_args(None, ['address', 'leak']),
+                                 ['-fsanitize=address,leak', '-lasan', '-llsan'] + keep_libc)
+                # No libtsan in this SDP, so 'thread' passes through unaugmented,
+                # and since no runtime was linked, '-lc' isn't forced either.
+                self.assertEqual(qcc.sanitizer_link_args(None, ['thread']), ['-fsanitize=thread'])
+                self.assertEqual(qcc.sanitizer_link_args(None, []), [])
+
+    def test_qcc_preprocess_only_args(self):
+        # Bare '-P' is silently dropped by qcc's driver; '-Wp,-P' is required.
+        for cls, suffix in ((QccCCompiler, '-xc'), (QccCPPCompiler, '-xc++')):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                qcc = cls([], [], 'fake', MachineChoice.HOST, env)
+
+                self.assertEqual(qcc.get_preprocess_only_args(), ['-E', '-Wp,-P'])
+                # get_preprocess_to_file_args() builds on get_preprocess_only_args().
+                self.assertEqual(qcc.get_preprocess_to_file_args(), ['-E', '-Wp,-P', suffix])
+
+    def test_pkgconfig_define_feature_validator(self):
+        # One pair is a flat list of two strings, and needs no newer Meson.
+        self.assertEqual(list(_pkgconfig_define_feature_validator([])), [])
+        self.assertEqual(list(_pkgconfig_define_feature_validator(['prefix', '/tmp'])), [])
+        self.assertEqual(len(list(_pkgconfig_define_feature_validator(['prefix', '/tmp', 'libdir', '/x']))), 1)
+
+    def test_dirmaker_makedirs_raises_on_file_conflict(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Create a file where makedirs later expects a directory.
+            conflict = os.path.join(tmpdir, 'bin', 'p11-kit')
+            os.makedirs(os.path.join(tmpdir, 'bin'))
+            with open(conflict, 'w') as f:
+                f.write('')
+            dm = DirMaker(open(os.devnull, 'w'), os.makedirs)
+            # Trying to treat the file as a directory must raise a MesonException
+            # rather than the cryptic FileExistsError from os.makedirs.
+            with self.assertRaises(MesonException) as ctx:
+                dm.makedirs(os.path.join(tmpdir, 'bin', 'p11-kit', 'sub'), exist_ok=True)
+            self.assertIn('p11-kit', str(ctx.exception))
+
+    def test_qcc_unsupported_features_raise(self):
+        # qcc/q++ have no alternate-linker-selection equivalent, so Meson
+        # must refuse it instead of silently emitting a flag known not to work.
+        for cls in (QccCCompiler, QccCPPCompiler):
+            with self.subTest(compiler=cls.__name__):
+                with self.assertRaises(MesonException):
+                    cls.use_linker_args('lld', '1.0')
+
+    def test_qcc_lto_works_but_thinlto_cache_raises(self):
+        # Plain LTO uses GnuCompiler's unmodified flags and needs no
+        # override; ThinLTO's incremental-cache flag is rejected by cc1.
+        for cls in (QccCCompiler, QccCPPCompiler):
+            with self.subTest(compiler=cls.__name__):
+                env = get_fake_env()
+                qcc = cls([], [], '12.2.0', MachineChoice.HOST, env, defines={})
+
+                self.assertEqual(qcc.get_lto_compile_args(threads=0), ['-flto=auto'])
+                self.assertEqual(qcc.get_lto_compile_args(threads=4), ['-flto=4'])
+                self.assertEqual(qcc.get_lto_link_args(threads=0), ['-flto=auto'])
+
+                with self.assertRaises(EnvironmentException):
+                    qcc.get_lto_compile_args(threads=0, thinlto_cache_dir='/tmp/cache')
+                with self.assertRaises(EnvironmentException):
+                    qcc.get_thinlto_cache_args('/tmp/cache')
+
+    def test_qcc_default_include_dirs_uses_double_verbose(self):
+        # qcc/q++ print no banner for plain '-v'; '-vv' is required.
+        with mock.patch('mesonbuild.compilers.mixins.gnu.gnulike_default_include_dirs') as m:
+            m.return_value = ['/usr/include']
+            env = get_fake_env()
+            qcc = QccCCompiler([], ['qcc'], 'fake', MachineChoice.HOST, env)
+            self.assertEqual(qcc.get_default_include_dirs(), ['/usr/include'])
+            self.assertEqual(m.call_args.kwargs.get('verbosity_arg'), '-vv')
+
+    def test_qcc_sanity_check_compile_args(self):
+        # qcc rejects '-c' mixed into an already link-shaped command, so
+        # compile and link modes must stay mutually exclusive.
+
+        # Each subtest gets its own environment and compiler, so neither can
+        # see state left behind by the other.
+        def make_qcc() -> QccCCompiler:
+            env = get_fake_env()
+            linker = linkers.GnuBFDDynamicLinker([], env, MachineChoice.HOST, ManyInOneLinkerOptionStyle('-Wl,', ','), [])
+            qcc = QccCCompiler([], ['qcc'], 'fake', MachineChoice.HOST, env, linker=linker)
+            env.add_lang_args('c', QccCCompiler, MachineChoice.HOST)
+            env.coredata.process_compiler_options('c', qcc, '')
+            return qcc
+
+        # Not cross (or cross with an exe wrapper): a link-shaped command,
+        # source and output named directly, no '-c'.
+        with self.subTest('native'):
+            qcc = make_qcc()
+            self.assertFalse(qcc.is_cross)
+            args, largs = qcc._sanity_check_compile_args('sanity.c', 'sanity.exe')
+            self.assertNotIn('-c', args)
+            self.assertIn('sanity.c', args)
+            self.assertIn('sanity.exe', args)
+            self.assertEqual(largs, [])
+
+        # Cross without an exe wrapper: a compile-only command instead.
+        with self.subTest('cross without exe wrapper'):
+            qcc = make_qcc()
+            qcc.is_cross = True
+            with mock.patch.object(qcc.environment, 'has_exe_wrapper', return_value=False):
+                args, largs = qcc._sanity_check_compile_args('sanity.c', 'sanity.exe')
+            self.assertIn('-c', args)
+            self.assertIn('sanity.c', args)
 
     def test_string_templates_substitution(self):
         dictfunc = mesonbuild.mesonlib.get_filenames_templates_dict
@@ -932,7 +1430,6 @@ Thread model: posix'''), '21.9.0')
             return
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            pkgbin = ExternalProgram('pkg-config', command=['pkg-config'], silent=True)
             env = get_fake_env()
             compiler = detect_c_compiler(env, MachineChoice.HOST)
             env.coredata.compilers.host = {'c': compiler}
@@ -1244,7 +1741,8 @@ Thread model: posix'''), '21.9.0')
                 (['foo.o \\', 'foo.h: bar'], 'foo.h', set({'bar'})),
                 (['foo.o \\', 'foo.h: bar'], 'foo.o', set({'bar'})),
                 # \\ handling
-                (['foo: Program\\ F\\iles\\\\X'], 'foo', set({'Program Files\\X'})),
+                (['foo: Program\\ F\\iles\\\\X'], 'foo',
+                 set({'Program Files/X' if os.path.sep == '\\' else r'Program Files\X'})),
                 # $ handling
                 (['f$o.o: c/b'], 'f$o.o', set({'c/b'})),
                 (['f$$o.o: c/b'], 'f$o.o', set({'c/b'})),
@@ -1253,6 +1751,17 @@ Thread model: posix'''), '21.9.0')
                 (['a: b', 'b: a'], 'b', set({'a', 'b'})),
         ]:
             d = mesonbuild.depfile.DepFile(f)
+            deps = d.get_all_dependencies(target)
+            self.assertEqual(sorted(deps), sorted(expdeps))
+
+    def test_depfile_join_paths(self):
+        for (f, target, expdeps) in [
+                # relative paths
+                (['meson/foo.o  : foo.c'], 'meson/foo.o', set({'/path/to/src/foo.c'})),
+                # absolute paths
+                (['meson/foo.o  : /usr/include/foo.h'], 'meson/foo.o', set({'/usr/include/foo.h'})),
+        ]:
+            d = mesonbuild.depfile.DepFile(f, '/path/to/src')
             deps = d.get_all_dependencies(target)
             self.assertEqual(sorted(deps), sorted(expdeps))
 
@@ -1362,39 +1871,43 @@ Thread model: posix'''), '21.9.0')
         self.assertFalse(errors)
 
     def test_typed_pos_args_types(self) -> None:
-        @typed_pos_args('foo', str, int, bool)
+        @TypedArgs('foo', pos_types=[STR_PARG, INT_PARG, BOOL_PARG])
         def _(obj, node, args: T.Tuple[str, int, bool], kwargs) -> None:
             self.assertIsInstance(args, tuple)
             self.assertIsInstance(args[0], str)
             self.assertIsInstance(args[1], int)
             self.assertIsInstance(args[2], bool)
 
-        _(None, mock.Mock(), ['string', 1, False], None)
+        _(None, mock.Mock(), ['string', 1, False], {})
 
     def test_typed_pos_args_types_invalid(self) -> None:
-        @typed_pos_args('foo', str, int, bool)
+        @TypedArgs('foo', pos_types=[STR_PARG, INT_PARG, BOOL_PARG])
         def _(obj, node, args: T.Tuple[str, int, bool], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 1.0, False], None)
-        self.assertEqual(str(cm.exception), 'foo argument 2 was of type "float" but should have been "int"')
+            _(None, mock.Mock(), ['string', 1.0, False], {})
+        self.assertEqual(str(cm.exception), '"foo" positional argument "2" was of type "float" but should have been "int"')
 
     def test_typed_pos_args_types_wrong_number(self) -> None:
-        @typed_pos_args('foo', str, int, bool)
+        @TypedArgs('foo', pos_types=[STR_PARG, INT_PARG, BOOL_PARG])
         def _(obj, node, args: T.Tuple[str, int, bool], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 1], None)
-        self.assertEqual(str(cm.exception), 'foo takes exactly 3 arguments, but got 2.')
+            _(None, mock.Mock(), ['string', 1], {})
+        self.assertEqual(str(cm.exception), '"foo" takes exactly 3 arguments, but got 2.')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 1, True, True], None)
-        self.assertEqual(str(cm.exception), 'foo takes exactly 3 arguments, but got 4.')
+            _(None, mock.Mock(), ['string', 1, True, True], {})
+        self.assertEqual(str(cm.exception), '"foo" takes exactly 3 arguments, but got 4.')
 
     def test_typed_pos_args_varargs(self) -> None:
-        @typed_pos_args('foo', str, varargs=str)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG,
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
             self.assertIsInstance(args, tuple)
             self.assertIsInstance(args[0], str)
@@ -1402,38 +1915,54 @@ Thread model: posix'''), '21.9.0')
             self.assertIsInstance(args[1][0], str)
             self.assertIsInstance(args[1][1], str)
 
-        _(None, mock.Mock(), ['string', 'var', 'args'], None)
+        _(None, mock.Mock(), ['string', 'var', 'args'], {})
 
     def test_typed_pos_args_varargs_not_given(self) -> None:
-        @typed_pos_args('foo', str, varargs=str)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG,
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
             self.assertIsInstance(args, tuple)
             self.assertIsInstance(args[0], str)
             self.assertIsInstance(args[1], list)
             self.assertEqual(args[1], [])
 
-        _(None, mock.Mock(), ['string'], None)
+        _(None, mock.Mock(), ['string'], {})
 
     def test_typed_pos_args_varargs_invalid(self) -> None:
-        @typed_pos_args('foo', str, varargs=str)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG,
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 'var', 'args', 0], None)
-        self.assertEqual(str(cm.exception), 'foo argument 4 was of type "int" but should have been "str"')
+            _(None, mock.Mock(), ['string', 'var', 'args', 0], {})
+        self.assertEqual(str(cm.exception), '"foo" positional argument "4" was of type "int" but should have been "str"')
 
     def test_typed_pos_args_varargs_invalid_multiple_types(self) -> None:
-        @typed_pos_args('foo', str, varargs=(str, list))
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=VarArgInfo((str, list)),
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 'var', 'args', 0], None)
-        self.assertEqual(str(cm.exception), 'foo argument 4 was of type "int" but should have been one of: "str", "list"')
+            _(None, mock.Mock(), ['string', 'var', 'args', 0], {})
+        self.assertEqual(str(cm.exception), '"foo" positional argument "4" was of type "int" but should have been one of: "str", "list"')
 
     def test_typed_pos_args_max_varargs(self) -> None:
-        @typed_pos_args('foo', str, varargs=str, max_varargs=5)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG.evolve(max_args=5),
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
             self.assertIsInstance(args, tuple)
             self.assertIsInstance(args[0], str)
@@ -1441,95 +1970,135 @@ Thread model: posix'''), '21.9.0')
             self.assertIsInstance(args[1][0], str)
             self.assertIsInstance(args[1][1], str)
 
-        _(None, mock.Mock(), ['string', 'var', 'args'], None)
+        _(None, mock.Mock(), ['string', 'var', 'args'], {})
 
     def test_typed_pos_args_max_varargs_exceeded(self) -> None:
-        @typed_pos_args('foo', str, varargs=str, max_varargs=1)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG.evolve(max_args=1),
+        )
         def _(obj, node, args: T.Tuple[str, T.Tuple[str, ...]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 'var', 'args'], None)
-        self.assertEqual(str(cm.exception), 'foo takes between 1 and 2 arguments, but got 3.')
+            _(None, mock.Mock(), ['string', 'var', 'args'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes between 1 and 2 arguments, but got 3.')
 
     def test_typed_pos_args_min_varargs(self) -> None:
-        @typed_pos_args('foo', varargs=str, max_varargs=2, min_varargs=1)
+        @TypedArgs(
+            'foo',
+            var_types=STR_VARG.evolve(max_args=2, min_args=1),
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
             self.assertIsInstance(args, tuple)
             self.assertIsInstance(args[0], list)
             self.assertIsInstance(args[0][0], str)
             self.assertIsInstance(args[0][1], str)
 
-        _(None, mock.Mock(), ['string', 'var'], None)
+        _(None, mock.Mock(), ['string', 'var'], {})
 
     def test_typed_pos_args_min_varargs_not_met(self) -> None:
-        @typed_pos_args('foo', str, varargs=str, min_varargs=1)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG.evolve(min_args=1),
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string'], None)
-        self.assertEqual(str(cm.exception), 'foo takes at least 2 arguments, but got 1.')
+            _(None, mock.Mock(), ['string'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes at least 2 arguments, but got 1.')
 
     def test_typed_pos_args_min_and_max_varargs_exceeded(self) -> None:
-        @typed_pos_args('foo', str, varargs=str, min_varargs=1, max_varargs=2)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG.evolve(min_args=1, max_args=2),
+        )
         def _(obj, node, args: T.Tuple[str, T.Tuple[str, ...]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', 'var', 'args', 'bar'], None)
-        self.assertEqual(str(cm.exception), 'foo takes between 2 and 3 arguments, but got 4.')
+            _(None, mock.Mock(), ['string', 'var', 'args', 'bar'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes between 2 and 3 arguments, but got 4.')
 
     def test_typed_pos_args_min_and_max_varargs_not_met(self) -> None:
-        @typed_pos_args('foo', str, varargs=str, min_varargs=1, max_varargs=2)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            var_types=STR_VARG.evolve(min_args=1, max_args=2),
+        )
         def _(obj, node, args: T.Tuple[str, T.Tuple[str, ...]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string'], None)
-        self.assertEqual(str(cm.exception), 'foo takes between 2 and 3 arguments, but got 1.')
+            _(None, mock.Mock(), ['string'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes between 2 and 3 arguments, but got 1.')
 
     def test_typed_pos_args_variadic_and_optional(self) -> None:
-        @typed_pos_args('foo', str, optargs=[str], varargs=str, min_varargs=0)
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            opt_types=[STR_OARG],
+            var_types=STR_VARG.evolve(min_args=0),
+        )
         def _(obj, node, args: T.Tuple[str, T.List[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(AssertionError) as cm:
-            _(None, mock.Mock(), ['string'], None)
+            _(None, mock.Mock(), ['string'], {})
         self.assertEqual(
             str(cm.exception),
-            'varargs and optargs not supported together as this would be ambiguous')
+            'Cannot use optional arguments and variadic arguments together due to ambiguity')
 
     def test_typed_pos_args_min_optargs_not_met(self) -> None:
-        @typed_pos_args('foo', str, str, optargs=[str])
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG, STR_PARG],
+            opt_types=[STR_OARG],
+        )
         def _(obj, node, args: T.Tuple[str, T.Optional[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string'], None)
-        self.assertEqual(str(cm.exception), 'foo takes at least 2 arguments, but got 1.')
+            _(None, mock.Mock(), ['string'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes at least 2 arguments, but got 1.')
 
     def test_typed_pos_args_min_optargs_max_exceeded(self) -> None:
-        @typed_pos_args('foo', str, optargs=[str])
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            opt_types=[STR_OARG],
+        )
         def _(obj, node, args: T.Tuple[str, T.Optional[str]], kwargs) -> None:
-            self.assertTrue(False)  # should not be reachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
-            _(None, mock.Mock(), ['string', '1', '2'], None)
-        self.assertEqual(str(cm.exception), 'foo takes at most 2 arguments, but got 3.')
+            _(None, mock.Mock(), ['string', '1', '2'], {})
+        self.assertEqual(str(cm.exception), '"foo" takes at most 2 arguments, but got 3.')
 
     def test_typed_pos_args_optargs_not_given(self) -> None:
-        @typed_pos_args('foo', str, optargs=[str])
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            opt_types=[STR_OARG],
+        )
         def _(obj, node, args: T.Tuple[str, T.Optional[str]], kwargs) -> None:
             self.assertEqual(len(args), 2)
             self.assertIsInstance(args[0], str)
             self.assertEqual(args[0], 'string')
             self.assertIsNone(args[1])
 
-        _(None, mock.Mock(), ['string'], None)
+        _(None, mock.Mock(), ['string'], {})
 
     def test_typed_pos_args_optargs_some_given(self) -> None:
-        @typed_pos_args('foo', str, optargs=[str, int])
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            opt_types=[STR_OARG, INT_OARG],
+        )
         def _(obj, node, args: T.Tuple[str, T.Optional[str], T.Optional[int]], kwargs) -> None:
             self.assertEqual(len(args), 3)
             self.assertIsInstance(args[0], str)
@@ -1538,22 +2107,339 @@ Thread model: posix'''), '21.9.0')
             self.assertEqual(args[1], '1')
             self.assertIsNone(args[2])
 
-        _(None, mock.Mock(), ['string', '1'], None)
+        _(None, mock.Mock(), ['string', '1'], {})
 
     def test_typed_pos_args_optargs_all_given(self) -> None:
-        @typed_pos_args('foo', str, optargs=[str])
+        @TypedArgs(
+            'foo',
+            pos_types=[STR_PARG],
+            opt_types=[STR_OARG],
+        )
         def _(obj, node, args: T.Tuple[str, T.Optional[str]], kwargs) -> None:
             self.assertEqual(len(args), 2)
             self.assertIsInstance(args[0], str)
             self.assertEqual(args[0], 'string')
             self.assertIsInstance(args[1], str)
 
-        _(None, mock.Mock(), ['string', '1'], None)
+        _(None, mock.Mock(), ['string', '1'], {})
+
+    def test_typed_pos_args_since(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                STR_PARG.evolve(
+                    since='1.0',
+                    since_message='It\'s awesome, use it',
+                    deprecated='2.0',
+                    deprecated_message='It\'s terrible, don\'t use it'),
+            ],
+        )
+        def _(obj, node, args: tuple[str], kwargs: dict) -> None:
+            self.assertIsInstance(args[0], str)
+            self.assertEqual(args[0], 'foo')
+
+        with self.subTest('use before available'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=0.1'])}):
+            # With Meson 0.1 it should trigger the "introduced" warning but not the "deprecated" warning
+            _(None, mock.Mock(subproject=''), ['foo'], {})
+            self.assertRegex(out.getvalue(), r'WARNING:.*introduced.*positional argument "\d" in testfunc. It\'s awesome, use it')
+            self.assertNotRegex(out.getvalue(), r'WARNING:.*deprecated.*argument "\d" in testfunc. It\'s terrible, don\'t use it')
+
+        with self.subTest('no warnings should be triggered'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.5'])}):
+            # With Meson 1.5 it shouldn't trigger any warning
+            _(None, mock.Mock(subproject=''), ['foo'], {})
+            self.assertNotRegex(out.getvalue(), r'WARNING:.*')
+
+        with self.subTest('use after deprecated'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=2.0'])}):
+            # With Meson 2.0 it should trigger the "deprecated" warning but not the "introduced" warning
+            _(None, mock.Mock(subproject=''), ['foo'], {})
+            self.assertRegex(out.getvalue(), r'WARNING:.*deprecated.*positional argument "\d" in testfunc. It\'s terrible, don\'t use it')
+            self.assertNotRegex(out.getvalue(), r'WARNING:.*introduced.*positional argument "\d" in testfunc. It\'s awesome, use it')
+
+    def test_typed_pos_args_optional_since(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            opt_types=[
+                STR_OARG.evolve(
+                    default='foo',
+                    optional_since='1.0',
+                    optional_since_message='Woo!',
+                )
+            ],
+        )
+        def _(obj, node, args: tuple[str], kwargs: dict) -> None:
+            self.assertIsInstance(args[0], str)
+            self.assertEqual(args[0], 'foo')
+
+        with self.subTest('use before available'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=0.1'])}):
+            # With Meson 0.1 it should trigger the "introduced" warning but not the "deprecated" warning
+            _(None, mock.Mock(subproject=''), [], {})
+            self.assertIn('WARNING: Project targets \'>= 0.1\' but uses feature introduced in \'1.0\': positional argument "0" in testfunc as optional. Woo!',
+                          out.getvalue())
+
+        with self.subTest('no warnings should be triggered'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.5'])}):
+            # With Meson 1.5 it shouldn't trigger any warning
+            _(None, mock.Mock(subproject=''), [], {})
+            self.assertNotRegex(out.getvalue(), r'WARNING:.*')
+
+        with self.subTest('use after deprecated'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=2.0'])}):
+            # With Meson 2.0 it should trigger the "deprecated" warning but not the "introduced" warning
+            _(None, mock.Mock(subproject=''), [], {})
+            self.assertNotIn('WARNING: Project targets \'>= 0.1\' but uses feature introduced in \'1.0\': positional argument "0" in testfunc as optional. Woo!',
+                             out.getvalue())
+
+    def test_typed_pos_args_container(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[PosArgInfo(ContainerTypeInfo(list, str))],
+        )
+        def _(obj, node, args: T.Tuple[list[str]], kwargs: dict) -> None:
+            self.assertEqual(args[0], ['str'])
+
+        with self.subTest('valid'):
+            _(None, mock.Mock(), [['str']], {})
+
+        with self.subTest('invalid'):
+            with self.assertRaises(InvalidArguments) as cm:
+                _(None, mock.Mock(), [0], {})
+            self.assertEqual(str(cm.exception), '"testfunc" positional argument "1" was of type "int" but should have been "array[str]"')
+
+    def test_typed_pos_args_contained(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[PosArgInfo(ContainerTypeInfo(dict, str))],
+        )
+        def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.Dict[str, str]]) -> None:
+            self.assertEqual(args[0], {'key': 'value'})
+
+        with self.subTest('valid'):
+            _(None, mock.Mock(), [{'key': 'value'}], {})
+
+        with self.subTest('invalid'):
+            with self.assertRaises(InvalidArguments) as cm:
+                _(None, mock.Mock(), [{'key': 0}], {})
+            self.assertEqual(str(cm.exception), '"testfunc" positional argument "1" was of type "dict[int]" but should have been "dict[str]"')
+
+    def test_typed_pos_args_validator(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                STR_PARG.evolve(validator=lambda x: 'invalid!' if x != 'foo' else None)
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        # Should be valid
+        _(None, mock.Mock(), ['foo'], {})
+
+        with self.assertRaises(MesonException) as cm:
+            _(None, mock.Mock(), ['bar'], {})
+        self.assertEqual(str(cm.exception), "\"testfunc\" positional argument \"1\" invalid!")
+
+    def test_typed_pos_args_convertor(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                BOOL_PARG.evolve(convertor=lambda n: MachineChoice.BUILD if n else MachineChoice.HOST)
+            ],
+        )
+        def _(obj, node, args: T.Tuple[MachineChoice], kwargs: dict) -> None:
+            assert isinstance(args[0], MachineChoice)
+
+        _(None, mock.Mock(), [True], {})
+
+    @mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.0'])})
+    def test_typed_pos_args_since_values(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(ContainerTypeInfo(list, str), listify=True, deprecated_values={'foo': '0.9'}, since_values={'bar': '1.1'}),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('deprecated array string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [['foo']], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" value "foo".*""")
+
+        with self.subTest('new array string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [['bar']], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" value "bar".*""")
+
+        with self.subTest('deprecated array string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), ['foo'], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" value "foo".*""")
+
+        with self.subTest('new array string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), ['bar'], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" value "bar".*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(ContainerTypeInfo(dict, str), deprecated_values={'foo': '0.9', 'foo2': ('0.9', 'don\'t use it')}, since_values={'bar': '1.1', 'bar2': ('1.1', 'use this')}),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('deprecated dict string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [{'foo': 'a'}], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" value "foo".*""")
+
+        with self.subTest('deprecated dict string value with msg'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [{'foo2': 'a'}], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" value "foo2" in dict keys. don't use it.*""")
+
+        with self.subTest('new dict string value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [{'bar': 'a'}], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" value "bar".*""")
+
+        with self.subTest('new dict string value with msg'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [{'bar2': 'a'}], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" value "bar2" in dict keys. use this.*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(
+                    (str, int, ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str), ContainerTypeInfo(list, int)),
+                    since_values={str: '1.1', ContainerTypeInfo(list, str): '1.2', ContainerTypeInfo(dict, str): '1.3'},
+                    deprecated_values={int: '0.8', ContainerTypeInfo(list, int): '0.9'},
+                ),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('new string type'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), ['foo'], {})
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" of type "str".*""")
+
+        with self.subTest('new array of string type'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [['foo']], {})
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" positional argument "1" of type "array\[str\]".*""")
+
+        with self.subTest('new dict of string type'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [{'plop': 'foo'}], {})
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.3': "testfunc" positional argument "1" of type "dict\[str\]".*""")
+
+        with self.subTest('deprecated int value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [1], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.8': "testfunc" positional argument "1" of type "int".*""")
+
+        with self.subTest('deprecated array int value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [[1]], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" of type "array\[int\]".*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(
+                    (ContainerTypeInfo(list, (str, int))),
+                    listify=True,
+                    since_values={ContainerTypeInfo(list, str): '1.1', ContainerTypeInfo(list, int): '1.2'},
+                ),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('new list[str] value'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [['foo', 42]], {})
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" of type "array\[str\]".*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" positional argument "1" of type "array\[int\]".*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo((bool, str, NoneType), deprecated_values={False: '0.9'}),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('non string union'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [False], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" positional argument "1" value "False".*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(
+                    (str, type(None)),
+                    validator=in_set_validator({'clean', 'build', 'rebuild', 'deprecated', 'since'}),
+                    deprecated_values={'deprecated': '1.0'},
+                    since_values={'since': '1.1'},
+                ),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('deprecated string union'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), ['deprecated'], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '1.0': "testfunc" positional argument "1" value "deprecated".*""")
+
+        with self.subTest('new string union'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), ['since'], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" positional argument "1" value "since".*""")
+
+        @TypedArgs(
+            'testfunc',
+            pos_types=[
+                PosArgInfo(
+                    (ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str)),
+                    since_values={list: '1.9'},
+                ),
+            ]
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            pass
+
+        with self.subTest('new container'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [['a=b']], {})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.9': "testfunc" positional argument "1" of type "list".*""")
+
+    def test_typed_pos_args_default(self) -> None:
+        @TypedArgs(
+            'testfunc',
+            opt_types=[STR_OARG.evolve(default='foo')],
+        )
+        def _(obj, node, args: T.Tuple[str], kwargs: dict) -> None:
+            self.assertEqual(len(args), 1)
+            self.assertIsInstance(args[0], str)
+            self.assertEqual(args[0], 'foo')
+
+        with self.subTest('default object before available'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.0'])}):
+            _(None, mock.Mock(subproject=''), [DefaultObject()], {})
+            self.assertRegex(out.getvalue(), r'WARNING: Project targets \'>= 1.0\' but uses feature introduced in \'1.13.0\': default\(\) object for optional')
+
+        with self.subTest('default object after available'), \
+                mock.patch('sys.stdout', io.StringIO()) as out, \
+                mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.13'])}):
+            _(None, mock.Mock(subproject=''), [DefaultObject()], {})
+            self.assertNotRegex(out.getvalue(), r'WARNING: Project targets \'>= 1.0\' but uses feature introduced in \'1.13.0\': default\(\) object for optional')
 
     def test_typed_kwarg_basic(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', str, default='')
+            kw_types=[KwargInfo('input', str, default='')],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             self.assertIsInstance(kwargs['input'], str)
@@ -1562,21 +2448,21 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {'input': 'foo'})
 
     def test_typed_kwarg_missing_required(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', str, required=True),
+            kw_types=[KwargInfo('input', str, required=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
-            self.assertTrue(False)  # should be unreachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
             _(None, mock.Mock(), [], {})
-        self.assertEqual(str(cm.exception), 'testfunc is missing required keyword argument "input"')
+        self.assertEqual(str(cm.exception), '"testfunc" is missing required keyword argument "input"')
 
     def test_typed_kwarg_missing_optional(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', (str, type(None))),
+            kw_types=[KwargInfo('input', (str, type(None)))],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.Optional[str]]) -> None:
             self.assertIsNone(kwargs['input'])
@@ -1584,9 +2470,9 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {})
 
     def test_typed_kwarg_default(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', str, default='default'),
+            kw_types=[KwargInfo('input', str, default='default')],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             self.assertEqual(kwargs['input'], 'default')
@@ -1594,9 +2480,9 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {})
 
     def test_typed_kwarg_container_valid(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str), default=[], required=True),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(list, str), default=[], required=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.List[str]]) -> None:
             self.assertEqual(kwargs['input'], ['str'])
@@ -1604,33 +2490,33 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {'input': ['str']})
 
     def test_typed_kwarg_container_invalid(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str), required=True),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(list, str), required=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.List[str]]) -> None:
-            self.assertTrue(False)  # should be unreachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
             _(None, mock.Mock(), [], {'input': {}})
-        self.assertEqual(str(cm.exception), "testfunc keyword argument 'input' was of type dict[] but should have been array[str]")
+        self.assertEqual(str(cm.exception), '"testfunc" keyword argument "input" was of type "dict[]" but should have been "array[str]"')
 
     def test_typed_kwarg_contained_invalid(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(dict, str), required=True),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(dict, str), required=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.Dict[str, str]]) -> None:
-            self.assertTrue(False)  # should be unreachable
+            self.fail('Should not be reachable')
 
         with self.assertRaises(InvalidArguments) as cm:
             _(None, mock.Mock(), [], {'input': {'key': 1, 'bar': 2}})
-        self.assertEqual(str(cm.exception), "testfunc keyword argument 'input' was of type dict[int] but should have been dict[str]")
+        self.assertEqual(str(cm.exception), '"testfunc" keyword argument "input" was of type "dict[int]" but should have been "dict[str]"')
 
     def test_typed_kwarg_container_listify(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str), default=[], listify=True),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(list, str), default=[], listify=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.List[str]]) -> None:
             self.assertEqual(kwargs['input'], ['str'])
@@ -1639,9 +2525,9 @@ Thread model: posix'''), '21.9.0')
 
     def test_typed_kwarg_container_default_copy(self) -> None:
         default: T.List[str] = []
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str), listify=True, default=default),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(list, str), listify=True, default=default)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.List[str]]) -> None:
             self.assertIsNot(kwargs['input'], default)
@@ -1649,9 +2535,9 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {})
 
     def test_typed_kwarg_container_pairs(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str, pairs=True), listify=True),
+            kw_types=[KwargInfo('input', ContainerTypeInfo(list, str, pairs=True), listify=True)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, T.List[str]]) -> None:
             self.assertEqual(kwargs['input'], ['a', 'b'])
@@ -1660,13 +2546,15 @@ Thread model: posix'''), '21.9.0')
 
         with self.assertRaises(MesonException) as cm:
             _(None, mock.Mock(), [], {'input': ['a']})
-        self.assertEqual(str(cm.exception), "testfunc keyword argument 'input' was of type array[str] but should have been array[str] that has even size")
+        self.assertEqual(str(cm.exception), '"testfunc" keyword argument "input" was of type "array[str]" but should have been "array[str]" that has even size')
 
     def test_typed_kwarg_since(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', str, since='1.0', since_message='It\'s awesome, use it',
-                      deprecated='2.0', deprecated_message='It\'s terrible, don\'t use it')
+            kw_types=[
+                KwargInfo('input', str, since='1.0', since_message='It\'s awesome, use it',
+                          deprecated='2.0', deprecated_message='It\'s terrible, don\'t use it')
+            ]
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             self.assertIsInstance(kwargs['input'], str)
@@ -1696,52 +2584,68 @@ Thread model: posix'''), '21.9.0')
             self.assertNotRegex(out.getvalue(), r'WARNING:.*introduced.*input arg in testfunc. It\'s awesome, use it')
 
     def test_typed_kwarg_validator(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', str, default='', validator=lambda x: 'invalid!' if x != 'foo' else None)
+            kw_types=[KwargInfo('input', str, default='', validator=lambda x: 'invalid!' if x != 'foo' else None)]
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             pass
 
         # Should be valid
-        _(None, mock.Mock(), tuple(), dict(input='foo'))
+        _(None, mock.Mock(), [], dict(input='foo'))
 
         with self.assertRaises(MesonException) as cm:
-            _(None, mock.Mock(), tuple(), dict(input='bar'))
-        self.assertEqual(str(cm.exception), "testfunc keyword argument \"input\" invalid!")
+            _(None, mock.Mock(), [], dict(input='bar'))
+        self.assertEqual(str(cm.exception), "\"testfunc\" keyword argument \"input\" invalid!")
 
     def test_typed_kwarg_convertor(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('native', bool, default=False, convertor=lambda n: MachineChoice.BUILD if n else MachineChoice.HOST)
+            kw_types=[KwargInfo('native', bool, default=False, convertor=lambda n: MachineChoice.BUILD if n else MachineChoice.HOST)]
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, MachineChoice]) -> None:
             assert isinstance(kwargs['native'], MachineChoice)
 
-        _(None, mock.Mock(), tuple(), dict(native=True))
+        _(None, mock.Mock(), [], dict(native=True))
 
     @mock.patch('mesonbuild.mesonlib.project_meson_versions', {'': version_check_to_range(['>=1.0'])})
     def test_typed_kwarg_since_values(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', ContainerTypeInfo(list, str), listify=True, default=[], deprecated_values={'foo': '0.9'}, since_values={'bar': '1.1'}),
-            KwargInfo('output', ContainerTypeInfo(dict, str), default={}, deprecated_values={'foo': '0.9', 'foo2': ('0.9', 'don\'t use it')}, since_values={'bar': '1.1', 'bar2': ('1.1', 'use this')}),
-            KwargInfo('install_dir', (bool, str, NoneType), deprecated_values={False: '0.9'}),
-            KwargInfo(
-                'mode',
-                (str, type(None)),
-                validator=in_set_validator({'clean', 'build', 'rebuild', 'deprecated', 'since'}),
-                deprecated_values={'deprecated': '1.0'},
-                since_values={'since': '1.1'}),
-            KwargInfo('dict', (ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str)), default={},
-                      since_values={list: '1.9'}),
-            KwargInfo('new_dict', (ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str)), default={},
-                      since_values={dict: '1.1'}),
-            KwargInfo('foo', (str, int, ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str), ContainerTypeInfo(list, int)), default={},
-                      since_values={str: '1.1', ContainerTypeInfo(list, str): '1.2', ContainerTypeInfo(dict, str): '1.3'},
-                      deprecated_values={int: '0.8', ContainerTypeInfo(list, int): '0.9'}),
-            KwargInfo('tuple', (ContainerTypeInfo(list, (str, int))), default=[], listify=True,
-                      since_values={ContainerTypeInfo(list, str): '1.1', ContainerTypeInfo(list, int): '1.2'}),
+            kw_types=[
+                KwargInfo('input', ContainerTypeInfo(list, str), listify=True, default=[], deprecated_values={'foo': '0.9'}, since_values={'bar': '1.1'}),
+                KwargInfo('output', ContainerTypeInfo(dict, str), default={}, deprecated_values={'foo': '0.9', 'foo2': ('0.9', 'don\'t use it')}, since_values={'bar': '1.1', 'bar2': ('1.1', 'use this')}),
+                KwargInfo('install_dir', (bool, str, NoneType), deprecated_values={False: '0.9'}),
+                KwargInfo(
+                    'mode',
+                    (str, type(None)),
+                    validator=in_set_validator({'clean', 'build', 'rebuild', 'deprecated', 'since'}),
+                    deprecated_values={'deprecated': '1.0'},
+                    since_values={'since': '1.1'}),
+                KwargInfo(
+                    'dict', (ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str)), default={},
+                    since_values={list: '1.9'}),
+                KwargInfo(
+                    'new_dict', (ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str)), default={},
+                    since_values={dict: '1.1'}),
+                KwargInfo(
+                    'foo', (str, int, ContainerTypeInfo(list, str), ContainerTypeInfo(dict, str), ContainerTypeInfo(list, int)), default={},
+                    since_values={str: '1.1', ContainerTypeInfo(list, str): '1.2', ContainerTypeInfo(dict, str): '1.3'},
+                    deprecated_values={int: '0.8', ContainerTypeInfo(list, int): '0.9'}),
+                KwargInfo(
+                    'tuple', (ContainerTypeInfo(list, (str, int))), default=[], listify=True,
+                    since_values={ContainerTypeInfo(list, str): '1.1', ContainerTypeInfo(list, int): '1.2'}),
+                KwargInfo(
+                    'types_tuple_since',
+                    (bool, int, str, NoneType),
+                    since_values={(bool, int): '1.5'},
+                ),
+                KwargInfo(
+                    'types_tuple_deprecated',
+                    (bool, int, str, NoneType),
+                    deprecated_values={(bool, int): '0.9'},
+                ),
+            ],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             pass
@@ -1772,28 +2676,28 @@ Thread model: posix'''), '21.9.0')
 
         with self.subTest('new string type'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'foo': 'foo'})
-            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "foo" of type str.*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "foo" of type "str".*""")
 
         with self.subTest('new array of string type'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'foo': ['foo']})
-            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" keyword argument "foo" of type array\[str\].*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" keyword argument "foo" of type "array\[str\]".*""")
 
         with self.subTest('new dict of string type'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'foo': {'plop': 'foo'}})
-            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.3': "testfunc" keyword argument "foo" of type dict\[str\].*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.3': "testfunc" keyword argument "foo" of type "dict\[str\]".*""")
 
         with self.subTest('deprecated int value'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'foo': 1})
-            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.8': "testfunc" keyword argument "foo" of type int.*""")
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.8': "testfunc" keyword argument "foo" of type "int".*""")
 
         with self.subTest('deprecated array int value'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'foo': [1]})
-            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" keyword argument "foo" of type array\[int\].*""")
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*deprecated since '0.9': "testfunc" keyword argument "foo" of type "array\[int\]".*""")
 
         with self.subTest('new list[str] value'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'tuple': ['foo', 42]})
-            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "tuple" of type array\[str\].*""")
-            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" keyword argument "tuple" of type array\[int\].*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "tuple" of type "array\[str\]".*""")
+            self.assertRegex(out.getvalue(), r"""WARNING: Project targets '>= 1.0'.*introduced in '1.2': "testfunc" keyword argument "tuple" of type "array\[int\]".*""")
 
         with self.subTest('deprecated array string value'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'input': 'foo'})
@@ -1817,15 +2721,23 @@ Thread model: posix'''), '21.9.0')
 
         with self.subTest('new container'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'dict': ['a=b']})
-            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.9': "testfunc" keyword argument "dict" of type list.*""")
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.9': "testfunc" keyword argument "dict" of type "list".*""")
 
         with self.subTest('new container set to default'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {'new_dict': {}})
-            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "new_dict" of type dict.*""")
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "new_dict" of type "dict".*""")
 
         with self.subTest('new container default'), mock.patch('sys.stdout', io.StringIO()) as out:
             _(None, mock.Mock(subproject=''), [], {})
-            self.assertNotRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "new_dict" of type dict.*""")
+            self.assertNotRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.1': "testfunc" keyword argument "new_dict" of type "dict".*""")
+
+        with self.subTest('types tuple since'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [], {'types_tuple_since': False})
+            self.assertRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '1.5': "testfunc" keyword argument "types_tuple_since" of type "bool".*""")
+
+        with self.subTest('types tuple deprecated'), mock.patch('sys.stdout', io.StringIO()) as out:
+            _(None, mock.Mock(subproject=''), [], {'types_tuple_deprecated': False})
+            self.assertNotRegex(out.getvalue(), r"""WARNING:.Project targets '>= 1.0'.*introduced in '0.9': "testfunc" keyword argument "types_tuple_deprecated" of type "bool".*""")
 
     def test_typed_kwarg_evolve(self) -> None:
         k = KwargInfo('foo', str, required=True, default='foo')
@@ -1840,11 +2752,13 @@ Thread model: posix'''), '21.9.0')
         self.assertEqual(v.default, 'bar')
 
     def test_typed_kwarg_default_type(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('no_default', (str, ContainerTypeInfo(list, str), NoneType)),
-            KwargInfo('str_default', (str, ContainerTypeInfo(list, str)), default=''),
-            KwargInfo('list_default', (str, ContainerTypeInfo(list, str)), default=['']),
+            kw_types=[
+                KwargInfo('no_default', (str, ContainerTypeInfo(list, str), NoneType)),
+                KwargInfo('str_default', (str, ContainerTypeInfo(list, str)), default=''),
+                KwargInfo('list_default', (str, ContainerTypeInfo(list, str)), default=['']),
+            ]
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             self.assertEqual(kwargs['no_default'], None)
@@ -1853,24 +2767,78 @@ Thread model: posix'''), '21.9.0')
         _(None, mock.Mock(), [], {})
 
     def test_typed_kwarg_invalid_default_type(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('invalid_default', (str, ContainerTypeInfo(list, str), NoneType), default=42),
+            kw_types=[KwargInfo('invalid_default', (str, ContainerTypeInfo(list, str), NoneType), default=42)],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             pass
         self.assertRaises(AssertionError, _, None, mock.Mock(), [], {})
 
     def test_typed_kwarg_container_in_tuple(self) -> None:
-        @typed_kwargs(
+        @TypedArgs(
             'testfunc',
-            KwargInfo('input', (str, ContainerTypeInfo(list, str))),
+            pos_types=[PosArgInfo(object)],
+            kw_types=[KwargInfo('input', (str, ContainerTypeInfo(list, str)))],
         )
         def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, str]) -> None:
             self.assertEqual(kwargs['input'], args[0])
         _(None, mock.Mock(), [''], {'input': ''})
         _(None, mock.Mock(), [['']], {'input': ['']})
         self.assertRaises(InvalidArguments, _, None, mock.Mock(), [], {'input': 42})
+
+    def test_install_mode_kwarg(self) -> None:
+        @TypedArgs('testfunc', kw_types=[INSTALL_MODE_KW])
+        def _(obj, node, args: T.Tuple, kwargs: T.Dict[str, FileMode]) -> FileMode:
+            return kwargs['install_mode']
+
+        # False means "use the default" and must not be passed on as uid/gid 0.
+        mode = _(None, mock.Mock(), [], {'install_mode': ['rw-rw-r--', False, 'mygroup']})
+        self.assertEqual(mode.perms_s, 'rw-rw-r--')
+        self.assertIsNone(mode.owner)
+        self.assertEqual(mode.group, 'mygroup')
+
+        mode = _(None, mock.Mock(), [], {'install_mode': [False, 'myuser', False]})
+        self.assertIsNone(mode.perms_s)
+        self.assertEqual(mode.owner, 'myuser')
+        self.assertIsNone(mode.group)
+
+        mode = _(None, mock.Mock(), [], {'install_mode': ['rw-rw-r--', 0, 0]})
+        self.assertEqual(mode.owner, 0)
+        self.assertEqual(mode.group, 0)
+
+        # 1 == True, but it is a valid uid/gid.
+        mode = _(None, mock.Mock(), [], {'install_mode': ['rw-rw-r--', 1, 1]})
+        self.assertEqual(mode.owner, 1)
+        self.assertEqual(mode.group, 1)
+
+        with self.assertRaises(InvalidArguments):
+            _(None, mock.Mock(), [], {'install_mode': ['rw-rw-r--', True]})
+
+    def test_compute_clang_cl_tool_name(self) -> None:
+        from mesonbuild.compilers.detect import compute_clang_cl_tool_name
+
+        cases = [
+            ('clang-cl', 'llvm-lib', 'llvm-lib'),
+            ('clang-cl.exe', 'llvm-lib', 'llvm-lib.exe'),
+            ('x86_64-pc-windows-msvc-clang-cl', 'llvm-lib',
+             'x86_64-pc-windows-msvc-llvm-lib'),
+            ('x86_64-pc-windows-msvc-clang-cl.exe', 'lld-link',
+             'x86_64-pc-windows-msvc-lld-link.exe'),
+            (os.path.join('tools', 'clang-cl'), 'lld-link',
+             os.path.join('tools', 'lld-link')),
+            (os.path.join('tools', 'target-clang-cl.exe'), 'llvm-lib',
+             os.path.join('tools', 'target-llvm-lib.exe')),
+            ('CLANG-CL.EXE', 'lld-link', 'lld-link.EXE'),
+            ('cl', 'llvm-lib', None),
+            ('clang', 'lld-link', None),
+            ('notclang-cl', 'lld-link', None),
+            ('clang-clxexe', 'lld-link', None),
+            ('target-clang-cl-extra', 'llvm-lib', None),
+        ]
+        for driver, tool, expected in cases:
+            with self.subTest(driver=driver, tool=tool):
+                self.assertEqual(compute_clang_cl_tool_name([driver], tool), expected)
 
     def test_detect_cpu_family(self) -> None:
         """Test the various cpu families that we detect and normalize.
@@ -2419,3 +3387,106 @@ Thread model: posix'''), '21.9.0')
                 self.assertEqual(actual.compile_args, expected.compile_args)
                 self.assertEqual(actual.link_args, expected.link_args)
                 self.assertEqual(actual.cmake, expected.cmake)
+
+    def test_cuda_module_nvcc_arch_flags(self):
+        def flags(cuda_version, arch_list, detected=None):
+            # swallow the mlog warnings emitted for filtered-out archs
+            with contextlib.redirect_stdout(io.StringIO()):
+                return mesonbuild.modules.cuda.CudaModule._nvcc_arch_flags(cuda_version, arch_list, detected or [])
+
+        # (cuda_version, arch_list, detected, expected gencode flags, expected readable names)
+        cases = [
+            # baseline; also asserted in "test cases/cuda/3 cudamodule/meson.build"
+            ('11.1', '8.6', None, ['-gencode', 'arch=compute_86,code=sm_86'], ['sm_86']),
+            # toolkit too old for the arch -> filtered out with a warning
+            ('11.0', '8.6', None, [], []),
+            # family names only expand to members inside the support window
+            ('11.0', 'Ampere', None, ['-gencode', 'arch=compute_80,code=sm_80'], ['sm_80']),
+            # 'X.Y(Z.W)+PTX' embeds the PTX of the virtual arch, not the real one
+            ('11.1', '8.6(8.0)+PTX', None, ['-gencode', 'arch=compute_80,code=sm_86', '-gencode', 'arch=compute_80,code=compute_80'], ['sm_86', 'compute_80']),
+            # a detected GPU newer than the toolkit saturates to the max common arch + PTX
+            ('10.2', 'Auto', ['8.0'], ['-gencode', 'arch=compute_75,code=sm_75', '-gencode', 'arch=compute_75,code=compute_75'], ['sm_75', 'compute_75']),
+            # sm_21 has no compute_21: both the family and the numeric spelling must fall back to compute_20
+            ('8.0', 'Fermi', None, ['-gencode', 'arch=compute_20,code=sm_20', '-gencode', 'arch=compute_20,code=sm_21'], ['sm_20', 'sm_21']),
+            ('8.0', '2.1', None, ['-gencode', 'arch=compute_20,code=sm_21'], ['sm_21']),
+            # PTX fallbacks go at the end, not interleaved by virtual arch
+            ('12.9', '5.0+PTX;8.6', None, ['-gencode', 'arch=compute_50,code=sm_50', '-gencode', 'arch=compute_86,code=sm_86', '-gencode', 'arch=compute_50,code=compute_50'], ['sm_50', 'sm_86', 'compute_50']),
+            # numeric (not lexicographic) ordering: 10.x < 12.x
+            ('12.9', 'Blackwell', None, ['-gencode', 'arch=compute_100,code=sm_100', '-gencode', 'arch=compute_103,code=sm_103', '-gencode', 'arch=compute_120,code=sm_120', '-gencode', 'arch=compute_121,code=sm_121'], ['sm_100', 'sm_103', 'sm_120', 'sm_121']),
+            ('12.9', 'Thor;Hopper(A)', None, ['-gencode', 'arch=compute_90a,code=sm_90a', '-gencode', 'arch=compute_101,code=sm_101'], ['sm_90a', 'sm_101']),
+            # different code under different CUDA versions
+            ('12.9', 'Thor', None, ['-gencode', 'arch=compute_101,code=sm_101'], ['sm_101']),
+            ('13.0', 'Thor', None, ['-gencode', 'arch=compute_110,code=sm_110'], ['sm_110']),
+            # family-specific virtual arch pairs forward within its family
+            ('12.9', '10.3(10.0f)', None, ['-gencode', 'arch=compute_100f,code=sm_103'], ['sm_103']),
+            # architecture-specific archs self-pair
+            ('12.0', '9.0a', None, ['-gencode', 'arch=compute_90a,code=sm_90a'], ['sm_90a']),
+            # an 'a' code arch may be built from its own plain virtual arch
+            ('12.9', '10.0a(10.0)', None, ['-gencode', 'arch=compute_100,code=sm_100a'], ['sm_100a']),
+        ]
+        for cuda_version, arch_list, detected, expected_flags, expected_readable in cases:
+            with self.subTest(cuda_version=cuda_version, arch_list=arch_list, detected=detected):
+                actual_flags, actual_readable = flags(cuda_version, arch_list, detected)
+                self.assertEqual(actual_flags, expected_flags)
+                self.assertEqual(actual_readable, expected_readable)
+
+    def test_cuda_module_nvcc_arch_flags_invalid(self):
+        def flags(cuda_version, arch_list):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return mesonbuild.modules.cuda.CudaModule._nvcc_arch_flags(cuda_version, arch_list, [])
+
+        # (cuda_version, arch_list, expected error message pattern)
+        cases = [
+            # 'a' archs have no forward compatibility, so embedding their PTX is meaningless
+            ('12.0', '9.0a+PTX', 'mutually exclusive'),
+            ('12.0', 'Hopper(A)+PTX', 'mutually exclusive'),
+            # an 'a' virtual arch can only emit code for exactly itself
+            ('12.9', '10.0(10.0a)', 'architecture-specific'),
+            # there is no compute_21; the error points at the correct virtual arch
+            ('8.0', '2.1(2.1)', r'use 2\.0 instead'),
+            # 'f' virtual archs only pair within their own family generation:
+            # not Thor (carved out of the 10.x family), not other majors, not backwards
+            ('12.9', '10.1(10.0f)', 'family-specific'),
+            ('12.9', '12.0(10.0f)', 'family-specific'),
+            ('12.9', '10.0(10.3f)', 'family-specific'),
+            # an 'f' code arch requires a same-generation virtual arch
+            ('12.9', '10.0f(9.0)', 'same-generation'),
+            # nvcc: "The same GPU code (`sm_121`) generated for non family-specific
+            # and family-specific GPU arch"
+            ('12.9', '12.1f;12.1', r'same GPU code sm_121'),
+            # ... also when the plain arch comes from a named set expansion
+            ('12.9', 'Blackwell;12.1f', r'same GPU code sm_121'),
+            # unknown archs
+            ('12.9', '99.9', 'Unknown CUDA'),
+            ('12.9', '8.6(99.9)', 'Unknown CUDA Virtual'),
+            ('12.9', 'NotAnArch', 'Unknown CUDA Architecture Name'),
+        ]
+        for cuda_version, arch_list, message in cases:
+            with self.subTest(cuda_version=cuda_version, arch_list=arch_list):
+                with self.assertRaisesRegex(InvalidArguments, message):
+                    flags(cuda_version, arch_list)
+
+    def test_depfixer_skips_install_name_tool_on_non_darwin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fname = os.path.join(tmpdir, 'libfoo.so')
+            with open(fname, 'wb') as f:
+                f.write(b'not an elf file')
+            with mock.patch('mesonbuild.scripts.depfixer.INSTALL_NAME_TOOL', True), \
+                 mock.patch('mesonbuild.scripts.depfixer.fix_darwin') as mock_fix_darwin:
+                mesonbuild.scripts.depfixer.fix_rpath(
+                    fname, set(), '', '', {}, system='linux', verbose=False)
+                mock_fix_darwin.assert_not_called()
+
+    def test_is_lib_filename(self) -> None:
+        from mesonbuild.utils.universal import is_lib_filename
+
+        self.assertTrue(is_lib_filename('libfoo.so'))
+        self.assertTrue(is_lib_filename('libfoo.so.1.2.3'))
+        self.assertTrue(is_lib_filename('libfoo.dylib'))
+        self.assertTrue(is_lib_filename('libfoo.a'))
+        self.assertTrue(is_lib_filename('foo.dll'))
+        self.assertTrue(is_lib_filename('foo.lib'))
+
+        self.assertFalse(is_lib_filename('libfoo.so.txt'))
+        self.assertFalse(is_lib_filename('foo.c'))
+        self.assertFalse(is_lib_filename('foo.exe'))

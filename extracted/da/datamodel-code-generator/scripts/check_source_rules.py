@@ -176,17 +176,6 @@ CHECKOUT_INPUTS = ("pyproject.toml", CAPABILITY_HOME)
 """
 CAPABILITY_TABLE = "CAPABILITIES"
 NEEDS = "tests.capabilities.needs"
-SKIP_ORIGINS = frozenset({
-    "pytest.importorskip",
-    "pytest.mark.skip",
-    "pytest.mark.skipif",
-    "pytest.skip",
-    "unittest.SkipTest",
-    "unittest.skip",
-    "unittest.skipIf",
-    "unittest.skipUnless",
-})
-"""The skip markers, calls and exceptions, by the origin the source model gives a name or attribute chain."""
 POSIX_ONLY_CALLS = frozenset({"os.fork", "os.mkfifo", "signal.SIGKILL"})
 """The names that exist on POSIX only, by the origin the source model gives a name or attribute chain."""
 POSIX_ONLY_MODULES = frozenset({"resource", "fcntl"})
@@ -278,12 +267,10 @@ class Module:
 
     @property
     def model(self) -> SourceModule:
-        """Return what the file's names, imports and comments are, by the language's rules."""
         return self._read[0]
 
     @property
     def error(self) -> str:
-        """Return why the source model refuses the file, empty where it reads it or the file does not parse."""
         return self._read[1]
 
     @cached_property
@@ -306,7 +293,6 @@ class Module:
 
     @property
     def tree(self) -> ast.Module:
-        """Return the syntax tree the model reads (its nodes are the ones the model answers about)."""
         return self.model.tree
 
     @cached_property
@@ -344,7 +330,6 @@ class Tree:
 
     @cached_property
     def package(self) -> list[Module]:
-        """Return the modules of the package, generated template renderers aside."""
         return self._modules(PACKAGE)
 
     @cached_property
@@ -360,7 +345,6 @@ class Tree:
 
     @cached_property
     def test_needs(self) -> tuple[_TestNeed, ...]:
-        """Return the capabilities the tests need, read once for the rules that share them."""
         return tuple(_test_needs(self))
 
     @cached_property
@@ -376,7 +360,6 @@ class Tree:
 
     @cached_property
     def words(self) -> dict[str, frozenset[str]]:
-        """Return the words of every Python file that can import the package (test data aside) by path."""
         found: dict[str, frozenset[str]] = {}
         for top in ("src", "scripts", "tests"):
             for rel in self._python_files(top):
@@ -386,7 +369,6 @@ class Tree:
         return found
 
     def unreadable(self) -> dict[str, str]:
-        """Return the files that parse and that the source model refuses, with its error: no rule can read them."""
         modules = {module.rel: module for module in (*self.package, *self.scripts, *self.tests, *self._parsed.values())}
         return {rel: module.error for rel, module in sorted(modules.items()) if module.error}
 
@@ -553,34 +535,6 @@ def private_reexport(tree: Tree, _base: Tree | None) -> Iterator[Finding]:
             binding = model.binding_at(item.alias)
             if {item.node.lineno, item.alias.lineno} & suppressed and binding is not None and not model.uses(binding):
                 yield Finding(module.rel, item.alias.lineno, "private-reexport", item.bound)
-
-
-def _private_part(name: str) -> bool:
-    """Whether ``name`` starts with an underscore and is no dunder."""
-    return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
-
-
-def third_party_private_import(tree: Tree, _base: Tree | None) -> Iterator[Finding]:
-    """Report an import of a private module or name of a package that is neither first-party nor the standard library.
-
-    A part of the dotted module path or the imported name starts with ``_`` and is no dunder. ``_typeshed`` (the type
-    checkers' stub-only module) counts as the standard library and ``model`` as the package the tests generate and
-    import. Not ruff's PLC2701: it also flags first-party private names, which the tests use on purpose.
-
-    Review class: a test or script that breaks on the next release of a dependency (#7792, inline-snapshot's private
-    modules).
-    """
-    first_party = {PACKAGE_NAME, TESTS, "scripts", "_typeshed", "model", *sys.stdlib_module_names}
-    for module in (*tree.package, *tree.tests, *tree.scripts):
-        for item in module.model.imports:
-            if item.level or not isinstance(item.source, str) or item.source.split(".")[0] in first_party:
-                continue
-            parts = item.source.split(".")
-            if item.kind == "from" and item.alias is not None:
-                parts.append(item.alias.name)
-            if any(_private_part(part) for part in parts):
-                line = item.alias.lineno if item.alias is not None else item.node.lineno
-                yield Finding(module.rel, line, "third-party-private-import", ".".join(parts))
 
 
 def _enclosing_function(scope: Scope | None) -> str | None:
@@ -802,7 +756,6 @@ def _is_public_module(rel: str) -> bool:
 
 
 def _public_callables(modules: Iterable[Module]) -> dict[tuple[str, str], tuple[str, int, int]]:
-    """Return the public functions, classes and methods of public classes: (path, qualname) -> (module, start, end)."""
     found: dict[tuple[str, str], tuple[str, int, int]] = {}
     for module in modules:
         if not _is_public_module(module.rel):
@@ -858,7 +811,6 @@ def _references(modules: Iterable[Module]) -> dict[str, list[tuple[str, int]]]:
 def _callers(
     modules: list[Module],
 ) -> tuple[dict[tuple[str, str], tuple[str, int, int]], Counter[tuple[str, str]]]:
-    """Return the public callables and how often the package reads each one outside its own body."""
     callables = _public_callables(modules)
     references = _references(modules)
     counts: Counter[tuple[str, str]] = Counter()
@@ -968,23 +920,6 @@ def _test_modules(tree: Tree) -> Iterator[Module]:
             yield module
 
 
-def raw_skip(tree: Tree, _base: Tree | None) -> Iterator[Finding]:
-    """Report a skip marker, call or exception in the tests outside the capability table (``tests/capabilities.py``).
-
-    A site is a read of ``pytest.mark.skip``/``skipif``, ``pytest.skip``, ``pytest.importorskip`` or a ``unittest``
-    skip, by origin (an alias counts, a local of the same name does not).
-
-    Review class: a test that verifies nothing on some or all lanes, added by copying a neighbour's ``skipif``.
-    """
-    for module in _test_modules(tree):
-        model = module.model
-        loads: list[ast.expr] = [reference.node for reference in model.references if reference.context == "load"]
-        loads += [node for node in module.nodes if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)]
-        for node in loads:
-            if (origin := model.origin(node)) in SKIP_ORIGINS:
-                yield Finding(module.rel, node.lineno, "raw-skip", origin)
-
-
 @dataclass(frozen=True)
 class _Capabilities:
     """The capability table of a tree, the line of each entry, what makes either unreadable, and the CI lanes."""
@@ -1024,7 +959,6 @@ def _table_shape(value: object) -> str | None:
 
 
 def _capabilities(tree: Tree) -> _Capabilities | None:
-    """Return the capability table and the lanes of a tree; None without the matrix (no lane judges anything)."""
     lanes, unreadable = read_lanes(tree.root)
     if not lanes and not unreadable:
         return None
@@ -1219,17 +1153,14 @@ def _test_needs(tree: Tree) -> Iterator[_TestNeed]:
 
 @cache
 def _checkout_table() -> dict[str, tuple[tuple[str, ...], str]]:
-    """Return the capability table of the checkout this script belongs to, empty where it has none or cannot read it."""
     return _own_table(Tree(Path(__file__).resolve().parents[1]))
 
 
 def _table_of(tree: Tree) -> dict[str, tuple[tuple[str, ...], str]]:
-    """Return the capability table of a tree, else that of this checkout; empty where the table is unreadable."""
     return _own_table(tree) if (tree.root / CAPABILITY_HOME).is_file() else _checkout_table()
 
 
 def _own_table(tree: Tree) -> dict[str, tuple[tuple[str, ...], str]]:
-    """Return the capability table a tree holds itself, empty where it has none or the table is unreadable."""
     if not (tree.root / CAPABILITY_HOME).is_file():
         return {}
     value = tree.module(CAPABILITY_HOME).model.constant(CAPABILITY_TABLE)
@@ -1283,12 +1214,10 @@ class _PosixUse:
 
 
 def _heads(module: Module) -> dict[ast.AST, Reference]:
-    """Return the references of run-time reads by their name node (annotations aside)."""
     return {reference.node: reference for reference in module.model.references if not reference.annotation}
 
 
 def _chains(module: Module, heads: dict[ast.AST, Reference]) -> Iterator[tuple[ast.expr, Reference]]:
-    """Yield every name read and attribute chain read of the module with the reference of its head name."""
     for node in module.nodes:
         if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
             head = node.value
@@ -1349,7 +1278,6 @@ def _decided_by_name(reference: Reference, heads: dict[ast.AST, Reference]) -> b
 
 
 def _is_posix_only(origin: str) -> bool:
-    """Return whether a dotted path is a closed-list name or a name of a closed-list module."""
     return origin in POSIX_ONLY_CALLS or origin.split(".", maxsplit=1)[0] in POSIX_ONLY_MODULES
 
 
@@ -1472,7 +1400,6 @@ class _PosixIndex:
 
 
 def _descendants(scope: Scope) -> Iterator[Scope]:
-    """Yield a scope and every scope inside it."""
     yield scope
     for child in scope.children:
         yield from _descendants(child)
@@ -1538,7 +1465,6 @@ def _usefixtures(model: SourceModule, scope: Scope) -> list[str]:
 
 
 def _class_chain(module: Module, scope: Scope, seen: frozenset[Scope] = frozenset()) -> Iterator[Scope]:
-    """Yield a class scope and the classes of the same module its bases name, each once."""
     if scope in seen:
         return
     yield scope
@@ -1627,7 +1553,6 @@ class _TestReach:
         return None if inner is None else f"fixture {fixture.name} -> {inner}"
 
     def test_reach(self, module: Module, scope: Scope) -> str | None:
-        """Return what a collected test reaches (see the class): its own code, then the fixtures it is given."""
         layers = self.layers(module, scope)
         visible = {fixture.name: fixture for fixture in layers}
         seen: set[Scope] = set()
@@ -1801,7 +1726,6 @@ class _Names:
         self._active: set[ast.AST] = set()
 
     def _loaded(self, node: ast.expr) -> Reference | None:
-        """Return the reference of a name read, None for any other expression."""
         reference = self.heads.get(node)
         return reference if reference is not None and reference.context == "load" else None
 
@@ -1821,7 +1745,6 @@ class _Names:
             self._active.discard(name)
 
     def expressions(self, name: ast.expr) -> list[ast.expr]:
-        """Return the expressions a name may hold, one step: its assigned values, parameter values and loop items."""
         if (reference := self._loaded(name)) is None:
             return []
         found: list[ast.expr] = []
@@ -1842,7 +1765,6 @@ class _Names:
         return found
 
     def items(self, iterable: ast.expr) -> list[ast.expr]:
-        """Return the item expressions a literal collection (or a name bound to one) yields when iterated."""
         if isinstance(iterable, (ast.List, ast.Tuple, ast.Set)):
             return list(iterable.elts)
         if isinstance(iterable, ast.Dict):
@@ -1867,7 +1789,6 @@ class _Names:
         return []
 
     def mappings(self, node: ast.expr) -> list[ast.Dict]:
-        """Return the dict displays an expression may be: itself, or those its name may hold."""
         if isinstance(node, ast.Dict):
             return [node]
         if self._loaded(node) is not None:
@@ -1899,7 +1820,6 @@ class _Names:
         return found
 
     def strings(self, node: ast.expr) -> list[str]:
-        """Return the string constants an expression may take: itself, or what its name or conditional may hold."""
         if isinstance(node, ast.Constant):
             return [node.value] if isinstance(node.value, str) else []
         if isinstance(node, ast.IfExp):
@@ -2006,7 +1926,6 @@ def _parameter_slot(model: SourceModule, parameter: Binding) -> tuple[int | None
 
 
 def _writer_arguments(call: ast.Call, slots: set[tuple[int | None, str | None]]) -> list[ast.expr]:
-    """Return the arguments of a call that pass the parameters files are named by; every one where that is unknown."""
     every = [*call.args, *(keyword.value for keyword in call.keywords)]
     found: list[ast.expr] = []
     for position, keyword in slots:
@@ -2106,7 +2025,6 @@ def _loop_elements(names: _Names, iterable: ast.expr, position: tuple[int, ...])
 
 
 def _role_literal(names: _Names, node: ast.expr) -> bool:
-    """Tell whether an output name is a string literal or the loop variable of a literal collection of strings."""
     if isinstance(node, ast.Constant):
         return isinstance(node.value, str)
     if (reference := names.heads.get(node)) is None:
@@ -2194,7 +2112,6 @@ def _stem(word: str) -> str:
 
 
 def _annotation_names(node: ast.expr) -> list[str]:
-    """Return the identifiers an annotation spells: names, attributes and the words of string annotations."""
     found = [name.id for name in name_reads(node)]
     for child in ast.walk(node):
         if isinstance(child, ast.Attribute):
@@ -2205,7 +2122,6 @@ def _annotation_names(node: ast.expr) -> list[str]:
 
 
 def _signature_names(model: SourceModule, scope: Scope) -> list[str]:
-    """Return the names a docstring may restate: of the definition, its parameters, return and enclosing classes."""
     names = [scope.code_name]
     names += [binding.name for binding in model.bindings(scope=scope) if binding.kind == "param"]
     header = model.header(scope)
@@ -2221,7 +2137,6 @@ def _signature_names(model: SourceModule, scope: Scope) -> list[str]:
 
 
 def _docstring(model: SourceModule, scope: Scope) -> str | None:
-    """Return the docstring of a class or function scope, None without one or where it is the whole body."""
     if (
         scope.kind not in {"class", "function"}
         or not (header := model.header(scope))
@@ -2331,11 +2246,6 @@ RULES: tuple[Rule, ...] = (
         "import the private name from the module that defines it in every importer, then delete this import",
     ),
     Rule(
-        "third-party-private-import",
-        third_party_private_import,
-        "import the public name the package documents, or ask its maintainers for one; never its private modules",
-    ),
-    Rule(
         "globals-registry",
         globals_registry,
         "list the entries in one explicit tuple (or register each where it is defined) instead of reading globals()",
@@ -2371,12 +2281,6 @@ RULES: tuple[Rule, ...] = (
         "fix the race the retry or sleep hides (wait on an event, a condition or an injected clock) or delete the test "
         "with the reason in the commit; never add an entry to scripts/test_sleep_allowlist.toml",
         absolute=True,
-    ),
-    Rule(
-        "raw-skip",
-        raw_skip,
-        'say what the test needs with a capability of tests/capabilities.py (`@needs("symlinks")`), adding one with '
-        "its reason when none fits; delete a skip that no lane takes",
     ),
     Rule(
         "dead-capability",
@@ -2445,7 +2349,6 @@ def _extract(root: Path, ref: str, dest: Path) -> Tree:
 
 
 def run(tree: Tree, rules: Iterable[Rule], base: Tree | None) -> dict[str, list[Finding]]:
-    """Run the rules that can run (the base-relative ones only with a base) and return their findings by rule."""
     return {
         rule.name: sorted(rule.check(tree, base), key=lambda finding: (finding.path, finding.line))
         for rule in rules
@@ -2454,7 +2357,6 @@ def run(tree: Tree, rules: Iterable[Rule], base: Tree | None) -> dict[str, list[
 
 
 def format_report(rules: Iterable[Rule], findings: dict[str, list[Finding]], notes: dict[str, str]) -> str:
-    """Return every site, then the count and fix of each rule (or why it did not run) and what it could not decide."""
     lines = [
         f"{finding.path}:{finding.line}: {finding.rule}: {finding.detail}"
         for found in findings.values()
@@ -2482,7 +2384,6 @@ def format_counts(findings: dict[str, list[Finding]]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the source rules and print their report; exit 1 on a site of an absolute rule or an unreadable file."""
     parser = argparse.ArgumentParser(description="Report the code shapes that code reviews keep finding.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1], help="checkout to read")
     parser.add_argument("--base", help="git revision that lost-last-caller compares with")

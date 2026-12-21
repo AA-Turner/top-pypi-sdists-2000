@@ -408,6 +408,50 @@ mod tests {
         assert_eq!(validator.validate(&json!(text)).is_ok(), is_matching);
     }
 
+    #[test_case(r"^[^]$", "x", true; "negated empty class matches a character")]
+    #[test_case(r"^[^]$", "\n", true; "negated empty class matches a line feed")]
+    #[test_case(r"^a[^]*$", "a\nb", true; "repeated negated empty class")]
+    #[test_case(r"[]", "a", false; "empty class matches nothing")]
+    #[test_case(r"^a[]?$", "a", true; "optional empty class")]
+    #[test_case(r"^(?=[^])a", "a", true; "negated empty class in a lookahead")]
+    #[test_case(r"\uD800", "a", false; "lone surrogate escape matches nothing")]
+    #[test_case(r"^[^\uD800]$", "a", true; "negated class of a lone surrogate")]
+    #[test_case(r"^[A-\uDFFF]$", "\u{D7FF}", true; "range ending in a surrogate")]
+    #[test_case(r"^\ud83d\ude00$", "\u{1F600}", true; "lowercase surrogate pair")]
+    #[test_case(r"^\uD83D\uDE00$", "\u{1F600}", true; "uppercase surrogate pair")]
+    #[test_case(r"^[\uD800^]$", "a", false; "caret after a removed surrogate is a literal")]
+    #[test_case(r"^[\uD800^a]$", "a", true; "caret after a removed surrogate does not negate")]
+    #[test_case(r"^[a\uD800-\uD800-z]$", "b", false; "hyphen after a removed range is a literal")]
+    #[test_case(r"^[a\uD800-\uD800-z]$", "-", true; "hyphen after a removed range matches itself")]
+    #[test_case(r"^[a\uD800-\uDFFF--b]$", "0", true; "range after a removed range")]
+    #[test_case(r"^[a\uD800-\uD800--]$", "-", true; "doubled hyphen after a removed range")]
+    fn ecma_262_patterns_rust_strings_read(pattern: &str, text: &str, is_matching: bool) {
+        let schema = json!({"pattern": pattern});
+        let validator = crate::validator_for(&schema).unwrap();
+        assert_eq!(validator.is_valid(&json!(text)), is_matching);
+    }
+
+    #[test_case(r"(?:)?b", "ab", true; "optional empty group")]
+    #[test_case(r"^a(?:)*$", "a", true; "repeated empty group")]
+    #[test_case(r"^(?:(?:)+?)?a$", "a", true; "optional repeated empty group")]
+    #[test_case(r"^(?:(?:)(?:(?=(a))))?\1a$", "a", true; "optional sequence of an empty group and a lookahead")]
+    #[test_case(r"^(?:(?:(?=b))+)?a$", "a", true; "optional repeated lookahead is never tried")]
+    #[test_case(r"^(?i:)+a$", "a", true; "empty group with modifiers")]
+    #[test_case(r"^(?:(?=b))?a$", "a", true; "optional lookahead is never tried")]
+    #[test_case(r"^(?:(?<=b))*a$", "a", true; "repeated lookbehind is never tried")]
+    #[test_case(r"^(?:(?=b)){1,2}", "a", false; "required lookahead is tried")]
+    #[test_case(r"^(?:(?=a))+a$", "a", true; "required lookahead holds")]
+    #[test_case(r"^(?:(?=(a)))?\1a$", "a", true; "group in an optional lookahead stays unset")]
+    #[test_case(r"^(?:(?=(a))){2}\1$", "a", true; "group in a required lookahead is set")]
+    fn quantified_groups_matching_only_the_empty_string(
+        pattern: &str,
+        text: &str,
+        is_matching: bool,
+    ) {
+        let validator = crate::validator_for(&json!({"pattern": pattern})).unwrap();
+        assert_eq!(validator.is_valid(&json!(text)), is_matching);
+    }
+
     #[test_case("^(?!eo:)", "eo:bands", false)]
     #[test_case("^(?!eo:)", "proj:epsg", true)]
     fn negative_lookbehind_match(pattern: &str, text: &str, is_matching: bool) {
@@ -510,6 +554,11 @@ mod tests {
     #[test_case(r"^[\b]$", "\x08", true; "backspace escape in a class")]
     #[test_case(r"^[\b]$", "b", false; "backspace escape in a class is not a letter")]
     #[test_case(r"^[\0-\b]+$", "\0\x08", true; "backspace escape as a range end")]
+    #[test_case(r"^[a-\u{7A}--a]$", "5", true; "range from a hyphen after an escape ending a range")]
+    #[test_case(r"^[a-\u{7A}--a]$", "{", false; "escape ending a range keeps its end")]
+    #[test_case(r"^[a-\x7A--a]$", "A", true; "hex escape ending a range before a range from a hyphen")]
+    #[test_case(r"^[\cA-\cZ--a]$", "5", true; "control escape ending a range before a range from a hyphen")]
+    #[test_case(r"^[a-\u{7A}--a--]$", "-", true; "escape ending a range before two doubled hyphens")]
     fn unicode_classes(pattern: &str, text: &str, is_matching: bool) {
         let schema = json!({"pattern": pattern});
         let text = json!(text);

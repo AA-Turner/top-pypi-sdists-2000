@@ -79,44 +79,6 @@ from datamodel_code_generator._regex_syntax import conjoin_patterns, pattern_imp
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 
-__all__ = [
-    "BRANCH_COMBINATION_LIMIT",
-    "ENUM_ENTRY_NAMES",
-    "ENUM_METADATA_KEYWORDS",
-    "INHERITED_SCHEMA_KEYWORDS",
-    "INTERSECTED_KEYWORDS",
-    "LEGACY_ROWS",
-    "POSITIONAL_SCHEMA_KEYWORDS",
-    "SCALAR_ITEM_KEYWORDS",
-    "SCALAR_ITEM_TYPES",
-    "InheritedRow",
-    "KeywordIntersection",
-    "all_of_member_row",
-    "bounds_admit_no_value",
-    "branch_combinations",
-    "common_types",
-    "concatenating_row",
-    "declared_positional_tail",
-    "declared_types",
-    "enum_metadata",
-    "inherited_override_row",
-    "inherited_positional_tail",
-    "inherits_keyword",
-    "intersect_constraint",
-    "intersect_enum_values",
-    "intersect_keywords",
-    "intersect_multiple_of",
-    "intersect_types",
-    "json_values_equal",
-    "kept_enum_entries",
-    "kept_legacy_rows",
-    "merge_inherited_keyword",
-    "merge_inherited_value",
-    "retained_enum_metadata",
-    "warn_unsatisfiable",
-    "warn_untaken_patterns",
-]
-
 _T = TypeVar("_T")
 BRANCH_COMBINATION_LIMIT: Final = 128
 """The most combinations of one branch of each ``anyOf`` and ``oneOf`` that a schema is read as the union of."""
@@ -375,7 +337,6 @@ def _retained_indices(first: Sequence[Any], second: Sequence[Any]) -> list[int]:
 
 
 def _same_values(first: Sequence[Any], second: Sequence[Any]) -> bool:
-    """Return whether each of two lists lists every value of the other."""
     return len(_retained_indices(first, second)) == len(first) and len(_retained_indices(second, first)) == len(second)
 
 
@@ -411,7 +372,6 @@ def intersect_constraint(keyword: str, first: Any, second: Any) -> Any:
 def warn_unsatisfiable(
     where: str, keywords: Iterable[str], parts: str = "the referenced or inherited schema and its own keywords"
 ) -> None:
-    """Warn that no value satisfies every part of a schema, whose generated code keeps its earlier form."""
     names = ", ".join(f"`{keyword}`" for keyword in keywords)
     warn(
         f"{where}: no value satisfies every part of this schema ({parts}), since no value meets all of their "
@@ -452,7 +412,6 @@ def _intersect_values(keyword: str, parts: Sequence[Mapping[str, Any]]) -> Any:
 
 
 def _crosses(schema: Mapping[str, Any], lower: Sequence[str], upper: Sequence[str]) -> bool:
-    """Return whether the lower and upper bounds of one dimension of a schema admit no value."""
     lows = [(value, keyword.startswith("exclusive")) for keyword in lower if (value := schema.get(keyword)) is not None]
     highs = [
         (value, keyword.startswith("exclusive")) for keyword in upper if (value := schema.get(keyword)) is not None
@@ -467,7 +426,6 @@ def _crosses(schema: Mapping[str, Any], lower: Sequence[str], upper: Sequence[st
 
 
 def bounds_admit_no_value(schema: Mapping[str, Any]) -> bool:
-    """Return whether the bounds of any dimension of a schema admit no value."""
     return any(_crosses(schema, lower, upper) for lower, upper in _BOUND_DIMENSIONS)
 
 
@@ -499,7 +457,6 @@ def common_types(first: Sequence[str], second: Sequence[str]) -> tuple[str, ...]
 
 
 def enum_metadata(enum_parts: Sequence[Mapping[str, Any]], key: str, index: int) -> object:
-    """Return the annotation of a retained enum value: the first part's, else that of the next part that has one."""
     value = json_value_key(enum_parts[0]["enum"][index])
     positions = (
         index
@@ -641,7 +598,6 @@ class _Reconciler:
         updates.update({keyword: value for keyword, value in merged.items() if row.get(keyword) != value})
 
     def _pattern(self, parts: Sequence[Mapping[str, Any]], row: dict[str, Any], updates: dict[str, Any]) -> None:
-        """Write the conjunction of the parts' patterns, unless the row's pattern implies each of them."""
         patterns = [pattern for part in parts if isinstance(pattern := part.get("pattern"), str)]
         if len(set(patterns)) <= 1 or (
             isinstance(row_pattern := row.get("pattern"), str)

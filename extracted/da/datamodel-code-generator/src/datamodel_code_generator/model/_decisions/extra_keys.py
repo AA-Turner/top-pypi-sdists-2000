@@ -12,8 +12,6 @@ from typing import TYPE_CHECKING, Final, Literal, TypeAlias
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-__all__ = ["CONFIG_EXTRA_KEYS", "ConfigExtra", "get_config_extra", "schema_closes_object"]
-
 ConfigExtra: TypeAlias = Literal["'allow'", "'forbid'", "'ignore'"]
 CONFIG_EXTRA_KEYS: Final[frozenset[str]] = frozenset({
     "additionalProperties",
@@ -26,7 +24,6 @@ CONFIG_EXTRA_KEYS: Final[frozenset[str]] = frozenset({
 
 
 def get_config_extra(extra_template_data: Mapping[str, object]) -> ConfigExtra | None:
-    """Get extra field configuration for ConfigDict."""
     if extra_template_data.get("force_extra_allow"):
         return "'allow'"
 

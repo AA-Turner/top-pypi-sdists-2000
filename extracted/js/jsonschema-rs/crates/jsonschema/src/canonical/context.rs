@@ -5,7 +5,10 @@ use std::{
     cmp::Ordering,
     collections::BTreeSet,
     mem,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering as AtomicOrdering},
+        Arc, Mutex,
+    },
 };
 
 use ahash::{AHashMap, AHashSet};
@@ -83,7 +86,17 @@ pub(crate) struct Dialect {
     pub(crate) asserts_formats: bool,
 }
 
+/// The next value [`CanonicalizationContext::generation`] hands out; zero is never one.
+static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+fn next_generation() -> u64 {
+    NEXT_GENERATION.fetch_add(1, AtomicOrdering::Relaxed)
+}
+
 pub(crate) struct CanonicalizationContext {
+    /// Changes whenever what the context can read changes, so a node normalized under one
+    /// generation is known to stay normal under it alone.
+    generation: u64,
     draft: Draft,
     integers: IntegerRule,
     pattern_options: PatternEngineOptions,
@@ -92,6 +105,8 @@ pub(crate) struct CanonicalizationContext {
     /// Whether the caller said to assert `format` or not, which then holds in every resource.
     /// `None` leaves it to each resource's draft.
     format_assertion: Option<bool>,
+    /// Whether a format without a checker asserts nothing.
+    ignore_unknown_formats: bool,
     /// The draft of the resource the schema this run reads belongs to, where the run reads a
     /// schema selected out of a document rather than the document.
     selected_from: Option<Draft>,
@@ -169,11 +184,13 @@ impl CanonicalizationContext {
         validate_formats: bool,
     ) -> Self {
         Self {
+            generation: next_generation(),
             draft,
             integers: IntegerRule::of(draft),
             pattern_options,
             validate_formats,
             format_assertion: None,
+            ignore_unknown_formats: false,
             selected_from: None,
             regex_cache: RefCell::new(AHashMap::new()),
             shared_regexes: None,
@@ -216,12 +233,19 @@ impl CanonicalizationContext {
     ) -> Self {
         self.definitions = Some(definitions);
         self.cyclic = cyclic;
+        self.generation = next_generation();
         self
+    }
+
+    /// Identifies what this context can read; see [`Schema::normal_object`].
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// The same context, allowed `budget` intersections rather than a whole document's worth.
     pub(crate) fn within(mut self, budget: u64) -> Self {
         self.intersections_left = Cell::new(budget);
+        self.generation = next_generation();
         self
     }
 
@@ -246,6 +270,7 @@ impl CanonicalizationContext {
             "a merge run holds its targets alone"
         );
         // Found over the bodies, so an edited map is asked again.
+        self.generation = next_generation();
         self.guarded.take();
         self.decided.get_mut().clear();
         self.unreadable_targets.get_mut().clear();
@@ -488,6 +513,7 @@ impl CanonicalizationContext {
     #[must_use]
     pub(crate) fn reading_integers(mut self, integers: IntegerRule) -> Self {
         self.integers = integers;
+        self.generation = next_generation();
         self
     }
 
@@ -495,6 +521,7 @@ impl CanonicalizationContext {
     #[must_use]
     pub(crate) fn selecting_from(mut self, draft: Draft) -> Self {
         self.selected_from = Some(draft);
+        self.generation = next_generation();
         self
     }
 
@@ -518,6 +545,20 @@ impl CanonicalizationContext {
         Self::new(self.draft, self.pattern_options, self.validate_formats)
             .reading_integers(self.integers)
             .asserting_formats_as_told(self.format_assertion)
+            .ignoring_unknown_formats(self.ignore_unknown_formats)
+    }
+
+    /// The same context reading a format without a checker as asserting nothing when `ignored`.
+    #[must_use]
+    pub(crate) fn ignoring_unknown_formats(mut self, ignored: bool) -> Self {
+        self.ignore_unknown_formats = ignored;
+        self.generation = next_generation();
+        self
+    }
+
+    /// Whether `format` asserts nothing: it has no checker and the caller said none will check it.
+    pub(crate) fn ignores_format(&self, format: &StringFormat) -> bool {
+        self.ignore_unknown_formats && format.is_valid("").is_none()
     }
 
     #[must_use]

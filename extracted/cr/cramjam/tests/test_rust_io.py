@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from cramjam import File, Buffer, lz4, snappy, zstd
@@ -55,6 +57,22 @@ def test_obj_api(tmpdir, Obj):
 
 
 @pytest.mark.parametrize("Obj", (File, Buffer))
+@pytest.mark.parametrize("method", ("write", "readinto"))
+def test_self_as_argument_raises_instead_of_panicking(tmpdir, Obj, method):
+    buf = File(str(tmpdir.join("file.txt"))) if Obj is File else Buffer()
+    buf.write(b"bytes")
+    buf.seek(0)
+
+    # Same error as e.g. snappy.compress_into(buf, buf); not a PanicException,
+    # which derives from BaseException and escapes `except Exception`
+    with pytest.raises(RuntimeError, match="Already borrowed"):
+        getattr(buf, method)(buf)
+
+    buf.seek(0)
+    assert buf.read() == b"bytes"
+
+
+@pytest.mark.parametrize("Obj", (File, Buffer))
 @pytest.mark.parametrize("out", (b"12345", memoryview(b"12345")))
 def test_readinto_rejects_readonly_buffer(tmpdir, Obj, out):
     buf = File(str(tmpdir.join("file.txt"))) if Obj is File else Buffer()
@@ -88,3 +106,49 @@ def test_unsupported_input_raises_type_error(bad):
         snappy.compress(bad)
     # The real reason is kept in the cause chain.
     assert "bytes-like object is required" in str(info.value.__cause__.__cause__)
+
+
+@pytest.mark.parametrize("Obj", (File, Buffer))
+def test_read_n_bytes_stops_at_end(tmpdir, Obj):
+    buf = File(str(tmpdir.join("file.txt"))) if Obj is File else Buffer()
+    buf.write(b"bytes")
+    buf.seek(0)
+
+    # Like io.BytesIO / io.FileIO: never pad past the end with null bytes
+    assert buf.read(100) == b"bytes"
+    assert buf.read(100) == b""
+
+    buf.seek(3)
+    assert buf.read(10) == b"es"
+
+    # Reading after seeking past the end returns nothing
+    buf.seek(10)
+    assert buf.read(5) == b""
+    buf.seek(10)
+    assert buf.read() == b""
+    if Obj is Buffer:  # File.read doesn't take a negative size
+        buf.seek(10)
+        assert buf.read(-1) == b""
+
+
+def test_buffer_seek_to_negative_position_raises():
+    buf = Buffer(b"bytes")
+    with pytest.raises(OSError, match="negative position"):
+        buf.seek(-1)
+    # The position is unchanged and the buffer still works
+    assert buf.tell() == 0
+    assert buf.write(b"B") == 1
+    assert buf.seek(0) == 0
+    assert buf.read() == b"Bytes"
+
+
+def test_buffer_growing_too_far_raises_memory_error():
+    # Growing to a size that can't be allocated raises instead of aborting the process
+    buf = Buffer(b"bytes")
+    buf.seek(sys.maxsize)
+    with pytest.raises(MemoryError):
+        buf.write(b"x")
+    with pytest.raises(MemoryError):
+        buf.set_len(sys.maxsize)
+    assert buf.seek(0) == 0
+    assert buf.read() == b"bytes"

@@ -255,27 +255,11 @@ COUNTER = {
     "scripts/__init__.py": "",
     "scripts/check_ratchets.py": SCRIPT,
     "scripts/_source_model.py": (ROOT / "scripts/_source_model.py").read_text(encoding="utf-8"),
-    "scripts/_import_cycles.py": (ROOT / "scripts/_import_cycles.py").read_text(encoding="utf-8"),
     "scripts/check_source_rules.py": (ROOT / "scripts/check_source_rules.py").read_text(encoding="utf-8"),
     "scripts/_ci_lanes.py": (ROOT / "scripts/_ci_lanes.py").read_text(encoding="utf-8"),
     "tests/units.py": (ROOT / "tests/units.py").read_text(encoding="utf-8"),
 }
-"""The counter and the modules it reads Python, cycles, source rules, lanes and ``.refs`` files with, for a copy."""
-IMPORT_ONE_WAY = {
-    "scripts/report.py": FUTURE + "\nfrom scripts import guide\n\nTITLE = guide.TITLE\n",
-    "scripts/guide.py": FUTURE + '\nTITLE = "guide"\n',
-}
-"""Imports one way in ``scripts``: no import cycle."""
-IMPORT_BACK = {
-    "scripts/guide.py": FUTURE + '\nfrom scripts import report\n\nTITLE = "guide"\nLOAD = report\n',
-}
-"""An import back at module level in ``scripts``: every key rises."""
-IMPORT_IGNORED = {
-    ".gitignore": "scripts/local_*.py\n",
-    "scripts/local_a.py": FUTURE + "\nfrom scripts import local_b\n\nVALUE = local_b.VALUE\n",
-    "scripts/local_b.py": FUTURE + "\nfrom scripts import local_a\n\nVALUE = 1\n",
-}
-"""Two ignored files of ``scripts`` import each other: the ratchet reads the tree's files, so no cycle is counted."""
+"""The counter and the modules it reads Python, source rules, lanes and ``.refs`` files with, for a copy."""
 
 
 def _refs(*lines: tuple[str, str, str, str]) -> str:
@@ -767,12 +751,6 @@ def show(flag: bool) -> None:
         },
         "args": ["--enforce"],
     },
-    "import-cycles": {"base": IMPORT_ONE_WAY, "head": IMPORT_BACK, "args": ["--enforce"]},
-    "import-cycles-ignored-files": {
-        "base": IMPORT_ONE_WAY,
-        "head": IMPORT_IGNORED,
-        "args": ["--enforce"],
-    },
     "ahead-base": {
         "ahead": {"src/pkg/a.py": FUTURE + NAME},
         "base_ref": "ahead",
@@ -1036,7 +1014,6 @@ def test_check_ratchets_against_base(
 def test_check_ratchets_reports_a_failing_base_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A base copy that cannot count a tree ends the run with its message and the command to reproduce it."""
     repository = _repository(tmp_path, {"scripts/check_ratchets.py": "import sys\n\nsys.exit('cannot read')\n"}, {})
     monkeypatch.chdir(repository)
     with pytest.raises(SystemExit) as raised:

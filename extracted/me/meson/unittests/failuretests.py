@@ -25,7 +25,7 @@ from run_tests import (
 )
 
 from .baseplatformtests import BasePlatformTests
-from .helpers import *
+from .helpers import skipIfNoPkgconfigDep
 
 @contextmanager
 def no_pkgconfig():
@@ -144,12 +144,12 @@ class FailureTests(BasePlatformTests):
         self.assertNotRegex(out, match)
 
     @skipIfNoPkgconfigDep('zlib')
-    def test_dependency(self):
-        a = (("dependency('zlib', method : 'fail')", 'dependency keyword argument "method" must be one of auto, builtin, cmake, config-tool, cups-config, dub, extraframework, libwmf-config, pcap-config, pkg-config, qmake, sdlconfig, sysconfig, system, not fail'),
-             ("dependency('zlib', static : '1')", "dependency keyword argument 'static' was of type str but should have been one of: bool, NoneType"),
-             ("dependency('zlib', version : 1)", r"dependency keyword argument 'version' was of type array\[int\] but should have been array\[str\]"),
-             ("dependency('zlib', required : 1)", "dependency keyword argument 'required' was of type int but should have been one of: bool, Feature"),
-             ("dependency('zlib', method : 1)", "dependency keyword argument 'method' was of type int but should have been str"),
+    def test_dependency(self) -> None:
+        a = (("dependency('zlib', method : 'fail')", '"dependency" keyword argument "method" must be one of "auto", "builtin", "cmake", "config-tool", "cups-config", "dub", "extraframework", "libwmf-config", "pcap-config", "pkg-config", "qmake", "sdlconfig", "sysconfig", "system", not "fail"'),
+             ("dependency('zlib', static : '1')", '"dependency" keyword argument "static" was of type "str" but should have been one of: "bool", "NoneType"'),
+             ("dependency('zlib', version : 1)", r'"dependency" keyword argument "version" was of type "array\[int\]" but should have been "array\[str\]"'),
+             ("dependency('zlib', required : 1)", '"dependency" keyword argument "required" was of type "int" but should have been one of: "bool", "Feature"'),
+             ("dependency('zlib', method : 1)", '"dependency" keyword argument "method" was of type "int" but should have been "str"'),
              ("dependency('zlibfail')", self.dnf),)
         for contents, match in a:
             self.assertMesonRaises(contents, match)
@@ -200,20 +200,20 @@ class FailureTests(BasePlatformTests):
         self.assertMesonOutputs("dependency('wxwidgets', required : false)",
                                 "Run-time dependency .*WxWidgets.* found: .*NO.*")
 
-    def test_wx_dependency(self):
+    def test_wx_dependency(self) -> None:
         if not shutil.which('wx-config-3.0') and not shutil.which('wx-config') and not shutil.which('wx-config-gtk3'):
             raise unittest.SkipTest('Neither wx-config, wx-config-3.0 nor wx-config-gtk3 found')
         self.assertMesonRaises("dependency('wxwidgets', modules : 1)",
-                               r"dependency keyword argument 'modules' was of type array\[int\] but should have been array\[str\]")
+                               r'"dependency" keyword argument "modules" was of type "array\[int\]" but should have been "array\[str\]"')
 
-    def test_llvm_dependency(self):
+    def test_llvm_dependency(self) -> None:
         self.assertMesonRaises("dependency('llvm', modules : 'fail')",
                                f"(required.*fail|{self.dnf})")
 
-    def test_boost_notfound_dependency(self):
+    def test_boost_notfound_dependency(self) -> None:
         # Can be run even if Boost is found or not
         self.assertMesonRaises("dependency('boost', modules : 1)",
-                               r"dependency keyword argument 'modules' was of type array\[int\] but should have been array\[str\]")
+                               r'"dependency" keyword argument "modules" was of type "array\[int\]" but should have been "array\[str\]"')
         self.assertMesonRaises("dependency('boost', modules : 'fail')",
                                f"(fail.*not found|{self.dnf})")
 
@@ -280,7 +280,7 @@ class FailureTests(BasePlatformTests):
             windows_proof_rm(stray_file)
         out = self.init(tdir, inprocess=True)
         self.assertRegex(out, r"Neither a subproject directory nor a .*nosubproj.wrap.* file was found")
-        self.assertRegex(out, r'Function does not take positional arguments.')
+        self.assertRegex(out, r'"declare_dependency" takes exactly 0 arguments, but got 1')
         self.assertRegex(out, r'Dependency .*somenotfounddep.* from subproject .*subprojects/somesubproj.* found: .*NO.*')
         self.assertRegex(out, r'Dependency .*zlibproxy.* from subproject .*subprojects.*somesubproj.* found: .*YES.*')
         self.assertRegex(out, r'Missing key .*source_filename.* in subsubproject.wrap')
@@ -394,3 +394,12 @@ class FailureTests(BasePlatformTests):
         self.assertMesonRaises('',
                                'Compiler cache specified without compiler: ccache',
                                override_envvars={'CC': 'ccache'})
+        self.assertMesonRaises('',
+                               'Compiler cache specified without compiler: sccache',
+                               override_envvars={'CC': 'sccache'})
+        self.assertMesonRaises('',
+                               'Compiler cache specified without compiler: kache',
+                               override_envvars={'CC': 'kache'})
+        self.assertMesonRaises('',
+                               'Compiler cache specified without compiler: buildcache',
+                               override_envvars={'CC': 'buildcache'})

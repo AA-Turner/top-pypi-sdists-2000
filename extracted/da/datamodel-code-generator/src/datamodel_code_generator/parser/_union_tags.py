@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Union
 
 from typing_extensions import Protocol, final
 
-from datamodel_code_generator._json_pointer import is_pointer_fragment
+from datamodel_code_generator._json_pointer import is_pointer_fragment, split_reference
 from datamodel_code_generator._json_schema import admits_only_null
 from datamodel_code_generator._records import record
 from datamodel_code_generator._url_redaction import is_url
@@ -92,7 +92,6 @@ class UnionTagsHost(SchemaRefsHost, Protocol):
 
 
 def _get_discriminator_property_name(obj: JsonSchemaObject) -> str | None:
-    """Return the discriminator property name from either JSON Schema or OpenAPI shape."""
     discriminator = obj.discriminator
     if isinstance(discriminator, Discriminator):
         return discriminator.propertyName
@@ -240,7 +239,6 @@ def is_null_only_schema(
 
 
 def is_single_literal_schema(parser: UnionTagsHost, obj: JsonSchemaObject | bool | None) -> bool:  # noqa: FBT001
-    """Return whether a property schema admits a single literal value."""
     return isinstance(obj, JsonSchemaObject) and get_single_literal_value(parser, obj) is not None
 
 
@@ -258,7 +256,6 @@ def all_of_adds_properties(parser: UnionTagsHost, items: Iterable[JsonSchemaObje
 
 
 def get_union_variant_class_name(parser: UnionTagsHost, variant_name: str) -> str:
-    """Return the class name a variant name becomes before the model resolver makes it unique."""
     return parser.model_resolver.get_class_name(variant_name, unique=False).name
 
 
@@ -393,7 +390,6 @@ def _branch_tag_parts(
 
 
 def _pinned_value(parser: UnionTagsHost, schema: JsonSchemaObject | bool) -> JsonSchemaLiteral | None:  # noqa: FBT001
-    """Return the one value a property schema admits as a tag, None for a boolean schema."""
     return get_single_literal_value(parser, schema) if isinstance(schema, JsonSchemaObject) else None
 
 
@@ -484,22 +480,29 @@ def discriminator_mapping_refs(parser: UnionTagsHost, mapping: Mapping[str, Any]
 
 
 def located_mapping_paths(
-    parser: UnionTagsHost, paths: Mapping[str, str], refs: Mapping[str, str]
+    parser: UnionTagsHost, paths: Mapping[str, str], refs: Mapping[str, str], components: Mapping[str, tuple[str, str]]
 ) -> dict[str, MappingPath]:
     """Return the paths of a discriminator mapping, each with the location the parser resolves it to (``MappingPath``).
 
     The location of the path of a key is the reference key of ``refs`` under that key (``discriminator_mapping_refs``),
     relative to the base of the parse, so a path through a symlinked directory names the file the link leads to, and a
     path of a mapping that another document declares is resolved there. Only a path to a local file, whole or at a
-    JSON pointer, has one (``_names_local_file``); a path that resolves to a URL has none.
+    JSON pointer, has one (``_names_local_file``); a path that resolves to a URL has none. A path to a schema that a
+    component holds in a wrapper has the component's (``components``), which is the schema path of its model.
     """
     return {
-        tag: MappingPath(
-            path, key if _names_local_file(path) and not is_url(key := _schema_refs.ref_path(parser, ref)) else None
-        )
+        tag: MappingPath(paths[tag], _mapping_location(parser, paths[tag], ref, components))
         for tag, ref in refs.items()
-        for path in (paths[tag],)
     }
+
+
+def _mapping_location(
+    parser: UnionTagsHost, path: str, ref: str, components: Mapping[str, tuple[str, str]]
+) -> str | None:
+    if not (local_file := _names_local_file(path)) and not path.startswith("#/"):
+        return None
+    key = _schema_refs.loaded_ref_path(parser, ref)
+    return components.get(key, (key if local_file and not is_url(key) else None, ""))[0]
 
 
 def _names_local_file(path: str) -> bool:
@@ -508,7 +511,7 @@ def _names_local_file(path: str) -> bool:
     A bare name names a schema, a fragment a schema of the document itself, and a URL no local file; an anchor is
     known only to the document it is in, which the mapping need not name a variant of.
     """
-    file_part, _, fragment = path.partition("#")
+    file_part, fragment = split_reference(path)
     return "/" in path and bool(file_part) and not is_url(path) and is_pointer_fragment(fragment)
 
 

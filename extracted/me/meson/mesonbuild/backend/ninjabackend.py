@@ -20,6 +20,8 @@ import subprocess
 import typing as T
 
 from . import backends
+from .backends import CleanTrees
+from .rspfile import RSPFileSyntax, rsp_file_flag, rsp_quote_func
 from .. import modules
 from .. import mesonlib
 from .. import build
@@ -28,14 +30,13 @@ from .. import compilers
 from .. import tooldetect
 from ..arglist import CompilerArgs
 from ..compilers import Compiler, is_library
-from ..linkers import ArLikeLinker, RSPFileSyntax, StaticLinker
+from ..linkers import ArLikeLinker, StaticLinker, VisualStudioLikeLinkerMixin
 from ..mesonlib import (
     File, LibType, MachineChoice, MesonBugException, MesonException, OrderedSet, PerMachine,
-    ProgressBar, quote_arg, unique_list
+    ProgressBar, quote_arg, unique_list, cmd_quote
 )
-from ..mesonlib import get_compiler_for_source, has_path_sep, is_parent_path, lookbehind, path_has_root
+from ..mesonlib import as_posix, get_compiler_for_source, has_path_sep, is_parent_path, lookbehind, path_has_root
 from ..options import OptionKey
-from .backends import CleanTrees
 from ..build import GeneratedList, InvalidArguments
 
 if T.TYPE_CHECKING:
@@ -45,6 +46,7 @@ if T.TYPE_CHECKING:
     from ..compilers.compilers import Language
     from ..compilers.cs import CsCompiler
     from ..compilers.fortran import FortranCompiler
+    from ..compilers.mixins.visualstudio import MSVCCompiler
     from ..compilers.rust import RustCompiler
     from ..compilers.swift import SwiftCompiler
     from ..mesonlib import FileOrString
@@ -66,19 +68,6 @@ FORTRAN_MODULE_PAT = r"^\s*\bmodule\b\s+(\w+)\s*(?:!+.*)*$"
 FORTRAN_SUBMOD_PAT = r"^\s*\bsubmodule\b\s*\((\w+:?\w+)\)\s*(\w+)"
 FORTRAN_USE_PAT = r"^\s*use,?\s*(?:non_intrinsic)?\s*(?:::)?\s*(\w+)"
 
-def cmd_quote(arg: str) -> str:
-    # see: https://docs.microsoft.com/en-us/windows/desktop/api/shellapi/nf-shellapi-commandlinetoargvw#remarks
-
-    # backslash escape any existing double quotes
-    # any existing backslashes preceding a quote are doubled
-    arg = re.sub(r'(\\*)"', lambda m: '\\' * (len(m.group(1)) * 2 + 1) + '"', arg)
-    # any terminal backslashes likewise need doubling
-    arg = re.sub(r'(\\*)$', lambda m: '\\' * (len(m.group(1)) * 2), arg)
-    # and double quote
-    arg = f'"{arg}"'
-
-    return arg
-
 # How ninja executes command lines differs between Unix and Windows
 # (see https://ninja-build.org/manual.html#ref_rule_command)
 if mesonlib.is_windows():
@@ -89,16 +78,6 @@ else:
     quote_func = quote_arg
     execute_wrapper = []
     rmfile_prefix = ['rm', '-f', '{}', '&&']
-
-def gcc_rsp_quote(s: str) -> str:
-    # see: the function buildargv() in libiberty
-    #
-    # this differs from sh-quoting in that a backslash *always* escapes the
-    # following character, even inside single quotes.
-
-    s = s.replace('\\', '\\\\')
-
-    return quote_func(s)
 
 # a conservative estimate of the command-line length limit
 rsp_threshold = mesonlib.get_rsp_threshold()
@@ -236,12 +215,9 @@ class NinjaRule:
 
     def write(self, outfile: T.TextIO) -> None:
         rspfile_args = self.args
-        rspfile_quote_func: T.Callable[[str], str]
+        rspfile_quote_func = rsp_quote_func(self.rspfile_quote_style)
         if self.rspfile_quote_style in {RSPFileSyntax.MSVC, RSPFileSyntax.TASKING}:
-            rspfile_quote_func = cmd_quote
             rspfile_args = [NinjaCommandArg('$in_newline', arg.quoting) if arg.s == '$in' else arg for arg in rspfile_args]
-        else:
-            rspfile_quote_func = gcc_rsp_quote
 
         def rule_iter() -> T.Iterable[str]:
             if self.refcount:
@@ -252,10 +228,8 @@ class NinjaRule:
         for rsp in rule_iter():
             outfile.write(f'rule {self.name}{rsp}\n')
             if rsp == '_RSP':
-                if self.rspfile_quote_style is RSPFileSyntax.TASKING:
-                    outfile.write(' command = {} --option-file=$out.rsp\n'.format(' '.join([self._quoter(x) for x in self.command])))
-                else:
-                    outfile.write(' command = {} @$out.rsp\n'.format(' '.join([self._quoter(x) for x in self.command])))
+                command = ' '.join([self._quoter(x) for x in self.command])
+                outfile.write(f' command = {command} {rsp_file_flag(self.rspfile_quote_style)}$out.rsp\n')
                 outfile.write(' rspfile = $out.rsp\n')
                 outfile.write(' rspfile_content = {}\n'.format(' '.join([self._quoter(x, rspfile_quote_func) for x in rspfile_args])))
             else:
@@ -275,11 +249,11 @@ class NinjaRule:
             outfile.write('\n')
 
     def _length_estimate(self, infiles: str, outfiles: str,
-                         elems: T.List[T.Tuple[str, T.List[str]]]) -> int:
+                         elems: T.Dict[str, T.List[str]]) -> int:
         # determine variables
         # this order of actions only approximates ninja's scoping rules, as
         # documented at: https://ninja-build.org/manual.html#ref_scope
-        ninja_vars = dict(elems)
+        ninja_vars = elems.copy()
         if self.deps is not None:
             ninja_vars['deps'] = [self.deps]
         if self.depfile is not None:
@@ -314,8 +288,7 @@ class NinjaRule:
                                      element.elems) >= rsp_threshold
 
 class NinjaBuildElement:
-
-    rule: NinjaRule
+    rule: mesonlib.late_property[NinjaRule] = mesonlib.late_property()
 
     def __init__(self, all_outputs: T.Set[str], outfilenames: ListifiedStr, rulename: str, infilenames: ListifiedStr, implicit_outs: T.Optional[T.List[str]] = None):
         self.implicit_outfilenames = implicit_outs or []
@@ -331,7 +304,7 @@ class NinjaBuildElement:
             self.infilenames = infilenames
         self.deps: T.Set[str] = set()
         self.orderdeps: T.Set[str] = set()
-        self.elems: T.List[T.Tuple[str, T.List[str]]] = []
+        self.elems: T.Dict[str, T.List[str]] = {}
         self.all_outputs = all_outputs
         self.output_errors = ''
 
@@ -348,16 +321,21 @@ class NinjaBuildElement:
             self.orderdeps.add(dep)
 
     def add_item(self, name: str, elems: T.Union[ListifiedStr, CompilerArgs]) -> None:
+        if name in self.elems:
+            raise MesonBugException(f'Item {name!r} added to a NinjaBuildElement more than once')
         # Always convert from GCC-style argument naming to the naming used by the
         # current compiler. Also filter system include paths, deduplicate, etc.
         if isinstance(elems, CompilerArgs):
             elems = elems.to_native()
         if isinstance(elems, str):
             elems = [elems]
-        self.elems.append((name, elems))
+        self.elems[name] = elems
 
         if name == 'DEPFILE':
-            self.elems.append((name + '_UNQUOTED', elems))
+            self.elems[name + '_UNQUOTED'] = elems
+
+    def remove_item(self, name: str) -> None:
+        del self.elems[name]
 
     @mesonlib.lazy_property
     def _should_use_rspfile(self) -> bool:
@@ -414,15 +392,11 @@ class NinjaBuildElement:
         outfile.write(line)
 
         if use_rspfile:
-            if self.rule.rspfile_quote_style in {RSPFileSyntax.MSVC, RSPFileSyntax.TASKING}:
-                qf = cmd_quote
-            else:
-                qf = gcc_rsp_quote
+            qf = rsp_quote_func(self.rule.rspfile_quote_style)
         else:
             qf = quote_func
 
-        for e in self.elems:
-            (name, elems) = e
+        for name, elems in self.elems.items():
             should_quote = name not in raw_names
             line = f' {name} = '
             newelems = []
@@ -583,7 +557,8 @@ class NinjaBackend(backends.Backend):
         # - https://github.com/mesonbuild/meson/pull/9453
         # - https://github.com/mesonbuild/meson/issues/9479#issuecomment-953485040
         self.allow_thin_archives = PerMachine[bool](True, True)
-        self.import_std: T.Optional[ImportStdInfo] = None
+        # The compiled standard library modules, by file name
+        self.import_std: T.Dict[str, ImportStdInfo] = {}
 
     def create_phony_target(self, dummy_outfile: str, rulename: str, phony_infilenames: ListifiedStr) -> NinjaBuildElement:
         '''
@@ -642,8 +617,8 @@ class NinjaBackend(backends.Backend):
         # cpp_args in a native file) so that cl.exe can locate system headers
         # even when the INCLUDE environment variable is not set — for example,
         # when using a bundled MSVC toolchain outside a VS Developer Shell.
-        extra_args = self.environment.coredata.get_external_args(
-            MachineChoice.HOST, compiler.language)
+        extra_args = T.cast('T.List[str]', self.environment.coredata.optstore.get_value_for(
+            OptionKey(f'{compiler.language}_args', machine=MachineChoice.HOST)))
         pc = subprocess.Popen(compiler.get_exelist() +
                               ['/showIncludes', '/c', filebase] + extra_args,
                               cwd=self.environment.get_scratch_dir(),
@@ -840,9 +815,8 @@ class NinjaBackend(backends.Backend):
         for genlist in target.get_generated_sources():
             if isinstance(genlist, (build.CustomTarget, build.CustomTargetIndex)):
                 continue
-            for src in genlist.get_outputs():
-                if compilers.is_header(src):
-                    header_deps.append(self.get_target_generated_dir(target, genlist, src))
+            header_deps.extend(self.get_target_generated_dir(target, genlist, src)
+                               for src in genlist.get_outputs() if compilers.is_header(src))
         if target.vala_header:
             vala_header = File.from_built_file(self.get_target_dir(target), target.vala_header)
             header_deps.append(vala_header)
@@ -1198,12 +1172,12 @@ class NinjaBackend(backends.Backend):
         self.add_build(elem)
         #In AIX, we archive shared libraries. If the instance is a shared library, we add a command to archive the shared library
         #object and create the build element.
-        if isinstance(target, build.SharedLibrary) and self.environment.machines[target.for_machine].is_aix():
-            if target.aix_so_archive:
-                elem = NinjaBuildElement(self.all_outputs, linker.get_archive_name(outname), 'AIX_LINKER', [outname])
-                self.add_build(elem)
+        archive_name = self.get_aix_so_archive_name(target, outname)
+        if archive_name is not None:
+            elem = NinjaBuildElement(self.all_outputs, archive_name, 'AIX_LINKER', [outname])
+            self.add_build(elem)
 
-    def should_use_dyndeps_for_target(self, target: build.BuildTargetTypes) -> bool:
+    def should_use_dyndeps_for_target(self, target: build.BuildTargetProto) -> bool:
         if not self.ninja_has_dyndeps:
             return False
         if not isinstance(target, build.BuildTarget):
@@ -1314,7 +1288,8 @@ class NinjaBackend(backends.Backend):
         elif target.depfile_type == 'msvc':
             rulename = 'CUSTOM_COMMAND_MSVC_DEP'
         else:
-            rulename = 'CUSTOM_COMMAND'
+            # mypy does not see the "| None" until build.py is changed to strict_optional = True
+            rulename = 'CUSTOM_COMMAND' # type: ignore[unreachable]
         elem = NinjaBuildElement(self.all_outputs, ofilenames, rulename, srcs)
         elem.add_dep(deps)
 
@@ -1323,21 +1298,21 @@ class NinjaBackend(backends.Backend):
                                                 capture=ofilenames[0] if target.capture else None,
                                                 feed=srcs[0] if target.feed else None,
                                                 env=target.env,
-                                                can_use_rsp_file=target.rspable,
+                                                rsp_syntax=target.rsp_syntax,
                                                 verbose=target.console)
         if reason:
             cmd_type = f' (wrapped by meson {reason})'
         else:
             cmd_type = ''
         if target.depfile is not None:
-            depfile = target.get_dep_outname(elem.infilenames)
+            depfile = target.get_dep_outname(elem.infilenames, target.get_outputs())
             rel_dfile = os.path.join(self.get_target_dir(target), depfile)
             abs_pdir = os.path.join(self.environment.get_build_dir(), self.get_target_dir(target))
             os.makedirs(abs_pdir, exist_ok=True)
             elem.add_item('DEPFILE', rel_dfile)
         if target.console:
             elem.add_item('pool', 'console')
-        full_name = Path(target.subdir, target.name).as_posix()
+        full_name = as_posix(target.subdir, target.name)
         elem.add_item('COMMAND', cmd)
         elem.add_item('description', target.description.format(full_name) + cmd_type)
         self.add_build(elem)
@@ -1345,7 +1320,7 @@ class NinjaBackend(backends.Backend):
 
     def build_run_target_name(self, target: build.RunTarget) -> str:
         if target.subproject != '':
-            subproject_prefix = f'{target.subproject}@@'
+            subproject_prefix = f'{target.build_project.prefix}{target.subproject}@@'
         else:
             subproject_prefix = ''
         return f'{subproject_prefix}{target.name}'
@@ -1650,9 +1625,7 @@ class NinjaBackend(backends.Backend):
     def generate_java_compile(self, srcs: T.List[File], target: build.BuildTarget, compiler: Compiler, args: T.List[str]) -> T.List[str]:
         deps = [os.path.join(self.get_target_dir(l), l.get_filename()) for l in target.link_targets]
         generated_sources = self.get_target_generated_sources(target)
-        for rel_src in generated_sources:
-            if rel_src.endswith('.java'):
-                deps.append(rel_src)
+        deps.extend(rel_src for rel_src in generated_sources if rel_src.endswith('.java'))
 
         rel_srcs = []
         plain_class_paths = []
@@ -1814,7 +1787,7 @@ class NinjaBackend(backends.Backend):
         args += ['--directory', c_out_dir]
         args += ['--basedir', srcbasedir]
         if target.is_linkable_target():
-            assert isinstance(target, build.LinkableTarget)
+            assert isinstance(target, (build.StaticLibrary, build.SharedLibrary, build.Executable))
             # Library name
             args += ['--library', target.name]
             # Outputted header
@@ -1895,6 +1868,10 @@ class NinjaBackend(backends.Backend):
         args += cython.get_option_std_args(target, target.subproject)
         args += self.build.get_global_args(cython, target)
         args += self.build.get_project_args(cython, target)
+        cython_args = self.environment.coredata.optstore.get_value_for(
+            OptionKey('cython_args', target.subproject, target.for_machine))
+        assert isinstance(cython_args, list), 'for mypy'
+        args += cython_args
         args += target.get_extra_args('cython')
 
         ext = self.get_target_option(target, OptionKey('cython_language', machine=target.for_machine))
@@ -2050,30 +2027,15 @@ class NinjaBackend(backends.Backend):
         # statements and magic.
         main_rust_file: T.Optional[str] = None
         if target.structured_sources:
-            if target.structured_sources.needs_copy():
+            if target.structured_sources.needs_copy:
                 _ods, main_rust_file = self.__generate_sources_structure(Path(
                     self.get_target_private_dir(target)) / 'structured', target.structured_sources, '.rs')
-                if main_rust_file is None:
-                    raise MesonException('Could not find a rust file to treat as the main file for ', target.name)
             else:
-                # The only way to get here is to have only files in the "root"
-                # positional argument, which are all generated into the same
-                # directory
+                # The only way to get here is to have only non-generated files
                 for g in target.structured_sources.sources['']:
-                    if isinstance(g, File):
-                        if g.endswith('.rs'):
-                            main_rust_file = g.rel_to_builddir(self.build_to_src)
-                    elif isinstance(g, GeneratedList):
-                        for h in g.get_outputs():
-                            if h.endswith('.rs'):
-                                main_rust_file = os.path.join(self.get_target_private_dir(target), h)
-                                break
-                    else:
-                        for h in g.get_outputs():
-                            if h.endswith('.rs'):
-                                main_rust_file = os.path.join(g.get_builddir(), h)
-                                break
-                    if main_rust_file is not None:
+                    assert isinstance(g, File)
+                    if g.endswith('.rs'):
+                        main_rust_file = g.rel_to_builddir(self.build_to_src)
                         break
 
                 _ods = []
@@ -2083,6 +2045,8 @@ class NinjaBackend(backends.Backend):
                     else:
                         _ods.extend([os.path.join(self.build_to_src, f.subdir, s)
                                      for s in f.get_outputs()])
+            if main_rust_file is None:
+                raise MesonException('Could not find a rust file to treat as the main file for ', target.name)
             self.all_structured_sources.update(_ods)
             orderdeps.extend(_ods)
             return orderdeps, main_rust_file
@@ -2135,8 +2099,16 @@ class NinjaBackend(backends.Backend):
         deps: T.List[str] = []
         project_deps: T.List[RustDep] = []
         args: T.List[str] = []
+        linked_deps: T.Set[str] = set()
 
         def _link_library(libname: str, static: bool, bundle: bool = False) -> None:
+            # rustc will fail with "overriding link modifiers from
+            # command line is not supported" if a modifier is applied
+            # and the library appears more than once
+            if libname in linked_deps:
+                return
+            linked_deps.add(libname)
+
             orig_libname = libname
             type_ = 'static' if static else 'dylib'
             modifiers = []
@@ -2163,7 +2135,6 @@ class NinjaBackend(backends.Backend):
         deps.extend([self.get_dependency_filename(t) for t in target.link_depends])
 
         linkdirs: OrderedSet[str] = OrderedSet()
-        external_deps = target.external_deps.copy()
         target_deps = target.get_dependencies()
         for d in target_deps:
             # rlibs only store -l flags, not -L; help out rustc and always
@@ -2174,8 +2145,6 @@ class NinjaBackend(backends.Backend):
             # add to linkdirs.
             linkdirs.add(self.get_target_dir(d))
             deps.append(self.get_dependency_filename(d))
-            if isinstance(d, build.StaticLibrary):
-                external_deps.extend(d.external_deps)
             if d.uses_rust_abi():
                 if d not in target.link_targets and d not in target.link_whole_targets:
                     # Indirect Rust ABI dependency, we only need its path in linkdirs.
@@ -2212,9 +2181,23 @@ class NinjaBackend(backends.Backend):
             else:
                 args.append(f'-Clink-arg={lib}')
 
-        for e in external_deps:
+        for e in target.get_external_deps_recurse():
             prev: T.Optional[str] = None
             for prev, a in lookbehind(e.get_link_args()):
+                # If the same library appears as -l foo and foo.lib, rustc
+                # receives it twice with different modifiers and fails with
+                # "overriding link modifiers from command line is not supported".
+                # Convert -lfoo to foo.lib, like unix_args_to_native() does for
+                # non-Rust targets, so that both forms are handled the same way
+                # below and passed to _link_library().  Unlike unix_args_to_native()
+                # -L is not converted to /LIBPATH because rustc knows it.
+                if a.startswith('-l') and isinstance(rustc.linker, VisualStudioLikeLinkerMixin):
+                    from ..compilers.mixins.visualstudio import VisualStudioLikeCompiler
+                    name = a[2:]
+                    if name in VisualStudioLikeCompiler.ignore_libs:
+                        continue
+                    a = name + '.lib'
+
                 if prev == '-framework':
                     args.append(f'-lframework={a}')
                     continue
@@ -2276,7 +2259,14 @@ class NinjaBackend(backends.Backend):
         if has_rust_shared_deps:
             args += ['-C', 'prefer-dynamic']
         if has_shared_deps or has_rust_shared_deps:
-            args += self.get_build_rpath_args(target, rustc)
+            # rustc's sysroot is only needed to find Rust dylibs (and a
+            # dynamically linked libstd) from rustup installations. A program
+            # that links libstd statically must not carry the toolchain's
+            # library directory in its runpath, and the entry also cannot be
+            # removed at install time, which makes 'meson install' fail when
+            # install_rpath is longer than the build-time rpath.
+            extra_paths = [rustc.get_target_libdir()] if has_rust_shared_deps else None
+            args += self.get_build_rpath_args(target, rustc, extra_paths)
 
         return deps, project_deps, args
 
@@ -2361,17 +2351,12 @@ class NinjaBackend(backends.Backend):
         return result
 
     def get_swift_link_deps(self, target: build.BuildTarget) -> T.List[str]:
-        result = []
-        for l in target.link_targets:
-            result.append(self.get_target_filename(l))
-        return result
+        return [self.get_target_filename(l) for l in target.link_targets]
 
     def split_swift_generated_sources(self, target: build.BuildTarget) -> T.List[str]:
         all_srcs = self.get_target_generated_sources(target)
         srcs: T.List[str] = []
-        for i in all_srcs:
-            if i.endswith('.swift'):
-                srcs.append(i)
+        srcs.extend(i for i in all_srcs if i.endswith('.swift'))
         return srcs
 
     def generate_swift_target(self, target: build.BuildTarget) -> None:
@@ -2386,9 +2371,9 @@ class NinjaBackend(backends.Backend):
             cpp_targets = [t for t in target.link_targets if t.uses_swift_cpp_interop()]
             if cpp_targets != []:
                 target_word = 'targets' if len(cpp_targets) > 1 else 'target'
-                first = ', '.join(repr(t.name) for t in cpp_targets[:-1])
+                first = ', '.join(repr(t.get_basename()) for t in cpp_targets[:-1])
                 and_word = ' and ' if len(cpp_targets) > 1 else ''
-                last = repr(cpp_targets[-1].name)
+                last = repr(cpp_targets[-1].get_basename())
                 enable_word = 'enable' if len(cpp_targets) > 1 else 'enables'
                 raise MesonException('Swift target {0} links against {1} {2}{3}{4} which {5} C++ interoperability. '
                                      'This requires {0} to also have it enabled. '
@@ -2566,6 +2551,8 @@ class NinjaBackend(backends.Backend):
                     pool = None
 
                 options = self._rsp_options(compiler)
+                if options['rspable']:
+                    options['rspfile_quote_style'] = compiler.linker_rsp_file_syntax()
                 self.add_rule(NinjaRule(rule, command, args, description, **options, extra=pool))
             if self.environment.machines[for_machine].is_aix() and complist:
                 rule = 'AIX_LINKER{}'.format(self.get_rule_suffix(for_machine))
@@ -2853,7 +2840,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
                 continue
             self.generate_genlist_for_target(genlist, target)
 
-    def replace_paths(self, target: build.BuildTarget | build.CustomTarget, args: T.List[str], override_subdir: T.Optional[str] = None) -> T.List[str]:
+    def replace_paths(self, target: build.BuildTargetProto, args: T.List[str], override_subdir: T.Optional[str] = None) -> T.List[str]:
         if override_subdir:
             source_target_dir = os.path.join(self.build_to_src, override_subdir)
         else:
@@ -2867,7 +2854,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         args = [x.replace('\\', '/') for x in args]
         return args
 
-    def generate_genlist_for_target(self, genlist: build.GeneratedList, target: build.BuildTarget | build.CustomTarget) -> None:
+    def generate_genlist_for_target(self, genlist: build.GeneratedList, target: build.BuildTargetProto) -> None:
         for x in genlist.depends:
             if isinstance(x, build.GeneratedList):
                 self.generate_genlist_for_target(x, target)
@@ -3086,7 +3073,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             src_filename = src
         obj_basename = self.canonicalize_filename(src_filename)
         rel_obj = os.path.join(self.get_target_private_dir(target), obj_basename)
-        rel_obj += '.' + self.environment.machines[target.for_machine].get_object_suffix()
+        rel_obj += '.' + compiler.get_object_suffix(target, src_filename)
         commands += self.get_compile_debugfile_args(compiler, target, rel_obj)
         if isinstance(src, File):
             if src.is_built:
@@ -3103,19 +3090,20 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         return (rel_obj, rel_src)
 
     @lru_cache(maxsize=None)
-    def generate_inc_dir(self, compiler: 'Compiler', d: str, basedir: str, is_system: bool
+    def generate_inc_dir(self, compiler: Compiler, d: str, inc_dir: build.IncludeDirs
                          ) -> T.Tuple[ImmutableListProtocol[str], ImmutableListProtocol[str]]:
-        expdir = os.path.normpath(os.path.join(basedir, d))
+        expdir = os.path.join(inc_dir.curdir, d)
         srctreedir = os.path.normpath(os.path.join(self.build_to_src, expdir))
-        sargs = compiler.get_include_args(srctreedir, is_system)
+        sargs = compiler.get_include_args(srctreedir, inc_dir.is_system)
         # There may be include dirs where a build directory has not been
         # created for some source dir. For example if someone does this:
         #
         # inc = include_directories('foo/bar/baz')
         #
         # But never subdir()s into the actual dir.
-        if os.path.isdir(os.path.join(self.environment.get_build_dir(), expdir)):
-            bargs = compiler.get_include_args(expdir, is_system)
+        build_subdir = os.path.normpath(inc_dir.build_project.prefix + expdir)
+        if os.path.isdir(os.path.join(self.environment.get_build_dir(), build_subdir)):
+            bargs = compiler.get_include_args(build_subdir, inc_dir.is_system)
         else:
             bargs = []
         return (sargs, bargs)
@@ -3145,7 +3133,6 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         # external deps and must maintain the order in which they are specified.
         # Hence, we must reverse the list so that the order is preserved.
         for i in reversed(target.get_include_dirs()):
-            basedir = i.curdir
             # Each directory must be added to CompilerArgs individually
             # via a separate ``commands +=`` call, in reversed order.
             #
@@ -3170,11 +3157,17 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             # appended at once in the original (unreversed) order, making
             # the *first*-listed directory appear first instead of last.
             for d in reversed(i.incdirs):
-                sargs, bargs = self.generate_inc_dir(compiler, d, basedir, i.is_system)
+                sargs, bargs = self.generate_inc_dir(compiler, d, i)
                 commands += sargs
                 commands += bargs
             for d in i.extra_build_dirs:
-                commands += compiler.get_include_args(d, i.is_system)
+                commands += compiler.get_include_args(os.path.normpath(os.path.join(i.curdir, d)), i.is_system)
+
+        # Add any embed search dir arguments
+        for i in target.embed_dirs:
+            for incdir in i.rel_string_list(self.build_to_src, self.build_dir):
+                commands.extend(compiler.get_embed_args(incdir))
+
         # Add per-target compile args, f.ex, `c_args : ['-DFOO']`. We set these
         # near the end since these are supposed to override everything else.
         commands += self.escape_extra_args(target.get_extra_args(compiler.get_language()))
@@ -3312,12 +3305,8 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         # If TASKING compiler family is used and MIL linking is enabled for the target,
         # then compilation rule name is a special one to output MIL files
         # instead of object files for .c files
-        if compiler.get_id() == 'tasking':
-            target_lto = self.get_target_option(target, OptionKey('b_lto', machine=target.for_machine, subproject=target.subproject))
-            if ((isinstance(target, build.StaticLibrary) and target.prelink) or target_lto) and src.rsplit('.', 1)[1] in compilers.lang_suffixes['c']:
-                compiler_name = self.get_compiler_rule_name('tasking_mil_compile', compiler.for_machine)
-            else:
-                compiler_name = self.compiler_to_rule_name(compiler)
+        if compiler.get_id() == 'tasking' and compiler.get_object_suffix(target, src.fname) == 'mil':
+            compiler_name = self.get_compiler_rule_name('tasking_mil_compile', compiler.for_machine)
         else:
             compiler_name = self.compiler_to_rule_name(compiler)
         extra_deps = self.get_target_depend_files(target).copy()
@@ -3386,7 +3375,12 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
                     result += c
                 return result
             element.add_item('CUDA_ESCAPED_TARGET', quote_make_target(rel_obj))
+        element.add_item('ARGS', commands)
+
+        # NinjaRule.should_use_rspfile counts element.elems too, which will
+        # exceed the RSP threshold only after added
         if self.ninja.should_use_rspfile(element) and compiler.rsp_file_syntax() == RSPFileSyntax.NASM:
+            element.remove_item('ARGS')
             exe = compiler.get_exelist()
             # Add to commands the args created by generate_compile_rule_for().
             # commands remain separate from exelist because they must stay
@@ -3398,15 +3392,11 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             element.rulename = 'CUSTOM_COMMAND'
             meson_exe_cmd, reason = self.as_meson_exe_cmdline(exe[0],
                                                               exe[1:] + commands.to_native(),
-                                                              separator='\n',
-                                                              rsp_file_flag='-@',
-                                                              can_use_rsp_file=True,
+                                                              rsp_syntax=RSPFileSyntax.NASM,
                                                               verbose=True)
             cmd_type = f' (wrapped by meson {reason})' if reason else ''
             element.add_item('COMMAND', meson_exe_cmd)
             element.add_item('description', f'Compiling {compiler.get_display_language()} object {rel_obj}{cmd_type}')
-        else:
-            element.add_item('ARGS', commands)
 
         self.add_dependency_scanner_entries_to_element(target, compiler, element, src)
         self.add_build(element)
@@ -3433,9 +3423,9 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         # At the time of writing, all three major compilers work
         # wildly differently. Keep this isolated here until things
         # consolidate.
+        mod_file = self.get_import_std_module_file(target, compiler)
         if compiler.id == 'gcc':
-            if self.import_std is None:
-                mod_file = 'gcm.cache/std.gcm'
+            if mod_file not in self.import_std:
                 mod_obj_file = 'std.o'
                 elem = NinjaBuildElement(self.all_outputs, [mod_file, mod_obj_file], 'CUSTOM_COMMAND', [])
                 compile_args = compiler.get_option_compile_args(target, target.subproject)
@@ -3443,29 +3433,38 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
                 compile_args += ['-c', '-fmodules', '-fsearch-include-path', 'bits/std.cc']
                 elem.add_item('COMMAND', compiler.exelist + compile_args)
                 self.add_build(elem)
-                self.import_std = ImportStdInfo(elem, mod_file, [mod_obj_file])
+                self.import_std[mod_file] = ImportStdInfo(elem, mod_file, [mod_obj_file])
             istd_args = ['-fmodules']
-            istd_dep = [File(True, '', self.import_std.gen_module_file)]
+            istd_dep = [File.from_built_file('', self.import_std[mod_file].gen_module_file)]
             return istd_args, istd_dep
         elif compiler.id == 'msvc':
-            if self.import_std is None:
-                mod_file = 'std.ifc'
-                mod_obj_file = 'std.obj'
+            msvc = T.cast('MSVCCompiler', compiler)
+            # There is a module for each set of arguments which matter to the importers.
+            mod_obj_file = os.path.splitext(mod_file)[0] + '.obj'
+            if mod_file not in self.import_std:
                 in_file = Path(os.environ['VCToolsInstallDir']) / 'modules/std.ixx'
                 if not in_file.is_file():
-                    raise SystemExit('VS std import header could not be located.')
+                    raise MesonException('VS std import header could not be located.')
                 in_file_str = str(in_file)
                 elem = NinjaBuildElement(self.all_outputs, [mod_file, mod_obj_file], 'CUSTOM_COMMAND', [in_file_str])
-                compile_args = compiler.get_option_compile_args(target, target.subproject)
-                compile_args += compiler.get_option_std_args(target, target.subproject)
-                compile_args += ['/nologo', '/c', '/O2', in_file_str]
-                elem.add_item('COMMAND', compiler.exelist + compile_args)
+                compile_args = msvc.get_import_std_args(self._generate_single_compile(target, compiler).to_native())
+                # There is nothing to gain from a compiler cache, it can not restore the module
+                elem.add_item('COMMAND', [*msvc.get_exelist(ccache=False), *compile_args, '/nologo', '/c',
+                                          '/ifcOutput', mod_file, f'/Fo{mod_obj_file}', in_file_str])
                 self.add_build(elem)
-                self.import_std = ImportStdInfo(elem, mod_file, [mod_obj_file])
-            istd_dep = [File(True, '', self.import_std.gen_module_file)]
+                self.import_std[mod_file] = ImportStdInfo(elem, mod_file, [mod_obj_file])
+            istd_args = ['/reference', f'std={mod_file}']
+            istd_dep = [File.from_built_file('', self.import_std[mod_file].gen_module_file)]
             return istd_args, istd_dep
         else:
             raise MesonException(f'Import std not supported on compiler {compiler.id} yet.')
+
+    def get_import_std_module_file(self, target: build.BuildTarget, compiler: Compiler) -> str:
+        """The compiled standard library module a target imports"""
+        if compiler.id == 'msvc':
+            args = self._generate_single_compile(target, compiler).to_native()
+            return f'std.{T.cast("MSVCCompiler", compiler).get_import_std_id(args)}.ifc'
+        return 'gcm.cache/std.gcm'
 
     def add_dependency_scanner_entries_to_element(self, target: build.BuildTarget, compiler: Compiler, element: NinjaBuildElement, src: File) -> None:
         if not self.should_use_dyndeps_for_target(target):
@@ -3552,6 +3551,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             # Explicitly compile pch headers as C++. If Clang is invoked in C++ mode, it actually warns if
             # this option is not set, and for gcc it also makes sense to use it.
             commands += ['-x', 'c++-header']
+        commands += compiler.get_pch_create_args()
         dst = os.path.join(self.get_target_private_dir(target),
                            os.path.basename(pch) + '.' + compiler.get_pch_suffix())
         dep = dst + '.' + compiler.get_depfile_suffix()
@@ -3600,24 +3600,22 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             self.all_pch[compiler.id].update(objs + [dst])
         return pch_objects
 
-    def get_target_shsym_filename(self, target: build.BuildTarget) -> str:
+    def get_target_shsym_filename(self, target: build.LinkableTargetProto) -> str:
         # Always name the .symbols file after the primary build output because it always exists
         targetdir = self.get_target_private_dir(target)
         return os.path.join(targetdir, target.get_filename() + '.symbols')
 
-    def generate_shsym(self, target: build.BuildTarget) -> None:
+    def generate_shsym(self, target: build.LinkableTargetProto) -> None:
         # On OS/2, an import library is generated after linking a DLL, so
         # if a DLL is used as a target, import library is not generated.
         if self.environment.machines[target.for_machine].is_os2():
             target_file = self.get_target_filename_for_linking(target)
         else:
             target_file = self.get_target_filename(target)
-        if isinstance(target, build.SharedLibrary) and target.aix_so_archive:
-            if self.environment.machines[target.for_machine].is_aix():
-                linker, stdlib_args = target.get_clink_dynamic_linker_and_stdlibs()
-                target.get_outputs()[0] = linker.get_archive_name(target.get_outputs()[0])
-                target_file = target.get_outputs()[0]
-                target_file = os.path.join(self.get_target_dir(target), target_file)
+        archive_name = self.get_aix_so_archive_name(target, target.get_outputs()[0])
+        if archive_name is not None:
+            target.get_outputs()[0] = archive_name
+            target_file = os.path.join(self.get_target_dir(target), archive_name)
         symname = self.get_target_shsym_filename(target)
         elem = NinjaBuildElement(self.all_outputs, symname, 'SHSYM', target_file)
         # The library we will actually link to, which is an import library on Windows (not the DLL)
@@ -3694,12 +3692,13 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         if use_custom:
             objects_from_static_libs: T.List[str] = []
             for dep in target.link_whole_targets:
-                if not isinstance(dep, build.BuildTarget):
+                try:
+                    l = dep.extract_all_objects(False)
+                except MesonException:
                     raise MesonException(
-                        f'Cannot extract objects from custom target {dep.name!r} to '
+                        f'Cannot extract objects from custom target {dep.get_basename()!r} to '
                         f'link_whole it into {target.name!r}: this is not supported '
                         'with versions of MSVC older than Visual Studio 2015 Update 2.')
-                l = dep.extract_all_objects(False)
                 objects_from_static_libs += self.determine_ext_objs(l)
                 objects_from_static_libs.extend(self.flatten_object_list(dep)[0])
 
@@ -3810,7 +3809,8 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         self.add_build(elem)
         return obj_list
 
-    def get_build_rpath_args(self, target: build.BuildTarget, linker: T.Union[Compiler, StaticLinker]) -> T.List[str]:
+    def get_build_rpath_args(self, target: build.BuildTarget, linker: T.Union[Compiler, StaticLinker],
+                             extra_paths: T.Optional[T.List[str]] = None) -> T.List[str]:
         if has_path_sep(target.name):
             # Target names really should not have slashes in them, but
             # unfortunately we did not check for that and some downstream projects
@@ -3822,7 +3822,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         (rpath_args, target.rpath_dirs_to_remove) = (
             linker.build_rpath_args(self.environment.get_build_dir(),
                                     target_slashname_workaround_dir,
-                                    target))
+                                    target, extra_paths))
         return rpath_args
 
     def generate_link(self, target: build.BuildTarget, outname: str, obj_list: T.List[str],
@@ -3898,7 +3898,7 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         # Add link args to link to all internal libraries (link_with:) and
         # internal dependencies needed by this target.
         dep_targets: T.List[str] = []
-        dependencies: T.Iterable[build.BuildTargetTypes]
+        dependencies: T.Iterable[build.BuildTargetProto]
         if isinstance(target, build.StaticLibrary):
             # Link arguments of static libraries are not put in the command
             # line of the library. They are instead appended to the command
@@ -3916,22 +3916,18 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
             # pkg-config puts the thread flags itself via `Cflags:`
             commands += linker.get_target_link_args(target)
             # External deps must be last because target link libraries may depend on them.
-            for dep in target.get_external_deps():
+            for dep in target.get_external_deps_recurse():
+                link_args = linker.get_dependency_link_args(dep)
+                # Ensure that native static libraries use Unix-style naming if necessary.
+                # Depending on the target/linker, rustc --print native-static-libs may
+                # output MSVC-style names. Converting these to Unix-style is safe, as the
+                # list contains only native static libraries.
+                if dep.name == '_rust_native_static_libs' and linker.get_argument_syntax() != 'msvc':
+                    from ..linkers.linkers import VisualStudioLikeLinker
+                    link_args = VisualStudioLikeLinker.native_args_to_unix(link_args)
                 # Extend without reordering or de-dup to preserve `-L -l` sets
                 # https://github.com/mesonbuild/meson/issues/1718
-                commands.extend_preserving_lflags(linker.get_dependency_link_args(dep))
-            for d in target.get_dependencies():
-                if isinstance(d, build.StaticLibrary):
-                    for dep in d.get_external_deps():
-                        link_args = linker.get_dependency_link_args(dep)
-                        # Ensure that native static libraries use Unix-style naming if necessary.
-                        # Depending on the target/linker, rustc --print native-static-libs may
-                        # output MSVC-style names. Converting these to Unix-style is safe, as the
-                        # list contains only native static libraries.
-                        if dep.name == '_rust_native_static_libs' and linker.get_argument_syntax() != 'msvc':
-                            from ..linkers.linkers import VisualStudioLikeLinker
-                            link_args = VisualStudioLikeLinker.native_args_to_unix(link_args)
-                        commands.extend_preserving_lflags(link_args)
+                commands.extend_preserving_lflags(link_args)
 
             # Add link args specific to this BuildTarget type that must not be overridden by dependencies
             commands += self.get_target_type_link_args_post_dependencies(target, linker)
@@ -3991,9 +3987,9 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
     def get_import_std_object(self, target: build.BuildTarget) -> T.List[str]:
         if not self.target_uses_import_std(target):
             return []
-        return self.import_std.gen_objects
+        return self.import_std[self.get_import_std_module_file(target, target.compilers['cpp'])].gen_objects
 
-    def get_dependency_filename(self, t: T.Union[File, build.BuildTargetTypes]) -> str:
+    def get_dependency_filename(self, t: T.Union[File, build.BuildTargetProto]) -> str:
         if isinstance(t, build.SharedLibrary):
             if t.uses_rust() and t.rust_crate_type == 'proc-macro':
                 return self.get_target_filename(t)
@@ -4212,10 +4208,9 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
                 # Add the first output of each target to the 'all' target so that
                 # they are all built
                 #Add archive file if shared library in AIX for build all.
-                if isinstance(t, build.SharedLibrary) and t.aix_so_archive:
-                    if self.environment.machines[t.for_machine].is_aix():
-                        linker, stdlib_args = t.get_clink_dynamic_linker_and_stdlibs()
-                        t.get_outputs()[0] = linker.get_archive_name(t.get_outputs()[0])
+                archive_name = self.get_aix_so_archive_name(t, t.get_outputs()[0])
+                if archive_name is not None:
+                    t.get_outputs()[0] = archive_name
                 targetlist.append(os.path.join(self.get_target_dir(t), t.get_outputs()[0]))
 
                 # Add an import library if shared library in OS/2 for build all
@@ -4236,12 +4231,11 @@ https://gcc.gnu.org/bugzilla/show_bug.cgi?id=47485'''))
         # instead of files. This is needed because on platforms other than
         # Windows, Ninja only deletes directories while cleaning if they are
         # empty. https://github.com/mesonbuild/meson/issues/1220
-        ctlist = []
+        ctlist: list[str] = []
         for t in self.build.get_targets().values():
             if isinstance(t, build.CustomTarget):
                 # Create a list of all custom target outputs
-                for o in t.get_outputs():
-                    ctlist.append(os.path.join(self.get_target_dir(t), o))
+                ctlist.extend(os.path.join(self.get_target_dir(t), o) for o in t.get_outputs())
         # Also clean meson-dist directory created by `meson dist`
         ctlist.append('meson-dist')
         if ctlist:

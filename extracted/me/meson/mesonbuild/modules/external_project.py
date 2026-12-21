@@ -17,10 +17,10 @@ from ..envconfig import ENV_VAR_PROG_MAP
 from ..dependencies import InternalDependency
 from ..dependencies.pkgconfig import PkgConfigInterface
 from ..interpreterbase import FeatureNew
-from ..interpreter.type_checking import ENV_KW, DEPENDS_KW
-from ..interpreterbase.decorators import ContainerTypeInfo, KwargInfo, typed_kwargs, typed_pos_args
+from ..interpreter.type_checking import ENV_KW, DEPENDS_KW, STR_PARG
+from ..interpreterbase.decorators import ContainerTypeInfo, KwargInfo, TypedArgs
 from ..mesonlib import (EnvironmentException, MesonException, Popen_safe, MachineChoice,
-                        get_variable_regex, do_replacement, join_args)
+                        FileMode, get_variable_regex, do_replacement, join_args)
 from ..options import OptionKey
 
 if T.TYPE_CHECKING:
@@ -64,6 +64,7 @@ class ExternalProject(NewExtensionModule):
                              })
 
         self.subdir = Path(state.subdir)
+        self.current_build_dir = Path(state.current_build_dir)
         self.project_version = state.project_version
         self.subproject = state.subproject
         self.env = state.environment
@@ -74,8 +75,8 @@ class ExternalProject(NewExtensionModule):
         self.user_env = env
 
         self.src_dir = Path(self.env.get_source_dir(), self.subdir)
-        self.build_dir = Path(self.env.get_build_dir(), self.subdir, 'build')
-        self.install_dir = Path(self.env.get_build_dir(), self.subdir, 'dist')
+        self.build_dir = Path(self.env.get_build_dir(), self.current_build_dir, 'build')
+        self.install_dir = Path(self.env.get_build_dir(), self.current_build_dir, 'dist')
         _p = self.env.coredata.optstore.get_value_for(OptionKey('prefix'))
         assert isinstance(_p, str), 'for mypy'
         self.prefix = Path(_p)
@@ -156,13 +157,13 @@ class ExternalProject(NewExtensionModule):
         for lang, compiler in self.env.coredata.compilers[MachineChoice.HOST].items():
             if any(lang not in i for i in (ENV_VAR_PROG_MAP, CFLAGS_MAPPING)):
                 continue
-            cargs = self.env.coredata.get_external_args(MachineChoice.HOST, lang)
+            cargs = self.env.coredata.optstore.get_value_for(OptionKey(f'{lang}_args', self.subproject, MachineChoice.HOST))
             assert isinstance(cargs, list), 'for mypy'
             self.run_env[ENV_VAR_PROG_MAP[lang][0]] = self._quote_and_join(compiler.get_exelist())
             self.run_env[CFLAGS_MAPPING[lang]] = self._quote_and_join(cargs)
             if not link_exelist:
                 link_exelist = compiler.get_linker_exelist()
-                _l = self.env.coredata.get_external_link_args(MachineChoice.HOST, lang)
+                _l = self.env.coredata.optstore.get_value_for(OptionKey(f'{lang}_link_args', self.subproject, MachineChoice.HOST))
                 assert isinstance(_l, list), 'for mypy'
                 link_args = _l
         if link_exelist:
@@ -261,20 +262,19 @@ class ExternalProject(NewExtensionModule):
             description='Generating external project {}',
         )
 
-        idir = build.InstallDir(self.subdir.as_posix(),
+        idir = build.InstallDir(self.current_build_dir.as_posix(),
                                 Path('dist', self.rel_prefix).as_posix(),
                                 install_dir='.',
                                 install_dir_name='.',
-                                install_mode=None,
-                                exclude=None,
+                                install_mode=FileMode(),
+                                exclude=(set(), set()),
                                 strip_directory=True,
                                 from_source_dir=False,
                                 subproject=self.subproject)
 
         return [self.target, idir]
 
-    @typed_pos_args('external_project.dependency', str)
-    @typed_kwargs('external_project.dependency', KwargInfo('subdir', str, default=''))
+    @TypedArgs('external_project.dependency', pos_types=[STR_PARG], kw_types=[KwargInfo('subdir', str, default='')])
     def dependency_method(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'Dependency') -> InternalDependency:
         libname = args[0]
 
@@ -287,7 +287,7 @@ class ExternalProject(NewExtensionModule):
         compile_args = [f'-I{abs_includedir}']
         link_args = [f'-L{abs_libdir}', f'-l{libname}']
         sources = self.target
-        dep = InternalDependency(version, [], compile_args, link_args, [],
+        dep = InternalDependency(version, [], [], compile_args, link_args, [],
                                  [], [sources], [], [], {}, [], [], [])
         return dep
 
@@ -302,14 +302,16 @@ class ExternalProjectModule(ExtensionModule):
         self.methods.update({'add_project': self.add_project,
                              })
 
-    @typed_pos_args('external_project_mod.add_project', str)
-    @typed_kwargs(
+    @TypedArgs(
         'external_project.add_project',
-        KwargInfo('configure_options', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('cross_configure_options', ContainerTypeInfo(list, str), default=['--host=@HOST@'], listify=True),
-        KwargInfo('verbose', bool, default=False),
-        ENV_KW,
-        DEPENDS_KW.evolve(since='0.63.0'),
+        pos_types=[STR_PARG],
+        kw_types=[
+            KwargInfo('configure_options', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('cross_configure_options', ContainerTypeInfo(list, str), default=['--host=@HOST@'], listify=True),
+            KwargInfo('verbose', bool, default=False),
+            ENV_KW,
+            DEPENDS_KW.evolve(since='0.63.0'),
+        ]
     )
     def add_project(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'AddProject') -> ModuleReturnValue:
         configure_command = args[0]

@@ -17,12 +17,11 @@ if TYPE_CHECKING:
 from .exceptions import InvalidDataError, InvalidFrameError, InvalidPaddingError, UnknownFrameError
 from .flags import Flag, Flags
 
-# The maximum initial length of a frame. Some frames have shorter maximum
-# lengths.
 FRAME_MAX_LEN = (2 ** 14)
+"""The maximum initial length of a frame. Some frames have shorter maximum lengths."""
 
-# The maximum allowed length of a frame.
 FRAME_MAX_ALLOWED_LEN = (2 ** 24) - 1
+"""The maximum allowed length of a frame."""
 
 # Stream association enumerations.
 _STREAM_ASSOC_HAS_STREAM = "has-stream"
@@ -30,13 +29,27 @@ _STREAM_ASSOC_NO_STREAM = "no-stream"
 _STREAM_ASSOC_EITHER = "either"
 
 # Structs for packing and unpacking
+
 _STRUCT_HBBBL = struct.Struct(">HBBBL")
+"""16-bit unsigned integer + 3x 8-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_LL = struct.Struct(">LL")
+"""32-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_HL = struct.Struct(">HL")
+"""16-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_LB = struct.Struct(">LB")
+"""32-bit unsigned integer + 8-bit unsigned integer"""
+
 _STRUCT_L = struct.Struct(">L")
+"""32-bit unsigned integer"""
+
 _STRUCT_H = struct.Struct(">H")
+"""16-bit unsigned integer"""
+
 _STRUCT_B = struct.Struct(">B")
+"""1-byte"""
 
 
 class Frame:
@@ -64,6 +77,9 @@ class Frame:
 
         #: The frame length, excluding the nine-byte header.
         self.body_len = 0
+
+        #: The raw flag byte from the frame header, including undefined flags.
+        self.flag_byte = 0
 
         for flag in flags:
             self.flags.add(flag)
@@ -132,7 +148,7 @@ class Frame:
         length = (fields[0] << 8) + fields[1]
         typ_e = fields[2]
         flags = fields[3]
-        stream_id = fields[4] & 0x7FFFFFFF
+        stream_id = fields[4] & 0x7FFFFFFF # mask off the reserved bit, RFC 9113, Section 4.1
 
         try:
             frame = FRAMES[typ_e](stream_id)
@@ -145,34 +161,39 @@ class Frame:
         return (frame, length)
 
     def parse_flags(self, flag_byte: int) -> Flags:
+        self.flag_byte = flag_byte
+        self.flags = Flags(self.defined_flags)
         for flag, flag_bit in self.defined_flags:
             if flag_byte & flag_bit:
                 self.flags.add(flag)
 
         return self.flags
 
-    def serialize(self) -> bytes:
+    def serialize(self, max_size: int = FRAME_MAX_ALLOWED_LEN) -> bytes:
         """
-        Convert a frame into a bytestring, representing the serialized form of
-        the frame.
+        Serialize the frame, optionally limiting its body to the peer's
+        negotiated maximum size. The 24-bit wire limit always applies.
         """
         body = self.serialize_body()
-        self.body_len = len(body)
-
-        # Build the common frame header.
-        # First, get the flags.
         flags = 0
-
         for flag, flag_bit in self.defined_flags:
             if flag in self.flags:
                 flags |= flag_bit
+        return self._serialize(body, flags, max_size)
+
+    def _serialize(self, body: bytes, flags: int, max_size: int) -> bytes:
+        self.body_len = len(body)
+        limit = min(max_size, FRAME_MAX_ALLOWED_LEN)
+        if self.body_len > limit:
+            msg = f"Frame body exceeds maximum allowed length: {self.body_len} > {limit}"
+            raise InvalidFrameError(msg)
 
         header = _STRUCT_HBBBL.pack(
             (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
             self.body_len & 0xFF,
             self.type,
             flags,
-            self.stream_id & 0x7FFFFFFF,  # Stream ID is 32 bits.
+            self.stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9113, Section 4.1
         )
 
         return header + body
@@ -208,13 +229,17 @@ class Padding:
 
     def serialize_padding_data(self) -> bytes:
         if "PADDED" in self.flags:  # type: ignore
+            if not 0 <= self.pad_length <= 0xFF:
+                msg = f"Invalid padding length: {self.pad_length}"
+                raise InvalidDataError(msg)
             return _STRUCT_B.pack(self.pad_length)
         return b""
 
     def parse_padding_data(self, data: memoryview) -> int:
+        self.pad_length = 0
         if "PADDED" in self.flags:  # type: ignore
             try:
-                self.pad_length = struct.unpack("!B", data[:1])[0]
+                self.pad_length = struct.unpack_from("!B", data)[0]
             except struct.error as err:
                 msg = "Invalid Padding data"
                 raise InvalidFrameError(msg) from err
@@ -225,7 +250,7 @@ class Padding:
     #:    Use self.pad_length instead.
     @property
     def total_padding(self) -> int:  # pragma: no cover
-        import warnings
+        import warnings  # noqa: PLC0415
         warnings.warn(
             "total_padding contains the same information as pad_length.",
             DeprecationWarning,
@@ -258,21 +283,26 @@ class Priority:
         self.exclusive = exclusive
 
     def serialize_priority_data(self) -> bytes:
+        if not 0 <= self.stream_weight <= 0xFF:
+            msg = f"Invalid priority stream weight: {self.stream_weight}"
+            raise InvalidDataError(msg)
+        masked_depends_on = self.depends_on & 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+        exclusive = 0x80000000 if self.exclusive else 0
         return _STRUCT_LB.pack(
-            self.depends_on + (0x80000000 if self.exclusive else 0),
+            masked_depends_on | exclusive,
             self.stream_weight,
         )
 
     def parse_priority_data(self, data: memoryview) -> int:
         try:
-            self.depends_on, self.stream_weight = _STRUCT_LB.unpack(data[:5])
+            self.depends_on, self.stream_weight = _STRUCT_LB.unpack_from(data)
         except struct.error as err:
             msg = "Invalid Priority data"
             raise InvalidFrameError(msg) from err
 
         self.exclusive = bool(self.depends_on >> 31)
-        self.depends_on &= 0x7FFFFFFF
-        return 5
+        self.depends_on &= 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+        return _STRUCT_LB.size
 
 
 class DataFrame(Padding, Frame):
@@ -296,26 +326,36 @@ class DataFrame(Padding, Frame):
     def __init__(self, stream_id: int, data: bytes = b"", **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
-        #: The data contained on this frame.
+        #: The data contained in this frame.
         self.data = data
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
-        padding = b"\0" * self.pad_length
         if isinstance(self.data, memoryview):
             self.data = self.data.tobytes()
-        return b"".join([padding_data, self.data, padding])
+
+        if not padding_data:
+            if type(self.data) is bytes:
+                return self.data
+
+            # Join the buffer so the frame header uses its actual length.
+            return b"".join((self.data,))
+
+        padding = b"\0" * self.pad_length
+        return b"".join((padding_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
-        padding_data_length = self.parse_padding_data(data)
-        self.data = (
-            data[padding_data_length:len(data)-self.pad_length].tobytes()
-        )
         self.body_len = len(data)
 
-        if self.pad_length and self.pad_length >= self.body_len:
+        padding_data_length = self.parse_padding_data(data)
+        data = data[padding_data_length:]
+
+        if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)
+
+        self.data = data[:len(data)-self.pad_length].tobytes()
+
 
     @property
     def flow_controlled_length(self) -> int:
@@ -338,9 +378,6 @@ class PriorityFrame(Priority, Frame):
     reprioritisation of existing streams.
     """
 
-    #: The flags defined for PRIORITY frames.
-    defined_flags: list[Flag] = []
-
     #: The type byte defined for PRIORITY frames.
     type = 0x02
 
@@ -353,12 +390,12 @@ class PriorityFrame(Priority, Frame):
         return self.serialize_priority_data()
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) > 5:
-            msg = f"PRIORITY must have 5 byte body: actual length {len(data)}."
+        if len(data) > _STRUCT_LB.size:
+            msg = f"PRIORITY must have {_STRUCT_LB.size} byte body: actual length {len(data)}."
             raise InvalidFrameError(msg)
 
         self.parse_priority_data(data)
-        self.body_len = 5
+        self.body_len = _STRUCT_LB.size
 
 
 class RstStreamFrame(Frame):
@@ -392,9 +429,10 @@ class RstStreamFrame(Frame):
         return _STRUCT_L.pack(self.error_code)
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) != 4:
-            msg = f"RST_STREAM must have 4 byte body: actual length {len(data)}."
+        if len(data) != _STRUCT_L.size:
+            msg = f"RST_STREAM must have {_STRUCT_L.size} byte body: actual length {len(data)}."
             raise InvalidFrameError(msg)
+        self.body_len = _STRUCT_L.size
 
         try:
             self.error_code = _STRUCT_L.unpack(data)[0]
@@ -402,7 +440,6 @@ class RstStreamFrame(Frame):
             msg = "Invalid RST_STREAM body"
             raise InvalidFrameError(msg) from err
 
-        self.body_len = 4
 
 
 class SettingsFrame(Frame):
@@ -426,8 +463,7 @@ class SettingsFrame(Frame):
 
     stream_association = _STREAM_ASSOC_NO_STREAM
 
-    # We need to define the known settings, they may as well be class
-    # attributes.
+    # We need to define the known settings, they may as well be class attributes.
     #: The byte that signals the SETTINGS_HEADER_TABLE_SIZE setting.
     HEADER_TABLE_SIZE = 0x01
     #: The byte that signals the SETTINGS_ENABLE_PUSH setting.
@@ -442,11 +478,13 @@ class SettingsFrame(Frame):
     MAX_HEADER_LIST_SIZE = 0x06
     #: The byte that signals SETTINGS_ENABLE_CONNECT_PROTOCOL setting.
     ENABLE_CONNECT_PROTOCOL = 0x08
+    #: The byte that signals the SETTINGS_NO_RFC7540_PRIORITIES setting. See https://datatracker.ietf.org/doc/html/rfc9218#name-disabling-rfc-7540-stream-p
+    NO_RFC7540_PRIORITIES = 0x09
 
     def __init__(self, stream_id: int = 0, settings: dict[int, int] | None = None, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
-        if settings and "ACK" in kwargs.get("flags", ()):
+        if settings and "ACK" in self.flags:
             msg = "Settings must be empty if ACK flag is set."
             raise InvalidDataError(msg)
 
@@ -457,10 +495,18 @@ class SettingsFrame(Frame):
         return f"settings={self.settings}"
 
     def serialize_body(self) -> bytes:
-        return b"".join([_STRUCT_HL.pack(setting & 0xFF, value)
-                         for setting, value in self.settings.items()])
+        entries = []
+        for setting_identifier, setting_value in self.settings.items():
+            # RFC 9113 Section 6.5.1: apply the existing field masks before validation.
+            identifier = setting_identifier & 0xFFFF
+            value = setting_value & 0xFFFFFFFF
+            self._validate_setting(identifier, value)
+            entries.append(_STRUCT_HL.pack(identifier, value))
+        return b"".join(entries)
 
     def parse_body(self, data: memoryview) -> None:
+        self.settings = {}
+
         if "ACK" in self.flags and len(data) > 0:
             msg = f"SETTINGS ack frame must not have payload: got {len(data)} bytes"
             raise InvalidDataError(msg)
@@ -468,7 +514,7 @@ class SettingsFrame(Frame):
         body_len = 0
         for i in range(0, len(data), 6):
             try:
-                name, value = _STRUCT_HL.unpack(data[i:i+6])
+                name, value = _STRUCT_HL.unpack_from(data, i)
             except struct.error as err:
                 msg = "Invalid SETTINGS body"
                 raise InvalidFrameError(msg) from err
@@ -476,7 +522,30 @@ class SettingsFrame(Frame):
             self.settings[name] = value
             body_len += 6
 
+        # RFC 9113 Section 6.5.2 bounds the values of known settings.
+        # Duplicate identifiers collapse above (last value wins), so
+        # validate the resulting settings.
+        for setting_identifier, setting_value in self.settings.items():
+            self._validate_setting(setting_identifier, setting_value)
+
         self.body_len = body_len
+
+    def _validate_setting(self, identifier: int, value: int) -> None:
+        if identifier == self.ENABLE_PUSH and value not in (0, 1):
+            msg = f"Invalid SETTINGS_ENABLE_PUSH value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.INITIAL_WINDOW_SIZE and value > 0x7FFFFFFF:
+            msg = f"Invalid SETTINGS_INITIAL_WINDOW_SIZE value: {value}"
+            raise InvalidDataError(msg, error_code=0x3)  # FLOW_CONTROL_ERROR
+        if identifier == self.MAX_FRAME_SIZE and not 16384 <= value <= 16777215:
+            msg = f"Invalid SETTINGS_MAX_FRAME_SIZE value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
+            msg = f"Invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.NO_RFC7540_PRIORITIES and value not in (0, 1):
+            msg = f"Invalid SETTINGS_NO_RFC7540_PRIORITIES value: {value}"
+            raise InvalidDataError(msg)
 
 
 class PushPromiseFrame(Padding, Frame):
@@ -511,33 +580,51 @@ class PushPromiseFrame(Padding, Frame):
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
+        data = _STRUCT_L.pack(self.promised_stream_id & 0x7FFFFFFF) # mask off the reserved bit, RFC 9113, Section 6.6
+
+        if not padding_data:
+            return b"".join((data, self.data))
+
         padding = b"\0" * self.pad_length
-        data = _STRUCT_L.pack(self.promised_stream_id)
-        return b"".join([padding_data, data, self.data, padding])
+        return b"".join((padding_data, data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
+        # body:
+        # 1-byte padding length (if PADDED flag set)
+        # 4-byte promised stream ID masked with reserved bit
+        # n-bytes header block fragment
+        # n-bytes padding (if PADDED flag set)
+
         padding_data_length = self.parse_padding_data(data)
 
         try:
-            self.promised_stream_id = _STRUCT_L.unpack(
-                data[padding_data_length:padding_data_length + 4],
-            )[0]
+            self.promised_stream_id = _STRUCT_L.unpack_from(data, padding_data_length)[0]
         except struct.error as err:
             msg = "Invalid PUSH_PROMISE body"
             raise InvalidFrameError(msg) from err
 
-        self.data = (
-            data[padding_data_length + 4:len(data)-self.pad_length].tobytes()
-        )
-        self.body_len = len(data)
+        # mask off the reserved bit, RFC 9113, Section 6.6
+        self.promised_stream_id &= 0x7FFFFFFF
 
         if self.promised_stream_id == 0 or self.promised_stream_id % 2 != 0:
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
             raise InvalidDataError(msg)
 
-        if self.pad_length and self.pad_length >= self.body_len:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        if self.promised_stream_id == self.stream_id:
+            # The promised stream must be idle; the associated stream
+            # already exists, so it cannot be promised (RFC 9113,
+            # Sections 5.1.1 and 6.6).
+            msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
+            raise InvalidDataError(msg)
+
+        if self.pad_length:
+            padded_data_length = len(data) - padding_data_length - _STRUCT_L.size
+            if padded_data_length < self.pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
+
+        self.data = data[padding_data_length+_STRUCT_L.size:len(data)-self.pad_length].tobytes()
+        self.body_len = len(data)
 
 
 class PingFrame(Frame):
@@ -555,6 +642,8 @@ class PingFrame(Frame):
 
     stream_association = _STREAM_ASSOC_NO_STREAM
 
+    BODY_SIZE = 8
+
     def __init__(self, stream_id: int = 0, opaque_data: bytes = b"", **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
@@ -565,21 +654,20 @@ class PingFrame(Frame):
         return f"opaque_data={self.opaque_data!r}"
 
     def serialize_body(self) -> bytes:
-        if len(self.opaque_data) > 8:
-            msg = f"PING frame may not have more than 8 bytes of data, got {len(self.opaque_data)}"
+        if len(self.opaque_data) > self.BODY_SIZE:
+            msg = f"PING frame may not have more than {self.BODY_SIZE} bytes of data, got {len(self.opaque_data)}"
             raise InvalidFrameError(msg)
 
         data = self.opaque_data
-        data += b"\x00" * (8 - len(self.opaque_data))
+        data += b"\x00" * (self.BODY_SIZE - len(self.opaque_data))
         return data
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) != 8:
-            msg = f"PING frame must have 8 byte length: got {len(data)}"
+        if len(data) != self.BODY_SIZE:
+            msg = f"PING frame must have {self.BODY_SIZE} byte length: got {len(data)}"
             raise InvalidFrameError(msg)
-
+        self.body_len = self.BODY_SIZE
         self.opaque_data = data.tobytes()
-        self.body_len = 8
 
 
 class GoAwayFrame(Frame):
@@ -620,7 +708,7 @@ class GoAwayFrame(Frame):
 
     def serialize_body(self) -> bytes:
         data = _STRUCT_LL.pack(
-            self.last_stream_id & 0x7FFFFFFF,
+            self.last_stream_id & 0x7FFFFFFF, # mask off the reserved bit, RFC 9113, Section 6.8
             self.error_code,
         )
         data += self.additional_data
@@ -629,17 +717,15 @@ class GoAwayFrame(Frame):
 
     def parse_body(self, data: memoryview) -> None:
         try:
-            self.last_stream_id, self.error_code = _STRUCT_LL.unpack(
-                data[:8],
-            )
+            self.last_stream_id, self.error_code = _STRUCT_LL.unpack_from(data)
         except struct.error as err:
             msg = "Invalid GOAWAY body."
             raise InvalidFrameError(msg) from err
 
+        # mask off the reserved bit, RFC 9113, Section 6.8
+        self.last_stream_id = self.last_stream_id & 0x7FFFFFFF
         self.body_len = len(data)
-
-        if len(data) > 8:
-            self.additional_data = data[8:].tobytes()
+        self.additional_data = data[8:].tobytes()
 
 
 class WindowUpdateFrame(Frame):
@@ -664,6 +750,8 @@ class WindowUpdateFrame(Frame):
 
     stream_association = _STREAM_ASSOC_EITHER
 
+    BODY_SIZE = 4
+
     def __init__(self, stream_id: int, window_increment: int = 0, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
@@ -674,12 +762,15 @@ class WindowUpdateFrame(Frame):
         return f"window_increment={self.window_increment}"
 
     def serialize_body(self) -> bytes:
-        return _STRUCT_L.pack(self.window_increment & 0x7FFFFFFF)
+        return _STRUCT_L.pack(
+            self.window_increment & 0x7FFFFFFF, # mask off the reserved bit, RFC 9113, Section 6.9
+        )
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) > 4:
-            msg = f"WINDOW_UPDATE frame must have 4 byte length: got {len(data)}"
+        if len(data) > self.BODY_SIZE:
+            msg = f"WINDOW_UPDATE frame must have {self.BODY_SIZE} byte length: got {len(data)}"
             raise InvalidFrameError(msg)
+        self.body_len = self.BODY_SIZE
 
         try:
             self.window_increment = _STRUCT_L.unpack(data)[0]
@@ -687,11 +778,12 @@ class WindowUpdateFrame(Frame):
             msg = "Invalid WINDOW_UPDATE body"
             raise InvalidFrameError(msg) from err
 
+        # mask off the reserved bit, RFC 9113, Section 6.9
+        self.window_increment = self.window_increment & 0x7FFFFFFF
+
         if not 1 <= self.window_increment <= 2**31-1:
             msg = "WINDOW_UPDATE increment must be between 1 to 2^31-1"
             raise InvalidDataError(msg)
-
-        self.body_len = 4
 
 
 class HeadersFrame(Padding, Priority, Frame):
@@ -731,32 +823,46 @@ class HeadersFrame(Padding, Priority, Frame):
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
-        padding = b"\0" * self.pad_length
 
         if "PRIORITY" in self.flags:
             priority_data = self.serialize_priority_data()
         else:
             priority_data = b""
 
-        return b"".join([padding_data, priority_data, self.data, padding])
+        if not padding_data:
+            if not priority_data and type(self.data) is bytes:
+                return self.data
+
+            return b"".join((priority_data, self.data))
+
+        padding = b"\0" * self.pad_length
+        return b"".join((padding_data, priority_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
+        # body:
+        # 1-byte padding length (if PADDED flag set)
+        # 5-byte priority data (if PRIORITY flag set)
+        # n-bytes header block fragment
+        # n-bytes padding (if PADDED flag set)
+
+        self.body_len = len(data)
+
         padding_data_length = self.parse_padding_data(data)
         data = data[padding_data_length:]
 
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
+            data = data[priority_data_length:]
         else:
-            priority_data_length = 0
+            self.depends_on = 0
+            self.stream_weight = 0
+            self.exclusive = False
 
-        self.body_len = len(data)
-        self.data = (
-            data[priority_data_length:len(data)-self.pad_length].tobytes()
-        )
-
-        if self.pad_length and self.pad_length >= self.body_len:
+        if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)
+
+        self.data = data[:len(data)-self.pad_length].tobytes()
 
 
 class ContinuationFrame(Frame):
@@ -836,7 +942,7 @@ class AltSvcFrame(Frame):
 
     def parse_body(self, data: memoryview) -> None:
         try:
-            origin_len = _STRUCT_H.unpack(data[0:2])[0]
+            origin_len = _STRUCT_H.unpack_from(data)[0]
             self.origin = data[2:2+origin_len].tobytes()
 
             if len(self.origin) != origin_len:
@@ -847,6 +953,113 @@ class AltSvcFrame(Frame):
         except (struct.error, ValueError) as err:
             msg = "Invalid ALTSVC frame body."
             raise InvalidFrameError(msg) from err
+
+        if (self.stream_id == 0) == (len(self.origin) == 0):
+            msg = "Invalid ALTSVC frame body - origin and stream ID are mutually exclusive."
+            raise InvalidDataError(msg)
+
+        self.body_len = len(data)
+
+
+class OriginFrame(Frame):
+    """
+    RFC 8336: The ORIGIN HTTP/2 Frame
+    https://datatracker.ietf.org/doc/html/rfc8336
+    """
+
+    type = 0x0C
+
+    stream_association = _STREAM_ASSOC_NO_STREAM
+
+    #: Flags reserved for backwards-incompatible changes (RFC 8336, Section 2.2).
+    RESERVED_FLAGS = 0x0F
+
+    def __init__(self, stream_id: int = 0, origin_entries: list[str] | None = None, **kwargs: Any) -> None:
+        super().__init__(stream_id, **kwargs)
+
+        #: The list of origin entries (as ASCII strings) contained in this frame.
+        self.origin_entries: list[str] = origin_entries or []
+
+    def _body_repr(self) -> str:
+        return f"origin_entries={self.origin_entries!r}"
+
+    def serialize_body(self) -> bytes:
+        return b"".join([_STRUCT_H.pack(len(origin)) + origin.encode("ascii") for origin in self.origin_entries])
+
+    def parse_body(self, data: memoryview) -> None:
+        self.origin_entries = []
+        offset = 0
+        while offset < len(data):
+            if offset + _STRUCT_H.size > len(data):
+                msg = f"Invalid ORIGIN frame body - invalid origin length at offset {offset}."
+                raise InvalidFrameError(msg)
+
+            origin_len = _STRUCT_H.unpack_from(data, offset)[0]
+            offset += _STRUCT_H.size
+            origin_end = offset + origin_len
+            if origin_end > len(data):
+                msg = f"Invalid ORIGIN frame body - invalid origin at offset {offset}."
+                raise InvalidFrameError(msg)
+
+            raw_origin = data[offset:origin_end].tobytes()
+            offset = origin_end
+
+            if not raw_origin.isascii():
+                continue
+
+            self.origin_entries.append(raw_origin.decode("ascii"))
+
+        self.body_len = len(data)
+
+
+class PriorityUpdateFrame(Frame):
+    """
+    RFC 9218: Extensible Prioritization Scheme for HTTP
+    https://datatracker.ietf.org/doc/html/rfc9218
+    """
+
+    type = 0x10
+
+    stream_association = _STREAM_ASSOC_NO_STREAM
+
+    def __init__(self, stream_id: int = 0, prioritized_stream_id: int = 0, priority_field_value: str = "", **kwargs: Any) -> None:
+        super().__init__(stream_id, **kwargs)
+
+        #: The stream identifier for the stream that is the target of the priority update.
+        self.prioritized_stream_id = prioritized_stream_id
+
+        #: The priority update value in ASCII text, encoded using Structured Fields.
+        #: This is the same representation as the Priority header field value.
+        self.priority_field_value = priority_field_value
+
+    def _body_repr(self) -> str:
+        return f"stream_id={self.stream_id}, prioritized_stream_id={self.prioritized_stream_id}, priority_field_value={self.priority_field_value}"
+
+    def serialize_body(self) -> bytes:
+        body = _STRUCT_L.pack(
+            self.prioritized_stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9218, Section 7.1
+        )
+        body += self.priority_field_value.encode("ascii")
+        return body
+
+    def parse_body(self, data: memoryview) -> None:
+        try:
+            self.prioritized_stream_id = _STRUCT_L.unpack_from(data)[0]
+        except struct.error as err:
+            msg = "Invalid PRIORITY_UPDATE frame body."
+            raise InvalidFrameError(msg) from err
+
+        # mask off the reserved bit, RFC 9218, Section 7.1
+        self.prioritized_stream_id &= 0x7FFFFFFF
+        if self.prioritized_stream_id == 0:
+            msg = "Invalid PRIORITY_UPDATE frame body - prioritized stream ID must be non-zero."
+            raise InvalidDataError(msg)
+
+        priority_field_value = data[_STRUCT_L.size:].tobytes()
+        if not priority_field_value.isascii():
+            msg = "Invalid PRIORITY_UPDATE frame body - invalid priority field value."
+            raise InvalidFrameError(msg)
+        self.priority_field_value = priority_field_value.decode("ascii")
 
         self.body_len = len(data)
 
@@ -874,9 +1087,10 @@ class ExtensionFrame(Frame):
         self.type = type
         self.flag_byte = flag_byte
         self.body = body
+        self.body_len = len(body)
 
     def _body_repr(self) -> str:
-        return f"type={self.type}, flag_byte={self.flag_byte}, body={_raw_data_repr(self.body)}"
+        return f"type={self.type}, flag_byte={self.flag_byte}, body_len={self.body_len}, body={_raw_data_repr(self.body)}"
 
     def parse_flags(self, flag_byte: int) -> None:  # type: ignore
         """
@@ -888,26 +1102,10 @@ class ExtensionFrame(Frame):
         self.body = data.tobytes()
         self.body_len = len(data)
 
-    def serialize(self) -> bytes:
-        """
-        A broad override of the serialize method that ensures that the data
-        comes back out exactly as it came in. This should not be used in most
-        user code: it exists only as a helper method if frames need to be
-        reconstituted.
-        """
-        # Build the frame header.
-        # First, get the flags.
-        flags = self.flag_byte
-
-        header = _STRUCT_HBBBL.pack(
-            (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
-            self.body_len & 0xFF,
-            self.type,
-            flags,
-            self.stream_id & 0x7FFFFFFF,  # Stream ID is 32 bits.
-        )
-
-        return header + self.body
+    def serialize(self, max_size: int = FRAME_MAX_ALLOWED_LEN) -> bytes:
+        """Serialize the extension body and its original flag byte."""
+        self.body_len = len(self.body)
+        return self._serialize(self.body, self.flag_byte, max_size)
 
 
 def _raw_data_repr(data: bytes | None) -> str:
@@ -919,6 +1117,7 @@ def _raw_data_repr(data: bytes | None) -> str:
     return "<hex:" + r + ">"
 
 
+# https://www.iana.org/assignments/http2-parameters
 _FRAME_CLASSES: list[type[Frame]] = [
     DataFrame,
     HeadersFrame,
@@ -931,6 +1130,8 @@ _FRAME_CLASSES: list[type[Frame]] = [
     WindowUpdateFrame,
     ContinuationFrame,
     AltSvcFrame,
+    OriginFrame,
+    PriorityUpdateFrame,
 ]
 #: FRAMES maps the type byte for each frame to the class used to represent that
 #: frame.

@@ -13,7 +13,7 @@ from .. import mesonlib
 from .. import mlog
 from ..arglist import CompilerArgs
 from ..dependencies.platform import AppleFrameworks
-from ..mesonlib import MesonBugException, MesonException
+from ..mesonlib import MesonBugException, MesonException, OrderedSet
 from ..linkers import StaticLinker
 from ..options import OptionKey
 
@@ -241,13 +241,9 @@ class PbxDict:
                         ofile.write(indent_level*INDENT + f'{i.key} = ')
                     i.value.write(ofile, indent_level)
                 else:
-                    print(i)
-                    print(i.key)
-                    print(i.value)
-                    raise RuntimeError('missing code')
+                    raise MesonBugException('should be unreachable')
             else:
-                print(i)
-                raise RuntimeError('missing code2')
+                raise MesonBugException('should be unreachable')
 
         indent_level -= 1
         ofile.write(indent_level*INDENT + '}')
@@ -308,7 +304,7 @@ class XCodeBackend(backends.Backend):
         dirname = os.path.join(target.get_subdir(), T.cast('str', self.environment.coredata.optstore.get_value_for(OptionKey('buildtype'))))
         return dirname
 
-    def get_custom_target_output_dir(self, target: build.AnyTargetType) -> str:
+    def get_custom_target_output_dir(self, target: build.AnyTargetProto) -> str:
         dirname = target.get_subdir()
         os.makedirs(os.path.join(self.environment.get_build_dir(), dirname), exist_ok=True)
         return dirname
@@ -327,9 +323,9 @@ class XCodeBackend(backends.Backend):
 
     def determine_swift_dep_dirs(self, target: build.BuildTarget) -> T.List[str]:
         result: T.List[str] = []
-        for l in target.link_targets:
-            # Xcode does not recognize our private directories, so we have to use its build directories instead.
-            result.append(os.path.join(self.environment.get_build_dir(), self.get_target_dir(l)))
+        # Xcode does not recognize our private directories, so we have to use its build directories instead.
+        result.extend(os.path.join(self.environment.get_build_dir(), self.get_target_dir(l))
+                      for l in target.link_targets)
         return result
 
     def set_arch(self) -> None:
@@ -438,32 +434,23 @@ class XCodeBackend(backends.Backend):
         self.target_filemap: dict[str, str] = {}
         for name, t in self.build_targets.items():
             for s in t.sources:
-                if isinstance(s, mesonlib.File):
-                    if '/' in s.fname:
-                        # From the top level down, add the folders containing the source file.
-                        folder = os.path.split(os.path.dirname(s.fname))
-                        while folder:
-                            fpath = os.path.join(*folder)
-                            # Multiple targets might use the same folders, so store their targets with them.
-                            # Otherwise, folders and their source files will appear in the wrong places in Xcode.
-                            if (fpath, t) not in self.foldermap:
-                                self.foldermap[(fpath, t)] = self.gen_id()
-                            else:
-                                break
-                            folder = folder[:-1]
-                    s = os.path.join(s.subdir, s.fname)
-                    self.filemap[s] = self.gen_id()
-            for o in t.objects:
-                if isinstance(o, str):
-                    o = os.path.join(t.subdir, o)
-                    self.filemap[o] = self.gen_id()
+                if '/' in s.fname:
+                    # From the top level down, add the folders containing the source file.
+                    folder = os.path.split(os.path.dirname(s.fname))
+                    while folder:
+                        fpath = os.path.join(*folder)
+                        # Multiple targets might use the same folders, so store their targets with them.
+                        # Otherwise, folders and their source files will appear in the wrong places in Xcode.
+                        if (fpath, t) not in self.foldermap:
+                            self.foldermap[(fpath, t)] = self.gen_id()
+                        else:
+                            break
+                        folder = folder[:-1]
+                s = os.path.join(s.subdir, s.fname)
+                self.filemap[s] = self.gen_id()
             for e in t.extra_files:
-                if isinstance(e, mesonlib.File):
-                    e = os.path.join(e.subdir, e.fname)
-                    self.filemap[e] = self.gen_id()
-                else:
-                    e = os.path.join(t.subdir, e)
-                    self.filemap[e] = self.gen_id()
+                e = os.path.join(e.subdir, e.fname)
+                self.filemap[e] = self.gen_id()
             self.target_filemap[name] = self.gen_id()
 
     def generate_buildstylemap(self) -> None:
@@ -527,8 +514,6 @@ class XCodeBackend(backends.Backend):
         self.custom_target_output_fileref = {}
         for tname, t in self.custom_targets.items():
             self.shell_targets[tname] = self.gen_id()
-            if not isinstance(t, build.CustomTarget):
-                continue
             (srcs, ofilenames, cmd) = self.eval_custom_target_command(t)
             for o in ofilenames:
                 self.custom_target_output_buildfile[o] = self.gen_id()
@@ -556,7 +541,7 @@ class XCodeBackend(backends.Backend):
                 generator_id += 1
 
     def gen_single_target_map(self, genlist: build.GeneratedList, tname: str,
-                              t: build.AnyTargetType, generator_id: int) -> None:
+                              t: build.BuildTargetProto, generator_id: int) -> None:
         k = (tname, generator_id)
         assert k not in self.shell_targets
         if genlist.extra_depends:
@@ -755,8 +740,6 @@ class XCodeBackend(backends.Backend):
                         fw_dict.add_item('fileRef', self.native_frameworks_fileref[f], f)
 
             for s in t.sources:
-                if not isinstance(s, mesonlib.File):
-                    continue
                 in_build_dir = s.is_built
                 s = os.path.join(s.subdir, s.fname)
                 sdict = PbxDict()
@@ -779,8 +762,6 @@ class XCodeBackend(backends.Backend):
                     continue
                 if isinstance(o, mesonlib.File):
                     o = os.path.join(o.subdir, o.fname)
-                elif isinstance(o, str):
-                    o = os.path.join(t.subdir, o)
                 else:
                     # TODO: handle CustomTarget | CustomTargetIndex | GeneratedList
                     raise MesonBugException('Not implemented, patches highly welcome')
@@ -805,8 +786,6 @@ class XCodeBackend(backends.Backend):
 
         # Custom targets are shell build phases in Xcode terminology.
         for tname, t in self.custom_targets.items():
-            if not isinstance(t, build.CustomTarget):
-                continue
             (srcs, ofilenames, cmd) = self.eval_custom_target_command(t)
             for o in ofilenames:
                 custom_dict = PbxDict()
@@ -842,9 +821,7 @@ class XCodeBackend(backends.Backend):
             styledict.add_item('name', name)
 
     def to_shell_script(self, args: CompilerArgs) -> str:
-        quoted_cmd = []
-        for c in args:
-            quoted_cmd.append(c.replace('"', chr(92) + '"'))
+        quoted_cmd = [c.replace('"', chr(92) + '"') for c in args]
         cmd = ' '.join(quoted_cmd)
         return f"\"#!/bin/sh\\n{cmd}\\n\""
 
@@ -914,8 +891,6 @@ class XCodeBackend(backends.Backend):
                         fw_dict.add_item('path', f'System/Library/Frameworks/{f}.framework')
                         fw_dict.add_item('sourceTree', 'SDKROOT')
             for s in t.sources:
-                if not isinstance(s, mesonlib.File):
-                    continue
                 in_build_dir = s.is_built
                 s = os.path.join(s.subdir, s.fname)
                 idval = self.fileref_ids[(tname, s)]
@@ -968,9 +943,6 @@ class XCodeBackend(backends.Backend):
                 if isinstance(o, mesonlib.File):
                     fullpath = o.absolute_path(self.environment.get_source_dir(), self.environment.get_build_dir())
                     o = os.path.join(o.subdir, o.fname)
-                elif isinstance(o, str):
-                    o = os.path.join(t.subdir, o)
-                    fullpath = os.path.join(self.environment.get_source_dir(), o)
                 else:
                     # TODO: handle CustomTarget, CustomTargeIndex, and GeneratedList
                     raise MesonBugException('Not implemented, patches highly welcome')
@@ -987,16 +959,12 @@ class XCodeBackend(backends.Backend):
                 o_dict.add_item('sourceTree', 'SOURCE_ROOT')
 
             for e in t.extra_files:
-                if isinstance(e, mesonlib.File):
-                    e = os.path.join(e.subdir, e.fname)
-                else:
-                    e = os.path.join(t.subdir, e)
-                idval = self.fileref_ids[(tname, e)]
-                fullpath = os.path.join(self.environment.get_source_dir(), e)
+                path = os.path.join(e.subdir, e.fname)
+                idval = self.fileref_ids[(tname, path)]
+                fullpath = os.path.join(self.environment.get_source_dir(), path)
                 e_dict = PbxDict()
-                xcodetype = self.get_xcodetype(e)
-                name = os.path.basename(e)
-                path = e
+                xcodetype = self.get_xcodetype(path)
+                name = os.path.basename(path)
                 objects_dict.add_item(idval, e_dict, fullpath)
                 e_dict.add_item('isa', 'PBXFileReference')
                 e_dict.add_item('explicitFileType', xcodetype)
@@ -1025,8 +993,6 @@ class XCodeBackend(backends.Backend):
             target_dict.add_item('sourceTree', 'BUILT_PRODUCTS_DIR')
 
         for tname, t in self.custom_targets.items():
-            if not isinstance(t, build.CustomTarget):
-                continue
             (srcs, ofilenames, cmd) = self.eval_custom_target_command(t)
             for s in t.sources:
                 if not isinstance(s, mesonlib.File):
@@ -1072,10 +1038,13 @@ class XCodeBackend(backends.Backend):
             bt_dict.add_item('buildActionMask', 2147483647)
             file_list = PbxArray()
             bt_dict.add_item('files', file_list)
-            for dep in t.get_external_deps():
-                if dep.found() and isinstance(dep, AppleFrameworks):
-                    for f in dep.frameworks:
-                        file_list.add_item(self.native_frameworks[f], f'{f}.framework in Frameworks')
+            link_deps = t.get_external_deps() if isinstance(t, build.StaticLibrary) else t.get_external_deps_recurse()
+            # The same framework can be reached through several static libraries, deduplicate
+            frameworks = OrderedSet(f for dep in link_deps
+                                    if dep.found() and isinstance(dep, AppleFrameworks)
+                                    for f in dep.frameworks)
+            for f in frameworks:
+                file_list.add_item(self.native_frameworks[f], f'{f}.framework in Frameworks')
             bt_dict.add_item('runOnlyForDeploymentPostprocessing', 0)
 
     def generate_pbx_group(self, objects_dict: PbxDict) -> None:
@@ -1195,8 +1164,6 @@ class XCodeBackend(backends.Backend):
         target_dict.add_item('sourceTree', '<group>')
         source_files_dict = PbxDict()
         for s in t.sources:
-            if not isinstance(s, mesonlib.File):
-                continue
             # If the file is in a folder, add it to the group representing that folder.
             if '/' in s.fname:
                 folder = '/'.join(s.fname.split('/')[:-1])
@@ -1218,20 +1185,13 @@ class XCodeBackend(backends.Backend):
                 continue
             if isinstance(o, mesonlib.File):
                 o = os.path.join(o.subdir, o.fname)
-            elif isinstance(o, str):
-                o = os.path.join(t.subdir, o)
             else:
                 # TODO: handle CustomTarget, CustomTargeIndex, and GeneratedList
                 raise MesonBugException('Not implemented, patches highly welcome')
             target_children.add_item(self.fileref_ids[(tid, o)], o)
         for e in t.extra_files:
-            if isinstance(e, mesonlib.File):
-                e = os.path.join(e.subdir, e.fname)
-            elif isinstance(e, str):
-                e = os.path.join(t.subdir, e)
-            else:
-                continue
-            target_children.add_item(self.fileref_ids[(tid, e)], e)
+            f = os.path.join(e.subdir, e.fname)
+            target_children.add_item(self.fileref_ids[(tid, f)], f)
         source_files_dict.add_item('name', 'Source files')
         source_files_dict.add_item('sourceTree', '<group>')
         return group_id
@@ -1273,7 +1233,7 @@ class XCodeBackend(backends.Backend):
 
     def generate_project_tree(self) -> FileTreeEntry:
         tree_info = FileTreeEntry()
-        for tname, t in self.build_targets.items():
+        for t in self.build_targets.values():
             self.add_target_to_tree(tree_info, t)
         return tree_info
 
@@ -1421,8 +1381,6 @@ class XCodeBackend(backends.Backend):
     def generate_custom_target_shell_build_phases(self, objects_dict: PbxDict) -> None:
         # Custom targets are shell build phases in Xcode terminology.
         for tname, t in self.custom_targets.items():
-            if not isinstance(t, build.CustomTarget):
-                continue
             (srcs, ofilenames, cmd) = self.eval_custom_target_command(t, absolute_outputs=True)
             fixed_cmd, _ = self.as_meson_exe_cmdline(cmd[0],
                                                      cmd[1:],
@@ -1443,9 +1401,7 @@ class XCodeBackend(backends.Backend):
             custom_dict.add_item('runOnlyForDeploymentPostprocessing', 0)
             custom_dict.add_item('shellPath', '/bin/sh')
             workdir = self.environment.get_build_dir()
-            quoted_cmd = []
-            for c in fixed_cmd:
-                quoted_cmd.append(c.replace('"', chr(92) + '"'))
+            quoted_cmd = [c.replace('"', chr(92) + '"') for c in fixed_cmd]
             cmdstr = ' '.join([f"\\'{x}\\'" for x in quoted_cmd])
             custom_dict.add_item('shellScript', f'cd \'{workdir}\'; {cmdstr}')
             custom_dict.add_item('showEnvVarsInLog', 0)
@@ -1464,7 +1420,7 @@ class XCodeBackend(backends.Backend):
                     self.generate_single_generator_phase(tname, t, genlist, generator_id, objects_dict)
                     generator_id += 1
 
-    def generate_single_generator_phase(self, tname: str, t: build.AnyTargetType,
+    def generate_single_generator_phase(self, tname: str, t: build.BuildTargetProto,
                                         genlist: build.GeneratedList, generator_id: int, objects_dict: PbxDict) -> None:
         # TODO: this should be rewritten to use the meson wrapper, like the other generators do
         # Currently it doesn't handle a host binary that requires an exe wrapper correctly.
@@ -1502,7 +1458,7 @@ class XCodeBackend(backends.Backend):
                 for arg in base_args:
                     arg = arg.replace("@INPUT@", infilename)
                     arg = arg.replace('@OUTPUT@', o).replace('@BUILD_DIR@', self.get_target_private_dir(t))
-                    arg = arg.replace("@CURRENT_SOURCE_DIR@", os.path.join(self.build_to_src, t.subdir))
+                    arg = arg.replace("@CURRENT_SOURCE_DIR@", os.path.join(self.build_to_src, t.get_subdir()))
                     args.append(arg)
                 args = self.replace_outputs(args, self.get_target_private_dir(t), outfilelist)
                 args = self.replace_extra_args(args, genlist)
@@ -1716,7 +1672,9 @@ class XCodeBackend(backends.Backend):
             cargs = []
             for dep in target.get_external_deps():
                 cargs += dep.get_compile_args()
-                ldargs += dep.get_link_args()
+            if not isinstance(target, build.StaticLibrary):
+                for dep in target.get_external_deps_recurse():
+                    ldargs += dep.get_link_args()
             for o in target.objects:
                 # Add extracted objects to the link line by hand.
                 if isinstance(o, build.ExtractedObjects):

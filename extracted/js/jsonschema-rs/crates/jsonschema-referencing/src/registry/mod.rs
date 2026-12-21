@@ -23,7 +23,7 @@ use index::{Index, IndexedAnchor, IndexedResource};
 mod input;
 #[cfg(feature = "retrieve-async")]
 pub(crate) use input::IntoAsyncRetriever;
-pub use input::IntoRegistryResource;
+pub use input::{IntoRegistryResource, OpenApi};
 pub(crate) use input::{IntoRetriever, PendingResource};
 
 /// Pre-loaded registry containing all JSON Schema meta-schemas and their vocabularies
@@ -34,6 +34,7 @@ pub static SPECIFICATIONS: LazyLock<Registry<'static>> =
 pub struct RegistryBuilder<'a> {
     baseline: Option<&'a Registry<'a>>,
     pending: AHashMap<Uri<String>, PendingResource<'a>>,
+    references: Vec<Uri<String>>,
     skip_ignored_conditionals: bool,
     retriever: Arc<dyn Retrieve>,
     #[cfg(feature = "retrieve-async")]
@@ -84,6 +85,8 @@ pub struct Registry<'a> {
     resolution_cache: SharedUriCache,
     known_resources: KnownResources,
     index: Index<'a>,
+    /// Whether this registry or one below it holds an Open API document.
+    has_openapi_documents: bool,
 }
 
 impl<'a> RegistryBuilder<'a> {
@@ -91,6 +94,7 @@ impl<'a> RegistryBuilder<'a> {
         Self {
             baseline: None,
             pending: AHashMap::new(),
+            references: Vec::new(),
             skip_ignored_conditionals: false,
             retriever: Arc::new(DefaultRetriever),
             #[cfg(feature = "retrieve-async")]
@@ -104,6 +108,7 @@ impl<'a> RegistryBuilder<'a> {
         Self {
             baseline: Some(registry),
             pending: AHashMap::new(),
+            references: Vec::new(),
             skip_ignored_conditionals: false,
             retriever: Arc::new(DefaultRetriever),
             #[cfg(feature = "retrieve-async")]
@@ -116,6 +121,14 @@ impl<'a> RegistryBuilder<'a> {
     #[must_use]
     pub fn draft(mut self, draft: Draft) -> Self {
         self.draft = Some(draft);
+        self
+    }
+
+    /// Resolve `reference` while preparing, as a `$ref` in an added resource is.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn reference(mut self, reference: Uri<String>) -> Self {
+        self.references.push(reference);
         self
     }
 
@@ -171,6 +184,7 @@ impl<'a> RegistryBuilder<'a> {
         Ok(RegistryBuilder {
             baseline: self.baseline,
             pending,
+            references: self.references,
             retriever: self.retriever,
             #[cfg(feature = "retrieve-async")]
             async_retriever: self.async_retriever,
@@ -195,6 +209,7 @@ impl<'a> RegistryBuilder<'a> {
         let mut builder = RegistryBuilder {
             baseline: self.baseline,
             pending: self.pending.into_iter().collect(),
+            references: self.references,
             retriever: self.retriever,
             #[cfg(feature = "retrieve-async")]
             async_retriever: self.async_retriever,
@@ -212,8 +227,9 @@ impl<'a> RegistryBuilder<'a> {
     ///
     /// # Errors
     ///
-    /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, or a custom
-    /// `$schema` is not in the registry.
+    /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, a custom
+    /// `$schema` is not in the registry, or an Open API document and a different resource have
+    /// one URI.
     pub fn prepare(self) -> Result<Registry<'a>, Error> {
         // When extending an existing registry, seed known resources from the baseline so the
         // retriever skips URIs already owned by the parent.
@@ -225,6 +241,8 @@ impl<'a> RegistryBuilder<'a> {
         let mut resolution_cache = UriCache::new();
         let (custom_metaschemas, index_data) = build::index_resources(
             self.pending,
+            self.references,
+            self.baseline,
             &*self.retriever,
             &mut documents,
             &mut known_resources,
@@ -238,6 +256,10 @@ impl<'a> RegistryBuilder<'a> {
             baseline: self.baseline,
             resolution_cache: resolution_cache.into_shared(),
             known_resources,
+            has_openapi_documents: !index_data.openapi_documents.is_empty()
+                || self
+                    .baseline
+                    .is_some_and(|baseline| baseline.has_openapi_documents),
             index: index_data,
         })
     }
@@ -248,8 +270,9 @@ impl<'a> RegistryBuilder<'a> {
     ///
     /// # Errors
     ///
-    /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, or a custom
-    /// `$schema` is not in the registry.
+    /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, a custom
+    /// `$schema` is not in the registry, or an Open API document and a different resource have
+    /// one URI.
     pub async fn async_prepare(self) -> Result<Registry<'a>, Error> {
         let retriever = self
             .async_retriever
@@ -262,6 +285,8 @@ impl<'a> RegistryBuilder<'a> {
         let mut resolution_cache = UriCache::new();
         let (custom_metaschemas, index_data) = build::index_resources_async(
             self.pending,
+            self.references,
+            self.baseline,
             &*retriever,
             &mut documents,
             &mut known_resources,
@@ -276,6 +301,10 @@ impl<'a> RegistryBuilder<'a> {
             baseline: self.baseline,
             resolution_cache: resolution_cache.into_shared(),
             known_resources,
+            has_openapi_documents: !index_data.openapi_documents.is_empty()
+                || self
+                    .baseline
+                    .is_some_and(|baseline| baseline.has_openapi_documents),
             index: index_data,
         })
     }
@@ -342,6 +371,7 @@ impl<'a> Registry<'a> {
             resolution_cache: resolution_cache.into_shared(),
             known_resources,
             index: index_data,
+            has_openapi_documents: false,
         }
     }
     /// Returns `true` if the registry contains a resource at the given URI.
@@ -414,6 +444,59 @@ impl<'a> Registry<'a> {
         self.resolution_cache.resolve_against(base, uri)
     }
 
+    /// The `$id` of `resource`, found under `uri`. An Open API document has its base URI there in
+    /// its place, when that is another URI.
+    #[inline]
+    pub(crate) fn id_of<'s>(
+        &'s self,
+        uri: &Uri<String>,
+        resource: ResourceRef<'s>,
+    ) -> Option<&'s str> {
+        if self.has_openapi_documents {
+            return self.id_among_openapi_documents(uri, resource);
+        }
+        resource.id()
+    }
+
+    #[cold]
+    fn id_among_openapi_documents<'s>(
+        &'s self,
+        uri: &Uri<String>,
+        resource: ResourceRef<'s>,
+    ) -> Option<&'s str> {
+        if self.openapi_documents_contain(resource.contents()) {
+            return self.openapi_base(uri).filter(|base| *base != uri.as_str());
+        }
+        resource.id()
+    }
+
+    fn openapi_base(&self, uri: &Uri<String>) -> Option<&str> {
+        self.index
+            .openapi_bases
+            .get(uri)
+            .map(|base| base.as_str())
+            .or_else(|| {
+                self.baseline
+                    .and_then(|baseline| baseline.openapi_base(uri))
+            })
+    }
+
+    /// Whether `contents` is an Open API document added to this registry or one below it.
+    #[inline]
+    pub(crate) fn is_openapi_document(&self, contents: &Value) -> bool {
+        self.has_openapi_documents && self.openapi_documents_contain(contents)
+    }
+
+    #[cold]
+    fn openapi_documents_contain(&self, contents: &Value) -> bool {
+        self.index
+            .openapi_documents
+            .contains(&build::schema_ptr(contents))
+            || self
+                .baseline
+                .is_some_and(|baseline| baseline.openapi_documents_contain(contents))
+    }
+
     #[inline]
     /// The `$schema` above `contents` its vocabularies come from, when its resource root does not
     /// decide them.
@@ -444,7 +527,7 @@ impl<'a> Registry<'a> {
         }
 
         if let Some(resource) = self.resource_by_uri(uri) {
-            if let Some(id) = resource.id() {
+            if let Some(id) = self.id_of(uri, resource) {
                 let canonical = uri::from_str(id)?;
                 if let Some(anchor) = self.anchor_exact(&canonical, name) {
                     return Ok(anchor);
@@ -473,8 +556,8 @@ impl<'a> Registry<'a> {
         self.for_each_anchor_name(uri, &mut visit_dynamic);
         if let Some(resource) = self.resource_by_uri(uri) {
             // An `$id` equal to `uri` indexes no other anchors
-            if let Some(Ok(canonical)) = resource
-                .id()
+            if let Some(Ok(canonical)) = self
+                .id_of(uri, resource)
                 .filter(|id| *id != uri.as_str())
                 .map(uri::from_str)
             {
@@ -489,7 +572,7 @@ impl<'a> Registry<'a> {
                 visit(name);
             }
         }
-        if let Some(baseline) = self.baseline {
+        if let Some(baseline) = self.baseline_holding(uri) {
             baseline.for_each_anchor_name(uri, visit);
         }
     }
@@ -504,8 +587,14 @@ impl<'a> Registry<'a> {
 
     fn anchor_exact(&self, uri: &Uri<String>, name: &str) -> Option<Anchor<'_>> {
         self.local_anchor_by_uri(uri, name).or_else(|| {
-            self.baseline
+            self.baseline_holding(uri)
                 .and_then(|baseline| baseline.anchor_exact(uri, name))
         })
+    }
+
+    /// The registry this one extends, unless a resource added here replaces the one at `uri`.
+    fn baseline_holding(&self, uri: &Uri<String>) -> Option<&'a Registry<'a>> {
+        self.baseline
+            .filter(|_| self.index.resources.get(uri).is_none())
     }
 }

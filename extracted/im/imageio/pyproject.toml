@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ImageIO"
-version = "2.38.2"
+version = "2.39.0"
 authors = [
     {name = "ImageIO contributors"}
 ]
@@ -21,6 +21,7 @@ requires-python = ">=3.11"
 dependencies = [
     "numpy",
     "pillow>=8.3.2",  # pinned to > 8.3.2 due to security vulnerability (GHSA-98vv-pw6r-q6q4)
+    "packaging",
 ]
 keywords = [
     "image", 
@@ -78,6 +79,7 @@ freeimage = ["fsspec[http]"]
 lytro = []
 numpy = []
 pillow-heif = ["pillow-heif"]
+pillow-jxl = ["pillow-jxl-plugin"]
 pillow = []
 pydicom = ["pydicom"]
 simpleitk = []
@@ -114,6 +116,7 @@ all-plugins = [
     "imageio-ffmpeg",
     "numpy>2",
     "pillow-heif",
+    "pillow-jxl-plugin",
     "psutil",
     "pydicom",
     "rawpy",
@@ -123,6 +126,7 @@ all-plugins-pypy = [
     "fsspec[http]",
     "imageio-ffmpeg",
     # pillow-heif publishes no wheels for current PyPy and needs libheif to build.
+    "pillow-jxl-plugin",
     "psutil",
 ]
 full = [
@@ -135,6 +139,7 @@ full = [
     "numpydoc",
     "numpy>2",
     "pillow-heif",
+    "pillow-jxl-plugin",
     "psutil",
     "pydicom",
     "pydata-sphinx-theme",

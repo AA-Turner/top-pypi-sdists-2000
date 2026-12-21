@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: prek
-Version: 0.6.1
+Version: 0.6.2
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Console
 Classifier: Intended Audience :: Developers
@@ -8,8 +8,7 @@ Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Rust
 Classifier: Topic :: Software Development :: Quality Assurance
 License-File: LICENSE
-License-File: licenses/LICENSE.identify.txt
-License-File: licenses/LICENSE.pre-commit.txt
+License-File: THIRD_PARTY_NOTICES
 Summary: A fast Git hook manager written in Rust, designed as a drop-in alternative to pre-commit, reimagined.
 Keywords: pre-commit,git,hooks
 Home-Page: https://prek.j178.dev/
@@ -84,6 +83,7 @@ Thank you to everyone supporting prek's development, including our private spons
 [Janosh Riebesell](https://github.com/janosh) ·
 [Udaya Prakash](https://github.com/udaya2899) ·
 [AmarBego](https://github.com/AmarBego) ·
+[Gwyneth Peña-Siguenza](https://github.com/madebygps) ·
 [openclaw](https://github.com/openclaw)
 
 [Become a sponsor](https://github.com/sponsors/j178) and help keep prek growing.
@@ -116,7 +116,7 @@ On Linux and macOS:
 <!-- --8<-- [start: linux-standalone-install] -->
 
 ```bash
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/j178/prek/releases/download/v0.6.1/prek-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/j178/prek/releases/download/v0.6.2/prek-installer.sh | sh
 ```
 
 <!-- --8<-- [end: linux-standalone-install] -->
@@ -126,7 +126,7 @@ On Windows:
 <!-- --8<-- [start: windows-standalone-install] -->
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/j178/prek/releases/download/v0.6.1/prek-installer.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "irm https://github.com/j178/prek/releases/download/v0.6.2/prek-installer.ps1 | iex"
 ```
 
 <!-- --8<-- [end: windows-standalone-install] -->
@@ -359,7 +359,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
 ```
 
 This action installs prek and runs `prek run --all-files` on your repository.

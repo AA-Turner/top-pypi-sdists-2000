@@ -7,7 +7,9 @@ Windows and macOS, so a platform failure outside the selection still shows there
 Paths and node ids in the file are relative to the repository root, and a test function stands for each of its
 parametrizations (the ids of some differ by platform and Python):
 
-- ``ubuntu-only``: globs of test modules that Windows and macOS never run. No test of them is selected.
+- ``scripts``: globs of the test modules of scripts/ and of the repository's own files. Windows and macOS never run
+  them, and a pull request runs them on one Python version (scripts/tests_of_scripts.py).
+- ``ubuntu-only``: globs of the other test modules that Windows and macOS never run.
 - ``[select]``, each a reason to keep tests:
   - ``facts``: whole test modules that name, in ``needs(...)`` or ``varies_with=(...)``, a capability of
     tests/capabilities.py whose clauses read one of these facts, or whose ``.refs`` keys a stored line on one;
@@ -66,12 +68,11 @@ PLATFORM_EFFECTS = Path(__file__).with_name("heki_platform_effects.toml")
 COVER_PROFILE = "windows"
 SRC_MARK = "src/datamodel_code_generator/"
 _SELECT_KEYS = frozenset({"facts", "source", "modules", "tests", "cover"})
-_TOP_KEYS = frozenset({"ubuntu-only", "select"})
+_TOP_KEYS = frozenset({"scripts", "ubuntu-only", "select"})
 _COVER = re.compile(r"^cover = \[\n(?:  .*\n)*\]\n", re.MULTILINE)
 
 
 def _strings(table: Mapping[str, object], key: str, name: str) -> tuple[str, ...]:
-    """Return a list of strings of the file, or raise for any other value."""
     value = table.get(key, [])
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return tuple(value)
@@ -80,7 +81,6 @@ def _strings(table: Mapping[str, object], key: str, name: str) -> tuple[str, ...
 
 
 def _table(document: Mapping[str, object], key: str) -> Mapping[str, object]:
-    """Return a table of the file, or raise for any other value."""
     value = document.get(key, {})
     if isinstance(value, dict):
         return value
@@ -89,7 +89,6 @@ def _table(document: Mapping[str, object], key: str) -> Mapping[str, object]:
 
 
 def function_of(nodeid: str) -> str:
-    """Return the test function a node id belongs to: the id without its parametrization."""
     return nodeid.partition("[")[0]
 
 
@@ -98,7 +97,6 @@ def _module_of(nodeid: str) -> str:
 
 
 def _glob(root: Path, patterns: Iterable[str]) -> frozenset[str]:
-    """Return the files under a root that any of the globs match, relative to it."""
     return frozenset(
         path.relative_to(root).as_posix() for pattern in patterns for path in root.glob(pattern) if path.is_file()
     )
@@ -113,6 +111,7 @@ class Selection:
     """The tests one selection file keeps, read from a repository root."""
 
     root: Path
+    scripts: tuple[str, ...]
     ubuntu_only: tuple[str, ...]
     facts: tuple[str, ...]
     source: tuple[re.Pattern[str], ...]
@@ -129,8 +128,7 @@ class Selection:
     _whole: dict[str, bool] = field(init=False, repr=False, default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Expand the globs and build the patterns of the rules once."""
-        self.excluded = _glob(self.root, self.ubuntu_only)
+        self.excluded = _glob(self.root, (*self.scripts, *self.ubuntu_only))
         self.functions = frozenset((*self.tests, *self.cover))
         self._named = _glob(self.root, self.modules)
         names = _alternatives(reading(self.facts))
@@ -160,6 +158,7 @@ class Selection:
             raise ValueError(msg) from error
         return cls(
             root,
+            _strings(document, "scripts", "scripts"),
             _strings(document, "ubuntu-only", "ubuntu-only"),
             facts,
             source,
@@ -167,6 +166,9 @@ class Selection:
             _strings(select, "tests", "select.tests"),
             _strings(select, "cover", "select.cover"),
         )
+
+    def script_modules(self) -> frozenset[str]:
+        return _glob(self.root, self.scripts)
 
     def _rule_holds(self, module: str) -> bool:
         """Return whether the ``facts`` or ``source`` rule keeps a whole module."""
@@ -178,7 +180,6 @@ class Selection:
         )
 
     def keeps_whole(self, module: str) -> bool:
-        """Return whether the file keeps every test of a module."""
         if (whole := self._whole.get(module)) is None:
             whole = self._whole[module] = module not in self.excluded and (
                 module in self._named or self._rule_holds(module)
@@ -186,26 +187,27 @@ class Selection:
         return whole
 
     def may_hold(self, module: str) -> bool:
-        """Return whether a module may hold a test the file keeps, so it has to be collected."""
         return self.keeps_whole(module) or (
             module not in self.excluded and any(_module_of(name) == module for name in self.functions)
         )
 
     def selects(self, nodeid: str) -> bool:
-        """Return whether the file keeps a test."""
         module = _module_of(nodeid)
         return self.keeps_whole(module) or (module not in self.excluded and function_of(nodeid) in self.functions)
 
     def stale(self) -> Iterator[str]:
-        """Yield each entry that names no file, no test function, or a test of a module Windows never runs."""
-        for key, patterns in (("ubuntu-only", self.ubuntu_only), ("select.modules", self.modules)):
+        for key, patterns in (
+            ("scripts", self.scripts),
+            ("ubuntu-only", self.ubuntu_only),
+            ("select.modules", self.modules),
+        ):
             yield from (f"{key}: {pattern} matches no file" for pattern in patterns if not _glob(self.root, (pattern,)))
         defined: dict[str, frozenset[str]] = {}
         for key, names in (("select.tests", self.tests), ("select.cover", self.cover)):
             for name in names:
                 module, _, qualname = name.partition("::")
                 if module in self.excluded:
-                    yield f"{key}: {name} is in a module Windows and macOS never run (ubuntu-only)"
+                    yield f"{key}: {name} is in a module Windows and macOS never run"
                 elif qualname not in defined.setdefault(module, _defined_tests(self.root / module)):
                     yield f"{key}: {name} names no test function"
 
@@ -229,7 +231,6 @@ def _collectible(qualname: str) -> bool:
 
 
 def platform_functions(root: Path) -> dict[str, set[str]]:
-    """Return the qualified names of the functions heki reports under the platform effect boundary, per module."""
     heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
     command = [heki, "check", "--config", str(PLATFORM_EFFECTS), "--output-format", "json", "src"]
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
@@ -265,7 +266,6 @@ def _repo_path(path: str) -> str | None:
 
 
 def _platform_arcs(root: Path, data: Path, functions: Mapping[str, set[str]]) -> dict[str, set[tuple[int, int, int]]]:
-    """Return the arcs of the platform functions (qualified names per module) each test function of a map runs."""
     connection = sqlite3.connect(f"{data.resolve().as_uri()}?mode=ro", uri=True)
     rows = []
     for file_id, measured in connection.execute("select id, path from file"):
@@ -294,7 +294,6 @@ def _platform_arcs(root: Path, data: Path, functions: Mapping[str, set[str]]) ->
 
 
 def _collected(root: Path) -> list[str]:
-    """Return the node ids of the whole suite."""
     command = [
         sys.executable,
         "-m",
@@ -316,7 +315,6 @@ def _collected(root: Path) -> list[str]:
 
 
 def _function_weights(nodeids: Iterable[str]) -> dict[str, int]:
-    """Return each test function's Windows duration: its tests' measured or estimated CI durations, summed."""
     profile = json.loads(WEIGHTS_PATH.read_text(encoding="utf-8"))["profiles"][COVER_PROFILE]
     weights: dict[str, int] = {}
     for nodeid, weight in estimate_test_durations(nodeids, profile["slow"], profile["fast"]).items():
@@ -327,7 +325,6 @@ def _function_weights(nodeids: Iterable[str]) -> dict[str, int]:
 def greedy_cover(
     arcs: Mapping[str, set[tuple[int, int, int]]], weights: Mapping[str, int], kept: Iterable[str]
 ) -> list[str]:
-    """Return the test functions that run every arc the kept ones leave unrun, the most arcs per duration first."""
     kept = set(kept)
     covered = set().union(*(arcs.get(name, set()) for name in kept))
     heap = [
@@ -363,7 +360,6 @@ def write_cover(path: Path, cover: Iterable[str]) -> None:
 
 
 def cover(selection: Selection, data: Path, functions: Mapping[str, set[str]]) -> list[str]:
-    """Return the cover functions of a selection from a per-test coverage map and the platform functions per module."""
     nodeids = _collected(selection.root)
     weights = _function_weights(nodeids)
     excluded = selection.excluded
@@ -377,7 +373,6 @@ def cover(selection: Selection, data: Path, functions: Mapping[str, set[str]]) -
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Check the selection file, print its Ubuntu-only modules, or rewrite its cover."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--file", type=Path, default=SELECTION, help="the selection file (tests/os_selection.toml)")
     commands = parser.add_subparsers(dest="command", required=True)

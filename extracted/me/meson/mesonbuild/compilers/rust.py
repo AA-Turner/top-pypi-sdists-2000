@@ -146,15 +146,20 @@ class RustCompiler(Compiler):
         super().__init__([], exelist, version, for_machine, env,
                          full_version=full_version, linker=linker)
         self.rustup_run_and_args: T.Optional[T.Tuple[T.List[str], T.List[str]]] = get_rustup_run_and_args(exelist)
-        self.base_options.update({OptionKey(o) for o in ['b_colorout', 'b_coverage', 'b_ndebug', 'b_pgo']})
+        self.base_options.update({OptionKey(o) for o in [
+            'b_colorout', 'b_coverage', 'b_freestanding', 'b_ndebug', 'b_pgo',
+        ]})
         if isinstance(self.linker, VisualStudioLikeLinkerMixin):
             self.base_options.add(OptionKey('b_vscrt'))
-        self.native_static_libs: T.List[str] = []
+        self.native_static_libs: T.Dict[bool, T.List[str]] = {}
         self.is_beta = '-beta' in full_version
         self.is_nightly = '-nightly' in full_version
         self.has_check_cfg = version_compare(version, '>=1.80.0')
 
     def init_from_options(self) -> None:
+        freestanding = self.environment.coredata.optstore.get_value_for(OptionKey('b_freestanding'))
+        assert isinstance(freestanding, bool)
+        self.freestanding = freestanding
         nightly_opt = self.get_compileropt_value('nightly', None)
         if nightly_opt == 'enabled' and not self.is_nightly:
             raise EnvironmentException(f'Rust compiler {self.name_string()} is not a nightly compiler as required by the "nightly" option.')
@@ -163,42 +168,62 @@ class RustCompiler(Compiler):
     def needs_static_linker(self) -> bool:
         return False
 
-    def _sanity_check_compile_args(self, sourcename: str, binname: str
-                                   ) -> T.Tuple[T.List[str], T.List[str]]:
-        cmdlist, largs = super()._sanity_check_compile_args(sourcename, binname)
-        if self.info.kernel == 'none' and 'ld.' in self.get_linker_id():
-            largs.extend(rustc_link_args(['-nostartfiles']))
-        return cmdlist, largs
-
     def _sanity_check_source_code(self) -> str:
-        if self.info.kernel != 'none':
+        if not self.freestanding and self.info.kernel != 'none':
             return textwrap.dedent(
                 '''fn main() {
                 }
                 ''')
-        return textwrap.dedent(
-            '''#![no_std]
+        if self.info.kernel == 'none':
+            entrypoint = '''#[no_mangle]
+            pub extern "C" fn _start() {
+            }'''
+        else:
+            entrypoint = '''#[no_mangle]
+            pub extern "C" fn main() -> i32 {
+                0
+            }'''
+        return textwrap.dedent('''
+            #![no_std]
             #![no_main]
-            #[no_mangle]
-            pub fn _start() {
-            }
             #[panic_handler]
             fn panic(_info: &core::panic::PanicInfo) -> ! {
                 loop {}
             }
-            ''')
+            ''' + entrypoint)
 
-    def sanity_check(self, work_dir: str) -> None:
-        super().sanity_check(work_dir)
-        source_name = self._sanity_check_filenames()[0]
-        self._native_static_libs(work_dir, source_name)
+    def _sanity_check_compile_args(self, sourcename: str, binname: str
+                                   ) -> T.Tuple[T.List[str], T.List[str]]:
+        cargs, largs = super()._sanity_check_compile_args(sourcename, binname)
+        # source uses #![no_std], -C panic=unwind would require an unwinding runtime
+        if self.freestanding or self.info.kernel == 'none':
+            cargs += ['-C', 'panic=abort']
+        return cargs, largs
 
-    def _native_static_libs(self, work_dir: str, source_name: str) -> None:
+    def get_native_static_libs(self, freestanding: bool) -> T.List[str]:
         # Get libraries needed to link with a Rust staticlib
-        if self.native_static_libs:
-            return
+        if freestanding in self.native_static_libs:
+            return self.native_static_libs[freestanding]
 
-        cmdlist = self.exelist + ['--crate-type', 'staticlib', '--print', 'native-static-libs', source_name]
+        work_dir = self.environment.get_scratch_dir()
+        source_name = f'meson_rust_native_static_libs_{freestanding}.rs'
+        source = 'pub extern "C" fn meson_probe() {}\n'
+        args: T.List[str] = []
+        if freestanding:
+            source = textwrap.dedent('''
+                #![no_std]
+                #[panic_handler]
+                fn panic(_info: &core::panic::PanicInfo) -> ! {
+                    loop {}
+                }
+                ''') + source
+            args = ['-C', 'panic=abort']
+        with open(os.path.join(work_dir, source_name), 'w', encoding='utf-8') as f:
+            f.write(source)
+
+        cmdlist = self.exelist + args + [
+            '--crate-type', 'staticlib', '--print', 'native-static-libs', source_name,
+        ]
         p, stdo, stde = Popen_safe_logged(cmdlist, cwd=work_dir)
         if p.returncode != 0:
             raise EnvironmentException('Rust compiler cannot compile staticlib.')
@@ -207,17 +232,21 @@ class RustCompiler(Compiler):
             if self.info.kernel == 'none':
                 # no match and kernel == none (i.e. baremetal) is a valid use case.
                 # return and let native_static_libs list empty
-                return
+                self.native_static_libs[freestanding] = []
+                return []
             if self.info.system == 'emscripten':
                 # no match and emscripten is valid after rustc 1.84
-                return
+                self.native_static_libs[freestanding] = []
+                return []
             raise EnvironmentException('Failed to find native-static-libs in Rust compiler output.')
         # Exclude some well known libraries that we don't need because they
         # are always part of C/C++ linkers. Rustc probably should not print
         # them, pkg-config for example never specify them.
         # FIXME: https://github.com/rust-lang/rust/issues/55120
-        exclude = {'-lc', '-lgcc_s', '-lkernel32', '-ladvapi32', '/defaultlib:msvcrt'}
-        self.native_static_libs = [i for i in match.group(1).split() if i not in exclude]
+        exclude = {'-lc', '-lgcc_eh', '-lgcc_s', '-lunwind', '-lkernel32', '-ladvapi32', '/defaultlib:msvcrt'}
+        result = [i for i in match.group(1).split() if i not in exclude]
+        self.native_static_libs[freestanding] = result
+        return result
 
     def get_dependency_gen_args(self, outtarget: str, outfile: str) -> T.List[str]:
         return ['--emit', f'dep-info={outfile}']
@@ -238,10 +267,19 @@ class RustCompiler(Compiler):
         return stdo.split('\n', maxsplit=1)[0]
 
     @functools.lru_cache(maxsize=None)
-    def get_cfgs(self) -> T.List[str]:
-        cmd = self.get_exelist(ccache=False) + ['--print', 'cfg']
+    def _get_cfgs(self, extra_args: T.Tuple[str, ...] = ()) -> T.List[str]:
+        cmd = [*self.get_exelist(ccache=False), *extra_args, '--print', 'cfg']
         p, stdo, stde = Popen_safe_logged(cmd)
         return stdo.splitlines()
+
+    def get_cfgs(self, extra_args: T.List[str] | T.Callable[[CompileCheckMode], T.List[str]] | None = None) -> T.List[str]:
+        if extra_args is None:
+            args = ()
+        elif callable(extra_args):
+            args = tuple(extra_args(CompileCheckMode.COMPILE))
+        else:
+            args = tuple(extra_args)
+        return self._get_cfgs(args)
 
     @functools.lru_cache(maxsize=None)
     def get_target_triple(self) -> str:
@@ -259,7 +297,7 @@ class RustCompiler(Compiler):
 
     @functools.lru_cache(maxsize=None)
     def get_crt_static(self) -> bool:
-        return 'target_feature="crt-static"' in self.get_cfgs()
+        return 'target_feature="crt-static"' in self._get_cfgs()
 
     def get_nightly(self, target: T.Optional[BuildTarget]) -> bool:
         if not target:
@@ -320,6 +358,16 @@ class RustCompiler(Compiler):
         libname = libname[3:]
         return libname
 
+    def has_define(self, dname: str, prefix: str,
+                   extra_args: T.Union[T.List[str], T.Callable[[CompileCheckMode], T.List[str]]],
+                   dependencies: T.List['Dependency'],
+                   disable_cache: bool = False) -> T.Tuple[bool, bool]:
+        if prefix:
+            raise MesonException('Rust compiler does not support prefix for has_define')
+        if dependencies:
+            raise MesonException('Rust compiler does not support dependencies for has_define')
+        return dname in self.get_cfgs(extra_args), False
+
     def get_debug_args(self, is_debug: bool) -> T.List[str]:
         return clike_debug_args[is_debug]
 
@@ -329,9 +377,8 @@ class RustCompiler(Compiler):
     def build_rpath_args(self, build_dir: str, from_dir: str, target: BuildTarget,
                          extra_paths: T.Optional[T.List[str]] = None
                          ) -> T.Tuple[T.List[str], T.Set[bytes]]:
-        # add rustc's sysroot to account for rustup installations
         args, to_remove = super().build_rpath_args(
-            build_dir, from_dir, target, [self.get_target_libdir()])
+            build_dir, from_dir, target, extra_paths)
         return rustc_link_args(args), to_remove
 
     def compute_parameters_with_absolute_paths(self, parameter_list: T.List[str],
@@ -372,6 +419,45 @@ class RustCompiler(Compiler):
             "Nightly Rust compiler (enabled=required, disabled=don't use nightly feature, auto=use nightly feature if available)",
             'auto')
 
+        key = self.form_compileropt_key('panic')
+        opts[key] = options.UserComboOption(
+            self.make_option_name(key),
+            'Panic strategy (none=use the compiler default)',
+            'none',
+            choices=['none', 'unwind', 'abort'])
+
+        key = self.form_compileropt_key('overflow_checks')
+        opts[key] = options.UserBooleanOption(
+            self.make_option_name(key),
+            'Whether to enable runtime integer overflow checks',
+            False)
+
+        key = self.form_compileropt_key('codegen_units')
+        opts[key] = options.UserIntegerOption(
+            self.make_option_name(key),
+            'Number of code generation units to split the crate into (0=use the compiler default)',
+            0,
+            min_value=0)
+
+        key = self.form_compileropt_key('incremental')
+        opts[key] = options.UserBooleanOption(
+            self.make_option_name(key),
+            'Whether to enable incremental compilation',
+            False)
+
+        key = self.form_compileropt_key('incremental_cache_dir')
+        opts[key] = options.UserStringOption(
+            self.make_option_name(key),
+            'Directory used to store incremental compilation data (empty=pick a default under the build directory)',
+            '')
+
+        key = self.form_compileropt_key('cargo_profile')
+        opts[key] = options.UserComboOption(
+            self.make_option_name(key),
+            'Cargo [profile] to apply when building Cargo subprojects',
+            'from_buildtype',
+            choices=['none', 'dev', 'release', 'from_buildtype'])
+
         return opts
 
     def get_dependency_compile_args(self, dep: 'Dependency') -> T.List[str]:
@@ -388,6 +474,36 @@ class RustCompiler(Compiler):
         assert isinstance(std, str)
         if std != 'none':
             args.append('--edition=' + std)
+        return args
+
+    def get_option_compile_args(self, target: BuildTarget, subproject: T.Optional[str] = None) -> T.List[str]:
+        args: T.List[str] = []
+
+        panic = self.get_compileropt_value('panic', target, subproject)
+        assert isinstance(panic, str)
+        if panic != 'none':
+            args += ['-C', f'panic={panic}']
+
+        overflow_checks = self.get_compileropt_value('overflow_checks', target, subproject)
+        assert isinstance(overflow_checks, bool)
+        args += ['-C', 'overflow-checks=' + ('yes' if overflow_checks else 'no')]
+
+        codegen_units = self.get_compileropt_value('codegen_units', target, subproject)
+        assert isinstance(codegen_units, int)
+        if codegen_units > 0:
+            args += ['-C', f'codegen-units={codegen_units}']
+
+        incremental = self.get_compileropt_value('incremental', target, subproject)
+        assert isinstance(incremental, bool)
+        if incremental and target:
+            path = self.get_compileropt_value('incremental_cache_dir', target, subproject)
+            assert isinstance(path, str)
+            if not path:
+                # rustc locks the incremental directory while it runs, so give
+                # each target its own to avoid clashes between parallel builds.
+                path = os.path.join(self.environment.get_scratch_dir(), 'rust-incremental', target.get_id())
+            args += ['-C', f'incremental={path}']
+
         return args
 
     def get_crt_compile_args(self, crt_val: str) -> T.List[str]:
@@ -526,7 +642,7 @@ class RustCompiler(Compiler):
 
     def get_assert_args(self, disable: bool) -> T.List[str]:
         action = "no" if disable else "yes"
-        return ['-C', f'debug-assertions={action}', '-C', 'overflow-checks=no']
+        return ['-C', f'debug-assertions={action}']
 
     def get_rust_tool(self, name: str) -> T.List[str]:
         if self.rustup_run_and_args:
@@ -601,8 +717,8 @@ class RustdocTestCompiler(RustCompiler):
         return self.rustc.get_target_libdir()
 
     @functools.lru_cache(maxsize=None)
-    def get_cfgs(self) -> T.List[str]:
-        return self.rustc.get_cfgs()
+    def _get_cfgs(self, extra_args: T.Tuple[str, ...] = ()) -> T.List[str]:
+        return self.rustc._get_cfgs(extra_args)
 
     def get_debug_args(self, is_debug: bool) -> T.List[str]:
         return []

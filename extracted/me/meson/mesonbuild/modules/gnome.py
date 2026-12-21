@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import itertools
-import pathlib
 import functools
 import os
 import subprocess
@@ -23,13 +22,16 @@ from .. import build
 from .. import interpreter
 from .. import mesonlib
 from .. import mlog
+from ..backend.rspfile import RSPFileSyntax
 from ..build import CustomTarget, CustomTargetIndex, Executable, GeneratedList, InvalidArguments, LocalProgram
 from ..dependencies import Dependency, InternalDependency
 from ..dependencies.pkgconfig import PkgConfigDependency, PkgConfigInterface
-from ..interpreter.type_checking import DEPENDS_KW, DEPEND_FILES_KW, ENV_KW, INSTALL_DIR_KW, INSTALL_KW, NoneType, DEPENDENCY_SOURCES_KW, in_set_validator
-from ..interpreterbase import noPosargs, noKwargs, FeatureNew, FeatureDeprecated
-from ..interpreterbase import typed_kwargs, KwargInfo, ContainerTypeInfo
-from ..interpreterbase.decorators import typed_pos_args
+from ..interpreter.type_checking import (
+    DEPENDS_KW, DEPEND_FILES_KW, ENV_KW, INSTALL_DIR_KW, INSTALL_KW, NoneType,
+    DEPENDENCY_SOURCES_KW, STR_PARG, STR_VARG, in_set_validator,
+)
+from ..interpreterbase import FeatureNew, FeatureDeprecated
+from ..interpreterbase import TypedArgs, KwargInfo, ContainerTypeInfo, OptArgInfo, VarArgInfo, PosArgInfo
 from ..mesonlib import (
     InstallScriptFailure, MachineChoice, MesonException, OrderedSet, Popen_safe, join_args, quote_arg
 )
@@ -90,7 +92,7 @@ if T.TYPE_CHECKING:
         env: EnvironmentVariables
         export_packages: T.List[str]
         extra_args: T.List[str]
-        fatal_warnings: bool
+        fatal_warnings: T.Optional[bool]
         header: T.List[str]
         identifier_prefix: T.List[str]
         include_directories: T.List[T.Union[build.IncludeDirs, str]]
@@ -100,7 +102,7 @@ if T.TYPE_CHECKING:
         install_dir_gir: T.Union[str, None, Literal[False]]
         install_typelib: T.Optional[bool]
         install_dir_typelib: T.Union[str, None, Literal[False]]
-        link_with: T.List[T.Union[build.SharedLibrary, build.StaticLibrary]]
+        link_with: T.List[T.Union[build.SharedLibrary, build.StaticLibrary, build.BothLibraries]]
         namespace: str
         nsversion: str
         sources: T.List[str | build.TargetSources]
@@ -109,8 +111,8 @@ if T.TYPE_CHECKING:
     class GtkDoc(TypedDict):
 
         src_dir: T.List[T.Union[str, build.IncludeDirs]]
-        main_sgml: str
-        main_xml: str
+        main_sgml: T.Optional[str]
+        main_xml: T.Optional[str]
         module_version: str
         namespace: str
         mode: Literal['xml', 'smgl', 'auto', 'none']
@@ -341,15 +343,16 @@ class GnomeModule(ExtensionModule):
             mlog.warning(f'Meson will be unable to run {name}, installation without DESTDIR will fail', fatal=False)
             return InstallScriptFailure(name, str(e))
 
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.post_install',
-        KwargInfo('glib_compile_schemas', bool, default=False),
-        KwargInfo('gio_querymodules', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('gtk_update_icon_cache', bool, default=False),
-        KwargInfo('update_desktop_database', bool, default=False, since='0.59.0'),
-        KwargInfo('update_mime_database', bool, default=False, since='0.64.0'),
+        kw_types=[
+            KwargInfo('glib_compile_schemas', bool, default=False),
+            KwargInfo('gio_querymodules', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('gtk_update_icon_cache', bool, default=False),
+            KwargInfo('update_desktop_database', bool, default=False, since='0.59.0'),
+            KwargInfo('update_mime_database', bool, default=False, since='0.64.0'),
+        ],
     )
-    @noPosargs
     @FeatureNew('gnome.post_install', '0.57.0')
     def post_install(self, state: 'ModuleState', args: T.List['TYPE_var'], kwargs: 'PostInstall') -> ModuleReturnValue:
         rv: T.List[InstallScript] = []
@@ -390,19 +393,24 @@ class GnomeModule(ExtensionModule):
             rv.append(script)
         return ModuleReturnValue(None, rv)
 
-    @typed_pos_args('gnome.compile_resources', str, (str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList))
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.compile_resources',
-        _BUILD_BY_DEFAULT,
-        _EXTRA_ARGS_KW,
-        INSTALL_KW,
-        INSTALL_KW.evolve(name='install_header', since='0.37.0'),
-        INSTALL_DIR_KW,
-        KwargInfo('c_name', (str, NoneType)),
-        KwargInfo('dependencies', ContainerTypeInfo(list, (mesonlib.File, CustomTarget, CustomTargetIndex)), default=[], listify=True),
-        KwargInfo('export', bool, default=False, since='0.37.0'),
-        KwargInfo('gresource_bundle', bool, default=False, since='0.37.0'),
-        KwargInfo('source_dir', ContainerTypeInfo(list, str), default=[], listify=True),
+        pos_types=[
+            STR_PARG,
+            PosArgInfo((str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList)),
+        ],
+        kw_types=[
+            _BUILD_BY_DEFAULT,
+            _EXTRA_ARGS_KW,
+            INSTALL_KW,
+            INSTALL_KW.evolve(name='install_header', since='0.37.0'),
+            INSTALL_DIR_KW,
+            KwargInfo('c_name', (str, NoneType)),
+            KwargInfo('dependencies', ContainerTypeInfo(list, (mesonlib.File, CustomTarget, CustomTargetIndex)), default=[], listify=True),
+            KwargInfo('export', bool, default=False, since='0.37.0'),
+            KwargInfo('gresource_bundle', bool, default=False, since='0.37.0'),
+            KwargInfo('source_dir', ContainerTypeInfo(list, str), default=[], listify=True),
+        ],
     )
     def compile_resources(self, state: 'ModuleState', args: T.Tuple[str, CustomTargetInputs],
                           kwargs: 'CompileResources') -> 'ModuleReturnValue':
@@ -431,7 +439,7 @@ class GnomeModule(ExtensionModule):
                 subdirs.append(dep.subdir)
             else:
                 depends.append(dep)
-                subdirs.append(dep.get_subdir())
+                subdirs.append(dep.get_builddir())
                 if not mesonlib.version_compare(glib_version, gresource_dep_needed_version):
                     m = 'The "dependencies" argument of gnome.compile_resources() cannot\n' \
                         'be used with the current version of glib-compile-resources due to\n' \
@@ -570,9 +578,9 @@ class GnomeModule(ExtensionModule):
                input_file,
                '--generate-dependencies']
 
-        # Prefer generated files over source files
-        cmd += ['--sourcedir', state.subdir] # Current build dir
-        for source_dir in source_dirs:
+        for source_dir in ['', *source_dirs]:
+            # Prefer generated files over source files.
+            cmd += ['--sourcedir', os.path.join(state.environment.get_build_dir(), state.current_build_dir, source_dir)]
             cmd += ['--sourcedir', os.path.join(state.subdir, source_dir)]
 
         try:
@@ -609,7 +617,7 @@ class GnomeModule(ExtensionModule):
                     if fname is not None:
                         raw_dep_files.remove(resfile)
                         depends.append(dep)
-                        subdirs.append(dep.get_subdir())
+                        subdirs.append(dep.get_builddir())
                         break
             else:
                 # In generate-dependencies mode, glib-compile-resources doesn't raise
@@ -635,13 +643,15 @@ class GnomeModule(ExtensionModule):
         return dep_files, depends, subdirs
 
     def _get_link_args(self, state: 'ModuleState',
-                       lib: T.Union[build.SharedLibrary, build.StaticLibrary],
+                       lib: T.Union[build.SharedLibrary, build.StaticLibrary, build.BothLibraries],
                        depends: T.Sequence[TargetDepends],
                        include_rpath: bool = False,
                        use_gir_args: bool = False
                        ) -> T.Tuple[T.List[str], T.List[TargetDepends]]:
         link_command: T.List[str] = []
         new_depends = list(depends)
+        if isinstance(lib, build.BothLibraries):
+            lib = lib.get_default_object()
         # Construct link args
         if isinstance(lib, build.SharedLibrary):
             libdir = os.path.join(state.environment.get_build_dir(), state.backend.get_target_dir(lib))
@@ -665,7 +675,7 @@ class GnomeModule(ExtensionModule):
         return link_command, new_depends
 
     def _get_dependencies_flags_raw(
-            self, deps: T.Sequence[T.Union['Dependency', build.BuildTargetTypes]],
+            self, deps: T.Sequence[T.Union['Dependency', build.BuildTargetProto]],
             state: 'ModuleState',
             depends: T.Sequence[TargetDepends],
             include_rpath: bool,
@@ -691,6 +701,8 @@ class GnomeModule(ExtensionModule):
                 cflags.update(dep.get_compile_args())
                 cflags.update(state.get_include_args(dep.include_directories))
                 for lib in dep.libraries:
+                    if isinstance(lib, build.BothLibraries):
+                        lib = lib.get_default_object()
                     if isinstance(lib, build.SharedLibrary):
                         _ld, depends = self._get_link_args(state, lib, depends, include_rpath)
                         internal_ldflags.update(_ld)
@@ -711,7 +723,7 @@ class GnomeModule(ExtensionModule):
                 for source in dep.sources:
                     if isinstance(source, GirTarget):
                         gi_includes.update([os.path.join(state.environment.get_build_dir(),
-                                            source.get_subdir())])
+                                            source.get_builddir())])
             # This should be any dependency other than an internal one.
             elif isinstance(dep, Dependency):
                 cflags.update(dep.get_compile_args())
@@ -758,7 +770,7 @@ class GnomeModule(ExtensionModule):
         return cflags, internal_ldflags, external_ldflags, gi_includes, depends
 
     def _get_dependencies_flags(
-            self, deps: T.Sequence[T.Union['Dependency', build.BuildTargetTypes]],
+            self, deps: T.Sequence[T.Union['Dependency', build.BuildTargetProto]],
             state: 'ModuleState',
             depends: T.Sequence[TargetDepends],
             include_rpath: bool = False,
@@ -856,10 +868,8 @@ class GnomeModule(ExtensionModule):
         ret: T.List[str] = []
 
         for lang in langs:
-            link_args = state.environment.coredata.get_external_link_args(MachineChoice.HOST, lang)
-            for link_arg in link_args:
-                if link_arg.startswith('-L'):
-                    ret.append(link_arg)
+            link_args = T.cast('T.List[str]', state.get_option(f'{lang}_link_args', state.subproject))
+            ret.extend(link_arg for link_arg in link_args if link_arg.startswith('-L'))
 
         return ret
 
@@ -873,7 +883,7 @@ class GnomeModule(ExtensionModule):
             else:
                 # Because of https://gitlab.gnome.org/GNOME/gobject-introspection/merge_requests/72
                 # we can't use the full path until this is merged.
-                libpath = os.path.join(girtarget.get_subdir(), girtarget.get_filename())
+                libpath = os.path.join(girtarget.get_builddir(), girtarget.get_filename())
                 # Must use absolute paths here because g-ir-scanner will not
                 # add them to the runtime path list if they're relative. This
                 # means we cannot use @BUILD_ROOT@
@@ -911,8 +921,8 @@ class GnomeModule(ExtensionModule):
 
     @staticmethod
     def _get_gir_targets_deps(girtargets: T.Sequence[build.BuildTarget]
-                              ) -> T.List[T.Union[build.BuildTargetTypes, Dependency]]:
-        ret: T.List[T.Union[build.BuildTargetTypes, Dependency]] = []
+                              ) -> T.List[T.Union[build.BuildTargetProto, Dependency]]:
+        ret: T.List[T.Union[build.BuildTargetProto, Dependency]] = []
         for girtarget in girtargets:
             ret += girtarget.get_all_link_deps()
             ret += girtarget.get_external_deps()
@@ -941,16 +951,29 @@ class GnomeModule(ExtensionModule):
                 sanitize = state.environment.coredata.optstore.get_value_for('b_sanitize')
                 assert isinstance(sanitize, list)
                 cflags += compiler.sanitizer_compile_args(None, sanitize)
-                # These must be first in ldflags
-                if 'address' in sanitize:
-                    internal_ldflags += ['-lasan']
-                if 'thread' in sanitize:
-                    internal_ldflags += ['-ltsan']
-                if 'undefined' in sanitize:
-                    internal_ldflags += ['-lubsan']
-                # FIXME: Linking directly to lib*san is not recommended but g-ir-scanner
-                # does not understand -f LDFLAGS. https://bugzilla.gnome.org/show_bug.cgi?id=783892
-                # ldflags += compiler.sanitizer_link_args(None, state.environment, sanitize)
+
+                env_ldflags = set(T.cast('T.List[str]', state.get_option('c_link_args', state.subproject)))
+                # shared-libasan is an alias for shared-libsan
+                clang_shared_runtime_ldflags = {'-shared-libasan', '-shared-libsan'}
+
+                # Clang supports dynamically-linked (shared) and statically-linked sanitizer runtimes.
+                # Combining both types can cause applications to hang:
+                # https://github.com/llvm/llvm-project/issues/187330
+                # https://github.com/mesonbuild/meson/issues/15639
+                #
+                # Check to see if a user has specified a shared runtime before automatically adding
+                # flags like '-lasan', which link static runtimes.
+                if compiler.id != 'clang' or env_ldflags.isdisjoint(clang_shared_runtime_ldflags):
+                    # These must be first in ldflags
+                    if 'address' in sanitize:
+                        internal_ldflags += ['-lasan']
+                    if 'thread' in sanitize:
+                        internal_ldflags += ['-ltsan']
+                    if 'undefined' in sanitize:
+                        internal_ldflags += ['-lubsan']
+                    # FIXME: Linking directly to lib*san is not recommended but g-ir-scanner
+                    # does not understand -f LDFLAGS. https://bugzilla.gnome.org/show_bug.cgi?id=783892
+                    # ldflags += compiler.sanitizer_link_args(None, state.environment, sanitize)
 
         return cflags, internal_ldflags, external_ldflags
 
@@ -1014,13 +1037,13 @@ class GnomeModule(ExtensionModule):
         # g-ir-scanner uses distutils/setuptools which splits CC with both Posix
         # and Windows rules to get the first argument, which breaks if there are
         # backslashes, so best avoid them entirely.
-        cc_exelist = [pathlib.Path(exe).as_posix() for exe in cc_exelist]
+        cc_exelist = [mesonlib.as_posix(exe) for exe in cc_exelist]
         run_env.set('CC', [quote_arg(x) for x in cc_exelist], ' ')
         run_env.set('CFLAGS', [quote_arg(x) for x in env_flags], ' ')
         run_env.merge(kwargs['env'])
 
         # response file supported?
-        rspable = self._giscanner_version_compare(state, '>= 1.85.0')
+        rsp_syntax = RSPFileSyntax.GCC if self._giscanner_version_compare(state, '>= 1.85.0') else None
 
         return GirTarget(
             girfile,
@@ -1037,7 +1060,7 @@ class GnomeModule(ExtensionModule):
             install_dir=[install_dir],
             install_tag=['devel'],
             env=run_env,
-            rspable=rspable,
+            rsp_syntax=rsp_syntax,
         )
 
     @staticmethod
@@ -1073,7 +1096,7 @@ class GnomeModule(ExtensionModule):
     @staticmethod
     def _gather_typelib_includes_and_update_depends(
             state: 'ModuleState',
-            deps: T.Sequence[T.Union[Dependency, build.BuildTargetTypes]],
+            deps: T.Sequence[T.Union[Dependency, build.BuildTargetProto]],
             depends: T.Sequence[TargetDepends]
             ) -> T.Tuple[T.List[str], T.List[TargetDepends]]:
         # Need to recursively add deps on GirTarget sources from our
@@ -1089,7 +1112,7 @@ class GnomeModule(ExtensionModule):
                     if isinstance(source, GirTarget) and source not in depends:
                         new_depends.append(source)
                         subdir = os.path.join(state.environment.get_build_dir(),
-                                              source.get_subdir())
+                                              source.get_builddir())
                         if subdir not in typelib_includes:
                             typelib_includes.append(subdir)
             # Do the same, but for dependencies of dependencies. These are
@@ -1101,7 +1124,7 @@ class GnomeModule(ExtensionModule):
                 for g_source in dep.generated:
                     if isinstance(g_source, GirTarget):
                         subdir = os.path.join(state.environment.get_build_dir(),
-                                              g_source.get_subdir())
+                                              g_source.get_builddir())
                         if subdir not in typelib_includes:
                             typelib_includes.append(subdir)
             if isinstance(dep, Dependency):
@@ -1115,7 +1138,7 @@ class GnomeModule(ExtensionModule):
     def _get_external_args_for_langs(state: 'ModuleState', langs: T.List[str]) -> T.List[str]:
         ret: T.List[str] = []
         for lang in langs:
-            ret += mesonlib.listify(state.environment.coredata.get_external_args(MachineChoice.HOST, lang))
+            ret += mesonlib.listify(state.get_option(f'{lang}_args', state.subproject))
         return ret
 
     @staticmethod
@@ -1135,34 +1158,40 @@ class GnomeModule(ExtensionModule):
             [f for f in ldflags if f.startswith(('-Wl,-rpath,'))],
         )
 
-    @typed_pos_args('gnome.generate_gir', varargs=(Executable, build.SharedLibrary, build.StaticLibrary), min_varargs=1)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.generate_gir',
-        INSTALL_KW,
-        _BUILD_BY_DEFAULT.evolve(since='0.40.0'),
-        _EXTRA_ARGS_KW,
-        ENV_KW.evolve(since='1.2.0'),
-        KwargInfo('dependencies', ContainerTypeInfo(list, Dependency), default=[], listify=True),
-        KwargInfo('doc_format', (str, NoneType), since='1.8.0'),
-        KwargInfo('export_packages', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('fatal_warnings', bool, default=False, since='0.55.0'),
-        KwargInfo('header', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('identifier_prefix', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('include_directories', ContainerTypeInfo(list, (str, build.IncludeDirs)), default=[], listify=True),
-        KwargInfo('includes', ContainerTypeInfo(list, (str, GirTarget)), default=[], listify=True),
-        KwargInfo('install_gir', (bool, NoneType), since='0.61.0'),
-        KwargInfo('install_dir_gir', (str, bool, NoneType),
-                  deprecated_values={False: ('0.61.0', 'Use install_gir to disable installation')},
-                  validator=lambda x: 'as boolean can only be false' if x is True else None),
-        KwargInfo('install_typelib', (bool, NoneType), since='0.61.0'),
-        KwargInfo('install_dir_typelib', (str, bool, NoneType),
-                  deprecated_values={False: ('0.61.0', 'Use install_typelib to disable installation')},
-                  validator=lambda x: 'as boolean can only be false' if x is True else None),
-        KwargInfo('link_with', ContainerTypeInfo(list, (build.SharedLibrary, build.StaticLibrary)), default=[], listify=True),
-        KwargInfo('namespace', str, required=True),
-        KwargInfo('nsversion', str, required=True),
-        KwargInfo('sources', ContainerTypeInfo(list, (str, mesonlib.File, GeneratedList, CustomTarget, CustomTargetIndex)), default=[], listify=True),
-        KwargInfo('symbol_prefix', ContainerTypeInfo(list, str), default=[], listify=True),
+        var_types=VarArgInfo(
+            (Executable, build.SharedLibrary, build.StaticLibrary),
+            min_args=1,
+        ),
+        kw_types=[
+            INSTALL_KW,
+            _BUILD_BY_DEFAULT.evolve(since='0.40.0'),
+            _EXTRA_ARGS_KW,
+            ENV_KW.evolve(since='1.2.0'),
+            KwargInfo('dependencies', ContainerTypeInfo(list, Dependency), default=[], listify=True),
+            KwargInfo('doc_format', (str, NoneType), since='1.8.0'),
+            KwargInfo('export_packages', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('fatal_warnings', (bool, NoneType), default=None, since='0.55.0'),
+            KwargInfo('header', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('identifier_prefix', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('include_directories', ContainerTypeInfo(list, (str, build.IncludeDirs)), default=[], listify=True),
+            KwargInfo('includes', ContainerTypeInfo(list, (str, GirTarget)), default=[], listify=True),
+            KwargInfo('install_gir', (bool, NoneType), since='0.61.0'),
+            KwargInfo('install_dir_gir', (str, bool, NoneType),
+                      deprecated_values={False: ('0.61.0', 'Use install_gir to disable installation')},
+                      validator=lambda x: 'as boolean can only be false' if x is True else None),
+            KwargInfo('install_typelib', (bool, NoneType), since='0.61.0'),
+            KwargInfo('install_dir_typelib', (str, bool, NoneType),
+                      deprecated_values={False: ('0.61.0', 'Use install_typelib to disable installation')},
+                      validator=lambda x: 'as boolean can only be false' if x is True else None),
+            KwargInfo('link_with', ContainerTypeInfo(list, (build.SharedLibrary, build.StaticLibrary, build.BothLibraries)),
+                      accept_second_level_holder=True, default=[], listify=True),
+            KwargInfo('namespace', str, required=True),
+            KwargInfo('nsversion', str, required=True),
+            KwargInfo('sources', ContainerTypeInfo(list, (str, mesonlib.File, GeneratedList, CustomTarget, CustomTargetIndex)), default=[], listify=True),
+            KwargInfo('symbol_prefix', ContainerTypeInfo(list, str), default=[], listify=True),
+        ],
     )
     def generate_gir(self, state: 'ModuleState', args: T.Tuple[T.List[T.Union[Executable, build.SharedLibrary, build.StaticLibrary]]],
                      kwargs: 'GenerateGir') -> ModuleReturnValue:
@@ -1181,7 +1210,7 @@ class GnomeModule(ExtensionModule):
 
         girfile = f'{ns}-{nsversion}.gir'
         srcdir = os.path.join(state.environment.get_source_dir(), state.subdir)
-        builddir = os.path.join(state.environment.get_build_dir(), state.subdir)
+        builddir = os.path.join(state.environment.get_build_dir(), state.current_build_dir)
 
         depends: T.List[TargetDepends] = []
         # hack - this cast represents how sources are defined for the
@@ -1206,7 +1235,8 @@ class GnomeModule(ExtensionModule):
         scan_cflags += list(self._get_scanner_cflags(self._get_external_args_for_langs(state, [lc[0] for lc in langs_compilers])))
         scan_internal_ldflags = []
         scan_external_ldflags = []
-        scan_env_ldflags = state.environment.coredata.get_external_link_args(MachineChoice.HOST, 'c')
+        # Copy: the returned list is the stored option value and gets appended to below.
+        scan_env_ldflags = list(T.cast('T.List[str]', state.get_option('c_link_args', state.subproject)))
         for cli_flags, env_flags in (self._get_scanner_ldflags(internal_ldflags), self._get_scanner_ldflags(dep_internal_ldflags)):
             scan_internal_ldflags += cli_flags
             scan_env_ldflags += env_flags
@@ -1253,7 +1283,8 @@ class GnomeModule(ExtensionModule):
 
         if self._gir_has_option('--sources-top-dirs'):
             scan_command += ['--sources-top-dirs', os.path.join(state.environment.get_source_dir(), state.root_subdir)]
-            scan_command += ['--sources-top-dirs', os.path.join(state.environment.get_build_dir(), state.root_subdir)]
+            scan_command += ['--sources-top-dirs', os.path.join(state.environment.get_build_dir(),
+                                                                state.current_build_project.builddir)]
 
         if kwargs['doc_format'] is not None and self._gir_has_option('--doc-format'):
             scan_command += ['--doc-format', kwargs['doc_format']]
@@ -1261,7 +1292,11 @@ class GnomeModule(ExtensionModule):
         if '--warn-error' in scan_command:
             FeatureDeprecated.single_use('gnome.generate_gir argument --warn-error', '0.55.0',
                                          state.subproject, 'Use "fatal_warnings" keyword argument', state.current_node)
-        if kwargs['fatal_warnings']:
+        fatal_warnings = kwargs['fatal_warnings']
+        if fatal_warnings is None:
+            fatal_warnings = state.environment.coredata.optstore.get_value_for(
+                OptionKey('werror', machine=MachineChoice.BUILD, subproject=state.subproject))
+        if fatal_warnings:
             scan_command.append('--warn-error')
 
         generated_files: list[build.GeneratedTypes] = []
@@ -1287,17 +1322,16 @@ class GnomeModule(ExtensionModule):
         typelib_target = self._make_typelib_target(
             state, typelib_output, typelib_cmd, generated_files, kwargs)
 
-        self._devenv_prepend('GI_TYPELIB_PATH', os.path.join(state.environment.get_build_dir(), state.subdir))
+        self._devenv_prepend('GI_TYPELIB_PATH', os.path.join(state.environment.get_build_dir(), state.current_build_dir))
 
         rv = [scan_target, typelib_target]
 
         return ModuleReturnValue(rv, rv)
 
-    @noPosargs
-    @typed_kwargs('gnome.compile_schemas', _BUILD_BY_DEFAULT.evolve(since='0.40.0'), DEPEND_FILES_KW)
+    @TypedArgs('gnome.compile_schemas', kw_types=[_BUILD_BY_DEFAULT.evolve(since='0.40.0'), DEPEND_FILES_KW])
     def compile_schemas(self, state: 'ModuleState', args: T.List['TYPE_var'], kwargs: 'CompileSchemas') -> ModuleReturnValue:
         srcdir = os.path.join(state.build_to_src, state.subdir)
-        outdir = state.subdir
+        outdir = state.current_build_dir
 
         cmd: CommandList = [self._find_tool(state, 'glib-compile-schemas'), '--targetdir', outdir, srcdir]
         if state.subdir == '':
@@ -1316,28 +1350,28 @@ class GnomeModule(ExtensionModule):
             depend_files=state._interpreter.source_strings_to_files(kwargs['depend_files']),
             description='Compiling gschemas {}',
         )
-        self._devenv_prepend('GSETTINGS_SCHEMA_DIR', os.path.join(state.environment.get_build_dir(), state.subdir))
+        self._devenv_prepend('GSETTINGS_SCHEMA_DIR', os.path.join(state.environment.get_build_dir(), state.current_build_dir))
         return ModuleReturnValue(target_g, [target_g])
 
-    @typed_pos_args('gnome.yelp', str, varargs=str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.yelp',
-        KwargInfo(
-            'languages', ContainerTypeInfo(list, str),
-            listify=True, default=[],
-            deprecated='0.43.0',
-            deprecated_message='Use a LINGUAS file in the source directory instead',
-        ),
-        KwargInfo('media', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('sources', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('symlink_media', bool, default=True),
+        pos_types=[STR_PARG],
+        var_types=STR_VARG.evolve(deprecated='0.60.0', deprecated_message='use the "sources" keyeword argument instead'),
+        kw_types=[
+            KwargInfo(
+                'languages', ContainerTypeInfo(list, str),
+                listify=True, default=[],
+                deprecated='0.43.0',
+                deprecated_message='Use a LINGUAS file in the source directory instead',
+            ),
+            KwargInfo('media', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('sources', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('symlink_media', bool, default=True),
+        ],
     )
     def yelp(self, state: 'ModuleState', args: T.Tuple[str, T.List[str]], kwargs: 'Yelp') -> ModuleReturnValue:
         project_id = args[0]
         sources = kwargs['sources']
-        if args[1]:
-            FeatureDeprecated.single_use('gnome.yelp more than one positional argument', '0.60.0',
-                                         state.subproject, 'use the "sources" keyword argument instead.', state.current_node)
         if not sources:
             sources = args[1]
             if not sources:
@@ -1458,39 +1492,41 @@ class GnomeModule(ExtensionModule):
 
         return ModuleReturnValue(None, targets)
 
-    @typed_pos_args('gnome.gtkdoc', str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.gtkdoc',
-        KwargInfo('c_args', ContainerTypeInfo(list, str), since='0.48.0', default=[], listify=True),
-        KwargInfo('check', bool, default=False, since='0.52.0'),
-        KwargInfo('content_files', ContainerTypeInfo(list, (str, mesonlib.File, GeneratedList, CustomTarget, CustomTargetIndex)), default=[], listify=True),
-        KwargInfo(
-            'dependencies',
-            ContainerTypeInfo(list, (Dependency, build.SharedLibrary, build.StaticLibrary)),
-            listify=True, default=[]),
-        KwargInfo('expand_content_files', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
-        KwargInfo('fixxref_args', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('gobject_typesfile', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
-        KwargInfo('html_args', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('html_assets', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
-        KwargInfo('ignore_headers', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo(
-            'include_directories',
-            ContainerTypeInfo(list, (str, build.IncludeDirs)),
-            listify=True, default=[]),
-        KwargInfo('install', bool, default=True),
-        KwargInfo('install_dir', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('main_sgml', (str, NoneType)),
-        KwargInfo('main_xml', (str, NoneType)),
-        KwargInfo('mkdb_args', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo(
-            'mode', str, default='auto', since='0.37.0',
-            validator=in_set_validator({'xml', 'sgml', 'none', 'auto'})),
-        KwargInfo('module_version', str, default='', since='0.48.0'),
-        KwargInfo('namespace', str, default='', since='0.37.0'),
-        KwargInfo('scan_args', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('scanobjs_args', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('src_dir', ContainerTypeInfo(list, (str, build.IncludeDirs)), listify=True, required=True),
+        pos_types=[STR_PARG],
+        kw_types=[
+            KwargInfo('c_args', ContainerTypeInfo(list, str), since='0.48.0', default=[], listify=True),
+            KwargInfo('check', bool, default=False, since='0.52.0'),
+            KwargInfo('content_files', ContainerTypeInfo(list, (str, mesonlib.File, GeneratedList, CustomTarget, CustomTargetIndex)), default=[], listify=True),
+            KwargInfo(
+                'dependencies',
+                ContainerTypeInfo(list, (Dependency, build.SharedLibrary, build.StaticLibrary)),
+                listify=True, default=[]),
+            KwargInfo('expand_content_files', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
+            KwargInfo('fixxref_args', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('gobject_typesfile', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
+            KwargInfo('html_args', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('html_assets', ContainerTypeInfo(list, (str, mesonlib.File)), default=[], listify=True),
+            KwargInfo('ignore_headers', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo(
+                'include_directories',
+                ContainerTypeInfo(list, (str, build.IncludeDirs)),
+                listify=True, default=[]),
+            KwargInfo('install', bool, default=True),
+            KwargInfo('install_dir', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('main_sgml', (str, NoneType)),
+            KwargInfo('main_xml', (str, NoneType)),
+            KwargInfo('mkdb_args', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo(
+                'mode', str, default='auto', since='0.37.0',
+                validator=in_set_validator({'xml', 'sgml', 'none', 'auto'})),
+            KwargInfo('module_version', str, default='', since='0.48.0'),
+            KwargInfo('namespace', str, default='', since='0.37.0'),
+            KwargInfo('scan_args', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('scanobjs_args', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('src_dir', ContainerTypeInfo(list, (str, build.IncludeDirs)), listify=True, required=True),
+        ],
     )
     def gtkdoc(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'GtkDoc') -> ModuleReturnValue:
         modulename = args[0]
@@ -1500,6 +1536,8 @@ class GnomeModule(ExtensionModule):
             if main_file is not None:
                 raise InvalidArguments('gnome.gtkdoc: main_xml and main_sgml are exclusive arguments')
             main_file = main_xml
+        elif main_file is None:
+            raise InvalidArguments('gnome.gtkdoc: one of main_xml or main_sgml is required')
         moduleversion = kwargs['module_version']
         targetname = modulename + ('-' + moduleversion if moduleversion else '') + '-doc'
         command = state.environment.get_build_command()
@@ -1530,7 +1568,8 @@ class GnomeModule(ExtensionModule):
             '--sourcedir=' + state.environment.get_source_dir(),
             '--builddir=' + state.environment.get_build_dir(),
             '--subdir=' + state.subdir,
-            '--headerdirs=' + '@@'.join(header_dirs),
+            '--build-subdir=' + state.current_build_dir,
+            '--headerdirs', *header_dirs,
             '--mainfile=' + main_file,
             '--modulename=' + modulename,
             '--moduleversion=' + moduleversion,
@@ -1554,23 +1593,21 @@ class GnomeModule(ExtensionModule):
         t_args.append(f'--html-assets={"@@".join(abs_filenames(kwargs["html_assets"]))}')
 
         depends: T.List['build.GeneratedTypes'] = []
-        content_files = []
+        content_files: list[str] = []
         for s in kwargs['content_files']:
             if isinstance(s, (CustomTarget, CustomTargetIndex)):
                 depends.append(s)
-                for o in s.get_outputs():
-                    content_files.append(os.path.join(state.environment.get_build_dir(),
-                                                      state.backend.get_target_dir(s),
-                                                      o))
+                content_files.extend(os.path.join(state.environment.get_build_dir(),
+                                                  state.backend.get_target_dir(s), o)
+                                     for o in s.get_outputs())
             elif isinstance(s, mesonlib.File):
                 content_files.append(s.absolute_path(state.environment.get_source_dir(),
                                                      state.environment.get_build_dir()))
             elif isinstance(s, GeneratedList):
                 depends.append(s)
-                for gen_src in s.get_outputs():
-                    content_files.append(os.path.join(state.environment.get_source_dir(),
-                                                      state.subdir,
-                                                      gen_src))
+                content_files.extend(os.path.join(state.environment.get_source_dir(),
+                                                  state.subdir, gen_src)
+                                     for gen_src in s.get_outputs())
             else:
                 content_files.append(os.path.join(state.environment.get_source_dir(),
                                                   state.subdir,
@@ -1603,7 +1640,7 @@ class GnomeModule(ExtensionModule):
             check_env = ['DOC_MODULE=' + modulename,
                          'DOC_MAIN_SGML_FILE=' + main_file]
             check_args = (targetname + '-check', check_cmd)
-            check_workdir = os.path.join(state.environment.get_build_dir(), state.subdir)
+            check_workdir = os.path.join(state.environment.get_build_dir(), state.current_build_dir)
             state.test(check_args, env=check_env, workdir=check_workdir, depends=[custom_target])
         res: T.List[T.Union[build.Target, mesonlib.ExecutableSerialisation]] = [custom_target, alias_target]
         if kwargs['install']:
@@ -1626,8 +1663,8 @@ class GnomeModule(ExtensionModule):
         ldflags.extend(internal_ldflags)
         ldflags.extend(external_ldflags)
 
-        cflags.extend(state.environment.coredata.get_external_args(MachineChoice.HOST, 'c'))
-        ldflags.extend(state.environment.coredata.get_external_link_args(MachineChoice.HOST, 'c'))
+        cflags.extend(T.cast('T.List[str]', state.get_option('c_args', state.subproject)))
+        ldflags.extend(T.cast('T.List[str]', state.get_option('c_link_args', state.subproject)))
         compiler = state.environment.coredata.compilers[MachineChoice.HOST]['c']
 
         compiler_flags = self._get_langs_compilers_flags(state, [('c', compiler)])
@@ -1644,34 +1681,36 @@ class GnomeModule(ExtensionModule):
 
         return args, new_depends
 
-    @noKwargs
-    @typed_pos_args('gnome.gtkdoc_html_dir', str)
+    @TypedArgs('gnome.gtkdoc_html_dir', pos_types=[STR_PARG])
     def gtkdoc_html_dir(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'TYPE_kwargs') -> str:
         return os.path.join('share/gtk-doc/html', args[0])
 
-    @typed_pos_args('gnome.gdbus_codegen', str, optargs=[(str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList)])
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.gdbus_codegen',
-        _BUILD_BY_DEFAULT.evolve(since='0.40.0'),
-        DEPENDENCY_SOURCES_KW.evolve(since='0.46.0'),
-        KwargInfo('extra_args', ContainerTypeInfo(list, str), since='0.47.0', default=[], listify=True),
-        KwargInfo('interface_prefix', (str, NoneType)),
-        KwargInfo('namespace', (str, NoneType)),
-        KwargInfo('object_manager', bool, default=False),
-        KwargInfo(
-            'annotations', ContainerTypeInfo(list, (list, str)),
-            default=[],
-            validator=annotations_validator,
-            convertor=lambda x: [x] if x and isinstance(x[0], str) else x,
-        ),
-        KwargInfo('install_header', bool, default=False, since='0.46.0'),
-        KwargInfo('docbook', (str, NoneType)),
-        KwargInfo('rst', (str, NoneType), since='1.9.0'),
-        KwargInfo('markdown', (str, NoneType), since='1.9.0'),
-        KwargInfo(
-            'autocleanup', str, default='default', since='0.47.0',
-            validator=in_set_validator({'all', 'none', 'objects'})),
-        INSTALL_DIR_KW.evolve(since='0.46.0')
+        pos_types=[STR_PARG],
+        opt_types=[OptArgInfo((str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList))],
+        kw_types=[
+            _BUILD_BY_DEFAULT.evolve(since='0.40.0'),
+            DEPENDENCY_SOURCES_KW.evolve(since='0.46.0'),
+            KwargInfo('extra_args', ContainerTypeInfo(list, str), since='0.47.0', default=[], listify=True),
+            KwargInfo('interface_prefix', (str, NoneType)),
+            KwargInfo('namespace', (str, NoneType)),
+            KwargInfo('object_manager', bool, default=False),
+            KwargInfo(
+                'annotations', ContainerTypeInfo(list, (list, str)),
+                default=[],
+                validator=annotations_validator,
+                convertor=lambda x: [x] if x and isinstance(x[0], str) else x,
+            ),
+            KwargInfo('install_header', bool, default=False, since='0.46.0'),
+            KwargInfo('docbook', (str, NoneType)),
+            KwargInfo('rst', (str, NoneType), since='1.9.0'),
+            KwargInfo('markdown', (str, NoneType), since='1.9.0'),
+            KwargInfo(
+                'autocleanup', str, default='default', since='0.47.0',
+                validator=in_set_validator({'all', 'none', 'objects'})),
+            INSTALL_DIR_KW.evolve(since='0.46.0')
+        ],
     )
     def gdbus_codegen(self, state: 'ModuleState', args: T.Tuple[str, T.Optional[str | build.TargetSources]],
                       kwargs: 'GdbusCodegen') -> ModuleReturnValue:
@@ -1795,9 +1834,7 @@ class GnomeModule(ExtensionModule):
             docbook = kwargs['docbook']
             # The docbook output is always ${docbook}-${name_of_xml_file}
             output = namebase + '-docbook'
-            outputs = []
-            for f in xml_files:
-                outputs.append('{}-{}'.format(docbook, os.path.basename(str(f))))
+            outputs = ['{}-{}'.format(docbook, os.path.basename(str(f))) for f in xml_files]
 
             if mesonlib.version_compare(glib_version, '>= 2.56.2'):
                 docbook_cmd = cmd + ['--output-directory', '@OUTDIR@', '--generate-docbook', docbook, '@INPUT@']
@@ -1864,28 +1901,30 @@ class GnomeModule(ExtensionModule):
 
         return ModuleReturnValue(targets, targets)
 
-    @typed_pos_args('gnome.mkenums', str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.mkenums',
-        *_MK_ENUMS_COMMON_KWS,
-        DEPENDS_KW,
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (str, mesonlib.File, CustomTarget, CustomTargetIndex,
-                                     GeneratedList)),
-            listify=True,
-            required=True,
-        ),
-        KwargInfo('c_template', (str, mesonlib.File, NoneType)),
-        KwargInfo('h_template', (str, mesonlib.File, NoneType)),
-        KwargInfo('comments', (str, NoneType)),
-        KwargInfo('eprod', (str, NoneType)),
-        KwargInfo('fhead', (str, NoneType)),
-        KwargInfo('fprod', (str, NoneType)),
-        KwargInfo('ftail', (str, NoneType)),
-        KwargInfo('vhead', (str, NoneType)),
-        KwargInfo('vprod', (str, NoneType)),
-        KwargInfo('vtail', (str, NoneType)),
+        pos_types=[STR_PARG],
+        kw_types=[
+            *_MK_ENUMS_COMMON_KWS,
+            DEPENDS_KW,
+            KwargInfo(
+                'sources',
+                ContainerTypeInfo(list, (str, mesonlib.File, CustomTarget, CustomTargetIndex,
+                                         GeneratedList)),
+                listify=True,
+                required=True,
+            ),
+            KwargInfo('c_template', (str, mesonlib.File, NoneType)),
+            KwargInfo('h_template', (str, mesonlib.File, NoneType)),
+            KwargInfo('comments', (str, NoneType)),
+            KwargInfo('eprod', (str, NoneType)),
+            KwargInfo('fhead', (str, NoneType)),
+            KwargInfo('fprod', (str, NoneType)),
+            KwargInfo('ftail', (str, NoneType)),
+            KwargInfo('vhead', (str, NoneType)),
+            KwargInfo('vprod', (str, NoneType)),
+            KwargInfo('vtail', (str, NoneType)),
+        ],
     )
     def mkenums(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'MkEnums') -> ModuleReturnValue:
         basename = args[0]
@@ -1946,20 +1985,22 @@ class GnomeModule(ExtensionModule):
             return ModuleReturnValue(targets, targets)
 
     @FeatureNew('gnome.mkenums_simple', '0.42.0')
-    @typed_pos_args('gnome.mkenums_simple', str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.mkenums_simple',
-        *_MK_ENUMS_COMMON_KWS,
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (str, mesonlib.File)),
-            listify=True,
-            required=True,
-        ),
-        KwargInfo('header_prefix', str, default=''),
-        KwargInfo('function_prefix', str, default=''),
-        KwargInfo('body_prefix', str, default=''),
-        KwargInfo('decorator', str, default=''),
+        pos_types=[STR_PARG],
+        kw_types=[
+            *_MK_ENUMS_COMMON_KWS,
+            KwargInfo(
+                'sources',
+                ContainerTypeInfo(list, (str, mesonlib.File)),
+                listify=True,
+                required=True,
+            ),
+            KwargInfo('header_prefix', str, default=''),
+            KwargInfo('function_prefix', str, default=''),
+            KwargInfo('body_prefix', str, default=''),
+            KwargInfo('decorator', str, default=''),
+        ],
     )
     def mkenums_simple(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'MkEnumsSimple') -> ModuleReturnValue:
         hdr_filename = f'{args[0]}.h'
@@ -2081,7 +2122,7 @@ class GnomeModule(ExtensionModule):
             *,
             install: bool = False,
             install_dir: T.Optional[T.Sequence[T.Union[str, bool]]] = None,
-            depends: T.Optional[T.Sequence[build.BuildTargetTypes]] = None
+            depends: T.Optional[T.Sequence[build.BuildTargetProto]] = None
             ) -> build.CustomTarget:
         real_cmd: CommandList = [self._find_tool(state, 'glib-mkenums')]
         real_cmd.extend(cmd)
@@ -2103,28 +2144,28 @@ class GnomeModule(ExtensionModule):
             extra_depends=depends,
             # https://github.com/mesonbuild/meson/issues/973
             absolute_paths=True,
-            rspable=mesonlib.is_windows() or mesonlib.is_cygwin(),
+            rsp_syntax=RSPFileSyntax.GCC if mesonlib.is_windows() or mesonlib.is_cygwin() else None,
             description='Generating GObject enum file {}',
         )
 
-    @typed_pos_args('gnome.genmarshal', str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.genmarshal',
-        DEPEND_FILES_KW.evolve(since='0.61.0'),
-        DEPENDS_KW.evolve(since='0.61.0'),
-        INSTALL_KW.evolve(name='install_header'),
-        INSTALL_DIR_KW,
-        KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('internal', bool, default=False),
-        KwargInfo('nostdinc', bool, default=False),
-        KwargInfo('prefix', (str, NoneType)),
-        KwargInfo('skip_source', bool, default=False),
-        KwargInfo('sources', ContainerTypeInfo(list, (str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList), allow_empty=False), listify=True, required=True,
-                  since_values={ContainerTypeInfo(list, (CustomTarget, CustomTargetIndex, GeneratedList), allow_empty=False): '1.12.0'},
-
-                  ),
-        KwargInfo('stdinc', bool, default=False),
-        KwargInfo('valist_marshallers', bool, default=False),
+        pos_types=[STR_PARG],
+        kw_types=[
+            DEPEND_FILES_KW.evolve(since='0.61.0'),
+            DEPENDS_KW.evolve(since='0.61.0'),
+            INSTALL_KW.evolve(name='install_header'),
+            INSTALL_DIR_KW,
+            KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('internal', bool, default=False),
+            KwargInfo('nostdinc', bool, default=False),
+            KwargInfo('prefix', (str, NoneType)),
+            KwargInfo('skip_source', bool, default=False),
+            KwargInfo('sources', ContainerTypeInfo(list, (str, mesonlib.File, CustomTarget, CustomTargetIndex, GeneratedList), allow_empty=False), listify=True, required=True,
+                      since_values={ContainerTypeInfo(list, (CustomTarget, CustomTargetIndex, GeneratedList), allow_empty=False): '1.12.0'}),
+            KwargInfo('stdinc', bool, default=False),
+            KwargInfo('valist_marshallers', bool, default=False),
+        ]
     )
     def genmarshal(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'GenMarshal') -> ModuleReturnValue:
         output = args[0]
@@ -2223,7 +2264,7 @@ class GnomeModule(ExtensionModule):
                     srcdir = os.path.join(state.environment.get_source_dir(),
                                           target.get_subdir())
                     outdir = os.path.join(state.environment.get_build_dir(),
-                                          target.get_subdir())
+                                          target.get_builddir())
                     outfile = target.get_outputs()[0][:-5] # Strip .vapi
                     vapi_args.append('--vapidir=' + outdir)
                     vapi_args.append('--girdir=' + outdir)
@@ -2248,8 +2289,8 @@ class GnomeModule(ExtensionModule):
                 ofile.write(package + '\n')
         return build.Data([mesonlib.File(True, outdir, fname)], install_dir, install_dir, mesonlib.FileMode(), state.subproject, install_tag='devel')
 
-    def _get_vapi_link_with(self, target: CustomTarget) -> T.List[build.LibTypes]:
-        link_with: T.List[build.LibTypes] = []
+    def _get_vapi_link_with(self, target: CustomTarget) -> T.List[build.LinkableTargetProto]:
+        link_with: T.List[build.LinkableTargetProto] = []
         for dep in target.get_target_dependencies():
             if isinstance(dep, build.SharedLibrary):
                 link_with.append(dep)
@@ -2257,27 +2298,29 @@ class GnomeModule(ExtensionModule):
                 link_with += self._get_vapi_link_with(dep)
         return link_with
 
-    @typed_pos_args('gnome.generate_vapi', str)
-    @typed_kwargs(
+    @TypedArgs(
         'gnome.generate_vapi',
-        INSTALL_KW,
-        INSTALL_DIR_KW,
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (str, mesonlib.File, GirTarget), allow_empty=False),
-            listify=True,
-            required=True,
-            since_values={ContainerTypeInfo(list, (mesonlib.File), allow_empty=False): '1.12.0'},
-        ),
-        KwargInfo('vapi_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('metadata_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('gir_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('packages', ContainerTypeInfo(list, (str, InternalDependency)), listify=True, default=[]),
+        pos_types=[STR_PARG],
+        kw_types=[
+            INSTALL_KW,
+            INSTALL_DIR_KW,
+            KwargInfo(
+                'sources',
+                ContainerTypeInfo(list, (str, mesonlib.File, GirTarget), allow_empty=False),
+                listify=True,
+                required=True,
+                since_values={ContainerTypeInfo(list, (mesonlib.File), allow_empty=False): '1.12.0'},
+            ),
+            KwargInfo('vapi_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('metadata_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('gir_dirs', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('packages', ContainerTypeInfo(list, (str, InternalDependency)), listify=True, default=[]),
+        ],
     )
     def generate_vapi(self, state: 'ModuleState', args: T.Tuple[str], kwargs: 'GenerateVapi') -> ModuleReturnValue:
         created_values: T.List[T.Union[Dependency, build.Data]] = []
         library = args[0]
-        build_dir = os.path.join(state.environment.get_build_dir(), state.subdir)
+        build_dir = os.path.join(state.environment.get_build_dir(), state.current_build_dir)
         source_dir = os.path.join(state.environment.get_source_dir(), state.subdir)
         pkg_cmd, vapi_depends, vapi_packages, vapi_includes, packages = self._extract_vapi_packages(state, kwargs['packages'])
         cmd: CommandList = [state.find_program('vapigen'), '--quiet', f'--library={library}', f'--directory={build_dir}']
@@ -2288,7 +2331,7 @@ class GnomeModule(ExtensionModule):
         cmd += ['--metadatadir=' + source_dir]
 
         inputs: T.List[T.Union[mesonlib.File, GirTarget]] = []
-        link_with: T.List[build.LinkableTargetTypes] = []
+        link_with: T.List[build.LinkableTargetProto] = []
         i: CustomTargetInputs
         for i in kwargs['sources']:
             if isinstance(i, str):
@@ -2297,7 +2340,7 @@ class GnomeModule(ExtensionModule):
             elif isinstance(i, GirTarget):
                 link_with += self._get_vapi_link_with(i)
                 subdir = os.path.join(state.environment.get_build_dir(),
-                                      i.get_subdir())
+                                      i.get_builddir())
                 gir_file = os.path.join(subdir, i.get_outputs()[0])
                 cmd.append(gir_file)
             inputs.append(i)
@@ -2332,7 +2375,7 @@ class GnomeModule(ExtensionModule):
         incs = [build.IncludeDirs(state.subdir, ['.'] + vapi_includes, False,
                 state.current_build_project)]
         sources = [vapi_target] + vapi_depends
-        rv = InternalDependency(None, incs, [], [], link_with, [], sources, [], [], {}, [], [], [])
+        rv = InternalDependency(None, incs, [], [], [], link_with, [], sources, [], [], {}, [], [], [])
         created_values.append(rv)
         return ModuleReturnValue(rv, created_values)
 

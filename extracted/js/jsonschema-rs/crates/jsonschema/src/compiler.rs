@@ -11,7 +11,7 @@ use crate::{
         unevaluated_properties::{PendingPropertyValidators, PropertyValidators},
         BoxedValidator, BuiltinKeyword, Keyword,
     },
-    memo::{Incoming, LocationBelowNode, Recording},
+    memo::{Incoming, LocationBelowNode, Recording, RecordingMark},
     node::{PendingSchemaNode, SchemaNode},
     options::{PatternCache, PatternEngineOptions, PatternSyntax, ValidationOptions},
     paths::{Location, LocationSegment},
@@ -23,15 +23,15 @@ use crate::{
 use ahash::{AHashMap, AHashSet};
 use jsonschema_graph::{Keyword as EdgeKeyword, MemoNode};
 use referencing::{
-    uri, write_escaped_str, Draft, List, Registry, Resolved, Resolver, ResourceRef, Target, Uri,
-    Vocabulary, VocabularySet,
+    uri, write_escaped_str, Draft, List, OpenApi, Registry, RegistryBuilder, Resolved, Resolver,
+    ResourceRef, Target, Uri, Vocabulary, VocabularySet,
 };
 use serde_json::{Map, Value};
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
     collections::{hash_map::Entry, VecDeque},
-    fmt,
+    fmt, iter,
     rc::Rc,
     sync::{Arc, LazyLock, OnceLock},
 };
@@ -477,6 +477,37 @@ struct SharedContextState<'a, F: Json = SerdeJson> {
     /// Nodes a later compilation at the same location replaced in `location_nodes`; `$ref`s may
     /// still apply them.
     replaced_nodes: RefCell<Vec<CachedNode<F>>>,
+    /// What the schema compiling now cached, while several schemas compile against this state.
+    cached_by_schema: RefCell<Option<Vec<CachedKey>>>,
+}
+
+/// Remove what `cache` holds under `key` if it was cached in `round` or later.
+fn remove_cached_since<K: Eq + std::hash::Hash, V>(
+    cache: &mut AHashMap<K, V>,
+    key: K,
+    round: usize,
+    cached_in: impl Fn(&V) -> usize,
+) {
+    if let Entry::Occupied(entry) = cache.entry(key) {
+        if cached_in(entry.get()) >= round {
+            entry.remove();
+        }
+    }
+}
+
+/// A cache entry of [`SharedContextState`].
+enum CachedKey {
+    Location(NodeCacheKey),
+    Target(TargetCacheKey),
+    PropertyValidators(EvaluatedTargetKey),
+    ItemsValidators(EvaluatedTargetKey),
+}
+
+/// Where the shared state stood when one of several schemas compiling against it started.
+struct SchemaStart {
+    round: usize,
+    replaced_nodes: usize,
+    recording: RecordingMark,
 }
 
 impl<F: Json> fmt::Debug for SharedContextState<'_, F> {
@@ -521,6 +552,14 @@ impl<F: Json> SharedContextState<'_, F> {
             revisits: Cell::new(false),
             recording: RefCell::new(Recording::with_capacity(capacity)),
             replaced_nodes: RefCell::new(Vec::new()),
+            cached_by_schema: RefCell::new(None),
+        }
+    }
+
+    #[inline]
+    fn record_cached(&self, key: impl FnOnce() -> CachedKey) {
+        if let Some(cached) = self.cached_by_schema.borrow_mut().as_mut() {
+            cached.push(key());
         }
     }
 }
@@ -992,6 +1031,8 @@ impl<'a, F: Json> Context<'a, F> {
     }
 
     fn cache_location_node(&self, key: NodeCacheKey, node: CachedNode<F>) {
+        self.shared
+            .record_cached(|| CachedKey::Location(key.clone()));
         match self.shared.location_nodes.borrow_mut().entry(key) {
             Entry::Occupied(mut entry) => {
                 let replaced = entry.insert(node);
@@ -1008,7 +1049,82 @@ impl<'a, F: Json> Context<'a, F> {
     }
 
     fn cache_target_node(&self, key: TargetCacheKey, node: CachedNode<F>) {
+        self.shared.record_cached(|| CachedKey::Target(key.clone()));
         self.shared.target_nodes.borrow_mut().insert(key, node);
+    }
+
+    /// Start compiling one of several schemas that share the nodes compiled so far. It compiles
+    /// in a round of its own, as a deferred `$ref` target does.
+    fn start_schema(&self) -> SchemaStart {
+        let round = self.shared.round.get() + 1;
+        self.shared.round.set(round);
+        self.shared.reaches_unsettled.set(false);
+        *self.shared.cached_by_schema.borrow_mut() = Some(Vec::new());
+        SchemaStart {
+            round,
+            replaced_nodes: self.shared.replaced_nodes.borrow().len(),
+            recording: self.shared.recording.borrow().mark(),
+        }
+    }
+
+    /// Drop what a schema that failed to compile left in the shared state, where nodes may wait
+    /// on targets that never compiled.
+    fn discard_schema(&self, start: &SchemaStart) {
+        let shared = &self.shared;
+        let cached = shared.cached_by_schema.take().unwrap_or_default();
+        {
+            let mut location_nodes = shared.location_nodes.borrow_mut();
+            let mut target_nodes = shared.target_nodes.borrow_mut();
+            let mut property_validators = shared.property_validators_by_target.borrow_mut();
+            let mut items_validators = shared.items_validators_by_target.borrow_mut();
+            for key in cached {
+                match key {
+                    CachedKey::Location(key) => {
+                        remove_cached_since(&mut location_nodes, key, start.round, |node| {
+                            node.round
+                        });
+                    }
+                    CachedKey::Target(key) => {
+                        remove_cached_since(&mut target_nodes, key, start.round, |node| node.round);
+                    }
+                    CachedKey::PropertyValidators(key) => {
+                        remove_cached_since(&mut property_validators, key, start.round, |target| {
+                            target.round
+                        });
+                    }
+                    CachedKey::ItemsValidators(key) => {
+                        remove_cached_since(&mut items_validators, key, start.round, |target| {
+                            target.round
+                        });
+                    }
+                }
+            }
+        }
+        {
+            let mut replaced = shared.replaced_nodes.borrow_mut();
+            let mut index = 0;
+            replaced.retain(|node| {
+                let kept = index < start.replaced_nodes || node.round < start.round;
+                index += 1;
+                kept
+            });
+        }
+        shared.target_placeholders.borrow_mut().clear();
+        shared.deferred_placeholders.borrow_mut().clear();
+        shared.deferred_targets.borrow_mut().clear();
+        shared.deferred_property_targets.borrow_mut().clear();
+        shared.deferred_items_targets.borrow_mut().clear();
+        shared
+            .pending_property_validators_by_schema
+            .borrow_mut()
+            .clear();
+        shared
+            .pending_items_validators_by_schema
+            .borrow_mut()
+            .clear();
+        shared.nested_ref_compilations.set(0);
+        shared.nested_evaluated_targets.set(0);
+        shared.recording.borrow_mut().truncate(&start.recording);
     }
 
     fn property_schema_key(schema: &Map<String, Value>) -> PropertyValidatorsPendingKey {
@@ -1029,6 +1145,7 @@ impl<'a, F: Json> Context<'a, F> {
             &self.shared.property_validators_by_target,
             &self.shared.pending_property_validators_by_schema,
             &self.shared.deferred_property_targets,
+            CachedKey::PropertyValidators,
             schema,
             fill,
         )
@@ -1049,6 +1166,7 @@ impl<'a, F: Json> Context<'a, F> {
             &self.shared.items_validators_by_target,
             &self.shared.pending_items_validators_by_schema,
             &self.shared.deferred_items_targets,
+            CachedKey::ItemsValidators,
             schema,
             fill,
         )
@@ -1062,6 +1180,7 @@ impl<'a, F: Json> Context<'a, F> {
         cache: &SharedCache<EvaluatedTargetKey, EvaluatedTarget<Arc<OnceLock<V>>>>,
         pending: &SharedCache<K, Arc<OnceLock<V>>>,
         deferred: &RefCell<Vec<DeferredEvaluatedTarget<'a, F, K, V>>>,
+        cached: fn(EvaluatedTargetKey) -> CachedKey,
         schema: &'a Map<String, Value>,
         fill: FillEvaluatedTarget<'a, F, V>,
     ) -> Result<Arc<OnceLock<V>>, ValidationError<'static>> {
@@ -1082,6 +1201,7 @@ impl<'a, F: Json> Context<'a, F> {
         }
         let validators = Arc::new(OnceLock::new());
         let round = self.shared.round.get();
+        self.shared.record_cached(|| cached(key.clone()));
         if self.shared.nested_evaluated_targets.get() >= MAX_NESTED_EVALUATED_TARGETS {
             self.reach_unsettled();
             cache.borrow_mut().insert(
@@ -1412,7 +1532,7 @@ impl<'a, F: Json> Context<'a, F> {
             .target_placeholders
             .borrow_mut()
             .remove(&identity);
-        self.shared.target_nodes.borrow_mut().insert(
+        self.cache_target_node(
             TargetCacheKey {
                 identity,
                 dynamic_scope: self.resolver.dynamic_scope(),
@@ -1752,6 +1872,7 @@ pub(crate) fn build_registry<'a, F: Json>(
         .draft(draft)
         .retrieve_known_draft_meta_schemas(config.draft.is_none())
         .add(base_uri.as_str(), resource)?
+        .skip_ignored_conditionals()
         .prepare()?;
     Ok((registry, base_uri))
 }
@@ -1765,7 +1886,7 @@ pub(crate) fn build_validator<F: Json>(
     let resource = draft.create_resource_ref(schema);
 
     if config.validate_schema {
-        validate_schema(draft, schema)?;
+        validate_schema(draft, schema, config.validate_formats())?;
     }
 
     let base_uri = resolve_base_uri(config.base_uri.as_ref(), resource.id())?;
@@ -1795,6 +1916,7 @@ pub(crate) async fn build_registry_async<'a, F: Json>(
         .draft(draft)
         .retrieve_known_draft_meta_schemas(config.draft.is_none())
         .add(base_uri.as_str(), resource)?
+        .skip_ignored_conditionals()
         .async_prepare()
         .await?;
     Ok((registry, base_uri))
@@ -1809,7 +1931,7 @@ pub(crate) async fn build_validator_async<F: Json>(
     let resource_ref = draft.create_resource_ref(schema);
 
     if config.validate_schema {
-        validate_schema(draft, schema)?;
+        validate_schema(draft, schema, config.validate_formats())?;
     }
 
     let base_uri = resolve_base_uri(config.base_uri.as_ref(), resource_ref.id())?;
@@ -1897,6 +2019,7 @@ fn compile_validator<F: Json>(
     Ok(Validator {
         root,
         targets,
+        map_nodes: None,
         draft,
     })
 }
@@ -1977,9 +2100,12 @@ pub(crate) fn resolve_base_uri(
     }
 }
 
+/// Check `schema` against the meta-schema of `draft`, whose `format`s are left unchecked when
+/// `validate_formats` is `Some(false)`.
 pub(crate) fn validate_schema(
     draft: Draft,
     schema: &Value,
+    validate_formats: Option<bool>,
 ) -> Result<(), ValidationError<'static>> {
     // Boolean schemas skip meta-validation, though the Draft 4 meta-schema rejects them
     if schema.is_boolean() {
@@ -1996,7 +2122,11 @@ pub(crate) fn validate_schema(
     if declares_nested_schema(schema) {
         collect_nested_dialects(draft, draft, schema, &mut nested);
     }
-    let validator = crate::meta::validator_for_draft(draft);
+    let validator = if validate_formats == Some(false) {
+        crate::meta::validator_for_draft_without_formats(draft)
+    } else {
+        crate::meta::validator_for_draft(draft)
+    };
     if nested.is_empty() {
         return check_against_meta_schema(&validator, schema);
     }
@@ -2006,7 +2136,7 @@ pub(crate) fn validate_schema(
     let enclosing = without_nested_dialects(schema, &nested, &Location::new(), &mut subschemas);
     check_against_meta_schema(&validator, &enclosing)?;
     for (location, draft, contents) in subschemas {
-        validate_schema(draft, contents)
+        validate_schema(draft, contents, validate_formats)
             .map_err(|error| error.with_instance_path_prefix(&location))?;
     }
     Ok(())
@@ -2388,24 +2518,48 @@ fn collect_validators<'a, F: Json>(
     draft: Draft,
 ) -> AHashMap<String, Validator<F>> {
     let mut validators: AHashMap<String, Validator<F>> = AHashMap::new();
+    // Every subschema compiles against one state, so each `$ref` target compiles once
+    let ctx: Context<'_, F> = Context::new(
+        config,
+        resolver.clone(),
+        vocabularies.clone(),
+        draft,
+        Location::new(),
+        estimate_subschema_count(schema),
+    );
+    let document = ctx.as_resource_ref(schema);
+    let mut nodes = Vec::new();
+    // Where the nodes of each compiled subschema start in `nodes`
+    let mut starts = Vec::new();
     let mut stack: Vec<(&'a Value, String)> = vec![(schema, "#".to_string())];
     while let Some((current, pointer)) = stack.pop() {
         if matches!(current, Value::Object(_) | Value::Bool(_)) {
-            let ctx: Context<'_, F> = Context::new(
-                config,
-                resolver.clone(),
-                vocabularies.clone(),
-                draft,
-                Location::new(),
-                estimate_subschema_count(current),
-            );
-            let document = ctx.as_resource_ref(schema);
+            let start = ctx.start_schema();
             let compiled = match &pointer[1..] {
-                "" => compile_validator(&ctx, document, draft),
-                location => compile_entry(&ctx, document, location, draft),
+                "" => compile_schema(&ctx, |ctx| {
+                    compile_root(ctx, document).map_err(ValidationError::into_build_error)
+                }),
+                location => compile_schema(&ctx, |ctx| {
+                    let at_root = ctx.at_root(document)?;
+                    keywords::ref_::compile_pointer_target(&at_root, location)
+                }),
             };
-            if let Ok(validator) = compiled {
-                validators.insert(pointer.clone(), validator);
+            match compiled {
+                Ok((root, targets)) => {
+                    starts.push(nodes.len());
+                    nodes.push(root.clone());
+                    nodes.extend(targets.iter().cloned());
+                    validators.insert(
+                        pointer.clone(),
+                        Validator {
+                            root,
+                            targets,
+                            map_nodes: None,
+                            draft,
+                        },
+                    );
+                }
+                Err(_) => ctx.discard_schema(&start),
             }
         }
         match current {
@@ -2424,7 +2578,29 @@ fn collect_validators<'a, F: Json>(
             _ => {}
         }
     }
+    ctx.memoize_revisited_targets();
+    // A subschema owns nodes compiled before it, so the latest compiled is released first
+    let mut ordered = Vec::with_capacity(nodes.len());
+    let mut end = nodes.len();
+    for start in starts.into_iter().rev() {
+        ordered.extend(nodes.drain(start..end));
+        end = start;
+    }
+    let nodes: Arc<[SchemaNode<F>]> = ordered.into();
+    for validator in validators.values_mut() {
+        validator.map_nodes = Some(Arc::clone(&nodes));
+    }
     validators
+}
+
+/// Compile a schema with `root`, then the `$ref` targets it deferred.
+fn compile_schema<'a, F: Json>(
+    ctx: &Context<'a, F>,
+    root: impl FnOnce(&Context<'a, F>) -> Result<SchemaNode<F>, ValidationError<'static>>,
+) -> Result<(SchemaNode<F>, Vec<SchemaNode<F>>), ValidationError<'static>> {
+    let root = root(ctx)?;
+    let targets = compile_deferred_targets(ctx)?;
+    Ok((root, targets))
 }
 
 /// Compile the subschema at the escaped JSON Pointer `pointer` in `document`, then the `$ref`
@@ -2442,8 +2618,127 @@ fn compile_entry<F: Json>(
     Ok(Validator {
         root,
         targets,
+        map_nodes: None,
         draft,
     })
+}
+
+/// The `$ref` that names the JSON Pointer `pointer` of the resource at `uri`, which is resolved
+/// against the base URI of `config`.
+fn reference_at<R, F: Json>(
+    config: &ValidationOptions<'_, R, F>,
+    uri: &str,
+    pointer: &str,
+) -> Result<Uri<String>, ValidationError<'static>> {
+    let base = resolve_base_uri(config.base_uri.as_ref(), None)?;
+    let resource = uri::resolve_against(&base.borrow(), uri)?;
+    if resource.fragment().is_some() {
+        return Err(ValidationError::compile_error(
+            Location::new(),
+            Location::new(),
+            Location::new(),
+            LazyInstance::Ready(Cow::Owned(Value::String(uri.to_string()))),
+            format!("URI '{uri}' has a fragment. Pass the location within the resource as the JSON Pointer"),
+        ));
+    }
+    Ok(uri::resolve_against(
+        &resource.borrow(),
+        &uri::pointer_reference(pointer),
+    )?)
+}
+
+/// A builder of the registry a validator for `reference` is compiled against.
+fn registry_builder_at<'a, R, F: Json>(
+    config: &ValidationOptions<'a, R, F>,
+    reference: Uri<String>,
+) -> Result<RegistryBuilder<'a>, referencing::Error> {
+    let builder = match config.registry {
+        Some(registry) => registry.extend(iter::empty::<(&str, &Value)>())?,
+        None => Registry::new(),
+    };
+    let builder = match config.draft {
+        Some(draft) => builder.draft(draft),
+        None => builder,
+    };
+    Ok(builder
+        .retrieve_known_draft_meta_schemas(config.draft.is_none())
+        .skip_ignored_conditionals()
+        .reference(reference))
+}
+
+/// Compile the schema at the JSON Pointer `pointer` of the resource at `uri`, which `config`'s
+/// registry holds or its retriever returns.
+pub(crate) fn build_validator_at<F: Json>(
+    config: &ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F>,
+    uri: &str,
+    pointer: &str,
+) -> Result<Validator<F>, ValidationError<'static>> {
+    let reference = reference_at(config, uri, pointer)?;
+    let registry = registry_builder_at(config, reference.clone())?
+        .retriever(config.retriever.clone())
+        .prepare()?;
+    build_validator_at_with_registry(config, reference, pointer, &registry)
+}
+
+#[cfg(feature = "resolve-async")]
+pub(crate) async fn build_validator_at_async<F: Json>(
+    config: &ValidationOptions<'_, Arc<dyn referencing::AsyncRetrieve>, F>,
+    uri: &str,
+    pointer: &str,
+) -> Result<Validator<F>, ValidationError<'static>> {
+    let reference = reference_at(config, uri, pointer)?;
+    let registry = registry_builder_at(config, reference.clone())?
+        .async_retriever(config.retriever.clone())
+        .async_prepare()
+        .await?;
+    build_validator_at_with_registry(config, reference, pointer, &registry)
+}
+
+fn build_validator_at_with_registry<R, F: Json>(
+    config: &ValidationOptions<'_, R, F>,
+    mut uri: Uri<String>,
+    pointer: &str,
+    registry: &Registry<'_>,
+) -> Result<Validator<F>, ValidationError<'static>> {
+    uri.set_fragment(None);
+    let resolver = registry.resolver(uri);
+    let (document, _, document_draft) = resolver.lookup("")?.into_inner();
+    if referencing::pointer(document, pointer).is_none() {
+        return Err(referencing::Error::PointerToNowhere {
+            pointer: pointer.to_string(),
+        }
+        .into());
+    }
+    if resolver.is_openapi_document(document)
+        && !OpenApi::document(document).has_schema_object_at(pointer)
+    {
+        return Err(referencing::Error::OutsideSchemaObjects {
+            pointer: pointer.to_string(),
+        }
+        .into());
+    }
+    let (target, target_resolver, draft) = resolver
+        .lookup(&uri::pointer_reference(pointer))?
+        .into_inner();
+    if config.validate_schema {
+        validate_schema(draft, target, config.validate_formats())?;
+    }
+    let vocabularies = target_resolver.find_vocabularies(draft, target);
+    ensure_vocabularies_supported(config, &vocabularies)?;
+    let ctx: Context<'_, F> = Context::new(
+        config,
+        resolver,
+        vocabularies,
+        document_draft,
+        Location::new(),
+        estimate_subschema_count(target),
+    );
+    compile_entry(
+        &ctx,
+        document_draft.create_resource_ref(document),
+        pointer,
+        draft,
+    )
 }
 
 fn build_validator_map_with_registry<R, F: Json>(
@@ -2469,7 +2764,7 @@ pub(crate) fn build_validator_map<F: Json>(
 ) -> Result<ValidatorMap<F>, ValidationError<'static>> {
     let draft = config.draft_for(schema)?;
     let resource = draft.create_resource_ref(schema);
-    validate_schema(draft, schema)?;
+    validate_schema(draft, schema, config.validate_formats())?;
 
     if let Some(registry) = config.registry {
         let base_uri = resolve_base_uri(config.base_uri.as_ref(), resource.id())?;
@@ -2478,6 +2773,7 @@ pub(crate) fn build_validator_map<F: Json>(
             .retriever(config.retriever.clone())
             .draft(draft)
             .retrieve_known_draft_meta_schemas(config.draft.is_none())
+            .skip_ignored_conditionals()
             .prepare()?;
         return build_validator_map_with_registry(config, schema, draft, resource, &registry);
     }
@@ -2494,7 +2790,7 @@ pub(crate) async fn build_validator_map_async<F: Json>(
     let draft = config.draft_for(schema).await?;
     let resource = draft.create_resource_ref(schema);
 
-    validate_schema(draft, schema)?;
+    validate_schema(draft, schema, config.validate_formats())?;
 
     if let Some(registry) = config.registry {
         let base_uri = resolve_base_uri(config.base_uri.as_ref(), resource.id())?;
@@ -2503,6 +2799,7 @@ pub(crate) async fn build_validator_map_async<F: Json>(
             .async_retriever(config.retriever.clone())
             .draft(draft)
             .retrieve_known_draft_meta_schemas(config.draft.is_none())
+            .skip_ignored_conditionals()
             .async_prepare()
             .await?;
         return build_validator_map_with_registry(config, schema, draft, resource, &registry);

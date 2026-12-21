@@ -12,7 +12,7 @@ import typing as T
 from ... import mesonlib
 from ... import options
 from ...linkers.linkers import AppleDynamicLinker, ClangClDynamicLinker, LLVMDynamicLinker, \
-    GnuBFDDynamicLinker, GnuGoldDynamicLinker, MoldDynamicLinker, VisualStudioLikeLinkerMixin
+    GnuBFDDynamicLinker, GnuGoldDynamicLinker, MoldDynamicLinker, VisualStudioLikeLinkerMixin, WildDynamicLinker
 from ...options import OptionKey
 from ..compilers import CompileCheckMode
 from .gnu import GnuLikeCompiler
@@ -123,6 +123,12 @@ class ClangCompiler(GnuLikeCompiler):
         # so it might change semantics at any time.
         return ['-include-pch', os.path.join(pch_dir, self.get_pch_name(header))]
 
+    def get_pch_create_args(self) -> T.List[str]:
+        if self.exelist == self.exelist_no_ccache:
+            return []
+        # Header modification times recorded in the PCH make compiler caches miss
+        return ['-Xclang', '-fno-pch-timestamp']
+
     def get_compiler_check_args(self, mode: CompileCheckMode) -> T.List[str]:
         # Clang is different than GCC, it will return True when a symbol isn't
         # defined in a header. Specifically this is caused by a functionality
@@ -188,6 +194,8 @@ class ClangCompiler(GnuLikeCompiler):
             return ['-fuse-ld=qcld']
         if linker == 'mold':
             return ['-fuse-ld=mold']
+        if linker == 'wild':
+            return ['--ld-path=wild']
 
         if shutil.which(linker):
             if not shutil.which(linker):
@@ -216,13 +224,16 @@ class ClangCompiler(GnuLikeCompiler):
                              mode: str = 'default') -> T.List[str]:
         args: T.List[str] = []
         if mode == 'thin':
-            # ThinLTO requires the use of gold, lld, ld64, lld-link or mold 1.1+
+            # ThinLTO requires the use of gold, lld, ld64, lld-link, mold 1.1+ or Wild 0.9+
             if isinstance(self.linker, (MoldDynamicLinker)):
                 # https://github.com/rui314/mold/commit/46995bcfc3e3113133620bf16445c5f13cd76a18
                 if not mesonlib.version_compare(self.linker.version, '>=1.1'):
                     raise mesonlib.MesonException("LLVM's ThinLTO requires mold 1.1+")
+            elif isinstance(self.linker, (WildDynamicLinker)):
+                if not mesonlib.version_compare(self.linker.version, '>=0.9'):
+                    raise mesonlib.MesonException("LLVM's ThinLTO requires Wild 0.9+")
             elif not isinstance(self.linker, (AppleDynamicLinker, ClangClDynamicLinker, LLVMDynamicLinker, GnuBFDDynamicLinker, GnuGoldDynamicLinker)):
-                raise mesonlib.MesonException(f"LLVM's ThinLTO only works with bfd, gold, lld, lld-link, ld64, or mold, not {self.linker.id}")
+                raise mesonlib.MesonException(f"LLVM's ThinLTO only works with bfd, gold, lld, lld-link, ld64, mold or wild, not {self.linker.id}")
             args.append(f'-flto={mode}')
         else:
             assert mode == 'default', 'someone forgot to wire something up'
@@ -248,6 +259,11 @@ class ClangCompiler(GnuLikeCompiler):
                 raise mesonlib.MesonException('clang support for LTO threads requires clang >=4.0')
             args.append(f'-flto-jobs={threads}')
         return args
+
+    def get_embed_args(self, path: str) -> list[str]:
+        # Requires C23 or C++26 standard and Clang 19
+        # Is not currently supported by AppleClang
+        return [f'--embed-dir={path}']
 
 
 class ClangCStds(CompilerMixinBase):

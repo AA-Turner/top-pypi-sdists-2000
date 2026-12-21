@@ -14,18 +14,18 @@ with `git archive` and run with the candidate's interpreter, as the candidate is
 cached as well, so reruns only generate the candidate side.
 
 Generation runs in warm worker processes: each worker imports datamodel-code-generator once and generates in itself,
-`RECYCLE` runs before a new worker takes its place, so runs pay neither interpreter start-up nor imports. Each run
-has its own log for its output and errors, working directory, warning filters, timeout (which ends the worker, as a
-crash does) and memory cap; what a run records does not depend on the runs its worker ran before it. An import check
-runs the generated code, in a fresh child of the worker. POSIX only. Both sides run in an environment built from
-scratch (`run_environment`), and each worker refuses to run a package imported from outside the tree its side names.
-A run shows its warnings under Python's default filters with `DeprecationWarning` and `PendingDeprecationWarning`
-shown too, and records each as its category, message and the module the filters match it with (`Outcome.warnings`),
-so a warning whose call moves keeps its record; `Outcome.handled` are the classes of the exceptions the code of
-`datamodel_code_generator.__main__` caught and did not raise again (Python 3.12+); `Outcome.messages` is what the run
-printed, with the frames of tracebacks left out, so an error is its class and message. A run that refuses a single
-output file for a modular one is run again into a directory, and `Outcome.first` keeps the refusal (its exit status,
-messages, warnings and handled exceptions).
+`RECYCLE` runs before a new worker takes its place, so runs pay neither interpreter start-up nor imports. Each run has
+its own log for its output and errors, working directory, warning filters, timeout (which ends the worker, as a crash
+does) and memory cap, and resolves no host, so a run that fetches a remote document fails the same way each time; what
+a run records does not depend on the runs its worker ran before it. An import check runs the generated code, in a fresh
+child of the worker. POSIX only. Both sides run in an environment built from scratch (`run_environment`), and each
+worker refuses to run a package imported from outside the tree its side names. A run shows its warnings under Python's
+default filters with `DeprecationWarning` and `PendingDeprecationWarning` shown too, and records each as its category,
+message and the module the filters match it with (`Outcome.warnings`), so a warning whose call moves keeps its record;
+`Outcome.handled` are the classes of the exceptions the code of `datamodel_code_generator.__main__` caught and did not
+raise again (Python 3.12+); `Outcome.messages` is what the run printed, with the frames of tracebacks left out, so an
+error is its class and message. A run that refuses a single output file for a modular one is run again into a
+directory, and `Outcome.first` keeps the refusal (its exit status, messages, warnings and handled exceptions).
 
 A run's working directory is its output directory, so what it writes to a relative path (a client's package) is
 compared with the rest of its output; an output its arguments name elsewhere is not (`_outside`).
@@ -59,6 +59,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -110,7 +111,7 @@ mark), so a worker that held this much holds it while it waits. Below it stay th
 (about 150 MB); twelve workers (`-j 4` on a base, a head and a head's rerun) then keep within 6 GB of a 16 GB runner,
 whose other half the signatures take (`behaviour_diff.SignatureMemory`).
 """
-CACHE_FORMAT = 9
+CACHE_FORMAT = 10
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "datamodel_code_generator"
 RELEASE = re.compile(r"\d+(?:\.\d+)+")
@@ -431,7 +432,6 @@ class _Tracer:
         return (path, code.co_qualname, code.co_firstlineno, *_first_position(code))
 
     def _find(self, code: CodeType, _: int) -> object:
-        """Arm the local events of a unit's code object at its first start, and record that start."""
         if (code.co_qualname, code.co_firstlineno) in self.names and id(code) not in self.armed:
             key = self._key(code)
             if key is not None and (index := self.codes.get(key)) is not None:
@@ -444,7 +444,6 @@ class _Tracer:
         return self.events[index] | (self.cache_events if id(code) in self.caches else 0)
 
     def _hits(self) -> int:
-        """Return how often the dirty caches of the running job have found a value."""
         return sum(wrapper.cache_info().hits for wrapper in self.dirty)
 
     def _start(self, code: CodeType, _: int) -> object:
@@ -495,7 +494,6 @@ class _Tracer:
         where: tuple[int, int],
         checks: list[tuple[list[str], list[str]]],
     ) -> bool:
-        """Record the class attributes an instruction reads on the objects its chains name; return whether some wait."""
         waiting = False
         for chain, receiver in checks:
             event = ("load", *where, *receiver)
@@ -535,7 +533,6 @@ class _Tracer:
                     sys.monitoring.set_local_events(LOCAL_TOOL, code, events | self.cache_events)
 
     def begin(self) -> None:
-        """Start a job: clear the dirty caches and make every probe report again."""
         if not self.started:
             self.startup, self.started = set(self.log), True
         for wrapper in self.dirty:
@@ -552,11 +549,9 @@ class _Tracer:
         self.active = True
 
     def end(self) -> None:
-        """End a job's generation: what runs next (the comparator's own checks) does not count."""
         self.active = False
 
     def request(self, names: list[str]) -> None:
-        """Count the modules a job imports, and those the import running now imports."""
         self.requested.update(names)
         if self.windows:
             self.windows[-1][1].update(names)
@@ -605,7 +600,6 @@ class _Tracer:
         return [index for index, probe in enumerate(self.probes) if _satisfied(probe, events)]
 
     def stop(self) -> None:
-        """Stop tracing before the worker exits: a callback must not run while the interpreter shuts down."""
         self.active = False
         monitoring = sys.monitoring
         monitoring.set_events(HANDLED_TOOL, 0)
@@ -764,7 +758,6 @@ def instruction_place(code: CodeType, offset: int) -> str | None:
 
 @functools.cache
 def _units(code: CodeType) -> tuple[bytes, list[tuple[int | None, int | None, int | None, int | None]]]:
-    """Return a code object's bytecode and the position of each of its code units, read once."""
     return code.co_code, list(code.co_positions())
 
 
@@ -954,7 +947,6 @@ class _Recorder:
         importlib.import_module = import_module
 
     def settle(self) -> Record:
-        """End the record of the CLI's import and return it; what runs next is the import of the other modules."""
         startup = self.keys()
         self.begin()
         self.requires = {}
@@ -975,16 +967,13 @@ class _Recorder:
         self.imported = (self.lines, self.codes, self.starts, self.arms, self.files)
 
     def begin(self) -> None:
-        """Start a job's record."""
         self.lines, self.codes, self.files, self.starts, self.arms = {}, {}, {}, {}, {}
         self.requested, self.active = set(), True
 
     def end(self) -> None:
-        """End a job's record: what runs next (the comparator's own checks) does not count."""
         self.active = False
 
     def _used(self) -> set[str]:
-        """Return the paths of the modules the record used and of those their imports imported."""
         pending = [name for name, path in self.names.items() if path in self.lines or path in self.codes]
         pending += self.requested
         seen: set[str] = set()
@@ -995,7 +984,6 @@ class _Recorder:
         return {self.names[name] for name in seen if name in self.names}
 
     def keys(self) -> Record:
-        """Return what the record holds, as JSON, with what importing each module it used ran."""
         kept: list[Mapping[str, Iterable[int | str]]] = [self.lines, self.codes, self.starts, self.arms]
         found = [{path: set(items) for path, items in record.items()} for record in kept]
         files = set().union(*self.files.values())
@@ -1167,13 +1155,20 @@ def _run_job(job: Record, main: Callable[[list[str]], object]) -> int:
     return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
 
+def _resolve_no_host(*_: object, **__: object) -> list[object]:
+    """Stand in for `socket.getaddrinfo`: a host resolves to no address, so a run connects to none."""
+    return []
+
+
 def _worker() -> None:
     """Serve jobs: the first line on stdin holds the probes to trace and whether to record lines (`Worker`).
 
     Each later line is a job. The tracer or the recorder is installed before the package is imported, so the import
-    of the CLI is measured too; a recorder reports what that import ran as the worker's `startup`.
+    of the CLI is measured too; a recorder reports what that import ran as the worker's `startup`. No job reaches
+    the network: what a server answers, or that it does not, would differ between the sides' runs.
     """
     sys.argv[0] = "datamodel-codegen"
+    socket.getaddrinfo = _resolve_no_host
     asked = json.loads(sys.stdin.readline() or "{}")
     probes = asked.get("probes")
     if (probes is not None or asked.get("lines")) and hasattr(sys, "monitoring"):
@@ -1365,7 +1360,6 @@ class Outcome:
     keys: list[Record] | None = None
 
     def stopped(self) -> bool:
-        """Whether the timeout or the memory cap stopped the run: another cap may let it finish."""
         return self.code in {-signal.SIGALRM, OUT_OF_MEMORY}
 
 
@@ -1530,14 +1524,12 @@ def built(root: Path, build: Callable[[], object]) -> Path:
 
 
 def _base_python(version: str, candidate: Path, cache_dir: Path) -> Path:
-    """Install the release next to the candidate's other packages, pinned to the same versions."""
     python_version, pins = _candidate_packages(candidate)
     root = cache_dir / "venvs" / _environment_name(version, python_version, pins)
     return built(root, lambda: _install_base(version, python_version, pins, root)) / "bin" / "python"
 
 
 def _install_base(version: str, python_version: str, pins: list[str], root: Path) -> None:
-    """Create the release environment with the candidate's package versions pinned."""
     print(f"installing datamodel-code-generator {version} into {root}", file=sys.stderr, flush=True)
     subprocess.run(["uv", "venv", "-q", "--python", python_version, str(root)], check=True)
     requirements = root / "pins.txt"
@@ -1619,7 +1611,6 @@ class Base:
     package: Path | None = None
 
     def env(self) -> dict[str, str]:
-        """Return the environment of the base's processes: a revision's tree on PYTHONPATH, nothing of the caller's."""
         return run_environment(self.source)
 
 
@@ -1843,7 +1834,6 @@ class Runner:
         return _failure_line(log)
 
     def close(self) -> None:
-        """Stop all workers."""
         for worker in self.workers.values():
             worker.close()
 
@@ -1869,7 +1859,6 @@ def _hashed_files(path: Path, *, hidden: bool = False) -> list[Path]:
 
 @functools.cache
 def _content_hash(path: Path) -> str | None:
-    """Hash a file, or every file under a directory with its relative path; None when something is unreadable."""
     digest = hashlib.sha256()
     try:
         for file in _hashed_files(path, hidden=True):
@@ -1993,7 +1982,6 @@ class Units:
         return found
 
     def key(self, side: str) -> str:
-        """Return the digest of a side's probes, what a cached outcome of that side ran depends on."""
         return _digest(json.dumps(self.probes.get(side, []), sort_keys=True))
 
 
@@ -2029,7 +2017,6 @@ def changed_units(
 
 
 def tested_lines(data: Path) -> dict[str, set[int]]:
-    """Return the lines of the package a coverage.py data file (the test suite's) records as run, by path below it."""
     from coverage import CoverageData  # ruff: ignore[import-outside-top-level] - only the driver reads test coverage
 
     coverage = CoverageData(basename=str(data))
@@ -2160,7 +2147,6 @@ class Evidence:
         ]
 
     def group_problems(self) -> list[str]:
-        """Return why the input groups are incomplete: some compared nothing, or none ran."""
         empty = sum(not counts[0] for counts in self.groups.values())
         problems = [f"input groups that compared nothing: {empty}"] if empty else []
         return [*problems, *([] if self.groups else ["no input group"])]
@@ -2192,7 +2178,6 @@ class Evidence:
         return problems
 
     def _report_units(self, tests: dict[str, set[int]] | None) -> list[str]:
-        """Print what became of each changed code object and return the problems."""
         units = self.units.units if self.units else []
         for path in self.units.unreferenced if self.units else []:
             print(f"evidence: removed, unreferenced on base: {path}")
@@ -2280,7 +2265,6 @@ def add_evidence_args(parser: argparse.ArgumentParser) -> None:
 
 
 def measured_key(units: Units | None, python: Path) -> str:
-    """Return what keys a traced base's cached outcomes: its probes, the interpreter that measured, these scripts."""
     if units is None:
         return ""
     version = subprocess.run(
@@ -2322,7 +2306,6 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the comparison."""
     ns = _parse_args(argv)
     _content_hash.cache_clear()
     _referenced_files.cache_clear()

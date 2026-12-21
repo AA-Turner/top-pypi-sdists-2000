@@ -3,10 +3,10 @@ from __future__ import annotations
 import os
 import typing as T
 
-from ..mesonlib import EnvironmentException, get_meson_command
+from ..mesonlib import EnvironmentException, MesonException, get_meson_command
+from ..backend.rspfile import RSPFileSyntax
 from ..options import OptionKey
-from .compilers import Compiler
-from ..linkers import RSPFileSyntax
+from .compilers import Compiler, CompileCheckMode
 from ..linkers.linkers import VisualStudioLikeLinkerMixin
 from .mixins.metrowerks import MetrowerksCompiler, mwasmarm_instruction_set_args, mwasmeppc_instruction_set_args
 from .mixins.ti import TICompiler
@@ -163,6 +163,10 @@ class NasmCompiler(ASMCompiler):
     def rsp_file_syntax(self) -> RSPFileSyntax:
         return RSPFileSyntax.NASM
 
+    def linker_rsp_file_syntax(self) -> RSPFileSyntax:
+        # NASM does not link, the response file is read by the linker.
+        return self.linker.rsp_file_syntax()
+
 class YasmCompiler(NasmCompiler):
     id = 'yasm'
 
@@ -213,6 +217,11 @@ class MasmCompiler(ASMCompiler):
 
     def get_output_args(self, outputname: str) -> T.List[str]:
         return ['/Fo', outputname]
+
+    def get_output_args_for_mode(self, outputname: str, mode: CompileCheckMode) -> T.List[str]:
+        if mode != CompileCheckMode.COMPILE:
+            raise MesonException("Linker support for MASM is not implemented")
+        return self.get_output_args(outputname)
 
     def get_optimization_args(self, optimization_level: str) -> T.List[str]:
         return []

@@ -414,10 +414,15 @@ def _deprecated_pickle_variable_hint() -> str:
     return ""
 
 
-def _is_model_code_loading_allowed() -> bool:
+def _is_model_code_loading_allowed(*, extra_env_vars: dict[str, str] | None = None) -> bool:
     # Only the new variable gates model code (code directories, models from code), so that
     # `MLFLOW_ALLOW_PICKLE_DESERIALIZATION=false` keeps refusing only pickle, as before.
-    return MLFLOW_ALLOW_MODEL_CODE_EXECUTION.get() or _is_in_databricks_managed_environment()
+    setting = MLFLOW_ALLOW_MODEL_CODE_EXECUTION
+    allow_in_process = setting.get()
+    allow_in_subprocess = True
+    if extra_env_vars is not None and setting.name in extra_env_vars:
+        allow_in_subprocess = setting.parse(extra_env_vars[setting.name])
+    return (allow_in_process and allow_in_subprocess) or _is_in_databricks_managed_environment()
 
 
 def _check_model_code_loading_allowed(model_description: str) -> None:
@@ -522,9 +527,14 @@ def _get_overridden_pyfunc_model_config(
 def _validate_and_get_model_config_from_file(model_config):
     model_config = os.path.abspath(model_config)
     if os.path.exists(model_config):
-        with open(model_config) as file:
+        with open(model_config, encoding="utf-8") as file:
             try:
                 return yaml.safe_load(file)
+            except UnicodeDecodeError as e:
+                raise MlflowException(
+                    f"The provided `model_config` file '{model_config}' must be UTF-8 encoded.",
+                    error_code=INVALID_PARAMETER_VALUE,
+                ) from e
             except yaml.YAMLError as e:
                 raise MlflowException(
                     f"The provided `model_config` file '{model_config}' is not a valid YAML "

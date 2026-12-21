@@ -18,6 +18,7 @@ from enum import Enum, auto
 from fractions import Fraction
 from functools import cache, lru_cache
 from itertools import chain, repeat
+from operator import attrgetter as _attrgetter
 from re import Pattern
 from types import MappingProxyType
 from typing import (
@@ -744,7 +745,7 @@ class Modular(Protocol):
 
     @property
     def module_name(self) -> str:
-        """Return the module name."""
+        """Return the dotted Python module path where this object is defined."""
         raise NotImplementedError
 
 
@@ -956,14 +957,14 @@ class DataType(_BaseModel):  # noqa: PLR0904
         drop_child(self.reference, self)
 
     def remove_reference(self) -> None:
-        """Remove the reference from this DataType."""
+        """Detach this type from its target reference and clear reverse-reference tracking."""
         self.replace_reference(None)
 
     def swap_with(self, new_data_type: DataType) -> None:
         """Detach self and attach new_data_type to the same parent.
 
         Replaces this DataType with new_data_type in the parent container.
-        Works with both field parents and nested DataType parents.
+        Works with both field parents and nested DataType parents, as a member or as the dict key.
         """
         parent = self.parent
         self.parent = None
@@ -971,6 +972,8 @@ class DataType(_BaseModel):  # noqa: PLR0904
             new_data_type.parent = parent
             if is_data_model_field(parent):
                 parent.data_type = new_data_type
+            elif parent.dict_key is self:
+                parent.dict_key = new_data_type
             else:
                 parent.data_types = [new_data_type if d is self else d for d in parent.data_types]
 
@@ -1034,22 +1037,24 @@ class DataType(_BaseModel):  # noqa: PLR0904
         imports: list[Import] = []
         use_union_operator = self.use_union_operator
         use_standard_collections = self.use_standard_collections
-        if self.admits_none and not use_union_operator:
+        if not use_union_operator and self.admits_none:
             imports.append(IMPORT_OPTIONAL)
-        if self.is_union and not use_union_operator:
+        if not use_union_operator and self.is_union:
             imports.append(IMPORT_UNION)
         if (self.literals or self.enum_member_literals) and not self.alias:
             imports.append(self._literal_import)
         if self.discriminator:
             imports.append(IMPORT_ANNOTATED)
-        container_imports = _STANDARD_CONTAINER_IMPORTS if use_standard_collections else _TYPING_CONTAINER_IMPORTS
-        imports.extend(
-            import_
-            for container in _CONTAINER_IMPORT_ORDER
-            if (name := _container_name(self, container)) is not None
-            and (import_ := container_imports.get(name)) is not None
-        )
-        if self.is_tuple and not use_standard_collections:
+        has_container = self.is_list or self.is_dict or self.is_set
+        if has_container or self.is_frozen_set or self.is_mapping or self.is_sequence:
+            container_imports = _STANDARD_CONTAINER_IMPORTS if use_standard_collections else _TYPING_CONTAINER_IMPORTS
+            imports.extend(
+                import_
+                for container in _CONTAINER_IMPORT_ORDER
+                if (name := _container_name(self, container)) is not None
+                and (import_ := container_imports.get(name)) is not None
+            )
+        if not use_standard_collections and self.is_tuple:
             imports.append(IMPORT_TUPLE)
         return imports
 
@@ -1345,9 +1350,14 @@ class DataType(_BaseModel):  # noqa: PLR0904
 
         It does not when the model holds null itself and ``--omit-redundant-reference-null`` dropped it at the use.
         """
-        return _nullability_core().reference_adds_null(
-            null=self._type_null, names_nullable=self._names_nullable_target()
-        )
+        core = _nullability_core()
+        if (
+            self.reference is None
+            and self._type_null.named is None
+            and getattr(type(self), _SCALAR_ATTRS[3]) is _SCALAR_DEFAULTS[3]
+        ):
+            return False
+        return core.reference_adds_null(null=self._type_null, names_nullable=self._names_nullable_target())
 
     @property
     def has_target_null(self) -> bool:
@@ -1382,9 +1392,14 @@ class DataType(_BaseModel):  # noqa: PLR0904
     def _rendered_null_source(self) -> NullSource | None:
         """Return why the rendered type hint includes None, reading the members of a union only when they decide."""
         core = _nullability_core()
+        own, reference = self.is_optional, self.adds_reference_null
+        if own or reference:
+            return "own" if own else "reference"
+        if len(self.data_types) <= 1:
+            return None
         return core.rendered_nullability(
-            own=self.is_optional,
-            reference=self.adds_reference_null,
+            own=False,
+            reference=False,
             member_nulls=self._member_nulls(core) if self._takes_member_null(core) else (),
         )
 
@@ -1448,9 +1463,33 @@ class DataType(_BaseModel):  # noqa: PLR0904
         """Return ``is_optional`` without the None that render preparation wrote (rows MS and SK read it)."""
         return self.is_optional and not self._type_null.rendered
 
+    def _plain_scalar_hint(self) -> str | None:
+        """Return ``self.type`` directly when this type renders as a plain non-optional scalar without wrappers."""
+        text = self.type
+        if not text or self.is_optional or self.is_list or self.is_dict or self.alias:
+            return None
+        if self.reference or self.python_type or self.is_func or self._type_null.named is not None:
+            return None
+        if self.is_set or self.is_frozen_set or self.is_mapping or self.is_sequence:
+            return None
+        cls = type(self)
+        if (
+            getattr(cls, _SCALAR_ATTRS[0]) is not _SCALAR_DEFAULTS[0]
+            or getattr(cls, _SCALAR_ATTRS[1]) is not _SCALAR_DEFAULTS[1]
+            or getattr(cls, _SCALAR_ATTRS[2]) is not _SCALAR_DEFAULTS[2]
+            or getattr(cls, _SCALAR_ATTRS[3]) is not _SCALAR_DEFAULTS[3]
+        ):
+            return None
+        if self.__dict__.get(_UNTYPED_VALUE_DATA_TYPE_KEY) or self.__dict__.get(_FORWARD_REFERENCE_DATA_TYPE_KEY):
+            return None
+        _nullability_core()
+        return text
+
     @property
     def type_hint(self) -> str:
         """Generate the Python type hint string for this DataType."""
+        if (text := self._plain_scalar_hint()) is not None:
+            return text
         return render_type_expr(_build_type_expr(self, base=False))
 
     def _type_hint_and_null(self, expression: object = None) -> tuple[str, NullSource | None]:
@@ -1462,6 +1501,8 @@ class DataType(_BaseModel):  # noqa: PLR0904
         if type(self).type_hint is not DataType.type_hint:
             return self.type_hint, _hint_null(self)
         if expression is None:
+            if (text := self._plain_scalar_hint()) is not None:
+                return text, None
             expression = _build_type_expr(self, base=False)
         return _render_apply(cast("TypeApply", expression))
 
@@ -1742,6 +1783,28 @@ def _evaluated_alias_value(model: object, *, value_row: _AliasValueRow) -> DataT
     )
 
 
+_ALL_DATA_TYPES_ATTR: Final = "all_data_types"
+_DEFAULT_ALL_DATA_TYPES: Final = DataType.__dict__[_ALL_DATA_TYPES_ATTR]
+_SCALAR_ATTRS: Final = ("_own_text", "_is_forward_reference", "adds_reference_null", "_names_nullable_target")
+_SCALAR_DEFAULTS: Final = tuple(DataType.__dict__[attr] for attr in _SCALAR_ATTRS)
+
+
+def _uses_default_attr(cls: type, owner: type, *attrs: str) -> bool:
+    """Return whether ``cls`` inherits ``attrs`` from ``owner`` without overriding them."""
+    owner_ns = owner.__dict__
+    return all(getattr(cls, attr) is owner_ns[attr] for attr in attrs)
+
+
+def _is_plain_leaf(data_type: DataType) -> bool:
+    """Return whether ``data_type`` is a leaf node with unmodified ``all_data_types``."""
+    return (
+        type(data_type.data_types) is list
+        and not data_type.data_types
+        and data_type.dict_key is None
+        and getattr(type(data_type), _ALL_DATA_TYPES_ATTR) is _DEFAULT_ALL_DATA_TYPES
+    )
+
+
 def _container_name(data_type: DataType, container: str) -> str | None:
     """Return the name the data type's container ``container`` is written as, or None when it is not in one.
 
@@ -1843,9 +1906,14 @@ def _hint_null(node: DataType, *, reference: bool = True, member_null: bool | No
     collected without a hint pass that None on as the field's.
     """
     core = _nullability_core()
+    own, ref_null = node.is_optional, reference and node.adds_reference_null
+    if own or ref_null:
+        return "own" if own else "reference"
+    if member_null is False or (member_null is None and len(node.data_types) <= 1):
+        return None
     return core.rendered_nullability(
-        own=node.is_optional,
-        reference=reference and node.adds_reference_null,
+        own=False,
+        reference=False,
         member_nulls=_hint_member_nulls(node, core) if member_null is None else (member_null,),
     )
 
@@ -2329,10 +2397,8 @@ STRING_KEYWORDS: frozenset[str] = _applicability.STRING_KEYWORDS
 ARRAY_KEYWORDS: frozenset[str] = _applicability.ARRAY_KEYWORDS
 SEQUENCE_KEYWORDS: frozenset[str] = _applicability.SEQUENCE_KEYWORDS
 TYPE_DEPENDENT_KEYWORDS: frozenset[str] = _applicability.TYPE_DEPENDENT_KEYWORDS
-_CONSTRAINT_OPTION_NAMES: Final[tuple[str, ...]] = tuple(
-    field.name for field in fields(_applicability.ConstraintOptions)
-)
-"""The options of the constraint table, which the type manager holds under the same names."""
+_CONSTRAINT_OPTION_GETTER: Final = _attrgetter(*(field.name for field in fields(_applicability.ConstraintOptions)))
+"""Reader for the options of the constraint table, which the type manager holds under the same names."""
 _UNION_PATHS: frozenset[str] = frozenset({"typing.Union", "typing.Optional", UNION, OPTIONAL})
 _QUALIFIER_PATHS: frozenset[str] = frozenset({"typing.Annotated", "typing.Final", IMPORT_ANNOTATED.import_, "Final"})
 _LITERAL_VALUE_TYPE_PATHS: Mapping[type, str] = MappingProxyType({
@@ -2915,7 +2981,7 @@ class DataTypeManager(ABC):
     @property
     def constraint_options(self) -> _applicability.ConstraintOptions:
         """The options of the constraint table, as the parser sets them on the type manager."""
-        return _applicability.ConstraintOptions(**{name: getattr(self, name) for name in _CONSTRAINT_OPTION_NAMES})
+        return _applicability.ConstraintOptions(*_CONSTRAINT_OPTION_GETTER(self))
 
     def format_keyword_form(self, types: Types) -> _applicability.FormatKeywordForm | None:
         """Return how a string keyword beside the format mapped to ``types`` is kept (``format_keyword_form``)."""

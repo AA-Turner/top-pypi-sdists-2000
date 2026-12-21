@@ -9,7 +9,6 @@ import warnings
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
-import black
 import msgspec
 import pytest
 from graphql import build_schema, graphql_sync
@@ -21,7 +20,6 @@ from tests.main.conftest import (
     DATA_PATH,
     DEFAULT_VALUES_DATA_PATH,
     GRAPHQL_DATA_PATH,
-    LEGACY_BLACK_SKIP,
     _generated_model,
     assert_generated_model_json_validation,
     run_main_and_assert,
@@ -67,9 +65,7 @@ def test_main_graphql_simple_star_wars(output_model: str, output_file: Path) -> 
     )
 
 
-@LEGACY_BLACK_SKIP
 def test_main_graphql_different_types_of_fields(output_file: Path) -> None:
-    """Test GraphQL code generation with different field types."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "different-types-of-fields.graphql",
         output_path=output_file,
@@ -78,7 +74,6 @@ def test_main_graphql_different_types_of_fields(output_file: Path) -> None:
 
 
 def test_main_graphql_msgspec_field_type_collision_list(output_file: Path) -> None:
-    """Write a type hidden by a field of its class as a quoted name inside a typing generic for Python 3.10."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "same_named_list.graphql",
         output_path=output_file,
@@ -130,7 +125,6 @@ def test_main_graphql_msgspec_unions(output_file: Path) -> None:
 
 
 def test_main_graphql_root_type_references(output_file: Path) -> None:
-    """Resolve operation roots to Any while retaining non-root types named Query."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "root_type_references.graphql",
         output_path=output_file,
@@ -174,12 +168,7 @@ def test_main_use_default_kwarg(output_file: Path) -> None:
     )
 
 
-@pytest.mark.skipif(
-    black.__version__.split(".")[0] == "22",
-    reason="Installed black doesn't support Python 3.12 target version",
-)
 def test_main_graphql_empty_list_default(output_file: Path) -> None:
-    """Test GraphQL generation with empty list default values."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "empty_list_default.graphql",
         output_path=output_file,
@@ -194,7 +183,6 @@ def test_main_graphql_empty_list_default(output_file: Path) -> None:
 
 
 def test_main_graphql_field_enum_default(output_file: Path) -> None:
-    """Test GraphQL enum default values keep the default option behavior."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "field-default-enum.graphql",
         output_path=output_file,
@@ -228,7 +216,6 @@ def test_main_graphql_field_enum_default(output_file: Path) -> None:
 def test_main_graphql_collapse_root_models_keeps_list_item_enums(
     output_file: Path, input_file: str, extra_args: list[str], expected_name: str, enum_name: str
 ) -> None:
-    """Keep the enum alias that GraphQL list items name when collapsing root models."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / input_file,
         output_path=output_file,
@@ -240,7 +227,6 @@ def test_main_graphql_collapse_root_models_keeps_list_item_enums(
 
 
 def test_main_graphql_custom_scalar_types(output_file: Path) -> None:
-    """Test GraphQL code generation with custom scalar types."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "custom-scalar-types.graphql",
         output_path=output_file,
@@ -250,7 +236,6 @@ def test_main_graphql_custom_scalar_types(output_file: Path) -> None:
 
 
 def test_main_graphql_builtin_scalar_template_data_is_non_executing(output_file: Path) -> None:
-    """Built-in scalar aliases serialize executable-looking public type data."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "builtin-template-data.graphql",
         output_path=output_file,
@@ -271,7 +256,6 @@ def test_main_graphql_builtin_scalar_template_data_is_non_executing(output_file:
 
 
 def test_main_graphql_custom_scalar_template_data_remains_raw(output_file: Path) -> None:
-    """Trusted custom scalar templates retain their raw ``py_type`` context."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "builtin-template-data.graphql",
         output_path=output_file,
@@ -311,7 +295,6 @@ def test_main_graphql_field_aliases(output_file: Path) -> None:
 
 
 def test_main_graphql_multiple_aliases_pydantic_v2(output_file: Path) -> None:
-    """Test GraphQL with multiple aliases using Pydantic v2 AliasChoices."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "multiple-aliases.graphql",
         output_path=output_file,
@@ -325,9 +308,7 @@ def test_main_graphql_multiple_aliases_pydantic_v2(output_file: Path) -> None:
     )
 
 
-@LEGACY_BLACK_SKIP
 def test_main_graphql_serialization_aliases_pydantic_v2(output_file: Path) -> None:
-    """Test GraphQL with explicit Pydantic v2 serialization aliases."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "multiple-aliases.graphql",
         output_path=output_file,
@@ -344,7 +325,6 @@ def test_main_graphql_serialization_aliases_pydantic_v2(output_file: Path) -> No
 
 
 def test_main_graphql_casing(output_file: Path) -> None:
-    """Test GraphQL code generation with casing transformations."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "casing.graphql",
         output_path=output_file,
@@ -353,7 +333,6 @@ def test_main_graphql_casing(output_file: Path) -> None:
 
 
 def test_main_graphql_enums(output_file: Path) -> None:
-    """Test GraphQL code generation with enums."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "enums.graphql",
         output_path=output_file,
@@ -363,7 +342,6 @@ def test_main_graphql_enums(output_file: Path) -> None:
 
 @pytest.mark.parametrize("description_option", ["--use-field-description", "--use-inline-field-description"])
 def test_main_graphql_enum_member_descriptions(output_file: Path, description_option: str) -> None:
-    """Write the description of a GraphQL enum value beside its member, as a JSON Schema enum value gets it."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "enums.graphql",
         output_path=output_file,
@@ -373,12 +351,7 @@ def test_main_graphql_enum_member_descriptions(output_file: Path, description_op
     )
 
 
-@pytest.mark.skipif(
-    black.__version__.split(".")[0] == "22",
-    reason="Installed black doesn't support the old style",
-)
 def test_main_graphql_specialized_enums(output_file: Path) -> None:
-    """Test GraphQL code generation with specialized enums for Python 3.11+."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "enums.graphql",
         output_path=output_file,
@@ -439,7 +412,6 @@ def test_main_graphql_enums_as_literals_one(output_file: Path) -> None:
 
 
 def test_main_graphql_enums_to_typed_dict(output_file: Path) -> None:
-    """Test GraphQL code generation paired with typing.TypedDict output which forces enums as literals."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "enums.graphql",
         output_path=output_file,
@@ -477,10 +449,6 @@ def test_main_graphql_enums_ignore_enum_constraints(output_file: Path) -> None:
     )
 
 
-@pytest.mark.skipif(
-    black.__version__.split(".")[0] == "22",
-    reason="Installed black doesn't support the old style",
-)
 @pytest.mark.cli_doc(
     options=["--no-use-specialized-enum"],
     option_description="""Disable specialized Enum classes for Python 3.11+ code generation.
@@ -565,7 +533,6 @@ def test_main_graphql_enums_dated_preset(output_file: Path) -> None:
 
 
 def test_main_graphql_union(output_file: Path) -> None:
-    """Test GraphQL code generation with union types."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "union.graphql",
         output_path=output_file,
@@ -617,7 +584,6 @@ def test_main_graphql_typename_property(output_model_type: DataModelType, output
 
 
 def test_main_graphql_typename_property_custom_template(output_file: Path) -> None:
-    """A custom model template writes the class body itself, so the class gets no ``__typename`` property."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "union.graphql",
         output_path=output_file,
@@ -638,10 +604,6 @@ def test_main_graphql_typename_property_custom_template(output_file: Path) -> No
         ["--target-python-version", "3.10", "--output-model-type", "dataclasses.dataclass"],
         pytest.param(
             ["--target-python-version", "3.12", "--output-model-type", "pydantic_v2.BaseModel"],
-            marks=pytest.mark.skipif(
-                int(black.__version__.split(".")[0]) < 23,
-                reason="Installed black doesn't support the new 'type' statement",
-            ),
         ),
     ],
 )
@@ -649,7 +611,6 @@ def test_main_graphql_union_description_comment_is_safe(
     output_file: Path,
     extra_args: list[str],
 ) -> None:
-    """Test GraphQL union descriptions with CR in generated comments."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "union-description-cr.graphql",
         output_path=output_file,
@@ -718,7 +679,6 @@ def test_main_graphql_scalar_type_name_follows_target(output_file: Path, target_
 
 
 def test_main_graphql_additional_imports_in_extra_template_data(output_file: Path) -> None:
-    """Test additional_imports specified in extra-template-data JSON file (string format)."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "additional-imports.graphql",
         output_path=output_file,
@@ -743,7 +703,6 @@ def test_main_graphql_additional_imports_in_extra_template_data_inline_json(outp
 
 
 def test_main_graphql_additional_imports_in_extra_template_data_list_format(output_file: Path) -> None:
-    """Test additional_imports specified in extra-template-data JSON file (list format)."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "additional-imports.graphql",
         output_path=output_file,
@@ -756,7 +715,6 @@ def test_main_graphql_additional_imports_in_extra_template_data_list_format(outp
 
 
 def test_main_graphql_additional_imports_merged(output_file: Path) -> None:
-    """Test merging additional_imports from CLI and extra-template-data JSON."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "additional-imports.graphql",
         output_path=output_file,
@@ -801,7 +759,6 @@ def test_main_graphql_custom_formatters(output_file: Path) -> None:
 
 
 def test_main_graphql_use_standard_collections(output_file: Path) -> None:
-    """Test GraphQL code generation with standard collections."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "use-standard-collections.graphql",
         output_path=output_file,
@@ -811,7 +768,6 @@ def test_main_graphql_use_standard_collections(output_file: Path) -> None:
 
 
 def test_main_graphql_use_union_operator(output_file: Path) -> None:
-    """Test GraphQL code generation with union operator syntax."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "use-union-operator.graphql",
         output_path=output_file,
@@ -875,12 +831,7 @@ def test_main_graphql_type_alias(output_file: Path) -> None:
     )
 
 
-@pytest.mark.skipif(
-    int(black.__version__.split(".")[0]) < 23,
-    reason="Installed black doesn't support the new 'type' statement",
-)
 def test_main_graphql_type_alias_py312(output_file: Path) -> None:
-    """Test that type statement syntax is generated for GraphQL schemas with Python 3.12+ and Pydantic v2."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "type_alias.graphql",
         output_path=output_file,
@@ -998,7 +949,6 @@ def test_main_graphql_dataclass_frozen_keyword_only(output_file: Path) -> None:
 
 
 def test_main_graphql_class_name_prefix(output_file: Path) -> None:
-    """Test GraphQL code generation with class name prefixing."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "simple-star-wars.graphql",
         output_path=output_file,
@@ -1010,7 +960,6 @@ def test_main_graphql_class_name_prefix(output_file: Path) -> None:
     )
 
 
-@LEGACY_BLACK_SKIP
 def test_main_graphql_union_class_name_prefix(output_file: Path) -> None:
     """Test that union type members get class name prefix applied.
 
@@ -1035,7 +984,6 @@ def test_main_graphql_union_class_name_prefix(output_file: Path) -> None:
 
 
 def test_main_graphql_union_snake_case_field(output_file: Path) -> None:
-    """Test that union type references are not converted to snake_case."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "union.graphql",
         output_path=output_file,
@@ -1044,7 +992,6 @@ def test_main_graphql_union_snake_case_field(output_file: Path) -> None:
     )
 
 
-@LEGACY_BLACK_SKIP
 def test_main_graphql_interface_mro(output_file: Path) -> None:
     """Test that interface inheritance is ordered correctly for Python MRO.
 
@@ -1069,7 +1016,6 @@ def test_main_graphql_interface_mro(output_file: Path) -> None:
 
 
 def test_main_graphql_split_graphql_schemas(output_file: Path) -> None:
-    """Test GraphQL code generation with multiple schema files in a directory."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "split",
         output_path=output_file,
@@ -1078,7 +1024,6 @@ def test_main_graphql_split_graphql_schemas(output_file: Path) -> None:
 
 
 def test_main_graphql_use_default_with_default_values(output_file: Path) -> None:
-    """Test --use-default combined with --default-values on required GraphQL fields."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "default_values_required.graphql",
         output_path=output_file,
@@ -1117,7 +1062,6 @@ don't expect this field in input data.""",
     golden_output="graphql/no_typename.py",
 )
 def test_main_graphql_no_typename(output_file: Path) -> None:
-    """Test that --graphql-no-typename excludes typename__ field from all types."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "no-typename.graphql",
         output_path=output_file,
@@ -1128,7 +1072,6 @@ def test_main_graphql_no_typename(output_file: Path) -> None:
 
 @pytest.mark.parametrize("target_pydantic_version", [None, "2"], ids=["target-unset", "target-2"])
 def test_main_graphql_alias_generator_union_members(output_file: Path, target_pydantic_version: str | None) -> None:
-    """Keep union members unpinned for --target-pydantic-version 2: they take no alias and no Field import."""
     run_main_and_assert(
         input_path=GRAPHQL_DATA_PATH / "alias_generator_empty_union.graphql",
         output_path=output_file,

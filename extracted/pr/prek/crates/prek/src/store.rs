@@ -16,13 +16,18 @@ use tracing::warn;
 use crate::concurrency::INTERNAL_CONCURRENCY;
 use crate::config::{RemoteRepo, RemoteRepoKey};
 use crate::fs::{LockedFile, expand_tilde};
-use crate::git::{self, TerminalPrompt};
+use crate::git::{self, TempRepo, TerminalPrompt};
 use crate::warn_user;
 use crate::workspace::HookInitReporter;
 
 struct CachedRevision {
     path: PathBuf,
     installed_at: SystemTime,
+}
+
+pub(crate) struct RepoCheckouts<'a> {
+    pub(crate) cached: FxHashMap<RemoteRepoKey<'a>, PathBuf>,
+    pub(crate) missing: Vec<&'a RemoteRepo>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -41,7 +46,7 @@ impl RepoMarker {
 enum FirstClonePass<'a> {
     Ready {
         repo: &'a RemoteRepo,
-        temp: tempfile::TempDir,
+        temp: TempRepo,
         progress: Option<usize>,
     },
     AuthFailed {
@@ -191,6 +196,58 @@ impl Store {
         self.repos_dir().join(Self::repo_key(source, rev))
     }
 
+    /// Look up a completed checkout of this exact revision without fetching it.
+    pub(crate) fn cached_repo(&self, source: &str, rev: &str) -> Result<Option<PathBuf>, Error> {
+        let path = self.repo_path(source, rev);
+        if path.join(REPO_MARKER).try_exists()? {
+            Ok(Some(path))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Return the available checkouts and missing revisions. If requested, clone missing
+    /// revisions, taking the write lock only when the cache is incomplete.
+    pub(crate) async fn resolve_repos<'a>(
+        &self,
+        repos: impl IntoIterator<Item = &'a RemoteRepo>,
+        clone_missing: bool,
+    ) -> Result<RepoCheckouts<'a>, Error> {
+        let mut checkouts = self.repo_checkouts(repos)?;
+        if clone_missing && !checkouts.missing.is_empty() {
+            // Another process may finish a clone while we wait. `clone_repos` checks again
+            // under the write lock before fetching.
+            let writer = self.write_lock().await?;
+            let missing = std::mem::take(&mut checkouts.missing);
+            checkouts
+                .cached
+                .extend(writer.clone_repos(missing, None).await?);
+        }
+        Ok(checkouts)
+    }
+
+    /// Look up each distinct repository revision once, in configuration order.
+    fn repo_checkouts<'a>(
+        &self,
+        repos: impl IntoIterator<Item = &'a RemoteRepo>,
+    ) -> Result<RepoCheckouts<'a>, Error> {
+        let mut seen = FxHashSet::default();
+        let mut cached = FxHashMap::default();
+        let mut missing = Vec::new();
+        for repo in repos {
+            let key = repo.key();
+            if !seen.insert(key) {
+                continue;
+            }
+            if let Some(path) = self.cached_repo(key.source(), key.rev())? {
+                cached.insert(key, path);
+            } else {
+                missing.push(repo);
+            }
+        }
+        Ok(RepoCheckouts { cached, missing })
+    }
+
     pub(crate) fn repo_key(source: &str, rev: &str) -> String {
         let mut hasher = SeaHasher::new();
         source.hash(&mut hasher);
@@ -323,15 +380,6 @@ impl Deref for StoreWriteGuard<'_> {
 }
 
 impl StoreWriteGuard<'_> {
-    pub(crate) fn cached_repo(&self, source: &str, rev: &str) -> Result<Option<PathBuf>, Error> {
-        let path = self.repo_path(source, rev);
-        if path.join(REPO_MARKER).try_exists()? {
-            Ok(Some(path))
-        } else {
-            Ok(None)
-        }
-    }
-
     /// Pick the most recently installed revision of each missing repository.
     fn cached_revisions<'a>(
         &self,
@@ -381,7 +429,7 @@ impl StoreWriteGuard<'_> {
         source: &str,
         rev: &str,
         prompt: TerminalPrompt,
-    ) -> Result<tempfile::TempDir, git::Error> {
+    ) -> Result<TempRepo, git::Error> {
         let cached = self.cached_revisions([source]);
         let previous = cached.get(source).map(|entry| entry.path.as_path());
         git::clone_repo(source, rev, &self.scratch_path(), prompt, previous).await
@@ -391,7 +439,7 @@ impl StoreWriteGuard<'_> {
         &self,
         source: &str,
         rev: &str,
-        temp: tempfile::TempDir,
+        temp: TempRepo,
     ) -> Result<PathBuf, Error> {
         if let Some(path) = self.cached_repo(source, rev)? {
             return Ok(path);
@@ -407,7 +455,7 @@ impl StoreWriteGuard<'_> {
         if target.try_exists()? {
             fs_err::tokio::remove_dir_all(&target).await?;
         }
-        crate::fs::rename_with_retry(temp, &target).await?;
+        crate::fs::rename_with_retry(temp.path(), &target).await?;
 
         Ok(target)
     }
@@ -422,29 +470,22 @@ impl StoreWriteGuard<'_> {
         repos: impl IntoIterator<Item = &'a RemoteRepo>,
         reporter: Option<&dyn HookInitReporter>,
     ) -> Result<FxHashMap<RemoteRepoKey<'a>, PathBuf>, Error> {
-        let mut cloned = FxHashMap::default();
-        let mut pending = Vec::new();
+        let RepoCheckouts {
+            mut cached,
+            missing,
+        } = self.repo_checkouts(repos)?;
 
-        for repo in repos {
-            if let Some(path) = self.cached_repo(repo.source(), &repo.rev)? {
-                cloned.insert(repo.key(), path);
-                continue;
-            }
-
-            pending.push(repo);
+        if missing.is_empty() {
+            return Ok(cached);
         }
 
-        if pending.is_empty() {
-            return Ok(cloned);
-        }
-
-        let cached = self.cached_revisions(pending.iter().map(|repo| repo.source()));
+        let previous = self.cached_revisions(missing.iter().map(|repo| repo.source()));
         let scratch = self.scratch_path();
         let mut auth_failed = Vec::new();
-        let mut tasks = futures_util::stream::iter(pending)
+        let mut tasks = futures_util::stream::iter(missing)
             .map(async |repo| {
                 let progress = reporter.map(|reporter| reporter.on_clone_start(&repo.to_string()));
-                let cached_path = cached.get(repo.source()).map(|rev| rev.path.as_path());
+                let cached_path = previous.get(repo.source()).map(|rev| rev.path.as_path());
                 let result = git::clone_repo(
                     repo.source(),
                     &repo.rev,
@@ -493,7 +534,7 @@ impl StoreWriteGuard<'_> {
                     if let (Some(reporter), Some(progress)) = (reporter, progress) {
                         reporter.on_clone_complete(progress);
                     }
-                    cloned.insert(repo.key(), path);
+                    cached.insert(repo.key(), path);
                 }
                 FirstClonePass::AuthFailed {
                     repo,
@@ -520,10 +561,10 @@ impl StoreWriteGuard<'_> {
             let path = self
                 .persist_cloned_repo(repo.source(), &repo.rev, temp)
                 .await?;
-            cloned.insert(repo.key(), path);
+            cached.insert(repo.key(), path);
         }
 
-        Ok(cloned)
+        Ok(cached)
     }
 
     /// Return the local checkout for this repository and revision, cloning it if needed.
@@ -548,7 +589,7 @@ impl StoreWriteGuard<'_> {
         rev: &str,
         display: &str,
         error: git::Error,
-    ) -> Result<tempfile::TempDir, Error> {
+    ) -> Result<TempRepo, Error> {
         let clone_error = |error| Error::CloneRepo {
             repo: display.to_owned(),
             error,

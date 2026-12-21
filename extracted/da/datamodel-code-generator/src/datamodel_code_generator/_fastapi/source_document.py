@@ -19,7 +19,13 @@ from urllib.parse import urljoin, urlsplit
 
 from datamodel_code_generator._document_reader import MISSING, as_mapping, descend, discriminator_mapping_ref
 from datamodel_code_generator._free_names import first_free
-from datamodel_code_generator._json_pointer import join_pointer, pointer_tokens, reference_tokens, uri_entry
+from datamodel_code_generator._json_pointer import (
+    join_pointer,
+    partition_reference,
+    pointer_tokens,
+    reference_tokens,
+    uri_entry,
+)
 from datamodel_code_generator._json_schema import INSTANCE_DATA_KEYWORDS, NAMED_SCHEMA_MAPS
 from datamodel_code_generator._openapi_objects import COMPONENT_KINDS, COMPONENT_ROLES, OBJECT_MEMBERS
 from datamodel_code_generator._paths import file_uri
@@ -94,7 +100,7 @@ class SourceDocument:
         is the one the parser gives the resource, so an identifier the copy meets below it joins as the parser joins it.
         """
         for start in (base, self.uris[document]):
-            resource, mark, fragment = urljoin(start, ref).partition("#")
+            resource, mark, fragment = partition_reference(urljoin(start, ref))
             resource = self.aliases.get(resource, resource)
             if (found := uri_entry(self.declared, f"{resource}{mark}{fragment}")) is None:
                 continue
@@ -105,11 +111,9 @@ class SourceDocument:
         return None
 
     def exists(self, document: int, tokens: tuple[str, ...]) -> bool:
-        """Return whether a pointer names a node of a loaded document."""
         return descend(self.documents[document], tokens, "canonical", MISSING) is not MISSING
 
     def text(self, operations: Iterable[OperationContract]) -> str:
-        """Return the document of the operations as indented JSON text."""
         return json.dumps(self.build(operations), ensure_ascii=True, indent=1)
 
     def build(self, operations: Iterable[OperationContract]) -> dict[str, JSON]:
@@ -138,7 +142,6 @@ class SourceDocument:
         return document
 
     def components(self, source: Mapping[str, YamlValue]) -> dict[str, JSON]:
-        """Return the components something kept references, in source order, then those bundled from elsewhere."""
         base = self.bases[0]
         copied: dict[tuple[str, str], JSON] = {}
         while todo := [
@@ -168,7 +171,6 @@ class SourceDocument:
         return components
 
     def subtyped(self) -> dict[tuple[str, str], None]:
-        """Return the wanted components, with the schemas whose allOf extends a wanted discriminator base."""
         bases = {
             "#" + join_pointer(("components", "schemas", name))
             for kind, name in self.wanted
@@ -234,7 +236,6 @@ class SourceDocument:
         return copied
 
     def schema_member(self, name: str, value: YamlValue, document: int, base: str, at: tuple[str, ...]) -> JSON:
-        """Return one member of a schema: a subschema, a map of them, a discriminator, or literal data."""
         if name == "discriminator" and isinstance(value, dict):
             return self.discriminator(value, document, base, at)
         if name in NAMED_SCHEMA_MAPS and isinstance(value, dict):
@@ -248,7 +249,6 @@ class SourceDocument:
         )
 
     def members(self, value: YamlValue, document: int, base: str, at: tuple[str, ...], shape: Member) -> JSON:
-        """Return one object, or a list or map of objects, of a role, leaving out links to operations not served."""
         form, role = shape
         if form != "map" or not isinstance(value, dict):
             return self.copy(value, document, base, at, role)
@@ -259,7 +259,6 @@ class SourceDocument:
         }
 
     def served(self, link: YamlValue, at: tuple[str, ...]) -> bool:
-        """Return whether a link's operationRef names an operation the document keeps, reporting one it leaves out."""
         ref = as_mapping(link).get("operationRef")
         if not isinstance(ref, str) or not ref.startswith("#/paths/"):
             return True
@@ -270,7 +269,6 @@ class SourceDocument:
         return False
 
     def discriminator(self, value: dict[str, YamlValue], document: int, base: str, at: tuple[str, ...]) -> JSON:
-        """Return a discriminator, keeping the schema each mapping value names, by reference or by component name."""
         copied = self.mapping({key: item for key, item in value.items() if key != "mapping"}, document, base, at, "any")
         if isinstance(mapping := value.get("mapping"), dict):
             copied["mapping"] = {
@@ -281,7 +279,6 @@ class SourceDocument:
         return copied
 
     def discriminator_target(self, value: str, document: int, base: str, at: tuple[str, ...]) -> str:
-        """Return a mapping value as the served document spells it: a reference rewritten, a name as its component."""
         if (ref := discriminator_mapping_ref(value)) == value:
             return self.reference(value, document, base, "schema", at)
         return self.reference(ref, document, self.uris[document], "schema", at).rpartition("/")[2]
@@ -303,7 +300,6 @@ class SourceDocument:
     def inline(
         self, value: dict[str, YamlValue], document: int, base: str, role: str
     ) -> tuple[int, str, dict[str, YamlValue]] | None:
-        """Return the object a reference names when the version has no component kind for it, else None."""
         since = _SINCE.get(COMPONENT_KINDS.get(role, ""))
         if (
             since is None

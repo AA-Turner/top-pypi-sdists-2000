@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: APScheduler
-Version: 3.11.3
+Version: 3.11.4
 Summary: In-process task scheduler with Cron-like capabilities
 Author-email: Alex Grönholm <alex.gronholm@nextday.fi>
 License: MIT

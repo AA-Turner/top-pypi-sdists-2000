@@ -25,11 +25,6 @@ the area is ``src``, ``tests``, ``scripts`` or ``other``; keys of configuration 
 - ``cast``, ``any`` (``Any`` inside an annotation or a ``cast`` target), ``getattr-private`` (a constant private
   name given to ``getattr`` and its siblings), ``dynamic-import``, ``filterwarnings-ignore``, ``no-type-check`` and
   ``abnormal-path`` (the test marker), read with ``ast``.
-- ``import-cycle:<measure>@scripts``: the modules on import cycles of ``scripts``, read by
-  `scripts/_import_cycles.py` from the model's import graph (the package's cycles are heki's ``IMP101``):
-  ``module-level`` counts the cycles of the imports that run when their module is imported, ``lazy`` those of every
-  import (function-local and ``TYPE_CHECKING`` ones too) and ``largest-lazy`` the largest of those; each module counts
-  once, at its first import into its cycle.
 - ``source-rule:<rule>``: the sites of each rule of `scripts/check_source_rules.py` that runs without a base, as its
   ``--count`` prints them. A rule absolute in the head or in the base revision (read with the base's own rules) fails
   on any site, whatever the base holds. The base-relative rules (``lost-last-caller``) report candidates that need
@@ -138,7 +133,6 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts._ci_lanes import WORKFLOWS, Lane, read_lanes
-from scripts._import_cycles import import_cycles
 from scripts._source_model import SourceModule
 from scripts.check_source_rules import CHECKOUT_INPUTS, RULES, Models
 from scripts.check_source_rules import Tree as SourceTree
@@ -295,6 +289,7 @@ HEKI_RULES = {
     "unresolved-guarded-write": "MUT205",
     "unresolved-guarded-read": "MUT206",
     "unresolved-guarded-call": "MUT207",
+    "walk-mirror-misses-place": "MUT209",
     "async-blocking-call": "EFF101",
     "loop-unpooled-client": "EFF102",
     "loop-db-query": "EFF103",
@@ -311,6 +306,7 @@ HEKI_RULES = {
     "yield-in-cancel-scope": "EFF119",
     "input-error-escapes-entry": "EFF121",
     "retry-repeats-effects": "EFF124",
+    "path-changed-while-open": "EFF125",
     "unretained-async-task": "EFF107",
     "effect-boundary-violation": "EFF201",
     "import-cycle": "IMP101",
@@ -318,6 +314,7 @@ HEKI_RULES = {
     "development-code-import": "IMP104",
     "lazy-name-listed-twice": "IMP105",
     "lazy-name-missing-from-dir": "IMP106",
+    "public-api-removed": "IMP107",
     "import-boundary-violation": "IMP201",
     "unresolved-guarded-import": "IMP202",
     "optional-dependency-at-import-time": "IMP302",
@@ -325,6 +322,7 @@ HEKI_RULES = {
     "merged-json-kinds": "DATA102",
     "json-falsy-as-absent": "DATA103",
     "invalid-regex-pattern": "DATA104",
+    "quoted-git-pathnames": "DATA105",
     "list-quadratic-concat": "OPT101",
     "set-dict-quadratic-merge": "OPT102",
     "immutable-quadratic-concat": "OPT103",
@@ -455,13 +453,8 @@ ADVICE = {
     "no-type-check": "Fix the annotations instead of switching the type checker off for the function.",
     "getattr-private": "A private name read through getattr() hides it from SLF001: give its owner a method instead.",
     "dynamic-import": (
-        "importlib and __import__ hide an import from the lint, and a computed module name hides it from the "
-        "import-cycle keys: import it by name."
-    ),
-    "import-cycle": (
-        "The lines are each module's first import into its cycle. Move what the modules of the cycle share into a "
-        "module that imports none of them; importing back inside a function or under TYPE_CHECKING still counts for "
-        "the lazy keys, and only the module-level key ignores it."
+        "importlib and __import__ hide an import from the lint, and a computed module name hides it from "
+        "import analysis: import it by name."
     ),
     "filterwarnings-ignore": "Fix the warning's cause, or assert it with pytest.warns, instead of ignoring it.",
     "abnormal-path": "Reach the path end to end through the public entry points instead of marking it abnormal.",
@@ -540,7 +533,6 @@ class Tally:
         self.sites[key][path].append(line)
 
     def counts(self) -> dict[str, dict[str, int]]:
-        """Return the number of hatches per key and file."""
         return {
             key: {path: len(lines) for path, lines in sorted(files.items())}
             for key, files in sorted(self.sites.items())
@@ -609,7 +601,6 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
 
 
 def _tree_files(root: Path) -> list[str]:
-    """List the files of a tree: tracked and untracked unignored files of a work tree, else every file."""
     top = _git(root, "rev-parse", "--show-toplevel")
     if top.returncode == 0 and Path(top.stdout.decode().strip()).resolve() == root.resolve():
         names = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.decode().split("\0")
@@ -618,7 +609,6 @@ def _tree_files(root: Path) -> list[str]:
 
 
 def _yaml_value(text: str) -> object:
-    """Read the one-line YAML scalars and flow lists the hook configuration uses."""
     value = text.split(" #", 1)[0].strip()
     if value.startswith(("'", '"', "[")):
         return json.loads(value.replace("'", '"')) if value.startswith("'") else json.loads(value)
@@ -639,7 +629,6 @@ def _block_list(lines: list[str], indent: int) -> list[str]:
 
 
 def _hook_value(text: str, following: list[str], indent: int) -> object:
-    """Read an inline value or a block-style list; None where the form is neither."""
     inline = text.split(" #", 1)[0].strip()
     if inline[:1] in {"|", ">"}:
         return None
@@ -656,7 +645,6 @@ def _hook_rev(text: str) -> str:
 
 
 def _ruff_hook(root: Path) -> Hook:
-    """Read the rev, exclude pattern and arguments of the ruff check hook, and what it could not read."""
     path = root / ".pre-commit-config.yaml"
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     lines = text.splitlines()
@@ -684,7 +672,6 @@ def _ruff_hook(root: Path) -> Hook:
 
 
 def _split_ignores(args: tuple[str, ...]) -> tuple[list[str], list[str]]:
-    """Split hook arguments into the rules they ignore and the other arguments, without the fix flags."""
     ignored: list[str] = []
     rest: list[str] = []
     remaining = iter(args)
@@ -723,7 +710,6 @@ def _ruff_json(ruff: list[str], root: Path, flags: list[str], files: list[str]) 
 
 
 def _toml(value: object) -> str:
-    """Write a value read from a TOML file back as TOML: JSON scalars and lists, inline tables, ISO dates and times."""
     if isinstance(value, dict):
         return "{" + ", ".join(f"{json.dumps(key)} = {_toml(item)}" for key, item in value.items()) + "}"
     if isinstance(value, list):
@@ -745,13 +731,11 @@ def _relative(root: Path, name: str) -> str:
 
 
 def _rule_names(ruff: list[str]) -> dict[str, str]:
-    """Map each rule name to its code, so a rule counts once however a configuration names it."""
     output = subprocess.run([*ruff, "rule", "--all", "--output-format", "json"], capture_output=True, check=True)
     return {rule["name"]: rule["code"] for rule in json.loads(output.stdout) if rule.get("code")}
 
 
 def _ruff_tally(tally: Tally, root: Path, files: list[str], ruff: list[str], pyproject: dict) -> None:
-    """Count the findings suppressions hide, the project-wide ignores and the paths ruff does not check."""
     hook = _ruff_hook(root)
     hook_ignores, hook_args = _split_ignores(hook.args)
     candidates = [
@@ -819,7 +803,6 @@ def _ruff_tally(tally: Tally, root: Path, files: list[str], ruff: list[str], pyp
 
 
 def _heki_rule(word: str) -> str:
-    """Return the code of a heki rule named by its code or its name, else the word as written."""
     return word.upper() if HEKI_CODE.fullmatch(word) else HEKI_RULES.get(word.lower(), word)
 
 
@@ -929,7 +912,6 @@ def _node_sites(node: ast.AST, casts: set[str]) -> list[tuple[str, int]]:
 
 
 def _source_sites(data: bytes) -> list[tuple[str, int]]:
-    """Return the hatch comments (by tokenize) and hatch calls (by ast) of one file, none where it does not parse."""
     text = data.decode("utf-8", "replace")
     try:
         comments = (
@@ -988,7 +970,6 @@ def scope_walk_sites(text: str, path: str) -> list[int]:
 
 
 def comment_sites(model: SourceModule) -> tuple[list[int], list[int]]:
-    """Return the lines of the plain comments and of the to-do comments of a module (directives are neither)."""
     directives = {item.line for item in model.suppressions()}
     plain: list[int] = []
     todo: list[int] = []
@@ -1001,7 +982,6 @@ def comment_sites(model: SourceModule) -> tuple[list[int], list[int]]:
 
 
 def _comment_tally(tally: Tally, root: Path, files: list[str]) -> None:
-    """Count the plain and to-do comments of the package, through the source model."""
     for path in files:
         if not path.endswith((".py", ".pyi")) or path.startswith(UNCHECKED) or _area(path) not in PLAIN_COMMENT_AREAS:
             continue
@@ -1214,7 +1194,6 @@ def _stored_build_tally(tally: Tally, root: Path) -> None:
 
 
 def _config_tally(tally: Tally, root: Path, pyproject: dict) -> None:
-    """Count the configuration entries and allowlist entries that switch a check off."""
     tool = pyproject.get("tool", {})
     coverage = tool.get("coverage", {})
     for section, name, key in (
@@ -1255,7 +1234,6 @@ def _config_tally(tally: Tally, root: Path, pyproject: dict) -> None:
 
 
 def _stored_lines(path: Path) -> list[str] | None:
-    """Return a stored list of strings, or None where the file is missing or holds anything else."""
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -1356,15 +1334,7 @@ def _named_output_tally(tally: Tally, root: Path) -> None:
                 tally.add("named-stored-output@tests", sidecar.relative_to(root).as_posix())
 
 
-def _import_cycle_tally(tally: Tally, root: Path, files: list[str]) -> None:
-    """Count the modules on the import cycles of ``scripts`` among the tree's files."""
-    for key, found in import_cycles(root, files).items():
-        for path, line in (site for cycle in found for site in cycle):
-            tally.add(key, path, line)
-
-
 def _source_rule_tally(tally: Tally, root: Path, files: list[str]) -> None:
-    """Count the sites of every source rule that runs without a base, in the Python files of the tree."""
     tree = SourceTree(root, frozenset(files))
     findings = run_source_rules(tree, SOURCE_RULES, None)
     for finding in (finding for found in findings.values() for finding in found):
@@ -1374,7 +1344,6 @@ def _source_rule_tally(tally: Tally, root: Path, files: list[str]) -> None:
 
 
 def _candidate_lines(base_root: Path, head_root: Path) -> list[str]:
-    """List the candidates of the base-relative source rules for the head against the base; they never fail."""
     models: Models = {}
     head = SourceTree(head_root, frozenset(_tree_files(head_root)), models)
     findings = run_source_rules(head, REPORTED_RULES, SourceTree(base_root, models=models))
@@ -1413,7 +1382,6 @@ def count_tree(
     _config_tally(tally, root, pyproject)
     _stored_list_tally(tally, root, historical=historical)
     _named_output_tally(tally, root)
-    _import_cycle_tally(tally, root, files)
     _source_rule_tally(tally, root, files)
     return tally
 
@@ -1428,7 +1396,6 @@ def _rises(
     approvals: Approvals,
     judging: Judging,
 ) -> list[str]:
-    """Return the keys that rose, the absolute ones whenever they hold a site, the others beyond their approval."""
     base_totals, head_totals = _totals(base), _totals(head)
     return [
         key
@@ -1560,7 +1527,6 @@ def _rise_lines(
     sites: dict[str, list[int]],
     judging: Judging,
 ) -> list[str]:
-    """Describe one key that rose: its totals, how to fix it, and each file whose count rose with its sites."""
     before, after = sum(base.get(key, {}).values()), sum(head[key].values())
     absolute = key in judging.absolute
     if absolute:
@@ -1621,7 +1587,6 @@ def _code_is_unchanged(base_root: Path, head_root: Path) -> bool:
 
 
 def _same_file(base: Path, head: Path) -> bool:
-    """Return whether two paths hold equal bytes, or neither is a file."""
     if base.is_file() and head.is_file():
         return base.read_bytes() == head.read_bytes()
     return base.is_file() == head.is_file()
@@ -1651,7 +1616,6 @@ def _report_copy(
 
 
 def _advice(key: str) -> str:
-    """Return how to fix a key that rose: the help of its heki boundary kind, else the advice of the key or its kind."""
     prefix = heki_boundary_key("EFF201", "")
     if key.startswith(prefix) and (kind := key.removeprefix(prefix)) in BOUNDARY_KINDS:
         return boundary_help(kind)
@@ -1659,12 +1623,10 @@ def _advice(key: str) -> str:
 
 
 def _unreadable_advice(key: str) -> str:
-    """Return how to fix an unreadable setting: the advice of its key, else of its family, else the general one."""
     return ADVICE.get(f"unreadable-{key}", ADVICE.get(f"unreadable-{key.partition(':')[0]}", ADVICE["unreadable"]))
 
 
 def _unreadable_lines(counts: dict[str, dict[str, int]]) -> list[str]:
-    """Describe the settings the counter could not read: what they hide cannot be counted, so they always fail."""
     return [
         line
         for key, files in counts.items()
@@ -1896,7 +1858,6 @@ def _pin_note(root: Path, ruff: list[str]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Print the escape-hatch counts, or their changes against a base revision."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", help="git revision whose counts are the budget")
     parser.add_argument("--enforce", action="store_true", help="exit 1 when a key rose")

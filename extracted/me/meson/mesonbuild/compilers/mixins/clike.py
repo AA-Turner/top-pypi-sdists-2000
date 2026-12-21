@@ -11,7 +11,6 @@ of this is to have mixin's, which are classes that are designed *not* to be
 standalone, they only work through inheritance.
 """
 
-import collections
 import functools
 import glob
 import itertools
@@ -26,7 +25,7 @@ from ... import arglist
 from ... import mesonlib
 from ... import mlog
 from ...linkers.linkers import GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker
-from ...mesonlib import LibType
+from ...mesonlib import as_posix, LibType
 from .. import compilers
 from ..compilers import CompileCheckMode
 from .visualstudio import VisualStudioLikeCompiler
@@ -64,7 +63,6 @@ class CLikeCompilerArgs(arglist.CompilerArgs):
     # NOTE: not thorough. A list of potential corner cases can be found in
     # https://github.com/mesonbuild/meson/pull/4593#pullrequestreview-182016038
     dedup1_prefixes = ('-l', '-Wl,-l', '-Wl,-rpath,', '-Wl,-rpath-link,')
-    dedup1_suffixes = ('.lib', '.dll', '.so', '.dylib', '.a')
     dedup1_args = ('-c', '-S', '-E', '-pipe', '-pthread', '-Wl,--export-dynamic')
 
     def to_native(self, copy: bool = False) -> T.List[str]:
@@ -276,12 +274,6 @@ class CLikeCompiler(Compiler):
     def gen_import_library_args(self, implibname: str) -> T.List[str]:
         return self.linker.import_library_args(implibname)
 
-    def _sanity_check_mode(self) -> CompileCheckMode:
-        # Cross-compiling is hard. For example, you might need -nostdlib, or to pass --target, etc.
-        if self.is_cross and not self.environment.has_exe_wrapper():
-            return CompileCheckMode.COMPILE
-        return CompileCheckMode.LINK
-
     def _sanity_check_compile_args(self, sourcename: str, binname: str
                                    ) -> T.Tuple[T.List[str], T.List[str]]:
         # _get_basic_compiler_args() already adds c_args/c_link_args (or
@@ -290,14 +282,12 @@ class CLikeCompiler(Compiler):
         # arguments before the /link that linker_to_compiler_args() inserts.
         mode = self._sanity_check_mode()
         b_cargs, b_largs = self._get_basic_compiler_args(mode)
-        cargs = self.exelist_no_ccache + self.get_output_args(binname) + [sourcename] + b_cargs
+        cargs = self.exelist_no_ccache + \
+            self.get_compiler_check_args(CompileCheckMode.COMPILE) + \
+            self.get_output_args_for_mode(binname, mode) + \
+            [sourcename] + \
+            b_cargs
         if mode is CompileCheckMode.COMPILE:
-            # We aren't linking in this invocation (and can't run the result
-            # without an exe wrapper anyway), so don't pass any link-only
-            # arguments to a compile-only command. Some compilers add fixed
-            # flags (e.g. MSVC-style compilers always prepend /link) even
-            # when there is nothing to link, which would otherwise end up
-            # unused/misplaced in a compile-only invocation.
             return cargs, []
 
         largs = self.linker_to_compiler_args(b_largs)
@@ -395,19 +385,15 @@ class CLikeCompiler(Compiler):
 
         if dependencies is None:
             dependencies = []
-        elif not isinstance(dependencies, collections.abc.Iterable):
-            # TODO: we want to ensure the front end does the listifing here
-            dependencies = [dependencies]
         # Collect compiler arguments
         cargs: arglist.CompilerArgs = self.compiler_args()
         largs: T.List[str] = []
         for d in dependencies:
             # Add compile flags needed by dependencies
             cargs += d.get_compile_args()
-            system_incdir = d.get_include_type() == 'system'
             for i in d.get_include_dirs():
                 for idir in i.abs_string_list(self.environment.get_source_dir(), self.environment.get_build_dir()):
-                    cargs.extend(self.get_include_args(idir, system_incdir))
+                    cargs.extend(self.get_include_args(idir, i.is_system))
             if mode is CompileCheckMode.LINK:
                 # Add link flags needed to find dependencies
                 largs += d.get_link_args()
@@ -467,7 +453,7 @@ class CLikeCompiler(Compiler):
         # If no bounds are given, compute them in the limit of int32
         maxint = 0x7fffffff
         minint = -0x80000000
-        if not isinstance(low, int) or not isinstance(high, int):
+        if low is None or high is None:
             if self._compile_int(f'{expression} >= 0', prefix, extra_args, dependencies):
                 low = cur = 0
                 while self._compile_int(f'{expression} > {cur}', prefix, extra_args, dependencies):
@@ -891,14 +877,23 @@ class CLikeCompiler(Compiler):
         and then searching the binary for the string,
         '''
         symbol_name = b'meson_uscore_prefix'
-        code = '''#ifdef __cplusplus
-        extern "C" {
-        #endif
-        void ''' + symbol_name.decode() + ''' (void) {}
-        #ifdef __cplusplus
-        }
-        #endif
-        '''
+        if self.language == 'fortran':
+            code = f'''      real function {symbol_name.decode()}()
+                  {symbol_name.decode()} = 0
+                  return
+                  end
+            '''
+        elif self.language in {'c', 'cpp'}:
+            code = '''#ifdef __cplusplus
+            extern "C" {
+            #endif
+            void ''' + symbol_name.decode() + ''' (void) {}
+            #ifdef __cplusplus
+            }
+            #endif
+            '''
+        else:
+            raise RuntimeError(f'Underscore prefix check not implemented for {self.language}')
         args = self.get_compiler_check_args(CompileCheckMode.COMPILE)
         n = '_symbols_have_underscore_prefix_searchbin'
         with self._build_wrapper(code, extra_args=args, mode=CompileCheckMode.COMPILE, want_output=True) as p:
@@ -965,7 +960,7 @@ class CLikeCompiler(Compiler):
 
     def symbols_have_underscore_prefix(self) -> bool:
         '''
-        Check if the compiler prefixes an underscore to global C symbols
+        Check if the compiler prefixes an underscore to global C or Fortran symbols
         '''
         # First, try to query the compiler directly
         result = self._symbols_have_underscore_prefix_define()
@@ -994,12 +989,9 @@ class CLikeCompiler(Compiler):
             # For static libs, `_s' is used instead of `_dll'.
             for s in suffixes:
                 dot = '' if s.startswith(('_dll.', '_s.')) else '.'
-                for p in prefixes:
-                    patterns.append(p + '{}' + dot + s)
+                patterns.extend(p + '{}' + dot + s for p in prefixes)
             return patterns
-        for p in prefixes:
-            for s in suffixes:
-                patterns.append(p + '{}.' + s)
+        patterns.extend(p + '{}.' + s for p in prefixes for s in suffixes)
         if shared and self.info.is_openbsd():
             # Shared libraries on OpenBSD can be named libfoo.so.X.Y:
             # https://www.openbsd.org/faq/ports/specialtopics.html#SharedLibs
@@ -1008,8 +1000,7 @@ class CLikeCompiler(Compiler):
             # is expensive. It's wrong in many edge cases, but it will match
             # correctly-named libraries and hopefully no one on OpenBSD names
             # their files libfoo.so.9a.7b.1.0
-            for p in prefixes:
-                patterns.append(p + '{}.so.[0-9]*.[0-9]*')
+            patterns.extend(p + '{}.so.[0-9]*.[0-9]*' for p in prefixes)
         return patterns
 
     def get_library_naming(self, libtype: LibType, strict: bool = False) -> T.Tuple[str, ...]:
@@ -1125,6 +1116,9 @@ class CLikeCompiler(Compiler):
     def _find_library_real(self, libname: str, extra_dirs: T.List[str], code: str, libtype: LibType,
                            lib_prefix_warning: bool, ignore_system_dirs: bool,
                            skip_link_check: bool = False) -> T.Optional[T.List[str]]:
+        largs = self.get_allow_undefined_link_args()
+        lcargs = self.linker_to_compiler_args(largs)
+
         # First try if we can just add the library as -l.
         # Gcc + co seem to prefer builtin lib dirs to -L dirs.
         # Only try to find std libs if no extra dirs specified.
@@ -1133,10 +1127,7 @@ class CLikeCompiler(Compiler):
         if ((not extra_dirs and libtype is LibType.PREFER_SHARED) or
                 libname in self.internal_libs):
             cargs = ['-l' + libname]
-            largs = self.get_allow_undefined_link_args()
-            extra_args = cargs + self.linker_to_compiler_args(largs)
-
-            if self.links(code, extra_args=extra_args, disable_cache=True)[0]:
+            if self.links(code, extra_args=cargs + lcargs, disable_cache=True)[0]:
                 return cargs
             # Don't do a manual search for internal libs
             if libname in self.internal_libs:
@@ -1155,8 +1146,6 @@ class CLikeCompiler(Compiler):
         except (mesonlib.MesonException, KeyError): # TODO evaluate if catching KeyError is wanted here
             elf_class = 0
         # Search in the specified dirs, and then in the system libraries
-        largs = self.get_allow_undefined_link_args()
-        lcargs = self.linker_to_compiler_args(largs)
         for d in itertools.chain(extra_dirs, [] if ignore_system_dirs else self.get_library_dirs(elf_class)):
             for p in patterns:
                 trials = self._get_trials_from_pattern(p, d, libname)
@@ -1213,7 +1202,7 @@ class CLikeCompiler(Compiler):
                     continue
                 if libname.startswith('lib') and trial_result.startswith(libname) and lib_prefix_warning:
                     mlog.warning(f'find_library({libname!r}) starting in "lib" only works by accident and is not portable')
-                return [Path(trial_result).as_posix()]
+                return [as_posix(trial_result)]
         return None
 
     def _find_library_impl(self, libname: str, extra_dirs: T.List[str], code: str, libtype: LibType,
@@ -1222,8 +1211,6 @@ class CLikeCompiler(Compiler):
         # These libraries are either built-in or invalid
         if libname in self.ignore_libs:
             return []
-        if isinstance(extra_dirs, str):
-            extra_dirs = [extra_dirs]
         key = (tuple(self.exelist), libname, tuple(extra_dirs), code, libtype, ignore_system_dirs, skip_link_check)
         if key not in self.find_library_cache:
             value = self._find_library_real(libname, extra_dirs, code, libtype, lib_prefix_warning, ignore_system_dirs, skip_link_check)
@@ -1282,8 +1269,6 @@ class CLikeCompiler(Compiler):
 
     def _find_framework_impl(self, name: str, extra_dirs: T.List[str],
                              allow_system: bool) -> T.Optional[T.List[str]]:
-        if isinstance(extra_dirs, str):
-            extra_dirs = [extra_dirs]
         key = (tuple(self.exelist), name, tuple(extra_dirs), allow_system)
         if key in self.find_framework_cache:
             value = self.find_framework_cache[key]
@@ -1313,7 +1298,7 @@ class CLikeCompiler(Compiler):
 
     def thread_flags(self) -> T.List[str]:
         # TODO: does this belong here or in GnuLike or maybe PosixLike?
-        if self.info.is_haiku() or self.info.is_darwin():
+        if self.info.is_haiku() or self.info.is_darwin() or self.info.is_qnx():
             return []
         if self.info.is_os2():
             return ['-lpthread']

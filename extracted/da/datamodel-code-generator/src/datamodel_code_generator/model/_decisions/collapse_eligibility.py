@@ -17,14 +17,6 @@ from typing import Literal, TypeAlias, final
 
 from datamodel_code_generator._records import record
 
-__all__ = [
-    "CollapseSiteFacts",
-    "KeepRule",
-    "LaterHolderFacts",
-    "keeps_root_model_named",
-    "later_holders_follow",
-]
-
 KeepRule: TypeAlias = Literal[
     "no-root-field",
     "type-override",
@@ -125,7 +117,6 @@ class CollapseSiteFacts:
 
 
 def keeps_root_model_named(facts: CollapseSiteFacts, /) -> KeepRule | None:  # noqa: PLR0911
-    """Return the rule that keeps the root model named at a site, or None when collapse inlines it there."""
     if not facts.has_root_field:
         return "no-root-field"
     if facts.type_overridden:

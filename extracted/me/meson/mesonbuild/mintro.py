@@ -10,16 +10,14 @@ tests and so on. All output is in JSON for simple parsing.
 Currently only works for the Ninja backend. Others use generated
 project files and don't need this info."""
 
-from contextlib import redirect_stdout
 import dataclasses
 import itertools
 import json
 import os
 from pathlib import Path, PurePath
-import sys
 import typing as T
 
-from . import build, environment, mesonlib, options, coredata as cdata
+from . import build, environment, mesonlib, mlog, options, coredata as cdata
 from .ast import IntrospectionInterpreter, AstConditionLevel, AstIDGenerator, AstIndentationGenerator, AstJSONPrinter
 from .backend import backends
 from .interpreterbase import UnknownValue
@@ -188,7 +186,7 @@ def list_targets(coredata: cdata.CoreData, builddata: build.Build, backend: back
             'extra_files': [os.path.normpath(os.path.join(src_dir, x.subdir, x.fname)) for x in target.extra_files],
             'subproject': target.subproject or None,
             'dependencies': [d.name for d in getattr(target, 'external_deps', [])],
-            'depends': [lib.get_id() for lib in getattr(target, 'dependencies', [])]
+            'depends': list(backend.get_target_deps({idname: target})),
         }
 
         vs_module_defs = getattr(target, 'vs_module_defs', None)
@@ -208,7 +206,7 @@ def list_targets(coredata: cdata.CoreData, builddata: build.Build, backend: back
     return tlist
 
 def list_buildoptions(coredata: cdata.CoreData, builddata: build.Build, backend: backends.Backend) -> T.List[T.Dict[str, T.Union[str, bool, int, T.List[str]]]]:
-    return _list_buildoptions(coredata)
+    return _list_buildoptions(coredata, sorted(coredata.initialized_subprojects - {''}))
 
 def list_buildoptions_from_source(intr: IntrospectionInterpreter) -> T.List[T.Dict[str, T.Union[str, bool, int, T.List[str]]]]:
     subprojects = [i['name'] for i in intr.project_data['subprojects']]
@@ -216,7 +214,20 @@ def list_buildoptions_from_source(intr: IntrospectionInterpreter) -> T.List[T.Di
 
 def _list_buildoptions(coredata: cdata.CoreData, subprojects: T.Optional[T.List[str]] = None) -> T.List[T.Dict[str, T.Union[str, bool, int, T.List[str]]]]:
     optlist: T.List[T.Dict[str, T.Union[str, bool, int, T.List[str]]]] = []
-    subprojects = subprojects or []
+    subprojects = sorted(subprojects or [])
+
+    def add_subproject_keys(opts: options.MutableKeyedOptionDictType,
+                            replicate_non_yielding: bool = False) -> options.MutableKeyedOptionDictType:
+        # Add a row per subproject for options that can differ from the
+        # top-level value there: non-yielding ones (if requested) and any
+        # with a per-subproject value (augment) actually set.
+        ret = dict(opts)
+        for k, v in opts.items():
+            for s in subprojects:
+                sk = k.evolve(subproject=s)
+                if (replicate_non_yielding and not v.yielding) or sk in coredata.optstore.augments:
+                    ret[sk] = v
+        return ret
 
     dir_option_names = set(options.BUILTIN_DIR_OPTIONS)
     test_option_names = {OptionKey('errorlogs'),
@@ -232,13 +243,18 @@ def _list_buildoptions(coredata: cdata.CoreData, subprojects: T.Optional[T.List[
             test_options[k] = v
         elif coredata.optstore.is_builtin_option(k):
             core_options[k] = v
-            if not v.yielding:
-                for s in subprojects:
-                    core_options[k.evolve(subproject=s)] = v
+    core_options = add_subproject_keys(core_options, replicate_non_yielding=True)
 
     def add_keys(opts: T.Union[options.MutableKeyedOptionDictType, options.OptionStore], section: str) -> None:
         for key, opt in sorted(opts.items()):
-            optdict = {'name': str(key), 'value': opt.value, 'section': section,
+            # Replicated per-subproject keys resolve through augments and
+            # yielding to report the value in effect for that subproject.
+            # Project options keep their stored value as before.
+            if key.subproject and not coredata.optstore.is_project_option(key):
+                value = coredata.optstore.get_value_for(key)
+            else:
+                value = opt.value
+            optdict = {'name': str(key), 'value': value, 'section': section,
                        'machine': key.machine.get_lower_case_name() if coredata.optstore.is_per_machine_option(key) else 'any'}
             if isinstance(opt, options.UserStringOption):
                 typestr = 'string'
@@ -269,9 +285,9 @@ def _list_buildoptions(coredata: cdata.CoreData, subprojects: T.Optional[T.List[
 
     add_keys(core_options, 'core')
     add_keys({k: v for k, v in coredata.optstore.items() if coredata.optstore.is_backend_option(k)}, 'backend')
-    add_keys({k: v for k, v in coredata.optstore.items() if coredata.optstore.is_base_option(k)}, 'base')
+    add_keys(add_subproject_keys({k: v for k, v in coredata.optstore.items() if coredata.optstore.is_base_option(k)}), 'base')
     add_keys(
-        {k: v for k, v in sorted(coredata.optstore.items(), key=lambda i: i[0].machine) if coredata.optstore.is_compiler_option(k)},
+        add_subproject_keys({k: v for k, v in sorted(coredata.optstore.items(), key=lambda i: i[0].machine) if coredata.optstore.is_compiler_option(k)}),
         'compiler',
     )
     add_keys(dir_options, 'directory')
@@ -298,7 +314,7 @@ def find_buildsystem_files_list(src_dir: str) -> T.List[str]:
 
 def list_buildsystem_files(coredata: cdata.CoreData, builddata: build.Build, backend: backends.Backend) -> T.List[str]:
     src_dir = builddata.environment.get_source_dir()
-    filelist = [PurePath(src_dir, x).as_posix() for x in builddata.def_files]
+    filelist = [mesonlib.as_posix(src_dir, x) for x in builddata.def_files]
     return filelist
 
 def list_compilers(coredata: cdata.CoreData, builddata: build.Build, backend: backends.Backend) -> T.Dict[str, T.Dict[str, T.Dict[str, str]]]:
@@ -369,15 +385,8 @@ def get_test_list(testdata: T.List[backends.TestSerialisation]) -> T.List[T.Dict
     result: T.List[T.Dict[str, T.Union[str, int, T.List[str], T.Dict[str, str]]]] = []
     for t in testdata:
         to: T.Dict[str, T.Union[str, int, T.List[str], T.Dict[str, str]]] = {}
-        if isinstance(t.fname, str):
-            fname = [t.fname]
-        else:
-            fname = t.fname
-        to['cmd'] = fname + t.cmd_args
-        if isinstance(t.env, mesonlib.EnvironmentVariables):
-            to['env'] = t.env.get_env({})
-        else:
-            to['env'] = t.env
+        to['cmd'] = t.fname + t.cmd_args
+        to['env'] = t.env.get_env({}) if t.env else {}
         to['name'] = t.name
         to['workdir'] = t.workdir
         to['timeout'] = t.timeout
@@ -409,13 +418,16 @@ def list_machines(coredata: cdata.CoreData, builddata: build.Build, backend: bac
     return machines
 
 def list_projinfo(coredata: cdata.CoreData, builddata: build.Build, backend: backends.Backend) -> T.Dict[str, T.Union[str, T.List[str], T.List[T.Dict[str, str]]]]:
+    meson_version = mesonlib.project_meson_versions['']
     result: T.Dict[str, T.Union[str, T.List[str], T.List[T.Dict[str, str]]]] = {
         'version': builddata.project_version,
         'descriptive_name': builddata.project_name,
         'license': builddata.dep_manifest[builddata.project_name].license,
         'license_files': [f[1].fname for f in builddata.dep_manifest[builddata.project_name].license_files],
         'subproject_dir': builddata.subproject_dir,
+        'meson_version': str(meson_version) if isinstance(meson_version, mesonlib.Range) else None,
     }
+
     subprojects = []
     seen = set([''])
     for k, build_proj in itertools.chain(builddata.projects.host.items(),
@@ -446,7 +458,21 @@ def list_projinfo_from_source(intr: IntrospectionInterpreter) -> T.Dict[str, T.U
     intr.project_data['subproject_dir'] = intr.subproject_dir
     return intr.project_data
 
-def print_results(options: argparse.Namespace, results: T.Sequence[T.Tuple[str, T.Union[dict, T.List[T.Any]]]], indent: T.Optional[int]) -> int:
+def list_minver(coredata: cdata.CoreData, builddata: build.Build, backend: backends.Backend) -> T.Optional[str]:
+    mesonmin = mesonlib.project_meson_versions['']
+    if isinstance(mesonmin, mesonlib.Range) and mesonmin.min and mesonmin.min_eq:
+        return str(mesonmin.min)
+    return None
+
+def list_minver_from_source(intr: IntrospectionInterpreter) -> T.Optional[str]:
+    minver = intr.project_data.get('meson_version')
+    if minver:
+        r = mesonlib.version_check_to_range([minver])
+        if r.min and r.min_eq:
+            return str(r.min)
+    return None
+
+def print_results(options: argparse.Namespace, results: T.Sequence[T.Tuple[str, T.Union[dict, T.List[T.Any], str]]], indent: T.Optional[int]) -> int:
     if not results and not options.force_dict:
         print('No command specified')
         return 1
@@ -477,8 +503,8 @@ def load_info_file(infodir: str, kind: T.Optional[str] = None) -> T.Any:
 @dataclasses.dataclass
 class IntroCommand:
     desc: str
-    func: T.Optional[T.Callable[[cdata.CoreData, build.Build, backends.Backend], T.Union[dict, list]]] = None
-    no_bd: T.Optional[T.Callable[[IntrospectionInterpreter], T.Union[dict, list]]] = None
+    func: T.Optional[T.Callable[[cdata.CoreData, build.Build, backends.Backend], T.Union[dict, list, str]]] = None
+    no_bd: T.Optional[T.Callable[[IntrospectionInterpreter], T.Union[dict, list, str]]] = None
 
     def __post_init__(self) -> None:
         self.desc += '.'
@@ -495,6 +521,7 @@ INTRO_TYPES: T.Mapping[str, IntroCommand] = {
     'install_plan': IntroCommand('List all installed files and directories with their details', func=list_install_plan),
     'machines': IntroCommand('Information about host, build, and target machines', func=list_machines),
     'projectinfo': IntroCommand('Information about projects', func=list_projinfo, no_bd=list_projinfo_from_source),
+    'minimum_meson_version': IntroCommand('List minimum required meson version', func=list_minver, no_bd=list_minver_from_source),
     'targets': IntroCommand('List top level targets', func=list_targets, no_bd=list_targets_from_source),
     'tests': IntroCommand('List all unit tests', func=list_tests),
 }
@@ -522,20 +549,27 @@ def run(options: argparse.Namespace) -> int:
     if options.builddir is not None:
         datadir = os.path.join(options.builddir, datadir)
     indent = 4 if options.indent else None
-    results: T.List[T.Tuple[str, T.Union[dict, T.List[T.Any]]]] = []
+    result: T.Union[dict, T.List[T.Any], T.Optional[str]] = None
+    results: T.List[T.Tuple[str, T.Union[dict, T.List[T.Any], str]]] = []
+
+    # Make sure that log entries in other parts of meson don't interfere with the JSON output
+    mlog.redirect(True)
 
     # TODO: This if clause is undocumented.
     if os.path.basename(options.builddir) == environment.build_filename:
         sourcedir = '.' if options.builddir == environment.build_filename else options.builddir[:-len(environment.build_filename)]
-        # Make sure that log entries in other parts of meson don't interfere with the JSON output
-        with redirect_stdout(sys.stderr):
-            backend = backends.get_backend_from_name(options.backend)
-            intr = IntrospectionInterpreter(sourcedir, '', backend.name, visitors = [AstIDGenerator(), AstIndentationGenerator(), AstConditionLevel()])
-            intr.analyze()
+        backend = backends.get_backend_from_name(options.backend)
+        intr = IntrospectionInterpreter(sourcedir, '', backend.name, visitors = [AstIDGenerator(), AstIndentationGenerator(), AstConditionLevel()])
+        intr.analyze()
 
         for key, val in INTRO_TYPES.items():
             if (not options.all and not getattr(options, key, False)) or not val.no_bd:
                 continue
+            if not options.all and key == 'minimum_meson_version':
+                result = INTRO_TYPES['minimum_meson_version'].no_bd(intr)
+                if result:
+                    print(result)
+                return 0
             results += [(key, val.no_bd(intr))]
         return print_results(options, results, indent)
 
@@ -544,20 +578,20 @@ def run(options: argparse.Namespace) -> int:
         intro_vers = raw.get('introspection', {}).get('version', {}).get('full', '0.0.0')
     except FileNotFoundError:
         if not os.path.isdir(datadir) or not os.path.isdir(infodir):
-            print('Current directory is not a meson build directory.\n'
-                  'Please specify a valid build dir or change the working directory to it.')
+            mlog.error('Current directory is not a meson build directory.\n'
+                       'Please specify a valid build dir or change the working directory to it.')
         else:
-            print('Introspection file {} does not exist.\n'
-                  'It is also possible that the build directory was generated with an old\n'
-                  'meson version. Please regenerate it in this case.'.format(get_info_file(infodir)))
+            mlog.error('Introspection file {} does not exist.\n'
+                       'It is also possible that the build directory was generated with an old\n'
+                       'meson version. Please regenerate it in this case.'.format(get_info_file(infodir)))
         return 1
 
     vers_to_check = get_meson_introspection_required_version()
     for i in vers_to_check:
         if not mesonlib.version_compare(intro_vers, i):
-            print('Introspection version {} is not supported. '
-                  'The required version is: {}'
-                  .format(intro_vers, ' and '.join(vers_to_check)))
+            mlog.error('Introspection version {} is not supported. '
+                       'The required version is: {}'
+                       .format(intro_vers, ' and '.join(vers_to_check)))
             return 1
 
     # Extract introspection information from JSON
@@ -567,16 +601,22 @@ def run(options: argparse.Namespace) -> int:
         if not options.all and not getattr(options, i, False):
             continue
         try:
+            if not options.all and i == 'minimum_meson_version':
+                result = load_info_file(infodir, i)
+                if result:
+                    print(result)
+                return 0
+
             results += [(i, load_info_file(infodir, i))]
         except FileNotFoundError:
-            print('Introspection file {} does not exist.'.format(get_info_file(infodir, i)))
+            mlog.error('Introspection file {} does not exist.'.format(get_info_file(infodir, i)))
             return 1
 
     return print_results(options, results, indent)
 
 updated_introspection_files: T.List[str] = []
 
-def write_intro_info(intro_info: T.Sequence[T.Tuple[str, T.Union[dict, T.List[T.Any]]]], info_dir: str) -> None:
+def write_intro_info(intro_info: T.Sequence[T.Tuple[str, T.Union[dict, T.List[T.Any], str]]], info_dir: str) -> None:
     for kind, data in intro_info:
         out_file = os.path.join(info_dir, f'intro-{kind}.json')
         tmp_file = os.path.join(info_dir, 'tmp_dump.json')
@@ -588,7 +628,7 @@ def write_intro_info(intro_info: T.Sequence[T.Tuple[str, T.Union[dict, T.List[T.
 
 def generate_introspection_file(builddata: build.Build, backend: backends.Backend) -> None:
     coredata = builddata.environment.get_coredata()
-    intro_info: T.List[T.Tuple[str, T.Union[dict, T.List[T.Any]]]] = []
+    intro_info: T.List[T.Tuple[str, T.Union[dict, T.List[T.Any], str]]] = []
 
     for key, val in INTRO_TYPES.items():
         if not val.func:

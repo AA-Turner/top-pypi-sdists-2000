@@ -295,7 +295,21 @@ def test_recommend_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
         pytest.param("avro_messages.yaml", [], id="asyncapi-avro-messages"),
         pytest.param("avro_shared_names.yaml", [], id="asyncapi-avro-shared-names"),
         pytest.param("avro_merged_names.yaml", [], id="asyncapi-avro-merged-names"),
+        pytest.param("events_bindings_and_traits.yaml", [], id="asyncapi-bindings-and-traits"),
+        pytest.param("events_replies_v3.yaml", [], id="asyncapi-replies-v3"),
+        pytest.param("events_converted_payloads.yaml", [], id="asyncapi-converted-payloads"),
+        pytest.param("events_shared_payload.yaml", [], id="asyncapi-shared-payload"),
+        pytest.param("events_avro_component_v3.yaml", [], id="asyncapi-avro-component-v3"),
+        pytest.param(
+            "events_shared_payload.yaml", ["--merge-message-trait-headers"], id="asyncapi-merged-trait-headers"
+        ),
+        pytest.param("enums_outside_components.yaml", [], id="openapi-enums-outside-components"),
+        pytest.param("property_of_shared_schema.yaml", [], id="openapi-property-of-shared-schema"),
+        pytest.param(
+            "enums_outside_components.yaml", ["--openapi-scopes", "api"], id="openapi-enums-outside-components-api"
+        ),
         pytest.param("schema_key_component.yaml", [], id="openapi-schema-key-component"),
+        pytest.param("schema_key_reference.yaml", [], id="openapi-schema-key-reference"),
         pytest.param(
             "parameters_ignored_headers.yaml", ["--openapi-scopes", "api"], id="parameters-ignored-headers-api"
         ),
@@ -390,7 +404,7 @@ def test_recommend_options_for_schemas(
 ) -> None:
     """Recommend options for each supported schema format, keeping the options the command sets.
 
-    Of OpenAPI, what counts is what a generation of the configuration parses, by the parser's record of it.
+    Of OpenAPI and AsyncAPI, what counts is what a generation of the configuration parses, by the parser's record.
     Optional validation and policy options are listed apart from the command, unless the command sets them.
     Keywords beside a ``$ref`` count where the document's version applies them (not in draft-07), and a
     patternProperties map with one pattern and no other keys needs no validators. A path item, a request body and a
@@ -401,7 +415,11 @@ def test_recommend_options_for_schemas(
     An AsyncAPI schema in Avro, by its own ``schemaFormat`` or its message's, counts as the JSON Schema generation
     converts it to: its root as the schema, and the named types it reaches as components, apart from those of another
     document and from a component of the same name, unless generation merges them into one class: a named type that
-    another converted document defines alike and whose referenced types are alike too counts once.
+    another converted document defines alike and whose referenced types are alike too counts once. The types of an XML
+    Schema or Protocol Buffers payload count as components too. Of AsyncAPI, the schemas of bindings, traits, channel
+    parameters and replies count as a payload does, each once however many messages or operations name them, and the
+    headers --merge-message-trait-headers merges as merged; a payload two messages share by a YAML alias counts for
+    each, as each gets a class. Where one of them, or an OpenAPI body, is an enum itself, it is an inline enum.
     A constraint a const decides counts as redundant on the root schema as it does on any other. The api scope reads the
     operations of a path item as its walk does: the ``query`` operation and ``additionalOperations`` from OpenAPI 3.2,
     and no ``x-`` key of ``paths``; the paths scope reads the methods before OpenAPI 3.2 and an ``x-`` key that holds
@@ -431,7 +449,8 @@ def test_recommend_options_for_schemas(
     content parameter whose schema is a ``$ref`` counts the target generation copies, or with
     ``--keep-content-parameter-refs`` the component the ``$ref`` names, once. A schema generation parses as a model
     outside the components, the target of a reference such as ``#/x-value`` from a component or a body, or of a
-    pointer into a component, counts as the schema it is. A root counts as one whose const decides its type where the
+    pointer into a component, counts as a component, unless it is an inline object or enum of one that counts already,
+    since generation writes one class for both. A root counts as one whose const decides its type where the
     parser's row for it says so, in every input kind and whether the configuration reads the const or leaves the root
     any value (a preset that sets ``--read-const-at-roots`` already sets it): a const object closed by
     ``additionalProperties: false``, or open by ``true`` or a schema, counts; a map of typed values does not. Where
@@ -440,6 +459,118 @@ def test_recommend_options_for_schemas(
     """
     extra = [] if "--preset" in args else ["--target-python-version", "3.14"]
     _recommend(tmp_path, capsys, ["--input", source, *extra, *args], inputs=_inputs(INPUT_PATH / source))
+
+
+@pytest.mark.parametrize(
+    ("source", "args"),
+    [
+        pytest.param("cycle_outside_components.yaml", [], id="cycle"),
+        pytest.param("cycle_outside_components_two_hops.yaml", [], id="cycle-two-hops"),
+        pytest.param("cycle_component_property.yaml", [], id="cycle-component-property"),
+        pytest.param("cycle_inside_namespace.yaml", [], id="cycle-inside-namespace"),
+        pytest.param("cycle_array_body.yaml", ["--openapi-scopes", "schemas", "paths"], id="cycle-body"),
+        pytest.param(
+            "reference_body_outside_components.yaml", ["--openapi-scopes", "schemas", "paths"], id="reference-body"
+        ),
+        pytest.param("shared_variant_tags_outside_components.yaml", [], id="variant"),
+        pytest.param("anchors_outside_components.yaml", [], id="anchors"),
+        pytest.param("anchor_parameters.yaml", ["--openapi-scopes", "api"], id="anchor-parameters-api"),
+        pytest.param("cycle_outside_definitions.json", [], id="json-schema-cycle"),
+        pytest.param("cycle_outside_definitions_two_hops.json", [], id="json-schema-cycle-two-hops"),
+        pytest.param("cycle_definition_property.json", [], id="json-schema-cycle-definition-property"),
+        pytest.param("cycle_inside_definition_namespace.json", [], id="json-schema-cycle-inside-namespace"),
+        pytest.param("cycle_root.json", [], id="json-schema-cycle-root"),
+        pytest.param("cycle_components_in_json_schema.json", [], id="json-schema-cycle-components"),
+        pytest.param("root_property_targets.json", [], id="json-schema-root-properties"),
+        pytest.param("anchor_outside_definitions.yaml", [], id="json-schema-anchor"),
+        pytest.param("query_parameter_filter.yaml", ["--openapi-scopes", "schemas", "paths"], id="parameter"),
+        pytest.param(
+            "query_parameter_filter.yaml",
+            ["--openapi-scopes", "schemas", "paths", "parameters"],
+            id="parameter-parameters",
+        ),
+        pytest.param(
+            "query_parameter_inline_object.yaml", ["--openapi-scopes", "schemas", "paths"], id="parameter-object"
+        ),
+        pytest.param("query_parameter_all_of.yaml", ["--openapi-scopes", "schemas", "paths"], id="parameter-all-of"),
+        pytest.param(
+            "query_parameter_all_of_one_of.yaml", ["--openapi-scopes", "schemas", "paths"], id="parameter-all-of-one-of"
+        ),
+    ],
+)
+def test_recommend_options_follows_references_outside_components(
+    source: str, args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Follow a reference to any schema generation parses, and count each of its places (#8310).
+
+    A cycle of dotted namespaces through a schema outside ``components/schemas``, or through a property of a component,
+    moves classes to ``_internal.py`` as one between components does, so ``--no-treat-dot-as-module`` is recommended;
+    one inside a single namespace moves none. A body is in the root module, as a schema outside the components is, but
+    one that is only a reference gets no class and closes no cycle, and one that is an enum counts as an inline enum.
+    A variant outside the components that two unions tag differently counts like a component. A schema that a YAML
+    anchor puts in two places counts for each, as each gets a class: two extensions, a component and an extension, a
+    property and an extension, and the parameters of two operations.
+
+    Of a JSON Schema, the same holds for a schema outside the definitions, the root included (#8312). A property of the
+    root that a definition refers to is counted once: an inline object or enum as that, any other as a component.
+    Generation writes no class for the query parameters without the ``parameters`` scope, so a parameter that is a
+    reference closes no cycle there (#8313); one that is an inline object, or an allOf of two models, gets a class whose
+    references do.
+    """
+    _recommend(
+        tmp_path,
+        capsys,
+        ["--input", source, *args, "--target-python-version", "3.14"],
+        inputs=_inputs(INPUT_PATH / source),
+    )
+
+
+@pytest.mark.parametrize(
+    ("inputs", "args", "mode"),
+    [
+        pytest.param([INPUT_PATH / "events_inline_trait_headers.yaml"], [], ("quick",), id="asyncapi"),
+        pytest.param(
+            [INPUT_PATH / "events_inline_trait_headers.yaml"], ["--output-format", "json"], ("quick",), id="json"
+        ),
+        pytest.param([INPUT_PATH / "events_inline_trait_headers.yaml"], [], (), id="default-mode"),
+        pytest.param(
+            [INPUT_PATH / "events.yaml", INPUT_PATH / "events_inline_trait_headers.yaml"],
+            ["--diff-against", "events_inline_trait_headers.yaml", "--output", "models.py"],
+            (),
+            id="diff-against",
+        ),
+        pytest.param([DATA_PATH / "openapi" / "ref_sibling_cycle_description.yaml"], [], ("quick",), id="openapi"),
+        pytest.param(
+            [INPUT_PATH / "events_message_headers.yaml", INPUT_PATH / "events_message_headers_previous.yaml"],
+            ["--diff-against", "events_message_headers_previous.yaml", "--output", "models.py"],
+            ("full",),
+            id="diff-against-changes",
+        ),
+        pytest.param(
+            [INPUT_PATH / "events_message_headers_previous.yaml", INPUT_PATH / "events_message_headers.yaml"],
+            ["--diff-against", "events_message_headers.yaml", "--output", "models.py"],
+            ("full",),
+            id="input-without-changes",
+        ),
+    ],
+)
+def test_recommend_options_measures_with_the_preset(
+    inputs: list[Path], args: list[str], mode: tuple[str, ...], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Measure a schema the configuration cannot generate on a generation with the preset, and say so (#8308).
+
+    The counts and the options that follow from them are those of that generation, also in the default mode, which
+    needs the size of the input, and for a --diff-against document. Where only that document stops the current
+    configuration, it stays rejected and the report ends with the changes from its names of the input (#8318); where the
+    input does, there are no names and no such section.
+    """
+    _recommend(
+        tmp_path,
+        capsys,
+        ["--input", inputs[0].name, "--target-python-version", "3.14", *args],
+        inputs=_inputs(*inputs),
+        mode=mode,
+    )
 
 
 def test_recommend_options_reads_consts_at_roots(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -457,7 +588,6 @@ def test_recommend_options_reads_consts_at_roots(tmp_path: Path, capsys: pytest.
 
 
 def test_recommend_options_quotes_arguments(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Quote file names in the printed command, and list the arguments of the JSON payload as they are."""
     _recommend(
         tmp_path,
         capsys,
@@ -467,7 +597,6 @@ def test_recommend_options_quotes_arguments(tmp_path: Path, capsys: pytest.Captu
 
 
 def test_recommend_options_reads_each_container_once(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Return the report of a document that holds a YAML alias to the list that contains it."""
     source = DATA_PATH / "generation_platform" / "targets" / "spec" / "input-cycle-list.yaml"
     _recommend(
         tmp_path,
@@ -484,19 +613,18 @@ def test_recommend_options_reads_each_container_once(tmp_path: Path, capsys: pyt
         pytest.param("integer_component_schema.yaml", [], id="component"),
         pytest.param("integer_path.yaml", ["--openapi-scopes", "paths"], id="path"),
         pytest.param("integer_webhook.yaml", ["--openapi-scopes", "webhooks"], id="webhook"),
+        pytest.param("integer_asyncapi_channel.yaml", [], id="asyncapi-channel"),
     ],
 )
 def test_recommend_options_reports_keys_that_are_no_strings_as_not_measured(
     source: str, args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report the signals left unmeasured when generation fails on a component, path or webhook name, no string."""
     _recommend(tmp_path, capsys, ["--input", source, *args], inputs={source: DATA_PATH / "malformed" / source})
 
 
 def test_recommend_options_rejects_asyncapi_component_keys_that_are_no_strings(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """End in the error of a component name that is no string, which the AsyncAPI walk reads itself."""
     source = "integer_asyncapi_component.yaml"
     shutil.copy(DATA_PATH / "malformed" / source, tmp_path / source)
     with chdir(tmp_path):
@@ -521,7 +649,6 @@ def test_recommend_options_rejects_asyncapi_component_keys_that_are_no_strings(
 def test_recommend_options_reports_invalid_additional_operations_as_not_measured(
     source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report the signals left unmeasured when generation fails on additionalOperations that are no mapping or fixed."""
     _recommend(tmp_path, capsys, ["--input", source.name, "--openapi-scopes", "api"], inputs={source.name: source})
 
 
@@ -536,12 +663,10 @@ def test_recommend_options_reports_invalid_additional_operations_as_not_measured
 def test_recommend_options_reports_schemas_that_hold_themselves_as_not_measured(
     source: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report the signals left unmeasured when generation fails on a schema that holds itself through a YAML alias."""
     _recommend(tmp_path, capsys, ["--input", source], inputs={source: DATA_PATH / "malformed" / source})
 
 
 def test_recommend_options_rejects_unknown_modes(capsys: pytest.CaptureFixture[str]) -> None:
-    """Reject a mode other than quick and full; the option is meant to be used without a value."""
     run_main_with_system_exit(
         ["--input", "api.yaml", "--recommend-options", "fast"],
         expected_code=Exit.ERROR,
@@ -571,7 +696,6 @@ def test_recommend_options_rejects_unknown_modes(capsys: pytest.CaptureFixture[s
 def test_recommend_options_without_schema_rules(
     inputs: dict[str, Path], args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Recommend only the latest preset for inputs the schema rules do not analyse."""
     _recommend(tmp_path, capsys, args, inputs=inputs)
 
 
@@ -593,7 +717,6 @@ def test_recommend_options_from_stdin(
 
 
 def test_recommend_options_needs_an_input(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Ask for an input instead of waiting on an interactive terminal, as generation does."""
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     run_main_with_args(
         ["--recommend-options"],
@@ -617,7 +740,6 @@ def test_recommend_options_from_url(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Read a remote schema once, under the remote lock policy; credentials are not repeated in the result."""
     url = "https://api.example.com/specs/api.yaml?token=secret"
     mock_httpx_get(MockHttpxResponse(url, INPUT_PATH / "api.yaml"))
     _recommend(
@@ -628,7 +750,6 @@ def test_recommend_options_from_url(
 
 
 def test_recommend_options_requires_the_remote_lock(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Refuse a remote schema with --locked when the lock is missing, as generation does."""
     with chdir(tmp_path):
         run_main_with_args(
             ["--url", "https://api.example.com/specs/api.yaml", "--locked", "--recommend-options"],
@@ -764,7 +885,6 @@ def test_recommend_options_rejects_other_commands(
 def test_recommend_options_reports_unreadable_inputs(
     args: list[str], expected_stderr: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report an input the recommender cannot read and exit with an error."""
     with chdir(tmp_path):
         run_main_with_args(
             [*args, "--recommend-options"],
@@ -776,7 +896,6 @@ def test_recommend_options_reports_unreadable_inputs(
 
 
 def test_recommend_options_reports_invalid_yaml(capsys: pytest.CaptureFixture[str]) -> None:
-    """Report a schema that is not valid YAML or JSON."""
     run_main_with_args(
         ["--input", str(INPUT_PATH / "invalid.yaml"), "--input-file-type", "openapi", "--recommend-options"],
         expected_exit=Exit.ERROR,
@@ -833,7 +952,6 @@ def test_recommend_options_in_prompt(
 
 
 def test_recommend_options_json_schema(capsys: pytest.CaptureFixture[str]) -> None:
-    """Print the JSON Schema of the --recommend-options --output-format json payload."""
     run_main_with_args(
         ["--output-format-json-schema", "recommend-options"],
         capsys=capsys,
@@ -866,7 +984,6 @@ def _listing(title: str, items: Iterable[str]) -> str:
 
 
 def test_every_option_is_registered_with_the_recommender() -> None:
-    """Every option must be registered with the option recommender, by rule ids or a not-recommended category."""
     registered = set(_rules_data()["options"]) | _set_by_the_presets()
     fields = _option_fields()
     assert_output(
@@ -982,7 +1099,6 @@ def _mirror_problems(limit: int) -> list[str]:
 
 
 def test_recommender_rules_match_the_option_registry(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Rules only set registered options, registry entries name the rules that set them, and texts use real signals."""
     shutil.copy(INPUT_PATH / "api.yaml", tmp_path / "api.yaml")
     with chdir(tmp_path):
         run_main_with_args(
@@ -1007,7 +1123,6 @@ def test_recommender_rules_match_the_option_registry(tmp_path: Path, capsys: pyt
 
 
 def test_recommend_options_small_schema_default(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Compare the candidates of a small schema without a mode; docs/recommend-options.md shows this report."""
     shutil.copy(INPUT_PATH / "titled_variants.yaml", tmp_path / "titled_variants.yaml")
     with chdir(tmp_path):
         run_main_with_args(
@@ -1240,7 +1355,6 @@ def test_recommend_options_counts_long_numbered_names(tmp_path: Path, capsys: py
 def test_recommend_options_default_skips_large_comparisons(
     inputs: list[Path], args: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Without a mode, apply only the rules when the inputs are estimated above 3000 models or cannot be estimated."""
     _recommend(tmp_path, capsys, args, inputs=_inputs(*inputs), mode=())
 
 
@@ -1272,7 +1386,6 @@ def test_recommend_options_compares_candidates_from_stdin(
 def test_recommend_options_compares_candidates_from_url(
     mock_httpx_get: HttpxGetMockFactory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Fetch a remote schema once for the analysis and every candidate."""
     url = "https://api.example.com/specs/catalog.json"
     mock_get = mock_httpx_get(MockHttpxResponse(url, INPUT_PATH / "catalog.json"))
     _recommend(tmp_path, capsys, ["--url", url, "--target-python-version", "3.14"], mode=("full",))
@@ -1282,7 +1395,6 @@ def test_recommend_options_compares_candidates_from_url(
 def test_recommend_options_compares_candidates_while_updating_the_lock(
     mock_httpx_get: HttpxGetMockFactory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Accept remote references the lock does not record yet under --update-lock, and never write the lock."""
     url = "https://api.example.com/specs/catalog.json"
     mock_get = mock_httpx_get(
         MockHttpxResponse(url, INPUT_PATH / "remote_catalog.json"),
@@ -1301,7 +1413,6 @@ def test_recommend_options_compares_candidates_while_updating_the_lock(
 
 
 def test_recommend_options_compares_candidates_for_projects(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Compare the candidates with the project's configuration and list the class names adopting them changes."""
     _recommend(
         tmp_path,
         capsys,
@@ -1340,7 +1451,6 @@ def test_recommend_options_compares_candidates_for_projects(tmp_path: Path, caps
 def test_recommend_options_full_reports_generation_errors(
     args: list[str], expected_stderr: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report what stops every generation of the input, as generation reports it, and exit with an error."""
     shutil.copy(INPUT_PATH / "catalog.json", tmp_path / "catalog.json")
     with chdir(tmp_path):
         run_main_with_args(
@@ -1480,7 +1590,6 @@ def test_naming_hint(
     ],
 )
 def test_naming_hint_batch_jobs(selection: list[str], tmp_path: Path) -> None:
-    """Show the hint for a single job, which --recommend-options takes, and not for several jobs, which it refuses."""
     for name in NAMING_HINT_INPUTS:
         shutil.copy(INPUT_PATH / name, tmp_path / name)
     (tmp_path / "pyproject.toml").write_text(
@@ -1505,7 +1614,6 @@ def test_naming_hint_batch_jobs(selection: list[str], tmp_path: Path) -> None:
     ],
 )
 def test_naming_hint_as_error(arguments: list[str], output: str, tmp_path: Path) -> None:
-    """Drop the hint when warnings are errors: the run still writes its output and exits with 0."""
     for name in NAMING_HINT_INPUTS:
         shutil.copy(INPUT_PATH / name, tmp_path / name)
     (tmp_path / "pyproject.toml").write_text(
@@ -1522,7 +1630,6 @@ def test_naming_hint_as_error(arguments: list[str], output: str, tmp_path: Path)
 
 
 def test_naming_hint_not_shown_by_generate(tmp_path: Path) -> None:
-    """Leave the hint to the command line: generate() never shows it, however numbered its class names are."""
     with warnings.catch_warnings(record=True) as recorded:
         warnings.simplefilter("always", NamingHintWarning)
         generate(

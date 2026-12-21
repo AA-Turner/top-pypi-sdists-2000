@@ -847,6 +847,13 @@ class AsyncSandbox:
 
     @property
     def ports(self) -> AsyncPortsService:
+        """Listening ports and preview URLs.
+
+        A URL that opens without any credential: ``ports.expose(port, public=True)``.
+        ``ports.preview_link(port)`` gives a private URL plus a token to send in
+        the ``X-Daytona-Preview-Token`` header. ``ports.signed_preview_link(port)``
+        gives a private, time-limited URL that carries a token.
+        """
         if self._ports is None:
             self._ports = AsyncPortsService(
                 self._toolbox,
@@ -915,6 +922,8 @@ class AsyncSandbox:
         :param argv: Argument vector for shell-free execution.
         :param cwd: Working directory inside the sandbox.
         :param env: Extra environment variables merged into the process environment.
+            The process and everything it starts can read them; pass credentials
+            for HTTPS APIs as project secrets attached to the sandbox instead.
         :param shell: Shell binary to use (e.g. ``"bash"``); overrides auto-detection.
         :param timeout: Caller wait budget in seconds. Omit to wait until the process
             ends. Does not kill the process; use ``execution_timeout`` for that.
@@ -1114,7 +1123,9 @@ class AsyncSandbox:
         environment. Running processes and already-running session kernels keep
         their current environment unchanged. ``unset`` removes only values
         previously set through ``update_env()``; image-level environment entries
-        remain untouched.
+        remain untouched. The processes, PTYs and sessions started afterwards can
+        read these variables; pass credentials for HTTPS APIs as project secrets
+        attached to the sandbox instead.
         """
         await self._require_toolbox().send(
             RequestSpec(

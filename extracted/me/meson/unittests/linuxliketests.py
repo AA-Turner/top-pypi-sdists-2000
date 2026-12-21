@@ -9,6 +9,7 @@ import textwrap
 import os
 import shutil
 import hashlib
+import zipfile
 from unittest import mock, skipUnless, SkipTest
 from glob import glob
 from pathlib import Path
@@ -35,7 +36,9 @@ from mesonbuild.compilers.c import AppleClangCCompiler, ElbrusCompiler
 from mesonbuild.compilers.cpp import AppleClangCPPCompiler
 from mesonbuild.compilers.objc import AppleClangObjCCompiler
 from mesonbuild.compilers.objcpp import AppleClangObjCPPCompiler
-from mesonbuild.dependencies.pkgconfig import PkgConfigDependency, PkgConfigCLI, PkgConfigInterface
+from mesonbuild.dependencies.pkgconfig import (
+    PkgConfigDependency, PkgConfigCLI, PkgConfigCLIImplementation, PkgConfigInterface,
+)
 from mesonbuild.programs import NonExistingExternalProgram
 import mesonbuild.modules.pkgconfig
 
@@ -47,7 +50,15 @@ from run_tests import (
 )
 
 from .baseplatformtests import BasePlatformTests
-from .helpers import *
+from .helpers import (
+    skip_if_not_language, skip_if_not_base_option, get_rpath,
+    skipIfNoExecutable, skipIfNoPkgconfig, skipIfNoPkgconfigDep,
+    chdir, get_soname
+)
+
+if T.TYPE_CHECKING:
+    from mesonbuild.compilers import Compiler
+
 
 def _prepend_pkg_config_path(path: str) -> str:
     """Prepend a string value to pkg_config_path
@@ -180,7 +191,23 @@ class LinuxlikeTests(BasePlatformTests):
         self.assertEqual(libhello_nolib.get_variable(pkgconfig='foo'), 'bar')
         self.assertEqual(libhello_nolib.get_variable(pkgconfig='prefix'), self.prefix)
         impl = libhello_nolib.pkgconfig
-        if not isinstance(impl, PkgConfigCLI) or version_compare(impl.pkgbin_version, ">=0.29.1"):
+        if isinstance(impl, PkgConfigCLI) and impl.implementation == PkgConfigCLIImplementation.PKGCONF \
+                and version_compare(impl.pkgbin_version, ">=3.0.4") \
+                and version_compare(impl.pkgbin_version, "<3.0.5"):
+            # pkgconf 3.0.4 (only) unescapes '\ ' when storing a variable's
+            # value (fixing double-escaping when the variable is expanded into a
+            # fragment, see https://github.com/pkgconf/pkgconf/issues/575), so
+            # --variable returns the canonical (unescaped) value instead of
+            # preserving the literal backslash. This was superseded in 3.0.5,
+            # which fixes the double-escaping differently (consuming quoting
+            # after expansion rather than at variable-storage time) and so
+            # restores the literal-backslash behavior below. See
+            # https://github.com/pkgconf/pkgconf/issues/579.
+            self.assertEqual(libhello_nolib.get_variable(pkgconfig='escaped_var'), 'hello world')
+        elif not isinstance(impl, PkgConfigCLI) or (
+                impl.implementation == PkgConfigCLIImplementation.FREEDESKTOP and version_compare(impl.pkgbin_version, ">=0.29.1")) or (
+                impl.implementation == PkgConfigCLIImplementation.PKGCONF and (
+                    version_compare(impl.pkgbin_version, "<3.0.4") or version_compare(impl.pkgbin_version, ">=3.0.5"))):
             self.assertEqual(libhello_nolib.get_variable(pkgconfig='escaped_var'), r'hello\ world')
         self.assertEqual(libhello_nolib.get_variable(pkgconfig='unescaped_var'), 'hello world')
 
@@ -265,6 +292,22 @@ class LinuxlikeTests(BasePlatformTests):
             content = f.read()
             self.assertNotIn('-lstat2', content)
 
+    def test_pkgconfig_fibonacci(self):
+        testdir = os.path.join(self.unit_test_dir, '138 pkgconfig fibonacci')
+        self.init(testdir)
+        self.build()
+
+        with open(os.path.join(self.builddir, 'meson-uninstalled/top-uninstalled.pc'), encoding='utf-8') as f:
+            lines = f.readlines()
+
+        libs_line = next(l for l in lines if l.startswith('Libs:'))
+        libs = libs_line.split()
+        num_libs = len(libs) - 2
+        for i in libs[2:]:
+            num_libs -= 1
+            self.assertTrue(i.startswith('-ll'))
+            self.assertEqual(int(i[3:]), num_libs)
+
     @mock.patch.dict(os.environ)
     def test_pkgconfig_uninstalled(self):
         testdir = os.path.join(self.common_test_dir, '44 pkgconfig-gen')
@@ -332,6 +375,17 @@ class LinuxlikeTests(BasePlatformTests):
         testdir = os.path.join(self.framework_test_dir, '7 gnome')
         self.init(testdir, extra_args=['-Db_sanitize=address', '-Db_lundef=false'])
         self.build()
+
+    @skipIfNoExecutable('g-ir-scanner')
+    @skipIfNoPkgconfigDep('gobject-2.0')
+    def test_generate_gir_target_dependencies(self):
+        testdir = os.path.join(self.framework_test_dir, '12 multiple gir')
+        self.init(testdir)
+
+        targets = {target['name']: target for target in self.introspect('--targets')}
+        for gir, library in [('Meson-1.0.gir', 'girlib'),
+                             ('MesonSub-1.0.gir', 'girsubproject')]:
+            self.assertIn(targets[library]['id'], targets[gir]['depends'])
 
     def test_qt5dependency_no_lrelease(self):
         '''
@@ -799,8 +853,13 @@ class LinuxlikeTests(BasePlatformTests):
         self.assertNotIn('-std=c++98', plain_comp)
         self.assertNotIn('-std=c++11', plain_comp)
         # Now werror
-        self.assertIn('-Werror', plain_comp)
-        self.assertNotIn('-Werror', c98_comp)
+        self.assertIn('-Werror', plain_comp.split())
+        self.assertNotIn('-Werror', c98_comp.split())
+
+    def test_sanity_check_fails_on_bad_c_args(self):
+        testdir = os.path.join(self.common_test_dir, '1 trivial')
+        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)):
+            self.init(testdir, extra_args=['-Dc_args=-Wbad-flag-does-not-exist'])
 
     def test_run_installed(self):
         if is_cygwin() or is_osx():
@@ -1326,6 +1385,8 @@ class LinuxlikeTests(BasePlatformTests):
         '''
         if is_cygwin():
             raise SkipTest('rpath are not used on Cygwin')
+        if 'MESON_RSP_THRESHOLD' in os.environ:
+            raise SkipTest('MESON_RSP_THRESHOLD affects contents of build.ninja')
         testdir = os.path.join(self.unit_test_dir, '41 rpath order')
         self.init(testdir)
         if is_osx():
@@ -1676,6 +1737,9 @@ class LinuxlikeTests(BasePlatformTests):
     def test_ld_environment_variable_lld(self):
         self._check_ld('ld.lld', 'lld', 'c', 'ld.lld')
 
+    def test_ld_environment_variable_wild(self):
+        self._check_ld('ld.wild', 'wild', 'c', 'ld.wild')
+
     @skip_if_not_language('rust')
     @skipIfNoExecutable('ld.gold')  # need an additional check here because _check_ld checks for gcc
     def test_ld_environment_variable_rust(self):
@@ -1816,19 +1880,31 @@ class LinuxlikeTests(BasePlatformTests):
         # Verify that "gcc -m32" works
         try:
             self.do_one_test_with_nativefile('1 trivial', "['gcc', '-m32']")
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             raise SkipTest('Not GCC, or GCC does not have the -m32 option')
         self.wipe()
 
         # Verify that cmake works
         try:
             self.do_one_test_with_nativefile('../cmake/1 basic', "['gcc']")
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             raise SkipTest('Could not build basic cmake project')
         self.wipe()
 
         # If so, we can test that cmake works with "gcc -m32"
         self.do_one_test_with_nativefile('../cmake/1 basic', "['gcc', '-m32']")
+
+    def test_native_file_multilib_machine(self):
+        if mesonbuild.envconfig.detect_cpu_family({}) != 'x86_64':
+            raise SkipTest('Test only applicable to x86_64')
+        try:
+            self.do_one_test_with_nativefile('1 trivial', "['gcc', '-m32']")
+        except subprocess.CalledProcessError:
+            raise SkipTest('Not GCC, or GCC does not have the -m32 option')
+
+        machines = self.introspect('--machines')
+        self.assertEqual(machines['host']['cpu_family'], 'x86')
+        self.assertEqual(machines['build']['cpu_family'], 'x86')
 
     @skipUnless(is_linux() or is_osx(), 'Test only applicable to Linux and macOS')
     def test_install_strip(self):
@@ -1888,6 +1964,8 @@ class LinuxlikeTests(BasePlatformTests):
 
     @skipUnless(is_linux(), "Ninja file differs on different platforms")
     def test_complex_link_cases(self):
+        if 'MESON_RSP_THRESHOLD' in os.environ:
+            raise SkipTest('MESON_RSP_THRESHOLD affects contents of build.ninja')
         testdir = os.path.join(self.unit_test_dir, '114 complex link cases')
         self.init(testdir)
         self.build()
@@ -1929,7 +2007,7 @@ class LinuxlikeTests(BasePlatformTests):
             if src in i['file']:
                 self.assertIn(argument, i['command'])
                 return
-        self.assertTrue(False, f'Source {src} not found in compdb')
+        self.fail(f'Source {src} not found in compdb')
 
     def test_persp_options(self):
         if self.backend is not Backend.ninja:
@@ -2004,6 +2082,20 @@ class LinuxlikeTests(BasePlatformTests):
             self.build()
             self.wipe()
 
+    def test_static_link_installed_deps(self):
+        '''
+        Test that the internal dependencies of an installed static library are
+        not passed to the linker, because the library already includes them.
+        '''
+        testdir = os.path.join(self.common_test_dir, '306 static link order')
+        self.init(testdir)
+        targets = self.introspect('--targets')
+        prog = next(t for t in targets if t['name'] == 'prog-internallib')
+        linker = next(src for src in prog['target_sources'] if 'linker' in src)
+        libs = [os.path.basename(p) for p in linker['parameters']
+                if re.search(r'lib[a-z_]*\.a$', p)]
+        self.assertEqual(libs, ['libmylib_install.a'])
+
     @skip_if_not_language('rust')
     def test_rust_staticlib_rlib_deps(self):
         '''
@@ -2014,10 +2106,55 @@ class LinuxlikeTests(BasePlatformTests):
         testdir = os.path.join(self.rust_test_dir, '36 staticlib rlib deps')
         self.init(testdir)
         targets = self.introspect('--targets')
-        executable = next(t for t in targets if t['type'] == 'executable')
-        linker = next(src for src in executable['target_sources'] if 'linker' in src)
-        for param in linker['parameters']:
-            self.assertNotIn('liblib.rlib', param)
+        for t in targets:
+            if t['type'] == 'executable':
+                for src in t['target_sources']:
+                    if 'linker' in src or src['language'] == 'rust':
+                        for param in src['parameters']:
+                            self.assertNotIn('liblib.rlib', param)
+
+    @skip_if_not_language('java')
+    def test_jar_install_reproducible(self):
+        '''
+        Test that a jar without a Class-Path manifest attribute is installed
+        unmodified, so that its manifest keeps the timestamp from build time
+        instead of getting stamped with the time of installation.
+        See https://reproducible-builds.org/ for why this is good.
+        '''
+        testdir = os.path.join(self.java_test_dir, '1 basic')
+        self.init(testdir)
+        self.build()
+        self.install()
+        built = Path(self.builddir, 'myprog.jar').read_bytes()
+        installed = Path(self.installdir, 'usr/bin/myprog.jar').read_bytes()
+        self.assertEqual(built, installed)
+
+    @skip_if_not_language('java')
+    def test_jar_install_strips_classpath(self):
+        '''
+        Test that installing a jar that links with other jars strips the
+        Class-Path attribute from its manifest while preserving the other
+        attributes, the entry order and the entry timestamps.
+        '''
+        testdir = os.path.join(self.java_test_dir, '7 linking')
+        self.init(testdir)
+        self.build()
+        self.install()
+        with zipfile.ZipFile(os.path.join(self.builddir, 'myprog.jar')) as jar:
+            manifest = jar.read('META-INF/MANIFEST.MF').decode('utf-8')
+            self.assertIn('Class-Path:', manifest)
+            built_infos = [(i.filename, i.date_time) for i in jar.infolist()]
+            built_contents = {i.filename: jar.read(i) for i in jar.infolist()}
+        with zipfile.ZipFile(os.path.join(self.installdir, 'usr', 'bin', 'myprog.jar')) as jar:
+            manifest = jar.read('META-INF/MANIFEST.MF').decode('utf-8')
+            self.assertNotIn('Class-Path:', manifest)
+            self.assertIn('Main-Class:', manifest)
+            # Entry order and mtimes must be preserved from the built jar
+            installed_infos = [(i.filename, i.date_time) for i in jar.infolist()]
+            self.assertEqual(installed_infos, built_infos)
+            for info in jar.infolist():
+                if info.filename != 'META-INF/MANIFEST.MF':
+                    self.assertEqual(jar.read(info), built_contents[info.filename])
 
     def test_sanitizers(self):
         testdir = os.path.join(self.unit_test_dir, '129 sanitizers')

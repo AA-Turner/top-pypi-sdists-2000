@@ -11,7 +11,7 @@ import typing as T
 from .. import build, dependencies, mesonlib, mlog
 from ..options import OptionKey
 from ..build import IncludeDirs
-from ..interpreterbase.decorators import noKwargs, noPosargs
+from ..interpreterbase.decorators import TypedArgs
 from ..mesonlib import relpath, HoldableObject, MachineChoice
 from ..programs import ExternalProgram
 
@@ -42,8 +42,8 @@ class ModuleState:
         self.subproject_dir = interpreter.subproject_dir
         self.subproject = interpreter.subproject
         self.subdir = interpreter.subdir
+        self.current_build_dir = interpreter.current_build_dir()
         self.root_subdir = interpreter.root_subdir
-        self.current_lineno = interpreter.current_node.lineno
         self.environment = interpreter.environment
         self.project_name = interpreter.active_projectname
         self.project_version = interpreter.project_version
@@ -73,7 +73,7 @@ class ModuleState:
                 dirs_str.extend([f'{prefix}{i}' for i in dirs.abs_string_list(srcdir, builddir)])
 
         if implicit:
-            build_cur_dir = os.path.normpath(os.path.join(builddir, self.subdir))
+            build_cur_dir = os.path.normpath(os.path.join(builddir, self.current_build_dir))
             dirs_str.append(f'{prefix}{build_cur_dir}')
             source_cur_dir = os.path.normpath(os.path.join(srcdir, self.subdir))
             dirs_str.append(f'{prefix}{source_cur_dir}')
@@ -102,8 +102,11 @@ class ModuleState:
         if prog_list is not None:
             return ExternalProgram.from_entry(name, prog_list)
 
-        # Check if pkgconfig has a variable
+        # A dependency can provide either an override or a pkgconfig variable
         dep = self.dependency(depname, native=native, required=False, wanted=wanted)
+        progobj = self._interpreter.program_from_overrides([name], for_machine, [])
+        if progobj is not None:
+            return progobj
         if dep.found() and dep.type_name == 'pkgconfig':
             value = dep.get_variable(pkgconfig=varname)
             if value:
@@ -131,12 +134,17 @@ class ModuleState:
         self.dependency_overrides[for_machine][identifier] = \
             build.DependencyOverride(dep, self._interpreter.current_node)
 
-    def overridden_dependency(self, depname: str, for_machine: MachineChoice = MachineChoice.HOST) -> Dependency:
+    def find_overridden_dependency(self, depname: str,
+                                   for_machine: MachineChoice = MachineChoice.HOST) -> T.Optional[Dependency]:
         identifier = dependencies.get_dep_identifier(depname, {'native': for_machine})
-        try:
-            return self.dependency_overrides[for_machine][identifier].dep
-        except KeyError:
+        override = self.dependency_overrides[for_machine].get(identifier)
+        return override.dep if override else None
+
+    def overridden_dependency(self, depname: str, for_machine: MachineChoice = MachineChoice.HOST) -> Dependency:
+        dependency = self.find_overridden_dependency(depname, for_machine)
+        if dependency is None:
             raise mesonlib.MesonException(f'dependency "{depname}" was not overridden for the {for_machine}')
+        return dependency
 
     def dependency(self, depname: str, native: bool = False, required: bool = True,
                    wanted: T.Optional[T.Union[str, T.List[str]]] = None) -> 'Dependency':
@@ -159,7 +167,7 @@ class ModuleState:
         # typed_* takes a list, and gives a tuple to func_test. Violating that constraint
         # makes the universe (or at least use of this function) implode
         real_args = list(args)
-        # TODO: Use interpreter internal API, but we need to go through @typed_kwargs
+        # TODO: Use interpreter internal API, but we need to go through @TypedArgs
         self._interpreter.func_test(self.current_node, real_args, kwargs)
 
     def get_option(self, name: str, subproject: str = '',
@@ -229,8 +237,7 @@ class NewExtensionModule(ModuleObject):
             'found': self.found_method,
         })
 
-    @noPosargs
-    @noKwargs
+    @TypedArgs('module.found')
     def found_method(self, state: 'ModuleState', args: T.List['TYPE_var'], kwargs: 'TYPE_kwargs') -> bool:
         return self.found()
 

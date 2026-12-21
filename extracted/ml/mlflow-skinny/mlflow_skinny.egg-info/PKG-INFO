@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mlflow-skinny
-Version: 3.18.2
+Version: 3.19.0
 Summary: MLflow is an open source platform for the complete machine learning lifecycle
 Maintainer-email: Databricks <mlflow-oss-maintainers@googlegroups.com>
 License: Copyright 2018 Databricks, Inc.  All rights reserved.
@@ -220,18 +220,17 @@ Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: License :: OSI Approved :: Apache Software License
 Classifier: Operating System :: OS Independent
-Classifier: Programming Language :: Python :: 3.10
-Requires-Python: >=3.10
+Classifier: Programming Language :: Python :: 3.11
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE.txt
 Requires-Dist: anyio!=4.15.0,<5,>=3.6.2
-Requires-Dist: cachetools<8,>=5.0.0
+Requires-Dist: cachetools<9,>=5.0.0
 Requires-Dist: click<9,>=7.0
 Requires-Dist: cloudpickle<4
 Requires-Dist: databricks-sdk<1,>=0.20.0
 Requires-Dist: fastapi<1
 Requires-Dist: gitpython<4,>=3.1.9
-Requires-Dist: importlib_metadata!=4.7.0,<11,>=3.7.0
 Requires-Dist: opentelemetry-api<3,>=1.9.0
 Requires-Dist: opentelemetry-proto<3,>=1.9.0
 Requires-Dist: opentelemetry-sdk<3,>=1.9.0
@@ -283,7 +282,7 @@ Requires-Dist: tiktoken<1; extra == "genai"
 Requires-Dist: uvicorn[standard]<1; extra == "genai"
 Requires-Dist: watchfiles<2; extra == "genai"
 Provides-Extra: mcp
-Requires-Dist: fastmcp<4,>=2.7.0; extra == "mcp"
+Requires-Dist: fastmcp<4,>=2.11.3; extra == "mcp"
 Requires-Dist: click!=8.3.0; extra == "mcp"
 Provides-Extra: azure
 Requires-Dist: azure-storage-blob>=12; extra == "azure"
@@ -297,7 +296,7 @@ Requires-Dist: mlflow-jfrog-plugin; extra == "jfrog"
 Provides-Extra: kubernetes
 Requires-Dist: kubernetes; extra == "kubernetes"
 Provides-Extra: langchain
-Requires-Dist: langchain<=1.4.7,>=1.0.4; extra == "langchain"
+Requires-Dist: langchain<=1.6.0,>=1.2.1; extra == "langchain"
 Provides-Extra: auth
 Requires-Dist: Flask-WTF<2; extra == "auth"
 Dynamic: license-file
@@ -334,6 +333,8 @@ MLflow is the largest open source **AI engineering platform for agents, LLMs, an
 controlling costs and managing access to models and data. With over **60 million monthly downloads**,
 thousands of organizations rely on MLflow each day to ship AI to production with confidence.
 
+Because MLflow is fully open source, you can also [self-host](https://mlflow.org/docs/latest/self-hosting/) the complete platform — tracing, evaluation, prompt management, and the AI Gateway — on your own infrastructure with Docker, Kubernetes, or any cloud.
+
 MLflow's comprehensive feature set for agents and LLM applications includes production-grade [observability](https://mlflow.org/docs/latest/genai/tracing), [evaluation](https://mlflow.org/docs/latest/genai/eval-monitor),
 [prompt management](https://mlflow.org/docs/latest/genai/prompt-registry), [prompt optimization](https://mlflow.org/prompt-optimization) and an [AI Gateway](https://mlflow.org/docs/latest/genai/governance/ai-gateway) for managing costs and model access.
 Learn more at [MLflow for LLMs and Agents](https://mlflow.org/docs/latest/genai).
@@ -349,7 +350,6 @@ Learn more at [MLflow for LLMs and Agents](https://mlflow.org/docs/latest/genai)
 <a href="https://www.linkedin.com/company/mlflow-org/" target="_blank">
 <img src="https://custom-icon-badges.demolab.com/badge/LinkedIn-0A66C2?logo=linkedin-white&logoColor=fff"
       alt="follow on LinkedIn"></a>
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mlflow/mlflow)
 
 </div>
 
@@ -622,7 +622,7 @@ MLflow can be used in a variety of environments, including your local environmen
     <td align="center" width="130"><a href="https://learn.microsoft.com/en-us/azure/machine-learning/concept-mlflow?view=azureml-api-2"><img src="https://raw.githubusercontent.com/mlflow/mlflow/refs/heads/master/docs/static/images/logos/azure-ml-logo.png" height="40"><br><sub><b>Azure ML</b></sub></a></td>
     <td align="center" width="130"><a href="https://nebius.com/services/managed-mlflow"><img src="https://raw.githubusercontent.com/mlflow/mlflow/refs/heads/master/docs/static/images/logos/nebius-logo.png" height="40"><br><sub><b>Nebius</b></sub></a></td>
     <td align="center" width="130"><a href="https://www.redhat.com/en/products/ai/openshift-ai"><img src="https://raw.githubusercontent.com/mlflow/mlflow/refs/heads/master/docs/static/images/logos/rhoai-logo.png" height="40"><br><sub><b>Red Hat OpenShift AI</b></sub></a></td>
-    <td align="center" width="130"><a href="https://mlflow.org/docs/latest/ml/tracking/"><img src="https://raw.githubusercontent.com/mlflow/mlflow/refs/heads/master/docs/static/images/logos/kubernetes-logo.png" height="40"><br><sub><b>Self-Hosted</b></sub></a></td>
+    <td align="center" width="130"><a href="https://mlflow.org/docs/latest/self-hosting/"><img src="https://raw.githubusercontent.com/mlflow/mlflow/refs/heads/master/docs/static/images/logos/kubernetes-logo.png" height="40"><br><sub><b>Self-Hosted</b></sub></a></td>
   </tr>
 </table>
 

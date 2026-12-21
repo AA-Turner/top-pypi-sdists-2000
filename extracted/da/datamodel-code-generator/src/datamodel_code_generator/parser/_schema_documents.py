@@ -37,8 +37,11 @@ from typing_extensions import Protocol
 from datamodel_code_generator._document_reader import held_schema, member_key, refuse_oversized_document
 from datamodel_code_generator._json_pointer import (
     document_part,
+    fragment_text,
     is_pointer_fragment,
+    partition_reference,
     pointer_tokens,
+    split_reference,
     uri_entry,
 )
 from datamodel_code_generator._json_schema import (
@@ -112,64 +115,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser.base import Source
     from datamodel_code_generator.parser.schema_version import DocumentDialect
     from datamodel_code_generator.reference import ModelResolver
-
-__all__ = [
-    "SchemaDocumentsHost",
-    "SchemaPathsHost",
-    "add_id_callback",
-    "base_path_context",
-    "cache_source_ref_body",
-    "declared_location",
-    "document_as_written",
-    "document_id_field",
-    "document_source",
-    "duplicate_name_location",
-    "first_definitions",
-    "get_context_source_path_parts",
-    "get_ref_body_from_local_http_path",
-    "has_schema_affecting_keywords",
-    "held_resource_location",
-    "implicit_schema_resources",
-    "index_document",
-    "is_input_document_root",
-    "iter_definition_namespace_entries",
-    "iter_local_source_paths",
-    "iter_schema_definition_entries",
-    "iter_schema_definition_entry",
-    "iter_schema_resource_children",
-    "known_schema_object_raw_keys",
-    "lenient_pointer_exists",
-    "lenient_ref",
-    "load_ref_data_from_local_http_file",
-    "load_ref_data_from_text",
-    "load_source_dict",
-    "loading_document_dialect",
-    "loads_document",
-    "mount_converted_schema",
-    "normalize_external_ref",
-    "note_converted_document",
-    "note_plain_name",
-    "parse_converted_sources",
-    "parse_id",
-    "parse_ref",
-    "parse_source",
-    "plain_name_ref",
-    "prepare_schema_resources",
-    "read_document",
-    "ref_pointer_parts",
-    "ref_value_in",
-    "referenced_document_context",
-    "reserved_targets",
-    "resolve_lenient_resource_ref",
-    "resolve_root_model_name",
-    "resolve_schema_resource_ref",
-    "resource_row",
-    "rewrite_schema_resource_refs",
-    "schema_resource_document",
-    "schema_resource_identifier",
-    "source_context",
-]
-
 
 _SchemaReading: TypeAlias = "Callable[[dict[str, YamlValue]], dict[str, YamlValue]]"
 """One reading of a schema object: it takes the object as the readings before it left it, children read."""
@@ -398,8 +343,7 @@ def _searched(tree: Mapping[str, object], pointer: str) -> bool:
 
 
 def _document_location(location: str, document: str) -> str:
-    """Return a registry location as a reference from a document, local when it lies in the document."""
-    target_document, _, pointer = location.partition("#")
+    target_document, pointer = split_reference(location)
     return f"#{pointer}" if target_document == document else location
 
 
@@ -626,7 +570,7 @@ def normalize_external_ref(parser: SchemaDocumentsHost, ref: str) -> str:
     if get_ref_type(resolved_ref) == JSONReference.LOCAL:
         return ref
 
-    relative_path, separator, object_path = resolved_ref.partition("#")
+    relative_path, separator, object_path = partition_reference(resolved_ref)
     if not separator or not object_path or object_path.startswith("/") or held_resource_location(parser, resolved_ref):
         return ref
 
@@ -641,7 +585,7 @@ def normalize_external_ref(parser: SchemaDocumentsHost, ref: str) -> str:
         declared = registry.location(uri)
         location = declared if declared is not None and document_part(declared) == document else None
     if location:
-        return keep_resolved_ref(ref, f"{file_part}#{location.partition('#')[2]}")
+        return keep_resolved_ref(ref, f"{file_part}#{fragment_text(location)}")
     if (
         legacy is not None
         and (anchor_pointer := legacy_external_anchor_search(parser._graph.known(document), ref_body, object_path))
@@ -712,7 +656,6 @@ def document_as_written(parser: SchemaDocumentsHost, document: dict[str, YamlVal
 
 
 def load_ref_data_from_text(parser: SchemaDocumentsHost, text: str, source: str) -> dict[str, YamlValue]:
-    """Decode one referenced text body and contextualize only that operation."""
     try:
         return read_document(parser, load_data(text), parser.raw_obj)
     except (json.JSONDecodeError, TypeError, *get_yaml_parse_errors()) as exc:
@@ -720,7 +663,6 @@ def load_ref_data_from_text(parser: SchemaDocumentsHost, text: str, source: str)
 
 
 def load_ref_data_from_local_http_file(parser: SchemaDocumentsHost, path: Path, ref: str) -> dict[str, YamlValue]:
-    """Decode a local HTTP mirror while locking the same raw bytes as HTTP."""
     if parser._remote_response_observer is None:
         return parser._load_ref_data_from_path(path)
     data = path.read_bytes()
@@ -781,7 +723,6 @@ def document_key(parser: DocumentNamesHost, path_parts: Sequence[str]) -> str:
 
 
 def schema_resource_document(parser: DocumentNamesHost, path_parts: list[str]) -> str:
-    """Identify one physical schema document without changing its public reference names."""
     document = document_key(parser, path_parts)
     if (location := (names := parser._graph.names).get(document)) is None:
         location = document if not document or is_url(document) else (parser.base_path / document).resolve().as_posix()
@@ -795,7 +736,6 @@ def current_document(parser: DocumentNamesHost) -> str:
 
 
 def located_document(parser: DocumentNamesHost, location: SchemaLocation) -> DocumentId:
-    """Identify the physical schema document that a location of a loaded document is in."""
     return DocumentId(schema_resource_document(parser, [location.document]))
 
 
@@ -910,7 +850,7 @@ def duplicate_name_location(parser: SchemaResourcesHost, uri: str) -> str | None
         locations := registry.duplicate_names.get(document := document_part(declared), {}).get(uri)
     ) is None:
         return None
-    name = uri.partition("#")[2]
+    name = fragment_text(uri)
     source = document_source(parser, document)
     declarations = ", ".join(stable_repr(redact_url(_document_location(location, document))) for location in locations)
     first = parser.config.read_dynamic_anchors_in_document_order
@@ -924,7 +864,6 @@ def duplicate_name_location(parser: SchemaResourcesHost, uri: str) -> str | None
 
 
 def document_source(parser: SchemaResourcesHost, document: str) -> str:
-    """Return how diagnostics name a registered document: its redacted path, else the input's diagnostics path."""
     path_parts = cast("list[str]", parser._graph.known(document).path_parts)
     return redact_url("/".join(path_parts) or parser._source_path_for_diagnostics())
 
@@ -952,7 +891,6 @@ def declared_location(parser: SchemaResourcesHost, absolute: str, document: str 
 
 
 def warn_resource_ref(parser: SchemaResourcesHost, message: str) -> None:
-    """Record a warning about a reference to a registered schema resource, printed once the schemas are parsed."""
     parser._resource_ref_warnings.add(message)
 
 
@@ -999,18 +937,17 @@ def reference_uri(registry: ResourceRegistry, base: str, reference: str) -> str:
 def resolve_schema_resource_ref(
     parser: SchemaResourcesHost, reference: str, base: str, document: str, *, nested_scope: bool
 ) -> str:
-    """Resolve registered resources before considering a physical document fetch."""
     if parser._graph.known(document).lenient is not None:
         return resolve_lenient_resource_ref(parser, reference, base, document)
     registry = parser._schema_resource_registry
     absolute = reference_uri(registry, base, reference)
-    resource, _, fragment = absolute.partition("#")
+    resource, fragment = split_reference(absolute)
     if (location := declared_location(parser, absolute, document)) is not None:
         return _document_location(location, document)
     if (
         not is_pointer_fragment(fragment)
         and (root := registry.locations.get(resource)) is not None
-        and root.split("#", 1)[1]
+        and fragment_text(root)
     ):
         msg = f"Embedded schema resource has no anchor {stable_repr(fragment)}: {stable_repr(redact_url(reference))}"
         raise Error(msg)
@@ -1108,7 +1045,7 @@ def resolve_lenient_resource_ref(parser: SchemaResourcesHost, reference: str, ba
 
 def ref_pointer_parts(parser: SchemaResourcesHost, tree: Any, key: str) -> tuple[list[str], list[str]]:
     """Return the lookup and reference parts of the pointer of a reference key in ``tree``, by the parser's reading."""
-    return _split_json_pointer(tree, key.partition("#")[2], names=parser._pointer_slash_names)
+    return _split_json_pointer(tree, fragment_text(key), names=parser._pointer_slash_names)
 
 
 def ref_value_in(
@@ -1120,7 +1057,7 @@ def ref_value_in(
     ``refusing``; the record of a prepared tree keeps the value (``SchemaGraphBuilder.pointer_value``), and a missing
     one is read again as ``or_missing`` says.
     """
-    if not (fragment := key.partition("#")[2]):
+    if not (fragment := fragment_text(key)):
         return tree
     reading = reading or parser._pointer_slash_names
 
@@ -1135,7 +1072,6 @@ def ref_value_in(
 
 
 def lenient_pointer_exists(parser: SchemaResourcesHost, document: str, reference: str) -> bool:
-    """Return whether a local JSON pointer reference names a location in a lenient document."""
     lenient = parser._graph.known(document).lenient
     return ref_value_in(parser, lenient, reference, or_missing=True) is not _MISSING_JSON_POINTER
 
@@ -1318,11 +1254,9 @@ def index_document(parser: SchemaDocumentsHost, raw: dict[str, Any], path_parts:
     """Return a loaded document as a tree whose JSON objects the schema graph locates (L0).
 
     The document is named as reference paths name it. A copy of the root keeps the document as written that
-    ``_document_as_written`` returns for the loaded one. A mounted converted schema keeps its locations.
+    ``_document_as_written`` returns for the loaded one.
     """
-    if (graph := parser._schema_graph) is None or graph.is_mounted(raw):
-        return raw
-    indexed = graph.index_document(
+    indexed = parser._graph.index_document(
         raw,
         document_root(parser, path_parts),
         DocumentId(schema_resource_document(parser, path_parts)),
@@ -1352,27 +1286,24 @@ def mount_converted_schema(
     converted: dict[str, Any],
     location: SchemaLocation | None,
     container: str = "",
-    home: str | None = None,
 ) -> dict[str, Any]:
     """Locate a JSON Schema converted from a value of a document at the location of that value (L0).
 
     Its references are local: below ``container``, the pointer the parser keeps the schema at in the document, or
-    to its own root. Their edges name the locations their targets are mounted at, and resolve in ``home``, the
-    document the parser keeps the schema in when that is not the document of the value.
+    to its own root. Their edges name the locations their targets are mounted at.
     """
     if location is None or (graph := parser._schema_graph) is None:
         return converted  # pragma: no cover - the values a parser converts are in documents it has indexed
 
     def mounted_ref(ref: str) -> str:
-        return f"#{location.pointer}{ref.partition('#')[2].removeprefix(container)}"
+        return f"#{location.pointer}{fragment_text(ref).removeprefix(container)}"
 
     document = located_document(parser, location)
     graph.record(document).converted.add(location)
-    return graph.mount(converted, location, document, parser._ref_reading("object"), ConvertedRefs(mounted_ref, home))
+    return graph.mount(converted, location, document, parser._ref_reading("object"), ConvertedRefs(mounted_ref, None))
 
 
 def add_id_callback(parser: SchemaDocumentsHost, obj: JsonSchemaObject, path: list[str]) -> None:
-    """Add $id and $anchor to model resolver."""
     if obj.id:
         parser.model_resolver.add_id(obj.id, path)
     if obj.anchor:
@@ -1380,7 +1311,6 @@ def add_id_callback(parser: SchemaDocumentsHost, obj: JsonSchemaObject, path: li
 
 
 def parse_ref(parser: SchemaDocumentsHost, obj: JsonSchemaObject, path: list[str]) -> None:
-    """Recursively parse all $ref references in a schema object, unless only the used ones are loaded."""
     if parser._loads_only_used_references:
         return
     parser._traverse_schema_objects(obj, path, parser._resolve_ref_callback)
@@ -1388,12 +1318,10 @@ def parse_ref(parser: SchemaDocumentsHost, obj: JsonSchemaObject, path: list[str
 
 
 def parse_id(parser: SchemaDocumentsHost, obj: JsonSchemaObject, path: list[str]) -> None:
-    """Recursively parse all $id fields in a schema object."""
     parser._traverse_schema_objects(obj, path, partial(add_id_callback, parser))
 
 
 def get_context_source_path_parts(parser: SchemaDocumentsHost) -> Iterator[tuple[Source, list[str]]]:
-    """Get source and path parts for each input file with context managers."""
     source = parser.source
     if isinstance(source, list) or (isinstance(source, Path) and source.is_dir()):
         parser.current_source_path = Path()
@@ -1455,7 +1383,7 @@ def is_input_document_root(parser: SchemaDocumentsHost, key: str) -> bool:
     The input documents are known from the sources before any model is parsed (``get_context_source_path_parts``): the
     local files of a directory or list input (``after_load_files``), else the one source, named as its path parts.
     """
-    document, _, pointer = key.partition("#")
+    document, pointer = split_reference(key)
     if pointer:
         return False
     location = schema_resource_document(parser, [document])
@@ -1470,7 +1398,6 @@ def is_input_document_root(parser: SchemaDocumentsHost, key: str) -> bool:
 
 
 def iter_local_source_paths(parser: SchemaDocumentsHost, source: Path | list[Path]) -> Iterator[Path]:
-    """Yield the paths of the local input files: the files of an input directory, or the listed input files."""
     if parser._cache_local_sources and parser._source_context.directory_input_filter is not None:
         parser._local_source_cache = tuple(parser._iter_source_uncached())
         yield from (parser.base_path / cached.path for cached in parser._local_source_cache)
@@ -1481,7 +1408,6 @@ def iter_local_source_paths(parser: SchemaDocumentsHost, source: Path | list[Pat
 
 
 def load_source_dict(parser: SchemaDocumentsHost, source: Source) -> dict[str, YamlValue]:
-    """Load a source into a schema dictionary."""
     if source.raw_data is None:
         try:
             return read_document(parser, load_data(source.text))
@@ -1505,7 +1431,6 @@ def load_source_dict(parser: SchemaDocumentsHost, source: Source) -> dict[str, Y
 
 
 def cache_source_ref_body(parser: SchemaDocumentsHost, source: Source, raw_obj: dict[str, YamlValue]) -> None:
-    """Cache a local source body for later local $ref resolution."""
     if not source.path.parts:
         return
     parser.remote_object_cache[str((parser.base_path / source.path).resolve())] = raw_obj
@@ -1594,7 +1519,6 @@ def iter_definition_namespace_entries(
 
 
 def _namespace_members(parser: SchemaResourcesHost, raw: dict[str, YamlValue]) -> Iterator[tuple[str, YamlValue]]:
-    """Yield the members of a version namespace of definitions that hold its entries: no keyword, no extension."""
     known_keys = known_schema_object_raw_keys(parser)
     for key, value in raw.items():
         if (key_str := str(key)) not in known_keys and not key_str.startswith("x-") and isinstance(value, (dict, bool)):

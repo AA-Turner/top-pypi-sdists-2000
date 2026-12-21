@@ -771,6 +771,41 @@ def validator_for(
     """
     ...
 
+def validator_at(
+    uri: str,
+    pointer: str,
+    *,
+    formats: dict[str, _FormatFunc] | None = None,
+    validate_formats: bool | None = None,
+    ignore_unknown_formats: bool = True,
+    retriever: RetrieverProtocol | None = None,
+    registry: Registry | None = None,
+    mask: str | None = None,
+    base_uri: str | None = None,
+    pattern_options: PatternOptionsType | None = None,
+    email_options: EmailOptions | None = None,
+    http_options: HttpOptions | None = None,
+    keywords: dict[str, type[KeywordValidator]] | None = None,
+    vocabularies: Sequence[str] | None = None,
+    offline: bool | None = None,
+) -> Validator:
+    """Create a validator for the schema at the JSON Pointer ``pointer`` of the resource at ``uri``.
+
+    The resource comes from ``registry``, or from ``retriever`` when no registry holds it. A
+    retrieved Open API document is read as a plain schema: pass it in ``openapi`` of a
+    ``Registry`` to have its Schema Objects read as such.
+
+    The schema resolves its references as it does in place, so a Schema Object of an Open API
+    document is validated against without taking it out of the document.
+
+        >>> document = {"openapi": "3.1.0", "components": {"schemas": {"User": {"type": "object"}}}}
+        >>> registry = Registry([], openapi=[("https://example.com/openapi.json", document)])
+        >>> validator = validator_at("https://example.com/openapi.json", "/components/schemas/User", registry=registry)
+        >>> validator.is_valid({})
+        True
+    """
+    ...
+
 @final
 class ValidatorMap:
     """Compiled validators keyed by URI-fragment JSON pointer (e.g. ``"#/$defs/User"``), from :func:`validator_map_for`."""
@@ -833,7 +868,8 @@ def bundle(
     All externally-referenced schemas reachable via $ref are embedded in a
     draft-appropriate container (definitions for Draft 4/6/7, $defs for
     Draft 2019-09/2020-12).
-    Original $ref values are preserved unchanged.
+    A $ref stays as written, except one that names a resource by a URI other than its $id:
+    it points at that $id.
 
     :raises ReferencingError: if a referenced document cannot be retrieved.
     :raises ValueError: for any other `$ref` that cannot be resolved.
@@ -883,6 +919,7 @@ class Registry:
         resources: Iterable[tuple[str, JSONType]],
         draft: int | None = None,
         retriever: RetrieverProtocol | None = None,
+        openapi: Iterable[tuple[str, JSONType]] | None = None,
     ) -> Self: ...
     def resolver(self, base_uri: str) -> Resolver: ...
     def __repr__(self) -> str: ...
@@ -1046,6 +1083,7 @@ def canonicalize(
     *,
     draft: int | None = None,
     validate_formats: bool | None = None,
+    ignore_unknown_formats: bool | None = None,
     pattern_options: PatternOptionsType | None = None,
     retriever: RetrieverProtocol | None = None,
     registry: Registry | None = None,
@@ -1074,6 +1112,7 @@ __all__ = [
     "validate",
     "iter_errors",
     "evaluate",
+    "validator_at",
     "validator_cls_for",
     "validator_for",
     "validator_map_for",

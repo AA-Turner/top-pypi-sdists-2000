@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from .base import ExternalDependency, DependencyException, sort_libpaths, DependencyTypeName
-from ..mesonlib import (EnvironmentVariables, OrderedSet, PerMachine, Popen_safe, Popen_safe_logged, MachineChoice,
-                        join_args, MesonException, path_has_root)
+from ..mesonlib import (as_posix, EnvironmentVariables, OrderedSet, PerMachine, Popen_safe, Popen_safe_logged,
+                        MachineChoice, join_args, MesonException, path_has_root)
 from ..options import OptionKey
 from ..programs import find_external_program, ExternalProgram
 from .. import mlog
+from enum import Enum
 from pathlib import PurePath
 from functools import lru_cache
 import re
@@ -125,6 +124,15 @@ class PkgConfigInterface:
         '''Return all available pkg-config modules'''
         raise NotImplementedError
 
+class PkgConfigCLIImplementation(str, Enum):
+    FREEDESKTOP = 'pkg-config'
+    '''https://gitlab.freedesktop.org/pkg-config/pkg-config'''
+
+    PKGCONF = 'pkgconf'
+    '''https://github.com/pkgconf/pkgconf'''
+
+    UNKNOWN = 'unknown'
+
 class PkgConfigCLI(PkgConfigInterface):
     '''pkg-config CLI implementation'''
 
@@ -148,10 +156,9 @@ class PkgConfigCLI(PkgConfigInterface):
 
     @staticmethod
     def _define_variable_args(define_variable: PkgConfigDefineType) -> T.List[str]:
-        ret = []
+        ret: list[str] = []
         if define_variable:
-            for pair in define_variable:
-                ret.append('--define-variable=' + '='.join(pair))
+            ret.extend('--define-variable=' + '='.join(pair) for pair in define_variable)
         return ret
 
     @lru_cache(maxsize=None)
@@ -248,6 +255,12 @@ class PkgConfigCLI(PkgConfigInterface):
             if 'Pure-Perl' in helptext:
                 mlog.log(f'Found pkg-config {command_as_string!r} but it is Strawberry Perl and thus broken. Ignoring...')
                 return None
+            if 'pkgconf' in helptext:
+                self.implementation = PkgConfigCLIImplementation.PKGCONF
+            elif 'pkg-config' in helptext:
+                self.implementation = PkgConfigCLIImplementation.FREEDESKTOP
+            else:
+                self.implementation = PkgConfigCLIImplementation.UNKNOWN
             p, out = Popen_safe(pkgbin.get_command() + ['--version'])[0:2]
             if p.returncode != 0:
                 mlog.warning(f'Found pkg-config {command_as_string!r} but it failed when ran')
@@ -273,7 +286,7 @@ class PkgConfigCLI(PkgConfigInterface):
             bpath = self.env.get_build_dir()
             if bpath is not None:
                 # uninstalled can only be used if a build dir exists.
-                uninstalled_path = Path(bpath, 'meson-uninstalled').as_posix()
+                uninstalled_path = as_posix(bpath, 'meson-uninstalled')
                 if uninstalled_path not in extra_paths:
                     extra_paths.insert(0, uninstalled_path)
         env.set('PKG_CONFIG_PATH', extra_paths)
@@ -593,7 +606,10 @@ class PkgConfigDependency(ExternalDependency):
                      configtool: T.Optional[str] = None, internal: T.Optional[str] = None,
                      system: T.Optional[str] = None, default_value: T.Optional[str] = None,
                      pkgconfig_define: PkgConfigDefineType = None) -> str:
-        if pkgconfig:
+        if not pkgconfig:
+            if default_value is None:
+                raise DependencyException(f'{self.name!r} is a pkg-config dependency, and neither the "pkgconfig" keyword nor a default was passed')
+        else:
             try:
                 variable = self.pkgconfig.variable(self.name, pkgconfig, pkgconfig_define)
                 if variable is not None:
@@ -602,4 +618,4 @@ class PkgConfigDependency(ExternalDependency):
                 pass
         if default_value is not None:
             return default_value
-        raise DependencyException(f'Could not get pkg-config variable and no default provided for {self!r}')
+        raise DependencyException(f'Could not get variable {pkgconfig!r} of {self.name!r} from pkg-config and no default provided')

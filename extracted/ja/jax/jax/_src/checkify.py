@@ -54,7 +54,7 @@ from jax._src.tree_util import tree_map
 from jax._src.tree_util import tree_unflatten
 from jax._src.typing import Array
 from jax._src.util import (split_list, safe_map, safe_zip, unzip3,
-                           weakref_lru_cache, HashableWrapper, foreach)
+                           weakref_lru_cache, foreach)
 
 
 source_info_util.register_exclusion(__file__)
@@ -345,50 +345,16 @@ def _flatten_and_get_error_metadata_thunk(f, store, *invals):
   store.store((out_tree, set(error._pred.keys())))
   return out_vals
 
-@lu.transformation_with_aux2
-def _record_num_codes(f, store, *invals):
-  error, out, num_codes = f(*invals)
-  store.store(num_codes)
-  return error, out
-
 def default_checkify_rule(primitive: core.Primitive, ctx: CheckifyContext,
                           error: Error, enabled_errors, *invals: core.Value,
                           **params: Any) -> tuple[Error, Sequence[core.Value]]:
   """Default rule for primitives in `checkify` interpreter."""
-  if 'call_jaxpr' not in params:
-    # Default non-HOP case: just call primitive and don't update error.
-    return error, primitive.bind(*invals, **params)
-
-  # Code below handles call- and map-primitives, by recursively calling
-  # checkify_jaxpr.
-  err_vals, err_tree = jtu.tree_flatten(error)
-  num_error_vals = len(err_vals)
-  if 'donated_invars' in params:
-    params = dict(params, donated_invars=(*[False]*num_error_vals,
-                                          *params['donated_invars']))
-
-  # call_jaxpr handling
-  call_jaxpr = params.pop('call_jaxpr')
-  if isinstance(call_jaxpr, core.Jaxpr):  # jaxpr with attached consts
-    jaxpr, consts = call_jaxpr, call_jaxpr.consts
-  else:
-    jaxpr, consts = call_jaxpr, ()
-  consts_ = tuple(HashableWrapper(c) for c in consts)
-  start_code = ctx.current_code
-  partial_checkify = lu.hashable_partial(
-      lu.wrap_init(checkify_jaxpr_flat_hashable, debug_info=jaxpr.debug_info),
-      start_code, jaxpr, consts_, enabled_errors, err_tree)
-  partial_checkify, num_codes_thunk = _record_num_codes(partial_checkify)
-  partial_checkify, metadata = _flatten_and_get_error_metadata_thunk(
-      partial_checkify)
-
-  all_vals = primitive.bind(*err_vals, *invals, subfuns=(partial_checkify,),
-                            **params)
-
-  ctx.advance(num_codes_thunk())
-  out_tree, _ = metadata()
-  error, out_vals = tree_unflatten(out_tree, all_vals)
-  return error, out_vals
+  del ctx, enabled_errors
+  if 'call_jaxpr' in params:
+    raise NotImplementedError(
+        f"Checkify rule for '{primitive}' not implemented.")
+  # Default non-HOP case: just call primitive and don't update error.
+  return error, primitive.bind(*invals, **params)
 
 def checkify_jaxpr(ctx: CheckifyContext, jaxpr: core.Jaxpr, enabled_errors,
                    error: Error, *args) -> tuple[Error, list[core.Value]]:
@@ -404,8 +370,6 @@ def checkify_jaxpr_flat(ctx: CheckifyContext, jaxpr: core.Jaxpr,
   err_vals, in_args = split_list(args, [err_tree.num_leaves])
   error = jtu.tree_unflatten(err_tree, err_vals)
 
-  last_used = core.last_used(jaxpr)
-
   def read_env(var: core.Atom):
     if isinstance(var, core.Literal):
       return var.val
@@ -418,7 +382,7 @@ def checkify_jaxpr_flat(ctx: CheckifyContext, jaxpr: core.Jaxpr,
   foreach(write_env, jaxpr.invars, in_args)
 
   # interpreter loop
-  for eqn in jaxpr.eqns:
+  for eqn, dead in zip(jaxpr.eqns, core.dead_vars(jaxpr)):
     invals = map(read_env, eqn.invars)
     checkify_rule = error_checks.get(
         eqn.primitive, functools.partial(default_checkify_rule, eqn.primitive))
@@ -432,17 +396,9 @@ def checkify_jaxpr_flat(ctx: CheckifyContext, jaxpr: core.Jaxpr,
       foreach(write_env, eqn.outvars, outvals)
     else:
       write_env(eqn.outvars[0], outvals)
-    core.clean_up_dead_vars(eqn, env, last_used)
+    for v in dead: del env[v]
 
   return error, map(read_env, jaxpr.outvars)
-
-def checkify_jaxpr_flat_hashable(start_code: int, jaxpr: core.Jaxpr,
-                                 hashable_consts, enabled_errors,
-                                 err_tree: PyTreeDef, *args):
-  consts = tuple(c.x for c in hashable_consts)
-  sub_ctx = CheckifyContext(start_code)
-  error, out = checkify_jaxpr_flat(sub_ctx, jaxpr, consts, enabled_errors, err_tree, *args)
-  return error, out, sub_ctx.current_code - start_code
 
 @lu.transformation_with_aux2
 def flatten_fun_output(f, store, *args):
@@ -1053,8 +1009,9 @@ def shard_map_error_check(
       raise ValueError(f'Unsupported aval type: {type(v)}')
     in_avals[i] = sharder(mesh, manual_axes, check_vma, new_in_specs[i], v)
 
+  manual_mesh = jshmap._as_manual_mesh(mesh, manual_axes)
   with (jshmap._extend_axis_env(mesh, manual_axes),
-        mesh_lib.use_abstract_mesh(jshmap._as_manual_mesh(mesh, manual_axes)),
+        mesh_lib.use_abstract_mesh(manual_mesh),
         config._check_vma(check_vma)):
     # jaxpr to checked_jaxpr
     checked_jaxpr, out_tree, _ = jaxpr_to_checkify_jaxpr(
@@ -1068,15 +1025,18 @@ def shard_map_error_check(
     errs = [lax.expand_dims(e, [0]) for e in errs]
     return *errs, *outs
 
-  with core.extend_axis_env_nd(mesh.shape.items()), config._check_vma(check_vma):
+  with (jshmap._extend_axis_env(mesh, manual_axes),
+        mesh_lib.use_abstract_mesh(manual_mesh),
+        config._check_vma(check_vma)):
     checked_jaxpr, _ = pe.trace_to_jaxpr(
         expand_errors_leading_dim,
         ft.flatten((tuple(checked_jaxpr.in_avals), {})),
         debug_info=checked_jaxpr.debug_info)
 
   # Update shard_map params to account for extra error values.
-  # Use fully sharded partitioning for out errors.
-  new_out_specs = (*([P(mesh.axis_names)] * num_out_error_vals), *out_specs)
+  # Partition out errors across the manual axes of this shard_map.
+  err_out_spec = P(core.order_wrt_mesh(mesh, manual_axes))
+  new_out_specs = (*([err_out_spec] * num_out_error_vals), *out_specs)
   new_params = dict(
       jaxpr=checked_jaxpr,
       in_specs=new_in_specs,

@@ -62,30 +62,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser._passes._state import ForwarderMap, ModuleContextView, ModulePath
     from datamodel_code_generator.parser.generation import GenerationIndex
 
-__all__ = [
-    "NO_IMPORT_CYCLE_SEEDS",
-    "FailingRead",
-    "GenericBaseClassPlacement",
-    "ImportBlock",
-    "ImportCycleSeeds",
-    "ImportLine",
-    "ImportPlan",
-    "InitLoadEdgesRow",
-    "InitLoadsRow",
-    "failing_import_reads",
-    "generic_base_class_module",
-    "import_cycle_seeds",
-    "import_plan",
-    "inherits_one_of",
-    "init_load_edges",
-    "init_loads",
-    "module_dependency_graph",
-    "module_import_edges",
-    "relative_import_targets",
-    "runs_into_import_cycle",
-    "written_import_blocks",
-]
-
 ImportLine: TypeAlias = tuple[str, str]
 """A name that a relative import block imports, and the name the module binds it to."""
 ImportBlock: TypeAlias = tuple[str, tuple[ImportLine, ...]]
@@ -570,7 +546,6 @@ def failing_import_reads(plan: ImportPlan) -> tuple[FailingRead, ...]:
 
 
 def _joined_sets(sets: Iterable[Collection[ModulePath]]) -> tuple[frozenset[ModulePath], ...]:
-    """Join the sets that share a member, each joined set in the place of its first, sorted by its smallest member."""
     joined: list[set[ModulePath]] = []
     for members in sets:
         held = [index for index, merge in enumerate(joined) if not merge.isdisjoint(members)]

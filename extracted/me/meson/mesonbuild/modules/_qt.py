@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import shutil
 import typing as T
 import xml.etree.ElementTree as ET
@@ -14,10 +15,13 @@ from . import ModuleReturnValue, ExtensionModule
 from .. import build
 from .. import mlog
 from ..dependencies import DependencyMethods, find_external_dependency, Dependency, ExternalLibrary, InternalDependency
-from ..mesonlib import MesonException, File, FileMode, version_compare, Popen_safe
+from ..mesonlib import MesonException, File, FileMode, version_compare, OrderedSet, Popen_safe
 from ..interpreter import extract_required_kwarg
-from ..interpreter.type_checking import DEPENDENCY_METHOD_KW, INSTALL_DIR_KW, INSTALL_KW, REQUIRED_KW, NoneType
-from ..interpreterbase import ContainerTypeInfo, FeatureDeprecated, KwargInfo, noPosargs, FeatureNew, typed_kwargs, typed_pos_args
+from ..interpreter.type_checking import (
+    DEPENDENCY_METHOD_KW, INSTALL_DIR_KW, INSTALL_KW, REQUIRED_KW, STR_PARG,
+    STR_FILE_VARG, NoneType,
+)
+from ..interpreterbase import ContainerTypeInfo, FeatureDeprecated, KwargInfo, FeatureNew, TypedArgs
 from ..programs import NonExistingExternalProgram
 
 if T.TYPE_CHECKING:
@@ -198,6 +202,23 @@ def _list_in_set_validator(choices: T.Set[str]) -> T.Callable[[T.List[str]], T.O
 _MODULE_NAME_PUNCT = r'- {}<>()[\].:;~%?&,+^=|!\/*"\''
 _MODULE_NAME_RE = f'[^{_MODULE_NAME_PUNCT}0-9][^{_MODULE_NAME_PUNCT}]*(\\.[^{_MODULE_NAME_PUNCT}0-9][^{_MODULE_NAME_PUNCT}]*)*'
 
+_SOURCES_EMPTY_KWS: KwargInfo[list[str | File | build.GeneratedTypes]] = KwargInfo(
+    'sources',
+    ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)),
+    listify=True,
+    default=[],
+    since_values={
+        (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList): '0.60.0',
+    },
+)
+
+_SOURCES_KWS: KwargInfo[list[str | File | build.GeneratedTypes]] = KwargInfo(
+    'sources',
+    ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)),
+    listify=True,
+    default=[],
+)
+
 class QtBaseModule(ExtensionModule):
     _tools_detected = False
     _rcc_supports_depfiles = False
@@ -355,23 +376,24 @@ class QtBaseModule(ExtensionModule):
                     path_from_rcc = os.path.normpath(os.path.join(rcc_dirname, resource_path))
                     # a)
                     if path_from_rcc.startswith(state.environment.build_dir):
-                        result.append(File(is_built=True, subdir=state.subdir, fname=resource_path))
+                        result.append(File(is_built=True, subdir=state.current_build_dir, fname=resource_path))
                     # b)
                     else:
                         result.append(File(is_built=False, subdir=state.subdir, fname=path_from_rcc))
         return result
 
     @FeatureNew('qt.has_tools', '0.54.0')
-    @noPosargs
-    @typed_kwargs(
+    @TypedArgs(
         'qt.has_tools',
-        DEPENDENCY_METHOD_KW,
-        REQUIRED_KW.evolve(default=False),
-        KwargInfo('tools', ContainerTypeInfo(list, str), listify=True,
-                  default=['moc', 'uic', 'rcc', 'lrelease'],
-                  validator=_list_in_set_validator(_set_of_qt_tools),
-                  since='1.6.0'),
-        KwargInfo('version', ContainerTypeInfo(list, str), listify=True, default=[], since='1.11'),
+        kw_types=[
+            DEPENDENCY_METHOD_KW,
+            REQUIRED_KW.evolve(default=False),
+            KwargInfo('tools', ContainerTypeInfo(list, str), listify=True,
+                      default=['moc', 'uic', 'rcc', 'lrelease'],
+                      validator=_list_in_set_validator(_set_of_qt_tools),
+                      since='1.6.0'),
+            KwargInfo('version', ContainerTypeInfo(list, str), listify=True, default=[], since='1.11'),
+        ],
     )
     def has_tools(self, state: ModuleState, args: T.Tuple, kwargs: HasToolKwArgs) -> bool:
         method = kwargs['method']
@@ -392,27 +414,20 @@ class QtBaseModule(ExtensionModule):
         return True
 
     @FeatureNew('qt.compile_resources', '0.59.0')
-    @noPosargs
-    @typed_kwargs(
+    @TypedArgs(
         'qt.compile_resources',
-        DEPENDENCY_METHOD_KW,
-        KwargInfo('name', (str, NoneType)),
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList), allow_empty=False),
-            listify=True,
-            required=True,
-        ),
-        KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
+        kw_types=[
+            DEPENDENCY_METHOD_KW,
+            _SOURCES_KWS,
+            KwargInfo('name', (str, NoneType)),
+            KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
+        ],
     )
     def compile_resources(self, state: 'ModuleState', args: T.Tuple, kwargs: 'ResourceCompilerKwArgs') -> ModuleReturnValue:
         """Compile Qt resources files.
 
         Uses CustomTargets to generate .cpp files from .qrc files.
         """
-        if any(isinstance(s, (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)) for s in kwargs['sources']):
-            FeatureNew.single_use('qt.compile_resources: custom_target or generator for "sources" keyword argument',
-                                  '0.60.0', state.subproject, location=state.current_node)
         out = self._compile_resources_impl(state, kwargs)
         return ModuleReturnValue(out, [out])
 
@@ -489,24 +504,17 @@ class QtBaseModule(ExtensionModule):
         return targets
 
     @FeatureNew('qt.compile_ui', '0.59.0')
-    @noPosargs
-    @typed_kwargs(
+    @TypedArgs(
         'qt.compile_ui',
-        DEPENDENCY_METHOD_KW,
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList), allow_empty=False),
-            listify=True,
-            required=True,
-        ),
-        KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
+        kw_types=[
+            DEPENDENCY_METHOD_KW,
+            _SOURCES_KWS,
+            KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
+        ],
     )
     def compile_ui(self, state: ModuleState, args: T.Tuple, kwargs: UICompilerKwArgs) -> ModuleReturnValue:
         """Compile UI resources into cpp headers."""
-        if any(isinstance(s, (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)) for s in kwargs['sources']):
-            FeatureNew.single_use('qt.compile_ui: custom_target or generator for "sources" keyword argument',
-                                  '0.60.0', state.subproject, location=state.current_node)
         out = self._compile_ui_impl(state, kwargs)
         return ModuleReturnValue(out, [out])
 
@@ -529,40 +537,24 @@ class QtBaseModule(ExtensionModule):
         return gen.process_files(sources, state.subdir, preserve_path_from)
 
     @FeatureNew('qt.compile_moc', '0.59.0')
-    @noPosargs
-    @typed_kwargs(
+    @TypedArgs(
         'qt.compile_moc',
-        DEPENDENCY_METHOD_KW,
-        KwargInfo(
-            'sources',
-            ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)),
-            listify=True,
-            default=[],
-        ),
-        KwargInfo(
-            'headers',
-            ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)),
-            listify=True,
-            default=[]
-        ),
-        KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
-        KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
-        KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
-        KwargInfo('output_json', bool, default=False, since='1.7.0'),
+        kw_types=[
+            DEPENDENCY_METHOD_KW,
+            _SOURCES_EMPTY_KWS,
+            _SOURCES_EMPTY_KWS.evolve(name='headers'),
+            KwargInfo('extra_args', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
+            KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
+            KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
+            KwargInfo('output_json', bool, default=False, since='1.7.0'),
+        ],
     )
     def compile_moc(self, state: ModuleState, args: T.Tuple, kwargs: MocCompilerKwArgs) -> ModuleReturnValue:
-        if any(isinstance(s, (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)) for s in kwargs['headers']):
-            FeatureNew.single_use('qt.compile_moc: custom_target or generator for "headers" keyword argument',
-                                  '0.60.0', state.subproject, location=state.current_node)
-        if any(isinstance(s, (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)) for s in kwargs['sources']):
-            FeatureNew.single_use('qt.compile_moc: custom_target or generator for "sources" keyword argument',
-                                  '0.60.0', state.subproject, location=state.current_node)
         out = self._compile_moc_impl(state, kwargs)
         return ModuleReturnValue(out, [out])
 
     def _compile_moc_impl(self, state: ModuleState, kwargs: MocCompilerKwArgs) -> T.List[build.GeneratedList]:
-        # Avoid the FeatureNew when dispatching from preprocess
         self._detect_tools(state, kwargs['method'])
         if not self.tools['moc'].found():
             err_msg = ("{0} sources specified and couldn't find {1}, "
@@ -573,16 +565,16 @@ class QtBaseModule(ExtensionModule):
             raise build.InvalidArguments('At least one of the "headers" or "sources" keyword arguments must be provided and not empty')
 
         inc = state.get_include_args(include_dirs=kwargs['include_directories'])
-        compile_args: T.List[str] = []
+        compile_args: OrderedSet[str] = OrderedSet()
         depends: T.List[T.Union[build.BuildTarget, build.CustomTarget, build.CustomTargetIndex]] = []
         for dep in kwargs['dependencies']:
-            compile_args.extend(a for a in dep.get_all_compile_args() if a.startswith(('-I', '-F', '-D')))
+            compile_args.update(a for a in dep.get_all_compile_args() if a.startswith(('-I', '-F', '-D')))
             if isinstance(dep, InternalDependency):
                 for incl in dep.include_directories:
-                    compile_args.extend(f'-I{i}' for i in incl.abs_string_list(self.interpreter.source_root, self.interpreter.environment.build_dir))
-                for src in dep.sources:
-                    if isinstance(src, (build.CustomTarget, build.BuildTarget, build.CustomTargetIndex)):
-                        depends.append(src)
+                    compile_args.update(f'-I{i}' for i in incl.abs_string_list(self.interpreter.source_root, self.interpreter.environment.build_dir))
+                depends.extend(src for src in dep.sources
+                               if isinstance(src, (build.CustomTarget, build.BuildTarget,
+                                                   build.CustomTargetIndex)))
 
         output: T.List[build.GeneratedList] = []
 
@@ -594,7 +586,7 @@ class QtBaseModule(ExtensionModule):
         DEPFILE_ARGS: T.List[str] = ['--output-dep-file'] if self._moc_supports_depfiles else []
         JSON_ARGS: T.List[str] = ['--output-json'] if do_output_json else []
 
-        arguments = kwargs['extra_args'] + DEPFILE_ARGS + JSON_ARGS + inc + compile_args + ['@INPUT@', '-o', '@OUTPUT0@']
+        arguments = kwargs['extra_args'] + DEPFILE_ARGS + JSON_ARGS + inc + list(compile_args) + ['@INPUT@', '-o', '@OUTPUT0@']
         preserve_path_from = os.path.join(state.source_root, state.subdir) if kwargs['preserve_paths'] else None
         if kwargs['headers']:
             header_gen_output: T.List[str] = ['moc_@BASENAME@.cpp']
@@ -622,47 +614,49 @@ class QtBaseModule(ExtensionModule):
 
         return output
 
-    # We can't use typed_pos_args here, the signature is ambiguous
-    @typed_kwargs(
+    @TypedArgs(
         'qt.preprocess',
-        DEPENDENCY_METHOD_KW,
-        KwargInfo('sources', ContainerTypeInfo(list, (File, str)), listify=True, default=[], deprecated='0.59.0'),
-        KwargInfo('qresources', ContainerTypeInfo(list, (File, str)), listify=True, default=[]),
-        KwargInfo('ui_files', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
-                  since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
-        KwargInfo('moc_sources', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
-                  since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
-        KwargInfo('moc_headers', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
-                  since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
-        KwargInfo('moc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.44.0'),
-        KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.49.0'),
-        KwargInfo('uic_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.49.0'),
-        KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
-        KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
-        KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
-        KwargInfo('moc_output_json', bool, default=False, since='1.7.0'),
+        var_types=STR_FILE_VARG,
+        kw_types=[
+            DEPENDENCY_METHOD_KW,
+            KwargInfo('sources', ContainerTypeInfo(list, (File, str)), listify=True, default=[], deprecated='0.59.0'),
+            KwargInfo('qresources', ContainerTypeInfo(list, (File, str)), listify=True, default=[]),
+            KwargInfo('ui_files', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
+                      since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
+            KwargInfo('moc_sources', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
+                      since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
+            KwargInfo('moc_headers', ContainerTypeInfo(list, (File, str, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[],
+                      since_values={ContainerTypeInfo(list, (build.CustomTargetIndex, build.GeneratedList)): '1.12'}),
+            KwargInfo('moc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.44.0'),
+            KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.49.0'),
+            KwargInfo('uic_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.49.0'),
+            KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
+            KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
+            KwargInfo('preserve_paths', bool, default=False, since='1.4.0'),
+            KwargInfo('moc_output_json', bool, default=False, since='1.7.0'),
+        ],
     )
-    def preprocess(self, state: ModuleState, args: T.List[T.Union[str, File]], kwargs: PreprocessKwArgs) -> ModuleReturnValue:
-        _sources = args[1:]
-        if _sources:
-            FeatureDeprecated.single_use('qt.preprocess positional sources', '0.59', state.subproject, location=state.current_node)
+    def preprocess(self, state: ModuleState, args: tuple[list[str | File]], kwargs: PreprocessKwArgs) -> ModuleReturnValue:
+        if args[0]:
+            _name, *_sources = args[0]
+            if _sources:
+                FeatureDeprecated.single_use('qt.preprocess positional sources', '0.59', state.subproject, location=state.current_node)
+            if not isinstance(_name, str):
+                raise build.InvalidArguments('First argument to qt.preprocess must be a string')
+            name = _name
+        else:
+            _sources = []
+            name = ''
+
         # List is invariant, os we have to cast...
         sources: T.List[str | build.TargetSources] = [*_sources, *kwargs['sources']]
-        for s in sources:
-            if not isinstance(s, (str, File)):
-                raise build.InvalidArguments('Variadic arguments to qt.preprocess must be Strings or Files')
         method = kwargs['method']
 
         if kwargs['qresources']:
             # custom output name set? -> one output file, multiple otherwise
-            rcc_kwargs: ResourceCompilerKwArgs = {'name': '',
+            rcc_kwargs: ResourceCompilerKwArgs = {'name': name,
                                                   'sources': T.cast('T.List[str | TargetSources]', kwargs['qresources']),
                                                   'extra_args': kwargs['rcc_extra_arguments'], 'method': method}
-            if args:
-                name = args[0]
-                if not isinstance(name, str):
-                    raise build.InvalidArguments('First argument to qt.preprocess must be a string')
-                rcc_kwargs['name'] = name
             sources.extend(self._compile_resources_impl(state, rcc_kwargs))
 
         if kwargs['ui_files']:
@@ -690,22 +684,21 @@ class QtBaseModule(ExtensionModule):
         return ModuleReturnValue(sources, [sources])
 
     @FeatureNew('qt.compile_translations', '0.44.0')
-    @noPosargs
-    @typed_kwargs(
+    @TypedArgs(
         'qt.compile_translations',
-        KwargInfo('build_by_default', bool, default=False),
-        DEPENDENCY_METHOD_KW,
-        INSTALL_KW,
-        INSTALL_DIR_KW,
-        KwargInfo('qresource', (str, NoneType), since='0.56.0'),
-        KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[], since='0.56.0'),
-        KwargInfo('ts_files', ContainerTypeInfo(list, (str, File, build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)), listify=True, default=[]),
+        kw_types=[
+            KwargInfo('build_by_default', bool, default=False),
+            DEPENDENCY_METHOD_KW,
+            INSTALL_KW,
+            INSTALL_DIR_KW,
+            _SOURCES_KWS.evolve(name='ts_files', required=False),
+            KwargInfo('qresource', (str, NoneType), since='0.56.0'),
+            KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True,
+                      default=[], since='0.56.0'),
+        ],
     )
     def compile_translations(self, state: ModuleState, args: T.Tuple, kwargs: CompileTranslationsKwArgs) -> ModuleReturnValue:
         ts_files = kwargs['ts_files']
-        if any(isinstance(s, (build.CustomTarget, build.CustomTargetIndex, build.GeneratedList)) for s in ts_files):
-            FeatureNew.single_use('qt.compile_translations: custom_target or generator for "ts_files" keyword argument',
-                                  '0.60.0', state.subproject, location=state.current_node)
         if kwargs['install'] and not kwargs['install_dir']:
             raise MesonException('qt.compile_translations: "install_dir" keyword argument must be set when "install" is true.')
         qresource = kwargs['qresource']
@@ -714,7 +707,7 @@ class QtBaseModule(ExtensionModule):
                 raise MesonException('qt.compile_translations: Cannot specify both ts_files and qresource')
             if os.path.dirname(qresource) != '':
                 raise MesonException('qt.compile_translations: qresource file name must not contain a subdirectory.')
-            qresource_file = File.from_built_file(state.subdir, qresource)
+            qresource_file = File.from_built_file(state.current_build_dir, qresource)
             infile_abs = os.path.join(state.environment.source_dir, qresource_file.relative_name())
             outfile_abs = os.path.join(state.environment.build_dir, qresource_file.relative_name())
             os.makedirs(os.path.dirname(outfile_abs), exist_ok=True)
@@ -771,17 +764,16 @@ class QtBaseModule(ExtensionModule):
             return ModuleReturnValue(translations, [translations])
 
     def _source_to_files(self, state: ModuleState, sources: T.List[str | build.TargetSources]) -> T.List[File]:
-
-        content_files = []
+        content_files: list[File] = []
         for s in sources:
             if isinstance(s, (build.CustomTarget, build.CustomTargetIndex)):
-                for o in s.get_outputs():
-                    content_files.append(File.from_built_file(state.backend.get_target_dir(s), o))
+                content_files.extend(File.from_built_file(state.backend.get_target_dir(s), o)
+                                     for o in s.get_outputs())
             elif isinstance(s, File):
                 content_files.append(s)
             elif isinstance(s, build.GeneratedList):
-                for gen_src in s.get_outputs():
-                    content_files.append(File.from_built_file(state.subdir, gen_src))
+                content_files.extend(File.from_built_file(state.current_build_dir, gen_src)
+                                     for gen_src in s.get_outputs())
             else:
                 content_files.append(File.from_source_file(
                     state.environment.get_source_dir(),
@@ -792,7 +784,7 @@ class QtBaseModule(ExtensionModule):
 
     def _gen_qrc(self, state: ModuleState, kwargs: GenQrcKwArgs) -> File:
 
-        fileout = File.from_built_file(state.subdir, kwargs['output'])
+        fileout = File.from_built_file(state.current_build_dir, kwargs['output'])
         fileout_abs = os.path.join(state.environment.build_dir, fileout.relative_name())
         if not os.path.isdir(state.environment.build_dir):
             os.mkdir(state.environment.build_dir)
@@ -821,7 +813,7 @@ class QtBaseModule(ExtensionModule):
         #Foo.Bar/1.0 foo.bar/auto foo.bar
         import_re = re.compile(r'^(' + _MODULE_NAME_RE + r')(/((\d+(\.\d+)?)|auto))?$')
 
-        fileout = File.from_built_file(state.subdir, kwargs['output'])
+        fileout = File.from_built_file(state.current_build_dir, kwargs['output'])
         fileout_abs = os.path.join(state.environment.build_dir, fileout.relative_name())
         if not os.path.isdir(state.environment.build_dir):
             os.mkdir(state.environment.build_dir)
@@ -923,6 +915,7 @@ class QtBaseModule(ExtensionModule):
             self.tools['qmlcachegen'],
             command_args,
             [f'{target_name}_@BASENAME@.cpp'],
+            depend_files=[kwargs['qml_qrc']],
             name=f'Qml cache generation for {target_name}')
 
         output: T.List[T.Union[build.CustomTarget, build.GeneratedList]] = []
@@ -933,7 +926,7 @@ class QtBaseModule(ExtensionModule):
         qml_sources_paths = self._source_to_files(state, kwargs['qml_sources'])
         for s in qml_sources_paths:
             source_basename = os.path.basename(s.fname)
-            ressource_path = os.path.join('/', kwargs['module_prefix'], source_basename)
+            ressource_path = posixpath.join('/', kwargs['module_prefix'], source_basename)
             cachegen_inputs.append(ressource_path)
 
         cmd: CommandList = \
@@ -1011,43 +1004,45 @@ class QtBaseModule(ExtensionModule):
         )
 
     @FeatureNew('qt.qml_module', '1.7')
-    @typed_pos_args('qt.qml_module', str)
-    @typed_kwargs(
+    @TypedArgs(
         'qt.qml_module',
-        KwargInfo('version', str, default='254.254'),
-        #qml sources
-        KwargInfo('qml_sources', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
-        KwargInfo('qml_singletons', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
-        KwargInfo('qml_internals', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
-        KwargInfo('resources_prefix', str, default='qt/qml'),
-        #qmldir generation
-        KwargInfo('imports', ContainerTypeInfo(list, (str)), default=[]),
-        KwargInfo('optional_imports', ContainerTypeInfo(list, (str)), default=[]),
-        KwargInfo('default_imports', ContainerTypeInfo(list, (str)), default=[]),
-        #match DEPENDENCIES argument from CMake, but dependencies keyword is already taken
-        KwargInfo('depends_imports', ContainerTypeInfo(list, (str)), default=[]),
-        KwargInfo('designer_supported', bool, default=False),
-        #for type registration, same arguments as moc
-        #moc_sources is voluntary ommited as typeregistrar needs to import a header
-        KwargInfo('moc_headers', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
-        KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
-        KwargInfo('namespace', str, default=''),
-        KwargInfo('typeinfo', str, default=''),
+        pos_types=[STR_PARG],
+        kw_types=[
+            KwargInfo('version', str, default='254.254'),
+            #qml sources
+            KwargInfo('qml_sources', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
+            KwargInfo('qml_singletons', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
+            KwargInfo('qml_internals', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
+            KwargInfo('resources_prefix', str, default='qt/qml'),
+            #qmldir generation
+            KwargInfo('imports', ContainerTypeInfo(list, (str)), default=[]),
+            KwargInfo('optional_imports', ContainerTypeInfo(list, (str)), default=[]),
+            KwargInfo('default_imports', ContainerTypeInfo(list, (str)), default=[]),
+            #match DEPENDENCIES argument from CMake, but dependencies keyword is already taken
+            KwargInfo('depends_imports', ContainerTypeInfo(list, (str)), default=[]),
+            KwargInfo('designer_supported', bool, default=False),
+            #for type registration, same arguments as moc
+            #moc_sources is voluntary ommited as typeregistrar needs to import a header
+            KwargInfo('moc_headers', ContainerTypeInfo(list, (File, str, build.CustomTarget)), listify=True, default=[]),
+            KwargInfo('include_directories', ContainerTypeInfo(list, (build.IncludeDirs, str)), listify=True, default=[]),
+            KwargInfo('namespace', str, default=''),
+            KwargInfo('typeinfo', str, default=''),
 
-        KwargInfo('moc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('qmlcachegen_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('qmltyperegistrar_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('moc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('rcc_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('qmlcachegen_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('qmltyperegistrar_extra_arguments', ContainerTypeInfo(list, str), listify=True, default=[]),
 
-        KwargInfo('generate_qmldir', bool, default=True),
-        KwargInfo('generate_qmltype', bool, default=True),
-        KwargInfo('cachegen', bool, default=True),
+            KwargInfo('generate_qmldir', bool, default=True),
+            KwargInfo('generate_qmltype', bool, default=True),
+            KwargInfo('cachegen', bool, default=True),
 
-        KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
-        INSTALL_DIR_KW,
-        INSTALL_KW,
-        DEPENDENCY_METHOD_KW,
-        KwargInfo('preserve_paths', bool, default=False),
+            KwargInfo('dependencies', ContainerTypeInfo(list, (Dependency, ExternalLibrary)), listify=True, default=[]),
+            INSTALL_DIR_KW,
+            INSTALL_KW,
+            DEPENDENCY_METHOD_KW,
+            KwargInfo('preserve_paths', bool, default=False),
+        ],
     )
     def qml_module(self, state: ModuleState, args: T.Tuple[str], kwargs: QmlModuleKwArgs) -> ModuleReturnValue:
 
@@ -1076,7 +1071,7 @@ class QtBaseModule(ExtensionModule):
 
         module_prefix_list: T.List[str] = module_name.split('.')
         module_prefix: str = os.path.join(*module_prefix_list)
-        module_prefix_full: str = os.path.join(*(kwargs['resources_prefix'].split('/') + module_prefix_list))
+        module_prefix_full: str = posixpath.join(*(kwargs['resources_prefix'].split('/') + module_prefix_list))
 
         #same format as the one derived from qmltyperegistrar
         target_name = re.sub(r'[^A-Za-z0-9]', '_', module_name)

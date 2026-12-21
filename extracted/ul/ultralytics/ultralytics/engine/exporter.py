@@ -689,7 +689,7 @@ class Exporter:
             overrides (dict, optional): Configuration overrides.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
-        self.args = get_cfg(cfg, overrides)
+        self.args = get_cfg(cfg, {**(overrides or {}), "mode": "export"})
         if self.args.iou is None:
             self.args.iou = PREDICT_IOU  # export-time NMS serves predict
         if self.args.max_det is None:
@@ -778,7 +778,10 @@ class Exporter:
         }:
             self.args.quantize = "w8a16" if fmt == "qnn" else 8
             LOGGER.info(f"{fmt} export defaults to quantize={self.args.quantize!r}.")
-        if fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"} and not self.args.data:
+        if (
+            fmt in {"axelera", "hailo", "xilinx", "nxp", "rdk", "axera"}
+            or (fmt == "litert" and self.args.quantize in {8, "w8a16"})
+        ) and not self.args.data:
             self.args.data = TASK2CALIBRATIONDATA.get(model.task)
         if fmt == "axera":
             self.args.name = self.args.name or "AX650"

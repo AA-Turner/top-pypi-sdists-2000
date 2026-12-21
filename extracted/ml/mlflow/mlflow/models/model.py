@@ -1011,10 +1011,6 @@ class Model:
                 prompts=prompts,
             )
             flavor.save_model(path=local_path, mlflow_model=mlflow_model, **kwargs)
-            # `save_model` calls `load_model` to infer the model requirements, which may result in
-            # __pycache__ directories being created in the model directory.
-            for pycache in Path(local_path).rglob("__pycache__"):
-                shutil.rmtree(pycache, ignore_errors=True)
 
             if is_in_databricks_runtime():
                 _copy_model_metadata_for_uc_sharing(local_path, flavor)
@@ -1090,6 +1086,11 @@ class Model:
                 for prompt in prompts:
                     client.link_prompt_version_to_run(run_id, prompt)
 
+            # `save_model` and the serving input validation load the model, which may result in
+            # __pycache__ directories being created in the model directory.
+            for pycache in Path(local_path).rglob("__pycache__"):
+                shutil.rmtree(pycache, ignore_errors=True)
+
             mlflow.tracking.fluent.log_artifacts(local_path, mlflow_model.artifact_path, run_id)
 
             # if the model_config kwarg is passed in, then log the model config as an params
@@ -1098,7 +1099,7 @@ class Model:
                     try:
                         file_extension = os.path.splitext(model_config)[1].lower()
                         if file_extension == ".json":
-                            with open(model_config) as f:
+                            with open(model_config, encoding="utf-8") as f:
                                 model_config = json.load(f)
                         elif file_extension in [".yaml", ".yml"]:
                             model_config = _validate_and_get_model_config_from_file(model_config)
@@ -1326,10 +1327,6 @@ class Model:
                     inference=inference_section,
                 )
                 flavor.save_model(path=local_path, mlflow_model=mlflow_model, **kwargs)
-                # `save_model` calls `load_model` to infer the model requirements, which may result
-                # in __pycache__ directories being created in the model directory.
-                for pycache in Path(local_path).rglob("__pycache__"):
-                    shutil.rmtree(pycache, ignore_errors=True)
 
                 if is_in_databricks_runtime():
                     _copy_model_metadata_for_uc_sharing(local_path, flavor)
@@ -1405,6 +1402,11 @@ class Model:
                     # mlflow_model is updated, rewrite the MLmodel file
                     mlflow_model.save(os.path.join(local_path, MLMODEL_FILE_NAME))
 
+                # `save_model` and the serving input validation load the model, which may result
+                # in __pycache__ directories being created in the model directory.
+                for pycache in Path(local_path).rglob("__pycache__"):
+                    shutil.rmtree(pycache, ignore_errors=True)
+
                 client.log_model_artifacts(model.model_id, local_path)
                 # If the model was previously identified as external, delete the tag because
                 # the model now has artifacts in MLflow Model format
@@ -1434,7 +1436,7 @@ class Model:
                         try:
                             file_extension = os.path.splitext(model_config)[1].lower()
                             if file_extension == ".json":
-                                with open(model_config) as f:
+                                with open(model_config, encoding="utf-8") as f:
                                     model_config = json.load(f)
                             elif file_extension in [".yaml", ".yml"]:
                                 from mlflow.utils.model_utils import (

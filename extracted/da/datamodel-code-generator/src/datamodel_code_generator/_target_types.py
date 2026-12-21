@@ -78,7 +78,6 @@ _SCALAR_KINDS: Final[Mapping[str, str]] = MappingProxyType({
 
 
 def _container_kind(slot: str | None) -> str:
-    """Return the kind of the values a container holds by its slot: a mapping's are objects, any other's arrays."""
     return "object" if slot in MAPPINGS.slots else "array"
 
 
@@ -123,7 +122,6 @@ class _Vocabulary:
         object.__setattr__(self, "classes", MappingProxyType(classes))
 
     def leaf(self, kind: str) -> JSONKinds:
-        """Return the kinds a leaf of one kind holds in this vocabulary."""
         return self.renamed[kind] if kind in self.renamed else frozenset({kind}) if kind in self.kinds else _STRING
 
 
@@ -156,17 +154,14 @@ _ARGUMENTS: Final[dict[LeafStep, tuple[int, ContainerKind]]] = {"items": (1, ITE
 
 
 def is_wrapper(symbol: FinalModelSymbol) -> bool:
-    """Return whether a symbol only stands for another type, as an alias or a root model does."""
     return symbol.kind in WRAPPER_KINDS
 
 
 def is_alias(symbol: FinalModelSymbol) -> bool:
-    """Return whether a symbol is an alias of another type, which a root model is not."""
     return symbol.kind == "alias"
 
 
 def is_none(value: TypeView) -> bool:
-    """Return whether a type is None itself."""
     return isinstance(value, NoneType)
 
 
@@ -175,12 +170,10 @@ def _members(value: TypeView) -> tuple[TypeView, ...]:
 
 
 def admits_none(value: TypeView | None) -> bool:
-    """Return whether a type's annotation includes None: it is None or a union with a None member."""
     return value is not None and any(map(is_none, _members(value)))
 
 
 def present(value: TypeView) -> tuple[TypeView, ...]:
-    """Return the members of a union besides None, or the type itself when it is neither a union nor None."""
     return tuple(member for member in _members(value) if not is_none(member))
 
 
@@ -203,7 +196,6 @@ def opened(value: TypeView) -> TypeView:
 
 
 def sole_present(value: TypeView | None) -> TypeView | None:
-    """Return the one member of a union besides None, or None for any other type and a union with several others."""
     return members[0] if isinstance(value, UnionType) and len(members := present(value)) == 1 else None
 
 
@@ -230,7 +222,6 @@ def styled_without_none(value: TypeView, plan: ParameterPlan | None) -> TypeView
 
 
 def type_identity(value: TypeView) -> tuple[str | None, str]:
-    """Return the module and name of a builtin or imported type, or no name for any other type."""
     return (
         (None, value.name)
         if isinstance(value, BuiltinType)
@@ -253,15 +244,15 @@ class TypeTables:
     """A batch's symbols by identity and its field bindings by consuming symbol, and the readers of types through them.
 
     A planner builds it once per batch (``of``) and the binder once over the tables it fills, so no reader indexes a
-    batch of its own.
+    batch of its own. With `mapped`, an annotation that names a mapping (``BoundType.mapping``) is read as one.
     """
 
     symbols: Mapping[SymbolId, FinalModelSymbol]
     members: Mapping[SymbolId, Sequence[FieldUseBinding]]
+    mapped: bool = False
 
     @classmethod
     def of(cls, batch: GeneratedTypeContractBatch) -> TypeTables:
-        """Index a batch's symbols by identity and its field bindings by consuming symbol."""
         return cls(symbols_by_id(batch), members_by_consumer(batch))
 
     def takes_null(self, value: TypeView | None, seen: frozenset[SymbolId] = frozenset()) -> bool:
@@ -309,6 +300,8 @@ class TypeTables:
         while True:
             if nullable and (member := sole_present(value)) is not None:
                 value = member
+            elif self.mapped and isinstance(value, BoundType) and value.mapping is not None:
+                value = value.mapping
             elif isinstance(value, GeneratedSymbolType) and value.symbol not in named:
                 named.append(value.symbol)
                 if not through(self.symbols[value.symbol]):
@@ -333,7 +326,6 @@ class TypeTables:
         return None
 
     def unwrapped(self, value: TypeView | None) -> TypeView | None:
-        """Return the type a type stands for, through aliases, root models and a union with None alone."""
         return self.wrapper_chain(value)[0]
 
     def contained(self, value: TypeView | None, step: LeafStep) -> TypeView | None:
@@ -428,7 +420,6 @@ class TypeTables:
         return tuple(found)
 
     def scalar(self, item: LiteralScalar | GeneratedEnumMember) -> LiteralScalar | None:
-        """Return the value a literal's item stands for: its own, or that of the enum member it names (None aside)."""
         if not isinstance(item, GeneratedEnumMember):
             return item
         symbol = self.symbols[item.symbol]
@@ -445,6 +436,8 @@ class TypeTables:
                 kinds = None
             case NoneType():
                 kinds = row.kinds & NULL_KINDS
+            case BoundType() if self.mapped and value.mapping is not None:
+                kinds = self._kinds(value.mapping, row, seen)
             case UnionType():
                 kinds = _joined(self._kinds(member, row, seen) for member in value.members)
             case ConstructorType():
@@ -495,7 +488,6 @@ class TypeTables:
 
 
 def _joined(kinds: Iterable[JSONKinds]) -> JSONKinds:
-    """Return the kinds of several types together, or None when one of them has None."""
     return None if (found := all_or_none(kinds)) is None else frozenset().union(*found)
 
 

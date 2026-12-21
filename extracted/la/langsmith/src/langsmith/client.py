@@ -895,6 +895,30 @@ def _serialize_run_key(run: ls_schemas.RunKey, index: int) -> dict[str, str]:
     return body
 
 
+_AQ_ITEMS_MAX_PER_REQUEST = 100
+
+
+def _supports_annotation_queue_items(instance_flags: Optional[dict[str, Any]]) -> bool:
+    return (instance_flags or {}).get("annotation_queue_run_methods_on_items_supported") is True
+
+
+def _annotation_queue_item_batches(
+    *,
+    run_ids: Optional[list[ID_TYPE]],
+    runs: Optional[Sequence[ls_schemas.RunKey]],
+) -> list[list[dict[str, str]]]:
+    """Build `POST .../items` bodies for `add_runs_to_annotation_queue`, at most 100 items each."""
+    if runs is not None:
+        items = [{"item_type": "RUN", **_serialize_run_key(run, i)} for i, run in enumerate(runs)]
+    else:
+        items = [
+            {"item_type": "RUN", "run_id": str(_as_uuid(id_, f"run_ids[{i}]"))} for i, id_ in enumerate(run_ids or [])
+        ]
+    return [
+        items[start : start + _AQ_ITEMS_MAX_PER_REQUEST] for start in range(0, len(items), _AQ_ITEMS_MAX_PER_REQUEST)
+    ]
+
+
 @typing.overload
 def _ensure_uuid(value: Optional[Union[str, uuid.UUID]]) -> uuid.UUID: ...
 
@@ -1611,48 +1635,54 @@ class Client:
             pool=self._timeout[0],
         )
 
-    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
-        if self._langsmith_api is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _AsyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api = LangsmithOpenAPIClient(
-                header_provider=self._aget_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
+    def _new_langsmith_api(self) -> LangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _AsyncHttpxClientWrapper(
                 base_url=base_url,
                 timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
+                **_httpx_kwargs_from_session(self.session),
             )
+        return LangsmithOpenAPIClient(
+            header_provider=self._aget_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
+
+    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
+        if self._langsmith_api is None:
+            self._langsmith_api = self._new_langsmith_api()
         return self._langsmith_api
+
+    def _new_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _SyncHttpxClientWrapper(
+                base_url=base_url,
+                timeout=timeout,
+                **_httpx_kwargs_from_session(self.session),
+            )
+        return SyncLangsmithOpenAPIClient(
+            header_provider=self._current_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
 
     def _get_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
         if self._langsmith_api_sync is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _SyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api_sync = SyncLangsmithOpenAPIClient(
-                header_provider=self._current_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
-                base_url=base_url,
-                timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
-            )
+            self._langsmith_api_sync = self._new_langsmith_api_sync()
         return self._langsmith_api_sync
 
     def _current_openapi_headers(self) -> dict[str, str]:
@@ -9386,8 +9416,14 @@ class Client:
         Returns:
             None
         """
-        if runs is not None and run_ids is not None:
+        if (runs is None) == (run_ids is None):
             raise ls_utils.LangSmithUserError("Provide exactly one of `runs` or `run_ids`.")
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            path = _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items")
+            for batch in _annotation_queue_item_batches(run_ids=run_ids, runs=runs):
+                response = self.request_with_retries("POST", path, json={"items": batch})
+                ls_utils.raise_for_status_with_text(response)
+            return
         json_body: Union[list[str], list[dict[str, str]]]
         if runs is not None:
             path = f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/by-key"
@@ -9423,6 +9459,14 @@ class Client:
         Returns:
             None
         """
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            response = self.request_with_retries(
+                "POST",
+                _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items/delete"),
+                json={"run_ids": [str(_as_uuid(run_id, "run_id"))]},
+            )
+            ls_utils.raise_for_status_with_text(response)
+            return
         response = self.request_with_retries(
             "DELETE",
             f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/{_as_uuid(run_id, 'run_id')}",

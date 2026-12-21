@@ -13,11 +13,12 @@ the run through ``ModulesRun``.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import replace
 from functools import partial
 from itertools import chain
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, TypeAlias, cast, final, get_args
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeAlias, cast, final, get_args
 
 from typing_extensions import Protocol, Unpack, override
 
@@ -45,6 +46,7 @@ from datamodel_code_generator._model_keys import (
     model_key_of,
     names_by_path,
 )
+from datamodel_code_generator._records import mutable_record
 from datamodel_code_generator._reference_graph import (
     EdgeKind,
     GraphSnapshot,
@@ -261,54 +263,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import ModelType, Reference
     from datamodel_code_generator.types import DataTypeManager
 
-__all__ = [
-    "CollapseHost",
-    "DiscriminatorHost",
-    "DroppedRootModelUsersHost",
-    "ImportFromHost",
-    "ModuleLoopHost",
-    "ModuleStateView",
-    "ModulesHost",
-    "ModulesRun",
-    "PlainAliasHost",
-    "ReuseHost",
-    "RuleAliasHost",
-    "apply_base_class_type_overrides",
-    "apply_base_stand_in_imports",
-    "apply_discriminator_type",
-    "apply_field_type_overrides",
-    "change_field_name",
-    "change_from_import",
-    "collapse_module_root_models",
-    "collapse_root_models",
-    "extract_module_inherited_enums",
-    "follow_hiding_field_renames",
-    "mark_unused_models_start",
-    "name_inner_models_in_rules",
-    "process_each_module",
-    "record_decimal_alias_models",
-    "remove_overridden_models",
-    "rename_fields_hiding_types",
-    "replace_merged_unique_list_to_set",
-    "replace_unhashable_unique_set_to_list",
-    "replace_unique_list_to_set",
-    "restore_inherited_field_names_for_unique_aliases",
-    "reuse_model",
-    "set_default_enum_member",
-    "set_one_literal_on_default",
-    "set_reference_default_value_to_field",
-    "settle_discriminated_unions",
-    "settle_kept_parent_roots",
-    "snapshot_module_unused_models",
-    "sort_models",
-    "type_const_narrowed_values",
-    "type_dict_keys_by_root_types",
-    "type_users_of_looping_ref_chains_by_any",
-    "write_aliases_read_by_class_namespaces_after_their_classes",
-    "write_plain_aliases_for_recursive_models",
-    "write_rule_aliases_as_classes",
-]
-
 
 class CollisionRenameHost(Protocol):
     """The options that decide whether the module passes rename a type that a field is named like."""
@@ -331,7 +285,6 @@ class CollisionRenameHost(Protocol):
 
 
 def _hiding_legacy_rows(parser: CollisionRenameHost) -> frozenset[str]:
-    """Return the rows of the fields that hide their types that the options leave on, which keep released output."""
     rows = set[str]()
     if not parser.rename_redeclared_fields_hiding_types:
         rows.add("legacy-redeclared-hiding-field-keeps-name")
@@ -359,7 +312,6 @@ def renames_colliding_types(parser: CollisionRenameHost) -> bool:
 
 
 def renames_hiding_fields(parser: CollisionRenameHost) -> bool:
-    """Return whether the run renames fields or types that a field's name hides from the class."""
     model_type = parser.data_model_type
     return model_type.SUPPORTS_FIELD_RENAMING or (
         "legacy-field-hides-type-from-checkers" not in _hiding_legacy_rows(parser)
@@ -368,7 +320,6 @@ def renames_hiding_fields(parser: CollisionRenameHost) -> bool:
 
 
 def follows_hiding_field_renames(parser: CollisionRenameHost) -> bool:
-    """Return whether the classes of a family that redeclare a renamed field hold it under the new name."""
     return "legacy-redeclared-hiding-field-keeps-name" not in _hiding_legacy_rows(parser)
 
 
@@ -945,7 +896,6 @@ def _replace_default_enum_list_members(
     alias: str | None,
     enum_members: list[Any] | None,
 ) -> list[Any] | None:
-    """Replace matching list values without changing the original default list."""
     values = default if enum_members is None else enum_members
     for index, value in enumerate(values):
         if isinstance(value, Member):
@@ -974,7 +924,6 @@ def _named_reference(field: DataModelFieldBase, name: str | None) -> Reference |
 
 
 def _keeps_field_names(model: DataModel, model_type: type[DataModel]) -> bool:
-    """Return whether the passes leave the field names of a model be: an enum, or a model of no output class."""
     return isinstance(model, Enum) or (not model.BASE_CLASS and not isinstance(model, model_type))
 
 
@@ -1010,7 +959,6 @@ def _model_family(
 
 
 def _family_field_names(family: Mapping[ModelKey, DataModel]) -> set[str]:
-    """Return the Python names and aliases of the fields of the family's models."""
     return {
         name
         for member in family.values()
@@ -1067,7 +1015,6 @@ def _tag_discriminator_unions(builder: GraphBuilder, outcomes: list[tuple[Msgspe
 
 
 def _apply_discriminator_tags(builder: GraphBuilder, tags: list[DiscriminatorTag], tag_field: str) -> None:
-    """Tag the variants and take their discriminators out of the instance fields."""
     for model, field, value in tags:
         if model.apply_discriminator_tag(field, tag_field, value):
             builder.set_field_extra(field, "is_classvar", value=True)
@@ -1139,7 +1086,6 @@ def _get_single_discriminator_default(
     enum_source: Enum | None,
     expected_value: DiscriminatorValue | None,
 ) -> DiscriminatorValue | Member | None:
-    """Return the only valid discriminator default after resolving its type."""
     if len(literals := data_type.literals) == 1:
         return literals[0]
     if (
@@ -1356,7 +1302,6 @@ def extract_module_inherited_enums(parser: ModulesHost, state: ModuleStateView) 
 
 
 def mark_unused_models_start(state: ModuleStateView) -> None:
-    """Remember where the unused models this module adds will start."""
     state.unused_models_start = len(state.unused_models)
 
 
@@ -1376,7 +1321,6 @@ def set_reference_default_value_to_field(
 
 
 def reuse_model(parser: ReuseHost, models: list[DataModel], require_update_action_models: list[str]) -> None:
-    """Replace the duplicates among the models of a module by empty subclasses of the first, or remove them."""
     duplicates = []
     updated_models: list[DataModel] = []
     reuse_candidates = compared_models(parser, REUSE_MODEL, models.copy())
@@ -1419,7 +1363,6 @@ def redirect_removed_reuse_users(parser: ReuseHost, duplicate: DataModel, canoni
 
 
 def collapse_module_root_models(parser: CollapseHost, state: ModuleStateView) -> None:
-    """Inline the root models of the module; reaching the recursion limit raises a retryable error."""
     try:
         collapse_root_models(
             parser,
@@ -2033,7 +1976,6 @@ def retire_root(
     inner_model: DataModel,
     model_path_to_module_name: dict[str, str],
 ) -> None:
-    """Make the inner model that took the root model's name replace it: the root model leaves its module."""
     parser._replaced_root_models[id(root_model)] = root_model, inner_model
     _assign_module_name(
         model_path_to_module_name,
@@ -2119,7 +2061,6 @@ def set_default_enum_member(
     parser: ModulesHost,
     models: Sequence[DataModel],
 ) -> None:
-    """Convert matching defaults to enum members while preserving unmatched list values."""
     for model in models:
         for model_field in model.fields:
             if model_field.default is None:
@@ -2169,7 +2110,6 @@ def sort_models(
 
 
 def _rename_keeping_wire_name(parser: ModulesHost, field: DataModelFieldBase, new_name: str) -> None:
-    """Rename the field, which keeps the name it had as its alias."""
     parser._graph_builder.rename_field(field, new_name, alias=field.name)
 
 
@@ -2273,7 +2213,6 @@ def follow_hiding_field_renames(parser: ModulesHost, run: ModulesRun) -> None:
 
 
 def restore_inherited_field_names_for_unique_aliases(parser: ModulesHost, models: Sequence[DataModel]) -> None:
-    """Reserve inherited Python names for output models with unique wire aliases."""
     for model in models:
         if model.REQUIRES_UNIQUE_FIELD_ALIASES:
             _restore_inherited_field_names_for_unique_aliases(
@@ -2555,7 +2494,6 @@ def set_tag_literal_default(
 
 
 def set_nested_discriminator_literal_defaults(parser: DiscriminatorHost, tag_fields: Iterable[VariantTagField]) -> None:
-    """Keep the single-literal tags of variants that nested choices give a union valid like the direct ones."""
     for _, tag_field, values in tag_fields:
         if tag_field.data_type.literals == [*values]:
             set_tag_literal_default(parser, tag_field, values[0], "tag")
@@ -2655,15 +2593,15 @@ class _AliasStringReads:
     alias, where a field bound to that name is found first. The value walker of the aliases (``_alias_quoted_names``,
     row ``first-argument``) reads the names through the aliases of the module; a string of another module's alias is
     resolved in the module of the class, which the hint decides (``backend_config._hint_alias_values``). A name read
-    that way that the class holds from a base is the base's field's (``base_reads``), a base of another module where
-    ``bases_in_other_modules`` says so. The names a class holds from its bases are those the releases the target is
-    tested on bind (``DataModel._inherited_attribute_bindings``): the inherited defaults that only Pydantic 2.0 sets
+    that way that the class holds from a base is the base's field's (``base_reads``), in whichever module the base is.
+    The names a class holds from its bases are those the releases the target is tested on bind
+    (``DataModel._inherited_attribute_bindings``): the inherited defaults that only Pydantic 2.0 sets
     (``pydantic.dataclass_body_namespace``), below the tested floor of target ``2``, do not count.
     """
 
     __slots__ = ("_reads", "base_reads", "positions")
 
-    def __init__(self, models: list[DataModel], site: str, *, bases_in_other_modules: bool) -> None:
+    def __init__(self, models: list[DataModel], site: str) -> None:
         """Index the module's ``models``, which ``site`` names in a violation."""
         self._reads: dict[int, tuple[tuple[str, Reference, int], ...]] = {}
         self.positions = (
@@ -2683,17 +2621,9 @@ class _AliasStringReads:
             owners: dict[str, tuple[DataModel, DataModelFieldBase]] | None = None
             for field in model.fields:
                 for name, named, alias in self.of(model, field):
-                    if (
-                        name not in bound
-                        or (
-                            owner := (
-                                owners := owners or _effective_field_owners(model, linearize_data_models([model])[1:])
-                            ).get(name)
-                        )
-                        is None
+                    if name in bound and name in (
+                        owners := owners or _effective_field_owners(model, linearize_data_models([model])[1:])
                     ):
-                        continue
-                    if bases_in_other_modules or self.positions.get(owner[0].reference) is not None:
                         self.base_reads.append((named, alias))
 
     def of(self, model: DataModel, field: DataModelFieldBase) -> tuple[tuple[str, Reference, int], ...]:
@@ -2743,7 +2673,6 @@ def _quoted_by_order(positions: _ModelPositions, alias: object, held: DataType) 
 
 
 def same_named_fields(parser: ModulesHost, model: DataModel) -> list[DataModelFieldBase]:
-    """Return the fields of the model named like a type that an annotation of the model refers to."""
     model_type = parser.data_model_type
     if _keeps_field_names(model, model_type):
         return []
@@ -3002,7 +2931,8 @@ def rename_fields_hiding_types(parser: ModulesHost, models: list[DataModel], *, 
             )
 
 
-class _HidingRenameScope(NamedTuple):
+@mutable_record(slots=True)
+class _HidingRenameScope:
     """The models that the rename of a field hiding a type, or of the types it hides, reads."""
 
     class_names: set[str]
@@ -3047,7 +2977,6 @@ def write_aliases_read_by_class_namespaces_after_their_classes(
     run: ModulesRun,
     *,
     use_deferred_annotations: bool,
-    bases_in_other_modules: bool,
 ) -> None:
     """Write each plain alias whose quoted name a class's namespace binds right after the class the name gives.
 
@@ -3058,12 +2987,11 @@ def write_aliases_read_by_class_namespaces_after_their_classes(
     ``_alias_moves`` orders them, in every model list of the run. It runs once every module is processed, after the
     last pass that writes the module order and the aliases (``write_plain_aliases_for_recursive_models``), so the
     names it reads quoted are those ``update_type_aliases`` quotes (``_quoted_by_order``); the bindings are those of
-    the class's module and of its bases, which a module processed after it may hold. The field of a base of another
-    module counts only with ``bases_in_other_modules``.
+    the class's module and of its bases, which a module processed after it may hold.
     """
     follows: dict[int, DataModel] = {}
     for ctx in run.contexts:
-        reads = _AliasStringReads(ctx.models, "hidden named types", bases_in_other_modules=bases_in_other_modules)
+        reads = _AliasStringReads(ctx.models, "hidden named types")
         if (positions := reads.positions) is None:
             continue
         targets: dict[int, int] = {}
@@ -3324,7 +3252,6 @@ def type_dict_keys_by_root_types(parser: ModulesHost, state: ModuleStateView) ->
 
 
 def snapshot_module_unused_models(state: ModuleStateView) -> None:
-    """Take the unused models the module added, as they are now."""
     if state.unused_models_start != len(state.unused_models):
         state.current_unused_models = state.unused_models[state.unused_models_start :]
 
@@ -3503,14 +3430,20 @@ def type_users_of_looping_ref_chains_by_any(parser: DroppedRootModelUsersHost, r
         *((dropped, frozenset[int]()) for dropped in parser._self_named_root_models),
         *((loop[0], frozenset(map(id, loop))) for loop in alias_loops(models, ()).values()),
     ]
+    if not chains:
+        return
+    ap_owners: dict[str, list[DataModel]] = defaultdict(list)
+    for model in models:
+        for path in dict.fromkeys(model.additional_properties_reference_classes):
+            ap_owners[path].append(model)
     for head, members in chains:
         reference = head.reference
         type_reference_users(parser, reference, any_type, kept_owners=members)
-        for model in models:
-            if reference.path in (classes := model.additional_properties_reference_classes):
-                type_additional_properties_users(
-                    parser, model, reference, any_type, {path for path in classes if path != reference.path}
-                )
+        for model in ap_owners.get(reference.path, ()):
+            classes = model.additional_properties_reference_classes
+            type_additional_properties_users(
+                parser, model, reference, any_type, {path for path in classes if path != reference.path}
+            )
 
 
 def apply_base_stand_in_imports(parser: ModulesHost, run: ModulesRun) -> None:
@@ -3815,7 +3748,6 @@ def _named_back_alias_message(
     target: DataModel,
     links: Sequence[DataModel],
 ) -> str:
-    """Describe a type alias that its class names back, naming the other classes that use it or an alias of it."""
     reaching = {
         id(model.reference) for model, _, chain_links in chains.values() if any(link is alias for link in chain_links)
     }
@@ -3834,7 +3766,6 @@ def _named_back_alias_message(
 
 
 def _through(links: Sequence[DataModel]) -> str:
-    """Name the aliases of a chain between its first alias and its class, if any."""
     return f" (through {', '.join(link.class_name for link in links[1:])})" if len(links) > 1 else ""
 
 
@@ -3844,7 +3775,6 @@ def _users(written: Sequence[DataModel], references: set[int]) -> list[str]:
 
 
 def _recursive_alias_message(alias: str, links: Sequence[DataModel], target: str, users: Sequence[str]) -> str:
-    """Describe a type alias of a self-referencing class that Pydantic refuses in the second class that uses it."""
     return (
         f"Pydantic refuses the type alias {alias}{_through(links)} of the class {target}, which names itself, in the "
         "second of the "

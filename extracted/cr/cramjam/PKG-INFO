@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: cramjam
-Version: 2.15.0
+Version: 2.15.1
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
@@ -16,7 +16,7 @@ Requires-Dist: pytest>=9.0.3 ; extra == 'dev'
 Requires-Dist: pytest-xdist ; extra == 'dev'
 Requires-Dist: pytest-benchmark ; extra == 'dev'
 Requires-Dist: hypothesis>=6.165.10 ; extra == 'dev'
-Requires-Dist: cramjam-pure-rust==2.15.0 ; extra == 'pure-rust'
+Requires-Dist: cramjam-pure-rust==2.15.1 ; extra == 'pure-rust'
 Provides-Extra: dev
 Provides-Extra: pure-rust
 License-File: LICENSE

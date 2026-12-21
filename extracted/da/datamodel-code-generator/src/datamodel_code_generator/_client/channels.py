@@ -24,6 +24,7 @@ from datamodel_code_generator._client.protocol_plan import Protocols, class_clas
 from datamodel_code_generator._client.protocols import Helper, Link
 from datamodel_code_generator._client.sockets import direction_messages
 from datamodel_code_generator._openapi_wire_plan import EVENT_STREAM
+from datamodel_code_generator._target_config import _diagnostic
 from datamodel_code_generator._target_contract import ChannelSkip
 from datamodel_code_generator._target_naming import NameScope
 from datamodel_code_generator._target_operations import CLIENT, claim, local, resolve_settings
@@ -39,8 +40,6 @@ if TYPE_CHECKING:
         SourceLocation,
     )
     from datamodel_code_generator._target_naming import Candidate
-
-__all__ = ("channel_protocols", "directed")
 
 _FRAMES: Final = {"bytes": "binary"}
 _WORDS: Final = re.compile(r"[^\W_]+")
@@ -89,7 +88,6 @@ def _members(messages: tuple[MessageContract, ...], action: str | None) -> list[
 
 
 def _definition(message: MessageContract, request: TargetRequest) -> dict[str, Any]:
-    """Return the definition of one message: its codec, its frame, and the schema of a JSON message's payload."""
     definition: dict[str, Any] = {"codec": message.codec, "frame": _FRAMES.get(message.codec, "text")}
     if message.codec == "json":
         payload = message.payload
@@ -133,14 +131,14 @@ def _names(request: TargetRequest, config: ClientGenerationConfig, channels: tup
             given[index] = resource, (at := f"operations[{found[0]}].resource")
             items.append(resource)
             if "." in resource:
-                refused.append(_refusal("E_CONFIG_VALUE", at, "A channel's resource must be one Python identifier"))
+                refused.append(_diagnostic("E_CONFIG_VALUE", at, "A channel's resource must be one Python identifier"))
         else:
             items.append((names.function("_".join(_WORDS.findall(channel.name)) or "root"), local(handshake), ()))
     chosen, taken = claim(
         names, NameScope(), items, RESERVED_MEMBERS, {name for name, _ in given.values() if "." in name}
     )
     refused.extend(
-        _refusal(
+        _diagnostic(
             "E_NAME_COLLISION",
             [at for resource, at in given.values() if resource == name][1],
             f"The resource {stable_repr(name)} names more than one channel",
@@ -149,7 +147,7 @@ def _names(request: TargetRequest, config: ClientGenerationConfig, channels: tup
     )
     if not refused:
         refused.extend(
-            _refusal(
+            _diagnostic(
                 "E_NAME_COLLISION", given.get(index, ("", f"operations[{pointers[index]!r}].resource"))[1], message
             )
             for index, message in class_clashes(
@@ -160,11 +158,6 @@ def _names(request: TargetRequest, config: ClientGenerationConfig, channels: tup
     if refused:
         raise APIGenerationError((*problems, *refused), option_prefix=OPTION_PREFIX)
     return chosen
-
-
-def _refusal(code: str, at: str, message: str) -> Diagnostic:
-    """Return the refusal of a channel's setting."""
-    return Diagnostic(code=code, severity="error", stage="config", message=message, option_path=at)
 
 
 def _stream(
@@ -206,7 +199,6 @@ def _stream(
 def channel_protocols(
     request: TargetRequest, config: ClientGenerationConfig, channels: tuple[ChannelContract, ...]
 ) -> Protocols:
-    """Return the WebSocket and SSE helpers of the channels a client opens, each linked to its handshake operation."""
     sent = _SENT[config.asyncapi_perspective]
     received = "send" if sent == "receive" else "receive"
     helpers: list[Helper] = []

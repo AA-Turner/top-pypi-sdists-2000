@@ -16,7 +16,7 @@ import zipfile
 
 from . import mlog
 from .ast import IntrospectionInterpreter
-from .mesonlib import quiet_git, GitException, Popen_safe, MesonException, windows_proof_rmtree
+from .mesonlib import as_posix, quiet_git, GitException, Popen_safe, MesonException, windows_proof_rmtree
 from .wrap.wrap import (Resolver, WrapException, WrapType,
                         parse_patch_url, update_wrap_file, get_releases)
 
@@ -720,7 +720,14 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     p.set_defaults(subprojects_func=Runner.packagefiles)
 
 def run(options: 'Arguments') -> int:
-    source_dir = os.path.relpath(os.path.realpath(options.sourcedir))
+    real_source_dir = os.path.realpath(options.sourcedir)
+    try:
+        source_dir = os.path.relpath(real_source_dir)
+    except ValueError:
+        # On Windows, os.path.relpath raises ValueError when the source
+        # directory is on a different mount/UNC share than the current
+        # working directory. Fall back to the absolute path in that case.
+        source_dir = real_source_dir
     if not os.path.isfile(os.path.join(source_dir, 'meson.build')):
         mlog.error('Directory', mlog.bold(source_dir), 'does not seem to be a Meson source directory.')
         return 1
@@ -753,7 +760,7 @@ def run(options: 'Arguments') -> int:
         pre_func(options)
     logger = Logger(len(wraps))
     for wrap in wraps:
-        dirname = Path(source_dir, subproject_dir, wrap.directory).as_posix()
+        dirname = as_posix(source_dir, subproject_dir, wrap.directory)
         runner = Runner(logger, r, wrap, dirname, options)
         task = loop.run_in_executor(executor, runner.run)
         tasks.append(task)

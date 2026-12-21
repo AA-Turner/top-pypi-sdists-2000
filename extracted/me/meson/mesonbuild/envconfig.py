@@ -47,19 +47,25 @@ known_cpu_families = (
     'csky',
     'dspic',
     'e2k',
+    'f8',
     'ft32',
+    'hc08',
     'ia64',
     'loongarch64',
     'm68k',
+    'mcs51',
     'microblaze',
     'mips',
     'mips64',
+    'mos6502',
     'msp430',
+    'padauk',
     'parisc',
     'pic24',
     'pic32',
     'ppc',
     'ppc64',
+    'rabbit',
     'riscv32',
     'riscv64',
     'rl78',
@@ -67,15 +73,37 @@ known_cpu_families = (
     's390',
     's390x',
     'sh4',
+    'sm83',
     'sparc',
     'sparc64',
+    'stm8',
     'sw_64',
+    'tlcs90',
     'wasm32',
     'wasm64',
     'x86',
     'x86_64',
+    'z80',
     'tricore'
 )
+
+KNOWN_SYSTEMS = frozenset({
+    'aix',
+    'android',
+    'cygwin',
+    'darwin',
+    'dragonfly',
+    'freebsd',
+    'gnu',
+    'haiku',
+    'linux',
+    'netbsd',
+    'openbsd',
+    'os/2',
+    'qnx',
+    'sunos',
+    'windows',
+})
 
 # It would feel more natural to call this "64_BIT_CPU_FAMILIES", but
 # python identifiers cannot start with numbers
@@ -266,8 +294,8 @@ class Properties:
 @dataclass(unsafe_hash=True)
 class MachineInfo(HoldableObject):
     system: str
-    cpu_family: str | None
-    cpu: str | None
+    cpu_family: str
+    cpu: str
     endian: str
     kernel: T.Optional[str]
     subsystem: T.Optional[str]
@@ -301,6 +329,8 @@ class MachineInfo(HoldableObject):
             mlog.warning(f'Unknown endian {endian}')
 
         system = literal['system']
+        if system not in KNOWN_SYSTEMS:
+            mlog.warning(f'Unknown system {system}, please report this at https://github.com/mesonbuild/meson/issues/new')
         kernel = literal.get('kernel', None)
         subsystem = literal.get('subsystem', None)
 
@@ -409,6 +439,9 @@ class MachineInfo(HoldableObject):
     def is_fuchsia(self) -> bool:
         return self.system == 'fuchsia'
 
+    def is_qnx(self) -> bool:
+        return self.system == 'qnx'
+
     # Various prefixes and suffixes for import libraries, shared libraries,
     # static libraries, and executables.
     # Versioning is added to these names in the backends as-needed.
@@ -464,12 +497,23 @@ class BinaryTable:
         return ExternalProgram('sccache', silent=True)
 
     @staticmethod
+    def detect_kache() -> ExternalProgram:
+        return ExternalProgram('kache', silent=True)
+
+    @staticmethod
+    def detect_buildcache() -> ExternalProgram:
+        return ExternalProgram('buildcache', silent=True)
+
+    @staticmethod
     def detect_compiler_cache() -> ExternalProgram:
         # Sccache is "newer" so it is assumed that people would prefer it by default.
         cache = BinaryTable.detect_sccache()
         if cache.found():
             return cache
-        return BinaryTable.detect_ccache()
+        cache = BinaryTable.detect_ccache()
+        if cache.found():
+            return cache
+        return BinaryTable.detect_buildcache()
 
     @classmethod
     def parse_entry(cls, entry: T.Union[str, T.List[str]]) -> T.Tuple[T.List[str], T.Union[None, ExternalProgram]]:
@@ -481,6 +525,12 @@ class BinaryTable:
         elif parts[0] == 'sccache':
             compiler = parts[1:]
             ccache = cls.detect_sccache()
+        elif parts[0] == 'kache':
+            compiler = parts[1:]
+            ccache = cls.detect_kache()
+        elif parts[0] == 'buildcache':
+            compiler = parts[1:]
+            ccache = cls.detect_buildcache()
         else:
             compiler = parts
             ccache = None
@@ -537,6 +587,8 @@ KERNEL_MAPPINGS: T.Mapping[str, str] = {'freebsd': 'freebsd',
                                         'haiku': 'haiku',
                                         'gnu': 'gnu',
                                         'fuchsia': 'fuchsia',
+                                        'aix': 'aix',
+                                        'qnx': 'neutrino',
                                         }
 
 def detect_windows_arch(compilers: CompilerDict) -> str:
@@ -646,7 +698,7 @@ def detect_cpu_family(compilers: CompilerDict) -> str:
         # report it as 32 bit for simplicity.
         trial = 'parisc'
     elif trial == 'ppc':
-        # AIX always returns powerpc, check here for 64-bit
+        # AIX and OS400 always return powerpc, check here for 64-bit
         if any_compiler_has_define(compilers, '__64BIT__'):
             trial = 'ppc64'
     # MIPS64 is able to run MIPS32 code natively, so there is a chance that
@@ -672,6 +724,9 @@ def detect_cpu(compilers: CompilerDict) -> str:
 
     if trial in {'amd64', 'x64', 'i86pc'}:
         trial = 'x86_64'
+    elif trial == 'powerpc':
+        trial = 'ppc'
+
     if trial == 'x86_64':
         # Same check as above for cpu_family
         if any_compiler_has_define(compilers, '__i386__'):
@@ -697,7 +752,7 @@ def detect_cpu(compilers: CompilerDict) -> str:
             else:
                 trial = 'mips64'
     elif trial == 'ppc':
-        # AIX always returns powerpc, check here for 64-bit
+        # AIX and OS400 always return powerpc, check here for 64-bit
         if any_compiler_has_define(compilers, '__64BIT__'):
             trial = 'ppc64'
 
@@ -723,6 +778,8 @@ def detect_kernel(system: str) -> T.Optional[str]:
                          "Please open a Meson issue with the OS you're running and the value detected for your kernel.")
             return None
         return out
+    elif mesonlib.is_os400():
+        return 'os400'
     return KERNEL_MAPPINGS.get(system, None)
 
 def detect_subsystem(system: str) -> T.Optional[str]:
@@ -733,7 +790,11 @@ def detect_subsystem(system: str) -> T.Optional[str]:
 def detect_system() -> str:
     if sys.platform == 'cygwin':
         return 'cygwin'
-    return platform.system().lower()
+    system = platform.system().lower()
+    # OS400 is close to AIX, they'll have the same 'system' value but distinct 'kernel' values
+    if system == 'os400':
+        return 'aix'
+    return system
 
 def detect_msys2_arch() -> T.Optional[str]:
     return os.environ.get('MSYSTEM_CARCH', None)
@@ -741,19 +802,32 @@ def detect_msys2_arch() -> T.Optional[str]:
 def detect_machine_info(compilers: T.Optional[CompilerDict] = None) -> MachineInfo:
     """Detect the machine we're running on
 
-    If compilers are not provided, we cannot know as much. None out those
-    fields to avoid accidentally depending on partial knowledge. The
+    If compilers are not provided, we cannot know as much. Write a dummy
+    value to avoid accidentally depending on partial knowledge. The
     underlying ''detect_*'' method can be called to explicitly use the
     partial information.
     """
     system = detect_system()
     return MachineInfo(
         system,
-        detect_cpu_family(compilers) if compilers is not None else None,
-        detect_cpu(compilers) if compilers is not None else None,
+        detect_cpu_family(compilers) if compilers is not None else 'unknown',
+        detect_cpu(compilers) if compilers is not None else 'unknown',
         sys.byteorder,
         detect_kernel(system),
         detect_subsystem(system))
+
+def has_rosetta() -> bool:
+    """Whether Rosetta 2 is installed and able to translate x86_64 binaries.
+
+    oahd is the daemon that services Rosetta 2 translation requests; if it
+    can be reached, the kernel will transparently run x86_64 binaries on
+    this arm64 Mac.
+    """
+    try:
+        p, _, _ = Popen_safe(['/usr/bin/pgrep', '-q', 'oahd'])
+    except OSError:
+        return False
+    return p.returncode == 0
 
 # TODO make this compare two `MachineInfo`s purely. How important is the
 # `detect_cpu_family({})` distinction? It is the one impediment to that.
@@ -772,7 +846,11 @@ def machine_info_can_run(machine_info: MachineInfo) -> bool:
         return False
     true_build_cpu_family = detect_cpu_family({})
     assert machine_info.cpu_family is not None, 'called on incomplete machine_info'
-    return \
-        (machine_info.cpu_family == true_build_cpu_family) or \
-        ((true_build_cpu_family == 'x86_64') and (machine_info.cpu_family == 'x86')) or \
-        ((true_build_cpu_family == 'mips64') and (machine_info.cpu_family == 'mips'))
+    if machine_info.cpu_family == true_build_cpu_family or \
+            (true_build_cpu_family == 'x86_64' and machine_info.cpu_family == 'x86') or \
+            (true_build_cpu_family == 'mips64' and machine_info.cpu_family == 'mips'):
+        return True
+    # Apple Silicon Macs can run x86_64 binaries via the Rosetta 2 translator.
+    if system == 'darwin' and true_build_cpu_family == 'aarch64' and machine_info.cpu_family == 'x86_64':
+        return has_rosetta()
+    return False

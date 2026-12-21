@@ -1,15 +1,15 @@
 import asyncio
-import unittest
 from unittest import mock
 import pytest  # noqa: F401
 
 from wsproto.events import Request, CloseConnection, TextMessage, \
     BytesMessage, Ping, Pong
 import simple_websocket
-from .helpers import make_sync, AsyncMock
+from simple_websocket.errors import OriginNotAllowed
 
 
-class AioSimpleWebSocketServerTestCase(unittest.TestCase):
+@pytest.mark.asyncio
+class TestAioSimpleWebSocketServer:
     async def get_server(self, mock_wsconn, request, events=[],
                          client_subprotocols=None, server_subprotocols=None,
                          **kwargs):
@@ -19,22 +19,23 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
                         subprotocols=client_subprotocols or [])]] +
              events + [[CloseConnection(1000, 'bye')]]]
         mock_wsconn().send = lambda x: str(x).encode('utf-8')
-        request.headers.update({
+        original_headers = request.headers
+        request.headers = {
             'Host': 'example.com',
             'Connection': 'Upgrade',
             'Upgrade': 'websocket',
             'Sec-Websocket-Key': 'Iv8io/9s+lYFgZWcXczP8Q==',
             'Sec-Websocket-Version': '13',
-        })
+        }
+        request.headers.update(original_headers)
         return await simple_websocket.AioServer.accept(
             aiohttp=request, subprotocols=server_subprotocols, **kwargs)
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_aiohttp(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request)
@@ -53,19 +54,192 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
             b'Sec-Websocket-Version: 13\r\n\r\n')
         assert server.is_server
 
-    @make_sync
     async def test_invalid_request(self):
         with pytest.raises(ValueError):
             await simple_websocket.AioServer.accept(aiohttp='foo', asgi='bar')
         with pytest.raises(ValueError):
             await simple_websocket.AioServer.accept(asgi='bar', sock='baz')
 
-    @make_sync
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_default_good_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://example.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(mock_wsconn, mock_request)
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_default_good_origin_with_forwarded(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'http://forwarded.com',
+            'X-Forwarded-Host': 'forwarded.com',
+            'X-Forwarded-Proto': 'http',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(mock_wsconn, mock_request,
+                                       cors_trust_forwarded_headers=True)
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_default_bad_origin_without_forwarded(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'http://forwarded.com',
+            'X-Forwarded-Host': 'forwarded.com',
+            'X-Forwarded-Proto': 'http',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        with pytest.raises(OriginNotAllowed):
+            await self.get_server(mock_wsconn, mock_request,
+                                  cors_trust_forwarded_headers=False)
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_default_bad_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://evil.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        with pytest.raises(OriginNotAllowed):
+            await self.get_server(mock_wsconn, mock_request)
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_default_bad_origin_with_forwarded(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'http://evil.com',
+            'X-Forwarded-Host': 'forwarded.com',
+            'X-Forwarded-Proto': 'http',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        with pytest.raises(OriginNotAllowed):
+            await self.get_server(mock_wsconn, mock_request,
+                                  cors_trust_forwarded_headers=True)
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_all_alowed(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://other.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(mock_wsconn, mock_request,
+                                       cors_allowed_origins='*')
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_all_alowed_list(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://other.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(mock_wsconn, mock_request,
+                                       cors_allowed_origins=['*'])
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_one_alowed_good_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://other.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(
+            mock_wsconn, mock_request,
+            cors_allowed_origins='https://other.com')
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_many_alowed_good_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://other.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        server = await self.get_server(
+            mock_wsconn, mock_request, cors_allowed_origins=[
+                'https://example.com', 'https://other.com'
+            ])
+        assert server is not None
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_one_alowed_bad_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://evil.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        with pytest.raises(OriginNotAllowed):
+            await self.get_server(
+                mock_wsconn, mock_request,
+                cors_allowed_origins='https://other.com')
+
+    @mock.patch('simple_websocket.aiows.asyncio.open_connection')
+    @mock.patch('simple_websocket.aiows.WSConnection')
+    async def test_cors_many_alowed_bad_origin(
+        self, mock_wsconn, mock_open_connection
+    ):
+        mock_request = mock.MagicMock(headers={
+            'Origin': 'https://evil.com',
+        })
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
+        wsock = mock.MagicMock()
+        mock_open_connection.return_value = (rsock, wsock)
+        with pytest.raises(OriginNotAllowed):
+            await self.get_server(
+                mock_wsconn, mock_request, cors_allowed_origins=[
+                    'https://example.com', 'https://other.com'
+                ])
+
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_send(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request)
@@ -84,12 +258,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
             b"Message(data=b'hello', frame_finished=True, "
             b"message_finished=True)")
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -103,13 +276,12 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         assert await server.receive() == b'hello'
         assert await server.receive(timeout=0) is None
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive_after_close(self, mock_wsconn,
                                        mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -121,13 +293,12 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         with pytest.raises(simple_websocket.ConnectionClosed):
             await server.receive()
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive_split_messages(self, mock_wsconn,
                                           mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -151,12 +322,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         assert await server.receive() == b'hello'
         assert await server.receive(timeout=0) is None
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive_ping(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -166,12 +336,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
             await asyncio.sleep(0.01)
         wsock.write.assert_any_call(b"Pong(payload=b'hello')")
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive_empty(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -183,12 +352,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         assert await server.receive() == 'hello'
         assert await server.receive(timeout=0) is None
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_receive_large(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -201,12 +369,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         assert await server.receive() == 'hello'
         assert await server.receive(timeout=0) is None
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_close(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request)
@@ -222,7 +389,6 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
             b'CloseConnection(code=<CloseReason.NORMAL_CLOSURE: 1000>, '
             b'reason=None)')
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     @mock.patch('simple_websocket.aiows.time')
@@ -230,7 +396,7 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
     async def test_ping_pong(self, mock_wait_for, mock_time, mock_wsconn,
                              mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock())
+        rsock = mock.MagicMock(read=mock.AsyncMock())
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
         server = await self.get_server(mock_wsconn, mock_request, events=[
@@ -246,12 +412,11 @@ class AioSimpleWebSocketServerTestCase(unittest.TestCase):
         assert wsock.write.call_args_list[2][0][0].startswith(b'Ping')
         assert wsock.write.call_args_list[3][0][0].startswith(b'Close')
 
-    @make_sync
     @mock.patch('simple_websocket.aiows.asyncio.open_connection')
     @mock.patch('simple_websocket.aiows.WSConnection')
     async def test_subprotocols(self, mock_wsconn, mock_open_connection):
         mock_request = mock.MagicMock(headers={})
-        rsock = mock.MagicMock(read=AsyncMock(return_value=b'x'))
+        rsock = mock.MagicMock(read=mock.AsyncMock(return_value=b'x'))
         wsock = mock.MagicMock()
         mock_open_connection.return_value = (rsock, wsock)
 

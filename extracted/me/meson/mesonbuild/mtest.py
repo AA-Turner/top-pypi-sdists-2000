@@ -20,6 +20,7 @@ import platform
 import random
 import re
 import signal
+import socket
 import subprocess
 import shlex
 import sys
@@ -762,6 +763,15 @@ class ConsoleLogger(TestLogger):
             print("\nSummary of Failures:\n")
             for i, result in enumerate(harness.collected_failures, 1):
                 print(harness.format(result, mlog.colorize_console()))
+                for s in result.results:
+                    if harness.options.verbose or s.result.is_bad() or s.result is TestResult.SKIP:
+                        name = s.name[2:] if s.name.startswith('- ') else s.name
+                        name = name or f'subtest {s.number}'
+                        print(harness.format(result, mlog.colorize_console(),
+                                             prefix='  ' + self.sub,
+                                             left='',
+                                             middle=name,
+                                             right=s.result.get_text(mlog.colorize_console())))
 
         print(harness.summary())
 
@@ -796,6 +806,15 @@ class TextLogfileBuilder(TestFileLogger):
             self.file.write("\nSummary of Failures:\n\n")
             for i, result in enumerate(harness.collected_failures, 1):
                 self.file.write(harness.format(result, False) + '\n')
+                for s in result.results:
+                    if s.result.is_bad() or s.result is TestResult.SKIP:
+                        name = s.name[2:] if s.name.startswith('- ') else s.name
+                        name = name or f'subtest {s.number}'
+                        self.file.write(harness.format(result, False,
+                                                       prefix='  | ',
+                                                       left='',
+                                                       middle=name,
+                                                       right=s.result.get_text(False)) + '\n')
         self.file.write(harness.summary())
 
         print(f'Full log written to {self.filename}')
@@ -1030,10 +1049,14 @@ class TestRun:
             # running or succeeded
             passed = sum(x.result.is_ok() for x in self.results)
             ran = sum(x.result not in {TestResult.SKIP, TestResult.IGNORED} for x in self.results)
+            skipped = sum(x.result is TestResult.SKIP for x in self.results)
             if passed == ran:
-                return f'{passed} subtests passed'
+                results = f'{passed} subtests passed'
             else:
-                return f'{passed}/{ran} subtests passed'
+                results = f'{passed}/{ran} subtests passed'
+            if skipped:
+                results += f', {skipped} skipped'
+            return results
         return ''
 
     def get_exit_status(self) -> str:
@@ -1290,9 +1313,6 @@ async def read_decode(reader: asyncio.StreamReader,
         if queue:
             await queue.put(None)
 
-def run_with_mono(fname: str) -> bool:
-    return fname.endswith('.exe') and not (is_windows() or is_cygwin() or is_os2())
-
 def check_testdata(objs: T.List[TestSerialisation]) -> T.List[TestSerialisation]:
     if not isinstance(objs, list):
         raise MesonVersionMismatchException('<unknown>', coredata_version)
@@ -1399,6 +1419,13 @@ class TestSubprocess:
 
         return self.stdo_task, self.stde_task
 
+    @staticmethod
+    async def _wait_for_exit(p: asyncio.subprocess.Process, timeout: float) -> bool:
+        """Wait for the process to exit, return True if it did."""
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(p.wait(), timeout=timeout)
+        return p.returncode is not None
+
     async def _kill(self) -> T.Optional[str]:
         # Python does not provide multiplatform support for
         # killing a process and all its children so we need
@@ -1406,7 +1433,8 @@ class TestSubprocess:
         p = self._process
         try:
             if is_windows():
-                subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)])
+                subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             else:
                 # Send a termination signal to the process group that setsid()
                 # created - giving it a chance to perform any cleanup.
@@ -1414,25 +1442,19 @@ class TestSubprocess:
 
                 # Make sure the termination signal actually kills the process
                 # group, otherwise retry with a SIGKILL.
-                with suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(p.wait(), timeout=0.5)
-                if p.returncode is not None:
+                if await self._wait_for_exit(p, 0.5):
                     return None
 
                 os.killpg(p.pid, signal.SIGKILL)
 
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(p.wait(), timeout=1)
-            if p.returncode is not None:
+            if await self._wait_for_exit(p, 1):
                 return None
 
             # An earlier kill attempt has not worked for whatever reason.
             # Try to kill it one last time with a direct call.
             # If the process has spawned children, they will remain around.
             p.kill()
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(p.wait(), timeout=1)
-            if p.returncode is not None:
+            if await self._wait_for_exit(p, 1):
                 return None
             return 'Test process could not be killed.'
         except ProcessLookupError:
@@ -1446,6 +1468,13 @@ class TestSubprocess:
                 self.stdo_task.cancel()
             if self.stde_task:
                 self.stde_task.cancel()
+
+            # On Windows we kill processes via `taskkill`, and that does not
+            # close transports for us. We thus have to manually close it, which
+            # is a no-op in case it already was closed on other platforms.
+            transport = getattr(p, '_transport', None)
+            if transport is not None:
+                transport.close()
 
     async def wait(self, test: 'TestRun') -> None:
         p = self._process
@@ -1497,14 +1526,16 @@ class SingleTestRunner:
 
         # Sanitizers do not default to aborting on error. This is counter to
         # expectations when using -Db_sanitize and has led to confusion in the wild
-        # in CI. Set our own values of {ASAN,UBSAN}_OPTIONS to rectify this, but
-        # only if the user has not defined them.
+        # in CI. Set our own values of {ASAN,MSAN,TSAN,UBSAN}_OPTIONS to rectify this,
+        # but only if the user has not defined them.
         if ('ASAN_OPTIONS' not in env or not env['ASAN_OPTIONS']):
             env['ASAN_OPTIONS'] = 'halt_on_error=1:abort_on_error=1:print_summary=1'
-        if ('UBSAN_OPTIONS' not in env or not env['UBSAN_OPTIONS']):
-            env['UBSAN_OPTIONS'] = 'halt_on_error=1:abort_on_error=1:print_summary=1:print_stacktrace=1'
         if ('MSAN_OPTIONS' not in env or not env['MSAN_OPTIONS']):
             env['MSAN_OPTIONS'] = 'halt_on_error=1:abort_on_error=1:print_summary=1:print_stacktrace=1'
+        if ('TSAN_OPTIONS' not in env or not env['TSAN_OPTIONS']):
+            env['TSAN_OPTIONS'] = 'halt_on_error=1:abort_on_error=1:print_summary=1'
+        if ('UBSAN_OPTIONS' not in env or not env['UBSAN_OPTIONS']):
+            env['UBSAN_OPTIONS'] = 'halt_on_error=1:abort_on_error=1:print_summary=1:print_stacktrace=1'
 
         # Valgrind also doesn't reflect errors in its exit code by default.
         if 'VALGRIND_OPTS' not in env or not env['VALGRIND_OPTS']:
@@ -1533,14 +1564,9 @@ class SingleTestRunner:
         return self.runobj.console_mode
 
     def _get_test_cmd(self) -> T.Optional[T.List[str]]:
-        testentry = self.test.fname[0]
-        if self.options.no_rebuild and self.test.cmd_is_built and not os.path.isfile(testentry):
-            raise TestException(f'The test program {testentry!r} does not exist. Cannot run tests before building them.')
-        if testentry.endswith('.jar'):
-            return ['java', '-jar'] + self.test.fname
-        elif not self.test.is_cross_built and run_with_mono(testentry):
-            return ['mono'] + self.test.fname
-        elif self.test.cmd_is_exe and self.test.is_cross_built and self.test.needs_exe_wrapper:
+        if self.options.no_rebuild and self.test.cmd_is_built and not os.path.isfile(self.test.exe_fname):
+            raise TestException(f'The test program {self.test.exe_fname!r} does not exist. Cannot run tests before building them.')
+        if self.test.cmd_is_exe and self.test.is_cross_built and self.test.needs_exe_wrapper:
             if self.test.exe_wrapper is None:
                 # Can not run test on cross compiled executable
                 # because there is no execute wrapper.
@@ -1553,9 +1579,11 @@ class SingleTestRunner:
                            'found. Please check the command and/or add it to PATH.')
                     raise TestException(msg.format(self.test.exe_wrapper.name))
                 return self.test.exe_wrapper.get_command() + self.test.fname
-        elif self.test.cmd_is_built and not self.test.cmd_is_exe and is_windows():
+        elif self.test.cmd_is_built and \
+                not (self.test.cmd_is_exe or self.test.cmd_has_interpreter) and \
+                is_windows():
             test_cmd = ExternalProgram._shebang_to_cmd(self.test.fname[0])
-            if test_cmd is not None:
+            if test_cmd:
                 test_cmd += self.test.fname[1:]
             return test_cmd
         return self.test.fname
@@ -1599,16 +1627,17 @@ class SingleTestRunner:
             # Make the meson executable ignore SIGINT while gdb is running.
             signal.signal(signal.SIGINT, signal.SIG_IGN)
 
+        unixy = not (is_windows() or is_os2())
+
+        # We don't want setsid() in gdb because gdb needs the
+        # terminal in order to handle ^C and not show tcsetpgrp()
+        # errors avoid not being able to use the terminal.
+        start_new_session = not self.options.interactive and unixy
+
         def preexec_fn() -> None:
-            if self.options.interactive:
-                # Restore the SIGINT handler for the child process to
-                # ensure it can handle it.
-                signal.signal(signal.SIGINT, signal.SIG_DFL)
-            else:
-                # We don't want setsid() in gdb because gdb needs the
-                # terminal in order to handle ^C and not show tcsetpgrp()
-                # errors avoid not being able to use the terminal.
-                os.setsid()
+            # Restore the SIGINT handler for the child process to
+            # ensure it can handle it.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
 
         def postwait_fn() -> None:
             if self.options.interactive:
@@ -1621,7 +1650,8 @@ class SingleTestRunner:
                                                  stderr=stderr,
                                                  env=env,
                                                  cwd=cwd,
-                                                 preexec_fn=preexec_fn if not (is_windows() or is_os2()) else None)
+                                                 preexec_fn=preexec_fn if self.options.interactive and unixy else None,
+                                                 start_new_session=start_new_session)
         return TestSubprocess(p, stdout=stdout, stderr=stderr,
                               postwait_fn=postwait_fn if not is_windows() else None)
 
@@ -1668,6 +1698,65 @@ class SingleTestRunner:
             await stde_task
 
         self.runobj.complete()
+
+
+class SignalNotifier:
+    """Run callbacks in the event loop when signals are delivered.  Used
+    only on Win32, which lacks add_signal_handler/remove_signal_handler
+    on the event loop.
+
+    The (non-asyncio) signal handler writes the signal number to a socket,
+    which is read by a task running reader().
+    """
+
+    def __init__(self, loop: asyncio.events.AbstractEventLoop | None = None):
+        if loop is None:
+            loop = asyncio.get_running_loop()
+        self._loop = loop
+        self._handlers: dict[int, T.Callable[[], None]] = {}
+        # On Windows pipe() does not work, so use socketpair() which is emulated
+        # with a loopback TCP pair.
+        self._rsock, self._wsock = socket.socketpair()
+        self._rsock.setblocking(False)
+        self._wsock.setblocking(False)
+        self._reader_task = loop.create_task(self._reader())
+
+    def add_signal_handler(self, signum: int, func: T.Callable[[], None]) -> None:
+        self._handlers[signum] = func
+        signal.signal(signum, lambda signum, frame: self.notify(signum))
+
+    def remove_signal_handler(self, signum: int) -> None:
+        signal.signal(signum, signal.default_int_handler if signum == signal.SIGINT else signal.SIG_DFL)
+        del self._handlers[signum]
+
+    def notify(self, signum: int) -> None:
+        try:
+            self._wsock.send(bytes([signum]))
+        except OSError:
+            # either a BlockingIOError, or the read side closed so nothing to do.
+            pass
+
+    async def _reader(self) -> None:
+        loop = self._loop
+        try:
+            while True:
+                data = await loop.sock_recv(self._rsock, 4096)
+                if not data:
+                    break
+                for signum in data:
+                    func = self._handlers.get(signum)
+                    if func is not None:
+                        loop.call_soon(func)
+        finally:
+            self._wsock.close()
+            self._rsock.close()
+
+    async def close(self) -> None:
+        try:
+            self._wsock.shutdown(socket.SHUT_WR)  # reader sees EOF
+        except OSError:
+            pass
+        await self._reader_task
 
 
 class TestHarness:
@@ -2214,12 +2303,23 @@ class TestHarness:
         for l in self.loggers:
             l.start(self)
 
-        if sys.platform != 'win32':
-            if os.getpgid(0) == os.getpid():
-                loop.add_signal_handler(signal.SIGINT, sigint_handler)
-            else:
-                loop.add_signal_handler(signal.SIGINT, sigterm_handler)
-            loop.add_signal_handler(signal.SIGTERM, sigterm_handler)
+        if sys.platform == 'win32':
+            group_leader = False
+            notifier = SignalNotifier(loop)
+            add_signal_handler = notifier.add_signal_handler
+            remove_signal_handler = notifier.remove_signal_handler
+            add_signal_handler(signal.SIGBREAK, sigterm_handler)
+        else:
+            group_leader = os.getpgid(0) == os.getpid()
+            add_signal_handler = loop.add_signal_handler
+            remove_signal_handler = loop.remove_signal_handler
+
+        if group_leader:
+            add_signal_handler(signal.SIGINT, sigint_handler)
+        else:
+            add_signal_handler(signal.SIGINT, sigterm_handler)
+        add_signal_handler(signal.SIGTERM, sigterm_handler)
+
         try:
             for runner in runners:
                 if not runner.is_parallel:
@@ -2235,9 +2335,11 @@ class TestHarness:
 
             await complete_all(futures)
         finally:
-            if sys.platform != 'win32':
-                loop.remove_signal_handler(signal.SIGINT)
-                loop.remove_signal_handler(signal.SIGTERM)
+            remove_signal_handler(signal.SIGINT)
+            remove_signal_handler(signal.SIGTERM)
+            if sys.platform == 'win32':
+                remove_signal_handler(signal.SIGBREAK)
+                await notifier.close()
             for l in self.loggers:
                 await l.finish(self)
 

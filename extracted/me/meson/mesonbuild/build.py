@@ -10,23 +10,24 @@ import copy
 import hashlib
 import itertools, pathlib
 import os
-import pickle
 import re
+import shutil
 import textwrap
 import typing as T
 
 from . import coredata
 from . import dependencies
+from . import meson_pickle
 from . import mlog
 from . import programs
 from .environment import MachineMap
 from .mesonlib import (
-    HoldableObject, SecondLevelHolder, SimpleABC, SubProject,
+    as_posix, HoldableObject, SecondLevelHolder, SimpleABC, SubProject,
     File, MesonException, MachineChoice, ThreeMachineChoice, PerMachine,
     OrderedSet, classify_unity_sources, ROOT_SUBPROJECT,
     get_filenames_templates_dict, substitute_values, has_path_sep,
     is_parent_path, relpath, PerMachineDefaultable,
-    MesonBugException, EnvironmentVariables, pickle_load, lazy_property,
+    MesonBugException, EnvironmentVariables, lazy_property,
     unwrap,
 )
 from .options import OptionKey
@@ -39,12 +40,13 @@ from .compilers import (
 from .interpreterbase import FeatureNew, FeatureDeprecated
 
 if T.TYPE_CHECKING:
-    from typing_extensions import Literal, Self, TypeAlias, TypedDict
+    from typing_extensions import Literal, Self, TypeAlias, TypedDict, Protocol
 
     from .arglist import CompilerArgs
     from .environment import Environment
     from ._typing import ImmutableListProtocol
     from .backend.backends import Backend
+    from .backend.rspfile import RSPFileSyntax
     from .compilers.compilers import Compiler, CompilerDict, Language
     from .compilers.rust import RustCompiler
     from .interpreter.interpreter import CustomTargetSources, SourceOutputs, Interpreter
@@ -58,14 +60,74 @@ if T.TYPE_CHECKING:
     TargetSources: TypeAlias = T.Union['File', 'GeneratedTypes']
     CommandTypes: TypeAlias = T.Union['programs.Program', 'BuildTargetTypes', File, str]
     GeneratedTypes: TypeAlias = T.Union['CustomTarget', 'CustomTargetIndex', 'GeneratedList']
-    LibTypes: TypeAlias = T.Union['SharedLibrary', 'StaticLibrary', 'CustomTarget', 'CustomTargetIndex']
-    LinkableTargetTypes: TypeAlias = T.Union['SharedLibrary', 'StaticLibrary', 'CustomTarget', 'CustomTargetIndex', 'Executable']
     BuildTargetTypes: TypeAlias = T.Union['BuildTarget', 'CustomTarget', 'CustomTargetIndex']
-    StaticTargetTypes: TypeAlias = T.Union['StaticLibrary', 'CustomTarget', 'CustomTargetIndex']
+    LinkableTypes: TypeAlias = T.Union['LinkableTargetProto', 'BothLibraries']
+    StaticTypes: TypeAlias = T.Union['StaticTargetProto', 'BothLibraries']
     ObjectTypes: TypeAlias = T.Union['File', 'ExtractedObjects']
-    AnyTargetType: TypeAlias = T.Union['Target', 'CustomTargetIndex']
     RustCrateType: TypeAlias = Literal['bin', 'lib', 'rlib', 'dylib', 'cdylib', 'staticlib', 'proc-macro']
     _LibraryType: TypeAlias = Literal['auto', 'shared', 'static']
+
+    class AnyTargetProto(Protocol):
+        def get_basename(self) -> str: ...
+        def get_build_subdir(self) -> str: ...
+        def get_builddir(self) -> str: ...
+        def get_id(self) -> str: ...
+        def get_outputs(self) -> T.List[str]: ...
+        def get_subdir(self) -> str: ...
+        def get_target(self) -> Target: ...
+
+    class BuildTargetProto(AnyTargetProto, Protocol):
+        @property
+        def for_machine(self) -> MachineChoice: ...
+
+        @property
+        def rust_crate_type(self) -> str: ...
+
+        def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetProto]: ...
+        def get_dependencies(self) -> T.Iterable[BuildTargetProto]: ...
+        def get_filename(self) -> str: ...
+        def get_generated_sources(self) -> T.Iterable[GeneratedTypes]: ...
+        def get_internal_static_libraries(self) -> OrderedSet[StaticTargetProto]: ...
+        def get_internal_static_libraries_recurse(self, result: OrderedSet[StaticTargetProto]) -> None: ...
+        def get_link_dep_subdirs(self) -> T.AbstractSet[str]: ...
+        def get_link_deps_mapping(self, prefix: str) -> T.Mapping[str, str]: ...
+        def get_objects(self) -> T.List[ObjectTypes]: ...
+        def install_dir_names(self) -> T.List[T.Optional[str]]: ...
+        def is_internal(self) -> bool: ...
+        def is_linkable_target(self) -> bool: ...
+        def uses_fortran(self) -> bool: ...
+        def uses_rust(self) -> bool: ...
+        def uses_rust_abi(self) -> bool: ...
+        def uses_swift_cpp_interop(self) -> bool: ...
+
+    # all types included in BuildTargetTypes must implement BuildTargetProto;
+    # if not, this will be a mypy error
+    def _assert_BuildTargetProto(x: BuildTargetTypes) -> BuildTargetProto: return x
+
+    class LinkableTargetProto(BuildTargetProto, Protocol):
+        def get(self, lib_type: _LibraryType, recursive: bool = False) -> LinkableTargetProto: ...
+
+    class LibTargetProto(LinkableTargetProto, Protocol):
+        # FIXME: convert pkgconfig.py to use install_dir_names()
+        @property
+        def install_dir(self) -> T.List[T.Union[str, Literal[False]]]: ...
+        @property
+        def has_custom_install_dir(self) -> bool: ...
+
+        def get_import_filename(self) -> T.Optional[str]: ...
+
+    class StaticTargetProto(LibTargetProto, Protocol):
+        def extract_all_objects(self, recursive: bool = True) -> ExtractedObjects: ...
+
+    class CommandTargetProto(AnyTargetProto, Protocol):
+        @property
+        def command(self) -> list[CommandTypes]: ...
+        @property
+        def absolute_paths(self) -> bool: ...
+        @property
+        def depend_files(self) -> T.List[File]: ...
+
+        def get_sources(self) -> T.Sequence[CustomTargetSources]: ...
 
     class DFeatures(TypedDict):
 
@@ -90,6 +152,7 @@ if T.TYPE_CHECKING:
         d_unittest: bool
         dependencies: T.List[dependencies.Dependency]
         depend_files: T.List[File]
+        embed_directories: list[IncludeDirs]
         extra_files: T.List[File]
         gnu_symbol_visibility: Literal['default', 'internal', 'hidden', 'protected', 'inlineshidden', '']
         implicit_include_directories: bool
@@ -102,10 +165,10 @@ if T.TYPE_CHECKING:
         language_args: T.DefaultDict[Language, T.List[str]]
         link_args: T.List[str]
         link_early_args: T.List[str]
-        link_depends: T.List[T.Union[File, BuildTargetTypes]]
+        link_depends: T.Sequence[T.Union[File, BuildTargetProto]]
         link_language: Language
-        link_whole: T.List[StaticTargetTypes]
-        link_with: T.List[LinkableTargetTypes]
+        link_whole: T.List[StaticTypes]
+        link_with: T.List[LinkableTypes]
         name_prefix: T.Optional[str]
         name_suffix: T.Optional[str]
         native: MachineChoice
@@ -158,6 +221,13 @@ if T.TYPE_CHECKING:
         java_args: T.List[str]
         java_resources: T.Optional[StructuredSources]
         main_class: str
+else:
+    AnyTargetProto = object
+    BuildTargetProto = object
+    LinkableTargetProto = object
+    LibTargetProto = object
+    StaticTargetProto = object
+    CommandTargetProto = object
 
 
 _T = T.TypeVar('_T')
@@ -196,6 +266,52 @@ def get_target_macos_dylib_install_name(ld: SharedLibrary) -> str:
     name.append('.dylib')
     return ''.join(name)
 
+
+def all_dependencies_recurse(source: object,
+                             link_targets: T.Sequence[LinkableTargetProto],
+                             link_whole_targets: T.Sequence[StaticTargetProto],
+                             visited: T.Set[T.Tuple[object, bool, bool]],
+                             include_internals: bool = True, handled_by_rustc: bool = False) -> T.Iterator[tuple[LinkableTargetProto, bool]]:
+    key = (source, include_internals, handled_by_rustc)
+    if key in visited:
+        return
+    visited.add(key)
+
+    for t in link_targets:
+        uses_rust_abi = isinstance(t, BuildTarget) and t.uses_rust_abi()
+        if not handled_by_rustc and uses_rust_abi:
+            # Rules for including libraries via Rust rlibs and staticlibs are complex:
+            # - rlibs must always be returned for Rust programs, because even though
+            #   the -l flag is implicitly added, the -L flag is not.  ninjabackend.py
+            #   handles leaving out the -l flag
+            # - proc-macro crates should be skipped completely when the build product
+            #   is not a Rust program, because only rustc knows that they are
+            #   special build-machine shared libraries
+            # - rlibs are bundled into staticlibs and need not be in the command line of
+            #   non-Rust programs; these two are the cases when t is not yielded.
+            # - C-ABI libraries included in link_with use -lstatic:-bundle, so even for
+            #   staticlibs we do need to recurse into rlibs and collect these non-bundled
+            #   libraries.  So don't return, unlike for procedural macros
+            if t.rust_crate_type == 'proc-macro':
+                continue
+
+        elif not include_internals and t.is_internal():
+            pass
+
+        else:
+            yield t, False
+        if isinstance(t, StaticLibrary):
+            # If t is installed (not internal) it already includes objects
+            # extracted from all its internal dependencies so we can skip them.
+            yield from all_dependencies_recurse(t, t.link_targets, t.link_whole_targets, visited,
+                                                include_internals and t.is_internal(),
+                                                handled_by_rustc and uses_rust_abi)
+    for t in link_whole_targets:
+        yield t, True
+        if isinstance(t, StaticLibrary):
+            yield from all_dependencies_recurse(t, t.link_targets, t.link_whole_targets, visited,
+                                                include_internals and t.is_internal(),
+                                                handled_by_rustc and t.uses_rust_abi())
 
 class InvalidArguments(MesonException):
     pass
@@ -302,6 +418,52 @@ class DepManifest:
         }
 
 
+class Summary:
+    def __init__(self) -> None:
+        self.sections: defaultdict[str, dict[str, tuple[mlog.TV_LoggableList, str | None]]] = defaultdict(dict)
+        self.max_key_len = 0
+
+    def add_value(self, section: str, key: str, values: mlog.TV_LoggableList,
+                  list_sep: str | None) -> None:
+        if key in self.sections[section]:
+            raise MesonException(f'Summary section {section!r} already have key {key!r}')
+        self.sections[section][key] = (values, list_sep)
+        self.max_key_len = max(self.max_key_len, len(key))
+
+    def dump(self) -> None:
+        for section, values in self.sections.items():
+            mlog.log('')  # newline
+            if section:
+                mlog.log(' ', mlog.bold(section))
+            for k, v in values.items():
+                v, list_sep = v
+                padding = self.max_key_len - len(k)
+                end = ' ' if v else ''
+                mlog.log(' ' * 3, k + ' ' * padding + ':', end=end)
+                indent = self.max_key_len + 6
+                self.dump_value(v, list_sep, indent)
+        mlog.log('')  # newline
+
+    def dump_value(self, arr: mlog.TV_LoggableList, list_sep: str | None, indent: int) -> None:
+        lines_sep = '\n' + ' ' * indent
+        if list_sep is None:
+            mlog.log(*arr, sep=lines_sep, display_timestamp=False)
+            return
+        max_len = shutil.get_terminal_size().columns
+        line: mlog.TV_LoggableList = []
+        line_len = indent
+        lines_sep = list_sep.rstrip() + lines_sep
+        for v in arr:
+            v_len = len(str(v)) + len(list_sep)
+            if line and line_len + v_len > max_len:
+                mlog.log(*line, sep=list_sep, end=lines_sep)
+                line_len = indent
+                line = []
+            line.append(v)
+            line_len += v_len
+        mlog.log(*line, sep=list_sep, display_timestamp=False)
+
+
 @dataclass(eq=False)
 class BuildProject:
     name: str
@@ -316,12 +478,27 @@ class BuildProject:
     #    HOST           BUILD               BUILD ("native: true")
     orig_for_machine: MachineChoice
     for_machine: MachineChoice
+    subdir: str
     project_args: PerMachine[T.Dict[Language, T.List[str]]] = field(default_factory=lambda: PerMachine({}, {}))
     project_link_args: PerMachine[T.Dict[Language, T.List[str]]] = field(default_factory=lambda: PerMachine({}, {}))
+    summary: Summary = field(default_factory=Summary)
 
     @lazy_property
     def prefix(self) -> str:
-        return 'build.' if self.for_machine is MachineChoice.BUILD else ''
+        return self.for_machine.get_prefix()
+
+    @lazy_property
+    def builddir(self) -> str:
+        return self.prefix + self.subdir
+
+    def dump_summary(self) -> None:
+        if not self.summary.sections:
+            return
+        name = self.name
+        if self.for_machine is MachineChoice.BUILD:
+            name += ' (for build machine)'
+        mlog.log(name, mlog.normal_cyan(self.version))
+        self.summary.dump()
 
 
 # literally everything isn't dataclass stuff
@@ -409,7 +586,10 @@ class Build:
     def copy(self) -> Build:
         other = Build.__new__(Build)
         for k, v in self.__dict__.items():
-            other.__dict__[k] = copy.copy(v)
+            if k == 'environment':
+                other.environment = self.environment
+            else:
+                other.__dict__[k] = copy.copy(v)
         return other
 
     def copy_for_build_machine(self) -> Build:
@@ -428,12 +608,12 @@ class Build:
 
     def merge(self, other: Build) -> None:
         for k, v in other.__dict__.items():
-            # This one is modified for build-only configs, but it is
-            # local.  No need to copy it.
-            if k == 'machine_map':
+            # These ones are modified for build-only configs, but they are
+            # local.  No need to copy back.
+            if k in {'machine_map', 'for_machine'}:
                 continue
             # These are not modified in subprojects
-            if k in {'global_args', 'global_link_args'}:
+            if k in {'global_args', 'global_link_args', 'environment'}:
                 continue
 
             if isinstance(v, PerMachine):
@@ -557,8 +737,7 @@ class IncludeDirs(HoldableObject):
         for idir in self.incdirs:
             strlist.append(os.path.join(sourcedir, self.curdir, idir))
             strlist.append(os.path.join(builddir, bsubdir, idir))
-        for idir in self.extra_build_dirs:
-            strlist.append(os.path.join(builddir, bsubdir, idir))
+        strlist.extend(os.path.join(builddir, self.curdir, idir) for idir in self.extra_build_dirs)
         return strlist
 
     def rel_string_list(self, build_to_src: str, build_root: T.Optional[str] = None) -> T.List[str]:
@@ -572,13 +751,15 @@ class IncludeDirs(HoldableObject):
         strlist: T.List[str] = []
         bsubdir = self.build_project.prefix + self.curdir
 
-        for idirs, add_src in [(self.incdirs, True), (self.extra_build_dirs, False)]:
-            for idir in idirs:
-                bld_dir = os.path.normpath(os.path.join(bsubdir, idir))
-                if build_root is None or os.path.isdir(os.path.join(build_root, bld_dir)):
-                    strlist.append(bld_dir)
-                if add_src:
-                    strlist.append(os.path.normpath(os.path.join(build_to_src, self.curdir, idir)))
+        for idir in self.incdirs:
+            bld_dir = os.path.normpath(os.path.join(bsubdir, idir))
+            if build_root is None or os.path.isdir(os.path.join(build_root, bld_dir)):
+                strlist.append(bld_dir)
+            strlist.append(os.path.normpath(os.path.join(build_to_src, self.curdir, idir)))
+        for idir in self.extra_build_dirs:
+            bld_dir = os.path.normpath(os.path.join(self.curdir, idir))
+            if build_root is None or os.path.isdir(os.path.join(build_root, bld_dir)):
+                strlist.append(bld_dir)
 
         return strlist
 
@@ -604,11 +785,9 @@ class ExtractedObjects(HoldableObject):
         # Merge sources and generated sources
         ret: T.List[FileOrString] = list(sources)
         for gensrc in generated_sources:
-            for s in gensrc.get_outputs():
-                # We cannot know the path where this source will be generated,
-                # but all we need here is the file extension to determine the
-                # compiler.
-                ret.append(s)
+            # We cannot know the path where this source will be generated, but
+            # all we need here is the file extension to determine the compiler.
+            ret.extend(gensrc.get_outputs())
 
         # Filter out headers and all non-source files
         return [s for s in ret if is_source(s)]
@@ -634,7 +813,6 @@ class ExtractedObjects(HoldableObject):
                                      'the object files for each compiler at once.')
 
 
-@dataclass(eq=False, order=False)
 class StructuredSources(HoldableObject):
 
     """A container for sources in languages that use filesystem hierarchy.
@@ -644,14 +822,65 @@ class StructuredSources(HoldableObject):
     represent the required filesystem layout.
     """
 
-    sources: T.DefaultDict[str, T.List[TargetSources]] = field(
-        default_factory=lambda: defaultdict(list))
+    # Directory of the source tree that anchors the structure, if it can
+    # be used in place without copying.
+    root: str | None = None
+
+    def __init__(self, sources: T.Optional[T.Mapping[str, T.List[TargetSources]]] = None) -> None:
+        self.sources: T.DefaultDict[str, T.List[TargetSources]] = defaultdict(list)
+        self.needs_copy = False
+
+        sources = sources or {}
+        for path, files in sources.items():
+            self.extend(path, files)
+
+    def __repr__(self) -> str:
+        return f'<StructuredSources: {dict(self.sources)!r}>'
+
+    @staticmethod
+    def canonicalize(path: str) -> str:
+        """Canonicalize a path within the structure.
+
+        Like as_posix, but the root of the structure is spelled as an empty string.
+        """
+        if not path:
+            return ''
+        path = as_posix(path)
+        return '' if path == '.' else path
+
+    def extend(self, path: str, sources: T.Iterable[TargetSources]) -> None:
+        """Add sources to be placed in PATH, relative to the root of the structure."""
+        path = self.canonicalize(path)
+        if os.path.isabs(path) or path == '..' or path.startswith('../'):
+            raise InvalidArguments(f'structured_sources: {path!r} is outside the root of the structure.')
+        files = list(sources)
+        if not files:
+            return
+
+        if self.root is None:
+            # To use the structured_sources without copying, all the files must
+            # be in the source tree and anchored at a common path.  For simplicity,
+            # the first file at the root of the structure decides the anchor.
+            if path == '' and isinstance(files[0], File) and not files[0].is_built:
+                self.root = self.canonicalize(os.path.dirname(files[0].relative_name()))
+            else:
+                self.needs_copy = True
+
+        if not self.needs_copy:
+            expected_path = self.canonicalize(os.path.join(self.root, path))
+            for f in files:
+                if not isinstance(f, File) or f.is_built \
+                        or self.canonicalize(os.path.dirname(f.relative_name())) != expected_path:
+                    self.needs_copy = True
+                    break
+
+        self.sources[path].extend(files)
 
     def __add__(self, other: StructuredSources) -> StructuredSources:
-        sources = self.sources.copy()
-        for k, v in other.sources.items():
-            sources[k].extend(v)
-        return StructuredSources(sources)
+        result = StructuredSources(self.sources)
+        for path, files in other.sources.items():
+            result.extend(path, files)
+        return result
 
     def __bool__(self) -> bool:
         return bool(self.sources)
@@ -659,13 +888,7 @@ class StructuredSources(HoldableObject):
     def as_list(self) -> T.List[TargetSources]:
         return list(itertools.chain.from_iterable(self.sources.values()))
 
-    def needs_copy(self) -> bool:
-        """Do we need to create a structure in the build directory.
-
-        This allows us to avoid making copies if the structures exists in the
-        source dir. Which could happen in situations where a generated source
-        only exists in some configurations
-        """
+    def has_built_files(self) -> bool:
         for files in self.sources.values():
             for f in files:
                 if isinstance(f, File):
@@ -677,7 +900,7 @@ class StructuredSources(HoldableObject):
 
 
 @dataclass(eq=False)
-class Target(HoldableObject, metaclass=SimpleABC):
+class Target(HoldableObject, AnyTargetProto, metaclass=SimpleABC):
 
     typename: T.ClassVar[str]
 
@@ -801,7 +1024,7 @@ class Target(HoldableObject, metaclass=SimpleABC):
     def should_install(self) -> bool:
         return False
 
-class BuildTarget(Target):
+class BuildTarget(Target, BuildTargetProto):
     rust_crate_type: RustCrateType
 
     # This set contains all the languages a linker can link natively
@@ -841,11 +1064,13 @@ class BuildTarget(Target):
         self.structured_sources = structured_sources
         self.external_deps: T.List[dependencies.Dependency] = []
         self.include_dirs: T.List['IncludeDirs'] = []
+        # Use .get for embed_dirs because this is inherited in Java, which doesn't have embed_directories
+        self.embed_dirs = kwargs.get('embed_directories', []).copy()
         self.link_language: T.Optional[Language] = kwargs.get('link_language')
-        self.link_targets: T.List[LinkableTargetTypes] = []
-        self.link_whole_targets: T.List[StaticTargetTypes] = []
+        self.link_targets: T.List[LinkableTargetProto] = []
+        self.link_whole_targets: T.List[StaticTargetProto] = []
         self.depend_files = kwargs.get('depend_files', [])
-        self.link_depends = kwargs.get('link_depends', [])
+        self.link_depends = list(kwargs.get('link_depends', []))
         self.added_deps: T.Set[dependencies.Dependency] = set()
         self.name_prefix_set = False
         self.name_suffix_set = False
@@ -902,6 +1127,7 @@ class BuildTarget(Target):
                     This will become a hard error in a future Meson release.
                 '''))
         self.link_early_args = kwargs.get('link_early_args', [])
+        self.extra_files = list(kwargs.get('extra_files', []))
         # Target-specific include dirs must be added BEFORE include dirs from
         # internal deps (added inside self.add_deps()) to override them.
         self.add_include_dirs(kwargs.get('include_directories', []))
@@ -919,7 +1145,6 @@ class BuildTarget(Target):
         self.install_dir: T.List[T.Union[str, T.Literal[False]]] = [install_dir]
         self.install_mode = kwargs.get('install_mode', None)
         self.install_tag: T.List[T.Optional[str]] = kwargs.get('install_tag') or [None]
-        self.extra_files = kwargs.get('extra_files', [])
         self.install_rpath: str = kwargs.get('install_rpath', '')
         self.build_rpath = kwargs.get('build_rpath', '')
         self.resources = kwargs.get('resources', [])
@@ -945,8 +1170,8 @@ class BuildTarget(Target):
         # we have to call process_compilers() first and we need to process libraries
         # from link_with and link_whole first.
         # See https://github.com/mesonbuild/meson/pull/11957#issuecomment-1629243208.
-        link_targets = self._extract_link_with(kwargs)
-        link_whole_targets = self._extract_link_whole(kwargs)
+        link_targets = self._extract_link_with(kwargs.get('link_with', [])) + self.link_targets
+        link_whole_targets = self._extract_link_whole(kwargs.get('link_whole', [])) + self.link_whole_targets
         self.link_targets.clear()
         self.link_whole_targets.clear()
         self.link(link_targets)
@@ -1015,6 +1240,8 @@ class BuildTarget(Target):
             self.pic = True
             self.pie = True
         else:
+            if self.link_language == 'rust':
+                raise MesonException("link_language 'rust' requires a Rust source file")
             if self.structured_sources:
                 raise MesonException('structured sources are only supported in Rust targets')
 
@@ -1134,7 +1361,7 @@ class BuildTarget(Target):
         # the languages of those libraries as well.
         if self.link_targets or self.link_whole_targets:
             for t in itertools.chain(self.link_targets, self.link_whole_targets):
-                if isinstance(t, (CustomTarget, CustomTargetIndex)):
+                if not isinstance(t, BuildTarget):
                     continue # We can't know anything about these.
                 target_langs = [t.link_language] if t.link_language else list(t.compilers)
                 for lang in target_langs:
@@ -1192,19 +1419,12 @@ class BuildTarget(Target):
                         generated.append(src)
 
         # All generated sources
-        for gensrc in generated:
-            for s in gensrc.get_outputs():
-                # Generated objects can't be compiled, so don't use them for
-                # compiler detection. If our target only has generated objects,
-                # we will fall back to using the first c-like compiler we find,
-                # which is what we need.
-                if not is_object(s):
-                    sources.append(s)
+        # Generated objects can't be compiled, so don't use them for compiler
+        # detection. If our target only has generated objects, we will fall back
+        # to using the first c-like compiler we find, which is what we need.
+        sources.extend(s for gensrc in generated for s in gensrc.get_outputs() if not is_object(s))
 
-        for d in self.external_deps:
-            for s in d.sources:
-                if isinstance(s, File):
-                    sources.append(s)
+        sources.extend(s for d in self.external_deps for s in d.sources if isinstance(s, File))
 
         # Sources that were used to create our extracted objects
         for o in self.objects:
@@ -1236,7 +1456,7 @@ class BuildTarget(Target):
                         break
                 else:
                     if is_known_suffix(s) and not is_header(s):
-                        path = pathlib.Path(str(s)).as_posix()
+                        path = as_posix(str(s))
                         m = f'No {self.for_machine.get_lower_case_name()} machine compiler for {path!r}'
                         raise MesonException(m)
 
@@ -1297,15 +1517,15 @@ class BuildTarget(Target):
                                 recursive, pch=True)
 
     @lru_cache(maxsize=None)
-    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetTypes]:
+    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetProto]:
         """ Get all shared libraries dependencies
         This returns all shared libraries in the entire dependency tree. Those
         are libraries needed at runtime which is different from the set needed
         at link time, see get_dependencies() for that.
         """
-        result: OrderedSet[BuildTargetTypes] = OrderedSet()
-        nonresults: T.Set[BuildTargetTypes] = set()
-        stack: T.Deque[BuildTargetTypes] = deque()
+        result: OrderedSet[BuildTargetProto] = OrderedSet()
+        nonresults: T.Set[BuildTargetProto] = set()
+        stack: T.Deque[BuildTargetProto] = deque()
         stack.appendleft(self)
         while stack:
             t = stack.pop()
@@ -1443,62 +1663,49 @@ class BuildTarget(Target):
         return self.extra_args[language]
 
     @lru_cache(maxsize=None)
-    def get_dependencies(self) -> OrderedSet[BuildTargetTypes]:
+    def get_dependencies(self) -> T.Iterable[BuildTargetProto]:
         # Get all targets needed for linking. This includes all link_with and
         # link_whole targets, and also all dependencies of static libraries
         # recursively. The algorithm here is closely related to what we do in
         # get_internal_static_libraries(): Installed static libraries include
         # objects from all their dependencies already.
-        result: OrderedSet[BuildTargetTypes] = OrderedSet()
-        visited: T.Set[T.Tuple[BuildTargetTypes, bool, bool]] = set()
+        result: OrderedSet[BuildTargetProto] = OrderedSet()
+
+        visited: T.Set[T.Tuple[object, bool, bool]] = set()
         for t in itertools.chain(self.link_targets, self.link_whole_targets):
-            if t not in result:
-                result.add(t)
-                if isinstance(t, (StaticLibrary, CustomTarget, CustomTargetIndex)):
-                    t.get_dependencies_recurse(result, visited, handled_by_rustc=self.uses_rust())
+            if t in result:
+                continue
+            result.add(t)
+            if isinstance(t, StaticLibrary):
+                result.update((dep for dep, is_link_whole
+                               in all_dependencies_recurse(t, t.link_targets, t.link_whole_targets, visited,
+                                                           include_internals=t.is_internal(),
+                                                           handled_by_rustc=self.uses_rust())
+                               if not is_link_whole))
         return result
 
-    def get_dependencies_recurse(self, result: OrderedSet[BuildTargetTypes],
-                                 visited: T.Set[T.Tuple[BuildTargetTypes, bool, bool]],
-                                 include_internals: bool = True, handled_by_rustc: bool = False) -> None:
-        # self is always a static library because we don't need to pull dependencies
-        # of shared libraries. If self is installed (not internal) it already
-        # include objects extracted from all its internal dependencies so we can
-        # skip them.
-        include_internals = include_internals and self.is_internal()
-        key = (self, include_internals, handled_by_rustc)
-        if key in visited:
-            return
-        visited.add(key)
+    @lru_cache(maxsize=None)
+    def get_external_deps_recurse(self) -> ImmutableListProtocol[dependencies.Dependency]:
+        """Get the external dependencies needed to link this target.
 
-        for t in self.link_targets:
-            uses_rust_abi = isinstance(t, BuildTarget) and t.uses_rust_abi()
-            if not handled_by_rustc and uses_rust_abi:
-                # Rules for including libraries via Rust rlibs and staticlibs are complex:
-                # - proc-macro crates should be skipped completely when the build product
-                #   is not a Rust program, because only rustc knows that they are
-                #   special build-machine shared libraries
-                # - rlibs must always be returned for Rust programs, because even though
-                #   the -l flag is implicitly added, the -L flag is not.  ninjabackend.py
-                #   handles leaving out the -l flag
-                # - rlibs are bundled into staticlibs and need not be in the command line of
-                #   non-Rust programs; this is the case when t is not added to result.
-                # - C-ABI libraries included in link_with use -lstatic:-bundle, so even for
-                #   staticlibs we do need to recurse into rlibs and collect these non-bundled
-                #   libraries.  So don't return, unlike for procedural macros
-                if t.rust_crate_type == 'proc-macro':
-                    continue
+        This includes the external dependencies of this target and of all the
+        static libraries whose objects are linked into it.  Unlike get_dependencies(),
+        this function also recurses into internal libraries bundled into an installed
+        static library, so that dependencies of the bundled library are included in
+        this target as well.
+        """
+        result: T.List[dependencies.Dependency] = []
+        visited: T.Set[StaticLibrary] = set()
 
-            elif not include_internals and t.is_internal():
-                pass
+        def recurse(target: BuildTarget) -> None:
+            result.extend(target.get_external_deps())
+            for t in itertools.chain(target.link_targets, target.link_whole_targets):
+                if isinstance(t, StaticLibrary) and t not in visited:
+                    visited.add(t)
+                    recurse(t)
 
-            else:
-                result.add(t)
-            if isinstance(t, StaticLibrary):
-                t.get_dependencies_recurse(result, visited, include_internals, handled_by_rustc and uses_rust_abi)
-        for t in self.link_whole_targets:
-            uses_rust_abi = isinstance(t, BuildTarget) and t.uses_rust_abi()
-            t.get_dependencies_recurse(result, visited, include_internals, handled_by_rustc and uses_rust_abi)
+        recurse(self)
+        return result
 
     def get_sources(self) -> T.List[File]:
         return self.sources
@@ -1506,7 +1713,7 @@ class BuildTarget(Target):
     def get_objects(self) -> T.List[ObjectTypes]:
         return self.objects
 
-    def get_generated_sources(self) -> T.List['GeneratedTypes']:
+    def get_generated_sources(self) -> T.Iterable['GeneratedTypes']:
         return self.generated
 
     def should_install(self) -> bool:
@@ -1531,10 +1738,11 @@ class BuildTarget(Target):
                 # Those parts that are internal.
                 self.process_sourcelist(dep.sources)
                 self.extra_files.extend(f for f in dep.extra_files if f not in self.extra_files)
-                self.add_include_dirs(dep.include_directories, dep.get_include_type())
+                self.add_include_dirs(dep.get_include_dirs())
+                self.embed_dirs.extend(dep.embed_directories)
                 self.objects.extend(dep.objects)
-                self.link_targets.extend(dep.libraries)
-                self.link_whole_targets.extend(dep.whole_libraries)
+                self.link_targets.extend(self._extract_link_with(dep.libraries))
+                self.link_whole_targets.extend(self._extract_link_whole(dep.whole_libraries))
                 if dep.get_compile_args() or dep.get_link_args():
                     # Those parts that are external.
                     extpart = type(dep)(dep.version,
@@ -1564,26 +1772,26 @@ class BuildTarget(Target):
     def is_internal(self) -> bool:
         return False
 
-    def link(self, targets: T.Iterable[LinkableTargetTypes]) -> None:
+    def link(self, targets: T.Iterable[LinkableTargetProto]) -> None:
         for t in targets:
             self.check_can_link_together(t)
             self.link_targets.append(t)
 
     def link_whole(
             self,
-            targets: T.Iterable[StaticTargetTypes],
+            targets: T.Iterable[StaticTargetProto],
             promoted: bool = False) -> None:
         for t in targets:
             self.check_can_link_together(t)
             self.link_whole_targets.append(t)
 
     @lru_cache(maxsize=None)
-    def get_internal_static_libraries(self) -> OrderedSet[StaticTargetTypes]:
-        result: OrderedSet[StaticTargetTypes] = OrderedSet()
+    def get_internal_static_libraries(self) -> OrderedSet[StaticTargetProto]:
+        result: OrderedSet[StaticTargetProto] = OrderedSet()
         self.get_internal_static_libraries_recurse(result)
         return result
 
-    def get_internal_static_libraries_recurse(self, result: OrderedSet[StaticTargetTypes]) -> None:
+    def get_internal_static_libraries_recurse(self, result: OrderedSet[StaticTargetProto]) -> None:
         for t in self.link_targets:
             if t.is_internal() and t not in result:
                 assert isinstance(t, (StaticLibrary, CustomTarget, CustomTargetIndex)), 'for mypy'
@@ -1593,24 +1801,19 @@ class BuildTarget(Target):
             if t.is_internal():
                 t.get_internal_static_libraries_recurse(result)
 
-    def check_can_link_together(self, t: BuildTargetTypes) -> None:
-        links_with_rust_abi = isinstance(t, BuildTarget) and t.uses_rust_abi()
+    def check_can_link_together(self, t: BuildTargetProto) -> None:
+        links_with_rust_abi = t.uses_rust_abi()
         if not self.uses_rust() and links_with_rust_abi:
-            raise InvalidArguments(f'Try to link Rust ABI library {t.name!r} with a non-Rust target {self.name!r}')
+            raise InvalidArguments(f'Try to link Rust ABI library {t.get_basename()!r} with a non-Rust target {self.get_basename()!r}')
         if self.for_machine is not t.for_machine and (not links_with_rust_abi or t.rust_crate_type != 'proc-macro'):
-            msg = f'Tried to mix a {t.for_machine} library ("{t.name}") with a {self.for_machine} target "{self.name}"'
+            msg = f'Tried to mix a {t.for_machine} library ("{t.get_basename()}") with a {self.for_machine} target "{self.get_basename()}"'
             if self.environment.is_cross_build():
                 raise InvalidArguments(msg + ' This is not possible in a cross build.')
             else:
                 mlog.warning(msg + ' This will fail in cross build.')
 
-    def add_include_dirs(self, args: T.Sequence['IncludeDirs'], set_is_system: str = 'preserve') -> None:
-        if set_is_system != 'preserve':
-            is_system = set_is_system == 'system'
-            self.include_dirs.extend([IncludeDirs(x.curdir, x.incdirs, is_system, x.build_project,
-                                                  x.extra_build_dirs) for x in args])
-        else:
-            self.include_dirs.extend(args)
+    def add_include_dirs(self, args: T.Sequence['IncludeDirs']) -> None:
+        self.include_dirs.extend(args)
 
     def get_aliases(self) -> T.List[T.Tuple[str, str, str]]:
         return []
@@ -1635,7 +1838,7 @@ class BuildTarget(Target):
         # Check if any of the internal libraries this target links to were
         # written in this language
         for t in itertools.chain(self.link_targets, self.link_whole_targets):
-            if isinstance(t, (CustomTarget, CustomTargetIndex)):
+            if not isinstance(t, BuildTarget):
                 continue
             target_langs = [t.link_language] if t.link_language else list(t.compilers)
             for language in target_langs:
@@ -1813,20 +2016,25 @@ class BuildTarget(Target):
         assert isinstance(bl_type, str), 'for mypy'
         return T.cast('_LibraryType', bl_type)
 
-    def _extract_link_with(self, kwargs: BuildTargetKeywordArguments) -> list[LinkableTargetTypes]:
+    def _extract_link_with(self, link_with: T.Sequence[LinkableTypes]) -> list[LinkableTargetProto]:
         bl_type = self._default_library_type()
 
-        lib_list: list[LinkableTargetTypes] = []
-        for lib in itertools.chain(kwargs.get('link_with', []), self.link_targets):
+        lib_list: list[LinkableTargetProto] = []
+        for lib in link_with:
             if isinstance(lib, (CustomTarget, CustomTargetIndex)):
                 lib_list.append(lib)
-            else:
+            elif isinstance(lib, Jar):
+                raise MesonBugException(f'Build target of type "{self.typename}" cannot link with jar target "{lib.name}". '
+                                        f'Jar targets can only be linked into other jar targets.')
+            elif isinstance(lib, BothLibraries):
                 lib_list.append(lib.get(bl_type))
+            else:
+                lib_list.append(lib)
         return lib_list
 
-    def _extract_link_whole(self, kwargs: BuildTargetKeywordArguments) -> list[StaticTargetTypes]:
-        lib_list: list[StaticTargetTypes] = []
-        for lib in itertools.chain(kwargs.get('link_whole', []), self.link_whole_targets):
+    def _extract_link_whole(self, link_whole: T.Sequence[StaticTypes]) -> list[StaticTargetProto]:
+        lib_list: list[StaticTargetProto] = []
+        for lib in link_whole:
             if isinstance(lib, BothLibraries):
                 lib = lib.get('static')
                 if not isinstance(lib, StaticLibrary):
@@ -1906,7 +2114,9 @@ class BuildTarget(Target):
         args: T.List[str] = []
         for lang in LANGUAGES_USING_LDFLAGS:
             try:
-                args += self.environment.coredata.get_external_link_args(self.for_machine, lang)
+                largs = self.environment.coredata.get_option_for_target(self, f'{lang}_link_args')
+                assert isinstance(largs, list), 'for mypy'
+                args += largs
             except KeyError:
                 pass
         return self.get_rpath_dirs_from_link_args(args)
@@ -1962,13 +2172,6 @@ class BuildTarget(Target):
             return 'unix'
 
 
-class LinkableTarget(metaclass=SimpleABC):
-    @abc.abstractmethod
-    def get(self, lib_type: _LibraryType) -> LinkableTargetTypes:
-        """If applicable, return the shared or static "part" of this target.
-           Otherwise, just return self."""
-
-
 class FileInTargetPrivateDir:
     """Represents a file with the path '/path/to/build/target_private_dir/fname'.
        target_private_dir is the return value of get_target_private_dir which is e.g. 'subdir/target.p'.
@@ -2013,12 +2216,14 @@ class Generator(HoldableObject):
                  depfile: T.Optional[str] = None,
                  capture: bool = False,
                  depends: T.Optional[T.Sequence[TargetDepends]] = None,
+                 depend_files: T.Optional[T.Sequence[File]] = None,
                  name: str = 'Generator'):
         self.environment = env
         self.exe = exe
         self.depfile = depfile
         self.capture = capture
         self.depends: T.List[TargetDepends] = list(depends or [])
+        self.depend_files: T.List[File] = list(depend_files or [])
         self.arglist = arguments
         self.outputs = output
         self.name = name
@@ -2048,7 +2253,7 @@ class Generator(HoldableObject):
         basename = os.path.splitext(plainname)[0]
         return [x.replace('@BASENAME@', basename).replace('@PLAINNAME@', plainname) for x in self.arglist]
 
-    def process_files(self, files: T.Iterable[TargetSources],
+    def process_files(self, files: T.Iterable[TargetSources | BuildTarget],
                       subdir: str = '',
                       preserve_path_from: T.Optional[str] = None,
                       extra_args: T.Optional[T.List[str]] = None,
@@ -2063,7 +2268,7 @@ class Generator(HoldableObject):
             extra_depends=list(extra_depends) if extra_depends is not None else [])
 
         for e in files:
-            if isinstance(e, (CustomTarget, CustomTargetIndex)):
+            if isinstance(e, (BuildTarget, CustomTarget, CustomTargetIndex)):
                 output.depends.add(e)
                 fs = [File.from_built_file(e.get_builddir(), f) for f in e.get_outputs()]
             elif isinstance(e, GeneratedList):
@@ -2102,11 +2307,11 @@ class GeneratedList(HoldableObject):
 
     def __post_init__(self) -> None:
         self.name = self.generator.exe
-        self.depends: T.Set[GeneratedTypes] = set()
+        self.depends: T.Set[BuildTarget | GeneratedTypes] = set()
         self.infilelist: T.List[FileMaybeInTargetPrivateDir] = []
         self.outfilelist: T.List[str] = []
         self.outmap: T.Dict[FileMaybeInTargetPrivateDir, T.List[str]] = {}
-        self.depend_files: T.List[File] = []
+        self.depend_files: T.List[File] = self.generator.depend_files.copy()
 
         if self.extra_args is None:
             self.extra_args: T.List[str] = []
@@ -2174,7 +2379,7 @@ class GeneratedList(HoldableObject):
         return self.generator.name
 
 
-class Executable(BuildTarget, LinkableTarget):
+class Executable(BuildTarget, LinkableTargetProto):
     typename = 'executable'
 
     def __init__(
@@ -2238,6 +2443,8 @@ class Executable(BuildTarget, LinkableTarget):
                 self.suffix = 'nef'
             elif ('c' in self.compilers and self.compilers['c'].get_id() == 'tasking'):
                 self.suffix = 'elf'
+            elif ('c' in self.compilers and self.compilers['c'].get_id() == 'sdcc'):
+                self.suffix = 'ihx'
             else:
                 self.suffix = machine.get_exe_suffix()
         self.filename = self.name
@@ -2276,8 +2483,13 @@ class Executable(BuildTarget, LinkableTarget):
             if getattr(self, 'suffix', 'exe') != 'exe':
                 name += '_' + self.suffix
             self.debug_filename = name + '.pdb'
+        elif 'c' in self.compilers and self.compilers['c'].get_id() == 'sdcc':
+            # SDCC's linker assembles the .cdb from the per-module .adb files
+            debug = self.environment.coredata.get_option_for_target(self, OptionKey('debug', self.subproject))
+            if debug:
+                self.debug_filename = os.path.splitext(self.filename)[0] + '.cdb'
 
-    def get(self, lib_type: _LibraryType, recursive: bool = False) -> LinkableTargetTypes:
+    def get(self, lib_type: _LibraryType, recursive: bool = False) -> Self:
         """Base case used by BothLibraries"""
         return self
 
@@ -2307,7 +2519,7 @@ class Executable(BuildTarget, LinkableTarget):
         return self.is_linkwithable
 
 
-class StaticLibrary(BuildTarget, LinkableTarget):
+class StaticLibrary(BuildTarget, StaticTargetProto):
     typename = 'static library'
 
     def __init__(
@@ -2341,22 +2553,10 @@ class StaticLibrary(BuildTarget, LinkableTarget):
                                        'periods or dashes in the library name due to a limitation of rustc. '
                                        'Replace them with underscores, for example')
             if self.rust_crate_type == 'staticlib':
-                # FIXME: In the case of no-std we should not add those libraries,
-                # but we have no way to know currently.
-
-                # XXX:
-                #  In the case of no-std, we are likely in a bare metal case
-                #  and thus, machine_info kernel should be set to 'none'.
-                #  In that case, native_static_libs list is empty.
                 rustc = T.cast('RustCompiler', self.compilers['rust'])
-                if rustc.get_crt_static():
-                    # musl targets need self-contained for libc.a, libunwind.a etc.
-                    link_args = ['-L' + rustc.get_target_libdir() + '/self-contained']
-                else:
-                    # Avoid embedding self-contained libc.a into shared libraries —
-                    # creates a second musl instance with uninitialized __libc state.
-                    link_args = []
-                link_args += rustc.native_static_libs
+                freestanding = self.environment.coredata.get_option_for_target(self, 'b_freestanding')
+                assert isinstance(freestanding, bool)
+                link_args = rustc.get_native_static_libs(freestanding)
                 d = dependencies.InternalDependency(version='undefined', link_args=link_args,
                                                     name='_rust_native_static_libs')
                 self.external_deps.append(d)
@@ -2403,6 +2603,8 @@ class StaticLibrary(BuildTarget, LinkableTarget):
                     suffix = 'a'
             elif self.environment.machines[self.for_machine].is_os2() and self.environment.coredata.optstore.get_value_for(OptionKey('os2_emxomf')):
                 suffix = 'lib'
+            elif 'c' in self.compilers and self.compilers['c'].get_id() == 'sdcc':
+                suffix = 'lib'
             else:
                 suffix = 'a'
                 if 'c' in self.compilers and self.compilers['c'].get_id() == 'tasking' and not self.prelink:
@@ -2419,6 +2621,9 @@ class StaticLibrary(BuildTarget, LinkableTarget):
     def type_suffix(self) -> str:
         return "@rlib" if self.uses_rust_abi() else "@sta"
 
+    def get_import_filename(self) -> T.Optional[str]:
+        return None
+
     def is_linkable_target(self) -> bool:
         return True
 
@@ -2429,7 +2634,7 @@ class StaticLibrary(BuildTarget, LinkableTarget):
         self.both_lib = copy.copy(shared_library)
         self.both_lib.both_lib = None
 
-    def get(self, lib_type: _LibraryType, recursive: bool = False) -> LinkableTargetTypes:
+    def get(self, lib_type: _LibraryType, recursive: bool = False) -> T.Union[SharedLibrary, StaticLibrary]:
         result = self
         if lib_type == 'shared':
             result = self.both_lib or self
@@ -2439,7 +2644,7 @@ class StaticLibrary(BuildTarget, LinkableTarget):
 
     def link_whole(
             self,
-            targets: T.Iterable[StaticTargetTypes],
+            targets: T.Iterable[StaticTargetProto],
             promoted: bool = False) -> None:
         for t in targets:
             self.check_can_link_together(t)
@@ -2455,7 +2660,7 @@ class StaticLibrary(BuildTarget, LinkableTarget):
                     self._bundle_static_library(lib, True)
             self.link_whole_targets.append(t)
 
-    def link(self, targets: T.Iterable[LinkableTargetTypes]) -> None:
+    def link(self, targets: T.Iterable[LinkableTargetProto]) -> None:
         for t in targets:
             if self.install and t.is_internal():
                 # When we're a static library and we link_with to an
@@ -2466,27 +2671,27 @@ class StaticLibrary(BuildTarget, LinkableTarget):
             self.check_can_link_together(t)
             self.link_targets.append(t)
 
-    def _bundle_static_library(self, t: StaticTargetTypes, promoted: bool = False) -> None:
+    def _bundle_static_library(self, t: StaticTargetProto, promoted: bool = False) -> None:
         if self.uses_rust():
             # Rustc can bundle static libraries, no need to extract objects.
             self.link_whole_targets.append(t)
-        elif isinstance(t, (CustomTarget, CustomTargetIndex)) or t.uses_rust():
+        elif not isinstance(t, StaticLibrary) or t.uses_rust():
             # To extract objects from a custom target we would have to extract
             # the archive, WIP implementation can be found in
             # https://github.com/mesonbuild/meson/pull/9218.
             # For Rust C ABI we could in theory have access to objects, but we
             # don't currently build them in such a way that this is possible:
             # https://github.com/mesonbuild/meson/issues/10724
-            m = (f'Cannot link_whole a custom or Rust target {t.name!r} into a static library {self.name!r}. '
+            m = (f'Cannot link_whole a custom or Rust target {t.get_basename()!r} into a static library {self.get_basename()!r}. '
                  'Instead, pass individual object files with the "objects:" keyword argument if possible.')
             if promoted:
-                m += (f' Meson had to promote link to link_whole because {self.name!r} is installed but not {t.name!r},'
-                      f' and thus has to include objects from {t.name!r} to be usable.')
+                m += (f' Meson had to promote link to link_whole because {self.get_basename()!r} is installed but not {t.get_basename()!r},'
+                      f' and thus has to include objects from {t.get_basename()!r} to be usable.')
             raise InvalidArguments(m)
         else:
             self.objects.append(t.extract_all_objects())
 
-class SharedLibrary(BuildTarget, LinkableTarget):
+class SharedLibrary(BuildTarget, LibTargetProto):
     typename = 'shared library'
 
     # Used by AIX to decide whether to archive shared library or not.
@@ -2598,7 +2803,6 @@ class SharedLibrary(BuildTarget, LinkableTarget):
             import_suffix = None
         filename_tpl = self.basic_filename_tpl
         create_debug_file = False
-        create_debug_file = False
         self.filename_tpl = self.basic_filename_tpl
         import_filename_tpl: str | None = None
         # NOTE: manual prefix/suffix override is currently only tested for C/C++
@@ -2613,35 +2817,36 @@ class SharedLibrary(BuildTarget, LinkableTarget):
         # For all other targets/platforms import_filename stays None
         elif self.environment.machines[self.for_machine].is_windows():
             suffix = suffix if suffix is not None else 'dll'
-            if self.uses_rust():
-                # Shared library is of the form foo.dll
-                prefix = prefix if prefix is not None else ''
-                # Import library is called foo.dll.lib
-                import_filename_tpl = '{0.prefix}{0.name}.dll.lib'
-                # .pdb file is only created when debug symbols are enabled
-                create_debug_file = self.environment.coredata.optstore.get_value_for(OptionKey("debug"))
-                assert isinstance(create_debug_file, bool), 'for mypy'
-            elif self.get_using_msvc():
-                # Shared library is of the form foo.dll
-                prefix = prefix if prefix is not None else ''
-                # Import library is called foo.lib
-                import_suffix = import_suffix if import_suffix is not None else 'lib'
-                import_filename_tpl = '{0.prefix}{0.name}.' + import_suffix
-                # .pdb file is only created when debug symbols are enabled
-                create_debug_file = self.environment.coredata.optstore.get_value_for(OptionKey("debug"))
-                assert isinstance(create_debug_file, bool), 'for mypy'
-            # Assume GCC-compatible naming
-            else:
-                # Shared library is of the form libfoo.dll
-                prefix = prefix if prefix is not None else 'lib'
-                # Import library is called libfoo.dll.a
-                import_suffix = import_suffix if import_suffix is not None else '.dll.a'
-                import_filename_tpl = '{0.prefix}{0.name}' + import_suffix
+            assert prefix is None or prefix == ''
             # Shared library has the soversion if it is defined
-            if self.soversion:
-                filename_tpl = '{0.prefix}{0.name}-{0.soversion}.{0.suffix}'
+            name_soversion = '{0.name}-{0.soversion}' if self.soversion else '{0.name}'
+            if self.get_using_msvc():
+                # foo.dll, foo.lib
+                prefix = ''
+                import_suffix = import_suffix if import_suffix is not None else 'lib'
+                # .pdb file is only created when debug symbols are enabled
+                create_debug_file = self.environment.coredata.optstore.get_value_for(OptionKey("debug"))
+                assert isinstance(create_debug_file, bool), 'for mypy'
             else:
-                filename_tpl = '{0.prefix}{0.name}.{0.suffix}'
+                # Assume GCC-compatible naming: libfoo.dll, libfoo.dll.a
+                prefix = prefix if prefix is not None else 'lib'
+                import_suffix = import_suffix if import_suffix is not None else 'dll.a'
+
+            if self.uses_rust():
+                # rustc keeps the soversion and .dll in the import library name:
+                # foo-X.dll.lib or libfoo-X.dll.a.  Also, the shared library always
+                # follows the MSVC nomenclature (foo.dll).
+                if self.get_using_msvc():
+                    # foo-SOVERSION.dll.lib, foo-SOVERSION.dll
+                    import_prefix, import_suffix = '{0.prefix}', 'dll.lib'
+                else:
+                    # libfoo-SOVERSION.dll.a, foo-SOVERSION.dll
+                    import_prefix, prefix = prefix, ''
+                import_filename_tpl = f'{import_prefix}{name_soversion}.{import_suffix}'
+            else:
+                # see above: foo.lib for MSVC, libfoo.dll.a for MinGW
+                import_filename_tpl = '{0.prefix}{0.name}.' + import_suffix
+            filename_tpl = '{0.prefix}' + name_soversion + '.{0.suffix}'
         elif self.environment.machines[self.for_machine].is_cygwin():
             suffix = 'dll'
             # Shared library is of the form cygfoo.dll
@@ -2793,7 +2998,7 @@ class SharedLibrary(BuildTarget, LinkableTarget):
         self.both_lib = copy.copy(static_library)
         self.both_lib.both_lib = None
 
-    def get(self, lib_type: _LibraryType, recursive: bool = False) -> LinkableTargetTypes:
+    def get(self, lib_type: _LibraryType, recursive: bool = False) -> T.Union[SharedLibrary, StaticLibrary]:
         result = self
         if lib_type == 'static':
             result = self.both_lib or self
@@ -2803,20 +3008,20 @@ class SharedLibrary(BuildTarget, LinkableTarget):
 
     def link_whole(
             self,
-            targets: T.Iterable[StaticTargetTypes],
+            targets: T.Iterable[StaticTargetProto],
             promoted: bool = False) -> None:
         for t in targets:
             self.check_can_link_together(t)
             if not getattr(t, 'pic', True):
-                msg = f"Can't link non-PIC static library {t.name!r} into shared library {self.name!r}. "
+                msg = f"Can't link non-PIC static library {t.get_basename()!r} into shared library {self.get_basename()!r}. "
                 msg += "Use the 'pic' option to static_library to build with PIC."
                 raise InvalidArguments(msg)
             self.link_whole_targets.append(t)
 
-    def link(self, targets: T.Iterable[LinkableTargetTypes]) -> None:
+    def link(self, targets: T.Iterable[LinkableTargetProto]) -> None:
         for t in targets:
             if isinstance(t, StaticLibrary) and not t.pic:
-                msg = f"Can't link non-PIC static library {t.name!r} into shared library {self.name!r}. "
+                msg = f"Can't link non-PIC static library {t.get_basename()!r} into shared library {self.get_basename()!r}. "
                 msg += "Use the 'pic' option to static_library to build with PIC."
                 raise InvalidArguments(msg)
             self.check_can_link_together(t)
@@ -2853,7 +3058,7 @@ class SharedModule(SharedLibrary):
     def get_default_install_dir(self) -> T.Tuple[str, str]:
         return self.environment.get_shared_module_dir(), '{moduledir_shared}'
 
-class BothLibraries(SecondLevelHolder, LinkableTarget):
+class BothLibraries(SecondLevelHolder):
     typename: T.ClassVar[str] = 'both libraries'
 
     def __init__(self, shared: SharedLibrary, static: StaticLibrary, preferred_library: Literal['shared', 'static']) -> None:
@@ -2865,12 +3070,16 @@ class BothLibraries(SecondLevelHolder, LinkableTarget):
     def __repr__(self) -> str:
         return f'<BothLibraries: static={repr(self.static)}; shared={repr(self.shared)}>'
 
-    def get(self, lib_type: _LibraryType) -> T.Union[StaticLibrary, SharedLibrary]:
+    def get(self, lib_type: _LibraryType, recursive: bool = False) -> T.Union[StaticLibrary, SharedLibrary]:
         if lib_type == 'static':
-            return self.static
-        if lib_type == 'shared':
-            return self.shared
-        return self.get_default_object()
+            result = self.static
+        elif lib_type == 'shared':
+            result = self.shared
+        else:
+            result = self.get_default_object()
+        if recursive:
+            return result.get(lib_type, True)
+        return result
 
     def get_default_object(self) -> T.Union[StaticLibrary, SharedLibrary]:
         if self._preferred_library == 'shared':
@@ -2888,19 +3097,17 @@ class BothLibraries(SecondLevelHolder, LinkableTarget):
 
 
 def flatten_command(cmd: T.Iterable[CommandTypes],
-                    subproject: SubProject) -> tuple[list[str | File | BuildTarget | CustomTarget | programs.Program],
-                                                     list[File], list[BuildTarget | CustomTarget]]:
-    final_cmd: list[str | File | programs.Program | BuildTarget | CustomTarget] = []
+                    subproject: SubProject) -> tuple[list[CommandTypes], list[File], list[BuildTargetProto]]:
+    final_cmd: list[CommandTypes] = []
     depend_files: list[File] = []
-    dependencies: list[BuildTarget | CustomTarget] = []
+    dependencies: list[BuildTargetProto] = []
     for c in cmd:
         if isinstance(c, LocalProgram):
             c = c.program
         if isinstance(c, str):
-            final_cmd.append(c)
+            pass
         elif isinstance(c, File):
             depend_files.append(c)
-            final_cmd.append(c)
         elif isinstance(c, programs.Program):
             if not c.found():
                 raise InvalidArguments('Tried to use not-found external program in "command"')
@@ -2910,30 +3117,19 @@ def flatten_command(cmd: T.Iterable[CommandTypes],
                 # Can only add a dependency on an external program which we
                 # know the absolute path of
                 depend_files.append(File.from_absolute_file(path))
-            # Do NOT flatten -- it is needed for later parsing
-            final_cmd.append(c)
+            # Add c, not path -- it is needed for later parsing
         elif isinstance(c, (BuildTarget, CustomTarget)):
             dependencies.append(c)
-            final_cmd.append(c)
         elif isinstance(c, CustomTargetIndex):
             FeatureNew.single_use('CustomTargetIndex for command argument', '0.60', subproject)
             dependencies.append(c.target)
-            c, df, d = flatten_command([File.from_built_file(c.get_subdir(), c.get_filename())], subproject)
-            final_cmd.extend(c)
-            depend_files.extend(df)
-            dependencies.extend(d)
-        elif isinstance(c, list):
-            # TODO: is this case even reachable?
-            c, df, d = flatten_command(c, subproject)
-            final_cmd.extend(c)
-            depend_files.extend(df)
-            dependencies.extend(d)
         else:
-            raise InvalidArguments(f'Argument {c!r} in "command" is invalid')
+            raise MesonBugException(f'Argument {c!r} in "command" is invalid')
+        final_cmd.append(c)
     return final_cmd, depend_files, dependencies
 
 
-class CustomTargetBase(LinkableTarget, metaclass=SimpleABC):
+class CustomTargetBase(StaticTargetProto, metaclass=SimpleABC):
     ''' Base class for CustomTarget and CustomTargetIndex
 
     This base class can be used to provide a dummy implementation of some
@@ -2943,22 +3139,28 @@ class CustomTargetBase(LinkableTarget, metaclass=SimpleABC):
 
     rust_crate_type = ''
 
-    def get_dependencies_recurse(self, result: OrderedSet[BuildTargetTypes],
-                                 visited: T.Set[tuple[BuildTargetTypes, bool, bool]],
-                                 include_internals: bool = True,
-                                 handled_by_rustc: bool = False) -> None:
-        pass
+    def extract_all_objects(self, recursive: bool = True) -> ExtractedObjects:
+        raise MesonException(f'Cannot extract objects from custom target {self.get_basename()!r}')
 
-    def get_internal_static_libraries(self) -> OrderedSet[StaticTargetTypes]:
+    def get_objects(self) -> T.List[ObjectTypes]:
+        return []
+
+    def get_internal_static_libraries(self) -> OrderedSet[StaticTargetProto]:
         return OrderedSet()
 
-    def get_internal_static_libraries_recurse(self, result: OrderedSet[StaticTargetTypes]) -> None:
+    def get_internal_static_libraries_recurse(self, result: OrderedSet[StaticTargetProto]) -> None:
         pass
 
-    def get(self, lib_type: _LibraryType, recursive: bool = False) -> LinkableTargetTypes:
+    def get(self, lib_type: _LibraryType, recursive: bool = False) -> Self:
         """Base case used by BothLibraries"""
         assert isinstance(self, (CustomTarget, CustomTargetIndex))
         return self
+
+    def get_import_filename(self) -> T.Optional[str]:
+        return None
+
+    def uses_rust(self) -> bool:
+        return False
 
     def uses_rust_abi(self) -> bool:
         return False
@@ -2970,12 +3172,14 @@ class CustomTargetBase(LinkableTarget, metaclass=SimpleABC):
         return False
 
 
-class CustomTarget(Target, CustomTargetBase):
+class CustomTarget(Target, CustomTargetBase, CommandTargetProto):
 
     typename = 'custom'
+    absolute_paths: bool
+    command: list[CommandTypes]
 
     def __init__(self,
-                 name: T.Optional[str],
+                 name: str,
                  subdir: str,
                  environment: Environment,
                  command: T.Sequence[CommandTypes],
@@ -2997,7 +3201,7 @@ class CustomTarget(Target, CustomTargetBase):
                  install_dir: T.Optional[T.List[T.Union[str, Literal[False]]]] = None,
                  install_mode: T.Optional[FileMode] = None,
                  install_tag: T.Optional[T.List[T.Optional[str]]] = None,
-                 rspable: bool = False,
+                 rsp_syntax: T.Optional[RSPFileSyntax] = None,
                  absolute_paths: bool = False,
                  backend: T.Optional['Backend'] = None,
                  description: str = 'Generating {} with a custom command',
@@ -3015,7 +3219,7 @@ class CustomTarget(Target, CustomTargetBase):
         self.capture = capture
         self.console = console
         self.depend_files = list(depend_files or [])
-        self.dependencies: T.List[T.Union[CustomTarget, BuildTarget]] = []
+        self.dependencies: T.List[BuildTargetProto] = []
         # must be after depend_files and dependencies
         c, df, d = flatten_command(command, build_project.subproject)
         self.command = c
@@ -3025,8 +3229,8 @@ class CustomTarget(Target, CustomTargetBase):
         self.depfile_type = 'gcc' if depfile else depfile_type
         self.env = env or EnvironmentVariables()
         self.feed = feed
-        self.install_dir = list(install_dir or [])
-        self.has_custom_install_dir = bool(self.install_dir)
+        self.install_dir: T.List[T.Union[str, T.Literal[False]]] = list(install_dir or [])
+        self.has_custom_install_dir: bool = bool(self.install_dir)
         self.install_mode = install_mode
         self.install_tag = _process_install_tag(install_tag, len(self.outputs))
         self.name = name if name else self.outputs[0]
@@ -3036,9 +3240,9 @@ class CustomTarget(Target, CustomTargetBase):
         self.absolute_paths = absolute_paths
 
         # Whether to enable using response files for the underlying tool
-        self.rspable = rspable
+        self.rsp_syntax = rsp_syntax
 
-        self.extra_depends: T.List[T.Union[GeneratedTypes, BuildTarget]] = []
+        self.extra_depends: T.List[T.Union[GeneratedList, BuildTargetProto]] = []
         if extra_depends:
             for d in extra_depends:
                 if isinstance(d, LocalProgram):
@@ -3077,7 +3281,7 @@ class CustomTarget(Target, CustomTargetBase):
                 deps.append(c)
         return deps
 
-    def get_transitive_build_target_deps(self) -> T.Set[T.Union[BuildTarget, 'CustomTarget']]:
+    def get_transitive_build_target_deps(self) -> T.Set[BuildTargetProto]:
         '''
         Recursively fetch the build targets that this custom target depends on,
         whether through `command:`, `depends:`, or `sources:` The recursion is
@@ -3086,7 +3290,7 @@ class CustomTarget(Target, CustomTargetBase):
         F.ex, if you have a python script that loads a C module that links to
         other DLLs in your project.
         '''
-        bdeps: T.Set[T.Union[BuildTarget, 'CustomTarget']] = set()
+        bdeps: T.Set[BuildTargetProto] = set()
         deps = self.get_target_dependencies()
         for d in deps:
             if isinstance(d, BuildTarget):
@@ -3095,7 +3299,7 @@ class CustomTarget(Target, CustomTargetBase):
                 bdeps.update(d.get_transitive_build_target_deps())
         return bdeps
 
-    def get_dependencies(self) -> T.List[T.Union[CustomTarget, BuildTarget]]:
+    def get_dependencies(self) -> T.Iterable[BuildTargetProto]:
         return self.dependencies
 
     def should_install(self) -> bool:
@@ -3118,25 +3322,36 @@ class CustomTarget(Target, CustomTargetBase):
 
     def get_generated_lists(self) -> T.List[GeneratedList]:
         genlists: T.List[GeneratedList] = []
-        for c in self.sources:
-            if isinstance(c, GeneratedList):
-                genlists.append(c)
+        genlists.extend(c for c in self.sources if isinstance(c, GeneratedList))
         return genlists
 
-    def get_generated_sources(self) -> T.List[GeneratedList]:
+    def get_generated_sources(self) -> T.Iterable[GeneratedTypes]:
         return self.get_generated_lists()
 
-    def get_dep_outname(self, infilenames: list[str]) -> str:
+    def get_dep_outname(self, infilenames: list[str],
+                        outfilenames: T.Optional[list[str]] = None) -> str:
         if self.depfile is None:
             raise InvalidArguments('Tried to get depfile name for custom_target that does not have depfile defined.')
+        depfile = self.depfile
         if infilenames:
             plainname = os.path.basename(infilenames[0])
             basename = os.path.splitext(plainname)[0]
-            return self.depfile.replace('@BASENAME@', basename).replace('@PLAINNAME@', plainname)
-        else:
-            if '@BASENAME@' in self.depfile or '@PLAINNAME@' in self.depfile:
-                raise InvalidArguments('Substitution in depfile for custom_target that does not have an input file.')
-            return self.depfile
+            depfile = depfile.replace('@BASENAME@', basename).replace('@PLAINNAME@', plainname)
+        elif '@BASENAME@' in depfile or '@PLAINNAME@' in depfile:
+            raise InvalidArguments('Substitution in depfile for custom_target that does not have an input file.')
+        # @OUTPUT@ in depfile is the output *filename*, not the full path.
+        # The backend joins this with get_target_dir(), which already includes
+        # the meson subdir and build_subdir. Substituting a full @OUTPUT@ path
+        # would double both (issue #14140).
+        outputs = outfilenames if outfilenames is not None else self.outputs
+        if '@OUTPUT@' in depfile:
+            if len(outputs) != 1:
+                raise InvalidArguments("Depfile has '@OUTPUT@' as part of a "
+                                       'string and more than one output file')
+            depfile = depfile.replace('@OUTPUT@', os.path.basename(outputs[0]))
+        for i, ofile in enumerate(outputs):
+            depfile = depfile.replace(f'@OUTPUT{i}@', os.path.basename(ofile))
+        return depfile
 
     def is_linkable_output(self, output: str) -> bool:
         if output.endswith(('.a', '.dll', '.lib', '.so', '.dylib')):
@@ -3167,7 +3382,7 @@ class CustomTarget(Target, CustomTargetBase):
     def get_link_dep_subdirs(self) -> T.AbstractSet[str]:
         return OrderedSet()
 
-    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetTypes]:
+    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetProto]:
         return []
 
     def is_internal(self) -> bool:
@@ -3217,7 +3432,7 @@ class CompileTarget(BuildTarget):
                  include_directories: T.List[IncludeDirs],
                  dependencies: T.List[dependencies.Dependency],
                  build_project: BuildProject,
-                 depends: T.List[BuildTargetTypes]):
+                 depends: T.Sequence[BuildTargetProto]):
         compilers = {compiler.get_language(): compiler}
         kwargs: BuildTargetKeywordArguments = {
             'build_by_default': False,
@@ -3235,6 +3450,8 @@ class CompileTarget(BuildTarget):
         self.outputs = []
         self.sources_map: T.Dict[File, str] = {}
         self.depends = list(depends or [])
+        self.private_dir = os.path.relpath(backend.get_target_private_dir(self),
+                                           backend.get_target_dir(self))
         for f in self.sources:
             self._add_output(f)
         for gensrc in self.generated:
@@ -3249,26 +3466,28 @@ class CompileTarget(BuildTarget):
         plainname = os.path.basename(f.fname)
         basename = os.path.splitext(plainname)[0]
         o = self.output_templ.replace('@BASENAME@', basename).replace('@PLAINNAME@', plainname)
-        self.outputs.append(o)
+        self.outputs.append(os.path.join(self.private_dir, o))
         self.sources_map[f] = o
 
     def get_generated_headers(self) -> T.List[File]:
         gen_headers: T.List[File] = []
         for dep in self.depends:
-            gen_headers += [File(True, dep.subdir, o) for o in dep.get_outputs()]
+            gen_headers += [File(True, dep.get_subdir(), o) for o in dep.get_outputs()]
         return gen_headers
 
     def is_linkable_output(self, output: str) -> bool:
         return False
 
-class RunTarget(Target):
+class RunTarget(Target, CommandTargetProto):
 
     typename = 'run'
+    absolute_paths: bool = False
+    command: list[CommandTypes]
 
     def __init__(self, name: str,
                  command: T.Sequence[CommandTypes],
                  # the RunTarget case is used by gnome.yelp()
-                 dependencies: T.Sequence[Target | CustomTargetIndex | GeneratedList | programs.Program],
+                 dependencies: T.Sequence[AnyTargetProto | programs.Program],
                  subdir: str,
                  environment: Environment,
                  build_project: BuildProject,
@@ -3279,7 +3498,6 @@ class RunTarget(Target):
         self.dependencies = list(dependencies)
         self.command, self.depend_files, d = flatten_command(command, build_project.subproject)
         self.dependencies.extend(d)
-        self.absolute_paths = False
         self.env = env
         self.default_env = default_env
 
@@ -3287,10 +3505,10 @@ class RunTarget(Target):
         repr_str = "<{0} {1}: {2}>"
         return repr_str.format(self.__class__.__name__, self.get_id(), self.command[0])
 
-    def get_dependencies(self) -> T.List[Target | CustomTargetIndex | GeneratedList | programs.Program]:
+    def get_dependencies(self) -> T.Iterable[AnyTargetProto | programs.Program]:
         return self.dependencies
 
-    def get_generated_sources(self) -> T.List[GeneratedTypes]:
+    def get_generated_sources(self) -> T.Iterable[GeneratedTypes]:
         return []
 
     def get_sources(self) -> T.List[File]:
@@ -3345,8 +3563,8 @@ class Jar(BuildTarget):
         self.main_class = kwargs.get('main_class', '')
         self.java_resources: T.Optional[StructuredSources] = kwargs.get('java_resources', None)
 
-    def _extract_link_with(self, kwargs: BuildTargetKeywordArguments) -> list[LinkableTargetTypes]:
-        return kwargs['link_with']
+    def _extract_link_with(self, link_with: T.Sequence[LinkableTypes]) -> list[LinkableTargetProto]:
+        return T.cast('list[LinkableTargetProto]', list(link_with))
 
     def get_main_class(self) -> str:
         return self.main_class
@@ -3391,14 +3609,15 @@ class CustomTargetIndex(CustomTargetBase, HoldableObject):
     target: T.Union[CustomTarget, CompileTarget]
     output: str
 
-    def __post_init__(self) -> None:
-        self.for_machine = self.target.for_machine
-
     @lazy_property
     def __index(self) -> int:
         # Must be detected lazily becuase preporcessed sources don't end up in the
         # outputs, but can still be in a CustomTargetIndex.
         return self.target.outputs.index(self.output)
+
+    @property
+    def for_machine(self) -> MachineChoice:
+        return self.target.for_machine
 
     @property
     def name(self) -> str:
@@ -3423,6 +3642,12 @@ class CustomTargetIndex(CustomTargetBase, HoldableObject):
     def __repr__(self) -> str:
         return '<CustomTargetIndex: {!r}[{}]>'.format(self.target, self.output)
 
+    def __str__(self) -> str:
+        return self.name
+
+    def get_generated_sources(self) -> T.Iterable[GeneratedTypes]:
+        return self.target.get_generated_sources()
+
     def get_outputs(self) -> T.List[str]:
         return [self.output]
 
@@ -3444,8 +3669,11 @@ class CustomTargetIndex(CustomTargetBase, HoldableObject):
     def get_target(self) -> BuildTarget | CustomTarget:
         return self.target
 
-    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetTypes]:
+    def get_all_link_deps(self) -> ImmutableListProtocol[BuildTargetProto]:
         return self.target.get_all_link_deps()
+
+    def get_dependencies(self) -> T.Iterable[BuildTargetProto]:
+        return self.target.get_dependencies()
 
     def get_link_deps_mapping(self, prefix: str) -> T.Mapping[str, str]:
         return self.target.get_link_deps_mapping(prefix)
@@ -3527,6 +3755,20 @@ class LocalProgram(programs.Program):
         self.for_machine = program.for_machine
         self.program = program
         self.version = version
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, LocalProgram):
+            return False
+        if isinstance(self.program, programs.ExternalProgram):
+            return isinstance(other.program, programs.ExternalProgram) and self.file == other.file
+        else:
+            return self.program is other.program
+
+    def __hash__(self) -> int:
+        if isinstance(self.program, programs.ExternalProgram):
+            return hash(self.file)
+        else:
+            return hash(self.program)
 
     def found(self) -> bool:
         return True
@@ -3625,22 +3867,38 @@ def get_sources_string_names(sources: T.Sequence[CustomTargetSources], backend: 
     return names
 
 def load(build_dir: str) -> Build:
+    # A Build consists of three parts, the Environment, the CoreData
+    # and the Build itself.  While all three are reached from a single
+    # Build object, the CoreData is saved separately so that it can
+    # be reused across reconfigurations.
+    #
+    # The complication is that the CoreData refers to the Environment,
+    # so it can only be loaded when an environment is available.
+    # For this reason, the build.dat file contains two pickles that
+    # share their memo; the first is the Environment, which is needed
+    # to load the CoreData, and the second is the Build, which refers
+    # to the Environment through the memo and to the CoreData through
+    # persistent_ids that are arranged by BuildPickler.
+    #
+    # Ideally, only the Environment would have to be saved, and all the
+    # information that meson needs from build.load() would be available
+    # from introspection data.  But until then, here we are.
     filename = os.path.join(build_dir, 'meson-private', 'build.dat')
     try:
-        b = pickle_load(filename, 'Build data', Build)
-        # We excluded coredata when saving Build object, load it separately
-        b.environment.coredata = coredata.load(build_dir)
-        return b
-    except FileNotFoundError:
-        raise MesonException(f'No such build data file as {filename!r}.')
+        with meson_pickle.open_pickle(filename, 'Build data') as f:
+            unpickler = meson_pickle.Unpickler(f)
+            env = unpickler.load()
+            env.coredata = coredata.load(build_dir, env)
+            unpickler.env = env
+            b = unpickler.load()
+    except FileNotFoundError as e:
+        raise MesonException(f'No such build data file as {e.filename!r}.')
+    return meson_pickle.check_loaded(b, filename, 'Build data', Build)
 
 
 def save(obj: Build, filename: str) -> None:
-    # Exclude coredata because we pickle it separately already
-    cdata = obj.environment.coredata
-    obj.environment.coredata = None
-    try:
-        with open(filename, 'wb') as f:
-            pickle.dump(obj, f)
-    finally:
-        obj.environment.coredata = cdata
+    # See load() for the format.
+    with open(filename, 'wb') as f:
+        pickler = meson_pickle.BuildPickler(f, obj.environment)
+        pickler.dump(obj.environment)
+        pickler.dump(obj)

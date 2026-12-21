@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from datamodel_code_generator._api_types import APIGenerationError, Diagnostic, OperationRef
+from datamodel_code_generator._json_pointer import partition_reference
 from datamodel_code_generator._paths import expand_user, working_directory
 from datamodel_code_generator._process_state import PROCESS_STATE_LOCK
 from datamodel_code_generator._shared_types import Error
@@ -51,12 +52,10 @@ _INDEXED: Final = re.compile(r"(operations|resource_names)\[(\d+)\](?:\.(paramet
 
 
 def _plain(value: Any) -> Any:
-    """Return the option value an enum member stands for, and any other value unchanged."""
     return value.value if isinstance(value, Enum) else value
 
 
 def _json(config: Any, field: JsonConfigFieldName) -> Any:
-    """Return a JSON-shaped setting validated like its command-line form, or None while it is unset."""
     if (value := getattr(config, field)) is None:
         return None
     from datamodel_code_generator.json_config import JsonConfigError, JsonConfigSpecs  # noqa: PLC0415
@@ -131,7 +130,7 @@ def _client(config: Any, base: Callable[[str], Path], output: Path) -> tuple[Cli
 
 def _operation(key: str, base: Path) -> OperationSelector:
     """Read an operation reference: a pointer into the root document, or a document and a pointer joined by #."""
-    document, separator, pointer = key.partition("#")
+    document, separator, pointer = partition_reference(key)
     if not separator:
         return key
     return OperationRef(pointer=pointer, document=document_identity(document, base) if document else None)
@@ -206,7 +205,6 @@ def _generate(input_: _GenerationInput, config: GenerateConfig, cwd: Path, bases
 
 
 def _render(input_: _GenerationInput, config: GenerateConfig, cwd: Path, bases: dict[str, Path]) -> GeneratedModules:
-    """Render the target under a private directory of the working directory and publish only the side files."""
     from tempfile import TemporaryDirectory  # noqa: PLC0415
 
     from datamodel_code_generator._api_generation import artifact_text, plan_target, publish_target  # noqa: PLC0415
@@ -252,7 +250,6 @@ def _render(input_: _GenerationInput, config: GenerateConfig, cwd: Path, bases: 
 
 
 def _staged(error: APIGenerationError, root: str) -> APIGenerationError:
-    """Name the files of a failed render by their paths under the private directory, as the returned keys name them."""
     prefix = f"{root}/"
     diagnostics = tuple(
         replace(item, artifact_path=path.removeprefix(prefix))

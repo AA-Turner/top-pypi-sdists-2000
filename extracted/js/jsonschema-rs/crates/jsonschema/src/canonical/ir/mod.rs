@@ -222,7 +222,31 @@ impl Schema {
     #[must_use]
     pub(crate) fn new(kind: SchemaKind) -> Self {
         let hash = structural_hash(&kind);
-        Self(Arc::new(SchemaData { kind, hash }))
+        Self(Arc::new(SchemaData {
+            kind,
+            hash,
+            normal_in: 0,
+        }))
+    }
+
+    /// The node for an object leaf already in normal form under the context of `generation`:
+    /// building it again there gives this node. Another context may read more targets and fold
+    /// further.
+    #[must_use]
+    pub(crate) fn normal_object(leaf: NonEmpty<ObjectLeaf>, generation: u64) -> Self {
+        let kind = SchemaKind::Object(leaf);
+        let hash = structural_hash(&kind);
+        Self(Arc::new(SchemaData {
+            kind,
+            hash,
+            normal_in: generation,
+        }))
+    }
+
+    /// Whether this node came from [`Schema::normal_object`] under the context of `generation`.
+    #[must_use]
+    pub(crate) fn is_normal_object_in(&self, generation: u64) -> bool {
+        self.0.normal_in == generation
     }
 
     /// Matches every value. Handed out from one node per thread: it recurs throughout the tree, and
@@ -466,7 +490,7 @@ pub(crate) enum ObjectViolation {
 pub(crate) struct ObjectLeaf {
     pub(crate) sizes: LengthBounds,
     /// Sorted, deduplicated. An object must have every one of these keys.
-    pub(crate) required: Vec<Arc<str>>,
+    pub(crate) required: Arc<[Arc<str>]>,
     /// Every key must satisfy this schema. It only constrains strings, since keys are strings.
     pub(crate) property_names: Option<Schema>,
     /// The schema each named key must satisfy when the object has it.
@@ -498,18 +522,15 @@ impl ObjectLeaf {
         Some(BoundCardinality::from((values.len() - excluded) as u64))
     }
 
-    /// The size window with a finite set of accepted keys merged in as a maximum: those keys are
-    /// distinct, so they cap the property count just as `maxProperties` does.
+    /// `maxProperties` with a finite set of accepted keys merged in: those keys are distinct, so
+    /// they cap the property count just as `maxProperties` does.
     #[must_use]
-    pub(crate) fn effective_sizes(&self) -> LengthBounds {
-        LengthBounds {
-            minimum: self.sizes.minimum.clone(),
-            maximum: tighter(
-                self.sizes.maximum.clone(),
-                self.accepted_key_count(),
-                Ord::min,
-            ),
-        }
+    pub(crate) fn effective_maximum(&self) -> Option<BoundCardinality> {
+        tighter(
+            self.sizes.maximum.clone(),
+            self.accepted_key_count(),
+            Ord::min,
+        )
     }
 
     /// Whether every object satisfies this leaf, which makes it the `object` type written longhand.
@@ -536,7 +557,7 @@ impl MaybeEmpty for ObjectLeaf {
         if self.sizes.is_empty() {
             return true;
         }
-        let Some(maximum) = self.effective_sizes().maximum else {
+        let Some(maximum) = self.effective_maximum() else {
             return false;
         };
         // A violation needs a key present to break its rule, just as a required key needs one to
@@ -1025,6 +1046,9 @@ struct SchemaData {
     kind: SchemaKind,
     /// Cached so equality rejects a mismatch without deep-comparing the subtree.
     hash: u64,
+    /// The context generation [`Schema::normal_object`] built this node under, zero for any other
+    /// node. Equality and hashing ignore it.
+    normal_in: u64,
 }
 
 impl PartialEq for SchemaData {

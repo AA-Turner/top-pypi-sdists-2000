@@ -65,6 +65,9 @@ pytestmark = pytest.mark.xdist_group("where-repo")
 """`scripts/where.py` parses the package and the scripts once per process (`Repo`)."""
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = ROOT / "scripts" / "heki.toml"
+CYCLES_CONFIG = ROOT / "scripts" / "heki_cycles.toml"
+THIRD_PARTY_CONFIG = ROOT / "scripts" / "heki_third_party.toml"
+TESTS_CONFIG = ROOT / "scripts" / "heki_tests.toml"
 MAIN = CONTRACTS.read_text(encoding="utf-8")
 """heki's configuration, written by hand: the settings, the defaults table of each kind and the files it includes."""
 HAND_WRITTEN = CONTRACTS.parent / "heki_contracts"
@@ -121,16 +124,15 @@ def _toml_value(value: object) -> str:
     return json.dumps(value)
 
 
-def _heki(*args: str, cwd: Path, config: Path = CONTRACTS) -> subprocess.CompletedProcess[str]:
+def _heki(*args: str, cwd: Path, config: Path = CONTRACTS, target: str = "src") -> subprocess.CompletedProcess[str]:
     """Run heki of the environment (the heki dependency group installs it), with the contracts of the repository."""
     heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
-    command = [heki, "check", "--config", str(config), *args, "src"]
+    command = [heki, "check", "--config", str(config), *args, target]
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
 
 
 @pytest.mark.allow_direct_assert("an older heki must stop with a clear error, not be stored as an expected output")
 def test_the_contracts_require_the_pinned_heki() -> None:
-    """``required-version`` of scripts/heki.toml is at least the heki that the ``heki`` dependency group pins."""
     assert tomllib.loads(MAIN)["required-version"] == f">={check_ratchets.heki_pin(ROOT)}"
 
 
@@ -159,6 +161,102 @@ def test_the_package_has_no_heki_finding_beyond_the_baseline(tmp_path: Path) -> 
         "baseline entries the code no longer reaches: run heki check --config scripts/heki.toml --baseline "
         "scripts/heki_baseline.toml --update-baseline src\n" + result.stderr
     )
+
+
+@needs("heki")
+@pytest.mark.parametrize(
+    ("config", "target"),
+    [
+        pytest.param(CYCLES_CONFIG, "scripts", id="scripts-cycles"),
+        pytest.param(THIRD_PARTY_CONFIG, ".", id="third-party-private"),
+        pytest.param(TESTS_CONFIG, ".", id="tests-patch-dict"),
+    ],
+)
+@pytest.mark.allow_direct_assert("the guard of the contracts must fail the test, not be stored as an expected output")
+def test_repository_heki_guards_report_no_findings(config: Path, target: str) -> None:
+    result = _heki("--output-format", "full", cwd=ROOT, config=config, target=target)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@needs("heki")
+@pytest.mark.allow_direct_assert("the findings heki gives on a seeded package are its verdict, not a stored output")
+def test_heki_cycles_detects_module_and_function_cycles(tmp_path: Path) -> None:
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    (scripts_dir / "__init__.py").write_text("", encoding="utf-8")
+    (scripts_dir / "a.py").write_text("from scripts import b\nVALUE = b.VALUE\n", encoding="utf-8")
+    (scripts_dir / "b.py").write_text("VALUE = 1\n", encoding="utf-8")
+    assert _heki(cwd=tmp_path, config=CYCLES_CONFIG, target="scripts").returncode == 0
+
+    (scripts_dir / "b.py").write_text("from scripts import a\nVALUE = 1\n", encoding="utf-8")
+    module_cycle = _heki(cwd=tmp_path, config=CYCLES_CONFIG, target="scripts")
+    assert module_cycle.returncode != 0
+    assert "IMP101" in module_cycle.stdout
+
+    (scripts_dir / "b.py").write_text(
+        "def load():\n    from scripts import a\n    return a\nVALUE = 1\n", encoding="utf-8"
+    )
+    function_cycle = _heki(cwd=tmp_path, config=CYCLES_CONFIG, target="scripts")
+    assert function_cycle.returncode != 0
+    assert "IMP101" in function_cycle.stdout
+
+    (scripts_dir / "b.py").write_text(
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from scripts import a\nVALUE = 1\n",
+        encoding="utf-8",
+    )
+    typing_cycle = _heki(cwd=tmp_path, config=CYCLES_CONFIG, target="scripts")
+    assert typing_cycle.returncode != 0
+    assert "IMP101" in typing_cycle.stdout
+
+
+@needs("heki")
+@pytest.mark.allow_direct_assert("the findings heki gives on a seeded package are its verdict, not a stored output")
+def test_heki_third_party_detects_private_imports(tmp_path: Path) -> None:
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "__init__.py").write_text("", encoding="utf-8")
+    (tests_dir / "test_ok.py").write_text(
+        "import _collections_abc\nimport _typeshed\nfrom model._gen import X\n"
+        "from hypothesis_jsonschema._from_schema import from_schema\n",
+        encoding="utf-8",
+    )
+    assert _heki(cwd=tmp_path, config=THIRD_PARTY_CONFIG, target=".").returncode == 0
+
+    (tests_dir / "test_bad.py").write_text(
+        "import importlib\nfrom typing import TYPE_CHECKING\nimport dependency._cache\n"
+        "from dependency._internal.store import Store\nfrom _dependency_core import value\n"
+        "importlib.import_module('dependency._lazy')\nif TYPE_CHECKING:\n    from third._tc import T\n",
+        encoding="utf-8",
+    )
+    result = _heki(cwd=tmp_path, config=THIRD_PARTY_CONFIG, target=".")
+    assert result.returncode != 0
+    assert result.stdout.count("IMP201") == 5
+
+
+@needs("heki")
+@pytest.mark.allow_direct_assert("the findings heki gives on a seeded package are its verdict, not a stored output")
+def test_heki_tests_detects_patch_dict_calls(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "__init__.py").write_text("", encoding="utf-8")
+    (tests_dir / "test_ok.py").write_text(
+        "import sys\ndef test_ok(monkeypatch):\n    monkeypatch.setitem(sys.modules, 'x', None)\n",
+        encoding="utf-8",
+    )
+    assert _heki(cwd=tmp_path, config=TESTS_CONFIG, target=".").returncode == 0
+
+    (tests_dir / "test_bad.py").write_text(
+        "import sys\nimport unittest.mock\nfrom unittest.mock import patch as patcher\n"
+        "from pytest_mock import MockerFixture\n"
+        "def test_a():\n    with patcher.dict(sys.modules, {'a': None}): pass\n"
+        "def test_b():\n    with unittest.mock.patch.dict('sys.modules', {'b': None}): pass\n"
+        "def test_c(mocker: MockerFixture):\n    mocker.patch.dict(sys.modules, {'c': None})\n",
+        encoding="utf-8",
+    )
+    result = _heki(cwd=tmp_path, config=TESTS_CONFIG, target=".")
+    assert result.returncode != 0
+    assert result.stdout.count("MUT204") == 3
 
 
 RUN = ("MUT201", "Model.fields", "fields")
@@ -252,7 +350,6 @@ report of the contracts, which report a group once."""
 @needs("heki")
 @pytest.mark.allow_direct_assert("the guard of the package must fail the test, not be stored as an expected output")
 def test_the_package_has_no_import_cycle_that_runs_while_its_modules_load(tmp_path: Path) -> None:
-    """No import cycle of the package runs while its modules load: at module or class level, under a guard too."""
     config = tmp_path / "module_level_cycles.toml"
     config.write_text(MODULE_LEVEL_CYCLES, encoding="utf-8")
 
@@ -321,7 +418,6 @@ def _reports(result: subprocess.CompletedProcess[str]) -> str:
 @needs("heki")
 @pytest.mark.parametrize("case", ["fact_writes", "import_cycles", "shared_objects"])
 def test_heki_reports_the_seeded_violations(tmp_path: Path, case: str) -> None:
-    """The contracts of the repository report what the docstrings of each seeded package say, and nothing else."""
     _seeded(case, tmp_path)
 
     result = _heki(
@@ -333,7 +429,6 @@ def test_heki_reports_the_seeded_violations(tmp_path: Path, case: str) -> None:
 
 @needs("heki")
 def test_the_module_level_guard_reports_only_the_cycle_that_runs_while_its_modules_load(tmp_path: Path) -> None:
-    """The guard of the imports that run while their modules load reports the module-level cycle of the seeded ones."""
     (config := tmp_path / "module_level_cycles.toml").write_text(MODULE_LEVEL_CYCLES, encoding="utf-8")
 
     assert_output(_reports(_heki("--output-format", "json", cwd=_seeded("import_cycles", tmp_path), config=config)))
@@ -651,25 +746,25 @@ def test_heki_reports_private_access_of_the_concern_modules(tmp_path: Path) -> N
 def test_host_contracts_cover_the_files_where_slf001_is_off() -> None:
     """The concern modules of the host contracts (``host-concerns``) are exactly the files where ruff's SLF001 is off.
 
-    ruff's ``banned-api`` holds ``sys._getframe`` in the same files, which a negated per-file ignore names.
+    ruff's ``banned-api`` stays enabled on all files so ``sys._getframe`` is banned there too.
     """
-    ignores = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"][
-        "per-file-ignores"
-    ]
+    lint = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["ruff"]["lint"]
+    ignores = lint["per-file-ignores"]
     globs = [glob for glob, rules in ignores.items() if glob.startswith("src/") and "private-member-access" in rules]
-    (banned,) = [glob for glob, rules in ignores.items() if "banned-api" in rules]
-    head, alternatives, tail = re.fullmatch(r"!(.*)\{(.*)\}(.*)", banned).groups()
-    banned_globs = [f"{head}{alternative}{tail}" for alternative in alternatives.split(",")]
+    banned_api_rules = {"TID", "TID251", "banned-api"}
+    assert ({"ALL"} | banned_api_rules) & set(lint.get("select", []))
+    assert "sys._getframe" in lint["flake8-tidy-imports"]["banned-api"]
+    assert banned_api_rules.isdisjoint(lint.get("ignore", []))
+    assert not [glob for glob, rules in ignores.items() if banned_api_rules & set(rules)]
     host = tomllib.loads((HAND_WRITTEN / "host_private.toml").read_text(encoding="utf-8"))
     concerns = host["groups"]["host-concerns"]
 
-    def scopes(relative: str) -> tuple[bool, bool, bool]:
+    def scopes(relative: str) -> tuple[bool, bool]:
         inside = relative.startswith(f"{PACKAGE}/")
         module = relative.removeprefix("src/").removesuffix(".py").removesuffix("/__init__").replace("/", ".")
         return (
             any(fnmatchcase(relative, glob) for glob in globs),
             inside and any(fnmatchcase(module, pattern) for pattern in concerns),
-            any(fnmatchcase(relative, glob) for glob in banned_globs),
         )
 
     named = {
@@ -690,7 +785,7 @@ def test_host_contracts_cover_the_files_where_slf001_is_off() -> None:
         if len(set(scopes(relative := path.relative_to(ROOT).as_posix()))) > 1
     ]
 
-    inside, outside = (True, True, True), (False, False, False)
+    inside, outside = (True, True), (False, False)
     assert (named, scopes("tests/parser/_x.py"), differing) == (
         {
             "parser/_new/x.py": inside,
@@ -711,7 +806,6 @@ def test_host_contracts_cover_the_files_where_slf001_is_off() -> None:
     "the rule names of the ratchet must fail the test, not be stored as an expected output"
 )
 def test_the_ratchet_knows_every_rule_of_the_pinned_heki() -> None:
-    """The names and code families the ratchet reads in suppression comments are the rules the pinned heki lists."""
     heki = shutil.which("heki", path=sysconfig.get_path("scripts")) or "heki"
     result = subprocess.run(
         [heki, "rule", "--all", "--output-format", "json"], capture_output=True, text=True, check=False
@@ -1054,7 +1148,6 @@ name-mangled method, and functions outside its body call it and read it by the m
 @needs("heki")
 @pytest.mark.allow_direct_assert("the findings heki gives on a seeded package are its verdict, not a stored output")
 def test_heki_reports_what_bypasses_the_pass_pipeline(tmp_path: Path) -> None:
-    """Only ``GenerationStore.seal_facts`` builds ``FinalFacts``; only ``Parser``'s body reaches its mangled names."""
     _write_seeded_files(tmp_path, SEEDED_PIPELINE)
     contracts = tmp_path / "contracts.toml"
     _contracts_file(contracts, [(HAND_WRITTEN / "pipeline.toml").read_text(encoding="utf-8")])
@@ -1073,7 +1166,6 @@ def test_heki_reports_what_bypasses_the_pass_pipeline(tmp_path: Path) -> None:
 
 @needs("heki")
 def test_heki_reports_a_fact_write_between_the_passes(tmp_path: Path) -> None:
-    """The glue between the passes writes no fact: the parser method a hook calls does, a pass may."""
     _seeded("passes", tmp_path)
     contracts = tmp_path / "contracts.toml"
     _contracts_file(contracts, [_hand_written_table("store.toml", "effect-boundaries", "pass-glue")])
@@ -1120,7 +1212,6 @@ def test_heki_reports_a_when_that_reads_what_the_run_produces(tmp_path: Path) ->
 
 @pytest.mark.allow_direct_assert("a boundary without the help of its kind must fail, not be stored as an output")
 def test_each_effect_boundary_carries_the_help_its_ratchet_prints() -> None:
-    """The boundaries of each kind print one message, the help that the rise of the kind's baseline sites prints too."""
     contracts = [
         name
         for entry in tomllib.loads(BASELINE.read_text(encoding="utf-8"))["entries"]
@@ -1754,7 +1845,6 @@ def inherited_rows(root: Path, rows: Iterable[AttributeFact]) -> list[str]:
 @needs("heki")
 @pytest.mark.allow_direct_assert("a row on a class that does not declare its attribute must fail, not be stored")
 def test_each_row_names_the_class_that_declares_its_attribute() -> None:
-    """A row names a class that declares its attribute, not one that only inherits it or one that has none."""
     assert inherited_rows(ROOT, ATTRIBUTE_FACTS) == [], (
         "name the class that declares the attribute in its row of scripts/fact_tables.py"
     )

@@ -25,23 +25,25 @@ from .. import programs
 from .. import mesonlib
 from .. import mlog
 from .. import compilers
-from ..compilers import detect, lang_suffixes
+from ..compilers import detect
 from ..mesonlib import (
-    File, MachineChoice, MesonException, MesonBugException, OrderedSet,
-    ExecutableSerialisation, EnvironmentException, FileMode, InstallScriptFailure,
+    as_posix, File, MachineChoice, MesonException, MesonBugException, OrderedSet,
+    ExecutableSerialisation, FileMode, InstallScriptFailure,
     classify_unity_sources, get_compiler_for_source,
     get_rsp_threshold, unique_list
 )
 from ..options import OptionKey
+from .rspfile import RSPFileSyntax, rsp_file_contents, rsp_file_flag
 
 
 if T.TYPE_CHECKING:
     from .._typing import ImmutableListProtocol
     from ..arglist import CompilerArgs
-    from ..build import TargetSources
+    from ..build import ExtractedObjects, TargetSources
     from ..compilers.compilers import Compiler, Language
     from ..environment import Environment
     from ..interpreter import Test
+    from ..interpreter.kwargs import TargetDepends
     from ..linkers import StaticLinker
     from ..mesonlib import InstallScript
     from ..options import ElementaryOptionValues
@@ -75,6 +77,8 @@ class RegenInfo:
     source_dir: str
     build_dir: str
     depfiles: T.List[str]
+    meson_command: T.List[str]
+    backend: str
 
 class TestProtocol(enum.Enum):
 
@@ -206,7 +210,7 @@ class TestSerialisation:
     needs_exe_wrapper: bool
     is_parallel: bool
     cmd_args: T.List[str]
-    env: mesonlib.EnvironmentVariables
+    env: T.Optional[mesonlib.EnvironmentVariables]
     expected_fail: bool
     expected_exitcode: T.Optional[int]
     timeout: T.Optional[int]
@@ -219,10 +223,16 @@ class TestSerialisation:
     depends: T.List[str]
     version: str
     verbose: bool
+    # Path of the test program itself.
+    exe_fname: str
 
     def __post_init__(self) -> None:
         if self.exe_wrapper is not None:
             assert isinstance(self.exe_wrapper, programs.ExternalProgram)
+
+    @property
+    def cmd_has_interpreter(self) -> bool:
+        return self.fname[0] != self.exe_fname
 
 
 def get_backend_from_name(backend: str, build: T.Optional[build.Build] = None) -> Backend:
@@ -308,20 +318,24 @@ class Backend:
     def generate(self, capture: bool = False, vslite_ctx: T.Optional[T.Dict] = None) -> T.Optional[T.Dict]:
         raise RuntimeError(f'generate is not implemented in {type(self).__name__}')
 
-    def get_target_filename(self, t: build.AnyTargetType, *, warn_multi_output: bool = True) -> str:
-        if isinstance(t, build.CustomTarget):
-            if warn_multi_output and len(t.get_outputs()) != 1:
-                mlog.warning(f'custom_target {t.name!r} has more than one output! '
-                             f'Using the first one. Consider using `{t.name}[0]`.')
-            filename = t.get_outputs()[0]
-        elif isinstance(t, build.CustomTargetIndex):
-            filename = t.get_outputs()[0]
-        else:
-            assert isinstance(t, build.BuildTarget), t
-            filename = t.get_filename()
-        return os.path.join(self.get_target_dir(t), filename)
+    def get_target_filename(self, t: build.BuildTargetProto, *, warn_multi_output: bool = True) -> str:
+        if isinstance(t, build.CustomTarget) and warn_multi_output and len(t.get_outputs()) != 1:
+            mlog.warning(f'custom_target {t.name!r} has more than one output! '
+                         f'Using the first one. Consider using `{t.name}[0]`.')
+        return os.path.join(self.get_target_dir(t), t.get_filename())
 
-    def get_target_filename_abs(self, target: build.AnyTargetType) -> str:
+    def get_aix_so_archive_name(self, t: build.AnyTargetProto, filename: str) -> T.Optional[str]:
+        '''On AIX shared libraries are stored inside an archive; it is the archive
+        that gets linked against and installed.  Shared modules are not archived.
+        Return the name of the archive, or None if TARGET is not archived.'''
+        if not isinstance(t, build.SharedLibrary) or not t.aix_so_archive:
+            return None
+        if not self.environment.machines[t.for_machine].is_aix():
+            return None
+        linker, _ = t.get_clink_dynamic_linker_and_stdlibs()
+        return linker.get_archive_name(filename)
+
+    def get_target_filename_abs(self, target: build.BuildTargetProto) -> str:
         return os.path.join(self.environment.get_build_dir(), self.get_target_filename(target))
 
     def get_target_debug_filename(self, target: build.BuildTarget) -> T.Optional[str]:
@@ -354,7 +368,7 @@ class Backend:
                 curdir = '.'
         return compiler.get_include_args(curdir, False)
 
-    def get_target_filename_for_linking(self, target: build.AnyTargetType) -> T.Optional[str]:
+    def get_target_filename_for_linking(self, target: build.AnyTargetProto) -> T.Optional[str]:
         # On some platforms (msvc for instance), the file that is used for
         # dynamic linking is not the same as the dynamic library itself. This
         # file is called an import library, and we want to link against that.
@@ -362,18 +376,17 @@ class Backend:
         if isinstance(target, build.SharedLibrary):
             link_lib = target.get_import_filename() or target.get_filename()
             # In AIX, if we archive .so, the blibpath must link to archived shared library otherwise to the .so file.
-            if mesonlib.is_aix() and target.aix_so_archive:
-                link_lib = re.sub('[.][a]([.]?([0-9]+))*([.]?([a-z]+))*', '.a', link_lib.replace('.so', '.a'))
-            return Path(self.get_target_dir(target), link_lib).as_posix()
+            link_lib = self.get_aix_so_archive_name(target, link_lib) or link_lib
+            return as_posix(self.get_target_dir(target), link_lib)
         elif isinstance(target, build.StaticLibrary):
-            return Path(self.get_target_dir(target), target.get_filename()).as_posix()
+            return as_posix(self.get_target_dir(target), target.get_filename())
         elif isinstance(target, (build.CustomTarget, build.CustomTargetIndex)):
             if not target.is_linkable_target():
                 raise MesonException(f'Tried to link against custom target "{target.name}", which is not linkable.')
-            return Path(self.get_target_dir(target), target.get_filename()).as_posix()
+            return as_posix(self.get_target_dir(target), target.get_filename())
         elif isinstance(target, build.Executable):
             if target.import_filename:
-                return Path(self.get_target_dir(target), target.get_import_filename()).as_posix()
+                return as_posix(self.get_target_dir(target), target.get_import_filename())
             else:
                 return None
         raise AssertionError(f'BUG: Tried to link to {target!r} which is not linkable')
@@ -392,34 +405,33 @@ class Backend:
                 dirname = os.path.join(dirname, build_subdir)
         return dirname
 
-    def get_target_dir(self, target: build.AnyTargetType) -> str:
+    def get_target_dir(self, target: build.AnyTargetProto) -> str:
         return self.get_target_dir_cached(target.get_target())
 
     def get_target_dir_relative_to(self,
-                                   t: T.Union[build.Target, build.CustomTargetIndex],
-                                   o: T.Union[build.Target, build.CustomTargetIndex],
-                                   ) -> str:
+                                   t: build.AnyTargetProto,
+                                   o: build.AnyTargetProto) -> str:
         '''Get a target dir relative to another target's directory'''
         target_dir = os.path.join(self.environment.get_build_dir(), self.get_target_dir(t))
         othert_dir = os.path.join(self.environment.get_build_dir(), self.get_target_dir(o))
         return os.path.relpath(target_dir, othert_dir)
 
-    def get_target_source_dir(self, target: build.Target) -> str:
+    def get_target_source_dir(self, target: build.AnyTargetProto) -> str:
         # if target dir is empty, avoid extraneous trailing / from os.path.join()
         target_dir = self.get_target_dir(target)
         if target_dir:
             return os.path.join(self.build_to_src, target_dir)
         return self.build_to_src
 
-    def get_target_private_dir(self, target: build.AnyTargetType) -> str:
+    def get_target_private_dir(self, target: build.BuildTargetProto) -> str:
         return os.path.join(self.get_target_filename(target, warn_multi_output=False) + '.p')
 
-    def get_target_private_dir_abs(self, target: build.BuildTargetTypes) -> str:
+    def get_target_private_dir_abs(self, target: build.BuildTargetProto) -> str:
         return os.path.join(self.environment.get_build_dir(), self.get_target_private_dir(target))
 
     @lru_cache(maxsize=None)
     def get_target_generated_dir(
-            self, target: build.BuildTargetTypes,
+            self, target: build.BuildTargetProto,
             gensrc: build.GeneratedTypes,
             src: str) -> str:
         """
@@ -434,11 +446,11 @@ class Backend:
         # target that the GeneratedList is used in
         return os.path.join(self.get_target_private_dir(target), src)
 
-    def get_unity_source_file(self, target: build.BuildTargetTypes,
+    def get_unity_source_file(self, target: build.BuildTargetProto,
                               suffix: str, number: int) -> mesonlib.File:
         # There is a potential conflict here, but it is unlikely that
         # anyone both enables unity builds and has a file called foo-unity.cpp.
-        osrc = f'{target.name}-unity{number}.{suffix}'
+        osrc = f'{target.get_basename()}-unity{number}.{suffix}'
         return mesonlib.File.from_built_file(self.get_target_private_dir(target), osrc)
 
     def generate_unity_files(self, target: build.BuildTarget, unity_src: list[File]) -> list[mesonlib.File]:
@@ -488,7 +500,7 @@ class Backend:
         return os.path.relpath(os.path.join('dummyprefixdir', todir),
                                os.path.join('dummyprefixdir', fromdir))
 
-    def get_all_linked_targets(self, target: build.BuildTarget) -> T.Iterator[build.BuildTargetTypes]:
+    def get_all_linked_targets(self, target: build.BuildTarget) -> T.Iterator[build.BuildTargetProto]:
         """Get all targets that have been linked with this one, including internal and
         indirect static libraries unlike :method:`build.BuildTarget.get_all_link_deps`
         and :method:`build.all_dependencies_recurse`, and targets whose objects
@@ -498,7 +510,7 @@ class Backend:
         for module information.
         """
         seen: T.Set[build.BuildTarget] = set()
-        stack: T.Deque[build.BuildTargetTypes] = deque()
+        stack: T.Deque[build.BuildTargetProto] = deque()
 
         def add_linked_targets(t: build.BuildTarget) -> None:
             stack.extendleft(t.link_targets)
@@ -516,7 +528,7 @@ class Backend:
             yield t
         assert target not in seen, 'should not have self'
 
-    def flatten_object_list(self, target: build.BuildTarget, proj_dir_to_build_root: str = ''
+    def flatten_object_list(self, target: build.BuildTargetProto, proj_dir_to_build_root: str = ''
                             ) -> T.Tuple[T.List[str], T.Iterable[build.BuildTarget]]:
         obj_list, deps = self._flatten_object_list(target.get_objects(), proj_dir_to_build_root)
         return unique_list(obj_list), deps
@@ -524,6 +536,56 @@ class Backend:
     def determine_ext_objs(self, objects: build.ExtractedObjects) -> T.List[str]:
         obj_list, _ = self._flatten_object_list([objects], '')
         return unique_list(obj_list)
+
+    def get_target_deps(self, targets: T.Mapping[str, build.Target], recursive: bool = False) -> T.Dict[str, build.Target]:
+        """Return target dependencies keyed by their introspection IDs."""
+        all_deps: T.Dict[str, build.Target] = {}
+
+        def add_dependency(dep: build.AnyTargetProto | TargetDepends | File | ExtractedObjects) -> None:
+            if isinstance(dep, build.LocalProgram):
+                dep = dep.get_target()
+            if isinstance(dep, build.CustomTargetIndex):
+                dep = dep.get_target()
+            if isinstance(dep, build.Target):
+                all_deps[dep.get_id()] = dep
+            elif isinstance(dep, build.ExtractedObjects):
+                all_deps[dep.target.get_id()] = dep.target
+            elif isinstance(dep, build.GeneratedList):
+                generator = dep.get_generator()
+                for nested in chain(generator.depends, dep.depends, dep.extra_depends):
+                    add_dependency(nested)
+
+        for target in targets.values():
+            if isinstance(target, build.CustomTarget):
+                for dep in target.get_target_dependencies():
+                    add_dependency(dep)
+            elif isinstance(target, build.RunTarget):
+                for dep in target.get_dependencies():
+                    add_dependency(dep)
+            elif isinstance(target, build.BuildTarget):
+                for dep in chain(target.link_targets, target.link_whole_targets):
+                    add_dependency(dep)
+
+                if isinstance(target, build.CompileTarget):
+                    for dep in target.depends:
+                        add_dependency(dep)
+
+                for dep in target.link_depends:
+                    add_dependency(dep)
+
+                for obj in target.objects:
+                    add_dependency(obj)
+            else:
+                raise MesonException(f'Unknown target type for target {target}')
+
+            for generated in target.get_generated_sources():
+                add_dependency(generated)
+
+        if not targets or not recursive:
+            return all_deps
+        result = self.get_target_deps(all_deps, recursive)
+        result.update(all_deps)
+        return result
 
     def _flatten_object_list(self, objects: T.Sequence[build.ObjectTypes],
                              proj_dir_to_build_root: str) -> T.Tuple[T.List[str], T.Iterable[build.BuildTarget]]:
@@ -564,8 +626,7 @@ class Backend:
                         obj_list.extend(result[obj.target])
                     new_objs = self._determine_ext_objs(obj)
                     if proj_dir_to_build_root:
-                        for o in new_objs:
-                            obj_list.append(os.path.join(proj_dir_to_build_root, o))
+                        obj_list.extend(os.path.join(proj_dir_to_build_root, o) for o in new_objs)
                     else:
                         obj_list.extend(new_objs)
                 else:
@@ -580,7 +641,7 @@ class Backend:
         return flatten_one(objects), deps
 
     @staticmethod
-    def is_swift_target(target: build.BuildTargetTypes) -> bool:
+    def is_swift_target(target: build.BuildTargetProto) -> bool:
         if not isinstance(target, build.BuildTarget):
             return False
         for s in target.get_sources():
@@ -590,20 +651,34 @@ class Backend:
 
     def determine_swift_dep_dirs(self, target: build.BuildTarget) -> T.List[str]:
         result: T.List[str] = []
-        for l in target.link_targets:
-            result.append(self.get_target_private_dir_abs(l))
+        result.extend(self.get_target_private_dir_abs(l) for l in target.link_targets)
         return result
+
+    def get_exe_interpreter(self, exe_cmd: T.List[str], for_machine: MachineChoice) -> T.List[str]:
+        """Return the command needed to run exe_cmd, if it is not directly executable."""
+        if exe_cmd[0].endswith('.jar'):
+            return ['java', '-jar']
+        # Wrap the executable in mono in very limited cases:
+        # - the executable can run on the build machine (if not, let the user make
+        #   their own decision, and use e.g. wine to start .NET executables)
+        # - the target does not use the .exe suffix for all executables (if so,
+        #   assume it is able to start .NET executables as well), or at least for
+        #   some as is the case for WSL1.
+        machine = self.environment.machines[for_machine]
+        if exe_cmd[0].endswith('.exe') and \
+                (self.environment.machines.matches_build_machine(for_machine) or not self.environment.need_exe_wrapper()) and \
+                not (machine.get_exe_suffix() == 'exe' or mesonlib.is_wsl()):
+            return ['mono']
+        return []
 
     def get_executable_serialisation(
             self, cmd: T.Iterable[build.CommandTypes],
             workdir: T.Optional[str] = None,
-            extra_bdeps: T.Optional[T.Iterable[build.BuildTargetTypes]] = None,
+            extra_bdeps: T.Optional[T.Iterable[build.BuildTargetProto]] = None,
             capture: T.Optional[str] = None,
             feed: T.Optional[str] = None,
             env: T.Optional[mesonlib.EnvironmentVariables] = None,
-            can_use_rsp_file: bool = False,
-            separator: str = ' ',
-            rsp_file_flag: str = '@',
+            rsp_syntax: T.Optional[RSPFileSyntax] = None,
             tag: T.Optional[str] = None,
             verbose: bool = False,
             installdir_map: T.Optional[T.Dict[str, str]] = None) -> 'ExecutableSerialisation':
@@ -652,34 +727,34 @@ class Backend:
             extra_paths = []
 
         is_cross_built = not self.environment.machines.matches_build_machine(exe_for_machine)
-        if is_cross_built and self.environment.need_exe_wrapper():
+        interpreter = self.get_exe_interpreter(exe_cmd, exe_for_machine)
+        if interpreter:
+            exe_cmd = interpreter + exe_cmd
+            exe_wrapper = None
+        elif is_cross_built and self.environment.need_exe_wrapper():
             if not self.environment.has_exe_wrapper():
                 msg = 'An exe_wrapper is needed for ' + exe_cmd[0] + ' but was not found. Please define one ' \
                       'in cross file and check the command and/or add it to PATH.'
                 raise MesonException(msg)
             exe_wrapper = self.environment.get_exe_wrapper()
         else:
-            if exe_cmd[0].endswith('.jar'):
-                exe_cmd = ['java', '-jar'] + exe_cmd
-            elif exe_cmd[0].endswith('.exe') and not (mesonlib.is_windows() or mesonlib.is_cygwin() or mesonlib.is_wsl() or machine.is_os2()):
-                exe_cmd = ['mono'] + exe_cmd
             exe_wrapper = None
 
         workdir = workdir or self.environment.get_build_dir()
 
         # Must include separators as well
-        needs_rsp_file = can_use_rsp_file and sum(len(i) + 1 for i in cmd_args) >= get_rsp_threshold()
+        needs_rsp_file = rsp_syntax is not None and sum(len(i) + 1 for i in cmd_args) >= get_rsp_threshold()
 
         if needs_rsp_file:
             hasher = hashlib.sha1()
-            args = separator.join(mesonlib.quote_arg(arg) for arg in cmd_args)
+            args = rsp_file_contents(rsp_syntax, cmd_args)
             hasher.update(args.encode(encoding='utf-8', errors='ignore'))
             digest = hasher.hexdigest()
             scratch_file = f'meson_rsp_{digest}.rsp'
             rsp_file = os.path.join(self.environment.get_scratch_dir(), scratch_file)
             with open(rsp_file, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(args)
-                cmd_args = [f'{rsp_file_flag}{rsp_file}']
+                cmd_args = [f'{rsp_file_flag(rsp_syntax)}{rsp_file}']
 
         return ExecutableSerialisation(exe_cmd + cmd_args, env,
                                        exe_wrapper, workdir,
@@ -688,14 +763,12 @@ class Backend:
     def as_meson_exe_cmdline(self, exe: build.CommandTypes,
                              cmd_args: T.Iterable[build.CommandTypes],
                              workdir: T.Optional[str] = None,
-                             extra_bdeps: T.Optional[T.Iterable[build.BuildTargetTypes]] = None,
+                             extra_bdeps: T.Optional[T.Iterable[build.BuildTargetProto]] = None,
                              capture: T.Optional[str] = None,
                              feed: T.Optional[str] = None,
                              force_serialize: bool = False,
                              env: T.Optional[mesonlib.EnvironmentVariables] = None,
-                             can_use_rsp_file: bool = False,
-                             separator: str = ' ',
-                             rsp_file_flag: str = '@',
+                             rsp_syntax: T.Optional[RSPFileSyntax] = None,
                              verbose: bool = False) -> T.Tuple[T.List[str], str]:
         '''
         Serialize an executable for running with a generator or a custom target
@@ -703,7 +776,7 @@ class Backend:
         cmd: T.List[build.CommandTypes] = []
         cmd.append(exe)
         cmd.extend(cmd_args)
-        es = self.get_executable_serialisation(cmd, workdir, extra_bdeps, capture, feed, env, can_use_rsp_file, separator=separator, rsp_file_flag=rsp_file_flag, verbose=verbose)
+        es = self.get_executable_serialisation(cmd, workdir, extra_bdeps, capture, feed, env, rsp_syntax=rsp_syntax, verbose=verbose)
         reasons: T.List[str] = []
         if es.extra_paths:
             reasons.append('to set PATH')
@@ -720,8 +793,8 @@ class Backend:
         if env and env.varnames:
             reasons.append('to set env')
 
-        if separator != ' ':
-            reasons.append('to use a custom argument separator')
+        if rsp_syntax is RSPFileSyntax.NASM:
+            reasons.append('to use a response file')
 
         # force_serialize passed to this function means that the VS backend has
         # decided it absolutely cannot use real commands. This is "always",
@@ -746,7 +819,7 @@ class Backend:
                 envlist.append(f'{k}={v}')
             return ['env'] + envlist + es.cmd_args, ', '.join(reasons)
 
-        if can_use_rsp_file and any(a.startswith(rsp_file_flag) for a in es.cmd_args):
+        if rsp_syntax is not None and any(a.startswith(rsp_file_flag(rsp_syntax)) for a in es.cmd_args):
             reasons.append('because command is too long')
 
         if not force_serialize:
@@ -856,17 +929,7 @@ class Backend:
             else:
                 gen_source = os.path.relpath(os.path.join(build_dir, rel_src),
                                              os.path.join(self.environment.get_source_dir(), target.get_subdir()))
-        machine = self.environment.machines[target.for_machine]
-        object_suffix = machine.get_object_suffix()
-        # For the TASKING compiler, in case of LTO or prelinking the object suffix has to be .mil
-        if compiler.get_id() == 'tasking':
-            use_lto = self.get_target_option(target, 'b_lto')
-            if use_lto or (isinstance(target, build.StaticLibrary) and target.prelink):
-                if not source.rsplit('.', 1)[1] in lang_suffixes['c']:
-                    if isinstance(target, build.StaticLibrary) and not target.prelink:
-                        raise EnvironmentException('Tried using MIL linking for a static library with a assembly file. This can only be done if the static library is prelinked or disable \'b_lto\'.')
-                else:
-                    object_suffix = 'mil'
+        object_suffix = compiler.get_object_suffix(target, source.fname)
         ret = self.canonicalize_filename(gen_source) + '.' + object_suffix
         if targetdir is not None:
             return os.path.join(targetdir, ret)
@@ -1025,8 +1088,13 @@ class Backend:
         commands += self.build.get_global_args(compiler, target)
         # Compile args added from the env: CFLAGS/CXXFLAGS, etc, or the cross
         # file. We want these to override all the defaults, but not the
-        # per-target compile args.
-        commands += self.environment.coredata.get_external_args(target.for_machine, compiler.get_language())
+        # per-target compile args. Resolved per target so that per-subproject
+        # values (-Dsub:c_args=...) are honoured.
+        ext_args = self.environment.coredata.get_option_for_target(target, f'{compiler.get_language()}_args')
+        assert isinstance(ext_args, list), 'for mypy'
+        commands += ext_args
+        if compiler.mode == 'PREPROCESSOR':
+            commands += compiler.get_preprocess_override_args()
         # Using both /Z7 or /ZI and /Zi at the same times produces a compiler warning.
         # We do not add /Z7 or /ZI by default. If it is being used it is because the user has explicitly enabled it.
         # /Zi needs to be removed in that case to avoid cl's warning to that effect (D9025 : overriding '/Zi' with '/ZI')
@@ -1095,7 +1163,7 @@ class Backend:
                 commands += compiler.get_include_args(priv_dir, False)
         return commands
 
-    def build_target_link_arguments(self, compiler: Compiler, deps: T.Iterable[build.BuildTargetTypes]) -> T.List[str]:
+    def build_target_link_arguments(self, compiler: Compiler, deps: T.Iterable[build.BuildTargetProto]) -> T.List[str]:
         args: T.List[str] = []
         for d in deps:
             if not d.is_linkable_target():
@@ -1193,15 +1261,19 @@ class Backend:
         return results
 
     def determine_windows_extra_paths(
-            self, target: T.Union[build.BuildTargetTypes, programs.Program, mesonlib.File, str],
-            extra_bdeps: T.Iterable[build.BuildTargetTypes]) -> T.List[str]:
+            self, target: T.Union[build.BuildTargetProto, programs.Program, mesonlib.File, str],
+            extra_bdeps: T.Iterable[build.BuildTargetProto]) -> T.List[str]:
         """On Windows there is no such thing as an rpath.
 
         We must determine all locations of DLLs that this exe
         links to and return them so they can be used in unit
         tests.
+
+        Note that this analysis is semi-incomplete. It is possible that a DLL
+        could be produced by a build.CustomTarget. Unfortunately, we do not
+        currently have the facilities to know that.
         """
-        prospectives: T.Set[build.BuildTargetTypes] = set()
+        prospectives: T.Set[build.BuildTargetProto] = set()
         internal_deps: T.Set[str] = set()
         external_deps: T.Set[str] = set()
 
@@ -1209,7 +1281,8 @@ class Backend:
             prospectives.update(target.get_all_link_deps())
 
         for bdep in extra_bdeps:
-            prospectives.add(bdep)
+            if isinstance(bdep, build.SharedLibrary):
+                prospectives.add(bdep)
             if isinstance(bdep, build.BuildTarget):
                 prospectives.update(bdep.get_all_link_deps())
 
@@ -1264,8 +1337,10 @@ class Backend:
             is_cross = self.environment.is_cross_build(test_for_machine)
             exe_wrapper = self.environment.get_exe_wrapper()
             machine = self.environment.machines[exe.for_machine]
+            exe_fname = cmd[0]
+            cmd = self.get_exe_interpreter(cmd, test_for_machine) + cmd
             if machine.is_windows() or machine.is_cygwin():
-                extra_bdeps: T.List[build.BuildTargetTypes] = []
+                extra_bdeps: T.List[build.BuildTargetProto] = []
                 if isinstance(exe, build.CustomTarget):
                     extra_bdeps = list(exe.get_transitive_build_target_deps())
                 extra_bdeps.extend(t.depends)
@@ -1275,7 +1350,7 @@ class Backend:
                 extra_paths = []
 
             cmd_args: T.List[str] = []
-            depends: T.Set[build.BuildTargetTypes] = set(t.depends)
+            depends: T.Set[build.BuildTargetProto] = set(t.depends)
             if isinstance(exe, (build.BuildTarget, build.CustomTarget, build.CustomTargetIndex)):
                 depends.add(exe)
             for a in t.cmd_args:
@@ -1289,7 +1364,7 @@ class Backend:
                     cmd_args.append(a)
                 elif isinstance(a, str):
                     cmd_args.append(a)
-                elif isinstance(a, (build.Target, build.CustomTargetIndex)):
+                elif isinstance(a, (build.BuildTarget, build.CustomTarget, build.CustomTargetIndex)):
                     cmd_args.extend(self.construct_target_rel_paths(a, t.workdir))
                 elif isinstance(a, programs.ExternalProgram):
                     cmd_args.extend(a.get_command())
@@ -1326,14 +1401,14 @@ class Backend:
                                    isinstance(exe, build.Executable),
                                    [x.get_id() for x in depends],
                                    self.environment.coredata.version,
-                                   t.verbose)
+                                   t.verbose, exe_fname)
             arr.append(ts)
         return arr
 
     def write_test_serialisation(self, tests: T.List['Test'], datafile: T.BinaryIO) -> None:
         pickle.dump(self.create_test_serialisation(tests), datafile)
 
-    def construct_target_rel_paths(self, t: build.AnyTargetType, workdir: T.Optional[str]) -> T.List[str]:
+    def construct_target_rel_paths(self, t: build.BuildTargetProto, workdir: T.Optional[str]) -> T.List[str]:
         target_dir = self.get_target_dir(t)
         # ensure that test executables can be run when passed as arguments
         if isinstance(t, build.Executable) and workdir is None:
@@ -1394,9 +1469,13 @@ class Backend:
 
     def generate_regen_info(self) -> None:
         deps = self.get_regen_filelist()
+        backend = self.environment.coredata.optstore.get_value_for(OptionKey('backend'))
+        assert isinstance(backend, str)
         regeninfo = RegenInfo(self.environment.get_source_dir(),
                               self.environment.get_build_dir(),
-                              deps)
+                              deps,
+                              self.environment.coredata.meson_command,
+                              backend)
         filename = os.path.join(self.environment.get_scratch_dir(),
                                 'regeninfo.dump')
         with open(filename, 'wb') as f:
@@ -1418,13 +1497,13 @@ class Backend:
             if delta > 0.001:
                 raise MesonException(f'Clock skew detected. File {absf} has a time stamp {delta:.4f}s in the future.')
 
-    def build_target_to_cmd_array(self, bt: T.Union[build.BuildTargetTypes, programs.Program]) -> T.List[str]:
+    def build_target_to_cmd_array(self, bt: T.Union[build.BuildTargetProto, programs.Program]) -> T.List[str]:
         if isinstance(bt, build.LocalProgram):
             bt = bt.program
-        if isinstance(bt, (build.Target, build.CustomTargetIndex)):
-            arr = [os.path.join(self.environment.get_build_dir(), self.get_target_filename(bt))]
-        else:
+        if isinstance(bt, programs.Program):
             arr = bt.get_command()
+        else:
+            arr = [os.path.join(self.environment.get_build_dir(), self.get_target_filename(bt))]
         return arr
 
     def replace_extra_args(self, args: T.List[str], genlist: 'build.GeneratedList') -> T.List[str]:
@@ -1449,10 +1528,10 @@ class Backend:
             newargs.append(arg)
         return newargs
 
-    def get_build_by_default_targets(self) -> dict[str, build.Target]:
+    def get_build_by_default_targets(self) -> dict[str, build.AnyTargetProto]:
         return {k: v for k, v in self.build.targets.items() if v.build_by_default}
 
-    def get_testlike_targets(self, benchmark: bool = False) -> T.Iterable[T.Union[build.BuildTarget, build.CustomTarget]]:
+    def get_testlike_targets(self, benchmark: bool = False) -> T.Iterable[build.BuildTargetProto]:
         targets = self.build.get_benchmarks() if benchmark else self.build.get_tests()
         for t in targets:
             exe = t.exe
@@ -1475,13 +1554,12 @@ class Backend:
     @lru_cache(maxsize=None)
     def get_custom_target_provided_by_generated_source(self, generated_source: build.CustomTarget) -> 'ImmutableListProtocol[str]':
         libs: T.List[str] = []
-        for f in generated_source.get_outputs():
-            if compilers.is_library(f):
-                libs.append(os.path.join(self.get_target_dir(generated_source), f))
+        libs.extend(os.path.join(self.get_target_dir(generated_source), f)
+                    for f in generated_source.get_outputs() if compilers.is_library(f))
         return libs
 
     @lru_cache(maxsize=None)
-    def get_custom_target_provided_libraries(self, target: T.Union[build.BuildTarget, build.CustomTarget]) -> 'ImmutableListProtocol[str]':
+    def get_custom_target_provided_libraries(self, target: build.BuildTargetProto) -> 'ImmutableListProtocol[str]':
         libs: T.List[str] = []
         for t in target.get_generated_sources():
             if not isinstance(t, build.CustomTarget):
@@ -1489,7 +1567,7 @@ class Backend:
             libs.extend(self.get_custom_target_provided_by_generated_source(t))
         return libs
 
-    def get_custom_target_sources(self, target: build.RunTarget | build.CustomTarget) -> T.List[str]:
+    def get_custom_target_sources(self, target: build.CommandTargetProto) -> T.List[str]:
         '''
         Custom target sources can be of various object types; strings, File,
         BuildTarget, even other CustomTargets.
@@ -1499,14 +1577,12 @@ class Backend:
         for i in target.get_sources():
             if isinstance(i, build.LocalProgram):
                 i = i.program
-            if isinstance(i, str):
-                fname = [os.path.join(self.build_to_src, target.subdir, i)]
-            elif isinstance(i, build.BuildTarget):
+            if isinstance(i, build.BuildTarget):
                 fname = [self.get_target_filename(i)]
             elif isinstance(i, (build.CustomTarget, build.CustomTargetIndex)):
                 fname = [os.path.join(self.get_custom_target_output_dir(i), p) for p in i.get_outputs()]
             elif isinstance(i, build.GeneratedList):
-                assert not isinstance(target, build.RunTarget)
+                assert isinstance(target, build.CustomTarget)
                 fname = [os.path.join(self.get_target_private_dir(target), p) for p in i.get_outputs()]
             elif isinstance(i, build.ExtractedObjects):
                 fname = self.determine_ext_objs(i)
@@ -1520,7 +1596,7 @@ class Backend:
             srcs += fname
         return srcs
 
-    def get_paths_for_dep_outputs(self, target: build.Target, dep_targets: T.Iterable[build.Target | build.GeneratedList | build.CustomTargetIndex | programs.Program]) -> T.List[str]:
+    def get_paths_for_dep_outputs(self, target: build.AnyTargetProto, dep_targets: T.Iterable[build.AnyTargetProto | build.GeneratedList | programs.Program]) -> T.List[str]:
         """Return a list of strings with the paths to all the outputs of all targets in
            dep_targets."""
         deps = []
@@ -1547,7 +1623,7 @@ class Backend:
                 deps.append(i.rel_to_builddir(self.build_to_src))
         return deps
 
-    def get_custom_target_output_dir(self, target: build.AnyTargetType) -> str:
+    def get_custom_target_output_dir(self, target: build.AnyTargetProto) -> str:
         # The XCode backend is special. A target foo/bar does
         # not go to ${BUILDDIR}/foo/bar but instead to
         # ${BUILDDIR}/${BUILDTYPE}/foo/bar.
@@ -1561,7 +1637,7 @@ class Backend:
     def get_normpath_target(self, source: str) -> str:
         return os.path.normpath(source)
 
-    def get_custom_target_dirs(self, target: build.BuildTarget | build.CustomTarget, compiler: 'Compiler', *,
+    def get_custom_target_dirs(self, target: build.BuildTargetProto, compiler: 'Compiler', *,
                                absolute_path: bool = False) -> T.List[str]:
         custom_target_include_dirs: T.List[str] = []
         for i in target.get_generated_sources():
@@ -1580,7 +1656,7 @@ class Backend:
         return custom_target_include_dirs
 
     def get_custom_target_dir_include_args(
-            self, target: build.BuildTarget | build.CustomTarget, compiler: 'Compiler', *,
+            self, target: build.BuildTargetProto, compiler: 'Compiler', *,
             absolute_path: bool = False) -> T.List[str]:
         incs: T.List[str] = []
         for i in self.get_custom_target_dirs(target, compiler, absolute_path=absolute_path):
@@ -1588,7 +1664,7 @@ class Backend:
         return incs
 
     def eval_custom_target_command(
-            self, target: build.RunTarget | build.CustomTarget, absolute_outputs: bool = False) -> \
+            self, target: build.CommandTargetProto, absolute_outputs: bool = False) -> \
             T.Tuple[T.List[str], T.List[str], T.List[str | programs.Program]]:
         # We want the outputs to be absolute only when using the VS backend
         # XXX: Maybe allow the vs backend to use relative paths too?
@@ -1607,7 +1683,7 @@ class Backend:
             if isinstance(i, build.BuildTarget):
                 cmd += self.build_target_to_cmd_array(i)
                 continue
-            elif isinstance(i, build.CustomTarget):
+            elif isinstance(i, (build.CustomTarget, build.CustomTargetIndex)):
                 # GIR scanner will attempt to execute this binary but
                 # it assumes that it is in path, so always give it a full path.
                 tmp = i.get_outputs()[0]
@@ -1626,15 +1702,15 @@ class Backend:
                 if '@CURRENT_SOURCE_DIR@' in i:
                     i = i.replace('@CURRENT_SOURCE_DIR@', os.path.join(source_root, target.get_subdir()))
                 if '@DEPFILE@' in i:
-                    assert not isinstance(target, build.RunTarget)
+                    assert isinstance(target, build.CustomTarget)
                     if target.depfile is None:
                         msg = f'Custom target {target.name!r} has @DEPFILE@ but no depfile ' \
                               'keyword argument.'
                         raise MesonException(msg)
-                    dfilename = os.path.join(outdir, target.depfile)
+                    dfilename = os.path.join(outdir, target.get_dep_outname(inputs, target.get_outputs()))
                     i = i.replace('@DEPFILE@', dfilename)
                 if '@PRIVATE_DIR@' in i:
-                    assert not isinstance(target, build.RunTarget)
+                    assert isinstance(target, build.CustomTarget)
                     pdir = self.get_target_private_dir_abs(target)
                     os.makedirs(pdir, exist_ok=True)
                     if not target.absolute_paths:
@@ -1813,7 +1889,11 @@ class Backend:
                 if first_outdir is not False:
                     tag = t.install_tag[0] or ('devel' if isinstance(t, build.StaticLibrary) else 'runtime')
                     mappings = t.get_link_deps_mapping(d.prefix)
-                    i = TargetInstallData(self.get_target_filename(t), first_outdir,
+                    # In AIX we archive our shared libraries, and it is the archive
+                    # that has to be installed rather than the .so itself.
+                    fname = self.get_target_filename(t)
+                    fname = self.get_aix_so_archive_name(t, fname) or fname
+                    i = TargetInstallData(fname, first_outdir,
                                           first_outdir_name,
                                           should_strip, mappings, t.rpath_dirs_to_remove,
                                           t.install_rpath, install_mode, t.subproject,
@@ -2045,7 +2125,7 @@ class Backend:
                         compiler += [k.absolute_path(self.source_dir, self.build_dir)]
                     elif isinstance(k, str):
                         compiler += [k]
-                    elif isinstance(k, (build.BuildTarget, build.CustomTarget)):
+                    elif isinstance(k, (build.BuildTarget, build.CustomTarget, build.CustomTargetIndex)):
                         compiler += k.get_outputs()
                     elif isinstance(k, programs.Program):
                         compiler += k.get_command()
@@ -2135,7 +2215,7 @@ class Backend:
                               compiler: 'Compiler',
                               sources: T.List[TargetSources],
                               output_templ: str,
-                              depends: T.Optional[T.List[build.BuildTargetTypes]] = None,
+                              depends: T.Optional[T.List[build.BuildTargetProto]] = None,
                               ) -> build.GeneratedList:
         '''
         Some backends don't support custom compilers. This is a convenience

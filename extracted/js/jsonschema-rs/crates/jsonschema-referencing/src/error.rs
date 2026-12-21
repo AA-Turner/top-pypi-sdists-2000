@@ -31,9 +31,27 @@ pub enum Error {
     UnknownSpecification { specification: String },
     /// A circular reference was detected in a meta-schema chain.
     CircularMetaschema { uri: String },
+    /// Two different resources are registered under one URI.
+    DuplicateUri { uri: String },
+    /// A bundle would embed an Open API document, which is not a schema.
+    OpenApiDocumentInBundle { uri: String },
+    /// A JSON Pointer leads to a part of an Open API document that is not in a Schema Object.
+    OutsideSchemaObjects { pointer: String },
 }
 
 impl Error {
+    /// This error about `pointer`, when it is about a JSON Pointer.
+    pub(crate) fn with_pointer(mut self, pointer: &str) -> Error {
+        if let Error::PointerToNowhere { pointer: current }
+        | Error::InvalidArrayIndex {
+            pointer: current, ..
+        } = &mut self
+        {
+            pointer.clone_into(current);
+        }
+        self
+    }
+
     pub(crate) fn pointer_to_nowhere(pointer: impl Into<String>) -> Error {
         Error::PointerToNowhere {
             pointer: pointer.into(),
@@ -75,6 +93,10 @@ impl Error {
 
     pub fn circular_metaschema(uri: impl Into<String>) -> Error {
         Error::CircularMetaschema { uri: uri.into() }
+    }
+
+    pub(crate) fn duplicate_uri(uri: impl Into<String>) -> Error {
+        Error::DuplicateUri { uri: uri.into() }
     }
 
     pub fn unretrievable(
@@ -143,6 +165,18 @@ impl fmt::Display for Error {
             }
             Error::CircularMetaschema { uri } => {
                 write!(f, "Circular meta-schema reference detected at '{uri}'")
+            }
+            Error::DuplicateUri { uri } => {
+                write!(f, "Two resources are registered under '{uri}'")
+            }
+            Error::OpenApiDocumentInBundle { uri } => {
+                write!(
+                    f,
+                    "Open API document '{uri}' is not a schema to embed in a bundle"
+                )
+            }
+            Error::OutsideSchemaObjects { pointer } => {
+                write!(f, "Pointer '{pointer}' is not in a Schema Object")
             }
         }
     }

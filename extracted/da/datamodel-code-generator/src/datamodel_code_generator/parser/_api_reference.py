@@ -15,9 +15,11 @@ from datamodel_code_generator._json_pointer import (
     document_part,
     escape_token,
     fragment_pointer,
+    fragment_text,
     is_pointer_fragment,
     pointer_opening,
     reference_tokens,
+    split_reference,
 )
 from datamodel_code_generator._shared_types import SchemaParseError
 from datamodel_code_generator._source import YamlValue  # noqa: TC001 - Public annotations support get_type_hints().
@@ -39,17 +41,16 @@ def pointer_tokens(ref: str, *, strict: bool = True) -> tuple[str, ...] | None:
     otherwise they are read as the characters they spell.
     """
     try:
-        return reference_tokens(ref.partition("#")[2], strict=strict)
+        return reference_tokens(fragment_text(ref), strict=strict)
     except ValueError as exc:
         msg = f"API_REF_NONCANONICAL_POINTER: {stable_repr(redact_reference(ref))}"
         raise SchemaParseError(msg, path=[ref], original_error=exc) from exc
 
 
 def check_pointer_interpretation(raw: dict[str, YamlValue], original: str, resolved: str) -> None:
-    """Compare declaration addresses, including mappings whose values are aliases."""
     if (tokens := pointer_tokens(original)) is None:
         return
-    fragment = original.partition("#")[2]
+    fragment = fragment_text(original)
     pointer = fragment if (opening := pointer_opening(fragment)) is None else "/" + fragment[opening:]
     if tuple(split_json_pointer(raw, pointer)) != tokens:
         msg = f"API_REF_NONCANONICAL_POINTER: {stable_repr(redact_reference(original))}"
@@ -57,7 +58,6 @@ def check_pointer_interpretation(raw: dict[str, YamlValue], original: str, resol
 
 
 def pointer_fragment(tokens: Sequence[str]) -> str:
-    """Encode raw declaration tokens without conflating slashes or literal percent signs."""
     return "/" + "/".join(quote(escape_token(token), safe="~") for token in tokens) if tokens else ""
 
 
@@ -95,7 +95,7 @@ def canonical_path(path: tuple[str, ...], *, form: KeyForm = "api") -> str:
     for index, part in enumerate(path):
         if "#" not in part:
             continue
-        document, _, prefix = part.partition("#")
+        document, prefix = split_reference(part)
         document = "/".join((*path[:index], document)) if document else "/".join(path[:index])
         if _is_special_path(part):
             return canonical_ref(document + "#" + "/".join((prefix, *path[index + 1 :])), form=form)
@@ -126,7 +126,6 @@ class _CanonicalKeysResolver(ModelResolver):
 
     @override
     def resolve_ref(self, path: Sequence[str] | str) -> str:
-        """Canonicalize pointers before and after the file, base and identifier resolution."""
         original = path if isinstance(path, str) else self.join_path(tuple(path))
         resolved = canonical_ref(super().resolve_ref(canonical_ref(original, form=self._key_form)), form=self._key_form)
         self._note_resolved(original, resolved)
@@ -143,10 +142,10 @@ class _CanonicalKeysResolver(ModelResolver):
         )
 
     @override
-    def _add_ref_at(self, path: str, ref: str) -> Reference:
+    def _add_ref_at(self, path: str, ref: str, original_name: str | None = None) -> Reference:
         """Return the Reference at the canonical ``path``, named after ``ref`` or, by ``_names_from_key``, the key."""
         canonical = canonical_ref(path, form=self._key_form)
-        return super()._add_ref_at(canonical, canonical if self._names_from_key else ref)
+        return super()._add_ref_at(canonical, canonical if self._names_from_key else ref, original_name)
 
 
 class _WrittenPathKeysResolver(_CanonicalKeysResolver):
@@ -186,9 +185,8 @@ class EscapedPointerModelResolver(_WrittenPathKeysResolver):
 
     @override
     def ref_original_name(self, ref: str, path: str) -> str:
-        """Return the name a reference derives: the last token of its pointer, decoded."""
         name = super().ref_original_name(ref, path)
-        return decode_token(name) if (fragment := ref.partition("#")[2]) and is_pointer_fragment(fragment) else name
+        return decode_token(name) if (fragment := fragment_text(ref)) and is_pointer_fragment(fragment) else name
 
     @staticmethod
     @override
@@ -206,17 +204,14 @@ class ApiModelResolver(_CanonicalKeysResolver):
 
     @cached_property
     def original_refs(self) -> dict[str, list[str]]:
-        """Keep spellings for checks against documents loaded by the existing engine."""
         return {}
 
     @cached_property
     def loaded_documents(self) -> dict[str, dict[str, YamlValue]]:
-        """Borrow only documents already acquired by the model engine."""
         return {}
 
     @override
     def _note_resolved(self, original: str, resolved: str) -> None:
-        """Keep the spelling of a resolved reference, and check its pointer against the document it names if loaded."""
         spellings = self.original_refs.setdefault(resolved, [])
         if original not in spellings:
             spellings.append(original)

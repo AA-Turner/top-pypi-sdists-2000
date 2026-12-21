@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 
 
 def test_csv_file(output_file: Path) -> None:
-    """Test CSV file input code generation."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "simple.csv",
         output_path=output_file,
@@ -36,7 +35,6 @@ def test_main_csv_output_model_types(
     output_model_type: str,
     expected_name: str,
 ) -> None:
-    """Generate representative CSV models across supported output backends."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "backend_matrix.csv",
         output_path=output_file,
@@ -49,7 +47,6 @@ def test_main_csv_output_model_types(
 
 
 def test_csv_file_auto_detection(output_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test CSV file input is detected by auto input type."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "simple.csv",
         output_path=output_file,
@@ -70,7 +67,6 @@ def test_auto_detection_rejects_malformed_non_csv_input(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Test auto input type does not treat malformed JSON/YAML as CSV data."""
     run_main_and_assert(
         input_path=input_path,
         output_path=output_file,
@@ -82,7 +78,6 @@ def test_auto_detection_rejects_malformed_non_csv_input(
 
 
 def test_csv_stdin(monkeypatch: pytest.MonkeyPatch, output_file: Path) -> None:
-    """Test CSV stdin input code generation."""
     run_main_and_assert(
         stdin_path=CSV_DATA_PATH / "simple.csv",
         output_path=output_file,
@@ -92,7 +87,6 @@ def test_csv_stdin(monkeypatch: pytest.MonkeyPatch, output_file: Path) -> None:
 
 
 def test_csv_file_missing_trailing_cell(output_file: Path) -> None:
-    """Test CSV file input infers row values, not header names, for short rows."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "missing_trailing_cell.csv",
         output_path=output_file,
@@ -101,7 +95,6 @@ def test_csv_file_missing_trailing_cell(output_file: Path) -> None:
 
 
 def test_csv_file_extra_trailing_cell(output_file: Path) -> None:
-    """Test CSV file input ignores cells beyond the header columns."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "extra_trailing_cell.csv",
         output_path=output_file,
@@ -110,7 +103,6 @@ def test_csv_file_extra_trailing_cell(output_file: Path) -> None:
 
 
 def test_csv_file_header_only(output_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Test CSV file input reports header-only data as an invalid file."""
     run_main_and_assert(
         input_path=CSV_DATA_PATH / "header_only.csv",
         output_path=output_file,
@@ -123,7 +115,6 @@ def test_csv_file_header_only(output_file: Path, capsys: pytest.CaptureFixture[s
 
 
 def test_csv_empty_input_raises_invalid_file_format(output_file: Path) -> None:
-    """Test CSV raw input reports missing headers as an invalid file."""
     with pytest.raises(InvalidFileFormatError, match="CSV file has no header row"):
         generate(
             input_="",

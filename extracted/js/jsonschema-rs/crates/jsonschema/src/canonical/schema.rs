@@ -23,8 +23,9 @@ use crate::{
             ArrayLeaf, BoundCardinality, Distinctness, ObjectLeaf, PropertyMap, Schema, SchemaKind,
             UncheckableKeyword, Verdict,
         },
-        negate, parse, rename, CanonicalizationError, CANONICAL_REFERENCE_PREFIX,
-        ROOT_DEFINITION_KEY,
+        negate, parse,
+        refutation::{self, Operands},
+        rename, CanonicalizationError, CANONICAL_REFERENCE_PREFIX, ROOT_DEFINITION_KEY,
     },
     options::PatternEngineOptions,
 };
@@ -187,6 +188,14 @@ fn pointers_read_by(
 const COVERS_DIFFERENCE_BUDGET: u64 = 20_000;
 /// Intersections `covers` may spend on the difference with one restriction of the covering schema.
 const COVERS_RESTRICTION_BUDGET: u64 = 2_000;
+/// Intersections `covers` may spend looking for a value that refutes the coverage: what one
+/// restriction may spend, a tenth of the difference it runs ahead of, so a search that finds
+/// nothing adds little to a comparison that ends undecided.
+const COVERS_REFUTING_VALUE_BUDGET: u64 = 2_000;
+/// Intersections `covers` may spend proving the coverage on the parts the two sides hold in the
+/// same places: what one restriction may spend, so a proof that fails adds little to a comparison
+/// that goes on to look for a refuting value.
+const COVERS_PROOF_IN_STEP_BUDGET: u64 = 2_000;
 /// How many properties deep `covers` looks for a single restriction to refute with.
 const RESTRICTION_DEPTH: usize = 4;
 /// How many objects deep `satisfiability` looks for the values required keys need.
@@ -286,6 +295,8 @@ fn restrictions_where_differing(
                 restrictions.extend(nested.into_iter().map(|nested| {
                     algebra::array_leaf(
                         ArrayLeaf {
+                            // `items` describes only the elements past the prefix.
+                            prefix: this.get().prefix.clone(),
                             items: Some(nested),
                             ..ArrayLeaf::default()
                         },
@@ -452,6 +463,7 @@ pub struct CanonicalSchema {
     integers: IntegerRule,
     pattern_options: PatternEngineOptions,
     validate_formats: bool,
+    ignore_unknown_formats: bool,
     /// Shared with every child handle.
     document: Document,
 }
@@ -463,6 +475,7 @@ impl PartialEq for CanonicalSchema {
         self.draft == other.draft
             && self.integers == other.integers
             && self.validate_formats == other.validate_formats
+            && self.ignore_unknown_formats == other.ignore_unknown_formats
             && self.pattern_options == other.pattern_options
             && self.inner == other.inner
             && self.reads_same_document_as(other)
@@ -484,6 +497,10 @@ impl Ord for CanonicalSchema {
             .then_with(|| self.draft.cmp(&other.draft))
             .then_with(|| self.integers.cmp(&other.integers))
             .then_with(|| self.validate_formats.cmp(&other.validate_formats))
+            .then_with(|| {
+                self.ignore_unknown_formats
+                    .cmp(&other.ignore_unknown_formats)
+            })
             .then_with(|| self.pattern_options.cmp(&other.pattern_options))
             // A node is told apart by the part of its document it can read, so two written the same
             // way and reading the same bodies are one schema whichever documents they came out of.
@@ -505,6 +522,7 @@ impl Hash for CanonicalSchema {
         self.draft.hash(state);
         self.integers.hash(state);
         self.validate_formats.hash(state);
+        self.ignore_unknown_formats.hash(state);
         self.pattern_options.hash(state);
     }
 }
@@ -517,6 +535,7 @@ impl CanonicalSchema {
         integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
+        ignore_unknown_formats: bool,
         definitions: Arc<DefinitionMap>,
         local: Arc<BTreeSet<Arc<str>>>,
     ) -> Self {
@@ -531,6 +550,7 @@ impl CanonicalSchema {
             integers,
             pattern_options,
             validate_formats,
+            ignore_unknown_formats,
             document,
         }
     }
@@ -542,6 +562,7 @@ impl CanonicalSchema {
         integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
+        ignore_unknown_formats: bool,
         document: Document,
     ) -> Self {
         Self {
@@ -550,6 +571,7 @@ impl CanonicalSchema {
             integers,
             pattern_options,
             validate_formats,
+            ignore_unknown_formats,
             document,
         }
     }
@@ -580,6 +602,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
+            self.ignore_unknown_formats,
             Document {
                 root,
                 definitions: Arc::new(definitions),
@@ -971,6 +994,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
+            self.ignore_unknown_formats,
             self.document.clone(),
         )
     }
@@ -1112,7 +1136,7 @@ impl CanonicalSchema {
     /// `self \ other` against a context and map the caller already built, or `None` where the
     /// canonical form cannot express it. The body of [`Self::subtract`], reached directly by the
     /// operations that have the frame in hand and would otherwise build a second one.
-    fn difference(
+    pub(crate) fn difference(
         taken: &Schema,
         removed: &Schema,
         ctx: &CanonicalizationContext,
@@ -1239,6 +1263,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
+            self.ignore_unknown_formats,
             document,
         ))
     }
@@ -1300,6 +1325,22 @@ impl CanonicalSchema {
             }
             None => merged,
         };
+        // Two versions of one document differ in a few parts, each proven where it is. On a
+        // context of its own, so what the proof spends or remembers decides nothing after it.
+        if contained != Verdict::Accepts {
+            let proving = self.context_over(&merged.definitions, cyclic.clone());
+            let (proven, outgrew) = proving.capped(COVERS_PROOF_IN_STEP_BUDGET, || {
+                containment::covers_in_step(
+                    &merged.left,
+                    &merged.right,
+                    &merged.definitions,
+                    &proving,
+                )
+            });
+            if proven && !outgrew && !proving.saw_inexact_intersection() {
+                contained = Verdict::Accepts;
+            }
+        }
         if contained != Verdict::Accepts {
             contained = containment::covers_through_pointers(&merged.left, &merged.right, &context);
         }
@@ -1341,6 +1382,24 @@ impl CanonicalSchema {
             if let Some(result) = decided(refuted, Containment::No) {
                 return Ok(result);
             }
+        }
+        // A value built where the two sides differ refutes the coverage before any difference is
+        // taken. On a context of its own, so what the search approximates or spends is not
+        // remembered for the walks after it.
+        let searching = self.context_over(definitions, cyclic.clone());
+        let (refuting, _) = searching.capped(COVERS_REFUTING_VALUE_BUDGET, || {
+            refutation::refuting_value(
+                &Operands {
+                    covering: &merged.left,
+                    covered: &merged.right,
+                    definitions,
+                    same_document,
+                },
+                &searching,
+            )
+        });
+        if refuting.is_some() {
+            return Ok(Containment::No);
         }
         // `other \ self` on the frame already built here: `subtract` would merge the maps and
         // re-walk the graph.
@@ -1386,6 +1445,7 @@ impl CanonicalSchema {
                 self.integers,
                 self.pattern_options,
                 self.validate_formats,
+                self.ignore_unknown_formats,
                 document,
             );
             match left_over.satisfiability() {
@@ -1495,6 +1555,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
+            self.ignore_unknown_formats,
             Arc::new(definitions),
             local,
         ))
@@ -1576,6 +1637,7 @@ impl CanonicalSchema {
     ) -> CanonicalizationContext {
         CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
             .reading_integers(self.integers)
+            .ignoring_unknown_formats(self.ignore_unknown_formats)
             .resolving(Arc::clone(definitions), cyclic)
     }
 
@@ -1625,7 +1687,8 @@ impl CanonicalSchema {
             };
         }
         let context = CanonicalizationContext::new(draft, self.pattern_options, validate_formats)
-            .reading_integers(integers);
+            .reading_integers(integers)
+            .ignoring_unknown_formats(self.ignore_unknown_formats);
         let read = |schema: &Schema| draft4::under_draft4(schema, &context);
         Self {
             inner: read(&self.inner),
@@ -1633,6 +1696,7 @@ impl CanonicalSchema {
             integers,
             pattern_options: self.pattern_options,
             validate_formats,
+            ignore_unknown_formats: self.ignore_unknown_formats,
             document: Document {
                 root: read(&self.document.root),
                 definitions: Arc::new(
@@ -1662,6 +1726,8 @@ impl CanonicalSchema {
             }
         } else if self.validate_formats != other.validate_formats {
             OperandMismatch::FormatAssertions
+        } else if self.ignore_unknown_formats != other.ignore_unknown_formats {
+            OperandMismatch::UnknownFormats
         } else if self.pattern_options != other.pattern_options {
             OperandMismatch::PatternEngine
         } else {

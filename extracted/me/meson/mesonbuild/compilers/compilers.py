@@ -32,7 +32,7 @@ if T.TYPE_CHECKING:
     from ..options import MutableKeyedOptionDictType
     from ..envconfig import MachineInfo
     from ..environment import Environment
-    from ..linkers import RSPFileSyntax
+    from ..backend.rspfile import RSPFileSyntax
     from ..linkers.linkers import DynamicLinker
     from ..mesonlib import MachineChoice
     from ..dependencies import Dependency
@@ -340,6 +340,8 @@ def get_base_compile_args(target: 'BuildTarget', compiler: 'Compiler', env: 'Env
     # This does not need a try...except
     bitcode = option_enabled(compiler.base_options, target, env, 'b_bitcode')
     args.extend(compiler.get_embed_bitcode_args(bitcode, lto))
+    freestanding = option_enabled(compiler.base_options, target, env, 'b_freestanding')
+    args.extend(compiler.get_freestanding_args(freestanding))
     try:
         crt_val = env.coredata.get_option_for_target(target, 'b_vscrt')
         assert isinstance(crt_val, str)
@@ -646,6 +648,13 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
                    disable_cache: bool = False) -> T.Tuple[str, bool]:
         raise EnvironmentException('%s does not support get_define ' % self.get_id())
 
+    def has_define(self, dname: str, prefix: str,
+                   extra_args: T.Union[T.List[str], T.Callable[[CompileCheckMode], T.List[str]]],
+                   dependencies: T.List['Dependency'],
+                   disable_cache: bool = False) -> T.Tuple[bool, bool]:
+        value, cached = self.get_define(dname, prefix, extra_args, dependencies, disable_cache)
+        return value is not None, cached
+
     def compute_int(self, expression: str, low: T.Optional[int], high: T.Optional[int],
                     guess: T.Optional[int], prefix: str, *,
                     extra_args: T.Union[None, T.List[str], T.Callable[[CompileCheckMode], T.List[str]]],
@@ -678,6 +687,15 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
     @abc.abstractmethod
     def get_output_args(self, outputname: str) -> T.List[str]:
         pass
+
+    def get_output_args_for_mode(self, outputname: str, mode: CompileCheckMode) -> T.List[str]:
+        """
+        Output arguments for preprocessor output, object file or executable.
+        get_output_args() can discriminate between preprocessor or compiler
+        object file; use this to name an executable by passing CompileCheckMode.LINK
+        as the mode.
+        """
+        return self.get_output_args(outputname)
 
     def get_linker_output_args(self, outputname: str) -> T.List[str]:
         return self.linker.get_output_args(outputname)
@@ -793,7 +811,7 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
         mlog.debug(so)
         mlog.debug('Program stderr:\n')
         mlog.debug(se)
-        return RunResult(True, pe.returncode, so, se)
+        return RunResult(pe.returncode == 0, pe.returncode, so, se)
 
     # Caching run() in general seems too risky (no way to know what the program
     # depends on), but some callers know more about the programs they intend to
@@ -961,7 +979,7 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
             # Preprocess mode outputs to stdout, so no output args
             if mode != CompileCheckMode.PREPROCESS:
                 output = self._get_compile_output(tmpdirname, mode)
-                commands += self.get_output_args(output)
+                commands += self.get_output_args_for_mode(output, mode)
             commands.extend(self.get_compiler_args_for_mode(CompileCheckMode(mode)))
 
             # extra_args must be last because it could contain '/link' to
@@ -1152,6 +1170,9 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
     def get_embed_bitcode_args(self, bitcode: bool, lto: bool) -> T.List[str]:
         return []
 
+    def get_freestanding_args(self, freestanding: bool) -> T.List[str]:
+        return []
+
     def get_lto_compile_args(self, *, target: T.Optional[BuildTarget] = None, threads: int = 0,
                              mode: str = 'default') -> T.List[str]:
         return []
@@ -1194,9 +1215,13 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
         # Link args added using add_global_link_arguments() override
         # per-project link arguments.  Link args added from the env (LDFLAGS)
         # override all the defaults but not the per-target link args.
+        # Resolved per target so that per-subproject values
+        # (-Dsub:c_link_args=...) are honoured.
+        ext_link_args = self.environment.coredata.get_option_for_target(target, f'{self.get_language()}_link_args')
+        assert isinstance(ext_link_args, list), 'for mypy'
         return build.get_project_link_args(self, target) \
             + build.get_global_link_args(self, target) \
-            + self.environment.coredata.get_external_link_args(self.for_machine, self.get_language())
+            + ext_link_args
 
     def get_target_link_args(self, target: 'BuildTarget') -> T.List[str]:
         return target.link_args
@@ -1272,6 +1297,10 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
     def get_preprocess_to_file_args(self) -> T.List[str]:
         return self.get_preprocess_only_args()
 
+    def get_preprocess_override_args(self) -> T.List[str]:
+        """Arguments that must override CFLAGS and similar when preprocessing to a file."""
+        return []
+
     def get_default_include_dirs(self) -> T.List[str]:
         # TODO: This is a candidate for returning an immutable list
         return []
@@ -1327,11 +1356,35 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
     def get_pch_use_args(self, pch_dir: str, header: str) -> T.List[str]:
         raise EnvironmentException(f'{self.id} does not support pre compiled headers')
 
+    def get_pch_create_args(self) -> T.List[str]:
+        """Arguments for building the precompiled header, not for sources that use it."""
+        return []
+
     def get_has_func_attribute_extra_args(self, name: str) -> T.List[str]:
         raise EnvironmentException(f'{self.id} does not support function attributes')
 
     def name_string(self) -> str:
         return ' '.join(self.exelist)
+
+    def _compile_sanity_check(self, cmdlist: T.List[str], linker_args: T.List[str],
+                              work_dir: str) -> None:
+        """Run the compiler command line of a sanity check.
+
+        :param cmdlist: The executable and compiler arguments
+        :param linker_args: Linker arguments, appended after the compiler arguments
+        :param work_dir: A directory to put temporary artifacts
+        :raises mesonlib.EnvironmentException: If the compiler returns a non-zero exit code
+        """
+        cmdlist = cmdlist + linker_args
+        pc, stdo, stde = mesonlib.Popen_safe(cmdlist, cwd=work_dir)
+        mlog.debug('Sanity check compiler command line:', mesonlib.join_args(cmdlist))
+        mlog.debug('Sanity check compile stdout:')
+        mlog.debug(stdo)
+        mlog.debug('-----\nSanity check compile stderr:')
+        mlog.debug(stde)
+        mlog.debug('-----')
+        if pc.returncode != 0:
+            raise mesonlib.EnvironmentException(f'Compiler {self.name_string()} cannot compile programs.')
 
     def sanity_check(self, work_dir: str) -> None:
         """Check that this compiler actually works.
@@ -1375,17 +1428,7 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
         else:
             cmdlist, linker_args = self._sanity_check_compile_args(sourcename, binname)
 
-        cmdlist.extend(linker_args)
-        pc, stdo, stde = mesonlib.Popen_safe(cmdlist, cwd=work_dir)
-        mlog.debug('Sanity check compiler command line:', mesonlib.join_args(cmdlist))
-        mlog.debug('Sanity check compile stdout:')
-        mlog.debug(stdo)
-        mlog.debug('-----\nSanity check compile stderr:')
-        mlog.debug(stde)
-        mlog.debug('-----')
-        if pc.returncode != 0:
-            raise mesonlib.EnvironmentException(f'Compiler {self.name_string()} cannot compile programs.')
-
+        self._compile_sanity_check(cmdlist, linker_args, work_dir)
         self._run_sanity_check([os.path.join(work_dir, binname)], work_dir)
 
     def _sanity_check_filenames(self) -> T.Tuple[str, T.Optional[str], str]:
@@ -1429,13 +1472,20 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
 
     def _sanity_check_mode(self) -> CompileCheckMode:
         """Whether the sanity check links a binary, or only compiles one."""
+        # Cross-compiling is hard. For example, you might need -nostdlib, or to pass --target, etc.
+        if self.is_cross and not self.environment.has_exe_wrapper():
+            return CompileCheckMode.COMPILE
         return CompileCheckMode.LINK
 
     def get_external_compile_args(self) -> T.List[str]:
-        return list(self.environment.coredata.get_external_args(self.for_machine, self.language))
+        optstore = self.environment.coredata.optstore
+        return list(T.cast('T.List[str]', optstore.get_value_for(
+            OptionKey(f'{self.language}_args', machine=self.for_machine))))
 
     def get_external_link_args(self) -> T.List[str]:
-        return list(self.environment.coredata.get_external_link_args(self.for_machine, self.language))
+        optstore = self.environment.coredata.optstore
+        return list(T.cast('T.List[str]', optstore.get_value_for(
+            OptionKey(f'{self.language}_link_args', machine=self.for_machine))))
 
     def _sanity_check_compile_args(self, sourcename: str, binname: str
                                    ) -> T.Tuple[T.List[str], T.List[str]]:
@@ -1450,11 +1500,15 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
             arguments, the second is linker arguments
         """
         mode = self._sanity_check_mode()
-        cargs = self.exelist_no_ccache + self.get_always_args() + self.get_output_args(binname) + [sourcename] + \
-            self.get_external_compile_args()
+        cargs = self.exelist_no_ccache \
+            + self.get_compiler_args_for_mode(mode) \
+            + self.get_compiler_check_args(CompileCheckMode.COMPILE) \
+            + self.get_output_args_for_mode(binname, mode) \
+            + [sourcename] \
+            + self.get_external_compile_args()
         if mode is CompileCheckMode.COMPILE:
             return cargs, []
-        largs = self.get_external_link_args()
+        largs = self.get_linker_always_args() + self.get_external_link_args()
         return cargs, largs
 
     @abc.abstractmethod
@@ -1524,6 +1578,10 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
 
     def get_depfile_suffix(self) -> str:
         raise EnvironmentException(f'{self.id} does not implement get_depfile_suffix')
+
+    def get_object_suffix(self, target: BuildTarget, source: str) -> str:
+        """Suffix for the object file built from a source file of the given target."""
+        return self.environment.machines[self.for_machine].get_object_suffix()
 
     def get_no_stdinc_args(self) -> T.List[str]:
         """Arguments to turn off default inclusion of standard libraries."""
@@ -1676,6 +1734,11 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
         """
         return self.linker.rsp_file_syntax()
 
+    def linker_rsp_file_syntax(self) -> 'RSPFileSyntax':
+        """The format of the RSP file used when this compiler is used as
+           the link_language."""
+        return self.rsp_file_syntax()
+
     def get_debug_args(self, is_debug: bool) -> T.List[str]:
         """Arguments required for a debug build."""
         return []
@@ -1722,3 +1785,7 @@ class Compiler(HoldableObject, metaclass=SimpleABC):
     def get_show_dep_args(self) -> T.List[str]:
         """Arguments for printing depfile information in MSVC compatible format"""
         return []
+
+    def get_embed_args(self, path: str) -> list[str]:
+        """Format arguments for C and C++ #embed statements."""
+        raise EnvironmentException(f'{self.get_id()} does not support embed search paths')

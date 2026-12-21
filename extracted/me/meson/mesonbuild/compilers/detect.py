@@ -53,10 +53,16 @@ if is_windows():
     defaults['objc'] = ['clang', 'clang-cl', 'gcc']
     defaults['objcpp'] = ['clang++', 'clang-cl', 'g++']
     defaults['cs'] = ['csc', 'mcs']
+    defaults['vs_static_linker'] = ['lib']
 else:
     if platform.machine().lower() == 'e2k':
         defaults['c'] = ['cc', 'gcc', 'lcc', 'clang']
         defaults['cpp'] = ['c++', 'g++', 'l++', 'clang++']
+        defaults['objc'] = ['clang']
+        defaults['objcpp'] = ['clang++']
+    elif platform.system().lower() == 'qnx':
+        defaults['c'] = ['cc', 'gcc', 'clang', 'qcc']
+        defaults['cpp'] = ['c++', 'g++', 'clang++', 'q++']
         defaults['objc'] = ['clang']
         defaults['objcpp'] = ['clang++']
     else:
@@ -76,12 +82,12 @@ defaults['vala'] = ['valac']
 defaults['cython'] = ['cython', 'cython3'] # Official name is cython, but Debian renamed it to cython3.
 defaults['static_linker'] = ['ar', 'gar']
 defaults['strip'] = ['strip']
-defaults['vs_static_linker'] = ['lib']
 defaults['clang_cl_static_linker'] = ['llvm-lib']
 defaults['cuda_static_linker'] = ['nvlink']
 defaults['gcc_static_linker'] = ['gcc-ar']
 defaults['clang_static_linker'] = ['llvm-ar']
 defaults['emxomf_static_linker'] = ['emxomfar']
+defaults['sdcc_static_linker'] = ['sdar']
 defaults['nasm'] = ['nasm', 'yasm']
 
 
@@ -168,44 +174,65 @@ def detect_static_linker(env: 'Environment', compiler: Compiler) -> StaticLinker
     if linker is not None:
         trials = [linker]
     else:
-        default_linkers = [[l] for l in defaults['static_linker']]
+        # The names below are unprefixed, so when cross compiling they pick up
+        # the build machine's archiver.  That often works because GNU ar is
+        # often built to support multiple ELF or PE objects and LLVM tools are
+        # multi-target, but it may also fail silently.  Warn just to be safe.
+        if not env.machines.matches_build_machine(compiler.for_machine):
+            mlog.warning("No 'ar' binary in the cross file [binaries] section, "
+                         "falling back to the build machine's archiver",
+                         once=True, fatal=False)
+
+        m = env.machines[compiler.for_machine]
+        trials = [[l] for l in defaults['static_linker']]
         if compiler.language == 'cuda':
-            trials = [defaults['cuda_static_linker']] + default_linkers
+            trials = [defaults['cuda_static_linker']] + trials
         elif compiler.get_argument_syntax() == 'msvc':
-            trials = [defaults['vs_static_linker'], defaults['clang_cl_static_linker']]
-        elif env.machines[compiler.for_machine].is_os2() and env.coredata.optstore.get_value_for(OptionKey('os2_emxomf')):
-            trials = [defaults['emxomf_static_linker']] + default_linkers
+            prefixed_lib = compute_clang_cl_tool_name(compiler.get_exelist(), 'llvm-lib')
+            if prefixed_lib and shutil.which(prefixed_lib):
+                trials = [[prefixed_lib]]
+            else:
+                trials = [defaults['clang_cl_static_linker']]
+            if 'vs_static_linker' in defaults:
+                trials = [defaults['vs_static_linker']] + trials
+        elif m.is_os2() and env.coredata.optstore.get_value_for(OptionKey('os2_emxomf')):
+            trials = [defaults['emxomf_static_linker']] + trials
         elif compiler.id == 'gcc':
             # Use gcc-ar if available; needed for LTO
-            trials = [defaults['gcc_static_linker']] + default_linkers
+            trials = [defaults['gcc_static_linker']] + trials
         elif compiler.id == 'clang':
             # Use llvm-ar if available; needed for LTO
             llvm_ar = defaults['clang_static_linker']
             # Extract the version major of the compiler to use as a suffix
             suffix = compiler.version.split('.')[0]
             # Prefer suffixed llvm-ar first, then unsuffixed then the defaults
-            trials = [[f'{llvm_ar[0]}-{suffix}'], llvm_ar] + default_linkers
-        elif compiler.language == 'd':
+            trials = [[f'{llvm_ar[0]}-{suffix}'], llvm_ar] + trials
+        elif compiler.language == 'd' and m.is_windows():
             # Prefer static linkers over linkers used by D compilers
-            if is_windows():
-                trials = [defaults['vs_static_linker'], defaults['clang_cl_static_linker'], compiler.get_linker_exelist()]
-            else:
-                trials = default_linkers
+            trials = [defaults['clang_cl_static_linker'], compiler.get_linker_exelist()]
+            if 'vs_static_linker' in defaults:
+                trials = [defaults['vs_static_linker']] + trials
         elif compiler.id == 'intel-cl' and compiler.language == 'c': # why not cpp? Is this a bug?
             # Intel has its own linker that acts like Microsoft's lib
             trials = [['xilib']]
-        elif is_windows() and compiler.id == 'pgi': # this handles cpp / nvidia HPC, in addition to just c/fortran
+        elif m.is_windows() and compiler.id == 'pgi': # this handles cpp / nvidia HPC, in addition to just c/fortran
             trials = [['ar']]  # For PGI on Windows, "ar" is just a wrapper calling link/lib.
-        elif is_windows() and compiler.id == 'nasm':
+        elif m.is_windows() and compiler.id == 'nasm':
             # This may well be LINK.EXE if it's under a MSVC environment
-            trials = [defaults['vs_static_linker'], defaults['clang_cl_static_linker']] + default_linkers
-        else:
-            trials = default_linkers
+            trials = [defaults['clang_cl_static_linker']] + trials
+            if 'vs_static_linker' in defaults:
+                trials = [defaults['vs_static_linker']] + trials
+        elif compiler.id == 'sdcc':
+            trials = [defaults['sdcc_static_linker']] + trials
+
     popen_exceptions = {}
     for linker in trials:
         linker_name = os.path.basename(linker[0])
 
-        if any(os.path.basename(x) in {'lib', 'lib.exe', 'llvm-lib', 'llvm-lib.exe', 'xilib', 'xilib.exe'} for x in linker):
+        lib_names = {'lib', 'lib.exe', 'llvm-lib', 'llvm-lib.exe', 'xilib', 'xilib.exe'}
+        if any((b := os.path.basename(x).lower()) in lib_names
+               or b.endswith('-llvm-lib') or b.endswith('-llvm-lib.exe')
+               for x in linker):
             arg = '/?'
         elif linker_name in {'ar2000', 'ar2000.exe', 'ar430', 'ar430.exe', 'ar6x', 'ar6x.exe'}:
             arg = '?'
@@ -228,13 +255,13 @@ def detect_static_linker(env: 'Environment', compiler: Compiler) -> StaticLinker
             return linkers.ArmarLinker(linker, env)
         if 'DMD32 D Compiler' in out or 'DMD64 D Compiler' in out:
             assert isinstance(compiler, d.DCompiler)
-            return linkers.DLinker(linker, env, compiler.arch)
+            return linkers.DLinker(linker, env, compiler.for_machine, compiler.arch)
         if 'LDC - the LLVM D compiler' in out:
             assert isinstance(compiler, d.DCompiler)
-            return linkers.DLinker(linker, env, compiler.arch, rsp_syntax=compiler.rsp_file_syntax())
+            return linkers.DLinker(linker, env, compiler.for_machine, compiler.arch, rsp_syntax=compiler.rsp_file_syntax())
         if 'GDC' in out and ' based on D ' in out:
             assert isinstance(compiler, d.DCompiler)
-            return linkers.DLinker(linker, env, compiler.arch)
+            return linkers.DLinker(linker, env, compiler.for_machine, compiler.arch)
         if err.startswith('Renesas') and 'rlink' in linker_name:
             return linkers.CcrxLinker(linker, env)
         if out.startswith('GNU ar'):
@@ -242,6 +269,8 @@ def detect_static_linker(env: 'Environment', compiler: Compiler) -> StaticLinker
                 return linkers.Xc16Linker(linker, env)
             elif 'xc32-ar' in linker_name:
                 return linkers.Xc32ArLinker(compiler.for_machine, linker, env)
+            elif 'sdar' in linker_name:
+                return linkers.SdccLinker(linker, env)
         if 'Texas Instruments Incorporated' in out:
             if 'ar2000' in linker_name:
                 return linkers.C2000Linker(linker, env)
@@ -269,11 +298,30 @@ def detect_static_linker(env: 'Environment', compiler: Compiler) -> StaticLinker
         if p.returncode == 1 and err.startswith('emxomfar'):
             return linkers.EmxomfArLinker(compiler.for_machine, linker, env)
     _handle_exceptions(popen_exceptions, trials, 'linker')
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 
 # Compilers
 # =========
+
+def _is_msvc_cl_like_name(name: str) -> bool:
+    """Whether a compiler executable name is MSVC's cl or clang-cl.
+
+    Toolchains such as nixpkgs prefix their compilers with the target triple
+    (e.g. x86_64-pc-windows-msvc-clang-cl), so accept a '-clang-cl' suffix in
+    addition to the plain names.
+    """
+    if name in {'cl', 'cl.exe', 'clang-cl', 'clang-cl.exe'}:
+        return True
+    return name.endswith('-clang-cl') or name.endswith('-clang-cl.exe')
+
+
+def compute_clang_cl_tool_name(exelist: T.List[str], tool: str) -> T.Optional[str]:
+    """Compute a sibling LLVM tool name for a plain or prefixed clang-cl."""
+    directory, name = os.path.split(exelist[0])
+    match = re.fullmatch(r'(.*?-|)clang-cl(\.exe|)', name, re.IGNORECASE)
+    if match:
+        return os.path.join(directory, match[1] + tool + match[2])
+    return None
 
 
 def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: MachineChoice, *, override_compilers: T.Optional[T.List[T.List[str]]] = None) -> Compiler:
@@ -296,7 +344,7 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
     for compiler in compilers:
         compiler_name = os.path.basename(compiler[0])
 
-        if any(os.path.basename(x) in {'cl', 'cl.exe', 'clang-cl', 'clang-cl.exe'} for x in compiler):
+        if any(_is_msvc_cl_like_name(os.path.basename(x)) for x in compiler):
             # Watcom C provides its own cl.exe clone that mimics an older
             # version of Microsoft's compiler. Since Watcom's cl.exe is
             # just a wrapper, we skip using it if we detect its presence
@@ -357,6 +405,19 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
         if 'Microchip' in out:
             # this output has "Free Software Foundation" in its version
             guess_gcc_or_lcc = None
+        if compiler_name in {'qcc', 'q++', 'qcc.exe', 'q++.exe'}:
+            # qcc/q++ have no distinguishing banner text, so recognize them
+            # by driver name instead - but only for a target declared/
+            # detected as QNX, so an unrelated binary that happens to be
+            # named qcc/q++ isn't misidentified as the QNX driver.
+            if not env.machines[for_machine].is_qnx():
+                section = 'host_machine' if for_machine is MachineChoice.HOST else 'build_machine'
+                raise EnvironmentException(
+                    f"{compiler_name!r} looks like the QNX qcc/q++ compiler "
+                    f"driver, but the {for_machine.get_lower_case_name()} machine "
+                    f"is not declared as QNX. Set system = 'qnx' in the "
+                    f"[{section}] section of your cross/native file.")
+            guess_gcc_or_lcc = 'qcc'
 
         if guess_gcc_or_lcc:
             defines = _get_gnu_compiler_defines(compiler, lang)
@@ -364,14 +425,22 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
                 popen_exceptions[join_args(compiler)] = 'no pre-processor defines'
                 continue
 
+            extra_args: T.Optional[T.List[str]] = None
             if guess_gcc_or_lcc == 'lcc':
                 version = _get_lcc_version_from_defines(defines)
                 cls = c.ElbrusCCompiler if lang == 'c' else cpp.ElbrusCPPCompiler
+            elif guess_gcc_or_lcc == 'qcc':
+                version = _get_gnu_version_from_defines(defines)
+                cls = c.QccCCompiler if lang == 'c' else cpp.QccCPPCompiler
+                # Unlike gcc, qcc/q++ refuse to run '-Wl,--version' without a
+                # source file ('cc: no files to process'); the null device
+                # satisfies the driver without needing an actual file on disk.
+                extra_args = [os.devnull]
             else:
                 version = _get_gnu_version_from_defines(defines)
                 cls = c.GnuCCompiler if lang == 'c' else cpp.GnuCPPCompiler
 
-            linker = guess_nix_linker(env, compiler, cls, version, for_machine)
+            linker = guess_nix_linker(env, compiler, cls, version, for_machine, extra_args=extra_args)
 
             return cls(
                 ccache, compiler, version, for_machine,
@@ -442,7 +511,12 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
             else:
                 target = 'unknown target'
             cls = c.ClangClCCompiler if lang == 'c' else cpp.ClangClCPPCompiler
-            linker = guess_win_linker(env, ['lld-link'], cls, version, for_machine)
+            # Prefer a target-prefixed lld-link matching a target-prefixed
+            # clang-cl driver (e.g. nixpkgs), falling back to plain lld-link.
+            lld = compute_clang_cl_tool_name(compiler, 'lld-link')
+            if lld is None or not shutil.which(lld):
+                lld = 'lld-link'
+            linker = guess_win_linker(env, [lld], cls, version, for_machine)
             return cls(
                 compiler, version, for_machine, env, target,
                 linker=linker)
@@ -616,6 +690,16 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
                 ccache, compiler, version, for_machine, env,
                 full_version=full_version, linker=linker)
 
+        if out.startswith('SDCC'):
+            if lang != 'c':
+                raise EnvironmentException(f'SDCC does not support {lang}')
+            cls = c.SdccCCompiler
+            env.add_lang_args(cls.language, cls, for_machine)
+            linker = linkers.SdccDynamicLinker(compiler, env, for_machine, version=version)
+            return cls(
+                ccache, compiler, version, for_machine, env,
+                full_version=full_version, linker=linker)
+
         if 'Metrowerks C/C++' in out or 'Freescale C/C++' in out:
             if 'ARM' in out:
                 cls = c.MetrowerksCCompilerARM if lang == 'c' else cpp.MetrowerksCPPCompilerARM
@@ -661,7 +745,6 @@ def _detect_c_or_cpp_compiler(env: 'Environment', lang: str, for_machine: Machin
                 full_version=full_version, linker=linker)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException(f'Unknown compiler {compilers}')
 
 def detect_c_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     return _detect_c_or_cpp_compiler(env, 'c', for_machine)
@@ -719,7 +802,6 @@ def detect_cuda_compiler(env: 'Environment', for_machine: MachineChoice) -> Comp
         return cls(ccache, compiler, version, for_machine, cpp_compiler, env, linker=linker)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException(f'Unknown compiler {compilers}')
 
 def detect_fortran_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     from . import fortran
@@ -906,7 +988,6 @@ def detect_fortran_compiler(env: 'Environment', for_machine: MachineChoice) -> C
                     full_version=full_version, linker=linker)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_objc_compiler(env: 'Environment', for_machine: MachineChoice) -> 'Compiler':
     return _detect_objc_or_objcpp_compiler(env, 'objc', for_machine)
@@ -967,7 +1048,6 @@ def _detect_objc_or_objcpp_compiler(env: 'Environment', lang: str, for_machine: 
                 ccache, compiler, version, for_machine,
                 env, linker=linker, defines=defines)
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_java_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     from .java import JavaCompiler
@@ -1014,7 +1094,6 @@ def detect_cs_compiler(env: 'Environment', for_machine: MachineChoice) -> Compil
         return cls(comp, version, for_machine, env)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_cython_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     """Search for a cython compiler."""
@@ -1041,7 +1120,6 @@ def detect_cython_compiler(env: 'Environment', for_machine: MachineChoice) -> Co
             env.add_lang_args(comp_class.language, comp_class, for_machine)
             return comp_class([], comp, version, for_machine, env)
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_vala_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     from .vala import ValaCompiler
@@ -1190,7 +1268,6 @@ def detect_rust_compiler(env: 'Environment', for_machine: MachineChoice) -> Rust
                 linker=linker, full_version=full_version)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_d_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     from . import c, d
@@ -1306,7 +1383,6 @@ def detect_d_compiler(env: 'Environment', for_machine: MachineChoice) -> Compile
         raise EnvironmentException('Unknown compiler: ' + join_args(exelist))
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_swift_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     from .swift import SwiftCompiler
@@ -1377,7 +1453,6 @@ def detect_nasm_compiler(env: 'Environment', for_machine: MachineChoice) -> Comp
                 return comp_class_mwasmeppc([], comp, version, for_machine, env, cc.linker)
 
     _handle_exceptions(popen_exceptions, compilers)
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_masm_compiler(env: 'Environment', for_machine: MachineChoice) -> Compiler:
     # We need a C compiler to properly detect the machine info and linker
@@ -1417,7 +1492,6 @@ def detect_masm_compiler(env: 'Environment', for_machine: MachineChoice) -> Comp
     except OSError as e:
         popen_exceptions[' '.join(comp + [arg])] = e
     _handle_exceptions(popen_exceptions, [comp])
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 def detect_linearasm_compiler(env: Environment, for_machine: MachineChoice) -> Compiler:
     from .asm import TILinearAsmCompiler
@@ -1437,7 +1511,6 @@ def detect_linearasm_compiler(env: Environment, for_machine: MachineChoice) -> C
     except OSError as e:
         popen_exceptions[' '.join(comp + [arg])] = e
     _handle_exceptions(popen_exceptions, [comp])
-    raise EnvironmentException('Unreachable code (exception to make mypy happy)')
 
 # GNU/Clang defines and version
 # =============================

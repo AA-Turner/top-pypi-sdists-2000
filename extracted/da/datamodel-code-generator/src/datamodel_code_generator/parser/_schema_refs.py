@@ -35,9 +35,9 @@ from urllib.parse import unquote
 from typing_extensions import Protocol, final
 
 from datamodel_code_generator._graph import reach
-from datamodel_code_generator._json_pointer import document_part, join_pointer
+from datamodel_code_generator._json_pointer import document_part, join_pointer, split_reference
 from datamodel_code_generator._json_schema import REF_PRE_PASS_FIELDS, REF_PRE_PASS_POSITIONS, subschema_entries
-from datamodel_code_generator._records import record
+from datamodel_code_generator._records import mutable_record, record
 from datamodel_code_generator._scc import find_circular_sccs, strongly_connected_components
 from datamodel_code_generator._shared_types import Error
 from datamodel_code_generator._url_redaction import named_location
@@ -94,70 +94,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser._schema_reading import PointerReading
     from datamodel_code_generator.types import DataType
 
-__all__ = [
-    "UNREAD_MAPPED_SCHEMA",
-    "RefDocumentNotFoundError",
-    "SchemaRefsHost",
-    "analysis_ref_target",
-    "anchor_ref_path",
-    "bound_dynamic_anchor",
-    "build_anchor_indexes",
-    "compute_edge_key",
-    "compute_ref_key",
-    "current_dynamic_document",
-    "current_dynamic_scope",
-    "declares_recursive_anchor",
-    "derived_ref",
-    "document_dynamic_anchor",
-    "dynamic_anchor_bindings",
-    "dynamic_anchors_used",
-    "dynamic_scope_target",
-    "dynamic_specialization_reference",
-    "dynamic_target_bindings",
-    "get_contains_bounds",
-    "get_dynamic_scope_data_type",
-    "has_ref_cycle",
-    "hold_document_root",
-    "intersect_ref_siblings",
-    "intersect_ref_siblings_schema",
-    "is_local_ref",
-    "is_local_ref_false_schema",
-    "is_ref_circular",
-    "iter_referencing_schemas",
-    "key_node",
-    "lexical_dynamic_anchor",
-    "load_ref_schema_object",
-    "location_ref",
-    "mark_conjunction_parts",
-    "mark_reported_value_conflict",
-    "merge_ref_with_schema",
-    "outside_home",
-    "parse_dynamic_specializations",
-    "parse_ref_sites",
-    "pin_recursive_refs",
-    "prepared_ref_document",
-    "push_ref_cycle_frame",
-    "read_as_schema",
-    "reads_as_unread_mapped_document",
-    "ref_file_document",
-    "ref_key",
-    "ref_path",
-    "ref_site_reference",
-    "ref_target_dump",
-    "resolve_dynamic_ref",
-    "resolve_recursive_ref",
-    "resolve_ref_callback",
-    "schema_document_context",
-    "schema_document_directory",
-    "schema_location",
-    "shared_object",
-    "shared_schema_object",
-    "subschema_scope",
-    "traverse_schema_objects",
-    "unmapped_ref_target",
-    "unvisited_ref_target",
-]
-
 _MERGED_REF_TARGET_KEY = "_merged_ref_target"
 _CONJUNCTION_PARTS_KEY = "_conjunction_parts"
 """Marks a schema whose keywords beside its ``$ref`` are parts of a conjunction the document writes around it, such as
@@ -170,14 +106,12 @@ _REF_PRE_PASS_KEYWORDS = frozenset(REF_PRE_PASS_POSITIONS)
 
 
 def _ref_path_parts(file_part: str) -> list[str]:
-    """Split the document part of a resolved reference into model resolver root parts."""
     if is_url(file_part):
         return [file_part]
     return file_part.split("/") if file_part else []
 
 
 def _nearest_recursive_anchor(anchors: Iterable[str], current_ref: str) -> str:
-    """Return the longest $recursiveAnchor reference enclosing a location reference, or the document root."""
     nearest = "#"
     for anchor in anchors:
         if (
@@ -234,7 +168,6 @@ class _Worklist:
         self.draining = False
 
     def drain(self, handle: Callable[[Any], None]) -> None:
-        """Handle each pending item, also those that handling adds; nothing within a drain already running."""
         if self.draining or not self.pending:
             return
         self.draining = True
@@ -258,7 +191,6 @@ class _DynamicTarget:
 
 
 def _pointer_ref(parts: Sequence[str]) -> str:
-    """Return the local reference of a JSON pointer given as decoded parts."""
     return "#" + join_pointer(parts)
 
 
@@ -366,6 +298,9 @@ class SchemaRefsHost(SchemaResourcesHost, Protocol):
 
     def _normalize_external_ref(self, ref: str) -> str:
         """Resolve an external anchor before falling back to legacy shorthand pointers."""
+
+    def _read_schema_key(self, key: str) -> str:
+        """Return the key of the schema that the value a reference key names is read as."""
 
     def _parse_schema_obj(
         self,
@@ -476,7 +411,7 @@ def read_ref_value(
     (``UNREAD_MAPPED_SCHEMA``), so a model that inherits such a class is written from its own keywords, and the run
     warns once per document (an error under --strict-refs, as before).
     """
-    file_part, _, fragment = resolved_ref.partition("#")
+    file_part, fragment = split_reference(resolved_ref)
     try:
         document = ref_file_document(parser, file_part, None if fragment else role)
     except RefDocumentNotFoundError as exc:
@@ -488,7 +423,6 @@ def read_ref_value(
 
 
 def read_as_schema(parser: SchemaRefsHost, raw: YamlValue) -> YamlValue:
-    """Return a value of a loaded document that a reference names, with the references it holds as a schema."""
     if (
         (graph := parser._schema_graph) is None
         or not isinstance(raw, dict)
@@ -505,7 +439,6 @@ def ref_reading(parser: SchemaRefsHost, root: Literal["root", "object"]) -> RefR
 
 
 def ref_schema_exists(parser: SchemaRefsHost, resolved_ref: str) -> bool:
-    """Return whether a resolved JSON pointer identifies a source schema."""
     return read_ref_value(parser, resolved_ref, or_missing=True) is not _MISSING_JSON_POINTER
 
 
@@ -539,7 +472,6 @@ def reads_as_unread_mapped_document(parser: SchemaRefsHost, error: RefDocumentNo
 
 
 def load_ref_schema_object(parser: SchemaRefsHost, ref: str) -> JsonSchemaObject:
-    """Load a JsonSchemaObject from a $ref using standard resolve/load pipeline."""
     resolved_ref = ref_path(parser, ref)
     return shared_schema_object(parser, parser._get_ref_raw_schema(resolved_ref), [resolved_ref])
 
@@ -604,31 +536,34 @@ def derived_ref(parser: SchemaRefsHost, value: str, source: SchemaLocation | Non
     return ResolvedRef(value, RefEdge(source, keyword, document, ref, canonical_ref_spelling(str(ref))))
 
 
-def compute_edge_key(parser: SchemaRefsHost, edge: RefEdge) -> RefKey:
+def compute_edge_key(parser: SchemaRefsHost, edge: RefEdge, *, loads: bool = True) -> RefKey:
     """Resolve the reference of an edge as the document that holds it resolves it (``_compute_ref_key``).
 
-    A plain name resolves in the schema resource enclosing the edge's source; one in a document of its own (``home``)
-    in that document's root resource.
+    A plain name resolves in the schema resource enclosing the edge's source.
     """
-    with parser._home_context(edge.home or edge.source.document):
-        return compute_ref_key(parser, edge.spelling, embedded=True, pointer="" if edge.home else edge.source.pointer)
+    with parser._home_context(edge.source.document):
+        return compute_ref_key(parser, edge.spelling, embedded=True, pointer=edge.source.pointer, loads=loads)
 
 
-def compute_ref_key(parser: SchemaRefsHost, ref: str, *, embedded: bool, pointer: str = "") -> RefKey:
+def compute_ref_key(
+    parser: SchemaRefsHost, ref: str, *, embedded: bool, pointer: str = "", loads: bool = True
+) -> RefKey:
     """Resolve a reference in the current context: its mapping, embedded resource, normalized spelling and key.
 
     ``embedded`` resolves a reference through the schema resource an `$id` of the current document embeds first. A
     plain name left after that names the anchor of its schema resource (``plain_name_ref``), the one enclosing
-    ``pointer`` of the current document, where the reference is written.
+    ``pointer`` of the current document, where the reference is written. Without ``loads``, one into a document that is
+    not loaded yet keeps the key of the value it names (``_read_schema_key``).
     """
     if (mapping := parser._resolve_external_ref_mapping(ref)) is not None:
         return RefKey(parser.model_resolver.resolve_ref(ref), ref, mapping)
-    if embedded and (registry := parser._schema_resource_registry).embeds:
+    graph = parser._graph
+    if embedded and (registry := graph.registry).embeds:
         document = current_document(parser)
         ref = resolve_schema_resource_ref(
             parser, ref, registry.root_bases.get(document, document), document, nested_scope=False
         )
-        if not ref.startswith("#") and parser._graph.known(document_part(ref)).path_parts is not None:
+        if not ref.startswith("#") and graph.known(document_part(ref)).path_parts is not None:
             return RefKey(location_ref(parser, ref), ref)
     ref = parser._normalize_external_ref(ref)
     if _is_plain_name_fragment(ref):
@@ -636,6 +571,8 @@ def compute_ref_key(parser: SchemaRefsHost, ref: str, *, embedded: bool, pointer
     key = parser.model_resolver.resolve_ref(ref)
     if (location := held_resource_location(parser, key)) is not None:
         return RefKey(location_ref(parser, location), location)
+    if loads or graph.known(schema_resource_document(parser, [document_part(key)])).tree is not None:
+        key = parser._read_schema_key(key)
     return RefKey(key, ref)
 
 
@@ -654,22 +591,18 @@ def ref_path(parser: SchemaRefsHost, ref: str) -> str:
     return ref_key(parser, ref).key if isinstance(ref, ResolvedRef) else parser.model_resolver.resolve_ref(ref)
 
 
-def outside_home(parser: SchemaRefsHost, ref: str) -> bool:
-    """Return whether a reference with an edge is read outside the document it resolves in, the one parsed now.
+def loaded_ref_path(parser: SchemaRefsHost, ref: str) -> str:
+    """Return the reference key a reference names, as ``ref_path`` does, without loading a document to read it."""
+    resolve = parser.model_resolver.resolve_ref
+    return compute_edge_key(parser, ref.edge, loads=False).key if isinstance(ref, ResolvedRef) else resolve(ref)
 
-    That is the document that holds it, or for a schema converted from another format, the document of its own the
-    schema is kept in (``home``).
-    """
-    if not isinstance(ref, ResolvedRef):
-        return False
-    edge = ref.edge
-    return (edge.document if edge.home is None else schema_resource_document(parser, [edge.home])) != current_document(
-        parser
-    )
+
+def outside_home(parser: SchemaRefsHost, ref: str) -> bool:
+    """Return whether a reference with an edge is read outside the document that holds it, the one parsed now."""
+    return isinstance(ref, ResolvedRef) and ref.edge.document != current_document(parser)
 
 
 def is_local_ref(parser: SchemaRefsHost, ref: str) -> bool:
-    """Return whether a reference is a fragment of the document parsed now: written as one there, by its edge."""
     return get_ref_type(ref) == JSONReference.LOCAL and not outside_home(parser, ref)
 
 
@@ -679,7 +612,6 @@ def is_local_ref_false_schema(
     *,
     use_builtin_facts: bool,
 ) -> bool:
-    """Return whether a local ref targets false without repeating default validation."""
     if not use_builtin_facts:
         return parser._load_ref_schema_object(ref).is_boolean_schema_false
 
@@ -692,7 +624,6 @@ def is_local_ref_false_schema(
 
 
 def anchor_ref_path(parser: SchemaRefsHost, root_key: tuple[str, ...], path: list[str]) -> str:  # noqa: ARG001
-    """Return the local ref path for an anchor under the current root."""
     root_len = len(root_key)
     if root_len >= len(path):
         return "#"
@@ -704,7 +635,6 @@ def anchor_ref_path(parser: SchemaRefsHost, root_key: tuple[str, ...], path: lis
 
 
 def build_anchor_indexes(parser: SchemaRefsHost, obj: JsonSchemaObject, path: list[str]) -> None:
-    """Build $recursiveAnchor and $dynamicAnchor indexes for a schema object."""
     root_key = tuple(parser.model_resolver.current_root)
     ref_path = anchor_ref_path(parser, root_key, path)
     if obj.recursiveAnchor:
@@ -716,7 +646,6 @@ def build_anchor_indexes(parser: SchemaRefsHost, obj: JsonSchemaObject, path: li
 
 
 def enclosing_unanchored_resource_ref(parser: SchemaRefsHost) -> str | None:
-    """Return the nearest $id resource enclosing the schema being parsed, when it has no $recursiveAnchor."""
     if (
         not parser._schema_resource_registry.embeds
         or (raw := parser._graph.known(current_dynamic_document(parser)).tree) is None
@@ -794,14 +723,12 @@ def dynamic_anchor_bindings(
 
 
 def current_dynamic_document(parser: SchemaRefsHost) -> str:
-    """Return the document of the model root whose dynamic scope is being resolved."""
     if (document := parser._dynamic_document) is not None:
         return document
     return current_document(parser)
 
 
 def current_dynamic_scope(parser: SchemaRefsHost) -> dict[str, str]:
-    """Return the $dynamicAnchor bindings that schemas entered from the model being parsed see."""
     return dynamic_anchor_bindings(
         parser,
         current_dynamic_document(parser),
@@ -823,14 +750,12 @@ def bound_dynamic_anchor(parser: SchemaRefsHost, ref: str) -> str | None:
 
 
 def schema_location(parser: SchemaRefsHost, resolved_ref: str) -> str:
-    """Return the registry location of a resolved reference."""
-    file_part, _, pointer = resolved_ref.partition("#")
+    file_part, pointer = split_reference(resolved_ref)
     return f"{schema_resource_document(parser, _ref_path_parts(file_part))}#{pointer}"
 
 
 def location_ref(parser: SchemaRefsHost, location: str) -> str:
-    """Return the resolved reference of a registry location in a registered document."""
-    document, _, pointer = location.partition("#")
+    document, pointer = split_reference(location)
     path_parts = cast("list[str]", parser._graph.known(document).path_parts)
     return f"{document_key(parser, path_parts)}#{pointer}"
 
@@ -846,7 +771,7 @@ def dynamic_target_bindings(parser: SchemaRefsHost, resolved_ref: str) -> dict[s
         return {}
     if not (used := dynamic_anchors_used(parser, resolved_ref)):
         return {}
-    target_document, _, target_pointer = schema_location(parser, resolved_ref).partition("#")
+    target_document, target_pointer = split_reference(schema_location(parser, resolved_ref))
     defaults = dynamic_anchor_bindings(parser, target_document, target_pointer, {})
     bindings = {**defaults, **scope}
 
@@ -866,7 +791,7 @@ def dynamic_ref_edges(parser: SchemaRefsHost, resolved_ref: str) -> _DynamicEdge
     The schema is read from the prepared tree of its document, whose record keeps it; a key whose value the graph does
     not locate is its own node, and the first key that reaches a node gives the node its analysis.
     """
-    file_part, _, fragment = resolved_ref.partition("#")
+    file_part, fragment = split_reference(resolved_ref)
     document, raw = prepared_ref_document(parser, file_part)
     schema = ref_value_in(parser, raw, resolved_ref, or_missing=True)
     if (edges := parser._dynamic_ref_graph.get(node := parser._graph.node(schema) or resolved_ref)) is not None:
@@ -930,7 +855,6 @@ def dynamic_anchors_used(parser: SchemaRefsHost, resolved_ref: str) -> frozenset
 
 
 def prepared_ref_document(parser: SchemaRefsHost, file_part: str) -> tuple[str, dict[str, Any]]:
-    """Return the document a resolved reference points into and its prepared schema, loading it once."""
     document = schema_resource_document(parser, _ref_path_parts(file_part))
     if (tree := parser._graph.known(document).tree) is not None:
         return document, tree
@@ -1109,13 +1033,11 @@ def parse_ref_sites(parser: SchemaRefsHost) -> None:
 
 
 def parse_dynamic_specializations(parser: SchemaRefsHost) -> None:
-    """Parse pending specialized models iteratively, outside of any specialization being parsed."""
     parser._dynamic_specialization_worklist.drain(partial(parse_dynamic_specialization, parser))
 
 
 def parse_dynamic_specialization(parser: SchemaRefsHost, specialization: _DynamicSpecialization) -> None:
-    """Parse a referenced schema again under the $dynamicAnchor bindings of its dynamic scope."""
-    file_part, _, fragment = specialization.target.partition("#")
+    file_part, fragment = split_reference(specialization.target)
     with parser._ref_document_context(file_part) as (_, raw):
         value = ref_value_in(parser, raw, specialization.target)
         obj = parser._validate_schema_object(value, list(specialization.path))
@@ -1173,10 +1095,12 @@ def subschema_scope(parser: SchemaRefsHost, obj: JsonSchemaObject) -> AbstractCo
     referencing schemas stay in effect, so the outermost declaration wins.
     """
     registry = parser._schema_resource_registry
+    if type(obj) is JsonSchemaObject and not registry.dynamic_anchors and not registry.embedded:
+        return None
     if (resolved_ref := obj.__dict__.get(_MERGED_REF_TARGET_KEY)) is not None:
         if not registry.dynamic_anchors:
             return None
-        document, _, pointer = schema_location(parser, resolved_ref).partition("#")
+        document, pointer = split_reference(schema_location(parser, resolved_ref))
         pointer = unquote(pointer)
     elif (identifier := obj.id) and registry.embedded:
         document = current_dynamic_document(parser)
@@ -1189,7 +1113,6 @@ def subschema_scope(parser: SchemaRefsHost, obj: JsonSchemaObject) -> AbstractCo
 
 
 def get_contains_bounds(parser: SchemaRefsHost, obj: JsonSchemaObject) -> JsonSchemaObject | None:
-    """Return the item bounds that the contains keywords of a schema imply, as a schema of those bounds alone."""
     if not (keys := _INHERITED_ARRAY_EXTRA_CONSTRAINT_FIELDS & obj.extras.keys()):
         return None
     contains = parser._schema_object({key: obj.extras[key] for key in keys})
@@ -1431,12 +1354,12 @@ def is_ref_circular(parser: SchemaRefsHost, resolved_ref: str) -> bool:
 
 
 def ref_cycle_document(parser: SchemaRefsHost, ref_to_check: str) -> Generator[object, None, None]:
-    """Yield the value ref_to_check names, resolving references relative to its document until closed."""
     with parser._ref_file_context(document_part(ref_to_check)):
         yield read_ref_value(parser, ref_to_check, reading="legacy-cycle-through-scalar")
 
 
-class _RefCycleFrame(NamedTuple):
+@mutable_record(slots=True)
+class _RefCycleFrame:
     """A reference the cycle walk follows: the resolution context of its document and the schemas left to walk there."""
 
     ref: str
@@ -1531,9 +1454,15 @@ def traverse_schema_objects(
     path: list[str],
     callback: Callable[[JsonSchemaObject, list[str]], None],
 ) -> None:
-    """Traverse schema objects recursively and apply callback, within the schema resources they declare."""
-    with NO_SCOPE if (scope := subschema_scope(parser, obj)) is None else scope:
+
+    def walk() -> None:
         parser._walk_schema_objects(obj, path, callback)
+
+    if (scope := subschema_scope(parser, obj)) is None:
+        walk()
+        return
+    with scope:
+        walk()
 
 
 def resolve_ref_callback(parser: SchemaRefsHost, obj: JsonSchemaObject, path: list[str]) -> None:
@@ -1543,6 +1472,8 @@ def resolve_ref_callback(parser: SchemaRefsHost, obj: JsonSchemaObject, path: li
     """
     if obj.ref:
         parser.resolve_ref(obj.ref)
+        return
+    if type(obj) is JsonSchemaObject and not obj.recursiveRef and not obj.dynamicRef:
         return
     if not obj.recursiveRef and (dynamic_ref := obj.dynamicRef) and not _is_plain_name_fragment(dynamic_ref):
         parser.resolve_ref(dynamic_ref)

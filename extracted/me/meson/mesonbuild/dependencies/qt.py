@@ -9,7 +9,6 @@ from __future__ import annotations
 import abc
 import re
 import os
-from pathlib import Path
 import typing as T
 
 from .base import DependencyException, DependencyMethods
@@ -20,6 +19,7 @@ from .pkgconfig import PkgConfigDependency
 from .factory import DependencyFactory
 from .. import mlog
 from .. import mesonlib
+from ..options import OptionKey
 
 if T.TYPE_CHECKING:
     from ..compilers.compilers import Compiler
@@ -43,16 +43,7 @@ def _qt_get_private_includes(mod_inc_dir: str, module: str, mod_version: str) ->
         return []
 
     private_dir = os.path.join(mod_inc_dir, mod_version)
-    # fallback, let's try to find a directory with the latest version
-    if os.path.isdir(mod_inc_dir) and not os.path.exists(private_dir):
-        dirs = [filename for filename in os.listdir(mod_inc_dir)
-                if os.path.isdir(os.path.join(mod_inc_dir, filename))]
-
-        for dirname in sorted(dirs, reverse=True):
-            if len(dirname.split('.')) == 3:
-                private_dir = dirname
-                break
-    return [private_dir, Path(private_dir, f'Qt{module}').as_posix()]
+    return [private_dir, mesonlib.as_posix(private_dir, f'Qt{module}')]
 
 
 def get_qmake_host_bins(qvars: T.Dict[str, str]) -> str:
@@ -193,9 +184,11 @@ class QtPkgConfigDependency(_QtBase, PkgConfigDependency, metaclass=mesonlib.Sim
                 self.is_found = False
                 return
             if self.private_headers:
+                # fd.o pkg-config does not apply PKG_CONFIG_SYSROOT_DIR to variables.
                 qt_inc_dir = mod.get_variable(pkgconfig='includedir')
+                qt_inc_dir = self.env.get_sys_root_path(self.for_machine, qt_inc_dir)
                 mod_private_dir = os.path.join(qt_inc_dir, 'Qt' + m)
-                if not os.path.isdir(mod_private_dir):
+                if not os.path.isdir(os.path.join(mod_private_dir, mod.version)):
                     if self.env.machines[self.for_machine].is_darwin():
                         # On macOS Qt is conventionally shipped as a framework
                         # (e.g. Homebrew's qt@6). pkg-config 'includedir' is
@@ -203,6 +196,7 @@ class QtPkgConfigDependency(_QtBase, PkgConfigDependency, metaclass=mesonlib.Sim
                         # headers; both public and private headers live under
                         # <libdir>/Qt<Module>.framework/Headers.
                         libdir = mod.get_variable(pkgconfig='libdir', default_value='')
+                        libdir = self.env.get_sys_root_path(self.for_machine, libdir)
                         framework_inc = os.path.join(libdir, f'Qt{m}.framework', 'Headers')
                         if libdir and os.path.isdir(framework_inc):
                             mod_private_dir = framework_inc
@@ -300,13 +294,11 @@ class QmakeQtDependency(_QtBase, ConfigToolDependency, metaclass=mesonlib.Simple
         xspec = qvars.get('QMAKE_XSPEC', '')
         if self.env.machines.host.is_darwin() and not any(s in xspec for s in ['ios', 'tvos']):
             mlog.debug("Building for macOS, looking for framework")
-            self._framework_detect(qvars, self.requested_modules, kwargs)
+            if self._framework_detect(qvars, self.requested_modules, kwargs):
+                return
             # Sometimes Qt is built not as a framework (for instance, when using conan pkg manager)
             # skip and fall back to normal procedure then
-            if self.is_found:
-                return
-            else:
-                mlog.debug("Building for macOS, couldn't find framework, falling back to library search")
+            mlog.debug("Building for macOS, couldn't find framework, falling back to library search")
         incdir = qvars['QT_INSTALL_HEADERS']
         self.compile_args.append('-I' + incdir)
         libdir = qvars['QT_INSTALL_LIBS']
@@ -317,13 +309,13 @@ class QmakeQtDependency(_QtBase, ConfigToolDependency, metaclass=mesonlib.Simple
         # Use the buildtype by default, but look at the b_vscrt option if the
         # compiler supports it.
         is_debug = self.env.coredata.optstore.get_value_for('buildtype') == 'debug'
-        if 'b_vscrt' in self.env.coredata.optstore:
+        if OptionKey('b_vscrt') in self.env.coredata.optstore:
             if self.env.coredata.optstore.get_value_for('b_vscrt') in {'mdd', 'mtd'}:
                 is_debug = True
         modules_lib_suffix = _get_modules_lib_suffix(self.version, self.env.machines[self.for_machine], is_debug)
 
         for module in self.requested_modules:
-            mincdir = Path(incdir, f'Qt{module}').as_posix()
+            mincdir = mesonlib.as_posix(incdir, f'Qt{module}')
             self.compile_args.append('-I' + mincdir)
 
             if module == 'QuickTest':
@@ -368,7 +360,7 @@ class QmakeQtDependency(_QtBase, ConfigToolDependency, metaclass=mesonlib.Simple
     def get_private_includes(self, mod_inc_dir: str, module: str) -> T.List[str]:
         pass
 
-    def _framework_detect(self, qvars: T.Dict[str, str], modules: T.List[str], kwargs: DependencyObjectKWs) -> None:
+    def _framework_detect(self, qvars: T.Dict[str, str], modules: T.List[str], kwargs: DependencyObjectKWs) -> bool:
         libdir = qvars['QT_INSTALL_LIBS']
 
         # ExtraFrameworkDependency doesn't support any methods
@@ -387,13 +379,11 @@ class QmakeQtDependency(_QtBase, ConfigToolDependency, metaclass=mesonlib.Simple
                                                             qt_version=self.version)
                 self.link_args += fwdep.get_link_args()
             else:
-                self.is_found = False
-                break
-        else:
-            self.is_found = True
-            # Used by self.compilers_detect()
-            self.bindir = get_qmake_host_bins(qvars)
-            self.libexecdir = get_qmake_host_libexecs(qvars)
+                return False
+        # Used by self.compilers_detect()
+        self.bindir = get_qmake_host_bins(qvars)
+        self.libexecdir = get_qmake_host_libexecs(qvars)
+        return True
 
     def log_info(self) -> str:
         return 'qmake'

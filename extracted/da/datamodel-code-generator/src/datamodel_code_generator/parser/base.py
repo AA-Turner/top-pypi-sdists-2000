@@ -53,6 +53,7 @@ from datamodel_code_generator._context_scope import context_values
 from datamodel_code_generator._graph import reaching
 from datamodel_code_generator._internal_utils import HashableComparable
 from datamodel_code_generator._internal_utils import get_most_of_parent as _get_most_of_parent
+from datamodel_code_generator._json_pointer import fragment_part as _fragment_part
 from datamodel_code_generator._json_pointer import fragment_tokens
 from datamodel_code_generator._lazy_exports import module_hooks as _module_hooks
 from datamodel_code_generator._model_keys import ModelKey, is_item_counts_site, model_key_of
@@ -139,6 +140,9 @@ from datamodel_code_generator.imports import (
 from datamodel_code_generator.model._decisions.enum_kind import enum_is_open, open_enum_base
 from datamodel_code_generator.model._render_plan import RENDER_READY, NestedFactoryMetadata, RenderReady
 from datamodel_code_generator.model.base import ALL_MODEL as ALL_MODEL
+from datamodel_code_generator.model.base import (
+    UNDEFINED as _UNDEFINED,
+)
 from datamodel_code_generator.model.base import BaseClassDataType as BaseClassDataType
 from datamodel_code_generator.model.base import ConstraintsBase as ConstraintsBase
 from datamodel_code_generator.model.base import (
@@ -437,8 +441,9 @@ class StdoutBindingContext(NamedTuple):
 
 
 def _source_path_from_reference_path(reference_path: str) -> list[str] | None:
-    _, separator, fragment = reference_path.partition("#")
-    return list(tokens) if separator and (tokens := fragment_tokens(fragment)) is not None else None
+    if (fragment := _fragment_part(reference_path)) is None:
+        return None
+    return list(tokens) if (tokens := fragment_tokens(fragment)) is not None else None
 
 
 def _metadata_location(location: str, input_document: str | None) -> str:
@@ -958,7 +963,11 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         field = self._field_policy[row](
             data_type=data_type, **{**aliases, **facts}, **self._data_model_field_common_kwargs_cache
         )
-        if imports := runtime_expression_imports(field.default):
+        if (
+            (default := field.default) is not None
+            and default is not _UNDEFINED
+            and (imports := runtime_expression_imports(default))
+        ):
             self._graph_builder.set_field_runtime_default(field, field.default, imports)
         return field
 

@@ -38,10 +38,10 @@ pub(crate) struct ParseOutput {
     pub(crate) reads_draft4_under_a_later_draft: bool,
     /// The choices between pointers left undecided for want of a body still being parsed.
     pub(crate) pending_choices: Vec<Vec<Schema>>,
-    /// The keys naming a body written inside this document rather than a resource retrieved from
+    /// Which keys name a body written inside this document rather than a resource retrieved from
     /// outside it. Only these may be renamed apart when two documents are merged: two documents
     /// binding one *external* resource to different bodies disagree about the resource itself.
-    pub(crate) local_definitions: BTreeSet<Arc<str>>,
+    pub(crate) definition_origins: DefinitionOrigins,
     /// What this parse made of each node it read, for the nodes that can be unsatisfiable.
     pub(crate) parsed_nodes: AHashMap<*const Value, ParsedNode>,
     /// The same for each definition body, kept whether or not the final IR still reads it.
@@ -663,7 +663,7 @@ fn parse_once<'a>(
     if pruning == Pruning::Prune {
         prune_unreachable_definitions(&root, &mut state.definitions);
     }
-    let local_definitions = local_definitions(&state);
+    let definition_origins = definition_origins(&state);
     let sources = if recording == Recording::Record {
         state.sources.clone()
     } else {
@@ -672,7 +672,7 @@ fn parse_once<'a>(
     Ok(DocumentParse {
         output: Some(ParseOutput {
             root,
-            local_definitions,
+            definition_origins,
             definitions: state.definitions,
             has_references: state.facts.has_references,
             reads_draft4_under_a_later_draft: state.facts.reads_draft4_under_a_later_draft,
@@ -979,7 +979,7 @@ fn dynamic_scope_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, Canonical
         let resource: Arc<str> = Arc::from(uri.as_str());
         resolver.for_each_dynamic_anchor(uri, |name| bind(name, &resource));
         let (contents, _, _) = resolver.lookup(uri.as_str())?.into_inner();
-        if resource_root_has_recursive_anchor(contents) {
+        if resolver.has_recursive_anchor(contents) {
             bind(RECURSIVE_ANCHOR_NAME, &resource);
         }
     }
@@ -988,14 +988,6 @@ fn dynamic_scope_digest(resolver: &Resolver<'_>) -> Result<DynamicEnv, Canonical
     }
     bindings.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(Arc::from(bindings))
-}
-
-fn resource_root_has_recursive_anchor(contents: &Value) -> bool {
-    contents
-        .as_object()
-        .and_then(|map| map.get("$recursiveAnchor"))
-        .and_then(Value::as_bool)
-        == Some(true)
 }
 
 /// Whether this schema object has a reference whose resolver consults the dynamic scope.
@@ -2373,7 +2365,7 @@ impl<'v> Keywords<'v> {
                             minimum: min_properties,
                             maximum: max_properties,
                         },
-                        required,
+                        required: required.into(),
                         property_names,
                         properties,
                         pattern_properties,
@@ -4987,12 +4979,10 @@ fn canonical_reference_uri(reference: &str, location: &str, root_base_uri: &str)
     Arc::from(uri.as_str())
 }
 
-/// The keys whose body was written inside the document, found by walking it once and asking which
-/// targets it holds. A nested `$id` puts a body under a generated URI rather than a `#/$defs/` name,
-/// so the name alone cannot tell a private body from a retrieved one.
-fn local_definitions(state: &ParseState<'_, '_>) -> BTreeSet<Arc<str>> {
+/// The address of every node of `document`.
+pub(crate) fn node_addresses(document: &Value) -> AHashSet<usize> {
     let mut held = AHashSet::new();
-    let mut stack = vec![state.root];
+    let mut stack = vec![document];
     while let Some(value) = stack.pop() {
         held.insert(std::ptr::from_ref(value) as usize);
         match value {
@@ -5001,12 +4991,59 @@ fn local_definitions(state: &ParseState<'_, '_>) -> BTreeSet<Arc<str>> {
             Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
         }
     }
-    state
-        .sources
-        .iter()
-        .filter(|(_, target)| held.contains(*target))
-        .map(|(key, _)| Arc::clone(key))
-        .collect()
+    held
+}
+
+/// Where the definition bodies of one parse were written, as far as their keys tell.
+pub(crate) struct DefinitionOrigins {
+    /// Keys written as a pointer, which name a body in the root resource, inside the document.
+    local: BTreeSet<Arc<str>>,
+    /// The other keys, with the address of their body. A nested `$id` puts a body under a
+    /// generated URI rather than a `#/$defs/` name, so the key alone cannot tell a private body
+    /// from a retrieved one.
+    undecided: Vec<(Arc<str>, usize)>,
+}
+
+impl DefinitionOrigins {
+    /// The keys whose body was written inside the document, by asking `nodes` for the address of
+    /// every node of it where the keys do not tell. A schema selected out of a document reaches
+    /// bodies written outside itself, so the document's nodes decide, not the nodes of the root
+    /// the parse read.
+    pub(crate) fn local<'n>(
+        self,
+        nodes: impl FnOnce() -> &'n AHashSet<usize>,
+    ) -> BTreeSet<Arc<str>> {
+        let Self {
+            mut local,
+            undecided,
+        } = self;
+        if !undecided.is_empty() {
+            let held = nodes();
+            local.extend(
+                undecided
+                    .into_iter()
+                    .filter(|(_, target)| held.contains(target))
+                    .map(|(key, _)| key),
+            );
+        }
+        local
+    }
+}
+
+fn definition_origins(state: &ParseState<'_, '_>) -> DefinitionOrigins {
+    let mut local = BTreeSet::new();
+    let mut undecided = Vec::new();
+    for key in state.definitions.keys() {
+        let Some(target) = state.sources.get(key) else {
+            continue;
+        };
+        if key.starts_with('#') {
+            local.insert(Arc::clone(key));
+        } else {
+            undecided.push((Arc::clone(key), *target));
+        }
+    }
+    DefinitionOrigins { local, undecided }
 }
 
 fn resource_uri(uri: &str) -> &str {
@@ -5083,7 +5120,16 @@ fn finish_definition(
 /// symbolic references survive canonical rewriting, so this is a linear liveness walk over already-resolved definition keys.
 pub(crate) fn prune_unreachable_definitions(root: &Schema, definitions: &mut DefinitionMap) {
     let reachable = emptiness::reachable_definition_keys(root, None, definitions);
-    definitions.retain(|uri, _| reachable.contains(uri));
+    if reachable.len() < definitions.len() / 2 {
+        // A read seeded with every body of its document keeps few of them: taking those out
+        // visits fewer entries than removing the rest.
+        *definitions = reachable
+            .iter()
+            .filter_map(|uri| definitions.remove_entry(uri))
+            .collect();
+    } else {
+        definitions.retain(|uri, _| reachable.contains(uri));
+    }
     #[cfg(debug_assertions)]
     {
         // Emit turns every surviving `Reference` into a `$ref` into the definition map, so a
@@ -5176,7 +5222,7 @@ fn dependency_schema(key: &str, consequent: Schema, ctx: &CanonicalizationContex
     let absent = algebra::object_leaf(
         ObjectLeaf {
             sizes: LengthBounds::default(),
-            required: Vec::new(),
+            required: Arc::default(),
             property_names: None,
             properties: PropertyMap::from_iter([(Arc::from(key), Schema::falsy())]),
             pattern_properties: PropertyMap::default(),
@@ -5193,7 +5239,7 @@ fn object_with_required(required: Vec<Arc<str>>, ctx: &CanonicalizationContext) 
     algebra::object_leaf(
         ObjectLeaf {
             sizes: LengthBounds::default(),
-            required,
+            required: required.into(),
             property_names: None,
             properties: PropertyMap::default(),
             pattern_properties: PropertyMap::default(),

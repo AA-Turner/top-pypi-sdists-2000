@@ -19,11 +19,14 @@ import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 SHARD_COUNTS = {
-    "py315-parallel": 20,
-    "py314-parallel": 20,
+    "py315-parallel": 16,
+    "py314-parallel": 24,
     "py311-parallel": 29,
     "client-e2e": 4,
 }
@@ -144,14 +147,27 @@ class _Artifact(TypedDict):
     digest: NotRequired[str | None]
 
 
-def _artifacts(api: str, repository: str, run_id: str) -> list[_Artifact]:
-    """Return the newest unexpired artifact of each coverage name of a run; a rerun lists the older attempts too."""
-    newest: dict[str, _Artifact] = {}
+def _listed(api: str, repository: str, run_id: str) -> Iterator[_Artifact]:
     page = 1
     while True:
         url = f"{api}/repos/{repository}/actions/runs/{run_id}/artifacts?per_page={PAGE_SIZE}&page={page}"
         listed: list[_Artifact] = json.loads(_fetch(url))["artifacts"]
-        for artifact in listed:
+        yield from listed
+        if len(listed) < PAGE_SIZE:
+            return
+        page += 1
+
+
+def _artifacts(api: str, repository: str, run_id: str) -> list[_Artifact]:
+    """Return the newest of each coverage artifact of a run, listing again while one the report needs is not listed.
+
+    The jobs that upload those have ended, but other jobs still upload theirs, and a listing made meanwhile can leave
+    an artifact out. One that no listing holds is left for `prepare` to report.
+    """
+    newest: dict[str, _Artifact] = {}
+    for attempt in range(DOWNLOAD_ATTEMPTS):
+        time.sleep(attempt)
+        for artifact in _listed(api, repository, run_id):
             name = artifact["name"]
             if (
                 name.startswith(ARTIFACT_PREFIX)
@@ -159,9 +175,9 @@ def _artifacts(api: str, repository: str, run_id: str) -> list[_Artifact]:
                 and ((current := newest.get(name)) is None or artifact["id"] > current["id"])
             ):
                 newest[name] = artifact
-        if len(listed) < PAGE_SIZE:
-            return [newest[name] for name in sorted(newest)]
-        page += 1
+        if newest.keys() >= EXPECTED_NAMES:
+            break
+    return [newest[name] for name in sorted(newest)]
 
 
 def _download_artifact(api: str, repository: str, artifact: _Artifact, root: Path) -> None:
@@ -267,7 +283,6 @@ def _report(root: Path, compare_branch: str) -> int:
 
 
 def _act(args: argparse.Namespace) -> int:
-    """Run the parsed action, returning the exit status of a report."""
     match args.action:
         case "record":
             _record(args.path, args.run_id, args.sha)
@@ -283,7 +298,6 @@ def _act(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run the artifact CLI, returning errors without a traceback."""
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     for action in ("record", "prepare"):

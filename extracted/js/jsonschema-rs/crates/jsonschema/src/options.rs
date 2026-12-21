@@ -452,6 +452,9 @@ impl<'i, R, F: Json> ValidationOptions<'i, R, F> {
     ///
     /// Default behavior depends on the draft version. This method overrides
     /// the default, enabling or disabling format validation regardless of draft.
+    ///
+    /// With `false`, the build's check of the schema against its meta-schema leaves formats
+    /// unchecked too.
     #[inline]
     #[must_use]
     pub fn should_validate_formats(mut self, yes: bool) -> Self {
@@ -561,6 +564,68 @@ impl<'i, R, F: Json> ValidationOptions<'i, R, F> {
 }
 
 impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F> {
+    /// Build a validator for the schema at the JSON Pointer `pointer` of the resource at `uri`.
+    ///
+    /// The resource comes from the registry set via [`with_registry`](Self::with_registry), or
+    /// from the retriever when no registry holds it, as for an external `$ref`. A relative `uri`
+    /// is resolved against [`with_base_uri`](Self::with_base_uri).
+    ///
+    /// A retrieved Open API document is read as a plain schema. Add it to a registry with
+    /// [`OpenApi::document`](crate::OpenApi::document) to have its Schema Objects read as such.
+    ///
+    /// The schema resolves its references as it does in place, so a Schema Object of an Open API
+    /// document is validated against without taking it out of the document. An empty `pointer`
+    /// is the whole resource. Errors of the validator report schema locations in the resource,
+    /// such as `/components/schemas/User/required`, and evaluation paths from the schema, such as
+    /// `/required`.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use jsonschema::{OpenApi, Registry};
+    /// use serde_json::json;
+    ///
+    /// let document = json!({
+    ///     "openapi": "3.1.0",
+    ///     "paths": {"/users/{id}": {"get": {"responses": {"200": {
+    ///         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}}
+    ///     }}}}},
+    ///     "components": {"schemas": {"User": {"type": "object", "required": ["name"]}}}
+    /// });
+    /// let registry = Registry::new()
+    ///     .add("https://example.com/openapi.json", OpenApi::document(&document))?
+    ///     .prepare()?;
+    /// let validator = jsonschema::options()
+    ///     .with_registry(&registry)
+    ///     .build_at(
+    ///         "https://example.com/openapi.json",
+    ///         "/paths/~1users~1{id}/get/responses/200/content/application~1json/schema",
+    ///     )?;
+    ///
+    /// assert!(validator.is_valid(&json!({"name": "Alice"})));
+    /// assert!(!validator.is_valid(&json!({})));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the resource at `uri` cannot be retrieved, if `pointer` names nothing
+    /// or what is not in a Schema Object of an Open API document, or if the schema is invalid for
+    /// its draft.
+    ///
+    /// # Panics
+    ///
+    /// This method **must not** be called from within an async runtime if the resource or its
+    /// references require network requests, or it will panic when attempting to block. Use
+    /// `async_options` and its async `build_at` method for async contexts.
+    pub fn build_at(
+        &self,
+        uri: &str,
+        pointer: &str,
+    ) -> Result<Validator<F>, ValidationError<'static>> {
+        compiler::build_validator_at(self, uri, pointer)
+    }
+
     /// Build a JSON Schema validator using the current options.
     ///
     /// If no draft is set via [`with_draft`](Self::with_draft), the draft is auto-detected
@@ -623,15 +688,17 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F> {
     ///
     /// All externally-referenced schemas reachable via `$ref` are embedded in a
     /// draft-appropriate container (`definitions` for Draft 4/6/7, `$defs` for
-    /// Draft 2019-09/2020-12). Original `$ref` values are preserved, and the bundled
-    /// document validates identically.
+    /// Draft 2019-09/2020-12). The bundled document validates identically.
+    /// A `$ref` stays as written, except one that names a resource by a URI other than its `$id`:
+    /// it points at that `$id`.
     ///
     /// An embedded resource of another draft has both `id` and `$id`, so its own draft and
     /// the root's both find it.
     ///
     /// # Errors
     ///
-    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved.
+    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved,
+    /// or if the bundle would embed an Open API document, which is not a schema.
     ///
     /// # Panics
     ///
@@ -841,6 +908,28 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::AsyncRetrieve>, F> {
         compiler::build_validator_async(self, schema).await
     }
 
+    /// Build a validator for the schema at the JSON Pointer `pointer` of the resource at `uri`.
+    ///
+    /// The resource comes from the registry set via [`with_registry`](Self::with_registry), or
+    /// from the retriever when no registry holds it, as for an external `$ref`. A relative `uri`
+    /// is resolved against [`with_base_uri`](Self::with_base_uri).
+    ///
+    /// A retrieved Open API document is read as a plain schema. Add it to a registry with
+    /// [`OpenApi::document`](crate::OpenApi::document) to have its Schema Objects read as such.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the resource at `uri` cannot be retrieved, if `pointer` names nothing
+    /// or what is not in a Schema Object of an Open API document, or if the schema is invalid for
+    /// its draft.
+    pub async fn build_at(
+        &self,
+        uri: &str,
+        pointer: &str,
+    ) -> Result<Validator<F>, ValidationError<'static>> {
+        compiler::build_validator_at_async(self, uri, pointer).await
+    }
+
     /// Refuse to fetch any reference that is not already in the registry.
     #[must_use]
     pub fn offline(mut self) -> Self {
@@ -869,7 +958,8 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::AsyncRetrieve>, F> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved.
+    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved,
+    /// or if the bundle would embed an Open API document, which is not a schema.
     pub async fn bundle(&self, schema: &Value) -> Result<Value, referencing::Error> {
         crate::bundler::bundle_with_options_async(self, schema).await
     }
@@ -1611,6 +1701,18 @@ mod tests {
         assert!(validator.is_valid(&json!(0)));
     }
 
+    #[test_matrix([Draft::Draft7, Draft::Draft201909, Draft::Draft202012], ["then", "else"])]
+    fn test_offline_bundle_dereference_and_map_ignore_branches_without_if(
+        draft: Draft,
+        keyword: &str,
+    ) {
+        let schema = json!({(keyword): {"$ref": "https://example.invalid/schema"}});
+        let options = crate::options().with_draft(draft).offline();
+        assert_eq!(options.bundle(&schema).unwrap(), schema);
+        assert_eq!(options.dereference(&schema).unwrap(), schema);
+        assert!(options.build_map(&schema).unwrap()["#"].is_valid(&json!(0)));
+    }
+
     #[test_case(true, "then")]
     #[test_case(false, "else")]
     fn test_offline_refuses_remote_references_in_conditional_branches(
@@ -1659,6 +1761,29 @@ mod tests {
             .unwrap();
         assert_eq!(retriever.retrieved(), [uri]);
         assert!(validator.is_valid(&json!(0)));
+    }
+
+    #[test_case("#/then", json!({}))]
+    #[test_case("#branch", json!({"$anchor": "branch"}))]
+    fn test_bundle_keeps_references_of_a_selected_ignored_branch(
+        reference: &str,
+        mut branch: Value,
+    ) {
+        let uri = "https://example.invalid/dependency";
+        branch["allOf"] = json!([{"$ref": "dependency"}]);
+        let schema =
+            json!({"$id": "https://example.invalid/root", "$ref": reference, "then": branch});
+        let options = crate::options()
+            .with_retriever(RecordingRetriever::serving(uri, json!({"type": "integer"})));
+        let bundled = options.bundle(&schema).unwrap();
+        assert_eq!(
+            bundled["$defs"],
+            json!({(uri): {"$id": uri, "type": "integer"}})
+        );
+        let dereferenced = options.dereference(&schema).unwrap();
+        let validator = crate::options().offline().build(&dereferenced).unwrap();
+        assert!(validator.is_valid(&json!(0)));
+        assert!(!validator.is_valid(&json!("string")));
     }
 
     #[test]

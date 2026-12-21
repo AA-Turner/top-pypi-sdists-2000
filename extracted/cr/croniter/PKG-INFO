@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: croniter
-Version: 8.0.0
+Version: 8.0.1
 Summary: croniter provides iteration for datetime object with cron like format
 Project-URL: Homepage, https://github.com/pallets-eco/croniter
 Author-email: Matsumoto Taichi <taichino@gmail.com>, kiorky <kiorky@cryptelium.net>, Ash Berlin-Taylor <ash@apache.org>, Jarek Potiuk <jarek@potiuk.com>
@@ -106,9 +106,9 @@ entries. Default option is the cron behaviour, which connects those
 values using **OR**. If the switch is set to False, the values are connected
 using **AND**. This behaves like fcron and enables you to e.g. define a job that
 executes each 2nd Friday of a month by setting the days of month and the
-weekday. The ``W`` (nearest weekday) and ``#`` (nth day of week) day forms are
-exempt: they always **intersect** with the other restricted day field, whatever
-``day_or`` is.
+weekday. The ``W`` (nearest weekday), ``#`` (nth day of week) and ``L`` (last
+day of week, as in ``L5``) day forms are exempt: they always **intersect** with
+the other restricted day field, whatever ``day_or`` is.
 ::
 
     >>> def get_next(self, ret_type=float)
@@ -164,7 +164,17 @@ leap year checking without adding a year field to the expression::
     >>> croniter.is_valid('0 0 29 2 *', strict=True, strict_year=2023)  # False (not a leap year)
     >>> croniter.is_valid('0 0 29 2 *', strict=True, strict_year=[2023, 2024])  # True (2024 is a leap year)
 
-The ``strict`` and ``strict_year`` parameters are also available on ``expand()``::
+When both the day-of-month and a plain day-of-week are restricted, the default
+``day_or=True`` fires on either, so an impossible day-of-month does not make the
+expression invalid. Pass the ``day_or`` you run the schedule with::
+
+    >>> croniter.is_valid('0 0 31 2 1', strict=True)  # True (fires on February Mondays)
+    >>> croniter.is_valid('0 0 31 2 1', strict=True, day_or=False)  # False (never fires)
+
+The ``#`` and ``L`` day-of-week forms always intersect with the day of month, so
+``0 0 31 2 1#1`` and ``0 0 31 2 L1`` stay invalid.
+
+The ``strict``, ``strict_year`` and ``day_or`` parameters are also available on ``expand()``::
 
     >>> croniter.expand('0 0 31 2 *', strict=True)  # raises CroniterBadCronError
 
@@ -236,14 +246,17 @@ by combining a day range with a weekday::
     >>> print(iter.get_next(datetime))   # 2024-11-05 01:01:00
 
 The special day forms intersect either way: ``W`` (nearest weekday, as in
-``15w``) and ``#`` (nth day of week, as in ``fri#2``) always combine with a
-restricted sibling day field using **AND**, whatever ``day_or`` is. An
-impossible combination raises ``CroniterBadDateError`` instead of firing the
-sides separately::
+``15w``), ``#`` (nth day of week, as in ``fri#2``) and ``L`` (last day of week,
+as in ``L5``) always combine with a restricted sibling day field using **AND**,
+whatever ``day_or`` is. An impossible combination, such as ``0 0 1-7 * L5``,
+raises ``CroniterBadDateError`` instead of firing the sides separately::
 
     >>> # nearest weekday to the 2nd, only when it is a Wednesday
     >>> iter = croniter('0 0 2w * 3', datetime(2025, 2, 1))
     >>> print(iter.get_next(datetime))   # 2025-04-02 00:00:00
+    >>> # last Friday of the month, only when it falls on the 25th to the 27th
+    >>> iter = croniter('0 0 25-27 * L5', datetime(2026, 1, 1))
+    >>> print(iter.get_next(datetime))   # 2026-02-27 00:00:00
 
 Vixie cron bug compatibility
 ----------------------------
@@ -447,6 +460,13 @@ Test for a match_range with (>=2.0.3)::
 
 The ``precision_in_seconds`` parameter is also available on ``match_range``.
 
+``match`` and ``match_range`` also accept UNIX timestamps (``float`` or ``int``)
+in place of the datetime arguments. They are read as UTC, like the ``start``
+and ``stop`` of ``croniter_range``::
+
+    >>> croniter.match("0 0 * * *", 1547424000)  # 2019-01-14 00:00:00 UTC
+    True
+
 Gaps between date matches
 =========================
 For performance reasons, croniter limits the amount of CPU cycles spent attempting to find the next match.
@@ -574,9 +594,9 @@ What they evaluate to depends on whether you supply hash_id: no hash_id correspo
     @hourly      0 * * * *    H * * * * H
     @daily       0 0 * * *    H H * * * H
     @weekly      0 0 * * 0    H H * * H H
-    @monthly     0 0 1 * *    H H H * * H
-    @yearly      0 0 1 1 *    H H H H * H
-    @annually    0 0 1 1 *    H H H H * H
+    @monthly     0 0 1 * *    H H H(1-28) * * H
+    @yearly      0 0 1 1 *    H H H(1-28) H * H
+    @annually    0 0 1 1 *    H H H(1-28) H * H
     ============ ============ ================
 
 Upgrading

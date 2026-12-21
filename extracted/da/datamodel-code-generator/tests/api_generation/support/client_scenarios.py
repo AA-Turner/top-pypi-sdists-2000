@@ -52,6 +52,7 @@ from tests.api_generation.scenarios.client_headers import headers, native_bounda
 from tests.api_generation.scenarios.client_held_extras import held_extras
 from tests.api_generation.scenarios.client_hooks import hooks
 from tests.api_generation.scenarios.client_item_streams import item_streams
+from tests.api_generation.scenarios.client_mapping_annotations import mapping_annotation_of_lists, mapping_annotations
 from tests.api_generation.scenarios.client_missing_sentinel import missing_members
 from tests.api_generation.scenarios.client_mock_transport import mock_transport
 from tests.api_generation.scenarios.client_multipart import (
@@ -81,6 +82,7 @@ from tests.api_generation.scenarios.client_pagination_count_values import (
 )
 from tests.api_generation.scenarios.client_pagination_counts import pagination_counts
 from tests.api_generation.scenarios.client_pagination_links import pagination_links
+from tests.api_generation.scenarios.client_pagination_null_body import pagination_null_body
 from tests.api_generation.scenarios.client_pagination_resume import pagination_resume
 from tests.api_generation.scenarios.client_pagination_sessions import pagination_auth, pagination_sessions
 from tests.api_generation.scenarios.client_pagination_targets import (
@@ -1010,6 +1012,7 @@ SCENARIOS: Final[dict[str, tuple[str, tuple[str, ...], Callable[[ModuleType, lis
     "pagination-exact-totals": ("pagination-counts", ("pydantic_v2.BaseModel",), pagination_exact_totals),
     "pagination-counts": ("pagination-counts", ("pydantic_v2.BaseModel",), pagination_counts),
     "pagination-links": ("pagination-links", ("pydantic_v2.BaseModel",), pagination_links),
+    "pagination-null-body": ("pagination-null-body", ("pydantic_v2.BaseModel",), pagination_null_body),
     "pagination-resume": ("pagination-resume", BACKENDS, pagination_resume),
     "polling": ("polling", ("pydantic_v2.BaseModel",), polling),
     "uploads": ("uploads", ("pydantic_v2.BaseModel",), uploads),
@@ -1139,6 +1142,12 @@ SCENARIOS: Final[dict[str, tuple[str, tuple[str, ...], Callable[[ModuleType, lis
     "allof-alias-members": ("allof-alias-members", _ALLOF_SITE_BACKENDS, allof_sites),
     "allof-read-through": ("allof-read-through", _ALLOF_SITE_BACKENDS, allof_sites),
     "allof-polymorphism-reused": ("allof-polymorphism-reused", _ALLOF_SITE_BACKENDS, allof_polymorphism),
+    "mapping-annotations": ("mapping-annotations", BACKENDS, mapping_annotations),
+    "mapping-annotation-of-lists": (
+        "mapping-annotation-of-lists",
+        ("pydantic_v2.BaseModel",),
+        mapping_annotation_of_lists,
+    ),
 }
 
 

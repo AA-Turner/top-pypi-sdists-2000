@@ -3,11 +3,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     iter,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use ahash::{AHashMap, AHashSet};
-use referencing::{Draft, Registry, Resolver, Retrieve, Uri};
+use referencing::{Draft, OpenApi, Registry, Resolver, Retrieve, Uri};
 use serde_json::Value;
 
 use crate::{
@@ -63,6 +63,7 @@ pub struct CanonicalizeOptions<'r> {
     pattern_options: PatternEngineOptions,
     draft: Option<Draft>,
     validate_formats: Option<bool>,
+    ignore_unknown_formats: bool,
 }
 
 impl<'r> CanonicalizeOptions<'r> {
@@ -110,6 +111,16 @@ impl<'r> CanonicalizeOptions<'r> {
     #[must_use]
     pub fn should_validate_formats(mut self, enabled: bool) -> Self {
         self.validate_formats = Some(enabled);
+        self
+    }
+
+    /// Set whether a `format` without a built-in check asserts nothing. Off by default.
+    ///
+    /// Left off, a custom check may reject any string under such a format, so a comparison that
+    /// depends on one stays undecided. Turn it on when nothing checks those formats.
+    #[must_use]
+    pub fn should_ignore_unknown_formats(mut self, enabled: bool) -> Self {
+        self.ignore_unknown_formats = enabled;
         self
     }
 
@@ -178,6 +189,94 @@ impl<'r> CanonicalizeOptions<'r> {
     {
         prepare(value, &self)
     }
+
+    /// Index an Open API document, to canonicalize any number of its Schema Objects.
+    ///
+    /// A reference to an `$id` or `$anchor` declared in one of its Schema Objects resolves.
+    ///
+    /// ```
+    /// use jsonschema::canonical::{options, Containment};
+    /// use serde_json::json;
+    ///
+    /// let document = json!({
+    ///     "openapi": "3.1.0",
+    ///     "components": {"schemas": {
+    ///         "Name": {"$anchor": "name", "type": "string"},
+    ///         "User": {"properties": {"name": {"$ref": "#name"}}}
+    ///     }}
+    /// });
+    /// let prepared = options()
+    ///     .with_base_uri("https://example.com/openapi.json")
+    ///     .prepare_openapi(&document)?;
+    /// let user = prepared.canonicalize_at("/components/schemas/User")?;
+    /// let expected = jsonschema::canonicalize(&json!({"properties": {"name": {"type": "string"}}}))?;
+    /// assert!(matches!(user.covers(&expected)?, Containment::Yes));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`CanonicalizationError::InvalidSchemaType`] when `document` is not an object, and the
+    /// errors of [`canonicalize`](Self::canonicalize) about references.
+    pub fn prepare_openapi<'a>(
+        self,
+        document: &'a Value,
+    ) -> Result<PreparedOpenApi<'a>, CanonicalizationError>
+    where
+        'r: 'a,
+    {
+        prepare_openapi(document, &self)
+    }
+}
+
+/// An Open API document indexed once, ready to canonicalize any number of its Schema Objects.
+///
+/// Built by [`CanonicalizeOptions::prepare_openapi`].
+pub struct PreparedOpenApi<'a> {
+    document: PreparedDocument<'a>,
+}
+
+impl PreparedOpenApi<'_> {
+    /// Canonicalize the schema at `pointer`, in the document's context.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`crate::canonicalize`], plus [`CanonicalizationError::PointerNotFound`] when
+    /// `pointer` names nothing and [`CanonicalizationError::OutsideSchemaObjects`] when it names
+    /// what is not in a Schema Object.
+    pub fn canonicalize_at(&self, pointer: &str) -> Result<CanonicalSchema, CanonicalizationError> {
+        let target = referencing::pointer(self.document.document, pointer)
+            .ok_or_else(|| CanonicalizationError::PointerNotFound(pointer.to_string()))?;
+        if !OpenApi::document(self.document.document).has_schema_object_at(pointer) {
+            return Err(CanonicalizationError::OutsideSchemaObjects(
+                pointer.to_string(),
+            ));
+        }
+        if !(target.is_boolean() || target.is_object()) {
+            return Err(CanonicalizationError::InvalidSchemaType(target.to_string()));
+        }
+        let resource = self.document.resource_of(pointer, target);
+        let draft = resource
+            .as_ref()
+            .map_or(self.document.draft, |(_, draft)| *draft);
+        validate_schema(draft, target, self.document.format_assertion)?;
+        self.document.reduce(target, resource)
+    }
+
+    /// A resolver for references written in the document, at its base URI.
+    ///
+    /// # Panics
+    ///
+    /// Never: an Open API document is always prepared with a registry.
+    #[must_use]
+    pub fn resolver(&self) -> Resolver<'_> {
+        let (registry, base_uri) = self
+            .document
+            .resolution
+            .as_ref()
+            .expect("an Open API document is prepared with a registry");
+        registry.resolver(base_uri.clone())
+    }
 }
 
 /// A document indexed once, ready to canonicalize any number of its subschemas.
@@ -190,18 +289,47 @@ pub struct PreparedDocument<'a> {
     validate_formats: bool,
     /// What the caller said about asserting `format`, if anything.
     format_assertion: Option<bool>,
+    ignore_unknown_formats: bool,
     // `None` when the draft is unknown: nothing resolves, and every selection stays verbatim.
     resolution: Option<(Registry<'a>, Uri<String>)>,
     regexes: SharedRegexes,
     /// The definition bodies the reads of this document have parsed so far, which its later reads
     /// reuse. Grown out of those reads, so a document read once pays nothing for it.
     seed: Mutex<Option<Arc<Seed>>>,
+    /// The address of every node of the document, which tells a definition written inside it from
+    /// a retrieved one whatever subschema a read selects.
+    nodes: OnceLock<AHashSet<usize>>,
+}
+
+impl<'a> PreparedDocument<'a> {
+    fn new(
+        document: &'a Value,
+        draft: Draft,
+        options: &CanonicalizeOptions<'_>,
+        resolution: Option<(Registry<'a>, Uri<String>)>,
+    ) -> Self {
+        Self {
+            document,
+            draft,
+            pattern_options: options.pattern_options,
+            validate_formats: options
+                .validate_formats
+                .unwrap_or_else(|| formats_are_assertions_by_default(draft)),
+            format_assertion: options.validate_formats,
+            ignore_unknown_formats: options.ignore_unknown_formats,
+            resolution,
+            regexes: SharedRegexes::default(),
+            seed: Mutex::new(None),
+            nodes: OnceLock::new(),
+        }
+    }
 }
 
 impl PreparedDocument<'_> {
     fn context(&self) -> CanonicalizationContext {
         CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
             .asserting_formats_as_told(self.format_assertion)
+            .ignoring_unknown_formats(self.ignore_unknown_formats)
             .sharing_regexes(Arc::clone(&self.regexes))
     }
 
@@ -385,6 +513,7 @@ impl PreparedDocument<'_> {
                 IntegerRule::of(self.draft),
                 self.pattern_options,
                 self.validate_formats,
+                self.ignore_unknown_formats,
                 Arc::new(DefinitionMap::new()),
                 Arc::new(BTreeSet::new()),
             )
@@ -448,7 +577,10 @@ impl PreparedDocument<'_> {
         let (inner, definitions, local) = (
             parsed.root,
             Arc::new(parsed.definitions),
-            Arc::new(parsed.local_definitions),
+            Arc::new(parsed.definition_origins.local(|| {
+                self.nodes
+                    .get_or_init(|| parse::node_addresses(self.document))
+            })),
         );
         Ok(CanonicalSchema::new(
             inner,
@@ -456,6 +588,7 @@ impl PreparedDocument<'_> {
             integers,
             self.pattern_options,
             self.validate_formats,
+            self.ignore_unknown_formats,
             definitions,
             local,
         ))
@@ -477,24 +610,11 @@ fn prepare<'a, 'r: 'a>(
             return Err(CanonicalizationError::InvalidSchemaType(other.to_string()))
         }
     }
-    let pattern_options = options.pattern_options;
     let draft = detect_draft(value, options.draft, options.registry)?;
     if draft == Draft::Unknown {
-        return Ok(PreparedDocument {
-            document: value,
-            draft,
-            pattern_options,
-            validate_formats: options.validate_formats.unwrap_or(false),
-            format_assertion: options.validate_formats,
-            resolution: None,
-            regexes: SharedRegexes::default(),
-            seed: Mutex::new(None),
-        });
+        return Ok(PreparedDocument::new(value, draft, options, None));
     }
-    let validate_formats = options
-        .validate_formats
-        .unwrap_or_else(|| formats_are_assertions_by_default(draft));
-    validate_schema(draft, value)?;
+    validate_schema(draft, value, options.validate_formats)?;
     let resource = draft.create_resource_ref(value);
     let base_uri = resolve_base_uri(options.base_uri.as_ref(), resource.id())?;
     let mut builder = match options.registry {
@@ -506,15 +626,42 @@ fn prepare<'a, 'r: 'a>(
     }
     let registry = builder.draft(draft).prepare()?;
     let base_uri = normalize_base_uri(&registry, &base_uri);
-    Ok(PreparedDocument {
-        document: value,
+    Ok(PreparedDocument::new(
+        value,
         draft,
-        pattern_options,
-        validate_formats,
-        format_assertion: options.validate_formats,
-        resolution: Some((registry, base_uri)),
-        regexes: SharedRegexes::default(),
-        seed: Mutex::new(None),
+        options,
+        Some((registry, base_uri)),
+    ))
+}
+
+/// Index an Open API document for reference resolution. Its Schema Objects are validated when
+/// they are canonicalized.
+fn prepare_openapi<'a, 'r: 'a>(
+    document: &'a Value,
+    options: &CanonicalizeOptions<'r>,
+) -> Result<PreparedOpenApi<'a>, CanonicalizationError> {
+    if !document.is_object() {
+        return Err(CanonicalizationError::InvalidSchemaType(
+            document.to_string(),
+        ));
+    }
+    let draft = options.draft.unwrap_or_default();
+    let base_uri = resolve_base_uri(options.base_uri.as_ref(), None)?;
+    let resource = OpenApi::document(document);
+    let mut builder = match options.registry {
+        Some(registry) => registry.add(base_uri.as_str(), resource)?,
+        None => Registry::new().add(base_uri.as_str(), resource)?,
+    };
+    if let Some(retriever) = &options.retriever {
+        builder = builder.retriever(Arc::clone(retriever));
+    }
+    if let Some(draft) = options.draft {
+        builder = builder.draft(draft);
+    }
+    let registry = builder.prepare()?;
+    let base_uri = normalize_base_uri(&registry, &base_uri);
+    Ok(PreparedOpenApi {
+        document: PreparedDocument::new(document, draft, options, Some((registry, base_uri))),
     })
 }
 

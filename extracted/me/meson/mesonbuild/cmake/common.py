@@ -58,7 +58,7 @@ blacklist_cmake_defs = [
 ]
 
 def cmake_is_debug(env: 'Environment') -> bool:
-    if 'b_vscrt' in env.coredata.optstore:
+    if OptionKey('b_vscrt') in env.coredata.optstore:
         is_debug = env.coredata.optstore.get_value_for('buildtype') == 'debug'
         if env.coredata.optstore.get_value_for('b_vscrt') in {'mdd', 'mtd'}:
             is_debug = True
@@ -137,10 +137,8 @@ def cmake_defines_to_args(raw: T.List[T.Dict[str, TYPE_var]], permissive: bool =
                 mlog.warning('  --> Ignoring this option')
                 continue
             if isinstance(val, (str, int, float)):
+                # FIXME: should bool use ON/OFF instead?
                 res += [f'-D{key}={val}']
-            elif isinstance(val, bool):
-                val_str = 'ON' if val else 'OFF'
-                res += [f'-D{key}={val_str}']
             else:
                 raise MesonException('Type "{}" of "{}" is not supported as for a CMake define value'.format(type(val).__name__, key))
 

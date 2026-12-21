@@ -12,7 +12,7 @@ import pytest
 
 from tests.capabilities import needs
 
-pytest.importorskip("fastapi")
+pytest.importorskip("fastapi")  # ruff: ignore[banned-api]
 
 from scripts.build_docs_examples import (
     CLIENT_HOWTO,
@@ -76,6 +76,7 @@ PUBLIC_MISSING = needs("public-missing-sentinel")
         pytest.param("nullable-force-optional", marks=PUBLIC_MISSING),
         pytest.param("nullable-parameters", marks=PUBLIC_MISSING),
         "nullable-parameters-31",
+        pytest.param("mapping-annotations", marks=PUBLIC_MISSING),
         "results",
         "nullable-results",
         pytest.param("nullable-results-3-0", marks=PUBLIC_MISSING),
@@ -156,6 +157,7 @@ def test_fastapi_server(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPat
         "required",
         "upper_alike",
         "overridden_containers",
+        "mapping_annotations",
         "ref_siblings",
         "ref_siblings_30",
         "ref_siblings_30_ignored",
@@ -165,23 +167,19 @@ def test_fastapi_server(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPat
     ],
 )
 def test_generated_client(case: str, tmp_path: Path) -> None:
-    """Generate a server and a client from one document, then call every operation of the server through the client."""
     assert_output(cross_report(case, tmp_path))
 
 
 @pytest.mark.parametrize("case", list(SCENARIOS))
 def test_fastapi_openapi(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Compose the served OpenAPI document of generated packages in applications of every shape."""
     assert_output(fastapi_openapi_report(case, tmp_path, monkeypatch))
 
 
 def test_fastapi_upstream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Close uploaded files and end parse errors and anyio cancellations as FastAPI and Starlette do."""
     assert_output(fastapi_upstream_report(tmp_path, monkeypatch))
 
 
 def test_text_charsets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use the selected Content-Type for both decoding requests and encoding responses."""
     assert_output(text_charsets(tmp_path, monkeypatch))
 
 
@@ -222,7 +220,6 @@ def test_text_charsets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_pydantic_codecs(source: str, cases: str, tmp_path: Path) -> None:
-    """Decode and encode native models through the generated FastAPI server."""
     assert_output(builtin_codec_report(CODECS / f"{source}.yaml", CODECS / f"{cases}.json", tmp_path, server=True))
 
 
@@ -232,7 +229,6 @@ def test_pydantic_codecs(source: str, cases: str, tmp_path: Path) -> None:
     ["pets-startup", pytest.param("pets-startup-dataclass", marks=PUBLIC_MISSING), "pets-startup-noalias"],
 )
 def test_pydantic_codec_startup(cases: str, tmp_path: Path) -> None:
-    """Start native server apps after the retained generated model substitutions."""
     assert_output(builtin_codec_startup_report(CODECS / "pets.yaml", CODECS / f"{cases}.json", tmp_path, server=True))
 
 
@@ -241,7 +237,6 @@ def test_pydantic_codec_startup(cases: str, tmp_path: Path) -> None:
 def test_docs_project(
     project: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Generate a documentation project from the pyproject.toml its guide shows, then run the project's own tests."""
     generated = generate_project(
         DOCS_PROJECTS / project, tmp_path / project, docs_project_arguments(project), monkeypatch, capsys
     )
@@ -256,7 +251,6 @@ def test_docs_project(
 def test_docs_tutorial_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Serve the tutorial with uvicorn and call it with the client generated from the same document."""
     server = generate_project(TUTORIAL, tmp_path / "server", docs_project_arguments("tutorial"), monkeypatch, capsys)
     with serve(server.root, "app.server.main:app") as url:
         client = generate_project(
@@ -272,7 +266,6 @@ def test_docs_tutorial_client(
 
 @PRESET
 def test_docs_client_howto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """Run the client how-to scripts against their stand-in API, then the tests of code that uses the client."""
     project = generate_project(
         CLIENT_HOWTO, tmp_path / "client-howto", docs_project_arguments("client-howto"), monkeypatch, capsys
     )
@@ -295,7 +288,6 @@ def test_fastapi_entrypoint(tmp_path: Path) -> None:
 
 
 def test_fastapi_readme_examples(tmp_path: Path) -> None:
-    """Run the test and router examples of the READMEs of an unsecured and a secured server as a reader copies them."""
     assert_output(readme_examples_report(tmp_path))
 
 
@@ -303,7 +295,6 @@ def test_fastapi_readme_examples(tmp_path: Path) -> None:
 def test_fastapi_run_commands(
     output: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Serve a server generated into a `src` layout with the commands its run notice prints, from the same directory."""
     monkeypatch.chdir(tmp_path)
     shutil.copy2(DATA / "generation_platform/fastapi/pets.yaml", tmp_path / "pets.yaml")
     capsys.readouterr()

@@ -80,7 +80,16 @@ impl RustyFile {
     /// bytes to read.
     #[pyo3(signature = (n_bytes=None))]
     pub fn read<'a>(&mut self, py: Python<'a>, n_bytes: Option<usize>) -> PyResult<Bound<'a, PyBytes>> {
-        read(self, py, n_bytes)
+        match n_bytes {
+            // The file may hold fewer than `n` bytes past the current position; like
+            // `io.FileIO.read`, return only what's there rather than zero-padding to `n`.
+            Some(n) => {
+                let mut buf = vec![];
+                (&mut self.inner).take(n as u64).read_to_end(&mut buf)?;
+                Ok(PyBytes::new(py, &buf))
+            }
+            None => read(self, py, None),
+        }
     }
     /// Read from the file in its current position, into a [`BytesType`](../enum.BytesType.html) object.
     pub fn readinto(&mut self, mut output: BytesType) -> PyResult<usize> {
@@ -497,7 +506,8 @@ impl RustyBuffer {
     #[pyo3(signature = (n_bytes=None))]
     pub fn read<'a>(&mut self, py: Python<'a>, n_bytes: Option<isize>) -> PyResult<Bound<'a, PyBytes>> {
         let n_bytes = n_bytes.map(|n| {
-            let remaining_bytes = self.inner.get_ref().len() - self.inner.position() as usize;
+            // The position may be past the end after a seek, leaving nothing to read.
+            let remaining_bytes = self.inner.get_ref().len().saturating_sub(self.inner.position() as usize);
             if n < 0 {
                 // negative, read all remaining bytes
                 remaining_bytes
@@ -531,6 +541,11 @@ impl RustyBuffer {
                         let msg = format!("Bad seek: cannot seek outside bounds of unowned buffer, tried to seek from start by {} which would place it outside of the buffer which has length of {}.", desired_idx, buf_len);
                         return Err(exceptions::PyIOError::new_err(msg));
                     }
+                }
+                if position < 0 {
+                    // `position as u64` would wrap around to a huge position.
+                    let msg = format!("invalid seek to a negative position: {}", position);
+                    return Err(exceptions::PyOSError::new_err(msg));
                 }
                 SeekFrom::Start(position as u64)
             }
@@ -585,6 +600,11 @@ impl RustyBuffer {
             self.ensure_resizable()?;
         }
         if let Storage::Owned(v) = self.inner.get_mut() {
+            if size > v.len() {
+                v.try_reserve(size - v.len()).map_err(|_| {
+                    exceptions::PyMemoryError::new_err(format!("cannot grow the buffer to {} bytes", size))
+                })?;
+            }
             v.resize(size, 0);
         }
         Ok(())
@@ -679,8 +699,8 @@ impl RustyBuffer {
 
 fn write<W: Write>(input: &mut BytesType, output: &mut W) -> std::io::Result<u64> {
     let result = match input {
-        BytesType::RustyBuffer(buf) => copy(&mut buf.borrow_mut().inner, output)?,
-        BytesType::RustyFile(data) => copy(&mut data.borrow_mut().inner, output)?,
+        BytesType::RustyBuffer(buf) => copy(&mut crate::borrow_mut(buf)?.inner, output)?,
+        BytesType::RustyFile(data) => copy(&mut crate::borrow_mut(data)?.inner, output)?,
         BytesType::PyBuffer(buf) => copy(buf, output)?,
     };
     Ok(result)
@@ -688,8 +708,9 @@ fn write<W: Write>(input: &mut BytesType, output: &mut W) -> std::io::Result<u64
 
 fn read<'a, R: Read>(reader: &mut R, py: Python<'a>, n_bytes: Option<usize>) -> PyResult<Bound<'a, PyBytes>> {
     match n_bytes {
+        // Callers pass at most the bytes remaining, so `n` is filled exactly.
         Some(n) => PyBytes::new_with(py, n, |buf| {
-            reader.read(buf)?;
+            reader.read_exact(buf)?;
             Ok(())
         }),
         None => {
@@ -737,6 +758,14 @@ impl Write for RustyBuffer {
         }
         match self.inner.get_mut() {
             Storage::Owned(v) => {
+                // Growing to a far position (after a seek) can need more memory than there is;
+                // raise MemoryError then, as io.BytesIO does, instead of aborting the process.
+                if end > v.len() {
+                    v.try_reserve(end - v.len()).map_err(|_| {
+                        let msg = format!("cannot grow the buffer to {} bytes", end);
+                        std::io::Error::other(exceptions::PyMemoryError::new_err(msg))
+                    })?;
+                }
                 let mut cursor = Cursor::new(v);
                 cursor.set_position(position);
                 cursor.write_all(buf)?;

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, TypeAlias, final
 from typing_extensions import Self, assert_never
 
 from datamodel_code_generator import _constraint_applicability as _applicability
+from datamodel_code_generator._json_pointer import document_part
 from datamodel_code_generator._records import record
 from datamodel_code_generator.model._decisions.enum_kind import is_literal_kind, is_tag_kind, literal_value_kind
 
@@ -98,54 +99,6 @@ if TYPE_CHECKING:
         def path_segment(self) -> str:
             """Return the last segment of the variant's schema path."""
 
-
-__all__ = [
-    "PYDANTIC_SCALAR_KINDS",
-    "SCALAR_TAG_TYPES",
-    "EnumTagMembers",
-    "EnumTagRule",
-    "FieldTag",
-    "FieldTagRule",
-    "FieldTagSite",
-    "MappingPath",
-    "MappingPathKey",
-    "MappingPathRule",
-    "ScalarTagKind",
-    "StructTagClash",
-    "TagFieldMatch",
-    "TagIdentity",
-    "TagValue",
-    "VariantTagRule",
-    "VariantTagSource",
-    "VariantTags",
-    "distinct_tags",
-    "enum_tag_as_values",
-    "enum_tag_literal",
-    "enum_tag_members",
-    "field_source_name",
-    "field_tag",
-    "is_tag_value",
-    "mapped_tags",
-    "mapping_key_tag",
-    "mapping_path_keys",
-    "redeclared_tag_field",
-    "same_tag",
-    "same_tags",
-    "schema_path_keys",
-    "struct_discriminator_tag",
-    "struct_tag_clash",
-    "struct_tag_conflicts",
-    "struct_tag_field",
-    "struct_tag_options",
-    "struct_tag_refused",
-    "struct_union_refusal",
-    "tag_field_kept",
-    "tag_field_matches",
-    "tag_key",
-    "tagged_union_discriminator",
-    "union_tag_values",
-    "variant_tags",
-]
 
 TagValue: TypeAlias = str | int | bool
 """A value a ``Literal`` tag holds."""
@@ -349,7 +302,6 @@ class EnumTagMembers:
 
 
 def field_source_name(*, name: str | None, original_name: str | None, alias: str | None) -> str | None:
-    """Return the name the document gives a field: its original name, else its alias, else its Python name."""
     return original_name if original_name is not None else alias or name
 
 
@@ -480,7 +432,6 @@ def variant_tags(source: VariantTagSource, facts: VariantTagFacts, /) -> Variant
 
 
 def _named_tags(facts: VariantTagFacts) -> VariantTags:
-    """Return the tag of the model reuse replaced, else the one an inline variant inherits, else the path segment."""
     if (reused := facts.reused_tag()) is not None:
         return VariantTags((reused,), "reused-schema-field")
     if (inline := facts.inline_tag()) is not None:
@@ -554,7 +505,6 @@ class MappingPath(str):  # noqa: FURB189 - it must be a str wherever a mapping p
     located: str | None
 
     def __new__(cls, path: str, located: str | None = None) -> Self:
-        """Return the path, text as written, with the location it names."""
         self = super().__new__(cls, path)
         self.located = located
         return self
@@ -582,7 +532,7 @@ def schema_path_keys(schema_path: str, /) -> tuple[MappingPathKey, ...]:
     Its path relative to the document is that of its file with the dot segments removed (``_without_dot_segments``),
     also without its first segment; its location is the schema path itself, which is relative to the base of the parse.
     """
-    relative = _without_dot_segments(schema_path[: schema_path.find("#")])
+    relative = _without_dot_segments(document_part(schema_path))
     return (
         ("name", schema_path.rsplit("/", 1)[-1]),
         ("schema", schema_path.rsplit("#/", maxsplit=1)[-1]),

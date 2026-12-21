@@ -75,16 +75,6 @@ if TYPE_CHECKING:
         _StructureState,
     )
 
-__all__ = [
-    "FINALIZE_SEGMENTS",
-    "MODULE_BODY",
-    "MODULE_FORWARD_REFERENCE_ASSIGNMENT",
-    "MODULE_RENDER_PREPARATION_BODY",
-    "PIPELINE",
-    "STRUCTURE_BODY",
-    "PipelineHost",
-]
-
 
 class PipelineHost(
     settle.SettleHost[Any],
@@ -187,7 +177,6 @@ def _same_state(state: _FinalizeState[Any]) -> _FinalizeState[Any]:
 
 
 def _writes_unique_sets_in_modules(parser: PipelineHost, _: object) -> bool:
-    """Return whether the module passes write the uniqueItems sets: --use-unique-items-as-set, not by value."""
     return parser.use_unique_items_as_set and not parser.use_unique_items_as_set_by_value
 
 
@@ -655,7 +644,6 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                     self,
                     run,
                     use_deferred_annotations=run.config.use_deferred_annotations,
-                    bases_in_other_modules=self.untrusted_input,
                 ),
                 when=lambda self, _: modules.renames_hiding_fields(self),
             ),

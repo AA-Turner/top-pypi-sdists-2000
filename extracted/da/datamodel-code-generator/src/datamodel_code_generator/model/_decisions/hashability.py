@@ -30,25 +30,6 @@ if TYPE_CHECKING:
 
     from datamodel_code_generator._python_type_annotation import PythonTypeExpr
 
-__all__ = [
-    "HashClassFacts",
-    "SetItemFacts",
-    "SetItemHash",
-    "ValueHashFacts",
-    "ValueHashItem",
-    "class_set_item_hash",
-    "dict_key_takes_root_type",
-    "every_value_hashes",
-    "field_value_hashes",
-    "frozen_by_config",
-    "hashes_by_value",
-    "keeps_builtin_hash",
-    "python_type_value_hash",
-    "set_items_can_hash",
-    "set_items_may_keep_builtin_hash",
-    "value_hashes",
-]
-
 SetItemHash: TypeAlias = Literal["value", "identity", "never", "alias"]
 """How the instances of a model class hash as set items: by the values of their fields (a frozen class that compares
 by value), by identity (``eq=False``, class code of its own, the hash a Pydantic class takes as a set item), never (a
@@ -180,7 +161,6 @@ class ValueHashItem:
 
 
 def every_value_hashes(item: ValueHashItem) -> bool:
-    """Return whether every value of an item type hashes consistently with equality."""
     return item.hashes if item.members is None else all(map(every_value_hashes, item.members))
 
 
@@ -227,7 +207,6 @@ def python_type_value_hash(expression: PythonTypeExpr) -> ValueHashItem:
 
 
 def hashes_by_value(class_hash: SetItemHash, field_values: Iterable[bool]) -> bool:
-    """Return whether the instances of a model hash by value: its class does and every value of its fields does."""
     return class_hash == "value" and all(field_values)
 
 
@@ -288,7 +267,6 @@ def field_value_hashes(
 
 
 def value_hashes(facts: ValueHashFacts) -> bool:
-    """Return whether the values validated for a data type hash as builtin values."""
     if facts.container or facts.opaque:
         return False
     if facts.python_type is not None:

@@ -82,24 +82,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import ModelResolver, Reference
     from datamodel_code_generator.types import DataType
 
-__all__ = [
-    "StructureHost",
-    "alias_fieldless_children_of_root_aliases",
-    "apply_forced_invalid_dotted_stdout_repair",
-    "apply_reuse_model_tree_scope",
-    "build_structure",
-    "configure_code_formatter",
-    "delete_duplicate_models",
-    "detect_standard_generation_templates",
-    "get_module_directory",
-    "group_models_by_module",
-    "rename_submodules_hidden_by_classes",
-    "replace_duplicate_name_in_module",
-    "reset_collapsed_reuse_state",
-    "resolve_module_circular_imports",
-    "snapshot_union_tags",
-]
-
 
 class StructureHost(
     RecursionFactsHost,
@@ -601,7 +583,6 @@ def validate_shared_module_name(
     parser: StructureHost,
     module_models: list[tuple[tuple[str, ...], list[DataModel]]],
 ) -> None:
-    """Validate that the shared module name doesn't conflict with existing modules."""
     shared_module = parser.shared_module_name
     existing_module_names = {module[0] for module, _ in module_models if module}
     if shared_module in existing_module_names:
@@ -649,8 +630,8 @@ def create_shared_module_from_duplicates(  # noqa: PLR0912
     inherits = parser.data_model_type.SUPPORTS_TREE_SCOPE_REUSE_MODEL_INHERITANCE
     updated_models: list[DataModel] = []
 
-    module_models_sets: dict[tuple[str, ...], set[DataModel]] = {
-        module: set(models) for module, models in module_models
+    module_by_model: dict[DataModel, tuple[str, ...]] = {
+        model: module for module, models in module_models for model in models
     }
     models_to_remove: dict[tuple[str, ...], set[DataModel]] = defaultdict(set)
     seeded = {module for merge in parser._import_cycle_seeds.merges for module in merge}
@@ -663,8 +644,9 @@ def create_shared_module_from_duplicates(  # noqa: PLR0912
         return [*shared_models, *(model for _, listed in module_models for model in listed)]
 
     for duplicate_module, duplicate_model, _, canonical_model in duplicates:
-        listed_models = module_models_sets.get(duplicate_module, ())
-        if duplicate_model not in listed_models:  # pragma: no cover - invariant: a duplicate is listed in its module
+        if (  # pragma: no cover - invariant: a duplicate is listed in its module
+            module_by_model.get(duplicate_model) != duplicate_module
+        ):
             msg = f"Duplicate model {duplicate_model.name} not found in module {duplicate_module}"
             raise RuntimeError(msg)
 
@@ -680,13 +662,12 @@ def create_shared_module_from_duplicates(  # noqa: PLR0912
             updated_models.append(updated)
 
     for canonical in canonical_models_seen:
-        for module, models_set in module_models_sets.items():
-            if canonical in models_set:
-                models_to_remove[module].add(canonical)
-                break
-        else:  # pragma: no cover - invariant: a canonical model is listed in a module
+        if (  # pragma: no cover - invariant: a canonical model is listed in a module
+            module := module_by_model.get(canonical)
+        ) is None:
             msg = f"Canonical model {canonical.name} not found in any module"
             raise RuntimeError(msg)
+        models_to_remove[module].add(canonical)
 
     for module, models in module_models:
         to_remove = models_to_remove.get(module)
@@ -712,7 +693,6 @@ def reuse_model_tree_scope(
     module_models: list[tuple[tuple[str, ...], list[DataModel]]],
     module_split_mode: ModuleSplitMode | None,
 ) -> tuple[tuple[str, ...], list[DataModel]] | None:
-    """Deduplicate models across all modules, placing shared models in shared.py."""
     duplicates = find_duplicate_models_across_modules(parser, module_models)
     if parser._reuse_groups.typed_map_values:
         duplicates = replace_typed_map_value_duplicates(parser, module_models, duplicates)
@@ -1006,12 +986,10 @@ def resolve_circular_imports(  # noqa: PLR0914
 
 
 def group_models_by_module(parser: StructureHost, state: _StructureState) -> None:
-    """Group the sorted models into output modules and index them."""
     _group_models_by_module(parser, state, state.sorted_data_models.values())
 
 
 def reset_collapsed_reuse_state(parser: StructureHost, _state: _StructureState) -> None:
-    """Forget the models reuse merged or collapsed reuse removed, and the root models deduplication dropped, before."""
     parser._collapsed_reuse_unions.clear()
     parser._merged_duplicates.clear()
     parser._collapsed_reuse_users.clear()
@@ -1019,7 +997,6 @@ def reset_collapsed_reuse_state(parser: StructureHost, _state: _StructureState) 
 
 
 def snapshot_union_tags(parser: StructureHost, state: _StructureState) -> None:
-    """Record the tags of each discriminated union before reuse merges any model."""
     parser._tag_plan.reuse_snapshot = (
         {model: tags for _, models in state.module_models for model in models if (tags := declared_union_tags(model))}
         if parser.reuse_model
@@ -1101,7 +1078,6 @@ def alias_fieldless_children_of_root_aliases(parser: StructureHost, state: _Stru
 
 
 def apply_forced_invalid_dotted_stdout_repair(parser: StructureHost, state: _StructureState) -> None:
-    """Apply the repair of invalid dotted stdout modules, and group the models again when it applied."""
     if not parser._apply_forced_invalid_dotted_stdout_repair(state.module_models, state.module_split_mode):
         return
     _regroup_live_models(parser, state, (model for _, models in state.module_models for model in models))
@@ -1223,7 +1199,6 @@ def rename_submodules_hidden_by_classes(parser: StructureHost, state: _Structure
 
 
 def apply_reuse_model_tree_scope(parser: StructureHost, state: _StructureState) -> None:
-    """Move the duplicates of tree-scope reuse into a shared module first in the module list."""
     if not (shared_module_entry := reuse_model_tree_scope(parser, state.module_models, state.module_split_mode)):
         return
     state.module_models.insert(0, shared_module_entry)
@@ -1232,7 +1207,6 @@ def apply_reuse_model_tree_scope(parser: StructureHost, state: _StructureState) 
 
 
 def resolve_module_circular_imports(parser: StructureHost, state: _StructureState) -> None:
-    """Break the import cycles between modules."""
     module_models, internal_modules, forwarder_map = resolve_circular_imports(
         parser, state.module_models, state.all_exports_scope
     )
@@ -1282,7 +1256,6 @@ def configure_code_formatter(
 
 
 def detect_standard_generation_templates(parser: StructureHost, run: StructuredRun[ConfigT]) -> None:
-    """Decide whether the run renders with the standard templates and the builtin formatter only."""
     parser._uses_standard_generation_templates = bool(
         (code_formatter := run.config.code_formatter)
         and code_formatter.use_builtin_formatter

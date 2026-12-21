@@ -1,17 +1,18 @@
 //! Containment queries over canonical IR nodes.
-use std::{cell::RefCell, sync::Arc};
+use std::{cell::RefCell, mem, sync::Arc};
 
-use ahash::AHashMap;
+use ahash::{AHashMap, AHashSet};
 
 use crate::canonical::{
     algebra,
     context::CanonicalizationContext,
     ir::{
-        ArrayLeaf, BoundCardinality, LengthBounds, ObjectLeaf, ObjectViolation, Schema, SchemaKind,
-        Verdict,
+        ArrayLeaf, BoundCardinality, LengthBounds, ObjectLeaf, ObjectViolation, PropertyMap,
+        Schema, SchemaKind, Verdict,
     },
     negate,
     rename::{self, Replacement},
+    DefinitionMap,
 };
 
 /// Intersections negating the copy of one target may spend. A negation that needs more is rarely
@@ -21,6 +22,427 @@ const NEGATED_TARGET_BUDGET: u64 = 512;
 /// Intersections one proof under assumption may spend, nested proofs included. A nested result
 /// holds only under its assumption and is recomputed in every scope; past this the proof gives up.
 const PROOF_BUDGET: u64 = 500;
+
+/// Intersections one proof over a pair of parts may spend. A part is a leaf or a small union; a
+/// pair that needs more is left to the comparison of the two whole schemas.
+const PART_PROOF_BUDGET: u64 = 500;
+
+/// Pairs of parts one proof in step may compare before it gives up.
+const PARTS_IN_STEP: usize = 4096;
+
+/// Pairs of branches one proof in step may read across the unions it compares.
+const BRANCH_PAIRS_IN_STEP: usize = 1 << 20;
+
+/// Steps down from the root, through a pointer, a branch, a property or the elements, before a
+/// proof in step gives up: the bound ends a walk over two targets that hold themselves in place.
+const STEPS_DOWN: usize = 32;
+
+/// The names of two targets a proof in step is comparing, with the number of properties and
+/// elements passed on the way to them.
+struct OpenedPair<'a> {
+    outer: &'a Arc<str>,
+    inner: &'a Arc<str>,
+    passed: usize,
+}
+
+/// The names of two targets, the first proven to cover the second.
+#[derive(PartialEq, Eq, Hash)]
+struct ProvenPair<'a> {
+    outer: &'a Arc<str>,
+    inner: &'a Arc<str>,
+}
+
+/// A node with the name of the last target read to reach it.
+pub(crate) struct Followed<'a> {
+    pub(crate) node: &'a Schema,
+    pub(crate) name: Option<&'a Arc<str>>,
+}
+
+/// The node a chain of pointers ends at. A pointer naming no target stays.
+pub(crate) fn follow<'a>(mut node: &'a Schema, definitions: &'a DefinitionMap) -> Followed<'a> {
+    let mut name = None;
+    // A chain longer than the map holds a cycle.
+    for _ in 0..=definitions.len() {
+        let SchemaKind::Reference(uri) = node.kind() else {
+            break;
+        };
+        let Some(target) = definitions.get(uri) else {
+            break;
+        };
+        name = Some(uri);
+        node = target;
+    }
+    Followed { node, name }
+}
+
+/// Whether `branches` hold `branch`, told by the hash each node keeps before the two are read.
+pub(crate) fn held_among(branches: &[Schema], branch: &Schema) -> bool {
+    branches
+        .iter()
+        .any(|held| held.cached_hash() == branch.cached_hash() && held == branch)
+}
+
+/// State of one containment proof walking both sides in step.
+struct ProofInStep<'a> {
+    definitions: &'a DefinitionMap,
+    ctx: &'a CanonicalizationContext,
+    opened: Vec<OpenedPair<'a>>,
+    /// The lowest position in `opened` of a pair assumed since the last pair in `opened` was
+    /// pushed.
+    lowest_assumed: usize,
+    /// Pairs proven without assuming a pair compared further up.
+    proven: AHashSet<ProvenPair<'a>>,
+    passed: usize,
+    left: usize,
+    branch_pairs_left: usize,
+    depth: usize,
+}
+
+/// Whether `outer` accepts every value `inner` accepts, proven on the parts the two hold in the
+/// same places: a keyword that accepts more values when its subschema does keeps the containment
+/// of its subschemas. `false` proves nothing.
+// e.g.  outer {"items": {"anyOf": [{"$ref": "#/$defs/a"}, {"$ref": "#/$defs/b"}]}}
+//       inner {"items": {"anyOf": [{"$ref": "#/$defs/a"}, {"$ref": "#/$defs/c"}]}}
+//       =>  true where `b` covers `c`
+pub(crate) fn covers_in_step(
+    outer: &Schema,
+    inner: &Schema,
+    definitions: &DefinitionMap,
+    ctx: &CanonicalizationContext,
+) -> bool {
+    let mut proof = ProofInStep {
+        definitions,
+        ctx,
+        opened: Vec::new(),
+        lowest_assumed: usize::MAX,
+        proven: AHashSet::new(),
+        passed: 0,
+        left: PARTS_IN_STEP,
+        branch_pairs_left: BRANCH_PAIRS_IN_STEP,
+        depth: 0,
+    };
+    proof.covers(outer, inner)
+}
+
+impl<'a> ProofInStep<'a> {
+    /// Whether `outer` covers `inner`, within the pairs and the depth the proof has left.
+    fn covers(&mut self, outer: &'a Schema, inner: &'a Schema) -> bool {
+        if outer == inner {
+            return true;
+        }
+        let Some(left) = self.left.checked_sub(1) else {
+            return false;
+        };
+        self.left = left;
+        if self.depth == STEPS_DOWN {
+            return false;
+        }
+        self.depth += 1;
+        let covers = self.covers_below(outer, inner);
+        self.depth -= 1;
+        covers
+    }
+
+    /// Compare the nodes the two name, assuming the containment of a pair of targets while the
+    /// proof is on a part of the value the pair was first asked about, and taking a pair proven
+    /// earlier as proven.
+    fn covers_below(&mut self, outer: &'a Schema, inner: &'a Schema) -> bool {
+        let outer = follow(outer, self.definitions);
+        let inner = follow(inner, self.definitions);
+        if outer.node == inner.node {
+            return true;
+        }
+        let Some((outer_name, inner_name)) = outer.name.zip(inner.name) else {
+            return self.covers_parts(outer.node, inner.node);
+        };
+        let pair = ProvenPair {
+            outer: outer_name,
+            inner: inner_name,
+        };
+        if self.proven.contains(&pair) {
+            return true;
+        }
+        // The pair is being compared further up. Reached again past a property or an element, it
+        // is asked about a proper part of the value, where the containment holds by induction on
+        // the value; reached in place, it would only justify itself.
+        if let Some(position) = self
+            .opened
+            .iter()
+            .position(|opened| opened.outer == outer_name && opened.inner == inner_name)
+        {
+            if self.opened[position].passed < self.passed {
+                self.lowest_assumed = self.lowest_assumed.min(position);
+                return true;
+            }
+            return false;
+        }
+        let position = self.opened.len();
+        self.opened.push(OpenedPair {
+            outer: outer_name,
+            inner: inner_name,
+            passed: self.passed,
+        });
+        let assumed_before = mem::replace(&mut self.lowest_assumed, usize::MAX);
+        let covers = self.covers_parts(outer.node, inner.node);
+        self.opened.pop();
+        // A containment that assumed no pair compared further up holds wherever the pair is
+        // reached again; one that did holds only inside the comparison of that pair.
+        if covers && self.lowest_assumed >= position {
+            self.proven.insert(pair);
+        }
+        self.lowest_assumed = self.lowest_assumed.min(assumed_before);
+        covers
+    }
+
+    /// Compare what the two nodes hold in the same places, then the two as wholes.
+    fn covers_parts(&mut self, outer: &'a Schema, inner: &'a Schema) -> bool {
+        // Pairs of kinds: every pair not listed is left to the proof on the two nodes.
+        #[allow(clippy::wildcard_enum_match_arm)]
+        let in_step = match (outer.kind(), inner.kind()) {
+            (SchemaKind::Object(this), SchemaKind::Object(other)) => {
+                self.object_covers(this.get(), other.get())
+            }
+            (SchemaKind::Array(this), SchemaKind::Array(other)) => {
+                self.array_covers(this.get(), other.get())
+            }
+            (SchemaKind::AnyOf(these), SchemaKind::AnyOf(others)) => {
+                self.some_branch_covers_each(these.as_slice(), others.as_slice())
+            }
+            // Exactly one branch accepts a value the `oneOf` accepts, so its branches hold it.
+            (SchemaKind::AnyOf(these), SchemaKind::OneOf(others)) => {
+                self.some_branch_covers_each(these.as_slice(), others)
+            }
+            (SchemaKind::AnyOf(these), _) => these
+                .as_slice()
+                .iter()
+                .any(|branch| self.covers(branch, inner)),
+            // No two branches of `outer` share a value, so it accepts what their union does; or
+            // the branches the two do not share never decide a value.
+            (SchemaKind::OneOf(these), SchemaKind::OneOf(others)) => {
+                (self.branches_share_no_value(outer, these.len())
+                    && self.some_branch_covers_each(these, others))
+                    || self.differing_branches_never_match_alone(these, others)
+            }
+            (SchemaKind::OneOf(these), SchemaKind::AnyOf(others)) => {
+                self.branches_share_no_value(outer, these.len())
+                    && self.some_branch_covers_each(these, others.as_slice())
+            }
+            (SchemaKind::OneOf(these), _) => {
+                self.branches_share_no_value(outer, these.len())
+                    && these.iter().any(|branch| self.covers(branch, inner))
+            }
+            // Each requirement of `outer` holds for a value meeting one requirement of `inner`.
+            (SchemaKind::AllOf(these), SchemaKind::AllOf(others)) => {
+                these.as_slice().iter().all(|conjunct| {
+                    others
+                        .as_slice()
+                        .iter()
+                        .any(|counterpart| self.covers(conjunct, counterpart))
+                })
+            }
+            (SchemaKind::AllOf(these), _) => these
+                .as_slice()
+                .iter()
+                .all(|conjunct| self.covers(conjunct, inner)),
+            (_, SchemaKind::AllOf(others)) => others
+                .as_slice()
+                .iter()
+                .any(|counterpart| self.covers(outer, counterpart)),
+            (_, SchemaKind::AnyOf(others)) => others
+                .as_slice()
+                .iter()
+                .all(|branch| self.covers(outer, branch)),
+            (_, SchemaKind::OneOf(others)) => {
+                others.iter().all(|branch| self.covers(outer, branch))
+            }
+            _ => false,
+        };
+        in_step || self.proves(outer, inner)
+    }
+
+    /// Whether the proof on the two nodes as wholes holds within its allowance.
+    fn proves(&self, outer: &Schema, inner: &Schema) -> bool {
+        let ((verdict, inexact), outgrew) = self.ctx.capped(PART_PROOF_BUDGET, || {
+            self.ctx.probe(|| covers(outer, inner, self.ctx))
+        });
+        verdict == Verdict::Accepts && !inexact && !outgrew
+    }
+
+    /// Whether no two branches of the `oneOf` share a value, decided within the allowance.
+    fn branches_share_no_value(&mut self, one_of: &Schema, branches: usize) -> bool {
+        if !self.reads_branch_pairs(branches, branches) {
+            return false;
+        }
+        let (apart, outgrew) = self.ctx.capped(PART_PROOF_BUDGET, || {
+            algebra::union_branches(one_of, self.ctx).is_some()
+        });
+        apart && !outgrew
+    }
+
+    /// Whether each of `inner` is a branch of `outer` or lies inside one.
+    fn some_branch_covers_each(&mut self, outer: &'a [Schema], inner: &'a [Schema]) -> bool {
+        if !self.reads_branch_pairs(outer.len(), inner.len()) {
+            return false;
+        }
+        let only_inner: Vec<&Schema> = inner
+            .iter()
+            .filter(|branch| !held_among(outer, branch))
+            .collect();
+        let only_outer: Vec<&Schema> = outer
+            .iter()
+            .filter(|branch| !held_among(inner, branch))
+            .collect();
+        only_inner.iter().enumerate().all(|(index, branch)| {
+            // Two versions of one union keep their branches in step, so the search starts beside
+            // the branch, and reads the branches both sides hold last.
+            (0..only_outer.len())
+                .map(|offset| only_outer[(index + offset) % only_outer.len()])
+                .chain(
+                    outer
+                        .iter()
+                        .filter(|candidate| held_among(inner, candidate)),
+                )
+                .any(|candidate| {
+                    !algebra::pinned_apart(candidate, branch) && self.covers(candidate, branch)
+                })
+        })
+    }
+
+    /// Whether the two `oneOf`s accept the same values because each branch only one of them holds
+    /// lies inside two branches both hold: a value it accepts matches those two as well, so it is
+    /// never the single match, and taking it away changes no value's verdict.
+    // e.g.  outer oneOf [{"type": "object"},
+    //                    {"type": "object", "required": ["a"]},
+    //                    {"type": "object", "required": ["a", "b"]}]
+    //       inner the same with "required": ["a", "b", "c"] in the last branch
+    //       =>  true, both accept the objects without `a`
+    fn differing_branches_never_match_alone(
+        &mut self,
+        outer: &'a [Schema],
+        inner: &'a [Schema],
+    ) -> bool {
+        if !self.reads_branch_pairs(outer.len(), inner.len()) {
+            return false;
+        }
+        // Each inner branch takes one equal outer branch, so a branch written twice is held twice.
+        let mut taken = vec![false; outer.len()];
+        let mut only_inner = Vec::new();
+        for branch in inner {
+            let equal = outer.iter().enumerate().position(|(index, held)| {
+                !taken[index] && held.cached_hash() == branch.cached_hash() && held == branch
+            });
+            match equal {
+                Some(index) => taken[index] = true,
+                None => only_inner.push(branch),
+            }
+        }
+        let shared: Vec<&Schema> = outer
+            .iter()
+            .zip(&taken)
+            .filter_map(|(branch, taken)| taken.then_some(branch))
+            .collect();
+        let differing: Vec<&Schema> = outer
+            .iter()
+            .zip(&taken)
+            .filter_map(|(branch, taken)| (!taken).then_some(branch))
+            .chain(only_inner)
+            .collect();
+        if shared.len() < 2 || !self.reads_branch_pairs(differing.len(), shared.len()) {
+            return false;
+        }
+        differing.into_iter().all(|branch| {
+            shared
+                .iter()
+                .copied()
+                .filter(|candidate| {
+                    !algebra::pinned_apart(candidate, branch) && self.covers(candidate, branch)
+                })
+                .nth(1)
+                .is_some()
+        })
+    }
+
+    /// Whether `outer` covers `inner` once each property it holds a wider schema for takes the
+    /// schema `inner` gives it: `outer` accepts whatever that object schema accepts.
+    fn object_covers(&mut self, outer: &'a ObjectLeaf, inner: &'a ObjectLeaf) -> bool {
+        let mut narrowed = false;
+        let mut properties = Vec::with_capacity(outer.properties.len());
+        for (key, child) in outer.properties.as_slice() {
+            let counterpart = inner
+                .properties
+                .get(key)
+                .filter(|counterpart| *counterpart != child);
+            match counterpart {
+                Some(counterpart) if self.in_part(|proof| proof.covers(child, counterpart)) => {
+                    narrowed = true;
+                    properties.push((Arc::clone(key), counterpart.clone()));
+                }
+                Some(_) | None => properties.push((Arc::clone(key), child.clone())),
+            }
+        }
+        if !narrowed {
+            return false;
+        }
+        let narrowed = ObjectLeaf {
+            properties: PropertyMap::from_sorted(properties),
+            ..outer.clone()
+        };
+        if narrowed == *inner {
+            return true;
+        }
+        let ((narrowed, inner), inexact) = self.ctx.probe(|| {
+            (
+                algebra::object_leaf(narrowed, self.ctx),
+                algebra::object_leaf(inner.clone(), self.ctx),
+            )
+        });
+        !inexact && self.proves(&narrowed, &inner)
+    }
+
+    /// As for an object, over the schema both give the elements.
+    fn array_covers(&mut self, outer: &'a ArrayLeaf, inner: &'a ArrayLeaf) -> bool {
+        let (Some(items), Some(counterpart)) = (&outer.items, &inner.items) else {
+            return false;
+        };
+        if items == counterpart || !self.in_part(|proof| proof.covers(items, counterpart)) {
+            return false;
+        }
+        let narrowed = ArrayLeaf {
+            items: Some(counterpart.clone()),
+            ..outer.clone()
+        };
+        if narrowed == *inner {
+            return true;
+        }
+        let ((narrowed, inner), inexact) = self.ctx.probe(|| {
+            (
+                algebra::array_leaf(narrowed, self.ctx),
+                algebra::array_leaf(inner.clone(), self.ctx),
+            )
+        });
+        !inexact && self.proves(&narrowed, &inner)
+    }
+
+    /// Whether the proof may still read every pair of branches of two unions of these sizes.
+    fn reads_branch_pairs(&mut self, first: usize, second: usize) -> bool {
+        let Some(left) = self
+            .branch_pairs_left
+            .checked_sub(first.saturating_mul(second))
+        else {
+            return false;
+        };
+        self.branch_pairs_left = left;
+        true
+    }
+
+    /// Run `proof` on a part of the value: under a property or among the elements.
+    fn in_part(&mut self, proof: impl FnOnce(&mut Self) -> bool) -> bool {
+        self.passed += 1;
+        let covers = proof(self);
+        self.passed -= 1;
+        covers
+    }
+}
 
 /// Whether `outer` accepts every value `inner` accepts.
 ///

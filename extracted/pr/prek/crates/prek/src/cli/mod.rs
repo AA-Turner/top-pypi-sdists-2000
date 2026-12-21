@@ -14,6 +14,7 @@ use crate::config::{HideStatus, HookType, Language, Stage};
 use crate::fs::expand_tilde;
 
 mod cache_clean;
+mod cache_config_hash;
 mod cache_gc;
 mod cache_size;
 mod completion;
@@ -35,6 +36,7 @@ mod validate;
 mod yaml_to_toml;
 
 pub(crate) use cache_clean::cache_clean;
+pub(crate) use cache_config_hash::cache_config_hash;
 pub(crate) use cache_gc::{GcMode, cache_gc};
 pub(crate) use cache_size::cache_size;
 pub(crate) use completion::generate_shell_completion;
@@ -278,6 +280,10 @@ pub(crate) enum Command {
     /// Uninstall prek Git hooks.
     Uninstall(UninstallArgs),
     /// Validate prek configuration files.
+    ///
+    /// Checks local, builtin, and meta hooks, and remote hooks whose configured
+    /// revision is already cached. Use `--full` to check every configured hook.
+    /// Validation does not install hook environments or run hooks.
     ValidateConfig(ValidateConfigArgs),
     /// Validate pre-commit hook manifests (`.pre-commit-hooks.yaml`).
     ValidateManifest(ValidateManifestArgs),
@@ -927,6 +933,9 @@ pub(crate) struct ValidateConfigArgs {
     /// The path to the configuration file.
     #[arg(value_name = "CONFIG")]
     pub(crate) configs: Vec<PathBuf>,
+    /// Validate all configured hooks, cloning any missing repository revisions.
+    #[arg(long)]
+    pub(crate) full: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1183,6 +1192,9 @@ pub(crate) struct YamlToTomlArgs {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum CacheCommand {
+    /// Compute the configuration hash for prek-action using the arguments to `prek run`.
+    #[command(hide = true)]
+    ConfigHash(Box<RunArgs>),
     /// Show the location of the prek cache.
     Dir,
     /// Remove unused cached repositories, hook environments, and other data.

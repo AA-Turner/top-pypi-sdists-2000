@@ -1,6 +1,6 @@
 [project]
 name = "simple-websocket"
-version = "1.1.0"
+version = "1.2.1"
 authors = [
     { name = "Miguel Grinberg", email = "miguel.grinberg@gmail.com" },
 ]
@@ -9,9 +9,9 @@ classifiers = [
     "Environment :: Web Environment",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
+license = "MIT"
 requires-python = ">=3.6"
 dependencies = [
     "wsproto",
@@ -22,15 +22,20 @@ file = "README.md"
 content-type = "text/markdown"
 
 [project.urls]
-Homepage = "https://github.com/miguelgrinberg/simple-websocket"
-"Bug Tracker" = "https://github.com/miguelgrinberg/simple-websocket/issues"
+Homepage = "https://code.miguelgrinberg.com/miguelgrinberg/simple-websocket"
+Documentation = "https://simple-websocket-py.readthedocs.io/"
+"Source Code" = "https://code.miguelgrinberg.com/miguelgrinberg/simple-websocket"
+"Issue Tracker" = "https://code.miguelgrinberg.com/miguelgrinberg/simple-websocket/issues"
+Changelog = "https://code.miguelgrinberg.com/miguelgrinberg/simple-websocket/src/branch/main/CHANGES.md"
+Funding = "https://code.miguelgrinberg.com/miguelgrinberg/simple-websocket#sponsor-this-project"
 
 [project.optional-dependencies]
 dev = [
     "tox",
-    "flake8",
-    "pytest",
-    "pytest-cov",
+    "flask",
+    "gunicorn",
+    "uvicorn",
+    "aiohttp",
 ]
 docs = [
     "sphinx",

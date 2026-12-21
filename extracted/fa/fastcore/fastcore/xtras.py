@@ -64,6 +64,7 @@ __all__ = ['UNSET', 'spark_chars', 'walk_join', 'walk', 'exttypes', 'globtastic'
 from .imports import *
 from .foundation import *
 from .basics import *
+from .meta import delegates
 from .ansi import strip_ansi
 
 from importlib import import_module
@@ -129,11 +130,10 @@ def exttypes(types):
     return typs.flatmap(lambda x: _exttypes.get(x, [x]))
 
 # %% #4fef7fef
+@delegates(walk, but=['keep_file', 'keep_folder', 'skip_folder'])
 def globtastic(
     path:Path|str='.', # path to start searching
     recursive:bool=True, # search subfolders
-    maxdepth:int=None, # max depth to descend (1=just immediate contents; None=unlimited)
-    symlinks:bool=True, # follow symlinks?
     file_glob:str=None, # Only include files matching glob
     file_re:str=None, # Only include files matching regex
     path_glob:str=None, # Only include files whose full paths match glob (wildcards match separators)
@@ -142,11 +142,9 @@ def globtastic(
     skip_file_glob:str=None, # Skip files matching glob
     skip_file_re:str=None, # Skip files matching regex
     skip_folder_re:str=None, # Skip folders matching regex,
-    func:callable=walk_join, # function to apply to each matched file
-    ret_folders:bool=False, # return folders, not just files
-    sort:bool=True, # sort files by name within each folder
     types:str|list=None,  # list or comma-separated str of ext types from: py, js, java, c, cpp, rb, r, ex, sh, web, doc, cfg
     exts:str|list=None, # list or comma-separated str of exts to include
+    **kwargs
 )->L: # Paths to matched files
     "A more powerful `glob`, including regex matches, symlink handling, and skip parameters"
     from fnmatch import fnmatch
@@ -170,11 +168,10 @@ def globtastic(
             not skip_file_re or not skip_file_re.search(name))
     def _keep_folder(root, name): return not folder_re or folder_re.search(os.path.join(root,name))
     def _skip_folder(root, name): return skip_folder_re and skip_folder_re.search(name)
-    return L(walk(path, symlinks=symlinks, maxdepth=maxdepth, keep_file=_keep_file, keep_folder=_keep_folder,
-        skip_folder=_skip_folder, func=func, ret_folders=ret_folders, sort=sort))
+    return L(walk(path, keep_file=_keep_file, keep_folder=_keep_folder, skip_folder=_skip_folder, **kwargs))
 
 # %% #827b4914
-@fdelegates(globtastic)
+@delegates(globtastic)
 def pglob(
     path:Path|str='.', # path to start searching
     func:callable=Path, # function to apply to each matched file
@@ -363,11 +360,10 @@ def untar_dir(fname, dest, rename=False, overwrite=False, uid=-1, gid=-1):
         return dest
 
 # %% #ab91ee87
-def repo_details(url):
-    "Tuple of `owner,name` from ssh or https git repo `url`"
-    res = remove_suffix(url.strip(), '.git')
-    res = res.split(':')[-1]
-    return res.split('/')[-2:]
+def repo_details(url, default_owner=None):
+    "Extract `[owner, name]` from a Git URL or `owner/name`. Bare names return `[name]` unless `default_owner` is supplied."
+    parts = remove_suffix(url.strip(), '.git').split(':')[-1].split('/')[-2:]
+    return [default_owner, *parts] if len(parts)==1 and default_owner is not None else parts
 
 # %% #ba70e535
 def shell(*args, **kwargs):
@@ -442,35 +438,27 @@ def parse_env(s:str=None, fn:Union[str,Path]=None) -> dict:
     return dict(_f(o.strip()) for o in s.splitlines() if o.strip() and not re.match(r'\s*#', o))
 
 # %% #963dd315
-def _replace_node(code, old_node, new_node):
-    "Replace `old_node` in source `code` with `new_node`."
-    import ast
-    lines, lnum = code.splitlines(), old_node.lineno
-    indent = ' ' * (len(lines[lnum-1]) - len(lines[lnum-1].lstrip()))
-    lines[lnum-1:old_node.end_lineno] = [indent + line for line in ast.unparse(new_node).splitlines()]
-    return '\n'.join(lines)
-
-def _expand_import(tree, node, mod, existing):
-    "Create expanded import `node` in `tree` from wildcard import of `mod`."
-    import ast
-    mod_all = getattr(mod, '__all__', None)
-    available = set(mod_all) if mod_all is not None else set(dir(mod))
-    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id in available} - existing
-    if not used: return node
-    return ast.ImportFrom(module=node.module, names=[ast.alias(name=n, asname=None) for n in sorted(used)], level=node.level)
+def _expand_import(mod, names):
+    exports = getattr(mod, '__all__', None)
+    used = names.intersection(dir(mod) if exports is None else exports)
+    return ', '.join(sorted(used)) or '*'
 
 # %% #d030f939
 def expand_wildcards(code):
     "Expand all wildcard imports in the given code string."
-    import ast,importlib
-    tree, existing = ast.parse(code), set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.names[0].name != '*': existing.update(n.name for n in node.names)
+    import ast
+    from fastcore.pyparse import PySource
+    from fastcore.tools import replace_spans
+    src = PySource(code)
+    names, existing, stars = set(), set(), []
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, ast.Name): names.add(node.id)
         elif isinstance(node, ast.Import): existing.update(n.name.split('.')[0] for n in node.names)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and any(n.name == '*' for n in node.names):
-            code = _replace_node(code, node, _expand_import(tree, node, importlib.import_module(node.module), existing))
-    return code
+        elif isinstance(node, ast.ImportFrom):
+            if node.names[0].name == '*': stars.append((src.span(node.names[0]), node.module))
+            else: existing.update(n.name for n in node.names)
+    names -= existing
+    return replace_spans(code, ((span, _expand_import(import_module(mod), names)) for span,mod in stars))
 
 # %% #15c2b62c
 def _keep_sgid(d):
@@ -480,7 +468,14 @@ def _keep_sgid(d):
         os.chmod(d, stat.S_IMODE(st.st_mode) | stat.S_ISGID)
 
 @patch
-def mkdir_perms(self:Path, mode=0o777, parents=False, exist_ok=False, uid=-1, gid=-1):
+def mkdir_perms(
+    self:Path,
+    mode=0o777,         # Mode integer or callable(parent) -> mode for newly created dirs
+    parents:bool=False, # Create missing parent directories too?
+    exist_ok:bool=False,# Succeed when `self` already exists as a directory?
+    uid:int=-1,         # Optional owner UID for `os.chown`
+    gid:int=-1,         # Optional group GID for `os.chown`
+):
     "Create directory like Path.mkdir, optionally setting uid/gid or per-dir mode on newly created dirs"
     if self.exists() and (not exist_ok or not self.is_dir()): raise FileExistsError(self)
     todo,p = [],self
@@ -511,15 +506,15 @@ def private_mode(
     return (0o2750 if shared else 0o700) if is_dir else (0o640 if shared else 0o600)
 
 # %% #99e66980
+@delegates(Path.mkdir_perms, but=['mode'])
 def mkdir_private(
     path:Path|str,      # Directory to create
-    parents:bool=True,  # Create missing parent directories too?
-    exist_ok:bool=True, # Succeed when `path` already exists as a directory?
-    uid:int=-1,         # Optional owner UID for `os.chown`
-    gid:int=-1,         # Optional group GID for `os.chown`
+    parents:bool=True,
+    exist_ok:bool=True,
+    **kwargs
 ) -> Path:
     "Create directory `path`, applying `private_mode` to each newly created directory."
-    return Path(path).mkdir_perms(lambda p: private_mode(p, is_dir=True), parents=parents, exist_ok=exist_ok, uid=uid, gid=gid)
+    return Path(path).mkdir_perms(lambda p: private_mode(p, is_dir=True), parents=parents, exist_ok=exist_ok, **kwargs)
 
 # %% #832397a3
 def _open_private(parent, mode, perms, **kwargs):
@@ -579,10 +574,14 @@ def save_config_file(file, d, **kwargs):
     config.write(open(file, 'w'))
 
 # %% #c1e53363
-def read_config_file(file, **kwargs):
+def read_config_file(file, *, sectionless=False, **kwargs):
+    "Read the `DEFAULT` section of an INI file. Pass `sectionless=True` if the file has no section headers."
     from configparser import ConfigParser
     config = ConfigParser(**kwargs)
-    config.read(file, encoding='utf8')
+    if sectionless:
+        path = Path(file)
+        if path.exists(): config.read_string('[DEFAULT]\n' + path.read_text(encoding='utf8'), source=str(path))
+    else: config.read(file, encoding='utf8')
     return config['DEFAULT']
 
 # %% #3ab1e73c
@@ -797,9 +796,10 @@ def dumps_toml(
 
 # %% #d8307dfe
 @patch
-def write_toml(self:Path, data, encoding='utf-8', errors=None, mode=511, uid=-1, gid=-1):
+@delegates(Path.mk_write)
+def write_toml(self:Path, data, encoding='utf-8', **kwargs):
     "Same as `dumps_toml` followed by `mk_write`"
-    self.mk_write(dumps_toml(data), encoding, errors, mode, uid, gid)
+    self.mk_write(dumps_toml(data), encoding=encoding, **kwargs)
 
 # %% #6412e8ed
 def write_if_changed(
@@ -1045,7 +1045,7 @@ def get_source_link(func):
 spark_chars = '▁▂▃▅▆▇'
 
 # %% #a6371687
-def _ceil(x, lim=None): return x if (not lim or x <= lim) else lim
+def _ceil(x, lim): return x if (not lim or x <= lim) else lim
 
 def _sparkchar(x, mn, mx, incr, empty_zero):
     if x is None or (empty_zero and not x): return ' '
@@ -1165,26 +1165,33 @@ def partial_format(s:str, **kwargs):
     return res,list(fmt.missing),fmt.xtra
 
 # %% #becf7a2d
+def _fit_marker(s, mx, marker):
+    mx = max(0, mx)
+    keep = min(len(s), mx)
+    while True:
+        mark = (marker(len(s)-keep) if callable(marker) else marker)[:mx]
+        if keep+len(mark)<=mx: return keep,mark
+        keep = mx-len(mark)  # A larger omission count may need another digit.
+
 def truncstr(s:str, maxlen:int, suf='…', space='', sizevar:str=None)->str:
-    "Truncate `s` to length `maxlen` (None: no limit), adding suffix `suf` if truncated; a callable `suf` gets the number of characters cut"
+    "Truncate `s` to at most `maxlen` characters including `suf` (None: no limit). A callable `suf` gets the number of characters cut."
     if maxlen is None or len(s)+len(space)<=maxlen: return s+space
     if sizevar: suf = suf.format_map({sizevar: len(s)})
-    if callable(suf):
-        f,n = suf,0
-        for _ in range(3): n = len(s)-maxlen+len(f(n))  # the count's digits change the suffix length: iterate to a fixed point
-        suf = f(n)
-    return s[:maxlen-len(suf)]+suf
+    keep,mark = _fit_marker(s, maxlen, suf)
+    return s[:keep]+mark
 
 # %% #a67b3fca
-def trunc_ctr(s:str, mx:int=1000)->str:
-    "Truncate the middle of `s` so ~`mx` chars remain, marking the elision with its `humanize`d size"
+def trunc_ctr(s:str|list, mx:int|None=1000, marker=None)->str|list:
+    "Keep both ends of `s` in at most `mx` characters or items, including `marker`. A callable marker receives the omitted count."
     if mx is None or len(s)<=mx: return s
-    h = mx//2
-    return f'{s[:h]}…[{humanize(len(s)-mx)} chars]…{s[len(s)-(mx-h):]}'
+    if marker is None: marker = lambda n: f'…[{humanize(n)} chars]…'
+    keep,mark = _fit_marker(s, mx, marker)
+    head = keep//2
+    return s[:head]+mark+s[len(s)-keep+head:]
 
 # %% #8d120ca6
 class TruncatedString(str):
-    "A `str` whose repr shows contents verbatim, middle-truncated to ~`mx` chars"
+    "A `str` whose repr uses `trunc_ctr` to fit within `mx` characters."
     def __new__(cls, s='', mx:int=1000):
         res = super().__new__(cls, s)
         res.mx = mx
@@ -1199,7 +1206,7 @@ def fenced(text:str, info:str='', ch:str='`')->str:
     return f'{fence}{info}\n{body}\n{fence}'
 
 # %% #f32b2b03
-def _fence_match(line:str, chs:str='`~'):
+def _fence_match(line:str, chs:str):
     "Match a CommonMark fence line (<=3 leading spaces, 3+ repeated `chs`), returning `(fence, rest)` or `None`"
     t = line.rstrip('\r\n')
     s = t.lstrip(' ')

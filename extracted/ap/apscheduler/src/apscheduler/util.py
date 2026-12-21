@@ -115,7 +115,11 @@ def astimezone(obj):
             if obj.zone:
                 return ZoneInfo(obj.zone)
 
-            return timezone(obj._offset)
+            try:
+                return timezone(obj._utcoffset)
+            except AttributeError:  # pragma: no cover
+                # pytz 2626.3 and earlier
+                return timezone(obj._offset)
 
         return obj
 
@@ -177,6 +181,9 @@ def convert_to_datetime(input, tz, arg_name):
             hours, minutes = (int(x) for x in tzname[1:].split(":"))
             sign = 1 if tzname[0] == "+" else -1
             tz = timezone(sign * timedelta(hours=hours, minutes=minutes))
+
+        if values["microsecond"]:
+            values["microsecond"] = values["microsecond"].ljust(6, "0")
 
         values = {k: int(v or 0) for k, v in values.items()}
         datetime_ = datetime(**values)

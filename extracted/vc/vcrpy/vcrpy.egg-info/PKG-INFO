@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: vcrpy
-Version: 9.4.2
+Version: 10.0.0
 Summary: Automatically mock your HTTP interactions to simplify and speed up testing
 Author-email: Kevin McCarthy <me@kevinmccarthy.org>
 License: MIT
@@ -25,11 +25,13 @@ Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: LICENSE.txt
 Requires-Dist: PyYAML
-Requires-Dist: wrapt
+Requires-Dist: wrapt>=1.14.0
 Provides-Extra: tests
 Requires-Dist: aiohttp; extra == "tests"
 Requires-Dist: boto3; extra == "tests"
+Requires-Dist: cachecontrol; extra == "tests"
 Requires-Dist: cryptography; extra == "tests"
+Requires-Dist: curl-cffi<0.17.1; extra == "tests"
 Requires-Dist: httpbin>=0.10.3; extra == "tests"
 Requires-Dist: httplib2; extra == "tests"
 Requires-Dist: httpx; extra == "tests"
@@ -54,6 +56,17 @@ Requires-Dist: pytest-asyncio; extra == "tests-niquests"
 Requires-Dist: pytest-cov; extra == "tests-niquests"
 Requires-Dist: pytest-httpbin; extra == "tests-niquests"
 Requires-Dist: niquests; extra == "tests-niquests"
+Provides-Extra: tests-urllib3-1
+Requires-Dist: cachecontrol; extra == "tests-urllib3-1"
+Requires-Dist: httpbin>=0.10.3; extra == "tests-urllib3-1"
+Requires-Dist: pysocks; extra == "tests-urllib3-1"
+Requires-Dist: pytest; extra == "tests-urllib3-1"
+Requires-Dist: pytest-aiohttp; extra == "tests-urllib3-1"
+Requires-Dist: pytest-asyncio; extra == "tests-urllib3-1"
+Requires-Dist: pytest-cov; extra == "tests-urllib3-1"
+Requires-Dist: pytest-httpbin; extra == "tests-urllib3-1"
+Requires-Dist: requests>=2.22.0; extra == "tests-urllib3-1"
+Requires-Dist: urllib3<2; extra == "tests-urllib3-1"
 Dynamic: license-file
 
 
@@ -78,6 +91,22 @@ Source code
 
 Documentation
   https://vcrpy.readthedocs.io/
+
+Basic usage
+-----------
+
+Install VCR.py with ``pip install vcrpy``.
+
+.. code:: python
+
+    from urllib.request import urlopen
+    import vcr
+
+    with vcr.use_cassette('example.yaml'):
+        assert b'Example Domain' in urlopen('https://example.com/').read()
+
+The first run records the request and response in ``example.yaml``.
+Run it again and VCR.py replays the response without making a network request.
 
 Rationale
 ---------

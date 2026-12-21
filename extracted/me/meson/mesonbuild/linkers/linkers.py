@@ -9,8 +9,9 @@ import os
 import typing as T
 import re
 
-from .base import ArLikeLinker, RSPFileSyntax
+from .base import ArLikeLinker
 from .. import mesonlib
+from ..backend.rspfile import RSPFileSyntax
 from ..mesonlib import EnvironmentException, MesonException, path_has_root
 from ..arglist import CompilerArgs
 
@@ -330,6 +331,29 @@ class DynamicLinker(metaclass=mesonlib.SimpleABC):
         #Only used by AIX.
         return []
 
+    def prepare_rpaths(self, raw_rpaths: T.Tuple[str, ...], build_dir: str, from_dir: str) -> T.List[str]:
+        # The rpaths we write must be relative if they point to the build dir,
+        # because otherwise they have different length depending on the build
+        # directory. This breaks reproducible builds.
+        rel_rpaths: T.List[str] = []
+        abs_rpaths: T.List[str] = []
+        for p in raw_rpaths:
+            if p == from_dir:
+                rel_rpaths.append('') # make it '$ORIGIN/', not '$ORIGIN/.'
+            elif path_has_root(p):
+                # Skip external library if the build machine can't run binaries
+                if self.environment.can_run_binaries(self.for_machine):
+                    abs_rpaths.append(p) # These can be outside of build dir.
+            else:
+                rel_rpaths.append(
+                    os.path.relpath(os.path.join(build_dir, p), os.path.join(build_dir, from_dir)))
+
+        # We want rpaths that point inside our build dir to always override
+        # those pointing to other places in the file system. This is so built
+        # binaries prefer our libraries to the ones that may lie somewhere
+        # in the file system, such as /lib/x86_64-linux-gnu.
+        return rel_rpaths + abs_rpaths
+
 
 if T.TYPE_CHECKING:
     StaticLinkerBase = StaticLinker
@@ -440,11 +464,19 @@ class ArmarLinker(ArLikeLinker, StaticLinker):
 
 
 class DLinker(StaticLinker):
-    def __init__(self, exelist: T.List[str], env: Environment, arch: str, *, rsp_syntax: RSPFileSyntax = RSPFileSyntax.GCC):
+    def __init__(self, exelist: T.List[str], env: Environment, for_machine: MachineChoice, arch: str, *, rsp_syntax: RSPFileSyntax = RSPFileSyntax.GCC):
         super().__init__(exelist, env)
         self.id = exelist[0]
         self.arch = arch
         self.__rsp_syntax = rsp_syntax
+        self.__bitness_arg: T.List[str] = []
+        if env.machines[for_machine].is_windows():
+            if self.arch == 'x86_64':
+                self.__bitness_arg = ['-m64']
+            elif self.arch == 'x86_mscoff' and self.id == 'dmd':
+                self.__bitness_arg = ['-m32mscoff']
+            else:
+                self.__bitness_arg = ['-m32']
 
     def get_std_link_args(self, env: 'Environment', is_thin: bool) -> T.List[str]:
         return ['-lib']
@@ -453,13 +485,7 @@ class DLinker(StaticLinker):
         return ['-of=' + target]
 
     def get_linker_always_args(self) -> T.List[str]:
-        if mesonlib.is_windows():
-            if self.arch == 'x86_64':
-                return ['-m64']
-            elif self.arch == 'x86_mscoff' and self.id == 'dmd':
-                return ['-m32mscoff']
-            return ['-m32']
-        return []
+        return self.__bitness_arg
 
     def rsp_file_syntax(self) -> RSPFileSyntax:
         return self.__rsp_syntax
@@ -495,6 +521,22 @@ class Xc16Linker(StaticLinker):
 
     def get_linker_always_args(self) -> T.List[str]:
         return ['rcs']
+
+
+class SdccLinker(StaticLinker):
+
+    """Static linker for the Small Device C Compiler."""
+
+    id = 'sdar'
+
+    def can_linker_accept_rsp(self) -> bool:
+        return False
+
+    def get_output_args(self, target: str) -> T.List[str]:
+        return [target]
+
+    def get_linker_always_args(self) -> T.List[str]:
+        return ['-rc']
 
 
 class Xc32ArLinker(ArLinker):
@@ -592,36 +634,6 @@ class EmxomfArLinker(ArLinker):
 
     def get_std_link_args(self, env: 'Environment', is_thin: bool) -> T.List[str]:
         return ['cr']
-
-def prepare_rpaths(raw_rpaths: T.Tuple[str, ...], build_dir: str, from_dir: str) -> T.List[str]:
-    # The rpaths we write must be relative if they point to the build dir,
-    # because otherwise they have different length depending on the build
-    # directory. This breaks reproducible builds.
-    internal_format_rpaths = [evaluate_rpath(p, build_dir, from_dir) for p in raw_rpaths]
-    ordered_rpaths = order_rpaths(internal_format_rpaths)
-    return ordered_rpaths
-
-
-def order_rpaths(rpath_list: T.List[str]) -> T.List[str]:
-    # We want rpaths that point inside our build dir to always override
-    # those pointing to other places in the file system. This is so built
-    # binaries prefer our libraries to the ones that may lie somewhere
-    # in the file system, such as /lib/x86_64-linux-gnu.
-    #
-    # The correct thing to do here would be C++'s std::stable_partition.
-    # Python standard library does not have it, so replicate it with
-    # sort, which is guaranteed to be stable.
-    return sorted(rpath_list, key=os.path.isabs)
-
-
-def evaluate_rpath(p: str, build_dir: str, from_dir: str) -> str:
-    if p == from_dir:
-        return '' # relpath errors out in this case
-    elif path_has_root(p):
-        return p # These can be outside of build dir.
-    else:
-        return os.path.relpath(os.path.join(build_dir, p), os.path.join(build_dir, from_dir))
-
 
 class PosixDynamicLinkerMixin(DynamicLinkerBase):
 
@@ -726,7 +738,8 @@ class GnuLikeDynamicLinkerMixin(DynamicLinkerBase):
         return self._apply_prefix('--out-implib=' + implibname)
 
     def thread_flags(self) -> T.List[str]:
-        if self.environment.machines[self.for_machine].is_haiku():
+        m = self.environment.machines[self.for_machine]
+        if m.is_haiku() or m.is_qnx():
             return []
         return ['-pthread']
 
@@ -757,7 +770,7 @@ class GnuLikeDynamicLinkerMixin(DynamicLinkerBase):
             return ([], set())
         args: T.List[str] = []
         origin_placeholder = '$ORIGIN'
-        processed_rpaths = prepare_rpaths(rpath_paths, build_dir, from_dir)
+        processed_rpaths = self.prepare_rpaths(rpath_paths, build_dir, from_dir)
         # Need to deduplicate rpaths, as macOS's install_name_tool
         # is *very* allergic to duplicate -delete_rpath arguments
         # when calling depfixer on installation.
@@ -765,16 +778,16 @@ class GnuLikeDynamicLinkerMixin(DynamicLinkerBase):
         rpath_dirs_to_remove: T.Set[bytes] = set()
         for p in all_paths:
             rpath_dirs_to_remove.add(p.encode('utf8'))
-        # Build_rpath is used as-is (it is usually absolute).
         if target.build_rpath != '':
-            all_paths.add(target.build_rpath)
-            for p in target.build_rpath.split(':'):
-                rpath_dirs_to_remove.add(p.encode('utf8'))
+            # Only include relative paths if the build machine can't run binaries
+            paths = [p for p in target.build_rpath.split(':')
+                     if self.environment.can_run_binaries(self.for_machine) or not path_has_root(p)]
+            all_paths.update(paths)
+            rpath_dirs_to_remove.update(p.encode('utf8') for p in paths)
         if extra_paths:
             all_paths.update(extra_paths)
 
-        # TODO: should this actually be "for (dragonfly|open)bsd"?
-        if mesonlib.is_dragonflybsd() or mesonlib.is_openbsd():
+        if m.is_dragonflybsd() or m.is_openbsd():
             # This argument instructs the compiler to record the value of
             # ORIGIN in the .dynamic section of the elf. On Linux this is done
             # by default, but is not on dragonfly/openbsd for some reason. Without this
@@ -795,10 +808,9 @@ class GnuLikeDynamicLinkerMixin(DynamicLinkerBase):
                 paths = paths + ':' + padding
         args.extend(self._apply_prefix(['-rpath', paths]))
 
-        # TODO: should this actually be "for solaris/sunos"?
         # NOTE: Remove the zigcc check once zig support "-rpath-link"
         # See https://github.com/ziglang/zig/issues/18713
-        if mesonlib.is_sunos() or self.id == 'ld.zigcc':
+        if m.is_sunos() or self.id == 'ld.zigcc':
             return (args, rpath_dirs_to_remove)
 
         # Rpaths to use while linking must be absolute. These are not
@@ -942,10 +954,13 @@ class AppleDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
         # @loader_path is the equivalent of $ORIGIN on macOS
         # https://stackoverflow.com/q/26280738
         origin_placeholder = '@loader_path'
-        processed_rpaths = prepare_rpaths(rpath_paths, build_dir, from_dir)
+        processed_rpaths = self.prepare_rpaths(rpath_paths, build_dir, from_dir)
         all_paths = mesonlib.OrderedSet([os.path.join(origin_placeholder, p) for p in processed_rpaths])
         if target.build_rpath != '':
-            all_paths.update(target.build_rpath.split(':'))
+            # Only include relative paths if the build machine can't run binaries
+            paths = [p for p in target.build_rpath.split(':')
+                     if self.environment.can_run_binaries(self.for_machine) or not path_has_root(p)]
+            all_paths.update(paths)
         if extra_paths:
             all_paths.update(extra_paths)
         for rp in all_paths:
@@ -1013,6 +1028,12 @@ class MoldDynamicLinker(GnuDynamicLinker):
     def get_thinlto_cache_args(self, path: str) -> T.List[str]:
         return self._apply_prefix(['--thinlto-cache-dir=' + path])
 
+class WildDynamicLinker(GnuDynamicLinker):
+
+    id = 'ld.wild'
+
+    def get_thinlto_cache_args(self, path: str) -> T.List[str]:
+        return self._apply_prefix(['-plugin-opt', 'cache-dir=' + path])
 
 class LLVMDynamicLinker(GnuLikeDynamicLinkerMixin, PosixDynamicLinkerMixin, DynamicLinker):
 
@@ -1043,7 +1064,9 @@ class LLVMDynamicLinker(GnuLikeDynamicLinkerMixin, PosixDynamicLinkerMixin, Dyna
             (f'unknown argument: {flag}' not in e) and
             (f"unknown argument: '{flag}'" not in e) and
             # TI Arm Clang uses a different message
-            (f'invalid option:  {flag}' not in e)
+            (f'invalid option:  {flag}' not in e) and
+            # Zig uses a different message
+            (f'unsupported linker arg: {flag}' not in e)
         )
 
     def get_allow_undefined_args(self) -> T.List[str]:
@@ -1079,6 +1102,18 @@ class LLVMDynamicLinker(GnuLikeDynamicLinkerMixin, PosixDynamicLinkerMixin, Dyna
 
 class ZigCCDynamicLinker(LLVMDynamicLinker):
     id = 'ld.zigcc'
+
+    def __init__(self, exelist: T.List[str], env: Environment,
+                 for_machine: mesonlib.MachineChoice, prefix_arg: T.Optional[LinkerOptionStyle],
+                 always_args: T.List[str], *, system: str = 'unknown system',
+                 version: str = 'unknown version'):
+        super().__init__(exelist, env, for_machine, prefix_arg, always_args, system=system, version=version)
+        self.has_fatal_warnings = self._supports_flag('--fatal-warnings', always_args)
+
+    def fatal_warnings(self) -> T.List[str]:
+        if self.has_fatal_warnings:
+            return super().fatal_warnings()
+        return []
 
     def get_thinlto_cache_args(self, path: str) -> T.List[str]:
         return []
@@ -1207,6 +1242,36 @@ class Xc32DynamicLinker(GnuDynamicLinker):
 
     def thread_flags(self) -> T.List[str]:
         return []
+
+
+class SdccDynamicLinker(DynamicLinker):
+
+    """Linker for the Small Device C Compiler."""
+
+    id = 'sdcc'
+
+    def __init__(self, exelist: T.List[str], env: Environment, for_machine: mesonlib.MachineChoice,
+                 *, version: str = 'unknown version'):
+        super().__init__(exelist, env, for_machine, None, [], version=version)
+
+    def get_accepts_rsp(self) -> bool:
+        return False
+
+    def get_allow_undefined_args(self) -> T.List[str]:
+        return []
+
+    def get_output_args(self, outputname: str) -> T.List[str]:
+        return ['-o', outputname]
+
+    def get_search_args(self, dirname: str) -> T.List[str]:
+        return ['-L' + dirname]
+
+    def get_debugfile_name(self, targetfile: str) -> str:
+        return targetfile
+
+    def get_debugfile_args(self, targetfile: str) -> T.List[str]:
+        # the .cdb lands next to the -o output, so the name needs no argument of its own
+        return ['--debug']
 
 
 class CompCertDynamicLinker(DynamicLinker):
@@ -1363,10 +1428,13 @@ class NAGDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
             return ([], set())
         args: T.List[str] = []
         origin_placeholder = '$ORIGIN'
-        processed_rpaths = prepare_rpaths(rpath_paths, build_dir, from_dir)
+        processed_rpaths = self.prepare_rpaths(rpath_paths, build_dir, from_dir)
         all_paths = mesonlib.OrderedSet([os.path.join(origin_placeholder, p) for p in processed_rpaths])
         if target.build_rpath != '':
-            all_paths.add(target.build_rpath)
+            # Only include relative paths if the build machine can't run binaries
+            paths = [p for p in target.build_rpath.split(':')
+                     if self.environment.can_run_binaries(self.for_machine) or not path_has_root(p)]
+            all_paths.update(paths)
         if extra_paths:
             all_paths.update(extra_paths)
         for rp in all_paths:
@@ -1398,9 +1466,10 @@ class PGIDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
 
     def get_std_shared_lib_args(self) -> T.List[str]:
         # PGI -shared is Linux only.
-        if mesonlib.is_windows():
+        m = self.environment.machines[self.for_machine]
+        if m.is_windows():
             return ['-Bdynamic', '-Mmakedll']
-        elif mesonlib.is_linux():
+        elif m.is_linux():
             return ['-shared']
         return []
 
@@ -1464,7 +1533,11 @@ class VisualStudioLikeLinkerMixin(DynamicLinkerBase):
         return not self.direct
 
     def get_output_args(self, outputname: str) -> T.List[str]:
-        return self._apply_prefix(['/MACHINE:' + self.machine, '/OUT:' + outputname])
+        args: T.List[str] = []
+        if self.machine:
+            args += ['/MACHINE:' + self.machine]
+        args += ['/OUT:' + outputname]
+        return self._apply_prefix(args)
 
     def get_always_args(self) -> T.List[str]:
         parent = super().get_always_args()
@@ -1634,15 +1707,17 @@ class SolarisDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
         rpath_paths = target.determine_rpath_dirs()
         if not rpath_paths and not target.install_rpath and not target.build_rpath and not extra_paths:
             return ([], set())
-        processed_rpaths = prepare_rpaths(rpath_paths, build_dir, from_dir)
+        processed_rpaths = self.prepare_rpaths(rpath_paths, build_dir, from_dir)
         all_paths = mesonlib.OrderedSet([os.path.join('$ORIGIN', p) for p in processed_rpaths])
         rpath_dirs_to_remove: T.Set[bytes] = set()
         for p in all_paths:
             rpath_dirs_to_remove.add(p.encode('utf8'))
         if target.build_rpath != '':
-            all_paths.add(target.build_rpath)
-            for p in target.build_rpath.split(':'):
-                rpath_dirs_to_remove.add(p.encode('utf8'))
+            # Only include relative paths if the build machine can't run binaries
+            paths = [p for p in target.build_rpath.split(':')
+                     if self.environment.can_run_binaries(self.for_machine) or not path_has_root(p)]
+            all_paths.update(paths)
+            rpath_dirs_to_remove.update(p.encode('utf8') for p in paths)
         if extra_paths:
             all_paths.update(extra_paths)
 
@@ -1716,9 +1791,11 @@ class AIXDynamicLinker(PosixDynamicLinkerMixin, DynamicLinker):
         if install_rpath != '':
             all_paths.add(install_rpath)
         if build_rpath != '':
-            all_paths.add(build_rpath)
-            for p in build_rpath.split(':'):
-                rpath_dirs_to_remove.add(p.encode('utf8'))
+            # Only include relative paths if the build machine can't run binaries
+            paths = [p for p in build_rpath.split(':')
+                     if self.environment.can_run_binaries(self.for_machine) or not path_has_root(p)]
+            all_paths.update(paths)
+            rpath_dirs_to_remove.update(p.encode('utf8') for p in paths)
         for p in rpath_paths:
             path = os.path.join(build_dir, p)
             all_paths.add(path)

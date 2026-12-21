@@ -3253,11 +3253,11 @@ class Server(ConfluenceServerBase):
 
     def get_all_pages_by_label(self, label, **kwargs):
         """Get all pages by label."""
-        return self._get_paged("content", params={"label": label, "type": "page", **kwargs})
+        return self._get_paged("content/search", params={"cql": f'type=page AND label="{label}"', **kwargs})
 
     def get_all_blog_posts_by_label(self, label, **kwargs):
         """Get all blog posts by label."""
-        return self._get_paged("content", params={"label": label, "type": "blogpost", **kwargs})
+        return self._get_paged("content/search", params={"cql": f'type=blogpost AND label="{label}"', **kwargs})
 
     # Attachment Management
     def get_attachments(self, content_id, **kwargs):
@@ -4152,24 +4152,21 @@ class Server(ConfluenceServerBase):
         :param title: str
         :return: page_id of the page whose title is passed in argument
         """
-        page_id = ""
-
         url = "rest/api/content/search"
         cql = f'parent={parent_id} AND space="{space}"'
 
         try:
-            response = self.get(url, params={"cql": cql})
+            # A parent can have more children than fit on one page of results.
+            for each_page in self._get_paged(url, params={"cql": cql}):
+                if each_page.get("title") == title:
+                    return each_page.get("id")
         except HTTPError as e:
             if e.response.status_code == 400:
                 raise ApiValueError("The CQL is invalid or missing", reason=e)
 
             raise
 
-        for each_page in response.get("results", []):
-            if each_page.get("title") == title:
-                page_id = each_page.get("id")
-                break
-        return page_id
+        return ""
 
     # Utility Methods
     def clean_all_caches(self):
@@ -4581,9 +4578,8 @@ class Server(ConfluenceServerBase):
         :param operations:
         :return:
         """
-        url = f"rest/api/space/{space_key}/permissions/anonymous"
-        data = {"operations": operations or []}
-        return self.put(url, data=data)
+        url = f"rest/api/space/{space_key}/permissions/anonymous/grant"
+        return self.put(url, data=operations or [])
 
     def remove_permissions_from_anonymous_for_space(self, space_key, operations=None):
         """
@@ -4612,8 +4608,7 @@ class Server(ConfluenceServerBase):
         :return:
         """
         url = f"rest/api/space/{space_key}/permissions/anonymous/revoke"
-        data = {"operations": operations or []}
-        return self.put(url, data=data)
+        return self.put(url, data=operations or [])
 
     def get_permissions_granted_to_group_for_space(self, space_key, group_name):
         """
@@ -4652,9 +4647,8 @@ class Server(ConfluenceServerBase):
         :param operations:
         :return:
         """
-        url = f"rest/api/space/{space_key}/permissions/group/{group_name}"
-        data = {"operations": operations or []}
-        return self.put(url, data=data)
+        url = f"rest/api/space/{space_key}/permissions/group/{group_name}/grant"
+        return self.put(url, data=operations or [])
 
     def remove_permissions_from_group_for_space(self, space_key, group_name, operations=None):
         """
@@ -4684,8 +4678,7 @@ class Server(ConfluenceServerBase):
         :return:
         """
         url = f"rest/api/space/{space_key}/permissions/group/{group_name}/revoke"
-        data = {"operations": operations or []}
-        return self.put(url, data=data)
+        return self.put(url, data=operations or [])
 
     def get_permissions_granted_to_user_for_space(self, space_key, user_key):
         """
@@ -4724,9 +4717,8 @@ class Server(ConfluenceServerBase):
         :param operations:
         :return:
         """
-        url = f"rest/api/space/{space_key}/permissions/user/{user_key}"
-        data = {"operations": operations or []}
-        return self.put(url, data=data)
+        url = f"rest/api/space/{space_key}/permissions/user/{user_key}/grant"
+        return self.put(url, data=operations or [])
 
     def remove_permissions_from_user_for_space(self, space_key, user_key, operations=None):
         """
@@ -4756,8 +4748,7 @@ class Server(ConfluenceServerBase):
         :return:
         """
         url = f"rest/api/space/{space_key}/permissions/user/{user_key}/revoke"
-        data = {"operations": operations or []}
-        return self.put(url, params=data)
+        return self.put(url, data=operations or [])
 
     def add_space_permissions(
         self,

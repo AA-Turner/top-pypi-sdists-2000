@@ -481,49 +481,6 @@ TREES: dict[str, dict[str, str]] = {
             from .home import _y
         """,
     },
-    "third-party-private-import": {
-        f"{PACKAGE}/dependencies.py": """
-            import dependency._cache
-            import dependency.api as _api
-            from dependency import _helper, public
-            from dependency._internal.store import Store
-            from dependency._internal import *
-            from _dependency_core import value
-            import importlib
-
-            importlib.import_module("dependency._lazy")
-        """,
-        "tests/test_dependencies.py": """
-            from dependency.api import _check
-        """,
-        "scripts/tool.py": """
-            from dependency import _tool
-        """,
-        f"{PACKAGE}/near_misses.py": """
-            import dependency
-            import dependency.api
-            import os._private_stub
-            import _thread
-            import importlib
-            from . import _sibling
-            from ._sibling import _name
-            from .. import _parent
-            from dependency import __version__, public
-            from dependency.__main__ import main
-            from dependency.api import public as _renamed
-            from datamodel_code_generator import _types
-            from datamodel_code_generator._types import _Field
-            from tests import _helpers
-            from tests.conftest import _fixture
-            from scripts._source_model import _private
-            from collections import _count_elements
-            from model._internal import Result
-            from _typeshed import DataclassInstance
-
-            importlib.import_module("dependency.api")
-            importlib.import_module(f"dependency._{dependency}")
-        """,
-    },
     "globals-registry": {
         f"{PACKAGE}/lazy.py": """
             VALUE = 1
@@ -799,70 +756,6 @@ TREES: dict[str, dict[str, str]] = {
                 for value in values:
                     count += value * 5
                 return count
-        """,
-    },
-    "raw-skip": {
-        "tests/test_skips.py": """
-            import sys
-            import unittest
-            from unittest import skipIf
-
-            import pytest
-            from pytest import mark as marks
-            from pytest import skip
-
-            pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-            SKIP_OLD = marks.skipif
-
-            @pytest.mark.skip(reason="broken")
-            def test_marked():
-                pytest.skip("not here")
-                pytest.importorskip("grpc_tools")
-
-            @SKIP_OLD(sys.version_info < (3, 12), reason="type statements")
-            def test_aliased():
-                skip("aliased")
-
-            class TestCase(unittest.TestCase):
-                @unittest.skipUnless(sys.platform == "linux", "Linux only")
-                @skipIf(True, "never")
-                def test_method(self):
-                    raise unittest.SkipTest("unittest")
-        """,
-        "tests/test_near_miss.py": """
-            import pytest
-
-            from tests.capabilities import needs
-
-            REFERENCE = "pytest.mark.skipif"
-
-            @needs("posix")
-            def test_capability():
-                pass
-
-            def skip(reason):
-                return reason
-
-            def test_local(mark):
-                skip("a local function")
-                mark.skipif
-                pytest.mark.xfail
-        """,
-        "tests/capabilities.py": """
-            import pytest
-
-            def needs(*names):
-                return pytest.mark.skipif(not names, reason="the one home of skips")
-        """,
-        "tests/data/python/inputs.py": """
-            import pytest
-
-            pytestmark = pytest.mark.skip(reason="test data, not a test")
-        """,
-        f"{PACKAGE}/runner.py": """
-            import pytest
-
-            pytest.skip("the package holds no tests")
         """,
     },
     "output-name": {

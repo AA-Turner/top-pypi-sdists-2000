@@ -33,7 +33,6 @@ def _run_script(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_recipe_discovers_split_nodeids(tmp_path: Path) -> None:
-    """Split-file nodeids are generated from source instead of hand-written lists; a case-grouped file is one item."""
     recipe_path = tmp_path / "recipe.json"
     _run_script("--write-recipe", str(recipe_path))
 
@@ -74,7 +73,6 @@ def _collect(*args: str) -> list[str]:
 
 @pytest.mark.parametrize("name", SELECTIONS)
 def test_test_shard_option_partitions_collection(name: str) -> None:
-    """The pytest --test-shard shards of one collection select each test once, also after keyword deselection."""
     collected = _collect(*SELECTIONS[name])
     shards = [_collect(*SELECTIONS[name], f"--test-shard={index}/3") for index in range(1, 4)]
     selected = [nodeid for shard in shards for nodeid in shard]
@@ -92,7 +90,6 @@ def test_test_shard_option_partitions_collection(name: str) -> None:
 
 
 def test_test_part_option_partitions_one_node() -> None:
-    """The pytest --test-part parts of a node id select each of its tests once and keep every test outside it."""
     base = f"{SHARDED_TESTS}::test_client_typing"
     collected = _collect()
     inside = sorted(nodeid for nodeid in collected if nodeid.startswith(f"{base}["))
@@ -116,7 +113,6 @@ def test_test_part_option_partitions_one_node() -> None:
 
 @pytest.mark.parametrize("shard_total", [2, 3, 18])
 def test_recipe_round_trip_selects_disjoint_shards(tmp_path: Path, shard_total: int) -> None:
-    """The shards of a generated recipe select every item once, or each ``ITEM@INDEX/TOTAL`` part of it once."""
     recipe_path = tmp_path / "recipe.json"
     _run_script("--write-recipe", str(recipe_path))
 
@@ -148,7 +144,6 @@ def test_recipe_round_trip_selects_disjoint_shards(tmp_path: Path, shard_total: 
 
 @pytest.mark.parametrize("heavy", [False, True])
 def test_only_an_item_heavier_than_a_shard_share_is_split(heavy: bool) -> None:
-    """Items that fill no shard stay whole; an item heavier than a whole share is split into parts."""
     weights = {f"tests/test_{index}.py": 100 for index in range(8)}
     if heavy:
         weights["tests/test_heavy.py"] = 900
@@ -169,7 +164,6 @@ def test_only_an_item_heavier_than_a_shard_share_is_split(heavy: bool) -> None:
     "case", json.loads((Path(__file__).parent / "data/ci_shards/cases.json").read_text(encoding="utf-8"))
 )
 def test_recipe_cli_validates_external_cases(case: str, tmp_path: Path) -> None:
-    """Validate real recipes through the same entry point as CI."""
     from contextlib import redirect_stdout
     from io import StringIO
 
@@ -185,9 +179,41 @@ def test_recipe_cli_validates_external_cases(case: str, tmp_path: Path) -> None:
     assert_output(output.getvalue())
 
 
+@pytest.mark.parametrize(
+    "given",
+    [
+        pytest.param(["tests/test_one.py\r\ntests/nested\r\n", "tests/test_split.py"], id="windows-lines"),
+        pytest.param(["tests/test_one.py tests/test_gone.py\n"], id="unknown"),
+        pytest.param(["tests/test_one.py\r\n!tests/test_one.py::test_it\r\n"], id="kept"),
+        pytest.param(
+            ["tests/test_one.py !tests/test_one.py::test_gone !tests/test_two.py::test_it"], id="unknown-kept"
+        ),
+        pytest.param(["tests/test_one.py !tests/test_one.py::test_it"] * 2, id="repeated"),
+        pytest.param(["tests/test_one.py", "\r\n"], id="lost-list"),
+    ],
+)
+def test_exclude_reads_a_printed_list(
+    given: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An --exclude value is a list with either line ending, and a `!` line keeps one test of a module it leaves out.
+
+    A path that names no test, or a value without a path, fails.
+    """
+    for name in ("test_one", "test_split", "test_kept", "nested/test_two"):
+        path = tmp_path / f"tests/{name}.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("def test_it():\n    pass\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    error = ""
+    try:
+        select_ci_test_shard.main(["1", "1", *(part for value in given for part in ("--exclude", value))])
+    except SystemExit as raised:
+        error = f"error: {raised}\n"
+    assert_output(capsys.readouterr().out + error)
+
+
 @pytest.mark.parametrize("profile", select_ci_test_shard.PROFILES)
 def test_discovery_includes_new_files_and_methods(tmp_path: Path, profile: str) -> None:
-    """Discover unknown tests and keep deterministic recipes across enumeration order."""
     from contextlib import redirect_stdout
     from io import StringIO
 
@@ -247,7 +273,6 @@ def test_discovery_includes_new_files_and_methods(tmp_path: Path, profile: str) 
 
 @pytest.mark.parametrize("case", json.loads((DATA / "weights_cases.json").read_text(encoding="utf-8")))
 def test_weights_cli_validates_external_cases(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Record JUnit durations into measured weights and reject malformed weight documents."""
     from contextlib import redirect_stdout
     from io import StringIO
 

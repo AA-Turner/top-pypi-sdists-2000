@@ -300,15 +300,13 @@ class DependencyFallbacksHolder(MesonInterpreterObject):
     def _get_candidates(self) -> T.List[CandidateType]:
         candidates: T.List[CandidateType] = []
         # 1. check if any of the names is cached already.
-        for name in self.names:
-            candidates.append((self._do_dependency_cache, name))
+        candidates.extend((self._do_dependency_cache, name) for name in self.names)
         # 2. check if the subproject fallback has already been configured.
         if self.subproject_name:
             candidates.append((self._do_existing_subproject, self.subproject_name))
         # 3. check external dependency if we are not forced to use subproject
         if not self.forcefallback or not self.subproject_name:
-            for name in self.names:
-                candidates.append((self._do_dependency, name))
+            candidates.extend((self._do_dependency, name) for name in self.names)
         # 4. configure the subproject
         if self.subproject_name:
             candidates.append((self._do_subproject, self.subproject_name))
@@ -344,7 +342,8 @@ class DependencyFallbacksHolder(MesonInterpreterObject):
                 subp_name, varname = self.wrap_resolver.find_dep_provider(name)
                 if subp_name:
                     self.forcefallback |= subp_name in force_fallback_for
-                    if self.forcefallback or self.allow_fallback is True or required or self._get_subproject(subp_name):
+                    # allow_fallback's "| None" is invisible until this module is compiled with strict_optoinal
+                    if self.forcefallback or self.allow_fallback is True or required or self._get_subproject(subp_name): # type: ignore[unreachable]
                         self._subproject_impl(subp_name, varname)
                     break
 

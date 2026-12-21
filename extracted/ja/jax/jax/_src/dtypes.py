@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import Callable
 import dataclasses
 import functools
@@ -28,14 +29,14 @@ import types
 from typing import Any, Literal, cast, overload
 import warnings
 
-import ml_dtypes
-import numpy as np
-
 from jax._src import config
 from jax._src import traceback_util
 from jax._src.lib import _jax
+from jax._src.lib import jaxlib_extension_version
 from jax._src.typing import Array, DType, DTypeLike
-from jax._src.util import set_module, cache
+from jax._src.util import cache, set_module
+import ml_dtypes
+import numpy as np
 
 traceback_util.register_exclusion(__file__)
 
@@ -44,8 +45,8 @@ try:
 except:
   pass
 else:
-  if _ml_dtypes_version < (0, 5):
-    raise ValueError("JAX requires ml_dtypes version 0.5 or newer; "
+  if _ml_dtypes_version < (0, 7):
+    raise ValueError("JAX requires ml_dtypes version 0.7 or newer; "
                      f"installed version is {ml_dtypes.__version__}.")
 
 export = set_module('jax.dtypes')
@@ -85,7 +86,7 @@ class prng_key(extended):
 class ExtendedDType:
   """Abstract Base Class for extended dtypes"""
   @property
-  def type(self) -> type:
+  def type(self) -> builtins.type:
       raise NotImplementedError
 
   _rules: Any = None
@@ -99,7 +100,7 @@ float8_e4m3fn: type[np.generic] = ml_dtypes.float8_e4m3fn
 float8_e4m3fnuz: type[np.generic] = ml_dtypes.float8_e4m3fnuz
 float8_e5m2: type[np.generic] = ml_dtypes.float8_e5m2
 float8_e5m2fnuz: type[np.generic] = ml_dtypes.float8_e5m2fnuz
-float8_e5m3fnu: type[np.generic] | None = None
+float8_e5m3fnu: type[np.generic] = ml_dtypes.float8_e5m3fnu
 
 _float8_e3m4_dtype: np.dtype = np.dtype(float8_e3m4)
 _float8_e4m3_dtype: np.dtype = np.dtype(float8_e4m3)
@@ -109,10 +110,7 @@ _float8_e4m3fn_dtype: np.dtype = np.dtype(float8_e4m3fn)
 _float8_e4m3fnuz_dtype: np.dtype = np.dtype(float8_e4m3fnuz)
 _float8_e5m2_dtype: np.dtype = np.dtype(float8_e5m2)
 _float8_e5m2fnuz_dtype: np.dtype = np.dtype(float8_e5m2fnuz)
-_float8_e5m3fnu_dtype: np.dtype | None = None
-if hasattr(ml_dtypes, 'float8_e5m3fnu'):
-  float8_e5m3fnu = ml_dtypes.float8_e5m3fnu
-  _float8_e5m3fnu_dtype = np.dtype(float8_e5m3fnu)
+_float8_e5m3fnu_dtype: np.dtype = np.dtype(float8_e5m3fnu)
 
 # fp6 support
 float6_e2m3fn: type[np.generic] = ml_dtypes.float6_e2m3fn
@@ -149,7 +147,7 @@ _custom_float_scalar_types = [
     float8_e4m3fnuz,
     float8_e5m2,
     float8_e5m2fnuz,
-    *([float8_e5m3fnu] if float8_e5m3fnu is not None else []),
+    float8_e5m3fnu,
     bfloat16,
 ]
 _custom_float_dtypes = [
@@ -164,7 +162,7 @@ _custom_float_dtypes = [
     _float8_e4m3fnuz_dtype,
     _float8_e5m2_dtype,
     _float8_e5m2fnuz_dtype,
-    *([_float8_e5m3fnu_dtype] if _float8_e5m3fnu_dtype is not None else []),
+    _float8_e5m3fnu_dtype,
     _bfloat16_dtype,
 ]
 _float8_dtypes = [
@@ -176,7 +174,7 @@ _float8_dtypes = [
     _float8_e4m3fnuz_dtype,
     _float8_e5m2_dtype,
     _float8_e5m2fnuz_dtype,
-    *([_float8_e5m3fnu_dtype] if _float8_e5m3fnu_dtype is not None else []),
+    _float8_e5m3fnu_dtype,
 ]
 
 _float6_dtypes: list[np.dtype] = [
@@ -188,11 +186,14 @@ _float4_dtypes: list[np.dtype] = [
     _float4_e2m1fn_dtype,
 ]
 
-int1: type[np.generic] | None = None
-uint1: type[np.generic] | None = None
-_int1_dtype: np.dtype | None = None
-_uint1_dtype: np.dtype | None = None
+# 1-bit integer support
+int1: type[np.generic] = ml_dtypes.int1
+uint1: type[np.generic] = ml_dtypes.uint1
 
+_int1_dtype: np.dtype = np.dtype(int1)
+_uint1_dtype: np.dtype = np.dtype(uint1)
+
+# 2-bit integer support
 int2: type[np.generic] = ml_dtypes.int2
 uint2: type[np.generic] = ml_dtypes.uint2
 
@@ -210,37 +211,25 @@ _intn_dtypes = [
     _uint2_dtype,
     _int4_dtype,
     _uint4_dtype,
+    _int1_dtype,
+    _uint1_dtype,
 ]
 
-if hasattr(ml_dtypes, 'int1'):
-  int1 = ml_dtypes.int1
-  _int1_dtype = np.dtype(int1)
-  _intn_dtypes.append(_int1_dtype)
-
-if hasattr(ml_dtypes, 'uint1'):
-  uint1 = ml_dtypes.uint1
-  _uint1_dtype = np.dtype(uint1)
-  _intn_dtypes.append(_uint1_dtype)
-
 # 32-bit complex support
-bcomplex32: type[np.generic] | None = None
-complex32: type[np.generic] | None = None
-_bcomplex32_dtype: np.dtype | None = None
-_complex32_dtype: np.dtype | None = None
-_custom_complex_scalar_types: list[type[np.generic]] = []
-_custom_complex_dtypes: list[np.dtype] = []
+bcomplex32: type[np.generic] = ml_dtypes.bcomplex32
+complex32: type[np.generic] = ml_dtypes.complex32
 
-if hasattr(ml_dtypes, 'bcomplex32'):
-  bcomplex32 = ml_dtypes.bcomplex32
-  _bcomplex32_dtype = np.dtype(bcomplex32)
-  _custom_complex_scalar_types.append(ml_dtypes.bcomplex32)
-  _custom_complex_dtypes.append(np.dtype(bcomplex32))
+_bcomplex32_dtype: np.dtype = np.dtype(bcomplex32)
+_complex32_dtype: np.dtype = np.dtype(complex32)
 
-if hasattr(ml_dtypes, 'complex32'):
-  complex32 = ml_dtypes.complex32
-  _complex32_dtype = np.dtype(complex32)
-  _custom_complex_scalar_types.append(ml_dtypes.complex32)
-  _custom_complex_dtypes.append(np.dtype(complex32))
+_custom_complex_scalar_types: list[type[np.generic]] = [
+    bcomplex32,
+    complex32,
+]
+_custom_complex_dtypes: list[np.dtype] = [
+    _bcomplex32_dtype,
+    _complex32_dtype,
+]
 
 # Default types.
 bool_ = np.bool_
@@ -578,9 +567,9 @@ def _issubdtype_cached(a: type | np.dtype | ExtendedDType,
     return b_sctype in {a_sctype, np.floating, np.inexact, np.number, np.generic}
   if a_sctype in _custom_complex_scalar_types:
     return b_sctype in {a_sctype, np.complexfloating, np.inexact, np.number, np.generic}
-  if a_sctype in [int2, int4] or (int1 is not None and a_sctype == int1):
+  if a_sctype in [int1, int2, int4]:
     return b_sctype in {a_sctype, np.signedinteger, np.integer, np.number, np.generic}
-  if a_sctype in [uint2, uint4] or (uint1 is not None and a_sctype == uint1):
+  if a_sctype in [uint1, uint2, uint4]:
     return b_sctype in {a_sctype, np.unsignedinteger, np.integer, np.number, np.generic}
 
   # Otherwise, fall back to numpy.issubdtype
@@ -597,6 +586,7 @@ _signed_types: list[JAXType]
 _unsigned_types: list[JAXType]
 _int_types: list[JAXType]
 _unsigned_types = [
+    np.dtype(uint1),
     np.dtype(uint2),
     np.dtype(uint4),
     np.dtype('uint8'),
@@ -605,6 +595,7 @@ _unsigned_types = [
     np.dtype('uint64'),
 ]
 _signed_types = [
+    np.dtype(int1),
     np.dtype(int2),
     np.dtype(int4),
     np.dtype('int8'),
@@ -612,11 +603,6 @@ _signed_types = [
     np.dtype('int32'),
     np.dtype('int64'),
 ]
-
-if int1 is not None:
-  _signed_types.insert(0, np.dtype(int1))
-if uint1 is not None:
-  _unsigned_types.insert(0, np.dtype(uint1))
 
 _int_types = _unsigned_types + _signed_types
 
@@ -633,17 +619,30 @@ _complex_types: list[JAXType] = [
 ]
 
 
-# We add the StringDType only to `_jax_dtype_set` but not to `_jax_types` and
-# `_dtype_kinds`. This is because, in spite of a very similar sounding name,
-# `_jax_types` is only meant for the promotion related logic, and StringDType
-# does not participate in promotions at the moment. Similarly, `_dtype_kinds` is
-# only meant for the `jnp.isdtype` and we want to be conservative and not allow
-# StringDType to be used in there.
+# We add StringDType and BytesDType only to `_jax_dtype_set` and not to
+# `_jax_types` or `_dtype_kinds`. `_jax_types` is only for promotion logic and
+# `_dtype_kinds` is only for `jnp.isdtype`, neither of which applies to string
+# or bytes dtypes.
 string_dtype = np.dtypes.StringDType()
+# Experimental raw-bytes dtype (backed by IFRT DType::kBytes, no UTF-8
+# validation). Offers no compatibility guarantee and will be deprecated once
+# NumPy NEP 58 lands.
+bytes_dtype: np.dtype | None = (
+    _jax.bytes_dtype if jaxlib_extension_version >= 535 else None
+)
+
+
+def is_string_or_bytes_dtype(dtype: Any) -> bool:
+  """Returns True if `dtype` is `string_dtype` or experimental `bytes_dtype`."""
+  return dtype == string_dtype or (
+      bytes_dtype is not None and dtype == bytes_dtype
+  )
+
 
 _jax_dtype_set = {
     float0,
     string_dtype,
+    *(() if bytes_dtype is None else (bytes_dtype,)),
     *_bool_types,
     *_int_types,
     *_float_types,
@@ -737,25 +736,22 @@ def _type_promotion_lattice(strict: bool, x64: bool) -> dict[JAXType, list[JAXTy
     x64: allow promotions that form x64 types from non-x64 inputs?
   """
   b1, = _bool_types
-  u1, i1 = None, None
-  if _int1_dtype is not None:
-    assert _uint1_dtype is not None
-    u1, u2, u4, u8, u16, u32, u64, i1, i2, i4, i8, i16, i32, i64 = _int_types
-  else:
-    u2, u4, u8, u16, u32, u64, i2, i4, i8, i16, i32, i64 = _int_types
+  u1, u2, u4, u8, u16, u32, u64, i1, i2, i4, i8, i16, i32, i64 = _int_types
   *small_float_types, bf16, f16, f32, f64 = _float_types
   *small_complex_types, c64, c128 = _complex_types
   i_, f_, c_ = _weak_types
   if not strict:
     out: dict[JAXType, list[JAXType]] = {
         b1: [i_],
-        i_: [u8, u2, u4, i8, i2, i4],
+        i_: [u8, u1, u2, u4, i8, i1, i2, i4],
+        u1: [],
         u2: [],
         u4: [],
         u8: [i16, u16],
         u16: [i32, u32],
         u32: [i64, u64],
         u64: [f_],
+        i1: [],
         i2: [],
         i4: [],
         i8: [i16],
@@ -773,12 +769,6 @@ def _type_promotion_lattice(strict: bool, x64: bool) -> dict[JAXType, list[JAXTy
         c64: [c128],
         c128: [],
     }
-    if i1 is not None:
-      out[i_].append(i1)
-      out[i1] = []
-    if u1 is not None:
-      out[i_].append(u1)
-      out[u1] = []
     # If x64 mode is not enabled, then we want to avoid any promotions that form
     # 64-bit types from non-64-bit inputs. There's only one of these in the
     # entire promotion lattice, namely u4xi4->i8, which we can avoid by
@@ -791,7 +781,9 @@ def _type_promotion_lattice(strict: bool, x64: bool) -> dict[JAXType, list[JAXTy
       i_: [f_] + _int_types,
       f_: [c_] + _float_types,
       c_: _complex_types,
-      **{t: [] for t in _jax_types}
+      **{t: [] for t in _jax_types},
+      f32: [c64],
+      f64: [c128],
     }
 
 def _make_lattice_upper_bounds(strict: bool, x64: bool) -> dict[JAXType, set[JAXType]]:

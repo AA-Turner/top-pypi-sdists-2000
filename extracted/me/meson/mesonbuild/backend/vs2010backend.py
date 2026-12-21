@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 import copy
-import itertools
 import os
 import xml.dom.minidom
 import xml.etree.ElementTree as ET
@@ -19,7 +18,6 @@ from .. import build
 from .. import mlog
 from .. import compilers
 from .. import mesonlib
-from .. import programs
 from ..mesonlib import (
     File, MesonBugException, MesonException, replace_if_different, version_compare, MachineChoice
 )
@@ -160,87 +158,97 @@ class Vs2010Backend(backends.Backend):
     def detect_toolset(self) -> None:
         pass
 
-    def get_target_private_dir(self, target: build.AnyTargetType) -> str:
+    def get_target_private_dir(self, target: build.BuildTargetProto) -> str:
         return os.path.join(self.get_target_dir(target), target.get_id())
 
-    def generate_genlist_for_target(
+    def generate_gensrc_for_target(
             self, genlist: build.GeneratedTypes,
-            target: build.BuildTarget | build.CustomTarget,
+            target: build.BuildTargetProto,
             parent_node: ET.Element,
             generator_output_files: T.List[str],
             custom_target_include_dirs: T.List[str],
             custom_target_output_files: T.List[str]) -> None:
         if isinstance(genlist, build.GeneratedList):
-            for x in genlist.depends:
-                self.generate_genlist_for_target(x, target, parent_node, [], [], [])
+            self.generate_genlist_for_target(genlist, target, parent_node, generator_output_files)
+            return
+
+        down = self.target_to_build_root(target)
+        for i in genlist.get_outputs():
+            # Path to the generated source from the current vcxproj dir via the build root
+            ipath = os.path.join(down, self.get_target_dir(genlist), i)
+            custom_target_output_files.append(ipath)
+        idir = self.relpath(self.get_target_dir(genlist), self.get_target_dir(target))
+        if idir not in custom_target_include_dirs:
+            custom_target_include_dirs.append(idir)
+
+    def generate_genlist_for_target(
+            self, genlist: build.GeneratedList,
+            target: build.BuildTargetProto,
+            parent_node: ET.Element,
+            generator_output_files: T.List[str]) -> None:
+        for x in genlist.depends:
+            if isinstance(x, build.GeneratedList):
+                self.generate_genlist_for_target(x, target, parent_node, [])
+
         target_private_dir = self.relpath(self.get_target_private_dir(target), self.get_target_dir(target))
         down = self.target_to_build_root(target)
-        if isinstance(genlist, (build.CustomTarget, build.CustomTargetIndex)):
-            for i in genlist.get_outputs():
-                # Path to the generated source from the current vcxproj dir via the build root
-                ipath = os.path.join(down, self.get_target_dir(genlist), i)
-                custom_target_output_files.append(ipath)
-            idir = self.relpath(self.get_target_dir(genlist), self.get_target_dir(target))
-            if idir not in custom_target_include_dirs:
-                custom_target_include_dirs.append(idir)
-        else:
-            generator = genlist.get_generator()
-            exe = generator.get_exe()
-            infilelist = genlist.get_inputs()
-            outfilelist = genlist.get_outputs()
-            source_dir = os.path.join(down, self.build_to_src, genlist.subdir)
-            idgroup = ET.SubElement(parent_node, 'ItemGroup')
-            samelen = len(infilelist) == len(outfilelist)
-            for i, curfile in enumerate(infilelist):
-                if samelen:
-                    sole_output = os.path.join(target_private_dir, outfilelist[i])
-                else:
-                    sole_output = ''
-                infilename = os.path.join(down, curfile.rel_to_builddir(self.build_to_src, self.get_target_private_dir(target)))
-                deps = self.get_target_depend_files(genlist, True)
-                deps += self.get_paths_for_dep_outputs(target, genlist.extra_depends)
-                base_args = generator.get_arglist(infilename)
-                outfiles_rel = genlist.get_outputs_for(curfile)
-                outfiles = [os.path.join(target_private_dir, of) for of in outfiles_rel]
-                generator_output_files += outfiles
-                args = [x.replace("@INPUT@", infilename).replace('@OUTPUT@', sole_output)
-                        for x in base_args]
-                args = self.replace_outputs(args, target_private_dir, outfiles_rel)
-                args = [x.replace("@SOURCE_DIR@", self.environment.get_source_dir())
-                        .replace("@BUILD_DIR@", target_private_dir)
-                        for x in args]
-                args = [x.replace("@CURRENT_SOURCE_DIR@", source_dir) for x in args]
-                args = [x.replace("@SOURCE_ROOT@", self.environment.get_source_dir())
-                        .replace("@BUILD_ROOT@", self.environment.get_build_dir())
-                        for x in args]
-                args = [x.replace('\\', '/') for x in args]
-                # Always use a wrapper because MSBuild eats random characters when
-                # there are many arguments.
-                tdir_abs = os.path.join(self.environment.get_build_dir(), self.get_target_dir(target))
-                cmd, _ = self.as_meson_exe_cmdline(
-                    exe,
-                    self.replace_extra_args(args, genlist),
-                    workdir=tdir_abs,
-                    capture=outfiles[0] if generator.capture else None,
-                    force_serialize=True,
-                    env=genlist.env
-                )
-                deps = cmd[-1:] + deps
-                abs_pdir = os.path.join(self.environment.get_build_dir(), self.get_target_dir(target))
-                os.makedirs(abs_pdir, exist_ok=True)
-                cbs = ET.SubElement(idgroup, 'CustomBuild', Include=infilename)
-                ET.SubElement(cbs, 'Command').text = ' '.join(self.quote_arguments(cmd))
-                ET.SubElement(cbs, 'Outputs').text = ';'.join(outfiles)
-                ET.SubElement(cbs, 'AdditionalInputs').text = ';'.join(deps)
+        generator = genlist.get_generator()
+        exe = generator.get_exe()
+        infilelist = genlist.get_inputs()
+        outfilelist = genlist.get_outputs()
+        source_dir = os.path.join(down, self.build_to_src, genlist.subdir)
+        idgroup = ET.SubElement(parent_node, 'ItemGroup')
+        samelen = len(infilelist) == len(outfilelist)
+        for i, curfile in enumerate(infilelist):
+            if samelen:
+                sole_output = os.path.join(target_private_dir, outfilelist[i])
+            else:
+                sole_output = ''
+            infilename = os.path.join(down, curfile.rel_to_builddir(self.build_to_src, self.get_target_private_dir(target)))
+            deps = self.get_target_depend_files(genlist, True)
+            deps += self.get_paths_for_dep_outputs(target, genlist.extra_depends)
+            base_args = generator.get_arglist(infilename)
+            outfiles_rel = genlist.get_outputs_for(curfile)
+            outfiles = [os.path.join(target_private_dir, of) for of in outfiles_rel]
+            generator_output_files += outfiles
+            args = [x.replace("@INPUT@", infilename).replace('@OUTPUT@', sole_output)
+                    for x in base_args]
+            args = self.replace_outputs(args, target_private_dir, outfiles_rel)
+            args = [x.replace("@SOURCE_DIR@", self.environment.get_source_dir())
+                    .replace("@BUILD_DIR@", target_private_dir)
+                    for x in args]
+            args = [x.replace("@CURRENT_SOURCE_DIR@", source_dir) for x in args]
+            args = [x.replace("@SOURCE_ROOT@", self.environment.get_source_dir())
+                    .replace("@BUILD_ROOT@", self.environment.get_build_dir())
+                    for x in args]
+            args = [x.replace('\\', '/') for x in args]
+            # Always use a wrapper because MSBuild eats random characters when
+            # there are many arguments.
+            tdir_abs = os.path.join(self.environment.get_build_dir(), self.get_target_dir(target))
+            cmd, _ = self.as_meson_exe_cmdline(
+                exe,
+                self.replace_extra_args(args, genlist),
+                workdir=tdir_abs,
+                capture=outfiles[0] if generator.capture else None,
+                force_serialize=True,
+                env=genlist.env
+            )
+            deps = cmd[-1:] + deps
+            abs_pdir = os.path.join(self.environment.get_build_dir(), self.get_target_dir(target))
+            os.makedirs(abs_pdir, exist_ok=True)
+            cbs = ET.SubElement(idgroup, 'CustomBuild', Include=infilename)
+            ET.SubElement(cbs, 'Command').text = ' '.join(self.quote_arguments(cmd))
+            ET.SubElement(cbs, 'Outputs').text = ';'.join(outfiles)
+            ET.SubElement(cbs, 'AdditionalInputs').text = ';'.join(deps)
 
     def generate_custom_generator_commands(
-            self, target: build.BuildTarget | build.CustomTarget, parent_node: ET.Element
+            self, target: build.BuildTargetProto, parent_node: ET.Element
             ) -> tuple[list[str], list[str], list[str]]:
         generator_output_files: list[str] = []
         custom_target_include_dirs: list[str] = []
         custom_target_output_files: list[str] = []
         for genlist in target.get_generated_sources():
-            self.generate_genlist_for_target(genlist, target, parent_node, generator_output_files, custom_target_include_dirs, custom_target_output_files)
+            self.generate_gensrc_for_target(genlist, target, parent_node, generator_output_files, custom_target_include_dirs, custom_target_output_files)
         return generator_output_files, custom_target_output_files, custom_target_include_dirs
 
     def generate(self,
@@ -353,69 +361,6 @@ class Vs2010Backend(backends.Backend):
                 return '"%s" -arch=%s -host_arch=%s' % \
                     (script_path, os.environ['VSCMD_ARG_TGT_ARCH'], os.environ['VSCMD_ARG_HOST_ARCH'])
         return ''
-
-    def get_obj_target_deps(self, obj_list: list[build.ObjectTypes]) -> T.Iterable[tuple[str, build.BuildTarget]]:
-        result = {}
-        for o in obj_list:
-            if isinstance(o, build.ExtractedObjects):
-                result[o.target.get_id()] = o.target
-        return result.items()
-
-    def get_target_deps(self, t: T.Mapping[str, build.Target], recursive: bool = False) -> T.Dict[str, build.Target]:
-        all_deps: T.Dict[str, build.Target] = {}
-        for target in t.values():
-            if isinstance(target, build.CustomTargetIndex):
-                # just transfer it to the CustomTarget code
-                target = target.target
-            if isinstance(target, build.CustomTarget):
-                for d in target.get_target_dependencies():
-                    # FIXME: this isn't strictly correct, as the target doesn't
-                    # Get dependencies on non-targets, such as Files
-                    if isinstance(d, build.Target):
-                        all_deps[d.get_id()] = d
-            elif isinstance(target, build.RunTarget):
-                for d in target.get_dependencies():
-                    if isinstance(d, build.LocalProgram):
-                        d = d.program
-                    if isinstance(d, (programs.Program, build.GeneratedList)):
-                        continue
-                    all_deps[d.get_id()] = d.get_target()
-            elif isinstance(target, build.BuildTarget):
-                for ldep in target.link_targets:
-                    all_deps[ldep.get_id()] = ldep.get_target()
-                for ldep in target.link_whole_targets:
-                    all_deps[ldep.get_id()] = ldep.get_target()
-
-                for ldep in target.link_depends:
-                    if isinstance(ldep, File):
-                        # Already built, no target references needed
-                        pass
-                    else:
-                        all_deps[ldep.get_id()] = ldep.get_target()
-
-                for obj_id, objdep in self.get_obj_target_deps(target.objects):
-                    all_deps[obj_id] = objdep
-            else:
-                raise MesonException(f'Unknown target type for target {target}')
-
-            for gendep in target.get_generated_sources():
-                if isinstance(gendep, (build.CustomTarget, build.CustomTargetIndex)):
-                    all_deps[gendep.get_id()] = gendep.get_target()
-                else:
-                    generator = gendep.get_generator()
-                    for d in itertools.chain(generator.depends, gendep.depends, gendep.extra_depends):
-                        if isinstance(d, build.CustomTargetIndex):
-                            all_deps[d.get_id()] = d.target
-                        elif isinstance(d, build.Target):
-                            all_deps[d.get_id()] = d
-                        # FIXME: we don't handle other kinds of deps correctly here, such
-                        # as GeneratedLists, StructuredSources, and generated File.
-
-        if not t or not recursive:
-            return all_deps
-        ret = self.get_target_deps(all_deps, recursive)
-        ret.update(all_deps)
-        return ret
 
     def generate_solution_dirs(self, ofile: T.TextIO, parents: T.Sequence[PurePath]) -> None:
         prj_templ = 'Project("{%s}") = "%s", "%s", "{%s}"\n'
@@ -609,7 +554,7 @@ class Vs2010Backend(backends.Backend):
                 headers.append(i)
         return sources, headers, objects, languages
 
-    def target_to_build_root(self, target: build.AnyTargetType) -> str:
+    def target_to_build_root(self, target: build.BuildTargetProto) -> str:
         if self.get_target_dir(target) == '':
             return ''
 
@@ -1101,13 +1046,14 @@ class Vs2010Backend(backends.Backend):
                     try:
                         # Add source subdir first so that the build subdir overrides it
                         args.append('-I' + os.path.join(proj_to_src_root, curdir))  # src dir
-                        args.append('-I' + self.relpath(curdir, target.subdir)) # build dir
+                        args.append('-I' + self.relpath(d.build_project.prefix + curdir,
+                                                        self.get_target_dir(target)))  # build dir
                     except ValueError:
                         # Include is on different drive
                         args.append('-I' + os.path.normpath(curdir))
                 for i in d.extra_build_dirs:
                     curdir = os.path.join(d.curdir, i)
-                    args.append('-I' + self.relpath(curdir, target.subdir))  # build dir
+                    args.append('-I' + self.relpath(curdir, self.get_target_dir(target)))  # build dir
         # Add per-target compile args, f.ex, `c_args : ['/DFOO']`. We set these
         # near the end since these are supposed to override everything else.
         for l, args in target.extra_args.items():
@@ -1281,7 +1227,7 @@ class Vs2010Backend(backends.Backend):
                                                platform: str,
                                                target_ext: str,
                                                vslite_ctx: _VSLITE_CTX,
-                                               target: build.AnyTargetType,
+                                               target: build.Target,
                                                proj_to_build_root: str,
                                                primary_src_lang: T.Optional[Language]) -> None:
         ET.SubElement(root, 'ImportGroup', Label='ExtensionSettings')
@@ -1309,7 +1255,7 @@ class Vs2010Backend(backends.Backend):
             ET.SubElement(per_config_prop_group, 'OutDir').text = f'{proj_to_build_dir_for_buildtype}\\'
             ET.SubElement(per_config_prop_group, 'IntDir').text = f'{proj_to_build_dir_for_buildtype}\\'
             ET.SubElement(per_config_prop_group, 'NMakeBuildCommandLine').text = f'{nmake_base_meson_command} compile -C "{proj_to_build_dir_for_buildtype}"'
-            ET.SubElement(per_config_prop_group, 'NMakeOutput').text = f'$(OutDir){target.name}{target_ext}'
+            ET.SubElement(per_config_prop_group, 'NMakeOutput').text = f'$(OutDir){target.get_basename()}{target_ext}'
             captured_build_args = vslite_ctx[buildtype][target.get_id()]
             # 'captured_build_args' is a dictionary, mapping from each src file type to a list of compile args to use for that type.
             # Usually, there's just one but we could have multiple src types.  However, since there's only one field for the makefile
@@ -1354,7 +1300,8 @@ class Vs2010Backend(backends.Backend):
             target_args: list[str],
             target_defines: list[str],
             target_inc_dirs: list[str],
-            file_args: dict[Language, CompilerArgs]
+            file_args: dict[Language, CompilerArgs],
+            has_own_link_inputs: bool
             ) -> None:
         compiler = self._get_cl_compiler(target)
         buildtype_link_args = compiler.get_optimization_link_args(self.optimization)
@@ -1487,20 +1434,13 @@ class Vs2010Backend(backends.Backend):
             # Only non-static built targets need link args and link dependencies
             extra_link_args += target.link_args
             # External deps must be last because target link libraries may depend on them.
-            for dep in target.get_external_deps():
+            for dep in target.get_external_deps_recurse():
                 # Extend without reordering or de-dup to preserve `-L -l` sets
                 # https://github.com/mesonbuild/meson/issues/1718
                 if dep.name == 'openmp':
                     ET.SubElement(clconf, 'OpenMPSupport').text = 'true'
                 else:
                     extra_link_args.extend_direct(dep.get_link_args())
-            for d in target.get_dependencies():
-                if isinstance(d, build.StaticLibrary):
-                    for dep in d.get_external_deps():
-                        if dep.name == 'openmp':
-                            ET.SubElement(clconf, 'OpenMPSupport').text = 'true'
-                        else:
-                            extra_link_args.extend_direct(dep.get_link_args())
         # Add link args for c_* or cpp_* build options. Currently this only
         # adds c_winlibs and cpp_winlibs when building for Windows. This needs
         # to be after all internal and external libraries so that unresolved
@@ -1525,7 +1465,7 @@ class Vs2010Backend(backends.Backend):
                     # Expand our object lists manually if we are on pre-Visual Studio 2015 Update 2
                     if not isinstance(t, build.BuildTarget):
                         raise MesonException(
-                            f'Cannot extract objects from custom target {t.name!r} to '
+                            f'Cannot extract objects from custom target {t.get_basename()!r} to '
                             f'link_whole it into {target.name!r}: this is not supported '
                             'with versions of MSVC older than Visual Studio 2015 Update 2.')
                     l = t.extract_all_objects(False)
@@ -1557,7 +1497,11 @@ class Vs2010Backend(backends.Backend):
                 trelpath = self.get_target_dir_relative_to(t, target)
                 tvcxproj = os.path.join(trelpath, t.get_id() + '.vcxproj')
                 tid = self.environment.coredata.target_guids[t.get_id()]
-                self.add_project_reference(root, tvcxproj, tid, link_outputs=True)
+                # MSBuild skips the link step altogether if a project has no inputs of its
+                # own, so a target whose only inputs are link_whole libraries has to let
+                # the referenced projects' outputs be linked in automatically; see
+                # https://github.com/mesonbuild/meson/issues/2180.
+                self.add_project_reference(root, tvcxproj, tid, link_outputs=not has_own_link_inputs)
                 # Mark the dependency as already handled to not have
                 # multiple references to the same target.
                 self.handled_target_deps[target.get_id()].append(t.get_id())
@@ -1587,11 +1531,11 @@ class Vs2010Backend(backends.Backend):
             # Undocumented, but you can find a reference in WDK props
             minver = ET.SubElement(link, 'MinimumRequiredVersion')
             minver.text = version
-        if isinstance(target, (build.SharedLibrary, build.Executable)) and target.get_import_filename():
-            # DLLs built with MSVC always have an import library except when
-            # they're data-only DLLs, but we don't support those yet.
-            ET.SubElement(link, 'ImportLibrary').text = target.get_import_filename()
         if isinstance(target, (build.SharedLibrary, build.Executable)):
+            if target.get_import_filename():
+                # DLLs built with MSVC always have an import library except when
+                # they're data-only DLLs, but we don't support those yet.
+                ET.SubElement(link, 'ImportLibrary').text = target.get_import_filename()
             # Add module definitions file, if provided
             if target.vs_module_defs:
                 relpath = os.path.join(down, target.vs_module_defs.rel_to_builddir(self.build_to_src))
@@ -1633,7 +1577,7 @@ class Vs2010Backend(backends.Backend):
     # once a build/compile has generated these sources.
     #
     # This modifies the paths in 'gen_files' in place, as opposed to returning a new list of modified paths.
-    def relocate_generated_file_paths_to_concrete_build_dir(self, gen_files: T.List[str], target: build.AnyTargetType) -> None:
+    def relocate_generated_file_paths_to_concrete_build_dir(self, gen_files: T.List[str], target: build.BuildTarget) -> None:
         (_, build_dir_tail) = os.path.split(self.src_to_build)
         meson_build_dir_for_buildtype = build_dir_tail[:-2] + coredata.get_genvs_default_buildtype_list()[0] # Get the first buildtype suffixed dir (i.e. '[builddir]_debug') from '[builddir]_vs'
         # Relative path from this .vcxproj to the directory containing the set of '..._[debug/debugoptimized/release]' setup meson build dirs.
@@ -1732,7 +1676,10 @@ class Vs2010Backend(backends.Backend):
             primary_src_lang = get_primary_source_lang(target.sources, custom_src)
             self.add_gen_lite_makefile_vcxproj_elements(root, platform, tfilename[1], vslite_ctx, target, proj_to_build_root, primary_src_lang)
         else:
-            self.add_non_makefile_vcxproj_elements(root, type_config, target, platform, subsystem, version, build_args, target_args, target_defines, target_inc_dirs, file_args)
+            # Whether the project will have ClCompile or Object items of its own,
+            # see the ItemGroups generated below.
+            has_own_link_inputs = bool(sources or gen_src or objects or gen_objs or custom_objs or target.objects)
+            self.add_non_makefile_vcxproj_elements(root, type_config, target, platform, subsystem, version, build_args, target_args, target_defines, target_inc_dirs, file_args, has_own_link_inputs)
 
         meson_file_group = ET.SubElement(root, 'ItemGroup')
         ET.SubElement(meson_file_group, 'None', Include=os.path.join(proj_to_src_dir, build_filename))
@@ -1866,8 +1813,7 @@ class Vs2010Backend(backends.Backend):
         for o in self.flatten_object_list(target, proj_to_build_root)[0]:
             assert isinstance(o, str)
             additional_objects.append(o)
-        for o in custom_objs:
-            additional_objects.append(o)
+        additional_objects.extend(custom_objs)
 
         # VS automatically links CustomBuild outputs whose name ends in .obj or .res,
         # but the others need to be included explicitly
@@ -2225,19 +2171,10 @@ class Vs2010Backend(backends.Backend):
     #
     # For now, assume it's the native ones. (same behavior as ninja backend)
     def get_masm_type(self, target: build.BuildTarget) -> T.Literal['marmasm', 'masm'] | None:
-        if not isinstance(target, build.BuildTarget):
-            return None
-
         if 'masm' not in target.compilers:
             return None
 
-        if target.for_machine == MachineChoice.BUILD:
-            platform = self.build_platform
-        elif target.for_machine == MachineChoice.HOST:
-            platform = self.platform
-        else:
-            return None
-
+        platform = self.build_platform if target.for_machine is MachineChoice.BUILD else self.platform
         if platform in {'ARM', 'arm64', 'arm64ec'}:
             return 'marmasm'
         else:

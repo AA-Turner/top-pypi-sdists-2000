@@ -23,6 +23,8 @@ if T.TYPE_CHECKING:
     from ..build import BuildTarget, BuildTargetKeywordArguments
     from ..compilers.compilers import Language
     from ..interpreterbase import TYPE_var
+    from ..options import ElementaryOptionValues, OptionDict
+    from .interpreter import TYPE_nkwargs, TYPE_nvar
     from .visitor import AstVisitor
 
 
@@ -42,19 +44,6 @@ BUILD_TARGET_FUNCTIONS = [
     'static_library', 'both_libraries'
 ]
 
-class IntrospectionHelper:
-    # mimic an argparse namespace
-    def __init__(self, cross_file: T.Optional[str]):
-        self.cross_file = [cross_file] if cross_file is not None else []
-        self.native_file: T.List[str] = []
-        self.cmd_line_options: T.Dict[OptionKey, str] = {}
-        self.builtin_keys: T.Set[OptionKey] = set()
-        self.d_keys: T.Set[OptionKey] = set()
-        self.projectoptions: T.List[str] = []
-
-    def __eq__(self, other: object) -> bool:
-        return NotImplemented
-
 class IntrospectionInterpreter(AstInterpreter):
     # If you run `meson setup ...` the `Interpreter`-class walks over the AST.
     # If you run `meson rewrite ...` and `meson introspect meson.build ...`,
@@ -69,18 +58,22 @@ class IntrospectionInterpreter(AstInterpreter):
                  cross_file: T.Optional[str] = None,
                  subproject: SubProject = mesonlib.ROOT_SUBPROJECT,
                  subproject_dir: str = 'subprojects',
-                 env: T.Optional[environment.Environment] = None):
-        options = IntrospectionHelper(cross_file)
+                 env: T.Optional[environment.Environment] = None,
+                 invoker_method_default_options: T.Optional[OptionDict] = None):
+        options = environment.EmptyCMDOptions(cross_file)
         env_ = env or environment.Environment(source_root, None, options)
         super().__init__(source_root, subdir, subproject, subproject_dir, env_, visitors=visitors)
 
         self.cross_file = cross_file
         self.backend = backend
-        self.build_project = BuildProject(subproject, '', subproject, MachineChoice.HOST, MachineChoice.HOST)
+        self.build_project = BuildProject(subproject, '', subproject, MachineChoice.HOST, MachineChoice.HOST, subdir)
         self.project_data: T.Dict[str, T.Any] = {}
         self.targets: T.List[IntrospectionBuildTarget] = []
         self.dependencies: T.List[IntrospectionDependency] = []
         self.project_node: FunctionNode = None
+        self.project_default_options: OptionDict = {}
+        self.invoker_method_default_options = invoker_method_default_options or {}
+        self.subproject_default_options: T.Dict[SubProject, OptionDict] = {}
 
         self.funcs.update({
             'add_languages': self.func_add_languages,
@@ -92,8 +85,30 @@ class IntrospectionInterpreter(AstInterpreter):
             'shared_library': self.func_shared_lib,
             'shared_module': self.func_shared_module,
             'static_library': self.func_static_lib,
+            'subproject': self.func_subproject,
             'both_libraries': self.func_both_lib,
         })
+
+    def _get_default_options(self, kwargs: T.Dict[str, TYPE_var]) -> OptionDict:
+        raw_options = self.flatten_kwargs(kwargs).get('default_options', {})
+
+        def has_unknown_value(value: T.Any) -> bool:
+            if isinstance(value, UnknownValue):
+                return True
+            if isinstance(value, list):
+                return any(has_unknown_value(i) for i in value)
+            if isinstance(value, dict):
+                return any(has_unknown_value(k) or has_unknown_value(v) for k, v in value.items())
+            return False
+
+        if has_unknown_value(raw_options):
+            return {}
+        if not isinstance(raw_options, (str, list, dict)):
+            return {}
+        convertor = type_checking.DEFAULT_OPTIONS.convertor
+        assert convertor is not None
+        typed_options = T.cast('T.Union[str, T.List[str], T.Dict[str, ElementaryOptionValues]]', raw_options)
+        return T.cast('OptionDict', convertor(typed_options))
 
     def func_project(self, node: BaseNode, args: T.List[TYPE_var], kwargs: T.Dict[str, TYPE_var]) -> None:
         if self.project_node:
@@ -121,37 +136,72 @@ class IntrospectionInterpreter(AstInterpreter):
             proj_vers = proj_vers.value
         if not isinstance(proj_vers, str):
             proj_vers = 'undefined'
-        proj_langs = self.flatten_args(args[1:])
+        proj_langs = self.flatten_args_hack(args[1:])
         # Match the value returned by ``meson.project_license()`` when
         # no ``license`` argument is specified in the ``project()`` call.
         proj_license = _str_list(kwargs.get('license', None)) or ['unknown']
         proj_license_files = _str_list(kwargs.get('license_files', None)) or []
-        self.project_data = {'descriptive_name': proj_name, 'version': proj_vers, 'license': proj_license, 'license_files': proj_license_files}
+        proj_meson_version = kwargs.get('meson_version', None)
+        if isinstance(proj_meson_version, ElementaryNode):
+            proj_meson_version = proj_meson_version.value
+        self.project_data = {
+                'descriptive_name': proj_name,
+                'version': proj_vers,
+                'license': proj_license,
+                'license_files': proj_license_files,
+                'meson_version': proj_meson_version,
+        }
 
         self._load_option_file()
+        self.project_default_options = self._get_default_options(kwargs)
+        if self.is_subproject():
+            self.coredata.optstore.initialize_from_subproject_call(
+                self.subproject,
+                self.invoker_method_default_options,
+                self.project_default_options,
+                {},
+                self.environment.options,
+            )
+        else:
+            self.coredata.optstore.initialize_from_top_level_project_call(
+                self.project_default_options,
+                {},
+                self.environment.options,
+            )
 
         if not self.is_subproject() and 'subproject_dir' in kwargs:
-            spdirname = kwargs['subproject_dir']
+            # Like flatten_args_hack(), the values are really TYPE_nvar.
+            spdirname = T.cast('TYPE_nvar', kwargs['subproject_dir'])
             if isinstance(spdirname, StringNode):
-                assert isinstance(spdirname.value, str)
                 self.subproject_dir = spdirname.value
         if not self.is_subproject():
             self.project_data['subprojects'] = []
-            subprojects_dir = os.path.join(self.source_root, self.subproject_dir)
-            if os.path.isdir(subprojects_dir):
-                for i in os.listdir(subprojects_dir):
-                    if os.path.isdir(os.path.join(subprojects_dir, i)):
-                        self.do_subproject(SubProject(i))
 
         self.environment.init_backend_options(self.backend)
 
         self._add_languages(proj_langs, True, MachineChoice.HOST)
         self._add_languages(proj_langs, True, MachineChoice.BUILD)
 
+    def func_subproject(self, node: BaseNode, args: T.List[TYPE_var], kwargs: T.Dict[str, TYPE_var]) -> UnknownValue:
+        if args and isinstance(args[0], str):
+            dirname = SubProject(args[0])
+            self.subproject_default_options.setdefault(dirname, self._get_default_options(kwargs))
+        return UnknownValue()
+
     def do_subproject(self, dirname: SubProject) -> None:
         subdir = os.path.join(self.environment.source_dir, self.subproject_dir, dirname)
         try:
-            subi = IntrospectionInterpreter(self.source_root, subdir, self.backend, cross_file=self.cross_file, subproject=dirname, subproject_dir=self.subproject_dir, env=self.environment, visitors=self.visitors)
+            subi = IntrospectionInterpreter(
+                self.source_root,
+                subdir,
+                self.backend,
+                cross_file=self.cross_file,
+                subproject=dirname,
+                subproject_dir=self.subproject_dir,
+                env=self.environment,
+                visitors=self.visitors,
+                invoker_method_default_options=self.subproject_default_options.get(dirname),
+            )
             subi.analyze()
             subi.project_data['name'] = dirname
             self.project_data['subprojects'] += [subi.project_data]
@@ -174,7 +224,7 @@ class IntrospectionInterpreter(AstInterpreter):
 
     def _add_languages(self, raw_langs: T.List[TYPE_var], required: T.Union[bool, UnknownValue], for_machine: MachineChoice) -> None:
         langs: T.List[Language] = []
-        for l in self.flatten_args(raw_langs):
+        for l in self.flatten_args_hack(raw_langs):
             # we need to call .lower() here because `project('foo', 'CpP')` is valid.
             if isinstance(l, str):
                 langs.append(T.cast('Language', l.lower()))
@@ -194,7 +244,7 @@ class IntrospectionInterpreter(AstInterpreter):
 
     def func_dependency(self, node: BaseNode, args: T.List[TYPE_var], kwargs: T.Dict[str, TYPE_var]) -> T.Optional[IntrospectionDependency]:
         assert isinstance(node, FunctionNode)
-        args = self.flatten_args(args)
+        args = self.flatten_args_hack(args)
         kwargs = self.flatten_kwargs(kwargs)
         if not args:
             return None
@@ -224,7 +274,7 @@ class IntrospectionInterpreter(AstInterpreter):
 
     def build_target(self, node: BaseNode, args: T.List[TYPE_var], kwargs_raw: T.Dict[str, TYPE_var], targetclass: T.Type[BuildTarget]) -> T.Union[IntrospectionBuildTarget, UnknownValue]:
         assert isinstance(node, FunctionNode)
-        args = self.flatten_args(args)
+        args = self.flatten_args_hack(args)
         if not args or not isinstance(args[0], str):
             return UnknownValue()
         name = args[0]
@@ -357,6 +407,12 @@ class IntrospectionInterpreter(AstInterpreter):
         self.sanity_check_ast()
         self.parse_project()
         self.run()
+        if not self.is_subproject():
+            subprojects_dir = os.path.join(self.source_root, self.subproject_dir)
+            if os.path.isdir(subprojects_dir):
+                for i in os.listdir(subprojects_dir):
+                    if os.path.isdir(os.path.join(subprojects_dir, i)):
+                        self.do_subproject(SubProject(i))
 
     def extract_subproject_dir(self) -> T.Optional[str]:
         '''Fast path to extract subproject_dir kwarg.
@@ -378,12 +434,13 @@ class IntrospectionInterpreter(AstInterpreter):
         return None
 
     def flatten_kwargs(self, kwargs: T.Dict[str, TYPE_var], include_unknown_args: bool = False) -> T.Dict[str, TYPE_var]:
-        flattened_kwargs = {}
-        for key, val in kwargs.items():
+        # Like flatten_args_hack(), the values are really TYPE_nvar.
+        flattened_kwargs: TYPE_nkwargs = {}
+        for key, val in T.cast('TYPE_nkwargs', kwargs).items():
             if isinstance(val, BaseNode):
                 resolved = self.node_to_runtime_value(val)
                 if resolved is not None:
                     flattened_kwargs[key] = resolved
             elif isinstance(val, (str, bool, int, float)) or include_unknown_args:
                 flattened_kwargs[key] = val
-        return flattened_kwargs
+        return T.cast('T.Dict[str, TYPE_var]', flattened_kwargs)

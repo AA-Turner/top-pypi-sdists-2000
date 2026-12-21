@@ -7,7 +7,7 @@ import os.path
 import textwrap
 import typing as T
 
-from ..linkers import RSPFileSyntax
+from ..backend.rspfile import RSPFileSyntax
 
 from .compilers import Compiler
 from .mixins.islinker import BasicLinkerIsCompilerMixin
@@ -42,9 +42,6 @@ class CsCompiler(BasicLinkerIsCompilerMixin, Compiler):
         return 'C sharp'
 
     def get_always_args(self) -> T.List[str]:
-        return ['/nologo']
-
-    def get_linker_always_args(self) -> T.List[str]:
         return ['/nologo']
 
     def get_output_args(self, fname: str) -> T.List[str]:

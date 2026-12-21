@@ -113,6 +113,7 @@ from datamodel_code_generator._container_kinds import (
     MAPPINGS,
     SEQUENCES,
     ContainerSlot,
+    is_mapping_class,
 )
 from datamodel_code_generator._debug import snooper_to_methods
 from datamodel_code_generator._document_reader import ArrayIndexOutOfRangeError as ArrayIndexOutOfRangeError
@@ -123,13 +124,17 @@ from datamodel_code_generator._document_reader import (
 from datamodel_code_generator._format_types import (
     DatetimeClassType,
 )
+from datamodel_code_generator._input_model_transport import BuiltPythonImport
 from datamodel_code_generator._json_pointer import (
     document_part,
     fragment_pointer,
     reference_tokens,
 )
 from datamodel_code_generator._json_pointer import escape_token as escape_token
+from datamodel_code_generator._json_pointer import fragment_text as _fragment_text
 from datamodel_code_generator._json_pointer import join_pointer as join_pointer
+from datamodel_code_generator._json_pointer import partition_reference as _partition_reference
+from datamodel_code_generator._json_pointer import split_reference as _split_reference
 from datamodel_code_generator._json_pointer import unescape_token as unescape_token
 from datamodel_code_generator._json_schema import (
     DEFINITION_KEYS,
@@ -161,7 +166,7 @@ from datamodel_code_generator._option_rules import implied_options
 from datamodel_code_generator._parsed_roots import record_parsed_root
 from datamodel_code_generator._paths import file_uri_path
 from datamodel_code_generator._python_syntax import subscript_text
-from datamodel_code_generator._records import record
+from datamodel_code_generator._records import mutable_record, record
 from datamodel_code_generator._regex_syntax import (
     conjoin_patterns,
     lookahead_patterns,
@@ -471,6 +476,7 @@ from datamodel_code_generator.reference import BINARY_CONTENT_KEY as BINARY_CONT
 from datamodel_code_generator.reference import (
     SCHEMA_LOCATION_CONFLICT_KEY,
     SCHEMA_LOCATION_KEY,
+    SCHEMA_PATH_KEY,
     ModelType,
     Reference,
     SchemaLocation,
@@ -596,11 +602,6 @@ _PYTHON_TYPE_FLAGS: dict[str, str] = {
 }
 """The container flag each class an x-python-type names gives its data type, but a list's and a dict's (the callers'
 default)."""
-
-
-def _is_mapping_class(name: str) -> bool:
-    """Return whether a class an x-python-type names is a mapping container (``dict``, ``Mapping``, ...)."""
-    return (given := GIVEN_CONTAINERS.get(name)) is not None and given.slot in MAPPINGS.slots
 
 
 _RootTypeRow = Literal[
@@ -953,7 +954,8 @@ def _excluded_null_members(
     return null_members if len(null_members) < len(members) else []
 
 
-class _UnionWalk(NamedTuple):
+@mutable_record(slots=True)
+class _UnionWalk:
     """The walk over the union parts of one allOf site (``_parse_all_of_union_parts``)."""
 
     branch_schemas: dict[str, JsonSchemaObject]
@@ -2444,10 +2446,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             candidate_refs.append(resolved_ref)
 
         for candidate_ref in candidate_refs:
-            if "#" not in candidate_ref:
-                continue
-            file_part, fragment = candidate_ref.split("#", maxsplit=1)
-            if not file_part:
+            file_part, separator, fragment = _partition_reference(candidate_ref)
+            if not separator or not file_part:
                 continue
             lookup_key = _external_ref_mapping_key(file_part, self.model_resolver.current_base_path or self.base_path)
             if python_package := self._external_ref_mapping.get(lookup_key):
@@ -2635,6 +2635,12 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         parts: Sequence[NullSources] = (),
     ) -> NullFacts:
         """Return what ``site`` reads from where the null of ``obj`` comes from (``parts``: of its typed parts)."""
+        if type(obj) is JsonSchemaObject:
+            mode = self._null_mode
+            if site == "field" and not mode.strict_nullable and not mode.use_missing_sentinel:
+                return NullFacts("field-undecided")
+            if site == "scalar" and (not mode.strict_nullable or not obj.nullable):
+                return NullFacts("scalar-not-null", admits_null=False)
         return resolve_null_facts(
             _null_sources(obj, site, self._type_has_null),
             site,
@@ -2706,16 +2712,26 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Return what builds the type of a schema with ``x-python-import``, or ``None`` when it names no import.
 
         The type is the class it imports, or the type expression in its place; each call builds a type of its own.
+        The class is named by text, as by an ``x-python-type``: unless the input-model loader wrote the import for a
+        class Pydantic built (``BuiltPythonImport``) or it is a class the generator knows
+        (``_type_overrides.knows_imported_class``), the type records ``names_unknown_class``.
         """
         if not isinstance(x_python_import, dict) or not (full_path := self._get_x_python_import_path(x_python_import)):
             return None
+        built = isinstance(x_python_import, BuiltPythonImport)
         if runtime_symbol := self._get_x_python_import_expression(x_python_import, resolved_ref):
-            return partial(_type_overrides.python_type_data_type, self, runtime_symbol)
+            return partial(_type_overrides.python_type_data_type, self, runtime_symbol, reads_classes=not built)
 
         def imported_type() -> DataType:
             import_ = self._get_x_python_import(full_path)
             self._import_ledger.append(self.imports, import_, _X_PYTHON_IMPORT)
-            return self.data_type(type=import_.import_, import_=import_, alias=import_.alias)
+            return self.data_type(
+                type=import_.import_,
+                import_=import_,
+                alias=import_.alias,
+                names_unknown_class=not built
+                and not _type_overrides.knows_imported_class(self, import_.from_, import_.import_),
+            )
 
         return imported_type
 
@@ -3125,7 +3141,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """
         if (python_type := self._get_x_python_type(obj)) is None:
             return None
-        if (fitting := self._fitting_python_class(obj, python_type)) is None or _is_mapping_class(fitting):
+        if (fitting := self._fitting_python_class(obj, python_type)) is None or is_mapping_class(fitting):
             return python_type
         return None
 
@@ -3191,7 +3207,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Return the type of a root that an x-python-type of ``named_by`` gives."""
         bound_type = self._bind_x_python_type(python_type)
         return _type_overrides.bound_python_type_data_type(
-            self, bound_type, reading=self._python_type_arbitrary_types(named_by, bound_type), root=True
+            self, bound_type, reading=self._python_type_arbitrary_types(named_by, bound_type, root=True), root=True
         )
 
     def _python_type_map_root(self, obj: JsonSchemaObject) -> DataType | None:
@@ -3241,21 +3257,23 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return _type_overrides.bound_python_type_data_type(self, bound_type, reading=reading)
 
     def _python_type_arbitrary_types(
-        self, obj: JsonSchemaObject, bound_type: BoundPythonType
+        self, obj: JsonSchemaObject, bound_type: BoundPythonType, *, root: bool = False
     ) -> _type_overrides.PythonTypeReading | None:
         """Return how a schema's overriding x-python-type tells that its class needs ``arbitrary_types_allowed``.
 
-        ``proven`` where an input model's annotation marked the class (``PythonTypeSchemaAnnotation.arbitrary_types``);
-        ``assumed`` where a text on a schema typed ``object``, which a class it does not fit types, names a class the
-        generator does not know (``_type_overrides.names_unknown_class``), and ``known`` where such a text names a class
-        it knows, which needs no key; None otherwise. The field builder (``_get_python_type_override``) and the roots
-        of such classes (``_settle_python_type_roots``) both read it.
+        ``proven`` where an input model's annotation marked the class (``PythonTypeSchemaAnnotation.arbitrary_types``),
+        None where it did not; ``assumed`` where a text, which a class the schema's type does not fit types, names a
+        class the generator does not know (``_type_overrides.names_unknown_class``), and ``known`` where such a text
+        names a class it knows, which needs no key. The field builder (``_get_python_type_override``) and the roots of
+        such classes on object schemas (``_settle_python_type_roots``, ``root``) both read it; a root whose schema's
+        types list ``object`` gets None, so it keeps its typed base.
         """
         if isinstance(x_python_type := obj.extras.get("x-python-type"), PythonTypeSchemaAnnotation):
             return "proven" if x_python_type.arbitrary_types else None
-        if obj.type == "object":
-            return "assumed" if _type_overrides.names_unknown_class(self, bound_type) else "known"
-        return None
+        if root and isinstance(obj.type, list) and "object" in obj.type:
+            return None
+        unknown = _type_overrides.names_unknown_class(self, bound_type, of_object=obj.type == "object")
+        return "assumed" if unknown else "known"
 
     def _apply_title_as_name(self, name: str, obj: JsonSchemaObject) -> str:
         """Apply title as name if use_title_as_name is enabled."""
@@ -3291,7 +3309,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         (``discriminator_mapping_refs``); its location is the one ``located_mapping_paths`` gives.
         """
         refs = _union_tags.discriminator_mapping_refs(self, mapping)
-        return _union_tags.located_mapping_paths(self, mapping if text == "written" else refs, refs)
+        paths = mapping if text == "written" else refs
+        return _union_tags.located_mapping_paths(self, paths, refs, self._wrapped_components)
 
     def _reference_location(self, documents: Container[str], holder: str, ref: str) -> SchemaLocation | None:
         """Return the schema a `$ref` or `$dynamicRef` of a loaded schema names, as the parser resolves it.
@@ -3300,7 +3319,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         in none of ``documents``.
         """
         with self._home_context(holder):
-            document, _, fragment = _schema_refs.ref_key(self, ref).key.partition("#")
+            document, fragment = _split_reference(_schema_refs.ref_key(self, ref).key)
         tokens = reference_tokens(fragment)
         return SchemaLocation(document, tokens) if document in documents and tokens is not None else None
 
@@ -3334,12 +3353,16 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
     def _add_ref(self, ref: str) -> Reference:
         """Return the Reference at the key of a reference's edge, named after the edge's spelling if it is new.
 
+        One to a schema a component holds in a wrapper is named after the component, and has its schema path.
         A plain string is added as ``ModelResolver.add_ref`` adds it in the current context. The package and fragment
         that ``--external-ref-mapping`` maps a reference to are recorded for its Reference (``_mapped_references``).
         """
         if isinstance(ref, ResolvedRef):
             key = _schema_refs.ref_key(self, ref)
-            reference, mapping = self.model_resolver._add_ref_at(key.key, key.spelling), key.mapping  # noqa: SLF001
+            (component, name), mapping = self._wrapped_components.get(key.key, (None, None)), key.mapping
+            reference = self.model_resolver._add_ref_at(key.key, key.spelling, name)  # noqa: SLF001
+            if component is not None:
+                reference.__dict__[SCHEMA_PATH_KEY] = component
         else:
             reference, mapping = self.model_resolver.add_ref(ref), self._resolve_external_ref_mapping(ref)
         if mapping is not None:
@@ -3379,7 +3402,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         Locations in other documents are referenced by their resolved form from the input base, so a
         remote or piped generic can bind $dynamicRef to an anchor of the schema that referenced it.
         """
-        target_document, _, pointer = location.partition("#")
+        target_document, pointer = _split_reference(location)
         if target_document == _schema_documents.current_document(self):
             yield f"#{pointer}"
             return
@@ -3416,7 +3439,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         self._dynamic_document = _schema_documents.current_document(self) if document is None else document
         self._dynamic_scope_path = tuple(path)
         self._dynamic_scope_pointer = (
-            unquote(self.model_resolver.join_path(tuple(path)).partition("#")[2]) if pointer is None else pointer
+            unquote(_fragment_text(self.model_resolver.join_path(tuple(path)))) if pointer is None else pointer
         )
         self._dynamic_bindings = bindings
         try:
@@ -4299,11 +4322,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return data_type
 
     def parse_any_of(self, name: str, obj: JsonSchemaObject, path: list[str]) -> list[DataType]:
-        """Parse anyOf schema into a list of data types."""
+        """Parse an ``anyOf`` keyword via ``parse_combined_schema`` and return branch types."""
         return self.parse_combined_schema(name, obj, path, "anyOf")
 
     def parse_one_of(self, name: str, obj: JsonSchemaObject, path: list[str]) -> list[DataType]:
-        """Parse oneOf schema into a list of data types."""
+        """Parse a ``oneOf`` keyword via ``parse_combined_schema`` and return branch types."""
         return self.parse_combined_schema(name, obj, path, "oneOf")
 
     def _has_pattern_properties_validator(self, obj: JsonSchemaObject) -> bool:
@@ -4712,7 +4735,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         object, ``_combined_schema_members`` read again without warnings. Unless ``legacy-union-parts-joined`` is
         kept, a ``$ref`` branch a discriminator expanded holds the models of its subtypes (``_expanded_variants``).
         """
-        walk = walk._replace(within=walk.within.union(filter(None, (schema.schema_location,))))
+        walk = replace(walk, within=walk.within.union(filter(None, (schema.schema_location,))))
         for keyword, parse in (("anyOf", self.parse_any_of), ("oneOf", self.parse_one_of)):
             if getattr(schema, keyword):
                 part_path = (
@@ -6949,7 +6972,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         parent: JsonSchemaObject,
         singular_name: bool = True,  # noqa: FBT001, FBT002
     ) -> list[DataType]:
-        """Parse a list of items into data types."""
+        """Resolve each array item subschema, mapping boolean ``True`` to ``Any`` and applying nullability."""
         return [
             self.data_type_manager.get_data_type(Types.any)
             if item is True
@@ -8380,6 +8403,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Resolve an external anchor before falling back to legacy shorthand pointers."""
         return _schema_documents.normalize_external_ref(self, ref)
 
+    @staticmethod
+    def _read_schema_key(key: str) -> str:
+        """Return the key of the schema that the value a reference key names is read as: the value itself."""
+        return key
+
     def _resolve_local_ref_path(self, path: Path, ref: str) -> Path:
         if cached_path := self._local_ref_path_cache.get(path):
             return cached_path
@@ -8456,6 +8484,9 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             msg = f"$ref path is a directory: {ref}"
             raise Error(msg) from None
 
+    def _parse_reserved_ref(self, reference: Reference) -> None:
+        """Parse a target of the document being parsed where it is reserved; by default it waits for its document."""
+
     def resolve_ref(self, object_ref: str) -> Reference:
         """Resolve a reference by loading and parsing the referenced schema."""
         _validate_external_ref(object_ref)
@@ -8466,6 +8497,8 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             reference = self._add_ref(object_ref)
             self.model_resolver.mark_loaded(reference)
             return reference
+        if key.key in self._wrapped_components and isinstance(object_ref, ResolvedRef):
+            self._add_ref(object_ref)
 
         ref = key.key
         if get_ref_type(ref) == JSONReference.LOCAL or (
@@ -8473,6 +8506,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         ):
             reference = self.model_resolver.add_ref(ref, resolved=True)
             self.reserved_refs[tuple(self.model_resolver.current_root)].add(ref)
+            self._parse_reserved_ref(reference)
             return reference
 
         relative_path = document_part(ref)
@@ -8515,20 +8549,26 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
     ) -> None:
         """Apply callback to a schema object and traverse its child schemas at ``REF_PRE_PASS_POSITIONS``."""
         callback(obj, path)
+        is_plain = type(obj) is JsonSchemaObject
         if (
             type(self) is JsonSchemaParser
-            and type(obj) is JsonSchemaObject
+            and is_plain
             and obj.model_fields_set.isdisjoint(REF_PRE_PASS_FIELDS)
             and (not self.generate_schema_validators or obj.extras.keys().isdisjoint(_CONDITIONAL_SCHEMA_KEYWORDS))
         ):
             return
+        raw = obj.__dict__ if is_plain else None
         for keyword in REF_PRE_PASS_POSITIONS:
             if keyword in _CONDITIONAL_SCHEMA_KEYWORDS:
-                if not self.generate_schema_validators:
-                    continue
-                value = _schema_validators.get_conditional_schema(self, obj, keyword)
+                value = (
+                    _schema_validators.get_conditional_schema(self, obj, keyword)
+                    if self.generate_schema_validators
+                    else None
+                )
             else:
-                value = getattr(obj, keyword)
+                value = raw[keyword] if raw is not None and keyword in raw else getattr(obj, keyword)
+            if value is None or (type(value) is list and not value):
+                continue
             match value:
                 case JsonSchemaObject():
                     self._traverse_schema_objects(value, [*path, keyword], callback)
@@ -8558,6 +8598,11 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         self._schema_graph = graph = SchemaGraphBuilder()
         self._input_documents: dict[str, dict[str, YamlValue]] = {}
         self._url_reads: dict[str, dict[str, YamlValue] | None] = {}
+        self._wrapped_components: dict[str, tuple[str, str]] = {}
+        """The key and name of the component that holds a schema in a wrapper, by the key the schema is read at.
+
+        The model of the schema is named after the component, and a discriminator selects it as the component's schema.
+        """
         self._schema_resource_registry = graph.registry
         self._referring_dialect: DocumentDialect | None = None
         self._document_roles: dict[str, dict[str, None]] = {}
@@ -8600,7 +8645,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """Return a loaded document as a tree whose JSON objects the schema graph locates (L0).
 
         The document is named as reference paths name it. A copy of the root keeps the document as written that
-        ``_document_as_written`` returns for the loaded one. A mounted converted schema keeps its locations.
+        ``_document_as_written`` returns for the loaded one.
         """
         return _schema_documents.index_document(self, raw, path_parts)
 
@@ -9438,7 +9483,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         return (
             isinstance(held, _HeldType)
             and (fitting := self._fitting_python_class(held.named_by, held.python_type)) is not None
-            and _is_mapping_class(fitting)
+            and is_mapping_class(fitting)
         )
 
     def _settle_python_type_roots(self) -> None:
@@ -9659,6 +9704,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
                 except TypeError:
                     warn(f"{source.path} is empty or not a dict. Skipping this file", stacklevel=2)
                     continue
+                record_parsed_root("document", _schema_documents.document_root(self, path_parts), path_parts)
                 _schema_documents.parse_source(self, source, raw_obj, path_parts)
 
     def _resolve_unparsed_json_pointer(self) -> None:
@@ -9729,12 +9775,13 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
             self._parse_referenced_root(reference.name, raw, ref)
             return
         models = self._get_model_by_json_pointer(raw, object_paths, ref)
+        location = self._member_location(raw, *object_paths)
+        record_parsed_root("target", location, object_paths)
         if definition:
             tokens = self._pointer_path_tokens(ref, reference_paths)
             path = self._pointer_parse_path(path_parts, tokens)
             self._parse_pointer_definition(raw, object_paths, models, tokens[-1], path)
         else:
-            location = self._member_location(raw, *object_paths)
             self._parse_pointer_target(models, ref, reference_paths, path_parts, location)
 
     def _parse_pointer_target(
@@ -9758,7 +9805,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         """
         if not self.config.read_escaped_ref_pointers:
             return reference_paths
-        return list(reference_tokens((ref or "").partition("#")[2]) or ())
+        return list(reference_tokens(_fragment_text(ref or "")) or ())
 
     def _get_model_by_json_pointer(
         self,
@@ -9774,7 +9821,7 @@ class JsonSchemaParser(Parser["JSONSchemaParserConfig", "JsonSchemaFeatures"]):
         if model is not _MISSING_JSON_POINTER:
             return cast("YamlValue", model)
 
-        source, _, fragment = ref.partition("#")
+        source, fragment = _split_reference(ref)
         if not source:
             source = self._source_path_for_diagnostics(self.current_source_path)
         self._dangling_refs.add((source, f"#{fragment}"))

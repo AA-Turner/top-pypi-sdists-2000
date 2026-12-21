@@ -68,12 +68,6 @@ from langsmith.sandbox._sse_execute import (
 )
 from langsmith.sandbox._tracing import add_sandbox_metadata
 from langsmith.sandbox._tunnel import AsyncTunnel
-from langsmith.sandbox._ws_execute import (
-    WEBSOCKETS_AVAILABLE,
-    _retry_delay,
-    connect_deadline,
-    open_timeout_for,
-)
 
 if TYPE_CHECKING:
     from langsmith.sandbox._async_client import AsyncSandboxes
@@ -162,6 +156,7 @@ class AsyncSandbox:
     # Internal fields (not from API)
     _client: AsyncSandboxes = field(repr=False, default=None)  # type: ignore
     _auto_delete: bool = field(repr=False, default=True)
+    _owns_client: bool = field(repr=False, compare=False, default=False)
 
     @classmethod
     def from_dict(
@@ -216,7 +211,9 @@ class AsyncSandbox:
         Args:
             client: Sandboxes to use for operations. If not provided,
                 one is created with the same configuration as this sandbox's
-                client (see :meth:`AsyncSandboxes.to_sync`).
+                client (see :meth:`AsyncSandboxes.to_sync`) and closed by the
+                returned sandbox on context exit or ``close()``. A supplied
+                client remains the caller's responsibility.
 
         Returns:
             Sandbox referring to the same sandbox.
@@ -248,6 +245,7 @@ class AsyncSandbox:
             architecture=self.architecture,
             _client=target_client,
             _auto_delete=False,
+            _owns_client=client is None,
         )
 
     async def __aenter__(self) -> AsyncSandbox:
@@ -261,7 +259,7 @@ class AsyncSandbox:
         exc_val: Optional[BaseException],
         exc_tb: Optional[Any],
     ) -> None:
-        """Exit async context manager, optionally deleting the sandbox."""
+        """Apply the sandbox's deletion policy and close its owned client."""
         add_sandbox_metadata(self.id)
         if self._auto_delete:
             try:
@@ -269,6 +267,14 @@ class AsyncSandbox:
             except Exception:
                 # Don't raise on cleanup errors
                 pass
+
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        """Close the client created by conversion without deleting the sandbox."""
+        if self._owns_client:
+            await self._client.aclose()
+            self._owns_client = False
 
     def _require_dataplane_url(self) -> str:
         """Return the dataplane URL.
@@ -388,17 +394,21 @@ class AsyncSandbox:
             idle_timeout: Idle timeout in seconds. If the command has no
                 connected clients for this duration, it is killed. Defaults
                 to 300 (5 minutes). Set to -1 for no idle timeout.
-                Only applies to WebSocket execution.
             kill_on_disconnect: If True, kill the command immediately when
                 the last client disconnects. Defaults to False (command
-                continues running and can be reconnected to).
+                continues running and can be reconnected to). Over SSE the
+                command is killed once no stream has been open for 30 seconds,
+                which is how long a broken stream has to resume, and the SDK
+                resumes only as output is read: output left unread for 30
+                seconds after the sandbox asks for an ack also kills it.
             ttl_seconds: How long (in seconds) a finished command's session
                 is kept for reconnection. Defaults to 600 (10 minutes).
                 Set to -1 to keep indefinitely.
             pty: If True, allocate a pseudo-terminal for the command.
                 Useful for commands that require a TTY (e.g., interactive
                 programs, commands that use terminal control codes).
-                Defaults to False.
+                Defaults to False. Needs the exec WebSocket, which only the
+                deprecated ``SandboxClient`` and ``AsyncSandboxClient`` use.
             wait: If True (default), block until the command completes and
                 return ExecutionResult. If False, return an
                 AsyncCommandHandle immediately for streaming output,
@@ -430,12 +440,16 @@ class AsyncSandbox:
 
         self._require_dataplane_url()
 
-        if sse_transport_selected():
+        # The WebSocket transport is imported only when it is used, so a client
+        # on SSE runs without the websockets package.
+        if sse_transport_selected(self._client._exec_transport):
             runner = self._run_sse
-        elif WEBSOCKETS_AVAILABLE:
-            runner = self._run_ws
         else:
-            raise ImportError(MISSING_TRANSPORT_MSG)
+            from langsmith.sandbox._ws_execute import WEBSOCKETS_AVAILABLE
+
+            if not WEBSOCKETS_AVAILABLE:
+                raise ImportError(MISSING_TRANSPORT_MSG)
+            runner = self._run_ws
         return await runner(
             command,
             timeout=timeout,
@@ -478,7 +492,12 @@ class AsyncSandbox:
         """Execute via WebSocket /execute/ws."""
         import asyncio
 
-        from langsmith.sandbox._ws_execute import run_ws_stream_async
+        from langsmith.sandbox._ws_execute import (
+            _retry_delay,
+            connect_deadline,
+            open_timeout_for,
+            run_ws_stream_async,
+        )
         from langsmith.uuid import uuid7
 
         dataplane_url = self._require_dataplane_url()
@@ -580,7 +599,7 @@ class AsyncSandbox:
         """Execute via the SSE endpoints /execute/stream/{start,resume}."""
         from langsmith.uuid import uuid7
 
-        require_sse_supports(pty=pty, close_stdin=close_stdin, kill_on_disconnect=kill_on_disconnect)
+        require_sse_supports(pty=pty)
         dataplane_url = self._require_dataplane_url()
 
         payload = _sse_start_payload(
@@ -593,6 +612,8 @@ class AsyncSandbox:
             env=env,
             cwd=cwd,
             run_config=run_config,
+            stdin_open=not close_stdin,
+            kill_on_disconnect=kill_on_disconnect,
         )
         msg_stream, control = await run_sse_stream_async(
             self._client._http,
@@ -606,7 +627,7 @@ class AsyncSandbox:
             self,
             on_stdout=on_stdout,
             on_stderr=on_stderr,
-            stdin_closed=True,
+            stdin_closed=close_stdin,
         )
         await handle._ensure_started()
         if not wait:
@@ -640,11 +661,9 @@ class AsyncSandbox:
             SandboxOperationError: If command_id is not found or session expired.
             SandboxConnectionError: If connection to sandbox fails after retries.
         """
-        from langsmith.sandbox._ws_execute import reconnect_ws_stream_async
-
         dataplane_url = self._require_dataplane_url()
 
-        if sse_transport_selected():
+        if sse_transport_selected(self._client._exec_transport):
             msg_stream, control = await resume_sse_stream_async(
                 self._client._http,
                 dataplane_url,
@@ -660,8 +679,10 @@ class AsyncSandbox:
                 command_id=command_id,
                 stdout_offset=stdout_offset,
                 stderr_offset=stderr_offset,
-                stdin_closed=True,
+                stdin_closed=stdin_closed,
             )
+
+        from langsmith.sandbox._ws_execute import reconnect_ws_stream_async
 
         reconnect_kwargs: dict[str, Any] = {
             "stdout_offset": stdout_offset,

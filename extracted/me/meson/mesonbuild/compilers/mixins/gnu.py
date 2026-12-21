@@ -316,13 +316,13 @@ gnu_lang_map = {
 }
 
 @functools.lru_cache(maxsize=None)
-def gnulike_default_include_dirs(compiler: T.Tuple[str, ...], lang: str) -> 'ImmutableListProtocol[str]':
+def gnulike_default_include_dirs(compiler: T.Tuple[str, ...], lang: str, verbosity_arg: str = '-v') -> 'ImmutableListProtocol[str]':
     if lang not in gnu_lang_map:
         return []
     lang = gnu_lang_map[lang]
     env = os.environ.copy()
     env["LC_ALL"] = 'C'
-    cmd = list(compiler) + [f'-x{lang}', '-E', '-v', '-']
+    cmd = list(compiler) + [f'-x{lang}', '-E', verbosity_arg, '-']
     _, stdout, _ = mesonlib.Popen_safe(cmd, stderr=subprocess.STDOUT, env=env)
     parse_state = 0
     paths: T.List[str] = []
@@ -363,6 +363,8 @@ class GnuLikeCompiler(Compiler, metaclass=mesonlib.SimpleABC):
         self.base_options = {
             OptionKey(o) for o in ['b_pch', 'b_lto', 'b_pgo', 'b_coverage',
                                    'b_ndebug', 'b_staticpic', 'b_pie']}
+        if self.language in {'c', 'cpp', 'objc', 'objcpp'}:
+            self.base_options.add(OptionKey('b_freestanding'))
         if not (self.info.is_windows() or self.info.is_cygwin() or self.info.is_openbsd()):
             self.base_options.add(OptionKey('b_lundef'))
         if not self.info.is_windows() or self.info.is_cygwin():
@@ -383,6 +385,10 @@ class GnuLikeCompiler(Compiler, metaclass=mesonlib.SimpleABC):
 
     def get_cpp_permissive_args(self) -> T.List[str]:
         return ['-fpermissive']
+
+    def get_freestanding_args(self, freestanding: bool) -> T.List[str]:
+        freestanding = freestanding and OptionKey('b_freestanding') in self.base_options
+        return ['-ffreestanding'] if freestanding else []
 
     @abc.abstractmethod
     def get_optimization_args(self, optimization_level: str) -> T.List[str]:
@@ -525,6 +531,10 @@ class GnuLikeCompiler(Compiler, metaclass=mesonlib.SimpleABC):
     def get_coverage_args(self) -> T.List[str]:
         return ['--coverage']
 
+    def get_preprocess_override_args(self) -> T.List[str]:
+        # -g3 makes GCC emit #define directives in the preprocessed output.
+        return ['-g0']
+
     def get_preprocess_to_file_args(self) -> T.List[str]:
         # We want to allow preprocessing files with any extension, such as
         # foo.c.in. In that case we need to tell GCC/CLANG to treat them as
@@ -547,6 +557,7 @@ class GnuCompiler(GnuLikeCompiler):
     _LTO_AUTO_VERSION = '>=10.0'
     _LTO_CACHE_VERSION = '>=15.1'
     _USE_MOLD_VERSION = '>=12.0.1'
+    _USE_WILD_VERSION = '>=16.0.1'
 
     def __init__(self, defines: T.Optional[T.Dict[str, str]]):
         super().__init__()
@@ -649,6 +660,8 @@ class GnuCompiler(GnuLikeCompiler):
     def use_linker_args(cls, linker: str, version: str) -> T.List[str]:
         if linker == 'mold' and mesonlib.version_compare(version, cls._USE_MOLD_VERSION):
             return ['-fuse-ld=mold']
+        elif linker == 'wild' and mesonlib.version_compare(version, cls._USE_WILD_VERSION):
+            return ['-fuse-ld=wild']
         return super().use_linker_args(linker, version)
 
     def get_lto_link_args(self, *, target: T.Optional[BuildTarget] = None, threads: int = 0,

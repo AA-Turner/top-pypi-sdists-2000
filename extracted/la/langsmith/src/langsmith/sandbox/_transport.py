@@ -18,11 +18,17 @@ from langsmith._httpx import httpx
 from langsmith.sandbox._exceptions import SandboxConnectionError
 
 if TYPE_CHECKING:
-    from langsmith.sandbox._auth import WrappedClient
+    from collections.abc import Callable
+
+    from langsmith._internal._openapi_auth import AsyncClient, SyncClient
 
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS_CODES = frozenset({502, 503, 504})
+
+# A request extension that turns retries off for a request whose effect a
+# retry could repeat, such as a stdin write.
+NO_RETRY = "langsmith_sandbox_no_retry"
 
 _MAX_BACKOFF = 10.0
 
@@ -55,9 +61,11 @@ class RetryTransport(httpx.BaseTransport):
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         last_response: httpx.Response | None = None
+        # A request that must not be sent twice is sent once.
+        max_retries = 0 if request.extensions.get(NO_RETRY) else self._max_retries
 
-        for attempt in range(self._max_retries + 1):
-            is_last_attempt = attempt == self._max_retries
+        for attempt in range(max_retries + 1):
+            is_last_attempt = attempt == max_retries
 
             try:
                 response = self._transport.handle_request(request)
@@ -73,7 +81,7 @@ class RetryTransport(httpx.BaseTransport):
                             request.url,
                             response.status_code,
                             attempt + 1,
-                            self._max_retries,
+                            max_retries,
                             sleep_time,
                         )
                         time.sleep(sleep_time)
@@ -89,7 +97,7 @@ class RetryTransport(httpx.BaseTransport):
                             request.url,
                             sleep_time,
                             attempt + 1,
-                            self._max_retries,
+                            max_retries,
                         )
                         time.sleep(sleep_time)
                         continue
@@ -104,14 +112,14 @@ class RetryTransport(httpx.BaseTransport):
                         request.method,
                         request.url,
                         attempt + 1,
-                        self._max_retries,
+                        max_retries,
                         sleep_time,
                         exc,
                     )
                     time.sleep(sleep_time)
                     continue
                 raise SandboxConnectionError(
-                    f"Failed to connect to server after {self._max_retries + 1} attempts: {exc}"
+                    f"Failed to connect to server after {max_retries + 1} attempts: {exc}"
                 ) from exc
 
         assert last_response is not None
@@ -138,9 +146,11 @@ class AsyncRetryTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         last_response: httpx.Response | None = None
+        # A request that must not be sent twice is sent once.
+        max_retries = 0 if request.extensions.get(NO_RETRY) else self._max_retries
 
-        for attempt in range(self._max_retries + 1):
-            is_last_attempt = attempt == self._max_retries
+        for attempt in range(max_retries + 1):
+            is_last_attempt = attempt == max_retries
 
             try:
                 response = await self._transport.handle_async_request(request)
@@ -156,7 +166,7 @@ class AsyncRetryTransport(httpx.AsyncBaseTransport):
                             request.url,
                             response.status_code,
                             attempt + 1,
-                            self._max_retries,
+                            max_retries,
                             sleep_time,
                         )
                         await asyncio.sleep(sleep_time)
@@ -172,7 +182,7 @@ class AsyncRetryTransport(httpx.AsyncBaseTransport):
                             request.url,
                             sleep_time,
                             attempt + 1,
-                            self._max_retries,
+                            max_retries,
                         )
                         await asyncio.sleep(sleep_time)
                         continue
@@ -187,14 +197,14 @@ class AsyncRetryTransport(httpx.AsyncBaseTransport):
                         request.method,
                         request.url,
                         attempt + 1,
-                        self._max_retries,
+                        max_retries,
                         sleep_time,
                         exc,
                     )
                     await asyncio.sleep(sleep_time)
                     continue
                 raise SandboxConnectionError(
-                    f"Failed to connect to server after {self._max_retries + 1} attempts: {exc}"
+                    f"Failed to connect to server after {max_retries + 1} attempts: {exc}"
                 ) from exc
 
         assert last_response is not None
@@ -221,11 +231,11 @@ class ClientTransport(httpx.BaseTransport):
     ``RetryTransport`` around this one, not the main client's retry policy.
     """
 
-    def __init__(self, client: WrappedClient) -> None:
-        self._client = client
+    def __init__(self, get_api: Callable[[], SyncClient]) -> None:
+        self._get_api = get_api
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        http = self._client._get_langsmith_api_sync()._client
+        http = self._get_api()._client
         transport_for_url = getattr(http, "_transport_for_url", None)
         if transport_for_url is None:
             return http.send(request, stream=True, follow_redirects=False)
@@ -235,11 +245,11 @@ class ClientTransport(httpx.BaseTransport):
 class AsyncClientTransport(httpx.AsyncBaseTransport):
     """Async equivalent of ``ClientTransport``."""
 
-    def __init__(self, client: WrappedClient) -> None:
-        self._client = client
+    def __init__(self, get_api: Callable[[], AsyncClient]) -> None:
+        self._get_api = get_api
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        http = self._client._get_langsmith_api()._client
+        http = self._get_api()._client
         transport_for_url = getattr(http, "_transport_for_url", None)
         if transport_for_url is None:
             return await http.send(request, stream=True, follow_redirects=False)

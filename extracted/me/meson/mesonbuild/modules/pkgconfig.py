@@ -21,7 +21,9 @@ from ..dependencies.pkgconfig import PkgConfigDependency, PkgConfigInterface
 from ..interpreter.primitives import OptionString
 from ..interpreter.type_checking import D_MODULE_VERSIONS_KW, INSTALL_DIR_KW, VARIABLES_KW, NoneType
 from ..interpreterbase import FeatureNew, FeatureDeprecated, FeatureBroken
-from ..interpreterbase.decorators import ContainerTypeInfo, KwargInfo, typed_kwargs, typed_pos_args
+from ..interpreterbase.decorators import (
+    ContainerTypeInfo, KwargInfo, TypedArgs, OptArgInfo,
+)
 
 if T.TYPE_CHECKING:
     from typing_extensions import TypedDict
@@ -30,9 +32,9 @@ if T.TYPE_CHECKING:
     from .. import mparser
     from ..interpreter import Interpreter
 
-    ANY_DEP = T.Union[dependencies.Dependency, build.LinkableTargetTypes, str]
-    REQS = T.Union[dependencies.Dependency, build.LibTypes, str]
-    LIBS = T.Union[build.LibTypes, str]
+    ANY_DEP = T.Union[dependencies.Dependency, build.LinkableTargetProto, str]
+    REQS = T.Union[dependencies.Dependency, build.LibTargetProto, str]
+    LIBS = T.Union[build.LibTargetProto, str]
 
     class GenerateKw(TypedDict):
 
@@ -92,11 +94,25 @@ class MetaData:
     warned: bool = False
 
 
+@dataclass
+class _LibDeps:
+
+    '''One pending step of the target graph walk in DependenciesHelper.'''
+
+    source: object
+    link_targets: T.Sequence[build.LinkableTargetProto]
+    link_whole_targets: T.Sequence[build.StaticTargetProto]
+    external_deps: T.List[dependencies.Dependency]
+    public: bool
+
+
 class DependenciesHelper:
-    def __init__(self, state: ModuleState, name: str, metadata: T.Dict[str, MetaData]) -> None:
+    def __init__(self, state: ModuleState, name: str, metadata: T.Dict[str, MetaData],
+                 static: bool) -> None:
         self.state = state
         self.name = name
         self.metadata = metadata
+        self.static = static
         self.pub_libs: T.List[LIBS] = []
         self.pub_reqs: T.List[str] = []
         self.priv_libs: T.List[LIBS] = []
@@ -104,19 +120,22 @@ class DependenciesHelper:
         self.cflags: T.List[str] = []
         self.cflags_private: T.List[str] = []
         self.version_reqs: T.DefaultDict[str, T.Set[str]] = defaultdict(set)
-        self.link_whole_targets: T.List[build.StaticTargetTypes] = []
+        self.link_whole_targets: T.List[build.StaticTargetProto] = []
         self.uninstalled_incdirs: mesonlib.OrderedSet[str] = mesonlib.OrderedSet()
+        # Libraries whose recursive dependencies still have to be added.
+        self._dep_stack: T.List[_LibDeps] = []
 
     def add_pub_libs(self, libs: T.List[ANY_DEP]) -> None:
-        p_libs, reqs, cflags = self._process_libs(libs, True)
-        self.pub_libs = p_libs + self.pub_libs # prepend to preserve dependencies
-        self.pub_reqs += reqs
-        self.cflags += cflags
+        # Libraries come before their dependencies: appending gives the right
+        # order because the arguments of generate() are added first, and when
+        # _add_recursive_lib_dependencies() provides the dependencies sorted
+        # from ancestors to descendants, they are processed in LIFO order.
+        self._process_libs(libs, True, self.pub_libs, self.pub_reqs, self.cflags)
 
     def add_priv_libs(self, libs: T.List[ANY_DEP]) -> None:
-        p_libs, reqs, _ = self._process_libs(libs, False)
-        self.priv_libs = p_libs + self.priv_libs
-        self.priv_reqs += reqs
+        # Cflags of private libraries are not part of the generated file, so
+        # they are thrown away.
+        self._process_libs(libs, False, self.priv_libs, self.priv_reqs, [])
 
     def add_pub_reqs(self, reqs: T.List[REQS]) -> None:
         self.pub_reqs += self._process_reqs(reqs)
@@ -124,13 +143,13 @@ class DependenciesHelper:
     def add_priv_reqs(self, reqs: T.List[REQS]) -> None:
         self.priv_reqs += self._process_reqs(reqs)
 
-    def _check_generated_pc_deprecation(self, obj: build.LibTypes) -> None:
+    def _check_generated_pc_deprecation(self, obj: build.LibTargetProto) -> None:
         if obj.get_id() in self.metadata:
             return
         data = self.metadata[obj.get_id()]
         if data.warned:
             return
-        mlog.deprecation('Library', mlog.bold(obj.name), 'was passed to the '
+        mlog.deprecation('Library', mlog.bold(str(obj)), 'was passed to the '
                          '"libraries" keyword argument of a previous call '
                          'to generate() method instead of first positional '
                          'argument.', 'Adding', mlog.bold(data.display_name),
@@ -169,12 +188,11 @@ class DependenciesHelper:
                 FeatureNew.single_use('pkgconfig.generate requirement from internal dependency', '1.9.0',
                                       self.state.subproject, location=self.state.current_node)
                 # Ensure BothLibraries are resolved:
-                if self.pub_libs and isinstance(self.pub_libs[0], build.StaticLibrary):
+                if self.static:
                     obj = obj.get_as_static(recursive=True)
                 else:
                     obj = obj.get_as_shared(recursive=True)
-                for lib in obj.libraries:
-                    processed_reqs.append(self.metadata[lib.get_id()].filebase)
+                processed_reqs.extend(self.metadata[lib.get_id()].filebase for lib in obj.libraries)
             else:
                 raise mesonlib.MesonException('requires argument not a string, '
                                               'library with pkgconfig-generated file, '
@@ -199,12 +217,9 @@ class DependenciesHelper:
             self.uninstalled_incdirs.add(subdir)
 
     def _process_libs(
-            self, libs: T.List[ANY_DEP], public: bool
-            ) -> T.Tuple[T.List[LIBS], T.List[str], T.List[str]]:
-        libs = mesonlib.listify(libs)
-        processed_libs: T.List[LIBS] = []
-        processed_reqs: T.List[str] = []
-        processed_cflags: T.List[str] = []
+            self, libs: T.List[ANY_DEP], public: bool,
+            processed_libs: T.List[LIBS], processed_reqs: T.List[str],
+            processed_cflags: T.List[str]) -> None:
         for obj in libs:
             if (isinstance(obj, (build.CustomTarget, build.CustomTargetIndex, build.SharedLibrary, build.StaticLibrary))
                     and obj.get_id() in self.metadata):
@@ -222,14 +237,28 @@ class DependenciesHelper:
                         raise mesonlib.MesonException('.pc file cannot refer to individual object files.')
 
                     # Ensure BothLibraries are resolved:
-                    if self.pub_libs and isinstance(self.pub_libs[0], build.StaticLibrary):
+                    if self.static:
                         obj = obj.get_as_static(recursive=True)
                     else:
                         obj = obj.get_as_shared(recursive=True)
 
                     processed_libs += obj.get_link_args()
                     processed_cflags += obj.get_compile_args()
-                    self._add_lib_dependencies(obj.libraries, obj.whole_libraries, obj.ext_deps, public, private_external_deps=True)
+                    # The external dependencies always go to Libs.private and
+                    # Requires.private to avoid adding many spurious public Requires
+                    # (see commit 0c95d92404cf, "pkgconfig: InternalDependency's ext_deps
+                    # should be private by default").
+                    #
+                    # So, add obj.ext_deps in a separate step, which comes first
+                    # because the stack is popped in LIFO order; the dependencies
+                    # will be added *after* the libraries that need them.
+                    self._dep_stack.append(_LibDeps(obj, [], [], obj.ext_deps, False))
+                    # get_as_static()/get_as_shared() above already resolved away
+                    # any BothLibraries, but the InternalDependency type can't
+                    # express that in the type of obj.libraries/obj.whole_libraries
+                    libraries = T.cast('T.List[build.LinkableTargetProto]', obj.libraries)
+                    whole_libraries = T.cast('T.List[build.StaticTargetProto]', obj.whole_libraries)
+                    self._dep_stack.append(_LibDeps(obj, libraries, whole_libraries, [], public))
                     self._add_uninstalled_incdirs(obj.get_include_dirs())
             elif isinstance(obj, dependencies.Dependency):
                 if obj.found():
@@ -250,10 +279,11 @@ class DependenciesHelper:
                 # If there is a static library in `Libs:` all its deps must be
                 # public too, otherwise the generated pc file will never be
                 # usable without --static.
-                self._add_lib_dependencies(obj.link_targets,
-                                           obj.link_whole_targets,
-                                           obj.external_deps,
-                                           isinstance(obj, build.StaticLibrary) and public)
+                self._dep_stack.append(_LibDeps(obj,
+                                                obj.link_targets,
+                                                obj.link_whole_targets,
+                                                obj.external_deps,
+                                                isinstance(obj, build.StaticLibrary) and public))
             elif isinstance(obj, (build.CustomTarget, build.CustomTargetIndex)):
                 if not obj.is_linkable_target():
                     raise mesonlib.MesonException('library argument contains a not linkable custom_target.')
@@ -264,44 +294,35 @@ class DependenciesHelper:
             else:
                 raise mesonlib.MesonException(f'library argument of type {type(obj).__name__} not a string, library or dependency object.')
 
-        return processed_libs, processed_reqs, processed_cflags
+    def _add_recursive_lib_dependencies(self) -> None:
+        visited: T.Set[T.Tuple[object, bool, bool]] = set()
+        visited_priv: T.Set[T.Tuple[object, bool, bool]] = set()
 
-    def _add_lib_dependencies(
-            self, link_targets: T.Sequence[build.LinkableTargetTypes],
-            link_whole_targets: T.Sequence[build.StaticTargetTypes],
-            external_deps: T.List[dependencies.Dependency],
-            public: bool,
-            private_external_deps: bool = False) -> None:
-        add_libs = self.add_pub_libs if public else self.add_priv_libs
-        # Recursively add all linked libraries
-        for t in link_targets:
-            # Internal libraries (uninstalled static library) will be promoted
-            # to link_whole, treat them as such here.
-            if t.is_internal():
-                # `is_internal` shouldn't return True for anything but a
-                # StaticLibrary, or a CustomTarget that is a StaticLibrary
-                assert isinstance(t, (build.StaticLibrary, build.CustomTarget, build.CustomTargetIndex)), 'for mypy'
-                self._add_link_whole(t, public)
-            else:
-                add_libs([t])
-        for t in link_whole_targets:
-            self._add_link_whole(t, public)
-        # And finally its external dependencies
-        if private_external_deps:
-            self.add_priv_libs(T.cast('T.List[ANY_DEP]', external_deps))
-        else:
-            add_libs(T.cast('T.List[ANY_DEP]', external_deps))
+        while self._dep_stack:
+            step = self._dep_stack.pop()
+            add_libs = self.add_pub_libs if step.public else self.add_priv_libs
+            step_visited = visited if step.public else visited_priv
+            for t, is_link_whole in build.all_dependencies_recurse(step.source, step.link_targets,
+                                                                   step.link_whole_targets, step_visited, True, False):
+                if is_link_whole or t.is_internal():
+                    # Don't include static libraries that we link_whole, nor internal
+                    # ones: an installed static library promotes those to link_whole
+                    # (see StaticLibrary.link()) and thus already contains them.
+                    # Their dependencies come in via all_dependencies_recurse(), but
+                    # link_whole_targets are kept track of so that we can remove them
+                    # from our lists, in case a library is link_with and link_whole at
+                    # the same time. See remove_dups() below.
+                    assert isinstance(t, (build.StaticLibrary, build.CustomTarget, build.CustomTargetIndex))
+                    self.link_whole_targets.append(t)
+                    # These are not passed to _process_libs(), so pick up whatever
+                    # they contribute to Requires.private and Libs.private here.
+                    if isinstance(t, build.BuildTarget):
+                        add_libs(T.cast('T.List[ANY_DEP]', t.get_external_deps()))
+                else:
+                    add_libs([t])
 
-    def _add_link_whole(self, t: build.StaticTargetTypes, public: bool) -> None:
-        # Don't include static libraries that we link_whole. But we still need to
-        # include their dependencies: a static library we link_whole
-        # could itself link to a shared library or an installed static library.
-        # Keep track of link_whole_targets so we can remove them from our
-        # lists in case a library is link_with and link_whole at the same time.
-        # See remove_dups() below.
-        self.link_whole_targets.append(t)
-        if isinstance(t, build.BuildTarget):
-            self._add_lib_dependencies(t.link_targets, t.link_whole_targets, t.external_deps, public)
+            # And finally its external dependencies
+            add_libs(T.cast('T.List[ANY_DEP]', step.external_deps))
 
     def add_version_reqs(self, name: str, version_reqs: T.Optional[T.List[str]]) -> None:
         if version_reqs:
@@ -427,8 +448,8 @@ class PkgConfigModule(NewExtensionModule):
         if self.devenv is not None:
             b.devenv.append(self.devenv)
 
-    def _get_lname(self, l: build.LibTypes, msg: str, pcfile: str) -> str:
-        if isinstance(l, (build.CustomTargetIndex, build.CustomTarget)):
+    def _get_lname(self, l: build.LibTargetProto, msg: str, pcfile: str) -> str:
+        if not isinstance(l, build.BuildTarget):
             basename = os.path.basename(l.get_filename())
             name = os.path.splitext(basename)[0]
             if name.startswith('lib'):
@@ -444,7 +465,7 @@ class PkgConfigModule(NewExtensionModule):
             return l.name[3:]
         # If the library is imported via an import library which is always
         # named after the target name, '-lfoo' is correct.
-        if isinstance(l, build.SharedLibrary) and l.import_filename:
+        if l.get_import_filename():
             return l.name
         # In other cases, we can't guarantee that the compiler will be able to
         # find the library via '-lfoo', so tell the user that.
@@ -610,12 +631,15 @@ class PkgConfigModule(NewExtensionModule):
                                 install_dir = _i[0] if _i else ''
                         if install_dir is False:
                             continue
+                        lname = self._get_lname(l, msg, pcfile)
+                        lflag = f'-l{lname}'
                         if isinstance(l, build.BuildTarget) and 'cs' in l.compilers:
                             if custom_install_dir:
                                 Lflag = '-r{}/{}'.format(self._escape(self._make_relative(prefix, install_dir, pure_path_class)),
                                                          l.filename)
                             else:
                                 Lflag = '-r${libdir}/%s' % l.filename
+                            lflag = None
                         else:
                             if custom_install_dir:
                                 Lflag = '-L{}'.format(self._escape(self._make_relative(prefix, install_dir, pure_path_class)))
@@ -624,13 +648,12 @@ class PkgConfigModule(NewExtensionModule):
                         if Lflag not in Lflags:
                             Lflags.append(Lflag)
                             yield Lflag
-                        lname = self._get_lname(l, msg, pcfile)
                         # If using a custom suffix, the compiler may not be able to
                         # find the library
                         if isinstance(l, build.BuildTarget) and l.name_suffix_set:
                             mlog.warning(msg.format(l.name, 'name_suffix', lname, pcfile))
-                        if isinstance(l, (build.CustomTarget, build.CustomTargetIndex)) or 'cs' not in l.compilers:
-                            yield f'-l{lname}'
+                        if lflag is not None:
+                            yield lflag
 
             if deps.pub_libs:
                 ofile.write('Libs: {}\n'.format(' '.join(generate_libs_flags(deps.pub_libs))))
@@ -657,30 +680,32 @@ class PkgConfigModule(NewExtensionModule):
             if cflags_private and not dataonly:
                 ofile.write('Cflags.private: {}\n'.format(' '.join(cflags_private)))
 
-    @typed_pos_args('pkgconfig.generate', optargs=[(build.SharedLibrary, build.StaticLibrary)])
-    @typed_kwargs(
+    @TypedArgs(
         'pkgconfig.generate',
-        D_MODULE_VERSIONS_KW.evolve(since='0.43.0'),
-        INSTALL_DIR_KW,
-        KwargInfo('cflags_private', ContainerTypeInfo(list, str), default=[], listify=True, since='1.9.0'),
-        KwargInfo('conflicts', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('dataonly', bool, default=False, since='0.54.0'),
-        KwargInfo('description', (str, NoneType)),
-        KwargInfo('extra_cflags', ContainerTypeInfo(list, str), default=[], listify=True, since='0.42.0'),
-        KwargInfo('filebase', (str, NoneType), validator=lambda x: 'must not be an empty string' if x == '' else None),
-        KwargInfo('name', (str, NoneType), validator=lambda x: 'must not be an empty string' if x == '' else None),
-        KwargInfo('subdirs', ContainerTypeInfo(list, str), default=[], listify=True),
-        KwargInfo('url', str, default=''),
-        KwargInfo('license', str, default='', since='1.9.0'),
-        KwargInfo('version', (str, NoneType)),
-        VARIABLES_KW.evolve(name="unescaped_uninstalled_variables", since='0.59.0'),
-        VARIABLES_KW.evolve(name="unescaped_variables", since='0.59.0'),
-        VARIABLES_KW.evolve(name="uninstalled_variables", since='0.54.0', since_values={dict: '0.56.0'}),
-        VARIABLES_KW.evolve(since='0.41.0', since_values={dict: '0.56.0'}),
-        _PKG_LIBRARIES,
-        _PKG_LIBRARIES.evolve(name='libraries_private'),
-        _PKG_REQUIRES,
-        _PKG_REQUIRES.evolve(name='requires_private'),
+        opt_types=[OptArgInfo((build.SharedLibrary, build.StaticLibrary))],
+        kw_types=[
+            D_MODULE_VERSIONS_KW.evolve(since='0.43.0'),
+            INSTALL_DIR_KW,
+            KwargInfo('cflags_private', ContainerTypeInfo(list, str), default=[], listify=True, since='1.9.0'),
+            KwargInfo('conflicts', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('dataonly', bool, default=False, since='0.54.0'),
+            KwargInfo('description', (str, NoneType)),
+            KwargInfo('extra_cflags', ContainerTypeInfo(list, str), default=[], listify=True, since='0.42.0'),
+            KwargInfo('filebase', (str, NoneType), validator=lambda x: 'must not be an empty string' if x == '' else None),
+            KwargInfo('name', (str, NoneType), validator=lambda x: 'must not be an empty string' if x == '' else None),
+            KwargInfo('subdirs', ContainerTypeInfo(list, str), default=[], listify=True),
+            KwargInfo('url', str, default=''),
+            KwargInfo('license', str, default='', since='1.9.0'),
+            KwargInfo('version', (str, NoneType)),
+            VARIABLES_KW.evolve(name="unescaped_uninstalled_variables", since='0.59.0'),
+            VARIABLES_KW.evolve(name="unescaped_variables", since='0.59.0'),
+            VARIABLES_KW.evolve(name="uninstalled_variables", since='0.54.0', since_values={dict: '0.56.0'}),
+            VARIABLES_KW.evolve(since='0.41.0', since_values={dict: '0.56.0'}),
+            _PKG_LIBRARIES,
+            _PKG_LIBRARIES.evolve(name='libraries_private'),
+            _PKG_REQUIRES,
+            _PKG_REQUIRES.evolve(name='requires_private'),
+        ],
     )
     def generate(self, state: ModuleState,
                  args: T.Tuple[T.Optional[T.Union[build.SharedLibrary, build.StaticLibrary]]],
@@ -742,10 +767,12 @@ class PkgConfigModule(NewExtensionModule):
         libraries = kwargs['libraries'].copy()
         if mainlib:
             libraries.insert(0, mainlib)
+        static = bool(libraries) and isinstance(libraries[0], build.StaticLibrary)
 
-        deps = DependenciesHelper(state, filebase, self._metadata)
+        deps = DependenciesHelper(state, filebase, self._metadata, static)
         deps.add_pub_libs(libraries)
         deps.add_priv_libs(kwargs['libraries_private'])
+        deps._add_recursive_lib_dependencies()
         deps.add_pub_reqs(kwargs['requires'])
         deps.add_priv_reqs(kwargs['requires_private'])
         deps.add_cflags(kwargs['extra_cflags'])

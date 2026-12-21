@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias, get_args
 
 from datamodel_code_generator._client.model_facts import _name
@@ -89,7 +89,6 @@ class CodecRuntime:
 
     @property
     def modules(self) -> tuple[str, ...]:
-        """Return the runtime modules a package of the backend copies for its codec."""
         return tuple(map(codec_file, (*self.imports, self.module)))
 
 
@@ -182,17 +181,14 @@ class ClientCodecs:
     backend: CodecBackend
 
     def __contains__(self, use: TypeUseId) -> bool:
-        """Return whether a selected use has an acquired native codec."""
         return any(item.use == use for item in self.uses)
 
     @property
     def runtime(self) -> CodecRuntime:
-        """Return the codec runtime of the package's backend."""
         return CODEC_RUNTIMES[self.backend]
 
     @property
     def extras(self) -> bool:
-        """Return whether a codec writes the extra members of Pydantic dataclasses."""
         return any(item.extras for item in self.uses)
 
 
@@ -205,6 +201,7 @@ class _Planner:
     def __init__(self, backend: CodecBackend, facts: ModelFacts) -> None:
         self.backend, self.facts = backend, facts
         self.symbols = facts.symbols
+        self.tables = replace(facts.tables, mapped=True)
         self.models: dict[SymbolId, Model] = {}
         self.building: set[SymbolId] = set()
         self.aliases: set[SymbolId] = set()
@@ -229,14 +226,15 @@ class _Planner:
     def shape(  # ruff: ignore[too-many-return-statements, too-many-branches]
         self, value: TypeView, schema: SourceLocation | None, declared: UnionDiscriminator | None = None
     ) -> Shape:
-        """Return a type's conversion; an alias passes the discriminator it declares to the union it stands for."""
         if is_none(value):
             return None
+        if isinstance(value, BoundType) and value.mapping is not None:
+            value = value.mapping
         if isinstance(value, UnionType):
             return self.union(value, schema, declared or value.discriminator)
         if isinstance(value, GeneratedSymbolType):
             symbol = self.symbols[value.symbol]
-            if (facts := self.facts.tables.wrapped(value, self.aliases)) is not None:
+            if (facts := self.tables.wrapped(value, self.aliases)) is not None:
                 self.aliases.add(value.symbol)
                 try:
                     return self.shape(facts.type, schema, declared or symbol.discriminator)
@@ -301,10 +299,7 @@ class _Planner:
         union the wrapped union merged the member from.
         """
         for member in members:
-            if (
-                isinstance(member, GeneratedSymbolType)
-                and (facts := self.facts.tables.wrapped(member, seen)) is not None
-            ):
+            if isinstance(member, GeneratedSymbolType) and (facts := self.tables.wrapped(member, seen)) is not None:
                 own = self.symbols[member.symbol].discriminator or (
                     facts.type.discriminator if isinstance(facts.type, UnionType) else None
                 )
@@ -334,7 +329,7 @@ class _Planner:
         model_shapes = [Class(GeneratedSymbolType(symbol)) for symbol in models]
         kinds: dict[JSONKind, Shape] = {}
         for member, shape in shapes:
-            found = self.facts.tables.json_kinds(member, "codec")
+            found = self.tables.json_kinds(member, "codec")
             for kind in (kind for kind in _ALL_KINDS if found is None or kind in found):
                 if (
                     kind in kinds
@@ -358,7 +353,6 @@ class _Planner:
     def discriminator(
         self, models: list[SymbolId], declared: UnionDiscriminator | None
     ) -> tuple[str | None, tuple[tuple[str | int | bool, SymbolId], ...]]:
-        """Return a union's discriminator property and the model of each of its values: the tags the model reads."""
         if declared is None:
             self.report(
                 f"The union of {english_list((self.symbols[item].name for item in models), 'and', 'each')} "

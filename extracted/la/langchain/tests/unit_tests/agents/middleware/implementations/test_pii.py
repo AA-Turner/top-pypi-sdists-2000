@@ -17,6 +17,7 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     InvalidToolCall,
+    RemoveMessage,
     ToolCall,
     ToolMessage,
 )
@@ -153,6 +154,23 @@ class TestIPDetection:
         assert len(matches) == 1
         assert matches[0]["type"] == "ip"
         assert matches[0]["value"] == "192.168.1.1"
+
+    @pytest.mark.parametrize(
+        "address",
+        ["2001:0DB8:0:0:0:0:0:1", "2001:db8::1", "::1", "::", "fe80::abcd", "::ffff:192.0.2.1"],
+    )
+    def test_detect_valid_ipv6(self, address: str) -> None:
+        content = f"Connect to [{address}]:443 or 192.0.2.2."
+        matches = detect_ip(content)
+
+        assert [match["value"] for match in matches] == [address, "192.0.2.2"]
+        assert all(content[match["start"] : match["end"]] == match["value"] for match in matches)
+
+    @pytest.mark.parametrize(
+        "text", ["12:34:56", "2001:db8:::1", "2001:db8::1g", "010.001.001.001"]
+    )
+    def test_reject_invalid_ips(self, text: str) -> None:
+        assert detect_ip(f"Value: {text}.") == []
 
     def test_detect_multiple_ips(self) -> None:
         content = "Connect to 10.0.0.1 or 8.8.8.8"
@@ -326,16 +344,18 @@ class TestMaskStrategy:
         assert "0366" in content  # Last 4 digits visible
         assert "4532015112830366" not in content
 
-    def test_mask_ip(self) -> None:
+    @pytest.mark.parametrize(
+        ("address", "masked"),
+        [("192.168.1.100", "*.*.*.100"), ("2001:db8::1", "****"), ("::ffff:192.0.2.1", "****")],
+    )
+    def test_mask_ip(self, address: str, masked: str) -> None:
         middleware = PIIMiddleware("ip", strategy="mask")
-        state = AgentState[Any](messages=[HumanMessage("IP: 192.168.1.100")])
+        state = AgentState[Any](messages=[HumanMessage(f"IP: {address}")])
 
         result = middleware.before_model(state, Runtime())
 
         assert result is not None
-        content = result["messages"][0].content
-        assert "*.*.*.100" in content
-        assert "192.168.1.100" not in content
+        assert result["messages"][0].content == f"IP: {masked}"
 
 
 class TestHashStrategy:
@@ -450,13 +470,25 @@ class TestPIIMiddlewareIntegration:
         result = middleware.after_model(state, Runtime())
         assert result is not None
 
-    def test_no_pii_returns_none(self) -> None:
-        """Test that middleware returns None when no PII detected."""
-        middleware = PIIMiddleware("email", strategy="redact")
-        state = AgentState[Any](messages=[HumanMessage("No PII here")])
+    def test_clean_input_only_updates_fingerprints_once(self) -> None:
+        middleware = PIIMiddleware("email")
+        state = middleware.state_schema(messages=[HumanMessage("No PII here")])
 
         result = middleware.before_model(state, Runtime())
-        assert result is None
+        assert result is not None
+        assert result.keys() == {"pii_input_fingerprints"}
+        state["pii_input_fingerprints"] = result["pii_input_fingerprints"]
+        assert middleware.before_model(state, Runtime()) is None
+
+    def test_changed_detector_rechecks_inputs(self) -> None:
+        first = PIIMiddleware("custom", detector="first", strategy="block")
+        second = PIIMiddleware("custom", detector="second", strategy="block")
+        state = first.state_schema(messages=[HumanMessage("second")])
+        result = first.before_model(state, Runtime())
+        assert result is not None
+        state["pii_input_fingerprints"] = result["pii_input_fingerprints"]
+        with pytest.raises(PIIDetectionError):
+            second.before_model(state, Runtime())
 
     def test_empty_messages(self) -> None:
         """Test that middleware handles empty messages gracefully."""
@@ -556,6 +588,72 @@ class TestPIIMiddlewareIntegration:
         # The first message should have been processed
         messages = result["messages"]
         assert any("[REDACTED_EMAIL]" in str(msg.content) for msg in messages)
+
+    def test_redact_input_history(self) -> None:
+        agent = create_agent(FakeToolCallingModel(), middleware=[PIIMiddleware("email")])
+        result = agent.invoke(
+            {"messages": [HumanMessage(_RAW_EMAIL), AIMessage("ok"), HumanMessage("continue")]}
+        )
+
+        assert result["messages"][-1].content == "[REDACTED_EMAIL]-ok-continue"
+
+    async def test_block_input_history(self) -> None:
+        model = FakeToolCallingModel()
+        agent = create_agent(model, middleware=[PIIMiddleware("email", strategy="block")])
+
+        with pytest.raises(PIIDetectionError):
+            await agent.ainvoke({"messages": [HumanMessage(_RAW_EMAIL), HumanMessage("continue")]})
+        assert model.index == 0
+
+    @pytest.mark.parametrize(
+        ("correction", "expected"),
+        [
+            (RemoveMessage(id="blocked"), "continue"),
+            (HumanMessage("corrected", id="blocked"), "corrected-continue"),
+        ],
+    )
+    def test_block_checkpointed_input_until_corrected(
+        self, correction: HumanMessage | RemoveMessage, expected: str
+    ) -> None:
+        model = FakeToolCallingModel()
+        agent = create_agent(
+            model,
+            middleware=[PIIMiddleware("email", strategy="block")],
+            checkpointer=InMemorySaver(),
+        )
+        with pytest.raises(PIIDetectionError):
+            agent.invoke({"messages": [HumanMessage(_RAW_EMAIL, id="blocked")]}, _THREAD)
+        with pytest.raises(PIIDetectionError):
+            agent.invoke({"messages": [HumanMessage("continue")]}, _THREAD)
+        assert model.index == 0
+
+        agent.update_state(_THREAD, {"messages": [correction]})
+        result = agent.invoke(None, _THREAD)
+        assert result["messages"][-1].content == expected
+
+    def test_only_scan_new_or_edited_inputs(self) -> None:
+        scanned: list[str] = []
+
+        def detector(text: str) -> list[PIIMatch]:
+            scanned.append(text)
+            return detect_email(text)
+
+        agent = create_agent(
+            FakeToolCallingModel(),
+            middleware=[PIIMiddleware("email", detector=detector), PIIMiddleware("ip")],
+            checkpointer=InMemorySaver(),
+        )
+        agent.invoke(
+            {"messages": [HumanMessage(_RAW_EMAIL), HumanMessage("hello", id="edit")]}, _THREAD
+        )
+        agent.invoke({"messages": [HumanMessage("continue")]}, _THREAD)
+        assert scanned == [_RAW_EMAIL, "hello", "continue"]
+
+        edited = HumanMessage(content=[{"type": "text", "text": _RAW_EMAIL}], id="edit")
+        result = agent.invoke({"messages": [edited]}, _THREAD)
+        assert scanned == [_RAW_EMAIL, "hello", "continue", _RAW_EMAIL]
+        assert result["messages"][1].text == "[REDACTED_EMAIL]"
+        assert "pii_input_fingerprints" not in result
 
     def test_input_list_content_preserved(self) -> None:
         """List-of-content-blocks input is redacted in place, not stringified.

@@ -61,7 +61,7 @@ Index = tuple[slice, ...]
 PRNGKeyArray = Any  # TODO(jakevdp): fix cycles and import this.
 
 def _get_device(a: ArrayImpl) -> Device:
-  devices = a.sharding._internal_device_list
+  devices = a.sharding._device_assignment
   if len(devices) != 1:
     raise ValueError(
         "When making an array from single-device arrays the input arrays must "
@@ -792,7 +792,7 @@ def make_array_from_callback(
     return r
 
   if sharding.is_fully_replicated:
-    devices = list(sharding._internal_device_list.addressable_device_list)
+    devices = list(sharding._device_assignment.addressable_device_list)
     # Only compute data once.
     per_device_values = [get_data((slice(None),) * len(shape))] * len(devices)
   else:
@@ -821,7 +821,8 @@ def make_array_from_callback(
         and first_value._committed
         and sharding.is_fully_replicated
         and first_value.is_fully_replicated
-        and first_value.sharding._device_assignment == tuple(devices)
+        and (first_value.sharding._device_assignment ==
+             pxla._create_device_list_cached(tuple(devices)))
         and first_value.format.layout == dll):
       return first_value
 
@@ -833,8 +834,8 @@ def make_array_from_callback(
     )
 
   if dll is not None:
-    devices = [Format(dll, make_single_device_sharding(d)) for d in devices]
-    # pxla.batched_device_put doesn't support Layout... Take the slow route
+    devices = [Format(dll, make_single_device_sharding(
+        d, memory_kind=sharding.memory_kind)) for d in devices]
     arrays = api.device_put(per_device_values, devices)
     return ArrayImpl(aval, sharding, arrays, committed=True)
 
@@ -847,7 +848,7 @@ def make_array_from_callback(
 
 
 def make_array_from_process_local_data(
-    sharding,  # PyTree[jax.sharding.Sharding]
+    sharding,  # PyTree[jax.sharding.Sharding | Format]
     local_data,  # PyTree[np.ndarray]
     global_shape=None):  # PyTree[Shape]
   # pyformat: disable
@@ -987,13 +988,20 @@ def make_array_from_process_local_data(
   return tree_unflatten(treedef, out)
 
 def _array_from_process_local_data(
-    local_data: np.ndarray, sharding: Sharding,
+    local_data: np.ndarray, sharding: Sharding | Format,
     global_shape: Shape | None = None) -> ArrayImpl:
   # TODO(sandler): consider supporting partially specified global_shape or
   # making local_to_global_shape available in the api.
+  processed_sharding = (
+      sharding.sharding if isinstance(sharding, Format) else sharding)
+  if not isinstance(processed_sharding, Sharding):
+    raise TypeError(
+        "sharding should be an instance of `jax.sharding`. Got"
+        f" {processed_sharding} of type {type(processed_sharding)}")
   local_shape = local_data.shape
   if global_shape is None:
-    global_shape = local_to_global_shape(sharding, local_shape)  # pyrefly: ignore[bad-assignment]
+    global_shape = local_to_global_shape(  # pyrefly: ignore[bad-assignment]
+        processed_sharding, local_shape)
     assert global_shape is not None
     if None in global_shape:
       raise ValueError(
@@ -1008,7 +1016,8 @@ def _array_from_process_local_data(
   ):
     full_dim.append(data_dim == global_dim)
     if data_dim != global_dim:
-      process_slice = num_addressable_indices(sharding, i, global_shape)
+      process_slice = num_addressable_indices(
+          processed_sharding, i, global_shape)
       if process_slice != data_dim:
         raise ValueError(
             "Invalid host data, each dimension should match either global or "
@@ -1016,7 +1025,8 @@ def _array_from_process_local_data(
             f"elements. Process addresses {process_slice} elements and "
             f"{global_shape=}."
         )
-  addressable_shards = sharding.addressable_devices_indices_map(global_shape)
+  addressable_shards = processed_sharding.addressable_devices_indices_map(
+      global_shape)
   shard = next(iter(addressable_shards.values()))
   assert shard is not None
   shard_shape = _get_shape_from_index(shard, global_shape)
@@ -1355,8 +1365,8 @@ def _fallback_check_via_indices(src_sharding, dst_sharding, shape):
 def _sharding_indices_and_eq(src_sharding, dst_sharding, ndim):
   hlos_eq = are_hlo_shardings_equal(src_sharding._to_xla_hlo_sharding(ndim),
                                     dst_sharding._to_xla_hlo_sharding(ndim))
-  len_eq = (len(src_sharding._internal_device_list.addressable_device_list) ==
-            len(dst_sharding._internal_device_list.addressable_device_list))
+  len_eq = (len(src_sharding._device_assignment.addressable_device_list) ==
+            len(dst_sharding._device_assignment.addressable_device_list))
   return hlos_eq and len_eq
 
 
@@ -1382,7 +1392,7 @@ def _array_shard_arg(xs, shardings, layouts, copy_semantics):
         raise NotImplementedError(
             "Cannot reshard an input that is not fully addressable")
     else:
-      devices = sharding._internal_device_list.addressable_device_list
+      devices = sharding._device_assignment.addressable_device_list
       if same_sharding and same_layout:
         # Add a placeholder result that will be filled in later.
         results.append(None)

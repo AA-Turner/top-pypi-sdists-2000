@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from collections.abc import Set as AbstractSet
 
+    from datamodel_code_generator._parsed_roots import ParsedRoot
     from datamodel_code_generator._recommend._metrics import NameChanges, NameMetrics
     from datamodel_code_generator._recommend._signals import Signals
     from datamodel_code_generator._recommend._trial import CandidateOutcome, TrialCandidate, TrialInput
@@ -183,7 +184,6 @@ class _Plan:
 
 
 def _diff_against_label(config: Any) -> str:
-    """Name the --diff-against file in a message: the option and the file's name."""
     return f"--diff-against {Path(config.diff_against).name}"
 
 
@@ -196,7 +196,6 @@ def _read_file(path: Path, encoding: str, what: str) -> str:
 
 
 def _read_input(request: RecommendRequest) -> tuple[str | None, InputSource, str | None]:
-    """Return the schema text, where it came from, and the file stem that names the root."""
     config = request.config
     if config.input_model:
         return None, "input-model", None
@@ -214,7 +213,6 @@ def _read_input(request: RecommendRequest) -> tuple[str | None, InputSource, str
 
 
 def _input_file_type(config: Any, text: str | None) -> tuple[str | None, DecodedInput | None]:
-    """Return the configured input file type, or the detected one for auto with the document as detection decoded it."""
     if config.input_file_type != InputFileType.Auto:
         return config.input_file_type.value, None
     if text is None:
@@ -246,24 +244,35 @@ def _measure(
 ) -> Signals:
     """Return the signals of a schema document with the parser's record of a generation of the configuration.
 
-    The record gives the roots whose type their const decides and, of OpenAPI, the schemas the signals measure;
-    where the generation fails, the signals that read it are not measured. The generation reads ``input_``, which
-    holds the document, and shares the remote documents of ``analysed``.
+    The record gives the roots whose type their const decides and, of OpenAPI and AsyncAPI, the schemas the signals
+    measure. Where the generation fails and no preset is configured, the record is that of the generation with the
+    first preset the report may start from; the rules that choose between the families read the signals. Where that
+    fails too, the signals that read a record are not measured. The generations read ``input_``, which holds the
+    document, and share the remote documents of ``analysed``.
     """
     from datamodel_code_generator._recommend import _signals, _trial  # noqa: PLC0415
 
     config = request.config
+
+    def generated(updates: Mapping[str, object]) -> list[ParsedRoot] | str:
+        run_config = request.generation_config({"input_file_type": InputFileType(kind), **updates})
+        return _trial.parsed_roots(input_, run_config, remote_text_cache=analysed.remote_text_cache)
+
     with nesting_limit():
-        return _signals.measure_signals(
+        parsed = generated({})
+        error, preset = parsed if isinstance(parsed, str) else "", ""
+        if error and config.preset is None:
+            first = latest_preset_name(load_rules().data.families[0], _project_target(request)[0])
+            updates = _resolve_preset(first, config, request.explicit_fields).updates()
+            if not isinstance(with_preset := generated(updates), str):
+                parsed, preset = with_preset, first
+        signals = _signals.measure_signals(
             document,
             kind,
             openapi_scopes=frozenset(scope.value for scope in _openapi_scopes_or_default(config.openapi_scopes)),
-            parsed=_trial.parsed_roots(
-                input_,
-                request.generation_config({"input_file_type": InputFileType(kind)}),
-                remote_text_cache=analysed.remote_text_cache,
-            ),
+            parsed=parsed,
         )
+    return replace(signals, error=error, preset=preset)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +291,6 @@ class _Input:
 
 
 def _analyse(request: RecommendRequest) -> _Input:
-    """Read and analyse the input; a Swagger 2.0 document typed as OpenAPI generates nothing, so it is not analysed."""
     text, source, stem = _read_input(request)
     file_type, decoded = _input_file_type(request.config, text)
     if text is None or (kind := _ANALYSED_TYPES.get(file_type or "")) is None:
@@ -301,7 +309,6 @@ def _option(decision: Decision, values: Mapping[str, OptionValue]) -> Option:
 
 
 def _avoided(decision: Decision) -> Option:
-    """Return the options an avoiding rule argues against, as the arguments that would turn them on."""
     return Option(decision, dict(decision.values), [option_flag(name) for name in decision.values])
 
 
@@ -392,14 +399,15 @@ def _disagreements(decisions: Sequence[Decision], request: RecommendRequest) -> 
     ]
 
 
-def _mode(request: RecommendRequest, analysed: _Input, previous: str | None) -> tuple[RecommendMode, str | None]:
-    """Return the mode to run and, when the default leaves candidates uncompared, the note that says why.
+def _mode(request: RecommendRequest, analysed: _Input, previous: str | None) -> tuple[RecommendMode, list[str]]:
+    """Return the mode to run and the notes on the default: how it was estimated and why it compares no candidates.
 
     Without a mode, candidates are compared while the input, with ``previous`` (the text of --diff-against), is
     estimated at no more models than the rule data's ``full_trial_max_models``: each candidate generates every input.
     """
+    notes: list[str] = []
     if request.mode is not None:
-        return request.mode, None
+        return request.mode, notes
     limit = load_rules().data.full_trial_max_models
     if analysed.signals is None or analysed.kind is None or "estimated_models" not in analysed.signals.counts:
         reason = "the size of this input cannot be estimated"
@@ -409,22 +417,31 @@ def _mode(request: RecommendRequest, analysed: _Input, previous: str | None) -> 
             what = _diff_against_label(request.config)
             document = _document(previous, analysed.kind, what)
             measured = _measure(request, analysed.kind, document, Path(request.config.diff_against), analysed)
-            if measured.not_measured:
-                msg = f"Generation of {what} failed: {measured.not_measured}"
+            if measured.error and not measured.preset:
+                msg = f"Generation of {what} failed: {measured.error}"
                 raise Error(msg)
+            if measured.error:
+                notes.append(f"{what}: {_preset_note(measured)}")
             estimates.append(measured.counts["estimated_models"])
         if sum(estimates) <= limit:
-            return "full", None
+            return "full", notes
         inputs = for_count(len(estimates), "the schema is", "the input and --diff-against are")
         reason = f"{inputs} estimated at {sum(estimates)} models, more than the {limit} compared by default"
-    return "quick", (
+    notes.append(
         f"Candidates were not compared: {reason}. Run --recommend-options full to generate each candidate "
         "configuration in memory and compare their class names."
+    )
+    return "quick", notes
+
+
+def _preset_note(signals: Signals) -> str:
+    return (
+        f"The counts that read a generation come from one with --preset {signals.preset}, as one of the configuration "
+        f"failed ({signals.error})."
     )
 
 
 def _trial_input(request: RecommendRequest, analysed: _Input) -> TrialInput:
-    """Return the input a generation of this configuration reads."""
     config = request.config
     if analysed.source == "input-model":
         from datamodel_code_generator.input_model import _load_config_input_model  # noqa: PLC0415
@@ -436,7 +453,6 @@ def _trial_input(request: RecommendRequest, analysed: _Input) -> TrialInput:
 
 
 def _vocabulary_document(analysed: _Input, trial_input: TrialInput) -> Mapping[str, Any] | None:
-    """Return the document whose words class names may take: the analysed schema, or the input loaded as data."""
     if analysed.document is not None:
         return analysed.document
     if isinstance(trial_input, Mapping):
@@ -448,12 +464,10 @@ def _vocabulary_document(analysed: _Input, trial_input: TrialInput) -> Mapping[s
 
 
 def _merged_values(options: Iterable[Option]) -> dict[str, OptionValue]:
-    """Return the config values options set, in order: a later option's value of a field replaces an earlier one."""
     return {name: value for option in options for name, value in option.values.items()}
 
 
 def _applied(options: Sequence[Option]) -> dict[str, Any]:
-    """Return the config values of options, validated into the types generation takes."""
     values = _merged_values(options)
     validated = BaseGenerateConfig.model_validate(values)
     return {name: getattr(validated, name) for name in values}
@@ -478,7 +492,6 @@ def _key(options: Sequence[Option], *, on_preset: bool = True) -> _CandidateKey:
 
 
 def _label(base: str, option: Option, *, removed: bool) -> str:
-    """Name a candidate by the configuration it starts from and the decision of the option it removes or adds."""
     return f"{base} {'-' if removed else '+'} {option.decision.rule.decision}"
 
 
@@ -511,7 +524,6 @@ def _candidates(delta: Sequence[Option], *, configured: bool) -> tuple[list[_Can
 
 
 def _pairs(chosen: Sequence[Option], options: Sequence[Option]) -> list[_Pair]:
-    """Return each option with the configurations without and with it around the chosen options."""
     chosen_rules = _key(chosen)[1]
     return [
         (
@@ -524,7 +536,6 @@ def _pairs(chosen: Sequence[Option], options: Sequence[Option]) -> list[_Pair]:
 
 
 def _remeasure(selected: _Candidate, pairs: Sequence[_Pair], known: AbstractSet[_CandidateKey]) -> list[_Candidate]:
-    """Return the configurations next to the selected one that no candidate covered: without or with one option."""
     chosen_rules = _key(selected.options)[1]
     missing: dict[_CandidateKey, _Candidate] = {}
     for option, before, after in pairs:
@@ -541,7 +552,6 @@ def _measured(
     before: Sequence[Option],
     after: Sequence[Option],
 ) -> Option:
-    """Return an option with the trial's measurement, when the candidates without and with it both generated."""
     from datamodel_code_generator._recommend._metrics import location_changes  # noqa: PLC0415
 
     without, with_ = outcomes.get(_key(before)), outcomes.get(_key(after))
@@ -595,13 +605,11 @@ def _trial_candidates(
 
 
 def _known_type(analysed: _Input) -> InputFileType | None:
-    """Return the input type the analysis knows: the configured or detected one, JSON Schema for --input-model."""
     known = analysed.file_type or ("jsonschema" if analysed.source == "input-model" else None)
     return None if known is None else InputFileType(known)
 
 
 def _runner(request: RecommendRequest, analysed: _Input) -> Callable[[Sequence[TrialCandidate]], _TrialRun]:
-    """Return the function that generates candidates: one input, its vocabulary, the previous input, one cache."""
     from datamodel_code_generator._recommend._metrics import schema_vocabulary  # noqa: PLC0415
     from datamodel_code_generator._recommend._trial import run_trial  # noqa: PLC0415
 
@@ -661,7 +669,6 @@ def _select(
     trial: Trial,
     chosen: frozenset[str],
 ) -> None:
-    """Recommend the chosen options, each with its measurement around them, and rank the trial's candidates."""
     from datamodel_code_generator._recommend._metrics import location_changes  # noqa: PLC0415
     from datamodel_code_generator._recommend._trial import rank  # noqa: PLC0415
 
@@ -672,14 +679,13 @@ def _select(
     selected = trial.selected
     migration = (
         location_changes(current.records, selected.records)
-        if selected is not None and selected is not current and current.error is None
+        if selected is not None and selected is not current and (current.error is None or current.records)
         else None
     )
     recommendation.trial = replace(trial, ranking=rank(trial.outcomes), current=current, migration=migration)
 
 
 def _trial_notes(request: RecommendRequest, recommendation: Recommendation, detected: InputFileType | None) -> None:
-    """Note the candidates the limit left out, a trial where every candidate failed, the type read, and a target."""
     trial = cast("Trial", recommendation.trial)
     if trial.dropped:
         recommendation.notes.append(
@@ -738,10 +744,10 @@ def _requires_python_minor(specifier: str) -> int | None:
     return bounds[0] if len(bounds) == 1 else None
 
 
-def _project_target(request: RecommendRequest) -> tuple[PythonVersion, str] | None:
-    """Return the target Python version of the project's ``requires-python`` and the note naming its source.
+def _project_target(request: RecommendRequest) -> tuple[PythonVersion, str]:
+    """Return the target Python version and, where it is the project's ``requires-python``, the note naming its source.
 
-    Only when no option, pyproject.toml key or preset sets the target. The lower bound is clamped to the supported
+    It is only when no option, pyproject.toml key or preset sets the target. The lower bound is clamped to the supported
     targets and raised to the lowest one a server or client target supports.
     """
     config = request.config
@@ -751,11 +757,11 @@ def _project_target(request: RecommendRequest) -> tuple[PythonVersion, str] | No
         or (path := request.project_file) is None
         or not path.is_file()
     ):
-        return None
+        return config.target_python_version, ""
     project = _load_config_toml(path).get("project")
     specifier = project.get("requires-python") if isinstance(project, Mapping) else None
     if not isinstance(specifier, str) or (minor := _requires_python_minor(specifier)) is None:
-        return None
+        return config.target_python_version, ""
     supported = [version for version in PythonVersion if version.version_key <= (3, minor)]
     target = max((*supported[-1:], config.target_python_version), key=_version_key)
     note = f"Target Python {target.value} comes from requires-python {json.dumps(specifier)} in {path.name}"
@@ -772,7 +778,6 @@ def _version_key(version: PythonVersion) -> tuple[int, int]:
 
 
 def recommend_options(request: RecommendRequest) -> Recommendation:
-    """Analyse the input schema and decide the options to add on top of the latest dated preset."""
     rules = load_rules()
     config = request.config
     analysed = _analyse(request)
@@ -797,7 +802,7 @@ def recommend_options(request: RecommendRequest) -> Recommendation:
         if config.diff_against is None
         else _read_file(Path(config.diff_against), config.encoding, _diff_against_label(config))
     )
-    mode, mode_note = _mode(request, analysed, previous)
+    mode, mode_notes = _mode(request, analysed, previous)
     project_target = _project_target(request)
     recommendation = Recommendation(
         rules_revision=rules.data.rules_revision,
@@ -807,7 +812,7 @@ def recommend_options(request: RecommendRequest) -> Recommendation:
         input_file_type=analysed.file_type,
         signals=signals,
         output_model_type=output_model_type,
-        target_python_version=(config.target_python_version if project_target is None else project_target[0]).value,
+        target_python_version=project_target[0].value,
         preset="",
         family="",
         preset_configured=config.preset is not None,
@@ -828,7 +833,7 @@ def recommend_options(request: RecommendRequest) -> Recommendation:
     ]
     command_values, notes = _shareable_values(request.cli_values)
     recommendation.notes.extend(notes)
-    if project_target is not None:
+    if project_target[1]:
         recommendation.notes.append(project_target[1])
     elif "target_python_version" not in request.explicit_fields and config.preset is None:
         assumed = "the default" if request.target is None else f"the lowest {request.target} supports"
@@ -836,23 +841,24 @@ def recommend_options(request: RecommendRequest) -> Recommendation:
             f"Target Python is not set: the recommendation assumes {recommendation.target_python_version}, {assumed}. "
             "Set --target-python-version to start from the preset of the Python version the project runs."
         )
-    if signals is not None and signals.not_measured:
+    if signals is not None and signals.error:
         recommendation.notes.append(
-            f"Not measured, as a generation of the configuration failed ({signals.not_measured}): "
+            _preset_note(signals)
+            if signals.preset
+            else f"Not measured, as a generation of the configuration failed ({signals.error}): "
             f"{', '.join(sorted(SIGNAL_NAMES - signals.counts.keys()))}. The rules that read them do not apply."
         )
     if signals is None:
         recommendation.notes.append(_unanalysed_note(analysed))
     elif rules.data.calibrated_presets not in plan.preset:
         recommendation.notes.append(f"The rules were calibrated on the {rules.data.calibrated_presets} presets.")
-    if mode_note is not None:
-        recommendation.notes.append(mode_note)
+    recommendation.notes.extend(mode_notes)
     if mode == "full":
         _compare(request, recommendation, analysed, plan.updates)
     if analysed.swagger:
         recommendation.runnable = False
     else:
-        _set_command(request, recommendation, command_values, project_target=project_target is not None)
+        _set_command(request, recommendation, command_values, project_target=bool(project_target[1]))
     return recommendation
 
 
@@ -870,6 +876,3 @@ def _unanalysed_note(analysed: _Input) -> str:
             "the recommendation with it."
         )
     return f"Only the preset is recommended: {reason}; the rules cover OpenAPI, AsyncAPI, and JSON Schema documents."
-
-
-__all__ = ["RecommendRequest", "Recommendation", "recommend_options"]

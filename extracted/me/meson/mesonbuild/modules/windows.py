@@ -14,7 +14,7 @@ from . import ModuleReturnValue
 from .. import mesonlib, build
 from .. import mlog
 from ..interpreter.type_checking import DEPEND_FILES_KW, DEPENDS_KW, INCLUDE_DIRECTORIES
-from ..interpreterbase.decorators import ContainerTypeInfo, FeatureNew, KwargInfo, typed_kwargs, typed_pos_args
+from ..interpreterbase.decorators import ContainerTypeInfo, FeatureNew, KwargInfo, TypedArgs, VarArgInfo
 from ..mesonlib import MachineChoice, MesonException
 from ..programs import ExternalProgram
 
@@ -106,14 +106,19 @@ class WindowsModule(ExtensionModule):
 
         return self._rescomp
 
-    @typed_pos_args('windows.compile_resources', varargs=(str, mesonlib.File, build.CustomTarget, build.CustomTargetIndex), min_varargs=1)
-    @typed_kwargs(
+    @TypedArgs(
         'windows.compile_resources',
-        DEPEND_FILES_KW.evolve(since='0.47.0'),
-        DEPENDS_KW.evolve(since='0.47.0'),
-        INCLUDE_DIRECTORIES,
-        KwargInfo('implicit_include_directories', bool, default=False, since='1.11.0'),
-        KwargInfo('args', ContainerTypeInfo(list, str), default=[], listify=True),
+        var_types=VarArgInfo(
+            (str, mesonlib.File, build.CustomTarget, build.CustomTargetIndex),
+            min_args=1,
+        ),
+        kw_types=[
+            DEPEND_FILES_KW.evolve(since='0.47.0'),
+            DEPENDS_KW.evolve(since='0.47.0'),
+            INCLUDE_DIRECTORIES,
+            KwargInfo('implicit_include_directories', bool, default=False, since='1.11.0'),
+            KwargInfo('args', ContainerTypeInfo(list, str), default=[], listify=True),
+        ],
     )
     def compile_resources(self, state: 'ModuleState',
                           args: T.Tuple[T.List[T.Union[str, mesonlib.File, build.CustomTarget, build.CustomTargetIndex]]],
@@ -186,10 +191,11 @@ class WindowsModule(ExtensionModule):
 
             if rescomp_type == ResourceCompilerType.rc:
                 compiler = self.detect_compiler(state.environment.coredata.compilers[MachineChoice.HOST])
+                compiler_exe, *compiler_args = compiler.get_exelist(False)
                 command.extend(state.environment.get_build_command())
                 command.extend(['--internal', 'rc',
-                                '--rc', *rescomp.get_command(),
-                                '--cl', *compiler.get_exelist(False)])
+                                '--cl', compiler_exe,
+                                *(f'--Xarg={x}' for x in compiler_args)])
 
                 if compiler.id in {'msvc', 'clang-cl', 'intel-cl'}:
                     depfile_type = 'msvc'
@@ -197,7 +203,7 @@ class WindowsModule(ExtensionModule):
                                     '--Xarg=/EP',
                                     '--Xarg=/nologo',
                                     '--Xarg=/DRC_INVOKED',
-                                    '--Xarg=/Tc@INPUT@',
+                                    '--Xarg=/TC',
                                     ])
                 else:
                     depfile = f'{output}.d'
@@ -209,9 +215,9 @@ class WindowsModule(ExtensionModule):
                                     '--Xarg=-MF@DEPFILE@',
                                     '--Xarg=-DRC_INVOKED',
                                     ])
-            else:
-                command.extend(rescomp.get_command())
+                command.append('--rc')
 
+            command.extend(rescomp.get_command())
             command.extend(res_args)
 
             # instruct binutils windres to generate a preprocessor depfile

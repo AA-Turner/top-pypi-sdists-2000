@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import time
 from typing import Any, AsyncIterable
 from urllib.parse import parse_qsl, urlparse, urlunparse
@@ -55,6 +56,15 @@ GENERATION_CONFIGS = [
     "frequencyPenalty",
     "presencePenalty",
 ]
+
+
+def _get_prompt_tokens(usage_metadata: dict[str, Any]) -> int | None:
+    prompt_tokens = usage_metadata.get("promptTokenCount")
+    # Content fetched by built-in tools (Google Search, URL context) is part of the input but
+    # reported separately from the prompt tokens.
+    if (tool_use_tokens := usage_metadata.get("toolUsePromptTokenCount")) is not None:
+        prompt_tokens = (prompt_tokens or 0) + tool_use_tokens
+    return prompt_tokens
 
 
 def _get_completion_tokens(usage_metadata: dict[str, Any]) -> int | None:
@@ -120,6 +130,44 @@ _CONTENT_FILTER_FINISH_REASONS = frozenset({
     "IMAGE_RECITATION",
     "ESCALATION",
 })
+
+
+# Mirror Google's OpenAI compatibility layer: https://ai.google.dev/gemini-api/docs/openai
+_GEMINI_2_5_THINKING_BUDGETS = {
+    "none": 0,
+    "minimal": 1024,
+    "low": 1024,
+    "medium": 8192,
+    "high": 24576,
+    "xhigh": 24576,
+    "max": 24576,
+}
+
+
+def _reasoning_effort_to_thinking_config(
+    reasoning_effort: str, model_name: str
+) -> dict[str, Any] | None:
+    model_name = model_name.lower()
+    is_pro = "pro" in model_name
+    # Gemini 2.5 models take `thinkingBudget` instead of `thinkingLevel`.
+    if "gemini-2.5" in model_name:
+        budget = _GEMINI_2_5_THINKING_BUDGETS.get(reasoning_effort)
+        if budget is None:
+            return None
+        # Gemini 2.5 Pro cannot disable thinking; 128 is its minimum budget.
+        if budget == 0 and is_pro:
+            budget = 128
+        return {"thinkingBudget": budget}
+    # Gemini 1.x and 2.0 models do not support thinking.
+    if re.search(r"gemini-(1\.|2\.0)", model_name):
+        return None
+    level = {"none": "minimal", "xhigh": "high", "max": "high"}.get(
+        reasoning_effort, reasoning_effort
+    )
+    # Gemini Pro models do not support the "minimal" thinking level.
+    if level == "minimal" and is_pro:
+        level = "low"
+    return {"thinkingLevel": level}
 
 
 class GeminiAdapter(ProviderAdapter):
@@ -196,7 +244,6 @@ class GeminiAdapter(ProviderAdapter):
         system_message = None
 
         call_id_to_function_name_map = {}
-        call_id_to_thought_signature_map = {}
 
         for message in payload["messages"]:
             role = message["role"]
@@ -212,19 +259,14 @@ class GeminiAdapter(ProviderAdapter):
                             call_id_to_function_name_map[tool_call["id"]] = tool_call["function"][
                                 "name"
                             ]
-                            if sig := tool_call.get("thought_signature"):
-                                call_id_to_thought_signature_map[tool_call["id"]] = sig
-
                             fc = {
                                 "id": tool_call["id"],
                                 "name": tool_call["function"]["name"],
                                 "args": json.loads(tool_call["function"]["arguments"]),
                             }
                             part = {"functionCall": fc}
-                            if tool_call["id"] in call_id_to_thought_signature_map:
-                                part["thoughtSignature"] = call_id_to_thought_signature_map[
-                                    tool_call["id"]
-                                ]
+                            if sig := tool_call.get("thought_signature"):
+                                part["thoughtSignature"] = sig
 
                             gemini_function_calls.append(part)
                 if gemini_function_calls:
@@ -276,6 +318,14 @@ class GeminiAdapter(ProviderAdapter):
         if generation_config := {k: v for k, v in payload.items() if k in GENERATION_CONFIGS}:
             gemini_payload["generationConfig"] = generation_config
 
+        if (reasoning_effort := payload.pop("reasoning_effort", None)) is not None and (
+            thinking_config := _reasoning_effort_to_thinking_config(
+                reasoning_effort, config.model.name or ""
+            )
+        ):
+            generation_config = gemini_payload.setdefault("generationConfig", {})
+            generation_config["thinkingConfig"] = thinking_config
+
         # Transform response_format for Gemini structured outputs
         if response_format := payload.pop("response_format", None):
             response_format_type = response_format.get("type")
@@ -303,11 +353,14 @@ class GeminiAdapter(ProviderAdapter):
                     )
 
                 tool_function = tool["function"]
-                function_declarations.append({
-                    "name": tool_function["name"],
-                    "description": tool_function["description"],
-                    "parametersJsonSchema": tool_function["parameters"],
-                })
+                # `description` and `parameters` are optional in both OpenAI tool
+                # definitions and Gemini function declarations.
+                function_declaration = {"name": tool_function["name"]}
+                if description := tool_function.get("description"):
+                    function_declaration["description"] = description
+                if parameters := tool_function.get("parameters"):
+                    function_declaration["parametersJsonSchema"] = parameters
+                function_declarations.append(function_declaration)
 
             gemini_payload["tools"] = [{"functionDeclarations": function_declarations}]
 
@@ -438,7 +491,7 @@ class GeminiAdapter(ProviderAdapter):
             )
         return chat_schema.ChatUsage(
             **extra,
-            prompt_tokens=usage_metadata.get("promptTokenCount"),
+            prompt_tokens=_get_prompt_tokens(usage_metadata),
             completion_tokens=_get_completion_tokens(usage_metadata),
             total_tokens=usage_metadata.get("totalTokenCount"),
             prompt_tokens_details=prompt_tokens_details,
@@ -673,7 +726,7 @@ class GeminiAdapter(ProviderAdapter):
             model=config.model.name,
             choices=choices,
             usage=completions_schema.CompletionsUsage(
-                prompt_tokens=usage_metadata.get("promptTokenCount", None),
+                prompt_tokens=_get_prompt_tokens(usage_metadata),
                 completion_tokens=_get_completion_tokens(usage_metadata),
                 total_tokens=usage_metadata.get("totalTokenCount", None),
             ),
@@ -821,6 +874,9 @@ class GeminiAdapter(ProviderAdapter):
 class GeminiProvider(BaseProvider):
     DISPLAY_NAME = "Gemini"
     CONFIG_TYPE = GeminiConfig
+    # Gemini thinking models need each function call's signature sent back on later turns:
+    # https://ai.google.dev/gemini-api/docs/thought-signatures
+    SUPPORTS_THOUGHT_SIGNATURES = True
 
     PASSTHROUGH_PROVIDER_PATHS = {
         PassthroughAction.GEMINI_GENERATE_CONTENT: "{model}:generateContent",
@@ -1058,6 +1114,7 @@ class GeminiProvider(BaseProvider):
         if usage_metadata:
             usage_metadata = {
                 **usage_metadata,
+                "promptTokenCount": _get_prompt_tokens(usage_metadata),
                 "candidatesTokenCount": _get_completion_tokens(usage_metadata),
             }
         return self._extract_token_usage_from_dict(

@@ -11,10 +11,10 @@ import typing as T
 from mesonbuild.cargo import cfg
 from mesonbuild.cargo.cfg import TokenType
 from mesonbuild.cargo.interpreter import load_cargo_lock
-from mesonbuild.cargo.manifest import Dependency, Lint, Manifest, Package, Workspace, validate_patch
+from mesonbuild.cargo.manifest import Dependency, Manifest, Package, Workspace
 from mesonbuild.cargo.toml import load_toml
 from mesonbuild.cargo.version import api, cargo_parse, SemVer
-from mesonbuild.mesonlib import MesonException
+from mesonbuild.mesonlib import MachineChoice, MesonException
 
 
 class CargoVersionTest(unittest.TestCase):
@@ -90,6 +90,9 @@ class CargoVersionTest(unittest.TestCase):
             ('>= 1.0.0-alpha, < 1.0.0',
              ['1.0.0-alpha', '1.0.0-beta', '1.0.0-rc.1'],
              ['1.0.0', '0.9']),
+            ('>= 2.0, <= 3.0.0-rc.10',
+             ['2.2.0', '3.0.0-rc.9', '3.0.0-rc.10'],
+             ['1.9.0', '3.0.0-rc.11', '3.0.0', '3.0.1']),
         ]
 
         for (cargo_req, accepted, rejected) in cases:
@@ -180,16 +183,27 @@ class CargoCfgTest(unittest.TestCase):
                 (TokenType.IDENTIFIER, 'unix'),
                 (TokenType.RPAREN, None),
             ]),
-            ('cfg(windows)', [
-                (TokenType.CFG, None),
-                (TokenType.LPAREN, None),
+            ('windows', [
                 (TokenType.IDENTIFIER, 'windows'),
-                (TokenType.RPAREN, None),
             ]),
         ]
         for data, expected in cases:
             with self.subTest():
                 self.assertListEqual(list(cfg.lexer(data)), expected)
+
+    def test_parse_invalid(self) -> None:
+        cases = [
+            'all(unix,)',
+            'any(',
+            'not(',
+            'not(all(unix,))',
+            'not(any)',
+            ''
+        ]
+        for data in cases:
+            with self.subTest():
+                with self.assertRaises(MesonException):
+                    cfg.parse(iter(cfg.lexer(data)))
 
     def test_parse(self) -> None:
         cases = [
@@ -215,7 +229,7 @@ class CargoCfgTest(unittest.TestCase):
                             cfg.Equal(cfg.Identifier("target_arch"), cfg.String("x86")),
                             cfg.Equal(cfg.Identifier("target_os"), cfg.String("linux")),
                         ]))),
-            ('cfg(all(any(target_os = "android", target_os = "linux"), any(custom_cfg)))',
+            ('all(any(target_os = "android", target_os = "linux"), any(custom_cfg))',
                 cfg.All([
                     cfg.Any([
                         cfg.Equal(cfg.Identifier("target_os"), cfg.String("android")),
@@ -247,12 +261,12 @@ class CargoCfgTest(unittest.TestCase):
             ('any(unix, windows)', True),
             ('all()', True),
             ('any()', False),
-            ('cfg(unix)', True),
-            ('cfg(windows)', False),
+            ('unix', True),
+            ('windows', False),
         ]
         for data, expected in cases:
             with self.subTest():
-                value = cfg.eval_cfg(data, d)
+                value = cfg.eval_cfg(f'cfg({data})', d)
                 self.assertEqual(value, expected)
 
 class CargoLockTest(unittest.TestCase):
@@ -375,6 +389,31 @@ class CargoTomlTest(unittest.TestCase):
         crate-type = ["lib"] # ignored
     ''')
 
+    CARGO_TOML_PROFILE = textwrap.dedent('''\
+        [package]
+        name = "demo"
+        version = "0.1.0"
+        edition = "2021"
+
+        [profile.release]
+        opt-level = 3
+        debug = false
+        strip = "symbols"
+        debug-assertions = false
+        overflow-checks = false
+        lto = "thin"
+        panic = "abort"
+        incremental = false
+        codegen-units = 16
+
+        [profile.release.build-override]
+        opt-level = 0
+        codegen-units = 256
+
+        [profile.dev]
+        opt-level = "s"
+    ''')
+
     CARGO_TOML_WS = textwrap.dedent('''\
         [workspace]
         resolver = "2"
@@ -413,6 +452,53 @@ class CargoTomlTest(unittest.TestCase):
 
         pkg = Manifest.from_raw({'package': {'name': 'bar'}}, 'Cargo.toml', workspace)
         self.assertEqual(pkg.lints, [])
+
+    @staticmethod
+    def _exclude_workspace(tmpdir: str, members: T.List[str], exclude: T.List[str],
+                           default_members: T.Optional[T.List[str]] = None,
+                           root_package: bool = False) -> Workspace:
+        for d in ['a', 'b', 'sub/c', 'sub/d']:
+            os.makedirs(os.path.join(tmpdir, d), exist_ok=True)
+        raw_ws: T.Dict[str, T.Any] = {'members': members, 'exclude': exclude}
+        if default_members is not None:
+            raw_ws['default-members'] = default_members
+        raw: T.Dict[str, T.Any] = {'workspace': raw_ws}
+        if root_package:
+            raw['package'] = {'name': 'root', 'version': '0.1.0'}
+        return Workspace.from_raw(raw, tmpdir)
+
+    def test_cargo_toml_ws_exclude(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # a literal member takes precedence over exclude
+            ws = self._exclude_workspace(tmpdir, ['a', 'b'], ['b'])
+            self.assertEqual(sorted(ws.members), ['a', 'b'])
+
+            # results of glob expansion do not
+            ws = self._exclude_workspace(tmpdir, ['*'], ['b'])
+            self.assertEqual(sorted(ws.members), ['a', 'sub'])
+
+            # exclude entries are not globs
+            ws = self._exclude_workspace(tmpdir, ['*'], ['b*'])
+            self.assertEqual(sorted(ws.members), ['a', 'b', 'sub'])
+
+            # excluding a directory excludes everything below it
+            ws = self._exclude_workspace(tmpdir, ['sub/*'], ['sub'])
+            self.assertEqual(ws.members, [])
+
+            # an excluded package is not built by default either
+            ws = self._exclude_workspace(tmpdir, ['a', 'sub/*'], ['sub/c'], ['a', 'sub/c'])
+            self.assertEqual(sorted(ws.members), ['a', 'sub/d'])
+            self.assertEqual(ws.default_members, ['a'])
+
+            # excluding the workspace directory excludes literal members too
+            ws = self._exclude_workspace(tmpdir, ['a', 'b'], ['.'])
+            self.assertEqual(ws.members, [])
+            self.assertEqual(ws.default_members, [])
+
+            # but the root package remains a member of the workspace
+            ws = self._exclude_workspace(tmpdir, ['a', 'b'], ['.'], root_package=True)
+            self.assertEqual(ws.members, ['.'])
+            self.assertEqual(ws.default_members, ['.'])
 
     def test_cargo_toml_ws_package(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -453,7 +539,7 @@ class CargoTomlTest(unittest.TestCase):
         self.assertEqual(dep.package, 'glib')
         self.assertEqual(dep.version, '')
         self.assertTrue(dep.accepts_version('9999'))
-        self.assertEqual(dep.path, os.path.join('..', 'glib'))
+        self.assertEqual(dep.path, '../glib')
         self.assertEqual(dep.features, [])
 
         dep = Dependency.from_raw('gtk', {'workspace': True}, 'member', workspace)
@@ -550,50 +636,50 @@ class CargoTomlTest(unittest.TestCase):
             manifest = Manifest.from_raw(manifest_toml, 'Cargo.toml')
 
         self.assertEqual(len(manifest.dependencies), 6)
-        self.assertEqual(manifest.dependencies['gtk'].package, 'gtk4')
-        self.assertEqual(manifest.dependencies['gtk'].version, '0.9')
-        self.assertTrue(manifest.dependencies['gtk'].accepts_version('0.9'))
-        self.assertFalse(manifest.dependencies['gtk'].accepts_version('0.10'))
-        self.assertEqual(manifest.dependencies['gtk'].api, '0.9')
-        self.assertEqual(manifest.dependencies['num-complex'].package, 'num-complex')
-        self.assertEqual(manifest.dependencies['num-complex'].version, '0.4')
-        self.assertTrue(manifest.dependencies['num-complex'].accepts_version('0.4'))
-        self.assertFalse(manifest.dependencies['num-complex'].accepts_version('0.5'))
-        self.assertEqual(manifest.dependencies['rayon'].package, 'rayon')
-        self.assertEqual(manifest.dependencies['rayon'].version, '1.0')
-        self.assertTrue(manifest.dependencies['rayon'].accepts_version('1.0'))
-        self.assertTrue(manifest.dependencies['rayon'].accepts_version('1.23'))
-        self.assertFalse(manifest.dependencies['rayon'].accepts_version('2.0'))
-        self.assertFalse(manifest.dependencies['rayon'].accepts_version('2.0-pre1'))
-        self.assertEqual(manifest.dependencies['rayon'].api, '1')
-        self.assertEqual(manifest.dependencies['once_cell'].package, 'once_cell')
-        self.assertEqual(manifest.dependencies['once_cell'].version, '1')
-        self.assertTrue(manifest.dependencies['once_cell'].accepts_version('1.0'))
-        self.assertTrue(manifest.dependencies['once_cell'].accepts_version('1.23'))
-        self.assertFalse(manifest.dependencies['once_cell'].accepts_version('2.0'))
-        self.assertFalse(manifest.dependencies['once_cell'].accepts_version('2.0-pre1'))
-        self.assertEqual(manifest.dependencies['once_cell'].api, '1')
-        self.assertEqual(manifest.dependencies['async-channel'].package, 'async-channel')
-        self.assertEqual(manifest.dependencies['async-channel'].version, '2.1')
-        self.assertFalse(manifest.dependencies['async-channel'].accepts_version('2.0'))
-        self.assertTrue(manifest.dependencies['async-channel'].accepts_version('2.1'))
-        self.assertTrue(manifest.dependencies['async-channel'].accepts_version('2.23'))
-        self.assertFalse(manifest.dependencies['async-channel'].accepts_version('2.0'))
-        self.assertFalse(manifest.dependencies['async-channel'].accepts_version('2.0-pre1'))
-        self.assertEqual(manifest.dependencies['async-channel'].api, '2')
-        self.assertEqual(manifest.dependencies['zerocopy'].package, 'zerocopy')
-        self.assertEqual(manifest.dependencies['zerocopy'].version, '0.7')
-        self.assertTrue(manifest.dependencies['zerocopy'].accepts_version('0.7'))
-        self.assertFalse(manifest.dependencies['zerocopy'].accepts_version('0.8'))
-        self.assertEqual(manifest.dependencies['zerocopy'].features, ['derive'])
-        self.assertEqual(manifest.dependencies['zerocopy'].api, '0.7')
+        self.assertEqual(manifest.dependencies['gtk'][0].package, 'gtk4')
+        self.assertEqual(manifest.dependencies['gtk'][0].version, '0.9')
+        self.assertTrue(manifest.dependencies['gtk'][0].accepts_version('0.9'))
+        self.assertFalse(manifest.dependencies['gtk'][0].accepts_version('0.10'))
+        self.assertEqual(manifest.dependencies['gtk'][0].api, '0.9')
+        self.assertEqual(manifest.dependencies['num-complex'][0].package, 'num-complex')
+        self.assertEqual(manifest.dependencies['num-complex'][0].version, '0.4')
+        self.assertTrue(manifest.dependencies['num-complex'][0].accepts_version('0.4'))
+        self.assertFalse(manifest.dependencies['num-complex'][0].accepts_version('0.5'))
+        self.assertEqual(manifest.dependencies['rayon'][0].package, 'rayon')
+        self.assertEqual(manifest.dependencies['rayon'][0].version, '1.0')
+        self.assertTrue(manifest.dependencies['rayon'][0].accepts_version('1.0'))
+        self.assertTrue(manifest.dependencies['rayon'][0].accepts_version('1.23'))
+        self.assertFalse(manifest.dependencies['rayon'][0].accepts_version('2.0'))
+        self.assertFalse(manifest.dependencies['rayon'][0].accepts_version('2.0-pre1'))
+        self.assertEqual(manifest.dependencies['rayon'][0].api, '1')
+        self.assertEqual(manifest.dependencies['once_cell'][0].package, 'once_cell')
+        self.assertEqual(manifest.dependencies['once_cell'][0].version, '1')
+        self.assertTrue(manifest.dependencies['once_cell'][0].accepts_version('1.0'))
+        self.assertTrue(manifest.dependencies['once_cell'][0].accepts_version('1.23'))
+        self.assertFalse(manifest.dependencies['once_cell'][0].accepts_version('2.0'))
+        self.assertFalse(manifest.dependencies['once_cell'][0].accepts_version('2.0-pre1'))
+        self.assertEqual(manifest.dependencies['once_cell'][0].api, '1')
+        self.assertEqual(manifest.dependencies['async-channel'][0].package, 'async-channel')
+        self.assertEqual(manifest.dependencies['async-channel'][0].version, '2.1')
+        self.assertFalse(manifest.dependencies['async-channel'][0].accepts_version('2.0'))
+        self.assertTrue(manifest.dependencies['async-channel'][0].accepts_version('2.1'))
+        self.assertTrue(manifest.dependencies['async-channel'][0].accepts_version('2.23'))
+        self.assertFalse(manifest.dependencies['async-channel'][0].accepts_version('2.0'))
+        self.assertFalse(manifest.dependencies['async-channel'][0].accepts_version('2.0-pre1'))
+        self.assertEqual(manifest.dependencies['async-channel'][0].api, '2')
+        self.assertEqual(manifest.dependencies['zerocopy'][0].package, 'zerocopy')
+        self.assertEqual(manifest.dependencies['zerocopy'][0].version, '0.7')
+        self.assertTrue(manifest.dependencies['zerocopy'][0].accepts_version('0.7'))
+        self.assertFalse(manifest.dependencies['zerocopy'][0].accepts_version('0.8'))
+        self.assertEqual(manifest.dependencies['zerocopy'][0].features, ['derive'])
+        self.assertEqual(manifest.dependencies['zerocopy'][0].api, '0.7')
 
         self.assertEqual(len(manifest.dev_dependencies), 1)
-        self.assertEqual(manifest.dev_dependencies['gir-format-check'].package, 'gir-format-check')
-        self.assertEqual(manifest.dev_dependencies['gir-format-check'].version, '^0.1')
-        self.assertTrue(manifest.dev_dependencies['gir-format-check'].accepts_version('0.1'))
-        self.assertFalse(manifest.dev_dependencies['gir-format-check'].accepts_version('0.2'))
-        self.assertEqual(manifest.dev_dependencies['gir-format-check'].api, '0.1')
+        self.assertEqual(manifest.dev_dependencies['gir-format-check'][0].package, 'gir-format-check')
+        self.assertEqual(manifest.dev_dependencies['gir-format-check'][0].version, '^0.1')
+        self.assertTrue(manifest.dev_dependencies['gir-format-check'][0].accepts_version('0.1'))
+        self.assertFalse(manifest.dev_dependencies['gir-format-check'][0].accepts_version('0.2'))
+        self.assertEqual(manifest.dev_dependencies['gir-format-check'][0].api, '0.1')
 
     def test_cargo_toml_proc_macro(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -680,37 +766,54 @@ class CargoTomlTest(unittest.TestCase):
         self.assertEqual(manifest.features['v1_44'], ['v1_42', 'pango-sys/v1_44'])
         self.assertEqual(manifest.features['default'], [])
 
-    def test_validate_patch(self) -> None:
-        # packages_to_member values are normalized with os.path.normpath (see
-        # _load_workspace_member), so do the same here
-        resolved = {
-            'cxx': '.',
-            'cxx-build': os.path.normpath('gen/build'),
-            'member': os.path.normpath('vendor/member'),
-        }
+    def test_cargo_toml_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fname = os.path.join(tmpdir, 'Cargo.toml')
+            with open(fname, 'w', encoding='utf-8') as f:
+                f.write(self.CARGO_TOML_PROFILE)
+            manifest_toml = load_toml(fname)
+            manifest = Manifest.from_raw(manifest_toml, 'Cargo.toml')
 
-        patch = {'crates-io': {
-            'cxx': {'path': '.'},
-            'cxx-build': {'path': 'gen/build'},
-            'member': {'version': '1', 'path': 'vendor/member'},
-        }}
+        self.assertEqual(sorted(manifest.profile), ['dev', 'release'])
+        release = manifest.profile['release']
+        self.assertEqual(release.opt_level, '3')
+        self.assertEqual(release.debug, False)
+        self.assertEqual(release.strip, True)
+        self.assertEqual(release.debug_assertions, False)
+        self.assertEqual(release.overflow_checks, False)
+        self.assertEqual(release.lto, True)
+        self.assertEqual(release.lto_mode, 'thin')
+        self.assertEqual(release.panic, 'abort')
+        self.assertEqual(release.incremental, False)
+        self.assertEqual(release.codegen_units, 16)
 
-        # Empty or absent [patch]
-        self.assertFalse(list(validate_patch(None, resolved)))
-        self.assertFalse(list(validate_patch({}, resolved)))
+        build_override = release.build_override
+        assert build_override is not None
+        self.assertEqual(build_override.opt_level, '0')
+        self.assertEqual(build_override.codegen_units, 256)
+        self.assertIsNone(build_override.lto)
+        self.assertIsNone(build_override.lto_mode)
 
-        # Invalid [patch] tables
-        self.assertTrue(list(validate_patch({'crates-io': {}, 'https://example.com': {}}, resolved)))
-        self.assertTrue(list(validate_patch({'crates-io': 'nonsense'}, resolved)))
-        self.assertTrue(list(validate_patch('nonsense', resolved)))
+        self.assertEqual(manifest.profile['dev'].opt_level, 's')
 
-        # Invalid entries
-        self.assertTrue(list(validate_patch({'crates-io': {'cxx': {'git': 'https://example.com'}}}, resolved)))
-        self.assertTrue(list(validate_patch({'crates-io': {'cxx': '1.0'}}, resolved)))
+    def test_cargo_toml_profile_to_meson_options(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fname = os.path.join(tmpdir, 'Cargo.toml')
+            with open(fname, 'w', encoding='utf-8') as f:
+                f.write(self.CARGO_TOML_PROFILE)
+            manifest = Manifest.from_raw(load_toml(fname), 'Cargo.toml')
 
-        # Unknown crate
-        self.assertTrue(list(validate_patch({'crates-io': {'unknown': {'path': 'foo'}}}, resolved)))
+        release = manifest.profile['release']
+        host = release.to_meson_options(MachineChoice.HOST)
+        self.assertEqual(host['optimization'], '3')
+        self.assertEqual(host['rust_codegen_units'], 16)
+        self.assertEqual(host['b_lto_mode'], 'thin')
+        self.assertEqual(host['rust_panic'], 'abort')
 
-        # The only entries that don't warn point at a package that Meson already builds
-        self.assertFalse(list(validate_patch(patch, resolved)))
-        self.assertTrue(list(validate_patch({'crates-io': {'cxx-build': {'path': 'elsewhere'}}}, resolved)))
+        build = release.to_meson_options(MachineChoice.BUILD)
+        # On the build machine the [build-override] keys are layered on top.
+        self.assertEqual(build['optimization'], '0')
+        self.assertEqual(build['rust_codegen_units'], 256)
+        # keys not set by build-override stay from the base profile
+        self.assertEqual(build['b_lto_mode'], 'thin')
+        self.assertEqual(build['rust_panic'], 'abort')

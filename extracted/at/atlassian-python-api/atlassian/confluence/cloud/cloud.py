@@ -373,6 +373,34 @@ class ConfluenceCloud(
         """Return details for one Confluence Cloud page version."""
         return self.get(self.get_endpoint("page_version", id=page_id, version_number=version_number), params={})
 
+    def remove_page_history(self, page_id: str, version_number: int):
+        """Remove one historical page version through the Cloud V1 content endpoint."""
+        endpoint = self.get_endpoint("page_version_delete", id=page_id, version_number=version_number)
+        response = self.delete(endpoint)
+        if self.advanced_mode:
+            self.raise_for_status(response)
+        return response
+
+    def remove_page_history_keep_version(self, page_id: str, keep_last_versions: int) -> None:
+        """
+        Remove old page versions while retaining the requested number of newest versions.
+
+        Version numbers are immutable and may contain gaps. Read and sort the full
+        history before deleting anything so pagination cannot shift during pruning.
+        Deletion uses Cloud V1 because Cloud V2 only exposes version retrieval.
+        """
+        if not isinstance(keep_last_versions, int) or isinstance(keep_last_versions, bool) or keep_last_versions < 1:
+            raise ValueError("keep_last_versions must be a positive integer")
+
+        versions = sorted(self.get_all_page_versions(page_id), key=lambda version: version["number"])
+        for version in versions[:-keep_last_versions]:
+            try:
+                self.remove_page_history(page_id, version["number"])
+            except HTTPError as error:
+                if error.response is None or error.response.status_code != 404:
+                    raise
+                log.debug("Version %s for page %s is already absent", version["number"], page_id)
+
     def get_child_pages(
         self,
         parent_id: str,
@@ -601,23 +629,35 @@ class ConfluenceCloud(
 
         return self.put(endpoint, data=data)
 
-    def delete_page(self, page_id: str) -> bool:
+    def delete_page(self, page_id: str, *, purge: bool = False) -> bool:
         """
-        Deletes a page.
+        Move a page to the trash, or permanently delete an already-trashed page.
 
         Args:
             page_id: The ID of the page to delete
+            purge: Set to True to permanently delete a page from the trash.
 
         Returns:
-            True if the page was successfully deleted, False otherwise
+            True on success.
 
         Raises:
+            TypeError: If purge is not a boolean
             HTTPError: If the API call fails
         """
+        if not isinstance(purge, bool):
+            raise TypeError("purge must be a boolean")
+
         endpoint = self.get_endpoint("page_by_id", id=page_id)
 
         try:
-            self.delete(endpoint)
+            if purge:
+                params = {"status": "trashed"} if self.api_version == 1 else {"purge": "true"}
+                response = self.delete(endpoint, params=params)
+                if self.advanced_mode:
+                    # In advanced mode the transport leaves HTTP error handling to the caller.
+                    self.raise_for_status(response)
+            else:
+                self.delete(endpoint)
             return True
         except Exception as e:
             log.error(f"Failed to delete page: {e}")

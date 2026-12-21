@@ -9,10 +9,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import black
 import pytest
 import tomllib
-from packaging import version
 
 from datamodel_code_generator._format_types import PythonVersion
 from datamodel_code_generator.enums import DataModelType, DefaultValueType, ExtraFields, InputFileType
@@ -37,7 +35,6 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build_preset_docs.py"
-BLACK_LT_233 = version.parse("23.3.0") > version.parse(black.__version__)
 RELEASED_DATES = frozenset(
     tomllib.loads((ROOT / "docs/data/migration/derived.toml").read_text(encoding="utf-8"))["presets"]
 )
@@ -61,14 +58,11 @@ def _released_presets_json(text: str) -> str:
     return json.dumps(presets, indent=2, ensure_ascii=False) + "\n"
 
 
-@pytest.mark.skipif(BLACK_LT_233, reason="Installed black doesn't support the Python 3.12 quick-start target")
 def test_build_preset_docs_check_is_up_to_date() -> None:
-    """Generated preset names and quick-start examples are committed; the preset pages are built at deploy."""
     subprocess.run([sys.executable, str(SCRIPT), "--check"], check=True)
 
 
 def test_build_preset_docs_pages_writes_the_preset_pages(tmp_path: Path) -> None:
-    """The pages mode writes the two preset pages into the directory it names, as the renderers render them."""
     subprocess.run([sys.executable, str(SCRIPT), "--pages", str(tmp_path / "docs")], check=True)
     written = {path.name: path.read_text(encoding="utf-8") for path in sorted((tmp_path / "docs").iterdir())}
     rendered = {"preset-history.md": render_preset_history(), "presets.md": render_presets("markdown")}
@@ -76,7 +70,6 @@ def test_build_preset_docs_pages_writes_the_preset_pages(tmp_path: Path) -> None
 
 
 def test_build_preset_docs_json_format() -> None:
-    """The docs script can print preset metadata as JSON; the stored output keeps the presets of released dates."""
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--format", "json"],
         check=True,
@@ -88,7 +81,6 @@ def test_build_preset_docs_json_format() -> None:
 
 
 def test_build_preset_docs_check_help_mentions_all_generated_targets() -> None:
-    """The --check help text covers all generated preset docs outputs."""
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--help"],
         check=True,
@@ -115,14 +107,12 @@ def test_preset_metadata_renderers() -> None:
 
 
 def test_readme_supported_sections_are_rendered_from_enums() -> None:
-    """README supported input/output lists are synchronized from public enums."""
     assert_output(
         build_preset_docs._render_readme_supported_sections(),
     )
 
 
 def test_marked_section_replacement_uses_end_marker_after_begin() -> None:
-    """Marked section replacement ignores matching text before the begin marker."""
     markdown = "Earlier literal <!-- END -->\n<!-- BEGIN -->\nstale\n<!-- END -->\nAfter\n"
 
     assert_output(
@@ -131,7 +121,6 @@ def test_marked_section_replacement_uses_end_marker_after_begin() -> None:
 
 
 def test_marked_section_replacement_indents_as_the_begin_marker() -> None:
-    """A marked section inside a content tab keeps the generated block and its end marker in the tab."""
     markdown = '=== "Python"\n\n    <!-- BEGIN -->\n    stale\n    <!-- END -->\n\nAfter\n'
 
     assert_output(
@@ -142,7 +131,6 @@ def test_marked_section_replacement_indents_as_the_begin_marker() -> None:
 
 
 def test_preset_config_supports_enum_backed_string_and_sequence_options() -> None:
-    """Preset config keeps string-backed enum and sequence options typed after validation."""
     enum_item = PresetConfig(extra_fields=ExtraFields.Forbid).items()[0]
     string_item = PresetConfig(extra_fields="allow").items()[0]
     sequence_item = PresetConfig(deserialize_default_values=(DefaultValueType.Decimal, DefaultValueType.Enum)).items()[
@@ -171,7 +159,6 @@ def test_preset_config_supports_enum_backed_string_and_sequence_options() -> Non
 
 
 def test_preset_api_refuses_an_unknown_format_and_an_unknown_field() -> None:
-    """The preset API names the format or the config field it does not know."""
     unknown_format: object = "xml"
     unknown_field: dict[str, object] = {"no_such_field": True}
     with pytest.raises(PresetError, match="Unsupported preset docs format: 'xml'"):
@@ -215,14 +202,12 @@ def test_preset_api_refuses_an_unknown_format_and_an_unknown_field() -> None:
     ],
 )
 def test_preset_config_refuses_what_the_command_line_cannot_write(build: Callable[[], object], message: str) -> None:
-    """A config or option group that no CLI option spells is refused, naming the field."""
     with pytest.raises(PresetError, match=re.escape(message)):
         build()
 
 
 @pytest.mark.allow_direct_assert("states which contexts a preset option group applies to, which writes no output")
 def test_preset_option_group_applies_to_its_input_file_types() -> None:
-    """A group that names input file types applies to those only."""
     group = PresetOptionGroup(
         title="openapi only",
         config=PresetConfig(),
@@ -240,7 +225,6 @@ def test_preset_option_group_applies_to_its_input_file_types() -> None:
 
 
 def test_dated_presets_keep_default_deserialization_immutable() -> None:
-    """Only the new preset family enables default deserialization, and explicit values override it."""
     context = PresetContext(
         input_file_type=InputFileType.JsonSchema,
         output_model_type=DataModelType.PydanticV2BaseModel,

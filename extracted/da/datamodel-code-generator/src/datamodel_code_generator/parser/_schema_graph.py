@@ -33,8 +33,10 @@ from typing_extensions import ReadOnly, Self, TypedDict, final, override
 
 from datamodel_code_generator._json_pointer import (
     document_part,
+    fragment_text,
     is_pointer_fragment,
     join_pointer,
+    partition_reference,
     pointer_opening,
     pointer_tokens,
     uri_entry,
@@ -45,29 +47,6 @@ from datamodel_code_generator.reference import SchemaLocation
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
-
-__all__ = [
-    "SCHEMA_GRAPH",
-    "ConvertedRefs",
-    "Declaration",
-    "DocumentId",
-    "DocumentResources",
-    "RefEdge",
-    "RefKey",
-    "RefReading",
-    "ReservedTarget",
-    "ResolvedRef",
-    "ResourceRegistry",
-    "SchemaGraphBuilder",
-    "SchemaGraphView",
-    "SchemaNodeId",
-    "canonical_ref_spelling",
-    "keep_resolved_ref",
-    "pointer_ref_spelling",
-    "stack_position",
-    "validate_resolved_ref",
-    "walk_schema_resources",
-]
 
 DocumentId = NewType("DocumentId", str)
 """A loaded document as the resource registry names it: an absolute POSIX path or a URL, empty for unnamed input."""
@@ -130,8 +109,7 @@ class RefEdge:
     """The reference the parser resolves in ``document`` (``canonical_ref_spelling``): the value it reads there, which
     for a schema converted from another format is the path it keeps the schema at, not ``ref``."""
     home: str | None = None
-    """The document, by reference-path name, that ``spelling`` resolves in when it is not the one holding ``source``:
-    the parser keeps a schema converted from another format in a document of its own."""
+    """None: ``spelling`` resolves in the document holding ``source``, where a converted schema is kept too."""
 
 
 @final
@@ -155,8 +133,7 @@ class ConvertedRefs:
     mounted: Callable[[str], str]
     """Gives the reference to the location a target is mounted at, which an edge carries for a reference."""
     home: str | None
-    """The document, by reference-path name, the parser resolves the references in when it is not the one holding the
-    schema's value: the parser keeps the schema in a document of its own."""
+    """None: the parser resolves the references in the document holding the schema's value, where it is kept."""
 
 
 def pointer_ref_spelling(value: str) -> str:
@@ -165,7 +142,7 @@ def pointer_ref_spelling(value: str) -> str:
     RFC 6901 reads a fragment after percent-decoding it, so `x#%2Fa` names the pointer `x#/a`. A fragment that opens
     no pointer is a plain name, which names an anchor.
     """
-    document, separator, fragment = value.partition("#")
+    document, separator, fragment = partition_reference(value)
     if not separator or (opening := pointer_opening(fragment)) in {None, 1}:
         return value
     return f"{document}#/{fragment[opening:]}"
@@ -197,12 +174,10 @@ class ResolvedRef(str):  # noqa: FURB189 - it must be a str wherever the parser 
         return resolved
 
     def __deepcopy__(self, memo: dict[int, object]) -> Self:
-        """Return this value: it is immutable."""
         return self
 
     @override
     def __reduce__(self) -> tuple[type[str], tuple[str]]:
-        """Pickle as the plain string."""
         return str, (str(self),)
 
 
@@ -355,7 +330,7 @@ def walk_schema_resources(
         listed.append(Declaration(keyword, written, uri, pointer))
         names[uri] = location
         declared.add(uri)
-        if not is_pointer_fragment(uri.partition("#")[2]):
+        if not is_pointer_fragment(fragment_text(uri)):
             declarations.setdefault(uri, {})[location] = pointer
 
     def in_document_order(locations: dict[str, str]) -> list[str]:
@@ -480,7 +455,6 @@ class ResourceRegistry:
     embeds: bool = False
 
     def forget(self, document: str) -> None:
-        """Drop what an earlier registration of a document left, before it is registered again."""
         for key in self.keys.get(document, ()):
             if document_part(self.locations.get(key, "")) == document:
                 self.locations.pop(key, None)
@@ -546,7 +520,6 @@ class ResourceRegistry:
         return urljoin(self.resource_entries(self.bases, document, pointer, ""), ref)
 
     def location(self, absolute: str) -> str | None:
-        """Return the location an absolute reference names in a registered schema resource, if any."""
         return None if (found := uri_entry(self.locations, absolute)) is None else f"{found[0]}{found[1]}"
 
 
@@ -625,7 +598,6 @@ class SchemaGraphBuilder:
     )
 
     def __init__(self) -> None:
-        """Start an empty graph."""
         self.locations: dict[int, SchemaLocation] = {}
         self.registry = ResourceRegistry()
         self.documents: dict[str, DocumentRecord] = {}
@@ -642,11 +614,9 @@ class SchemaGraphBuilder:
         self._schemas: dict[tuple[int, type[Any]], Any] = {}
 
     def record(self, document: str) -> DocumentRecord:
-        """Return the record of a document by its registry name, which starts empty the first time it is asked for."""
         return self.documents.setdefault(document, DocumentRecord())
 
     def known(self, document: str) -> DocumentRecord:
-        """Return what the parse knows of a document by its registry name: an empty record for one it never met."""
         return self.documents.get(document, _NO_RECORD)
 
     def is_converted(self, location: SchemaLocation) -> bool:
@@ -715,7 +685,6 @@ class SchemaGraphBuilder:
         return value
 
     def node(self, raw: object) -> SchemaNodeId | None:
-        """Return the node a JSON object of a loaded document is, or None for a value the graph does not locate."""
         location = self.locations.get(id(raw)) if isinstance(raw, dict) else None
         return None if location is None else SchemaNodeId(location)
 
@@ -787,7 +756,6 @@ class SchemaGraphBuilder:
         return read
 
     def is_mounted(self, value: object) -> bool:
-        """Return whether a converted schema was indexed at the location of the value it was converted from."""
         return id(value) in self._mounted
 
     def index_document(
@@ -830,7 +798,11 @@ class SchemaGraphBuilder:
                 location = SchemaLocation(root.document, tokens)
                 seen = locations.get(value_id)
                 ancestors[value_id] = copy(value) if seen is not None and seen != location else value
-                if isinstance(all_of := value.get("allOf"), (list, tuple)) and any(item is False for item in all_of):
+                if (
+                    (all_of := value.get("allOf")) is not None
+                    and isinstance(all_of, (list, tuple))
+                    and any(item is False for item in all_of)
+                ):
                     self.holds_false_all_of = True
                 children = value.items()
             else:
@@ -845,7 +817,8 @@ class SchemaGraphBuilder:
                         if location is not None
                         else reading.objects
                     )
-                    if (updated := visit(child, (*tokens, str(key)), kind)) is not child:
+                    token = key if type(key) is str else str(key)
+                    if (updated := visit(child, (*tokens, token), kind)) is not child:
                         write(value, value_id, key, updated)
             if location is None:
                 return ancestors.pop(value_id)
@@ -881,11 +854,8 @@ class SchemaGraphBuilder:
     def mount_root(self, document: dict[str, Any]) -> dict[str, Any]:
         """Return the root that ``mount_in`` mounts converted schemas under for a loaded document.
 
-        It is a copy of the document's root, located as that root, which the graph owns; a converted schema and a root
-        the graph already owns are their own.
+        It is a copy of the document's root, located as that root, which the graph owns.
         """
-        if self._mounts_into(document):
-            return document
         root = copy(document)
         self.locations[id(root)] = self.locations[id(document)]
         self._documents.append(root)
@@ -893,8 +863,8 @@ class SchemaGraphBuilder:
         return root
 
     def _mounts_into(self, root: object) -> bool:
-        """Return whether a root is one the graph owns, which ``mount_root`` gives itself and ``mount_in`` writes."""
-        return id(root) in self._mounted or id(root) in self._mount_roots
+        """Return whether a root is one the graph owns: a mounted schema, or the root of a document (``mount_root``)."""
+        return self.is_mounted(root) or id(root) in self._mount_roots
 
     def mount_in(self, root: dict[str, Any], container: str, key: str, converted: dict[str, Any]) -> None:
         """Mount a converted schema at ``key`` of ``container`` under a root from ``mount_root``.

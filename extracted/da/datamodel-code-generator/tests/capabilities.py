@@ -11,8 +11,8 @@ environment (`expected_environment_facts`).
 Each entry is ``name: (clauses, reason)``. The capability holds where every clause holds; a clause is one or more
 alternatives joined by ``|``, each ``<fact><op><value>`` (``platform!=win32``, ``black>=24``,
 ``formatter==builtin|black>=24``; `tests.units.condition_problem`). The table is a literal, so
-``scripts/check_source_rules.py`` reads it from the source without importing it: ``raw-skip`` counts every skip
-outside this module, ``dead-capability`` fails on a capability that no lane of the CI matrix
+``scripts/check_source_rules.py`` reads it from the source without importing it: ruff's ``TID251`` (``banned-api``)
+forbids raw skips outside this module, ``dead-capability`` fails on a capability that no lane of the CI matrix
 (``.github/workflows/test.yaml``) has, and ``never-run`` on a test whose capabilities together exclude every lane.
 """
 
@@ -68,6 +68,22 @@ CAPABILITIES: dict[str, tuple[tuple[str, ...], str]] = {
     "black-without-py311-target": (
         ("black<22.6",),
         "black before 22.6.0 has no Python 3.11 target version (TargetVersion.PY311), so it cannot format for 3.11",
+    ),
+    "black-24.2": (
+        ("black>=24.2",),
+        "black before 24.2.0 stops at a pyproject.toml without a [tool.black] table",
+    ),
+    "external-black-py313": (
+        ("formatter==builtin|black>=24.4.1",),
+        "external black before 24.4.1 has no Python 3.13 target version",
+    ),
+    "external-black-py314": (
+        ("formatter==builtin|black>=25.9",),
+        "external black before 25.9.0 has no Python 3.14 target version",
+    ),
+    "pydantic-2.11": (
+        ("pydantic>=2.11",),
+        "Pydantic before 2.11.0 runs target 2, which does not validate compiled Pattern bounds",
     ),
     "isort-before-6": (("isort<6",), "isort before 6 is below the version datamodel-code-generator will require"),
     "integer-literal-takes-int-only": (
@@ -199,4 +215,4 @@ def holds(name: str) -> bool:
 def needs(*names: str) -> pytest.MarkDecorator:
     """Return the mark that skips a test where the running environment lacks any of the named capabilities."""
     lacking = missing(names, _facts())
-    return pytest.mark.skipif(bool(lacking), reason="; ".join(lacking) or "every capability holds")
+    return pytest.mark.skipif(bool(lacking), reason="; ".join(lacking) or "every capability holds")  # ruff: ignore[banned-api]

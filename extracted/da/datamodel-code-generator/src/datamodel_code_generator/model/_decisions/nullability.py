@@ -21,22 +21,6 @@ if TYPE_CHECKING:
 
     from datamodel_code_generator._python_type_annotation import PythonTypeExpr
 
-__all__ = [
-    "NO_TYPE_NULL",
-    "FieldNullSource",
-    "NullSource",
-    "TypeNull",
-    "field_renders_none",
-    "imported_name_null",
-    "member_null",
-    "reference_adds_null",
-    "reference_null",
-    "rendered_nullability",
-    "takes_item_null",
-    "takes_member_null",
-    "written_annotation_null",
-]
-
 NullSource: TypeAlias = Literal["own", "reference", "member"]
 FieldNullSource: TypeAlias = Literal["reference", "nullable", "type-has-null", "fall-back"]
 
@@ -122,7 +106,6 @@ def takes_member_null(*, is_container: bool, keeps_member_order: bool, member_co
 
 
 def takes_item_null(*, keeps_member_order: bool, member_count: int) -> bool:
-    """Return whether the union of a container's items takes over the None of its items, inside the container."""
     return member_count > 1 and not keeps_member_order
 
 

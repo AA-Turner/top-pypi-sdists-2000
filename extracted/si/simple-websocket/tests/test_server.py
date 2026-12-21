@@ -6,6 +6,7 @@ import pytest  # noqa: F401
 from wsproto.events import Request, CloseConnection, TextMessage, \
     BytesMessage, Ping, Pong
 import simple_websocket
+from simple_websocket.errors import OriginNotAllowed
 
 
 class SimpleWebSocketServerTestCase(unittest.TestCase):
@@ -18,15 +19,16 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
                         subprotocols=client_subprotocols or [])]] +
              events + [[CloseConnection(1000, 'bye')]]]
         mock_wsconn().send = lambda x: str(x).encode('utf-8')
-        environ.update({
+        updated_environ = {
             'HTTP_HOST': 'example.com',
             'HTTP_CONNECTION': 'Upgrade',
             'HTTP_UPGRADE': 'websocket',
             'HTTP_SEC_WEBSOCKET_KEY': 'Iv8io/9s+lYFgZWcXczP8Q==',
             'HTTP_SEC_WEBSOCKET_VERSION': '13',
-        })
+        }
+        updated_environ.update(environ)
         return simple_websocket.Server.accept(
-            environ, subprotocols=server_subprotocols, **kwargs)
+            updated_environ, subprotocols=server_subprotocols, **kwargs)
 
     @mock.patch('simple_websocket.ws.WSConnection')
     def test_werkzeug(self, mock_wsconn):
@@ -75,6 +77,124 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
             self.get_server(mock.MagicMock(), {})
 
     @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_default_good_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'https://example.com',
+        })
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_default_good_origin_with_forwarded(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'http://forwarded.com',
+            'HTTP_X_FORWARDED_HOST': 'forwarded.com',
+            'HTTP_X_FORWARDED_PROTO': 'http',
+        }, cors_trust_forwarded_headers=True)
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_default_bad_origin_without_forwarded(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        with pytest.raises(OriginNotAllowed):
+            self.get_server(mock_wsconn, {
+                'werkzeug.socket': mock_socket,
+                'HTTP_ORIGIN': 'http://forwarded.com',
+                'HTTP_X_FORWARDED_HOST': 'forwarded.com',
+                'HTTP_X_FORWARDED_PROTO': 'http',
+            }, cors_trust_forwarded_headers=False)
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_default_bad_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        with pytest.raises(OriginNotAllowed):
+            self.get_server(mock_wsconn, {
+                'werkzeug.socket': mock_socket,
+                'HTTP_ORIGIN': 'https://evil.com',
+            })
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_default_bad_origin_with_forwarded(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        with pytest.raises(OriginNotAllowed):
+            self.get_server(mock_wsconn, {
+                'werkzeug.socket': mock_socket,
+                'HTTP_ORIGIN': 'https://evil.com',
+                'HTTP_X_FORWARDED_HOST': 'forwarded.com',
+                'HTTP_X_FORWARDED_PROTO': 'http',
+            }, cors_trust_forwarded_headers=True)
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_all_allowed(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'https://other.com',
+        }, cors_allowed_origins='*')
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_all_allowed_list(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'https://other.com',
+        }, cors_allowed_origins=['*'])
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_one_allowed_good_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'https://other.com',
+        }, cors_allowed_origins='https://other.com')
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_many_allowed_good_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        server = self.get_server(mock_wsconn, {
+            'werkzeug.socket': mock_socket,
+            'HTTP_ORIGIN': 'https://other.com',
+        }, cors_allowed_origins=['https://example.com', 'https://other.com'])
+        assert server is not None
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_one_allowed_bad_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        with pytest.raises(OriginNotAllowed):
+            self.get_server(mock_wsconn, {
+                'werkzeug.socket': mock_socket,
+                'HTTP_ORIGIN': 'https://other.com',
+            }, cors_allowed_origins='https://evil.com')
+
+    @mock.patch('simple_websocket.ws.WSConnection')
+    def test_cors_many_allowed_bad_origin(self, mock_wsconn):
+        mock_socket = mock.MagicMock()
+        mock_socket.recv.return_value = b'x'
+        with pytest.raises(OriginNotAllowed):
+            self.get_server(mock_wsconn, {
+                'werkzeug.socket': mock_socket,
+                'HTTP_ORIGIN': 'https://evil.com',
+            }, cors_allowed_origins=[
+                'https://example.com', 'https://other.com'
+            ])
+
+    @mock.patch('simple_websocket.ws.WSConnection')
     def test_send(self, mock_wsconn):
         mock_socket = mock.MagicMock()
         mock_socket.recv.return_value = b'x'
@@ -87,12 +207,13 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
             server.send('hello')
         server.connected = True
         server.send('hello')
-        mock_socket.send.assert_called_with(
+        mock_socket.sendall.assert_called_with(
             b"TextMessage(data='hello', frame_finished=True, "
             b"message_finished=True)")
+
         server.connected = True
         server.send(b'hello')
-        mock_socket.send.assert_called_with(
+        mock_socket.sendall.assert_any_call(
             b"Message(data=b'hello', frame_finished=True, "
             b"message_finished=True)")
 
@@ -166,7 +287,7 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
         ])
         while server.connected:
             time.sleep(0.01)
-        mock_socket.send.assert_any_call(b"Pong(payload=b'hello')")
+        mock_socket.sendall.assert_any_call(b"Pong(payload=b'hello')")
 
     @mock.patch('simple_websocket.ws.WSConnection')
     def test_receive_empty(self, mock_wsconn):
@@ -214,7 +335,7 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
         server.connected = True
         server.close()
         assert not server.connected
-        mock_socket.send.assert_called_with(
+        mock_socket.sendall.assert_called_with(
             b'CloseConnection(code=<CloseReason.NORMAL_CLOSURE: 1000>, '
             b'reason=None)')
 
@@ -234,10 +355,10 @@ class SimpleWebSocketServerTestCase(unittest.TestCase):
             ], ping_interval=25, thread_class=mock.MagicMock(),
             selector_class=mock_sel)
         server._thread()
-        assert mock_socket.send.call_count == 4
-        assert mock_socket.send.call_args_list[1][0][0].startswith(b'Ping')
-        assert mock_socket.send.call_args_list[2][0][0].startswith(b'Ping')
-        assert mock_socket.send.call_args_list[3][0][0].startswith(b'Close')
+        assert mock_socket.sendall.call_count == 4
+        assert mock_socket.sendall.call_args_list[1][0][0].startswith(b'Ping')
+        assert mock_socket.sendall.call_args_list[2][0][0].startswith(b'Ping')
+        assert mock_socket.sendall.call_args_list[3][0][0].startswith(b'Close')
 
     @mock.patch('simple_websocket.ws.WSConnection')
     def test_subprotocols(self, mock_wsconn):

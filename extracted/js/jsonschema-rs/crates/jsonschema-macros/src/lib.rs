@@ -15,9 +15,13 @@ use proc_macro::TokenStream;
 ///
 /// - `path = "schema.json"` (relative to the crate's `Cargo.toml` directory, or absolute)
 /// - `schema = r#"{"type":"string"}"#`
+/// - `openapi_path = "openapi.json"` or `openapi = r#"..."#` for an Open API document, with
+///   `pointer` naming a Schema Object in it
 ///
 /// # Optional attributes
 ///
+/// - `pointer = "/components/schemas/User"` (the schema at this JSON Pointer of the source is
+///   validated against, same as `ValidationOptions::build_at`)
 /// - `backend = SerdeJson|Pyo3|Magnus` (default: `SerdeJson`; under `Pyo3` the generated methods
 ///   take `&Bound<'_, PyAny>` and return `PyResult<...>`, and need the `pyo3` feature of
 ///   `jsonschema`; under `Magnus` they take `&magnus::Value` and return
@@ -25,7 +29,8 @@ use proc_macro::TokenStream;
 /// - `draft = Draft4|Draft6|Draft7|Draft201909|Draft202012` (a qualified path like
 ///   `jsonschema::Draft::Draft7` is accepted; only the final segment is inspected)
 /// - `base_uri = "json-schema:///root/main.json"`
-/// - `resources = { "uri" => { schema = r#"..."# }, "uri2" => { path = "..." } }`
+/// - `resources = { "uri" => { schema = r#"..."# }, "uri2" => { path = "..." } }` (`openapi` and
+///   `openapi_path` in place of `schema` and `path` for an Open API document)
 /// - `vocabularies = ["uri", ...]` (same as `ValidationOptions::with_vocabulary`)
 /// - `validate_formats = true|false`
 /// - `ignore_unknown_formats = true|false` (default: `true`)

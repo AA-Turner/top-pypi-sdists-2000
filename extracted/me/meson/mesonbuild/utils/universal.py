@@ -22,7 +22,6 @@ from itertools import tee
 from tempfile import TemporaryDirectory, NamedTemporaryFile
 import typing as T
 import textwrap
-import pickle
 import errno
 import json
 import dataclasses
@@ -36,16 +35,7 @@ if T.TYPE_CHECKING:
     from .._typing import ImmutableListProtocol
     from ..build import ConfigurationData
     from ..cmdline import StrOrBytesPath
-    from ..environment import Environment
     from ..compilers.compilers import Compiler
-
-    class _EnvPickleLoadable(Protocol):
-
-        environment: Environment
-
-    class _VerPickleLoadable(Protocol):
-
-        version: str
 
     class Comparable(Protocol):
         """Protocol for annotating comparable types."""
@@ -55,10 +45,6 @@ if T.TYPE_CHECKING:
         def __le__(self, other: Self) -> bool: ...
         def __ge__(self, other: Self) -> bool: ...
         def __gt__(self, other: Self) -> bool: ...
-
-    # A generic type for pickle_load. This allows any type that has either a
-    # .version or a .environment to be passed.
-    _PL = T.TypeVar('_PL', bound=T.Union[_EnvPickleLoadable, _VerPickleLoadable])
 
     FileLike = T.TypeVar('FileLike', bound='File' | str)
 
@@ -99,8 +85,10 @@ __all__ = [
     'RealPathAction',
     'TemporaryDirectoryWinProof',
     'Version',
+    'as_posix',
     'check_direntry_issues',
     'classify_unity_sources',
+    'cmd_quote',
     'current_vs_supports_modules',
     'darwin_get_object_archs',
     'default_libdir',
@@ -132,6 +120,7 @@ __all__ = [
     'git',
     'has_path_sep',
     'is_aix',
+    'is_os400',
     'is_android',
     'is_ascii_string',
     'is_cygwin',
@@ -163,7 +152,6 @@ __all__ = [
     'partition',
     'path_is_in_root',
     'pathname_sort_key',
-    'pickle_load',
     'Popen_safe',
     'Popen_safe_logged',
     'quiet_git',
@@ -192,6 +180,7 @@ __all__ = [
     'windows_detect_native_arch',
     'windows_proof_rm',
     'windows_proof_rmtree',
+    'is_lib_filename',
 ]
 
 SubProject = T.NewType('SubProject', str)
@@ -805,10 +794,14 @@ def is_qnx() -> bool:
     return platform.system().lower() == 'qnx'
 
 def is_aix() -> bool:
-    return platform.system().lower() == 'aix'
+    # IBM i (aka os400) runs AIX userspace
+    return platform.system().lower() in {'aix', 'os400'}
 
 def is_os2() -> bool:
     return platform.system().lower() == 'os/2'
+
+def is_os400() -> bool:
+    return platform.system().lower() == 'os400'
 
 @lru_cache(maxsize=None)
 def darwin_get_object_archs(objpath: str) -> 'ImmutableListProtocol[str]':
@@ -840,42 +833,47 @@ def darwin_get_object_archs(objpath: str) -> 'ImmutableListProtocol[str]':
 
     return meson_archs
 
-def windows_detect_native_arch() -> str:
-    """
-    The architecture of Windows itself: x86, amd64 or arm64
-    """
-    if sys.platform != 'win32':
+if sys.platform != 'win32':
+    def windows_detect_native_arch() -> str:
+        """
+        The architecture of Windows itself: x86, amd64 or arm64
+        """
         return ''
-    try:
-        import ctypes
-        process_arch = ctypes.c_ushort()
-        native_arch = ctypes.c_ushort()
-        kernel32 = ctypes.windll.kernel32
-        process = ctypes.c_void_p(kernel32.GetCurrentProcess())
-        # This is the only reliable way to detect an arm system if we are an x86/x64 process being emulated
-        if kernel32.IsWow64Process2(process, ctypes.byref(process_arch), ctypes.byref(native_arch)):
-            # https://docs.microsoft.com/en-us/windows/win32/sysinfo/image-file-machine-constants
-            if native_arch.value == 0x8664:
-                return 'amd64'
-            elif native_arch.value == 0x014C:
-                return 'x86'
-            elif native_arch.value == 0xAA64:
-                return 'arm64'
-            elif native_arch.value == 0x01C4:
-                return 'arm'
-    except (OSError, AttributeError):
-        pass
-    # These env variables are always available. See:
-    # https://msdn.microsoft.com/en-us/library/aa384274(VS.85).aspx
-    # https://blogs.msdn.microsoft.com/david.wang/2006/03/27/howto-detect-process-bitness/
-    arch = os.environ.get('PROCESSOR_ARCHITEW6432', '').lower()
-    if not arch:
+else:
+    def windows_detect_native_arch() -> str:
+        """
+        The architecture of Windows itself: x86, amd64 or arm64
+        """
         try:
-            # If this doesn't exist, something is messing with the environment
-            arch = os.environ['PROCESSOR_ARCHITECTURE'].lower()
-        except KeyError:
-            raise EnvironmentException('Unable to detect native OS architecture')
-    return arch
+            import ctypes
+            process_arch = ctypes.c_ushort()
+            native_arch = ctypes.c_ushort()
+            kernel32 = ctypes.windll.kernel32
+            process = ctypes.c_void_p(kernel32.GetCurrentProcess())
+            # This is the only reliable way to detect an arm system if we are an x86/x64 process being emulated
+            if kernel32.IsWow64Process2(process, ctypes.byref(process_arch), ctypes.byref(native_arch)):
+                # https://docs.microsoft.com/en-us/windows/win32/sysinfo/image-file-machine-constants
+                if native_arch.value == 0x8664:
+                    return 'amd64'
+                elif native_arch.value == 0x014C:
+                    return 'x86'
+                elif native_arch.value == 0xAA64:
+                    return 'arm64'
+                elif native_arch.value == 0x01C4:
+                    return 'arm'
+        except (OSError, AttributeError):
+            pass
+        # These env variables are always available. See:
+        # https://msdn.microsoft.com/en-us/library/aa384274(VS.85).aspx
+        # https://blogs.msdn.microsoft.com/david.wang/2006/03/27/howto-detect-process-bitness/
+        arch = os.environ.get('PROCESSOR_ARCHITEW6432', '').lower()
+        if not arch:
+            try:
+                # If this doesn't exist, something is messing with the environment
+                arch = os.environ['PROCESSOR_ARCHITECTURE'].lower()
+            except KeyError:
+                raise EnvironmentException('Unable to detect native OS architecture')
+        return arch
 
 @dataclasses.dataclass
 class VcsData:
@@ -969,9 +967,9 @@ class Version:
 
         # extract numeric and alphabetic sequences
         # numeric sequences are converted from strings to ints
-        self._v = [
+        self._v: T.Tuple[T.Union[int, str], ...] = tuple(
                 int(m.group(1)) if m.group(1) else m.group(2)
-                for m in _VERSION_TOK_RE.finditer(s)]
+                for m in _VERSION_TOK_RE.finditer(s))
 
     def __str__(self) -> str:
         return self._s
@@ -1008,6 +1006,12 @@ class Version:
         if isinstance(other, Version):
             return self._v != other._v
         return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self._v)
+
+    def __iter__(self) -> T.Iterator[int | str]:
+        return iter(self._v)
 
     def __cmp(self, other: 'Version', comparator: T.Callable[[T.Any, T.Any], bool]) -> bool:
         # compare each sequence in order
@@ -1220,7 +1224,11 @@ def search_version(text: str) -> str:
             \.\d+       # Period and one or more digits
         )+              # One or more occurrences
         (
-            -[a-zA-Z0-9]+   # Hyphen and one or more alphanumeric
+            -           # Hyphen
+            [0-9a-zA-Z-]+           # One or more alphanumeric/hyphen
+            (
+                \.[0-9a-zA-Z-]+     # Period and one or more alphanumeric/hyphen
+            )*          # Zero or more occurrences
         )?              # Zero or one occurrence
     )
     (?!\S)              # Must not be followed by non-space char
@@ -1338,6 +1346,18 @@ def determine_worker_count(varnames: T.Optional[T.List[str]] = None) -> int:
         except Exception:
             num_workers = 1
     return num_workers
+
+def as_posix(*args: str, relative_to: T.Optional[str] = None) -> str:
+    '''Join and normalize @args into a path that uses forward slashes as the separator,
+       so that it can be compared with other paths and used as a dictionary key.  If
+       @relative_to is given, the result is relative to that directory.'''
+    path = os.path.normpath(os.path.join(*args))
+    if relative_to is not None:
+        path = os.path.relpath(path, relative_to)
+    if is_windows():
+        path = path.replace('\\', '/')
+    return path
+
 
 def is_parent_path(parent: str, trial: str) -> bool:
     '''Checks if @trial is a file under the directory @parent. Both @trial and @parent should be
@@ -1482,9 +1502,8 @@ def do_replacement_meson(regex: T.Pattern[str], line: str,
                         mlog.deprecation(msg)
                     var_str = str(var)
                 else:
-                    msg = f'Tried to replace variable {varname!r} value with ' \
-                          f'something other than a string or int: {var!r}'
-                    raise MesonException(msg)
+                    raise MesonBugException(f'Tried to replace variable {varname!r} value with '
+                                            f'something other than a string or int: {var!r}')
             else:
                 missing_variables.add(varname)
             return var_str
@@ -1509,9 +1528,8 @@ def do_replacement_cmake(line: str, at_only: bool,
             elif isinstance(var, int):
                 var_str = str(var)
             else:
-                msg = f'Tried to replace variable {varname!r} value with ' \
-                      f'something other than a string or int: {var!r}'
-                raise MesonException(msg)
+                raise MesonBugException(f'Tried to replace variable {varname!r} value with '
+                                        f'something other than a string or int: {var!r}')
         else:
             missing_variables.add(varname)
         return var_str
@@ -1530,6 +1548,9 @@ def do_replacement_cmake(line: str, at_only: bool,
                     if not match:
                         value = variable_get(varname)
                         line = line[:index] + value + line[next_at+1:]
+                        if not value:
+                            # the next character moved to this index, look at it too
+                            continue
 
             elif not at_only and line[index:index+2] == '${':
                 bracket_count = 1
@@ -1570,6 +1591,8 @@ def do_replacement_cmake(line: str, at_only: bool,
 
                     value = variable_get(varname)
                     line = line[:index] + value + line[end_bracket:]
+                    if not value:
+                        continue
 
             index += 1
 
@@ -1944,7 +1967,10 @@ def Popen_safe(args: T.List[str], write: T.Optional[str] = None,
                stderr: T.Union[None, T.TextIO, T.BinaryIO, int] = subprocess.PIPE,
                **kwargs: T.Any) -> T.Tuple['subprocess.Popen[str]', str, str]:
     import locale
-    encoding = locale.getpreferredencoding()
+    if sys.version_info >= (3, 11):
+        encoding = locale.getencoding()
+    else:
+        encoding = locale.getpreferredencoding()
     # Stdin defaults to DEVNULL otherwise the command run by us here might mess
     # up the console and ANSI colors will stop working on Windows.
     # If write is not None, set stdin to PIPE so data can be sent.
@@ -2631,39 +2657,6 @@ def generate_list(func: T.Callable[_P, T.Generator[_T, None, None]]) -> T.Callab
     return wrapper
 
 
-def pickle_load(filename: str, object_name: str, object_type: T.Type[_PL], suggest_reconfigure: bool = True) -> _PL:
-    load_fail_msg = f'{object_name} file {filename!r} is corrupted.'
-    extra_msg = ' Consider reconfiguring the directory with "meson setup --reconfigure".' if suggest_reconfigure else ''
-    try:
-        with open(filename, 'rb') as f:
-            obj = pickle.load(f)
-    except (pickle.UnpicklingError, EOFError):
-        raise MesonException(load_fail_msg + extra_msg)
-    except (TypeError, ModuleNotFoundError, AttributeError):
-        raise MesonException(
-            f"{object_name} file {filename!r} references functions or classes that don't "
-            "exist. This probably means that it was generated with an old "
-            "version of meson." + extra_msg)
-
-    if not isinstance(obj, object_type):
-        raise MesonException(load_fail_msg + extra_msg)
-
-    # Because these Protocols are not available at runtime (and cannot be made
-    # available at runtime until we drop support for Python < 3.8), we have to
-    # do a bit of hackery so that mypy understands what's going on here
-    version: str
-    if hasattr(obj, 'version'):
-        version = T.cast('_VerPickleLoadable', obj).version
-    else:
-        version = T.cast('_EnvPickleLoadable', obj).environment.coredata.version
-
-    from ..coredata import version as coredata_version
-    from ..coredata import major_versions_differ, MesonVersionMismatchException
-    if major_versions_differ(version, coredata_version):
-        raise MesonVersionMismatchException(version, coredata_version, extra_msg)
-    return obj
-
-
 def first(iter: T.Iterable[_T], predicate: T.Callable[[_T], bool]) -> T.Optional[_T]:
     """Find the first entry in an iterable where the given predicate is true
 
@@ -2697,6 +2690,20 @@ def get_rsp_threshold() -> int:
     # Be conservative
     limit = limit // 2
     return int(os.environ.get('MESON_RSP_THRESHOLD', limit))
+
+
+def cmd_quote(arg: str) -> str:
+    # see: https://docs.microsoft.com/en-us/windows/desktop/api/shellapi/nf-shellapi-commandlinetoargvw#remarks
+
+    # backslash escape any existing double quotes
+    # any existing backslashes preceding a quote are doubled
+    arg = re.sub(r'(\\*)"', lambda m: '\\' * (len(m.group(1)) * 2 + 1) + '"', arg)
+    # any terminal backslashes likewise need doubling
+    arg = re.sub(r'(\\*)$', lambda m: '\\' * (len(m.group(1)) * 2), arg)
+    # and double quote
+    arg = f'"{arg}"'
+
+    return arg
 
 
 class lazy_property(T.Generic[_T]):
@@ -2861,3 +2868,12 @@ def unwrap_err(value: _T | None, msg: str) -> _T:
     if value is not None:
         return value
     raise MesonException(msg)
+
+LIB_FILE_SUFFIXES = ('.lib', '.dll', '.so', '.dylib', '.a')
+# Match a .so of the form path/to/libfoo.so.0.1.0
+# Only UNIX shared libraries require this. Others have a fixed extension.
+LIB_FILE_REGEX = re.compile(r'([\/\\]|\A)lib.*\.so(\.[0-9]+)?(\.[0-9]+)?(\.[0-9]+)?$')
+
+def is_lib_filename(filename: str) -> bool:
+    return filename.endswith(LIB_FILE_SUFFIXES) or \
+        re.search(LIB_FILE_REGEX, filename) is not None

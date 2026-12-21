@@ -48,16 +48,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import ModelType, Reference
     from datamodel_code_generator.types import DataType, DataTypeManager
 
-__all__ = [
-    "FlattenHost",
-    "PlansHost",
-    "flatten_conflicting_base_layouts",
-    "record_emitting_modules",
-    "reset_per_run_state",
-    "set_circular_root_model_paths",
-    "unconstrain_union_members_in_modules",
-]
-
 
 class FlattenHost(InheritedFieldHost, GraphBuilderHost, Protocol):
     """What making a model declare the fields of its bases reads and writes of the parser."""
@@ -126,7 +116,6 @@ class PlansHost(
 
 
 def reset_per_run_state(parser: PlansHost, _run: StructuredRun[Any]) -> None:
-    """Forget what the passes of an earlier parse recorded on the parser."""
     parser._hidden_named_types.clear()
     parser._hiding_field_names.clear()
     parser._tag_plan.reset()
@@ -241,7 +230,6 @@ def find_possible_reuse_duplicates(parser: PlansHost, module_models: ModuleModel
 
 
 def unconstrain_union_members_in_modules(parser: PlansHost, run: StructuredRun[Any]) -> None:
-    """Drop the constraints of union members, which tagged unions cannot carry."""
     options = parser.data_type_manager.constraint_options
     for _, models in run.module_models:
         for field in (field for model in models for field in model.fields):
@@ -254,7 +242,6 @@ def set_circular_root_model_paths(
     *,
     require_dict_key_edge: bool = False,
 ) -> None:
-    """Record the root models in circular components before collapsing them."""
     snapshot = GraphSnapshot.CIRCULAR_ROOT_MODELS
     keyed = keyed_models(
         (model for _, models in module_models for model in models if parser._is_root_model(model)),

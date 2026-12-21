@@ -55,7 +55,6 @@ class ContainerClass(NamedTuple):
         return self.name if standard else self.typing_name
 
     def module_of(self, *, standard: bool) -> str | None:
-        """Return the module the class a type hint writes is imported from, or None for a builtin it writes."""
         if self.abstract:
             return self.module or abstract_class_module(standard=standard)
         return None if standard else _ABSTRACT_CLASS_MODULES[1]
@@ -174,6 +173,33 @@ GIVEN_CONTAINERS: Final[Mapping[str, GivenContainer]] = MappingProxyType({
 The slot is the one the class stands in for (a tuple in the list's, ``MutableSequence`` in the sequence's,
 ``AbstractSet`` in the frozen set's); ``AbstractSet`` is imported from ``typing``, as ``collections.abc`` spells it
 ``Set``."""
+
+_KNOWN_TYPING_MODULES: Final[frozenset[str]] = frozenset({"collections.abc", "typing", "typing_extensions"})
+_KNOWN_TYPING_NAMES: Final[frozenset[str]] = frozenset({
+    *GIVEN_CONTAINERS,
+    "Annotated",
+    "Any",
+    "Callable",
+    "Optional",
+    "Type",
+    "Union",
+})
+"""The container classes an ``x-python-type`` names (``GIVEN_CONTAINERS``) and the typing forms that Pydantic builds,
+which ``_KNOWN_TYPING_MODULES`` bind (``is_known_typing_class``)."""
+
+
+def is_known_typing_class(module: str | None, name: str) -> bool:
+    """Return whether ``name`` imported from ``module`` is a container class or typing form that Pydantic builds.
+
+    ``typing.List`` is one, ``ast.List`` is not.
+    """
+    return module in _KNOWN_TYPING_MODULES and name in _KNOWN_TYPING_NAMES
+
+
+def is_mapping_class(name: str, module: str | None = "typing") -> bool:
+    """Return whether a class an x-python-type names is a mapping container (``dict``, ``Mapping``, ...)."""
+    given = GIVEN_CONTAINERS.get(name) if is_known_typing_class(module, name) else None
+    return given is not None and given.slot in MAPPINGS.slots
 
 
 def given_container_of(name: str | None, slot: str) -> GivenContainer | None:

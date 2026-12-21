@@ -21,7 +21,6 @@ import contextlib
 import dataclasses
 import functools
 from functools import partial
-import heapq
 import io
 import itertools
 import operator
@@ -38,7 +37,6 @@ from jax._src import flattree as ft
 from jax._src import dtypes
 from jax._src import effects as effects_lib
 from jax._src import hashable_array
-from jax._src import jaxpr_util
 from jax._src import literals
 from jax._src import path
 from jax._src import sharding_impls
@@ -54,7 +52,7 @@ from jax._src.lib import xla_client as xc
 from jax._src.lib.mlir import dialects, ir, passmanager
 from jax._src.lib.mlir.dialects import func as func_dialect, hlo
 from jax._src.lib.mlir.dialects import sdy
-from jax._src.mesh import AxisType, get_abstract_mesh
+from jax._src.mesh import AxisType
 from jax._src.partition_spec import PartitionSpec
 from jax._src.sharding import Sharding as JSharding
 from jax._src.sharding_impls import NamedSharding, SdyArray, SdyArrayList
@@ -149,6 +147,8 @@ _dtype_to_ir_type : dict[np.dtype, Callable[[], ir.Type]] = {
   np.dtype(np.float64): ir.F64Type.get,
   np.dtype(np.complex64): lambda: ir.ComplexType.get(ir.F32Type.get()),
   np.dtype(np.complex128): lambda: ir.ComplexType.get(ir.F64Type.get()),
+  np.dtype(dtypes.int1): partial(ir.IntegerType.get_signless, 1),
+  np.dtype(dtypes.uint1): partial(ir.IntegerType.get_unsigned, 1),
   np.dtype(dtypes.int2): partial(ir.IntegerType.get_signless, 2),
   np.dtype(dtypes.uint2): partial(ir.IntegerType.get_unsigned, 2),
   np.dtype(dtypes.float8_e3m4): ir.Float8E3M4Type.get,
@@ -157,28 +157,10 @@ _dtype_to_ir_type : dict[np.dtype, Callable[[], ir.Type]] = {
   np.dtype(dtypes.float4_e2m1fn): ir.Float4E2M1FNType.get,
   np.dtype(dtypes.float6_e2m3fn): ir.Float6E2M3FNType.get,
   np.dtype(dtypes.float6_e3m2fn): ir.Float6E3M2FNType.get,
+  np.dtype(dtypes.float8_e5m3fnu): ir.Float8E5M3FNUType.get,
+  np.dtype(dtypes.bcomplex32): lambda: ir.ComplexType.get(ir.BF16Type.get()),
+  np.dtype(dtypes.complex32): lambda: ir.ComplexType.get(ir.F16Type.get()),
 }
-
-if dtypes.float8_e5m3fnu is not None:
-  _dtype_to_ir_type[np.dtype(dtypes.float8_e5m3fnu)] = ir.Float8E5M3FNUType.get
-
-if dtypes.int1 is not None:
-  assert dtypes.uint1 is not None
-  _dtype_to_ir_type[np.dtype(dtypes.int1)] = partial(
-      ir.IntegerType.get_signless, 1
-  )
-  _dtype_to_ir_type[np.dtype(dtypes.uint1)] = partial(
-      ir.IntegerType.get_unsigned, 1
-  )
-
-if dtypes.bcomplex32 is not None:
-  _dtype_to_ir_type[np.dtype(dtypes.bcomplex32)] = (
-      lambda: ir.ComplexType.get(ir.BF16Type.get())
-  )
-if dtypes.complex32 is not None:
-  _dtype_to_ir_type[np.dtype(dtypes.complex32)] = (
-      lambda: ir.ComplexType.get(ir.F16Type.get())
-  )
 
 
 def dtype_to_ir_type(dtype: core.bint | np.dtype | np.generic) -> ir.Type:
@@ -383,7 +365,11 @@ def _ndarray_constant_handler(val: np.ndarray | np.generic,
     staged into the XLA Computation.
   """
   if val.dtype == dtypes.float0:
-    return _numpy_array_constant(np.zeros(val.shape, dtype=np.bool_))
+    if val.size == 0:
+      return _numpy_array_constant(np.zeros(val.shape, dtype=np.bool_))
+    return hlo.constant(ir.DenseElementsAttr.get_splat(
+        ir.RankedTensorType.get(val.shape, ir.IntegerType.get_signless(1)),
+        ir.BoolAttr.get(False)))
   elif 0 in val.strides and val.size > 0:
     zero_stride_axes, = np.where(np.equal(0, val.strides))
     other_axes, = np.where(np.not_equal(0, val.strides))
@@ -749,7 +735,7 @@ class LoweringParameters:
   # See https://docs.jax.dev/en/latest/internals/constants.html
   # TODO(necula): perhaps we can use `for_export` instead of this additional
   # field.
-  hoist_constants_as_args: bool = config.use_simplified_jaxpr_constants.value
+  hoist_constants_as_args: bool = True
 
 
 def _code_to_filename(code: types.CodeType) -> str | None:
@@ -1072,27 +1058,17 @@ class LoweringRuleEntry:
   rule: LoweringRule
   inline: core.Inline
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class PartitioningRule:
-  in_collective: Callable | None = None
-  out_collective: Callable | None = None
-  per_shard_params: dict[str, Any] | None = None
-
 _lowerings: dict[core.Primitive, LoweringRuleEntry] = {}
 _platform_specific_lowerings: dict[str, dict[core.Primitive, LoweringRuleEntry]]
 _platform_specific_lowerings = collections.defaultdict(dict)
 
-shard_map_collective_rules: dict[core.Primitive, Callable[..., PartitioningRule | None]] = {
-    core.call_p: lambda *_, **__: None,
-    core.closed_call_p: lambda *_, **__: None,
-}
+collective_rules = core.collective_rules
+decompose_partition_rules = core.decompose_partition_rules
 
 def register_lowering(prim: core.Primitive, rule: LoweringRule,
                       platform: str | None = None,
                       inline: bool | core.Inline = True,
-                      cacheable: bool = True,
-                      *,
-                      shard_map_collective_rule: Callable | None = None) -> None:
+                      cacheable: bool = True) -> None:
   """Registers a lowering rule for a primitive.
 
   Args:
@@ -1110,10 +1086,6 @@ def register_lowering(prim: core.Primitive, rule: LoweringRule,
     uncacheable: Whether this primitive's lowering can be cached. This is a
       temporary flag that will be removed after primitives that have problems
       with caching are fixed.
-    shard_map_collective_rule: Optional rule returning ``PartitioningRule`` (or
-      ``None`` to lower directly without ``shard_map``, or raising
-      ``NotImplementedError`` if unsupported) to lower explicit-mesh
-      collectives via ``shard_map`` when ``jax_partitioning`` is enabled.
   """
   assert not isinstance(rule, LoweringRuleEntry)
   if isinstance(inline, bool):
@@ -1127,9 +1099,6 @@ def register_lowering(prim: core.Primitive, rule: LoweringRule,
     inline_mode = inline
   if not cacheable:
     _uncacheable_primitives.add(prim)
-  if shard_map_collective_rule is not None:
-    # TODO(rdyro): Support platform-specific shard_map_collective_rules.
-    shard_map_collective_rules[prim] = shard_map_collective_rule
   if platform is None:
     _lowerings[prim] = LoweringRuleEntry(rule, inline_mode)
   else:
@@ -1365,54 +1334,11 @@ def all_unconstrained(s, aval):
   return False
 
 
-def check_jaxpr_constants(closed_jaxpr: core.Jaxpr):
-  """Check if a JAXPR contains an excessive amount of constants, if so, report where they were captured"""
-  if (threshold := config.captured_constants_warn_bytes.value) == -1:
-    return
-
-  # need the unaesthetic getter here as some of the consts in the test suite are arbitrary objects
-  total_iter, nbytes_iter = itertools.tee(
-      map(lambda c: getattr(c, "nbytes", 0), closed_jaxpr.consts)
-  )
-
-  if (total_bytes := sum(total_iter)) < threshold:
-    return
-
-  message = (
-      "A large amount of constants were captured during lowering"
-      f" ({util.pprint_bytes(total_bytes)} total). If this is intentional,"
-      " disable this warning by setting JAX_CAPTURED_CONSTANTS_WARN_BYTES=-1. "
-  )
-
-  if not (num_frames := config.captured_constants_report_frames.value):
-    message += (
-        "To obtain a report of where these constants were encountered, "
-        "set JAX_CAPTURED_CONSTANTS_REPORT_FRAMES=-1."
-    )
-    warnings.warn(message)
-    return
-
-  message += (
-      "The subsequent report may be disabled by setting JAX_CAPTURED_CONSTANTS_REPORT_FRAMES=0.\n\n"
-      f"Largest {min(num_frames, len(closed_jaxpr.consts))} allocation(s):\n"
-  )
-  try:
-    nbytes_var_const = zip(nbytes_iter, closed_jaxpr.constvars, closed_jaxpr.consts)
-    for nbytes, var, const in heapq.nlargest(5, nbytes_var_const, key=operator.itemgetter(0)):
-      message += f"  Constant {type(const)}, {var.aval.str_short()}, {util.pprint_bytes(nbytes)} captured at:\n"
-
-      for eqn in jaxpr_util.eqns_using_var(closed_jaxpr, var):
-        call_frame_source_info = source_info_util.summarize(eqn.source_info, num_frames)
-        message += "  " * 2 + call_frame_source_info.replace("\n", "\n" + "  " * 2) + "\n\n"
-
-    warnings.warn(message)
-  except Exception as exc:
-    warnings.warn(message + f" Exception raised while generating report: {exc}")
-
 def log_closed_over_constant(c: Any, aval: core.AbstractValue,
                              debug_info: core.DebugInfo,
                              eqn: core.JaxprEqn | None = None):
-  if getattr(c, "nbytes", 4) < config.captured_constants_warn_bytes.value:
+  bytes_threshold = config.captured_constants_warn_bytes.value
+  if bytes_threshold < 0 or getattr(c, "nbytes", 4) < bytes_threshold:
     return
   msg = (f"Closed-over constant {type(c)}: {aval.str_short()} "
          f"in {debug_info.func_src_info}")
@@ -1840,8 +1766,6 @@ def lower_jaxpr_to_fun(
     MLIR func op
   """
   util.test_event("lower_jaxpr_to_fun", name)
-  if not config.use_simplified_jaxpr_constants.value:
-    check_jaxpr_constants(jaxpr)
 
   # The first dimension variable may be the platform index
   num_dim_vars = len(ctx.shape_poly_state.dim_vars)
@@ -2298,9 +2222,7 @@ def jaxpr_subcomp(
   foreach(write, jaxpr.constvars, consts_for_constvars)
   foreach(write, jaxpr.invars, args)
   outer_traceback = outer_traceback or xc.Traceback()
-  should_log_constants = (config.use_simplified_jaxpr_constants.value and
-                          config.captured_constants_warn_bytes.value >= 0)
-  if should_log_constants:
+  if config.captured_constants_warn_bytes.value >= 0:
     for c, var in zip(jaxpr.consts, jaxpr.constvars):
       eqn = next((e for e in jaxpr.eqns if var in e.invars), None)
       log_closed_over_constant(c, var.aval, jaxpr._debug_info, eqn)
@@ -2573,61 +2495,6 @@ def _get_override_lowering_rule(
       return rule
   return None
 
-def _maybe_lower_with_shard_map(
-    _prim: core.Primitive, ctx: LoweringRuleContext, *args, **params):
-  from jax._src import shard_map  # type: ignore
-  from jax._src import pjit  # type: ignore
-
-  if not config.jax_partitioning.value:
-    return None
-
-  mesh = get_abstract_mesh()
-  if mesh.empty or mesh.are_all_axes_manual:
-    return None
-  if not mesh.are_all_axes_explicit_or_manual:
-    raise ValueError(
-        f'Cannot lower `{_prim}` with `jax_partitioning` when mesh has Auto'
-        f' axes: {mesh}')
-
-  assert mesh.explicit_axes
-  rule = shard_map_collective_rules.get(_prim, None)
-  if rule is None:
-    raise NotImplementedError(
-        f'Partitioning rule for {_prim} is not implemented.')
-
-  assert ctx.avals_out is not None
-
-  partitioning_rule = rule(ctx.avals_in, ctx.avals_out, **params)
-  if partitioning_rule is None:
-    return None
-  assert isinstance(partitioning_rule, PartitioningRule)
-
-  assert all(isinstance(a, core.ShapedArray) for a in ctx.avals_in)
-  assert all(isinstance(a, core.ShapedArray) for a in ctx.avals_out)
-
-  if partitioning_rule.per_shard_params:
-    params = params | partitioning_rule.per_shard_params
-
-  out_specs = [a.sharding.spec for a in ctx.avals_out]
-  if not _prim.multiple_results:
-    out_specs, = out_specs
-
-  def fn(*operands):
-    @partial(shard_map.shard_map, mesh=mesh, out_specs=out_specs,
-             axis_names=set(mesh.explicit_axes), check_vma=False)
-    def body(*xs):
-      assert get_abstract_mesh().are_all_axes_manual
-      if partitioning_rule.in_collective is not None:
-        xs = partitioning_rule.in_collective(*xs)
-      if _prim is not pjit.reshard_p:
-        xs = _prim.bind(*xs, **params)
-      if partitioning_rule.out_collective is not None:
-        xs = partitioning_rule.out_collective(xs)
-      return xs
-    return body(*operands)
-
-  return lower_fun(fn, multiple_results=_prim.multiple_results)(ctx, *args)
-
 def _uncached_lowering(
     primitive: core.Primitive, eqn_ctx: core.JaxprEqnContext,
     effects: effects_lib.Effects, platform_rules: dict[str, LoweringRule],
@@ -2635,10 +2502,8 @@ def _uncached_lowering(
     *args, **params):
   assert not isinstance(default_rule, LoweringRuleEntry)
   assert not any(isinstance(r, LoweringRuleEntry) for r in platform_rules.values())
-  ans = _maybe_lower_with_shard_map(primitive, ctx, *args, **params)
-  if ans is None:
-    ans = lower_per_platform(ctx, str(primitive), platform_rules, default_rule,
-                             effects, *args, **params)
+  ans = lower_per_platform(ctx, str(primitive), platform_rules, default_rule,
+                           effects, *args, **params)
   try:
     rets = tuple(ans)
   except TypeError as e:
@@ -2884,6 +2749,22 @@ def lower_fun(fun: Callable, multiple_results: bool = True) -> Callable:
     return out
 
   return f_lowered
+
+
+def partition_fun(fun: Callable, multiple_results: bool = True) -> Callable:
+  def f_partitioned(in_avals, out_avals, /, *args, **params):
+    del in_avals, out_avals
+    from jax._src.interpreters import pxla  # pyrefly: ignore[missing-module-attribute]
+    f = fun if multiple_results else lambda *a, **kw: (fun(*a, **kw),)
+    jaxpr, _ = pe.trace_to_jaxpr(
+        partial(f, **params), ft.flatten_args(*map(core.typeof, args)),
+        api_util.debug_info("partition_fun", fun, args, {}))
+    if any(isinstance(e, core.InternalMutableArrayEffect)
+           for e in jaxpr.effects):
+      jaxpr = pxla._discharge_internal_refs(jaxpr)
+    out = pxla.partition_eval_jaxpr(jaxpr, jaxpr.consts, *args)
+    return out if multiple_results else out[0]
+  return f_partitioned
 
 
 def _lower_jaxpr_to_fun_cached(
@@ -3253,13 +3134,9 @@ def add_jaxvals_lowering(ctx, x, y):
   out = hlo.add(x, y)
   return [lower_with_explicit_types(ctx, out, out_aval)]
 
-register_lowering(
-    ad_util.add_jaxvals_p, add_jaxvals_lowering,
-    shard_map_collective_rule=lambda *_, **__: PartitioningRule())
+register_lowering(ad_util.add_jaxvals_p, add_jaxvals_lowering)
 
-register_lowering(
-    ad_util.stop_gradient_p, lambda ctx, x: [x],
-    shard_map_collective_rule=lambda *_, **__: None)
+register_lowering(ad_util.stop_gradient_p, lambda ctx, x: [x])
 
 
 def compare_hlo(x, y, direction: str, comparison_type: str | None = None):

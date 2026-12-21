@@ -13,12 +13,12 @@ import shutil
 import subprocess
 import sys
 import typing as T
-import re
 
 from . import build, tooldetect
+from . import meson_pickle
 from .backend.backends import InstallData
 from .mesonlib import (InstallScriptFailure, MesonException, Popen_safe, RealPathAction,
-                       is_windows, is_aix, setup_vsenv, path_has_root, pickle_load, is_osx,
+                       is_windows, setup_vsenv, path_has_root,
                        unwrap)
 from .options import OptionKey
 from .scripts import depfixer, destdir_join
@@ -50,7 +50,7 @@ if T.TYPE_CHECKING:
         profile: bool
         quiet: bool
         wd: str
-        destdir: str
+        destdir: str | None
         dry_run: bool
         skip_subprojects: str
         tags: str
@@ -107,6 +107,12 @@ class DirMaker:
                 break
             if not os.path.exists(dirname):
                 dirs.append(dirname)
+            elif not os.path.isdir(dirname):
+                raise MesonException(
+                    f'Cannot create installation directory {path!r}: '
+                    f'{dirname!r} already exists but is not a directory. '
+                    f'This can happen when options such as bindir and libexecdir '
+                    f'are set to the same path.')
             dirname = os.path.dirname(dirname)
         self.makedirs_impl(path, exist_ok=exist_ok)
 
@@ -128,7 +134,7 @@ class DirMaker:
 
 
 def load_install_data(fname: str) -> InstallData:
-    return pickle_load(fname, 'InstallData', InstallData)
+    return meson_pickle.load(fname, 'InstallData', InstallData)
 
 def is_executable(path: str, follow_symlinks: bool = False) -> bool:
     '''Checks whether any of the "x" bits are set in the source file mode.'''
@@ -420,8 +426,8 @@ class Installer:
         # allow overwriting a previous install. If the target is not a file, we
         # want to give a readable error.
         if os.path.exists(to_file):
-            if not os.path.isfile(to_file):
-                raise MesonException(f'Destination {to_file!r} already exists and is not a file')
+            if not os.path.isfile(to_file) and not os.path.islink(to_file):
+                raise MesonException(f'Destination {to_file!r} already exists and is not a file or a link')
             if self.should_preserve_existing_file(from_file, to_file):
                 append_to_log(self.lf, f'# Preserving old file {to_file}\n')
                 self.preserved_file_count += 1
@@ -621,9 +627,9 @@ class Installer:
                               '-C', os.getcwd(), '--no-rebuild')
             raise
 
-    def do_strip(self, strip_bin: T.List[str], fname: str, outname: str) -> None:
+    def do_strip(self, strip_bin: T.List[str], fname: str, outname: str, system: str) -> None:
         self.log(f'Stripping target {fname!r}.')
-        if is_osx():
+        if system == 'darwin':
             # macOS expects dynamic objects to be stripped with -x maximum.
             # To also strip the debug info, -S must be added.
             # See: https://www.unix.com/man-page/osx/1/strip/
@@ -754,13 +760,6 @@ class Installer:
 
     def install_targets(self, d: InstallData, dm: DirMaker, destdir: str, fullprefix: str) -> None:
         for t in d.targets:
-            # In AIX, we archive our shared libraries.  When we install any package in AIX we need to
-            # install the archive in which the shared library exists. The below code does the same.
-            # We change the .so files having lt_version or so_version to archive file install.
-            # If .so does not exist then it means it is in the archive. Otherwise it is a .so that exists.
-            if is_aix():
-                if not os.path.exists(t.fname) and '.so' in t.fname:
-                    t.fname = re.sub('[.][a]([.]?([0-9]+))*([.]?([a-z]+))*', '.a', t.fname.replace('.so', '.a'))
             if not self.should_install(t):
                 continue
             if not os.path.exists(t.fname):
@@ -787,7 +786,7 @@ class Installer:
                     if fname.endswith('.jar'):
                         self.log('Not stripping jar target: {}'.format(os.path.basename(fname)))
                         continue
-                    self.do_strip(d.strip_bin, fname, outname)
+                    self.do_strip(d.strip_bin, fname, outname, t.system)
                 if fname.endswith('.js'):
                     # Emscripten outputs js files and optionally a wasm file.
                     # If one was generated, install it as well.
@@ -828,7 +827,7 @@ def rebuild_all(wd: str, backend: str) -> bool:
         print("Can't find ninja, can't rebuild test.")
         return False
 
-    def drop_privileges() -> T.Tuple[T.Optional[EnvironOrDict], T.Optional[T.Callable[[], None]]]:
+    def drop_privileges() -> T.Tuple[T.Optional[EnvironOrDict], T.Optional[int], T.Optional[int]]:
         if not is_windows() and os.geteuid() == 0:
             import pwd
             env = os.environ.copy()
@@ -841,40 +840,36 @@ def rebuild_all(wd: str, backend: str) -> bool:
                     homedir = pwd.getpwuid(int(orig_uid)).pw_dir
                 except KeyError:
                     # `sudo chroot` leaves behind stale variable and builds as root without a user
-                    return None, None
+                    return None, None, None
             elif os.environ.get('DOAS_USER') is not None:
                 orig_user = env.pop('DOAS_USER')
                 try:
                     pwdata = pwd.getpwnam(orig_user)
                 except KeyError:
                     # `doas chroot` leaves behind stale variable and builds as root without a user
-                    return None, None
+                    return None, None, None
                 orig_uid = pwdata.pw_uid
                 orig_gid = pwdata.pw_gid
                 homedir = pwdata.pw_dir
             else:
-                return None, None
+                return None, None, None
 
             if os.stat(os.path.join(wd, 'build.ninja')).st_uid != int(orig_uid):
                 # the entire build process is running with sudo, we can't drop privileges
-                return None, None
+                return None, None, None
 
             env['USER'] = orig_user
             env['HOME'] = homedir
+            print(f'Dropping privileges to {orig_user!r} before running ninja...')
 
-            def wrapped() -> None:
-                print(f'Dropping privileges to {orig_user!r} before running ninja...')
-                if orig_gid is not None:
-                    os.setgid(int(orig_gid))
-                if orig_uid is not None:
-                    os.setuid(int(orig_uid))
-
-            return env, wrapped
+            uid = int(orig_uid) if orig_uid is not None else None
+            gid = int(orig_gid) if orig_gid is not None else None
+            return env, uid, gid
         else:
-            return None, None
+            return None, None, None
 
-    env, preexec_fn = drop_privileges()
-    ret = subprocess.run(ninja + ['-C', wd], env=env, preexec_fn=preexec_fn).returncode
+    env, user, group = drop_privileges()
+    ret = subprocess.run(ninja + ['-C', wd], env=env, user=user, group=group).returncode
     if ret != 0:
         print(f'Could not rebuild {wd}')
         return False

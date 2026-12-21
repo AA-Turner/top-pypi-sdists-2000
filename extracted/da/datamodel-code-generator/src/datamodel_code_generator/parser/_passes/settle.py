@@ -60,23 +60,6 @@ if TYPE_CHECKING:
     from datamodel_code_generator.reference import ModelResolver, Reference
     from datamodel_code_generator.types import DataType
 
-__all__ = [
-    "MAX_RECURSION_COUNT",
-    "ParseHost",
-    "SettleHost",
-    "index_const_narrowed_values",
-    "parse_raw",
-    "prepare_run_parse_config",
-    "record_source_reference_paths",
-    "report_parse_diagnostics",
-    "settle_yielding_names",
-    "sort_base_classes_for_mro",
-    "sort_data_models",
-    "sort_parsed_models",
-    "warn_about_unmatched_model_name_keys",
-]
-
-
 _ConfigT_co = TypeVar("_ConfigT_co", bound=ParseConfigView, covariant=True)
 
 
@@ -175,13 +158,11 @@ MAX_RECURSION_COUNT: int = sys.getrecursionlimit()
 
 
 def _named_model_path(path: str, models: Mapping[str, DataModel]) -> str:
-    """Return how a message names the model at a reference path: its schema location, or the path without one."""
     location = None if (model := models.get(path)) is None else location_of(model.reference)
     return named_location(location, path)
 
 
 def _reference_set(paths: Iterable[str]) -> str:
-    """Write the paths a message lists as the frozenset it always wrote, in sorted order so runs give one text."""
     listed = ", ".join(map(repr, sorted(set(paths))))
     return f"frozenset({{{listed}}})" if listed else "frozenset()"
 
@@ -468,7 +449,6 @@ def sort_parsed_models(parser: SettleHost[Any], run: SettleRun[Any]) -> None:
 
 
 def record_source_reference_paths(run: SettleRun[Any]) -> None:
-    """Record the reference path each model was parsed from, for the model metadata."""
     run.model_identities = {model: model.reference.path for model in run.sorted_data_models.values()}
 
 
@@ -494,7 +474,6 @@ def parse_raw(parser: ParseHost, run: SettleRun[Any]) -> None:
 
 
 def index_const_narrowed_values(parser: ParseHost, _run: SettleRun[Any]) -> None:
-    """Index the data types whose value a const narrows, by data type."""
     parser._const_narrowed_values = {
         id(fact.data_type): (fact.data_type, narrowing)
         for reference, narrowing in parser._const_narrowed_references

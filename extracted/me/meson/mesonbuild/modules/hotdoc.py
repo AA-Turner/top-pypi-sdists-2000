@@ -13,11 +13,11 @@ from .. import build, mesonlib, mlog
 from ..build import CustomTarget, CustomTargetIndex
 from ..dependencies import Dependency, InternalDependency
 from ..interpreterbase import (
-    InvalidArguments, noPosargs, noKwargs, typed_kwargs, FeatureDeprecated,
-    ContainerTypeInfo, KwargInfo, typed_pos_args, InterpreterObject
+    InvalidArguments, TypedArgs, FeatureDeprecated,
+    ContainerTypeInfo, KwargInfo, InterpreterObject
 )
 from ..interpreter.interpreterobjects import _CustomTargetHolder
-from ..interpreter.type_checking import NoneType
+from ..interpreter.type_checking import STR_PARG, STR_VARG_1, NoneType
 from ..mesonlib import File, MesonException
 from ..programs import ExternalProgram
 from ..options import OptionKey
@@ -85,13 +85,14 @@ class HotdocTargetBuilder:
         self.builddir = state.environment.get_build_dir()
         self.sourcedir = state.environment.get_source_dir()
         self.subdir = state.subdir
+        self.current_build_dir = state.current_build_dir
         self.build_command = state.environment.get_build_command()
 
         self.cmd: T.List[TYPE_var] = ['conf', '--project-name', name, "--disable-incremental-build",
-                                      '--output', os.path.join(self.builddir, self.subdir, self.name + '-doc')]
+                                      '--output', os.path.join(self.builddir, self.current_build_dir, self.name + '-doc')]
 
         self._extra_extension_paths: set[str] = set()
-        self.extra_depends: list[build.BuildTargetTypes] = []
+        self.extra_depends: list[build.BuildTargetProto] = []
         self._subprojects: list[HotdocTarget] = []
 
     def process_known_arg(self, option: str, argname: T.Optional[str] = None, value_processor: T.Optional[T.Callable] = None) -> None:
@@ -99,15 +100,13 @@ class HotdocTargetBuilder:
             argname = option.strip("-").replace("-", "_")
 
         value = self.kwargs.pop(argname)  # type: ignore[misc]
-        if value is not None and value_processor:
+        if value is None:
+            return
+        if value_processor:
             value = value_processor(value)
-
         self.set_arg_value(option, value)
 
     def set_arg_value(self, option: str, value: TYPE_var) -> None:
-        if value is None:
-            return
-
         if isinstance(value, bool):
             if value:
                 self.cmd.append(option)
@@ -172,12 +171,12 @@ class HotdocTargetBuilder:
         value = self.kwargs.pop('gi_c_source_roots')
         value.extend([
             os.path.join(self.sourcedir, self.state.root_subdir),
-            os.path.join(self.builddir, self.state.root_subdir)
+            os.path.join(self.builddir, self.state.current_build_project.builddir)
         ])
 
         self.cmd += ['--gi-c-source-roots'] + value
 
-    def process_dependencies(self, deps: T.Sequence[TargetDepends | Dependency | File | build.ExtractedObjects]) -> T.List[str]:
+    def process_dependencies(self, deps: T.Sequence[TargetDepends | build.BothLibraries | Dependency | File | build.ExtractedObjects]) -> T.List[str]:
         # build.ExtractedObjects shouldn't actually
         # happen here, but we get them from Dependency.
         cflags = set()
@@ -191,6 +190,11 @@ class HotdocTargetBuilder:
                 cflags.update(self.process_dependencies(dep.ext_deps))
             elif isinstance(dep, Dependency):
                 cflags.update(dep.get_compile_args())
+            elif isinstance(dep, build.BothLibraries):
+                dep = dep.get_default_object()
+                self.extra_depends.append(dep)
+                for incd in dep.get_include_dirs():
+                    cflags.update(incd.incdirs)
             elif isinstance(dep, (build.StaticLibrary, build.SharedLibrary)):
                 self.extra_depends.append(dep)
                 for incd in dep.get_include_dirs():
@@ -258,8 +262,7 @@ class HotdocTargetBuilder:
                     ) -> File | CustomTarget | CustomTargetIndex | list[File | CustomTarget | CustomTargetIndex]:
         if isinstance(value, list):
             res: list[File | CustomTarget | CustomTargetIndex] = []
-            for val in value:
-                res.append(self.ensure_file(val))
+            res.extend(self.ensure_file(val) for val in value)
             return res
 
         if isinstance(value, str):
@@ -276,14 +279,14 @@ class HotdocTargetBuilder:
         if not os.path.isdir(_dir):
             raise InvalidArguments(f'"{_dir}" is not a directory.')
 
-        return os.path.relpath(_dir, os.path.join(self.builddir, self.subdir))
+        return os.path.relpath(_dir, os.path.join(self.builddir, self.current_build_dir))
 
     def check_forbidden_args(self) -> None:
         for arg in ['conf_file']:
             if arg in self.kwargs:
                 raise InvalidArguments(f'Argument "{arg}" is forbidden.')
 
-    def make_targets(self) -> T.Tuple[HotdocTarget, mesonlib.ExecutableSerialisation]:
+    def make_targets(self) -> T.Tuple[HotdocTarget, mesonlib.ExecutableSerialisation | None]:
         self.check_forbidden_args()
         self.process_known_arg("--index", value_processor=self.ensure_file)
         self.process_known_arg("--project-version")
@@ -303,15 +306,15 @@ class HotdocTargetBuilder:
         fullname = self.name + '-doc'
         hotdoc_config_name = fullname + '.json'
         hotdoc_config_path = os.path.join(
-            self.builddir, self.subdir, hotdoc_config_name)
+            self.builddir, self.current_build_dir, hotdoc_config_name)
         with open(hotdoc_config_path, 'w', encoding='utf-8') as f:
             f.write('{}')
 
         self.cmd += ['--conf-file', hotdoc_config_path]
-        self.include_paths.add(os.path.join(self.builddir, self.subdir))
+        self.include_paths.add(os.path.join(self.builddir, self.current_build_dir))
         self.include_paths.add(os.path.join(self.sourcedir, self.subdir))
 
-        depfile = os.path.join(self.builddir, self.subdir, self.name + '.deps')
+        depfile = os.path.join(self.builddir, self.current_build_dir, self.name + '.deps')
         self.cmd += ['--deps-file-dest', depfile]
 
         for path in self.include_paths:
@@ -323,13 +326,13 @@ class HotdocTargetBuilder:
 
         target_cmd = self.build_command + ["--internal", "hotdoc"] + \
             self.hotdoc.get_command() + ['run', '--conf-file', hotdoc_config_name] + \
-            ['--builddir', os.path.join(self.builddir, self.subdir)]
+            ['--builddir', os.path.join(self.builddir, self.current_build_dir)]
 
         target = HotdocTarget(fullname,
                               subdir=self.subdir,
                               environment=self.state.environment,
                               hotdoc_conf=File.from_built_file(
-                                  self.subdir, hotdoc_config_name),
+                                  self.current_build_dir, hotdoc_config_name),
                               extra_extension_paths=self._extra_extension_paths,
                               extra_assets=self._extra_assets,
                               subprojects=self._subprojects,
@@ -364,7 +367,7 @@ class HotdocTargetBuilder:
                 "--install", install_from,
                 "--docdir", install_to,
                 '--name', self.name,
-                '--builddir', os.path.join(self.builddir, self.subdir)] +
+                '--builddir', os.path.join(self.builddir, self.current_build_dir)] +
                 self.hotdoc.get_command() +
                 ['run', '--conf-file', hotdoc_config_name])
             install_script.tag = 'doc'
@@ -373,8 +376,7 @@ class HotdocTargetBuilder:
 
 
 class HotdocTargetHolder(_CustomTargetHolder['HotdocTarget']):
-    @noPosargs
-    @noKwargs
+    @TypedArgs('hotdoc_target.config_path')
     @InterpreterObject.method('config_path')
     def config_path_method(self, *args: T.Any, **kwargs: T.Any) -> str:
         conf = self.held_object.hotdoc_conf.absolute_path(self.interpreter.environment.source_dir,
@@ -419,47 +421,49 @@ class HotDocModule(ExtensionModule):
             'generate_doc': self.generate_doc,
         })
 
-    @noKwargs
-    @typed_pos_args('hotdoc.has_extensions', varargs=str, min_varargs=1)
+    @TypedArgs('hotdoc.has_extensions', var_types=STR_VARG_1)
     def has_extensions(self, state: ModuleState, args: T.Tuple[T.List[str]], kwargs: TYPE_kwargs) -> bool:
         return self.hotdoc.run_hotdoc([f'--has-extension={extension}' for extension in args[0]]) == 0
 
-    @typed_pos_args('hotdoc.generate_doc', str)
-    @typed_kwargs(
+    @TypedArgs(
         'hotdoc.generate_doc',
-        KwargInfo('sitemap', file_types, required=True),
-        KwargInfo('index', file_types, required=True),
-        KwargInfo('project_version', str, required=True),
-        KwargInfo('html_extra_theme', (str, NoneType)),
-        KwargInfo('include_paths', ContainerTypeInfo(list, str), listify=True, default=[]),
-        # --c-include-directories
-        KwargInfo(
-            'dependencies',
-            ContainerTypeInfo(list, (Dependency, build.StaticLibrary, build.SharedLibrary,
-                                     CustomTarget, CustomTargetIndex)),
-            listify=True,
-            default=[],
-        ),
-        KwargInfo(
-            'depends',
-            ContainerTypeInfo(list, (CustomTarget, CustomTargetIndex)),
-            listify=True,
-            default=[],
-            since='0.64.1',
-        ),
-        KwargInfo('gi_c_source_roots', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('extra_assets', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('extra_extension_paths', ContainerTypeInfo(list, str), listify=True, default=[]),
-        KwargInfo('subprojects', ContainerTypeInfo(list, HotdocTarget), listify=True, default=[]),
-        KwargInfo('install', bool, default=False),
-        KwargInfo('build_by_default', bool, default=False),
-        allow_unknown=True
+        pos_types=[STR_PARG],
+        kw_types=[
+            KwargInfo('sitemap', file_types, required=True),
+            KwargInfo('index', file_types, required=True),
+            KwargInfo('project_version', str, required=True),
+            KwargInfo('html_extra_theme', (str, NoneType)),
+            KwargInfo('include_paths', ContainerTypeInfo(list, str), listify=True, default=[]),
+            # --c-include-directories
+            KwargInfo(
+                'dependencies',
+                ContainerTypeInfo(list, (Dependency, build.StaticLibrary, build.SharedLibrary,
+                                         CustomTarget, CustomTargetIndex)),
+                listify=True,
+                default=[],
+                deprecated_values={
+                    CustomTarget: ('0.64.1', 'use `depends` instead'),
+                    CustomTargetIndex: ('0.64.1', 'use `depends` instead'),
+                }
+            ),
+            KwargInfo(
+                'depends',
+                ContainerTypeInfo(list, (CustomTarget, CustomTargetIndex)),
+                listify=True,
+                default=[],
+                since='0.64.1',
+            ),
+            KwargInfo('gi_c_source_roots', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('extra_assets', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('extra_extension_paths', ContainerTypeInfo(list, str), listify=True, default=[]),
+            KwargInfo('subprojects', ContainerTypeInfo(list, HotdocTarget), listify=True, default=[]),
+            KwargInfo('install', bool, default=False),
+            KwargInfo('build_by_default', bool, default=False),
+        ],
+        unknown_kwargs=True,
     )
     def generate_doc(self, state: ModuleState, args: T.Tuple[str], kwargs: GenerateDocKwargs) -> ModuleReturnValue:
         project_name = args[0]
-        if any(isinstance(x, (CustomTarget, CustomTargetIndex)) for x in kwargs['dependencies']):
-            FeatureDeprecated.single_use('hotdoc.generate_doc dependencies argument with custom_target',
-                                         '0.64.1', state.subproject, 'use `depends`', state.current_node)
         builder = HotdocTargetBuilder(project_name, state, self.hotdoc, self.interpreter, kwargs)
         target, install_script = builder.make_targets()
         targets: T.List[T.Union[HotdocTarget, mesonlib.ExecutableSerialisation]] = [target]

@@ -9,9 +9,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
-import pydantic
 import pytest
-from packaging import version
 
 from datamodel_code_generator import DataModelType, OpenAPIScope, OpenAPIVersion, PythonVersionMin
 from datamodel_code_generator.format import Formatter
@@ -45,21 +43,18 @@ def block_dns_by_default(mocker: Any) -> None:
 
 
 def test_insert_info_version_constant_empty_body() -> None:
-    """Insert OpenAPI info.version constant into an otherwise empty module."""
     parser = OpenAPIParser("openapi: 3.0.0\ninfo:\n  title: Test\n  version: 1.2.3\n")
 
     assert parser._insert_info_version_constant("", "1.2.3") == "OPENAPI_INFO_VERSION = '1.2.3'"
 
 
 def test_insert_info_version_constant_blank_body() -> None:
-    """Insert OpenAPI info.version constant into a whitespace-only module."""
     parser = OpenAPIParser("openapi: 3.0.0\ninfo:\n  title: Test\n  version: 1.2.3\n")
 
     assert parser._insert_info_version_constant("\n", "1.2.3") == "\nOPENAPI_INFO_VERSION = '1.2.3'\n\n"
 
 
 def test_insert_info_version_constant_after_multiline_import() -> None:
-    """Insert OpenAPI info.version constant after a multi-line import block."""
     parser = OpenAPIParser("openapi: 3.0.0\ninfo:\n  title: Test\n  version: 1.2.3\n")
     body = "from typing import (\n    Any,\n)\n\n\nclass Model:\n    pass"
 
@@ -69,7 +64,6 @@ def test_insert_info_version_constant_after_multiline_import() -> None:
 
 
 def test_update_openapi_info_version_warns_when_missing() -> None:
-    """Warn when OpenAPI info.version is missing while the option is enabled."""
     parser = OpenAPIParser("openapi: 3.0.0\ninfo:\n  title: Test\n", openapi_include_info_version=True)
 
     with pytest.warns(UserWarning, match="info.version was not found"):
@@ -77,8 +71,6 @@ def test_update_openapi_info_version_warns_when_missing() -> None:
 
 
 def test_collect_discriminator_schemas_override_keeps_no_arg_contract() -> None:
-    """Keep existing subclass overrides compatible with the no-argument hook."""
-
     class CustomOpenAPIParser(OpenAPIParser):
         collect_calls = 0
 
@@ -126,7 +118,6 @@ def test_openapi_self_context_requires_32(
     specification: dict[str, Any],
     expected_root_id: str,
 ) -> None:
-    """Apply $self as the root id only for OpenAPI 3.2 documents."""
     parser = OpenAPIParser("")
     parser.raw_obj = raw_obj
     parser.root_id = "original"
@@ -138,8 +129,6 @@ def test_openapi_self_context_requires_32(
 
 
 def test_parse_skips_info_version_when_option_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Leave parser output unchanged when OpenAPI info.version output is disabled."""
-
     def parse_without_info_version(*args: Any, **kwargs: Any) -> str:  # noqa: ARG001
         return "class Model:\n    pass"
 
@@ -150,8 +139,6 @@ def test_parse_skips_info_version_when_option_disabled(monkeypatch: pytest.Monke
 
 
 def test_parse_adds_info_version_to_created_root_module(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Create root __init__.py when modular output has no root module."""
-
     def parse_without_root_init(*args: Any, **kwargs: Any) -> dict[tuple[str, ...], Result]:  # noqa: ARG001
         parser = args[0]
         parser.openapi_info_version = "1.2.3"
@@ -252,7 +239,6 @@ class Pets(BaseModel):
     ],
 )
 def test_parse_object(source_obj: dict[str, Any], generated_classes: str) -> None:
-    """Test parsing OpenAPI object schemas."""
     parser = OpenAPIParser("")
     parser.parse_object("Pets", JsonSchemaObject.model_validate(source_obj), [])
     assert dump_templates(list(parser.results)) == generated_classes
@@ -296,7 +282,6 @@ class Pets(RootModel[List[Pet]]):
     ],
 )
 def test_parse_array(source_obj: dict[str, Any], generated_classes: str) -> None:
-    """Test parsing OpenAPI array schemas."""
     parser = OpenAPIParser("")
     parser.parse_array("Pets", JsonSchemaObject.model_validate(source_obj), [])
     assert dump_templates(list(parser.results)) == generated_classes
@@ -324,7 +309,6 @@ def test_parse_array(source_obj: dict[str, Any], generated_classes: str) -> None
     ],
 )
 def test_openapi_parser_parse(with_import: bool, format_: bool, base_class: str | None) -> None:
-    """Test OpenAPI parser with various configurations."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "api.yaml"),
@@ -484,7 +468,6 @@ def test_openapi_parser_parse_enum_models() -> None:
 
 
 def test_openapi_parser_parse_anyof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with anyOf schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "anyof.yaml"),
@@ -493,7 +476,6 @@ def test_openapi_parser_parse_anyof(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_openapi_parser_parse_anyof_required(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with anyOf and required fields."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "anyof_required.yaml"),
@@ -502,7 +484,6 @@ def test_openapi_parser_parse_anyof_required(tmp_path: Path, monkeypatch: pytest
 
 
 def test_openapi_parser_parse_nested_anyof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with nested anyOf schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "nested_anyof.yaml").read_text(encoding="utf-8"),
@@ -511,7 +492,6 @@ def test_openapi_parser_parse_nested_anyof(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_openapi_parser_parse_oneof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with oneOf schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "oneof.yaml"),
@@ -520,7 +500,6 @@ def test_openapi_parser_parse_oneof(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_openapi_parser_parse_nested_oneof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with nested oneOf schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "nested_oneof.yaml").read_text(encoding="utf-8"),
@@ -529,7 +508,6 @@ def test_openapi_parser_parse_nested_oneof(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_openapi_parser_parse_allof_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with allOf references."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "allof_same_prefix_with_ref.yaml"),
@@ -538,7 +516,6 @@ def test_openapi_parser_parse_allof_ref(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_openapi_parser_parse_allof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with allOf schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "allof.yaml"),
@@ -555,7 +532,6 @@ def test_openapi_parser_parse_allof_required_fields(tmp_path: Path, monkeypatch:
 
 
 def test_openapi_parser_parse_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with field aliases."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         Path(DATA_PATH / "alias.yaml"),
@@ -566,7 +542,6 @@ def test_openapi_parser_parse_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_openapi_parser_parse_modular(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with modular structure."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(Path(DATA_PATH / "modular.yaml"), data_model_field_type=DataModelFieldBase)
     modules = parser.parse()
@@ -574,7 +549,6 @@ def test_openapi_parser_parse_modular(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 def test_openapi_parser_parse_invalid_dotted_without_imports() -> None:
-    """Inspect multiple final modules when import rendering is disabled."""
     parser = OpenAPIParser(
         (DATA_PATH / "invalid_dotted_schema_name.yaml").resolve(),
         data_model_field_type=DataModelFieldBase,
@@ -649,7 +623,6 @@ def test_openapi_parser_parse_array_enum(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_openapi_parser_parse_remote_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: Any) -> None:
-    """Test parsing OpenAPI with remote references."""
     monkeypatch.chdir(tmp_path)
 
     remote_schema = """
@@ -715,14 +688,12 @@ schemas:
 
 
 def test_openapi_parser_parse_required_null(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with required nullable fields."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(source=Path(DATA_PATH / "required_null.yaml"))
     assert_output(parser.parse(), suffix=".py")
 
 
 def test_openapi_model_resolver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test OpenAPI model resolver functionality."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(source=(DATA_PATH / "api.yaml"))
     parser.parse()
@@ -813,7 +784,6 @@ def test_openapi_model_resolver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_openapi_parser_parse_any(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI with any type schemas."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
@@ -834,7 +804,6 @@ def test_openapi_parser_responses_without_content(tmp_path: Path, monkeypatch: p
 
 
 def test_openapi_parser_responses_with_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test parsing OpenAPI responses with tags."""
     monkeypatch.chdir(tmp_path)
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
@@ -846,7 +815,6 @@ def test_openapi_parser_responses_with_tag(tmp_path: Path, monkeypatch: pytest.M
 
 @needs("black-before-24")
 def test_openapi_parser_with_query_parameters() -> None:
-    """Test parsing OpenAPI with query parameters."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "query_parameters.yaml"),
@@ -887,10 +855,6 @@ def test_parse_all_parameters_duplicate_names_exception() -> None:
     assert "Parameter name 'duplicate_param' is used more than once." in str(exc_info.value)
 
 
-@pytest.mark.skipif(
-    version.parse(pydantic.VERSION) < version.parse("2.9.0"),
-    reason="Require Pydantic version 2.0.0 or later ",
-)
 def test_openapi_parser_array_called_fields_with_one_of_items() -> None:
     parser = OpenAPIParser(
         data_model_field_type=DataModelField,
@@ -909,14 +873,12 @@ def test_openapi_parser_array_called_fields_with_one_of_items() -> None:
 
 
 def test_additional_imports() -> None:
-    """Test that additional imports are inside imports container."""
     new_parser = OpenAPIParser(source="", additional_imports=["collections.deque"])
     assert len(new_parser.imports) == 1
     assert new_parser.imports["collections"] == {"deque"}
 
 
 def test_no_additional_imports() -> None:
-    """Test that not additional imports are not affecting imports container."""
     new_parser = OpenAPIParser(
         source="",
     )
@@ -925,7 +887,6 @@ def test_no_additional_imports() -> None:
 
 @pytest.mark.parametrize("media_obj", [{"schema": None}, {"itemSchema": None}])
 def test_get_raw_media_schema_explicit_null_schema(media_obj: dict[str, Any]) -> None:
-    """Test that explicit null raw media schemas are skipped."""
     parser = OpenAPIParser(source="", openapi_version=OpenAPIVersion.V32)
 
     assert parser._get_raw_media_schema(media_obj) is None
@@ -960,7 +921,6 @@ def test_get_raw_media_schema_explicit_null_schema(media_obj: dict[str, Any]) ->
     ],
 )
 def test_parse_request_body_return(request_body_data: dict[str, Any], expected_type_hints: dict[str, str]) -> None:
-    """Test parsing request body returns correct type hints."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source="",
@@ -1001,7 +961,6 @@ def test_parse_request_body_return(request_body_data: dict[str, Any], expected_t
     ],
 )
 def test_parse_all_parameters_return(parameters_data: list[dict[str, Any]], expected_type_hint: str | None) -> None:
-    """Test parsing parameters returns correct type hints."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source="",
@@ -1065,7 +1024,6 @@ def test_parse_responses_return(
     responses_data: dict[str, dict[str, Any]],
     expected_type_hints: dict[str, dict[str, str]],
 ) -> None:
-    """Test parsing responses returns correct type hints."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source="",
@@ -1091,7 +1049,6 @@ def test_parse_responses_return(
 
 
 def test_parse_all_parameters_strict_nullable() -> None:
-    """Test that strict_nullable exposes nullable for optional parameters without default."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelField,
         source="",
@@ -1133,7 +1090,6 @@ def test_parameter_field_policy_is_output_owned(
     output_model_type: DataModelType,
     validates_structured_default: bool,
 ) -> None:
-    """Keep content flags and structured-default policy in their output layers."""
     data_model_types = get_data_model_types(output_model_type, target_python_version=PythonVersionMin)
     parser = OpenAPIParser(
         source=Path(DATA_PATH / "parameter_field_policy.yaml"),
@@ -1164,7 +1120,6 @@ def test_parameter_field_policy_is_output_owned(
 
 
 def test_openapi_parser_with_request_bodies_scope() -> None:
-    """Test parsing OpenAPI with requestBodies scope generates models from components/requestBodies."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "request_bodies_scope.yaml"),
@@ -1177,7 +1132,6 @@ def test_openapi_parser_with_request_bodies_scope() -> None:
 
 
 def test_openapi_parser_with_request_bodies_scope_ref() -> None:
-    """Test parsing OpenAPI with requestBodies scope handles $ref in schema."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "request_bodies_scope.yaml"),
@@ -1189,7 +1143,6 @@ def test_openapi_parser_with_request_bodies_scope_ref() -> None:
 
 
 def test_openapi_parser_with_request_bodies_scope_empty() -> None:
-    """Test parsing OpenAPI with requestBodies scope when requestBodies is empty."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "request_bodies_scope_empty.yaml"),
@@ -1200,7 +1153,6 @@ def test_openapi_parser_with_request_bodies_scope_empty() -> None:
 
 
 def test_openapi_parser_with_request_bodies_scope_no_schema() -> None:
-    """Test parsing OpenAPI with requestBodies scope skips content without schema."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "request_bodies_scope.yaml"),
@@ -1211,7 +1163,6 @@ def test_openapi_parser_with_request_bodies_scope_no_schema() -> None:
 
 
 def test_openapi_parser_with_request_bodies_scope_body_ref() -> None:
-    """Test parsing OpenAPI with requestBodies scope handles $ref at requestBody level."""
     parser = OpenAPIParser(
         data_model_field_type=DataModelFieldBase,
         source=Path(DATA_PATH / "request_bodies_scope_with_ref.yaml"),

@@ -1309,6 +1309,44 @@ class TestConfluenceServer:
         )
         assert result == {"success": True}
 
+    @pytest.mark.parametrize(
+        "method, args, url",
+        [
+            ("set_permissions_to_anonymous_for_space", ("TEST",), "rest/api/space/TEST/permissions/anonymous/grant"),
+            (
+                "remove_permissions_from_anonymous_for_space",
+                ("TEST",),
+                "rest/api/space/TEST/permissions/anonymous/revoke",
+            ),
+            (
+                "set_permissions_to_group_for_space",
+                ("TEST", "devs"),
+                "rest/api/space/TEST/permissions/group/devs/grant",
+            ),
+            (
+                "remove_permissions_from_group_for_space",
+                ("TEST", "devs"),
+                "rest/api/space/TEST/permissions/group/devs/revoke",
+            ),
+            (
+                "set_permissions_to_user_for_space",
+                ("TEST", "key-1"),
+                "rest/api/space/TEST/permissions/user/key-1/grant",
+            ),
+            (
+                "remove_permissions_from_user_for_space",
+                ("TEST", "key-1"),
+                "rest/api/space/TEST/permissions/user/key-1/revoke",
+            ),
+        ],
+    )
+    @patch.object(ConfluenceServer, "put")
+    def test_space_permission_grant_and_revoke_send_operations(self, mock_put, confluence_server, method, args, url):
+        """Space permission grant/revoke send the operations array as the request body."""
+        operations = [{"targetType": "page", "operationKey": "delete"}]
+        getattr(confluence_server, method)(*args, operations=operations)
+        mock_put.assert_called_once_with(url, data=operations)
+
     # Label Management Tests
     @patch.object(ConfluenceServer, "get")
     def test_get_labels(self, mock_get, confluence_server):
@@ -1350,8 +1388,22 @@ class TestConfluenceServer:
         result = confluence_server.get_all_pages_by_label("label1")
         assert list(result) == [{"id": "123", "title": "Page with Label"}]
         mock_get.assert_called_once_with(
-            "content",
-            params={"label": "label1", "type": "page", **{}},
+            "content/search",
+            params={"cql": 'type=page AND label="label1"'},
+            trailing=None,
+            data=None,
+            flags=None,
+            absolute=False,
+        )
+
+    @patch.object(ConfluenceServer, "get")
+    def test_get_all_pages_by_label_passes_paging_params(self, mock_get, confluence_server):
+        """get_all_pages_by_label keeps the label filter when other params are passed."""
+        mock_get.return_value = {"results": []}
+        list(confluence_server.get_all_pages_by_label("label1", limit=10, expand="version"))
+        mock_get.assert_called_once_with(
+            "content/search",
+            params={"cql": 'type=page AND label="label1"', "limit": 10, "expand": "version"},
             trailing=None,
             data=None,
             flags=None,
@@ -1365,8 +1417,8 @@ class TestConfluenceServer:
         result = confluence_server.get_all_blog_posts_by_label("label1")
         assert list(result) == [{"id": "456", "title": "Blog Post with Label"}]
         mock_get.assert_called_once_with(
-            "content",
-            params={"label": "label1", "type": "blogpost", **{}},
+            "content/search",
+            params={"cql": 'type=blogpost AND label="label1"'},
             trailing=None,
             data=None,
             flags=None,
@@ -1986,6 +2038,57 @@ class TestUpdateOrCreateEndToEnd:
             result = confluence.update_or_create("12615685", "Report", "<p>Body</p>")
 
         assert result["id"] == "200"
+
+    def test_get_descendant_page_id_finds_child_beyond_first_page(self):
+        """Children on later pages of the content search are found too."""
+        confluence = ConfluenceServer(url="https://test.confluence.com", token="token")
+        first_page = {
+            "results": [{"id": str(i), "title": f"Child {i}"} for i in range(25)],
+            "_links": {"next": '/rest/api/content/search?cql=parent=100 AND space="TEAM"&start=25&limit=25'},
+        }
+        second_page = {"results": [{"id": "300", "title": "Report"}], "_links": {}}
+
+        with self._patched_session(
+            confluence, [self._json_response(first_page), self._json_response(second_page)]
+        ) as request:
+            page_id = confluence.get_descendant_page_id("TEAM", "100", "Report")
+
+        assert page_id == "300"
+        assert request.call_count == 2
+        assert "start=25" in request.call_args_list[1].kwargs["url"]
+
+    def test_get_descendant_page_id_returns_empty_string_when_not_found(self):
+        confluence = ConfluenceServer(url="https://test.confluence.com", token="token")
+
+        with self._patched_session(confluence, [self._json_response({"results": [{"id": "1", "title": "Other"}]})]):
+            assert confluence.get_descendant_page_id("TEAM", "100", "Report") == ""
+
+    def test_update_or_create_updates_child_beyond_first_page(self):
+        """update_or_create updates an existing child even when it isn't on the first page."""
+        confluence = ConfluenceServer(url="https://test.confluence.com", token="token")
+        parent_page = {"id": "100", "space": {"key": "TEAM"}}
+        first_page = {
+            "results": [{"id": str(i), "title": f"Child {i}"} for i in range(25)],
+            "_links": {"next": '/rest/api/content/search?cql=parent=100 AND space="TEAM"&start=25&limit=25'},
+        }
+        second_page = {"results": [{"id": "300", "title": "Report"}], "_links": {}}
+
+        with patch.object(ConfluenceServer, "update_page", return_value={"id": "300"}) as update_page:
+            with patch.object(ConfluenceServer, "create_page") as create_page:
+                with self._patched_session(
+                    confluence,
+                    [
+                        self._json_response(parent_page),
+                        self._json_response(first_page),
+                        self._json_response(second_page),
+                    ],
+                ):
+                    result = confluence.update_or_create("100", "Report", "<p>Body</p>")
+
+        assert result == {"id": "300"}
+        assert update_page.call_args.kwargs["page_id"] == "300"
+        assert update_page.call_args.kwargs["parent_id"] == "100"
+        create_page.assert_not_called()
 
     def test_update_or_create_with_parent_id_after_append_retry(self):
         """Second call after the reporter's timestamp-retry still succeeds."""

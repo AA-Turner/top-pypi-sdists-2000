@@ -15,7 +15,6 @@ ENABLED = "DATAMODEL_CODE_GENERATOR_CODEC_TYPING_E2E"
 
 
 def test_codec_typing(tmp_path: Path) -> None:
-    """Check the positive samples clean and the negative ones marked, pinning every error by line and rule."""
     if not os.environ.get(ENABLED):
-        pytest.skip(f"{ENABLED} enables type checking the model codec samples")
+        pytest.skip(f"{ENABLED} enables type checking the model codec samples")  # ruff: ignore[banned-api]
     assert_output(codec_typing_report(tmp_path))

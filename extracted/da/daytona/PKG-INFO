@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: daytona
-Version: 2.17.0
+Version: 2.18.0
 Summary: Daytona Python SDK.
 Project-URL: Homepage, https://github.com/daytona/clients
 Project-URL: Repository, https://github.com/daytona/clients
@@ -771,7 +771,9 @@ entrypoint-session log as plain text. On `AsyncDaytona` prefix these with
 Use `sandbox.update_env({...}, unset=(...))` to update the environment
 inherited by processes, PTYs and sessions started afterwards. Running processes
 keep their current environment, and `unset` removes only values previously set
-through `update_env()`, not image-level environment entries.
+through `update_env()`, not image-level environment entries. The processes that
+inherit these variables can read them: pass credentials for HTTPS APIs as
+[secrets](#secrets) instead.
 
 ### Sandbox MCP for agent frameworks
 
@@ -840,6 +842,42 @@ without it answers 403 or 404, and updating this SDK alone cannot enable
 it. Resume a paused sandbox with your own
 credential before handing it to the agent, unless it is configured to wake
 on request.
+
+### Secrets
+
+Environment variables hold their values in plain text inside the sandbox. `env`
+on the create methods can be read by any code in the sandbox; `update_env()` by
+every process, PTY and session started after it; and the `env` of a process,
+session, PTY, code run or interpreter context by that process, session or
+context and everything it starts. Anything that code logs or uploads can carry
+it too.
+
+For a credential the sandbox's code sends to an HTTPS API, use a project secret
+instead. `d.v2.secrets.set()` stores the value (write-only: it is never
+returned) with the hosts it may be sent to, and the `secrets` option of
+`create()`, `create_from_build()`, `create_macos()` and `create_gpu()` attaches
+it to a sandbox; a snapshot restore takes none, and a GB10 GPU sandbox takes
+neither `env` nor `secrets` yet. Attaching needs the `read:secrets` permission.
+Each secret is injected under an environment variable of its own name, or under
+one you choose with an alias (`{"name": "GITHUB_TOKEN", "env": "GH_TOKEN"}`),
+where the platform supports aliases. That variable holds a placeholder: Daytona
+puts the real value in its place only in outbound HTTPS requests to the
+secret's allowed domains, so the value never enters the sandbox. Plain HTTP
+requests and other hosts do not get it. List only the hosts that need the value
+in `allowed_domains`, which must not be empty: `["*"]` lets the value reach any
+verified HTTPS host, including one that compromised code in the sandbox
+controls.
+
+```python
+d.v2.secrets.set("GITHUB_TOKEN", token, allowed_domains=["api.github.com"])
+sandbox = d.v2.create("py312", secrets=["GITHUB_TOKEN"])
+# Code in the sandbox reads $GITHUB_TOKEN as usual; here the sandbox shell expands it:
+sandbox.exec('curl -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user')
+```
+
+On supported Linux sandbox configurations, `sandbox.replace_secrets()` replaces
+the secrets attached to a running sandbox (see
+[Surface overview](#surface-overview)).
 
 ### Secret search
 
@@ -1769,6 +1807,14 @@ boolean or a string included, is a `BadRequestError`). For large files, or conte
 with progress and cancellation (for a recording, pass its `file_path`, not its
 id).
 
+`read_many(paths)` reads each path once and returns one entry per path, in
+`files` or in `errors`, under the path as you passed it (a Windows sandbox's
+backslash spelling is mapped back to it); a file that fails while it is sent
+is in `errors` only. A response that answers a path that was not asked for,
+answers a path twice (other than a file followed by its error), leaves one
+out, has a part without a name or with malformed headers, or carries data after
+its end raises `BadRequestError`.
+
 `upload_file()` streams a local regular file in chunks (a directory raises
 `BadRequestError`), reports `on_progress(bytes,
 total)`, accepts `cancel=` via any event-like object with `is_set()` (anything
@@ -1951,11 +1997,33 @@ sandbox, on every port), paginated `list_endpoints(...)`, and
 never preview ports: `expose()`, `preview_link()`, `signed_preview_link()` and
 `create_access_token(ports=...)` refuse them with `BadRequestError` before any
 request.
+
 A visibility change takes effect immediately on event delivery; at most 30 s
 if an event is missed.
 To skip the preview warning page when a headless browser opens a preview URL,
 send `{PREVIEW_WARNING_SKIP_HEADER: PREVIEW_WARNING_SKIP_HEADER_VALUE}` (both
 exported from `daytona.v2`) with its requests.
+
+Which preview helper to use:
+
+| You want | Call | The URL |
+|---|---|---|
+| A URL that opens without any credential | `expose(port, public=True)` | `endpoint.url`; anyone who has it can open it, until the port is made private again, `unexpose(port)` removes it, or the sandbox is deleted |
+| A private URL your own code calls | `preview_link(port)` | `link.url`, with `link.token` sent in the `X-Daytona-Preview-Token` header |
+| A private URL for a browser or tool that cannot set headers | `signed_preview_link(port, expires_in_seconds=...)` | `link.url` carries a token in its hostname; anyone who holds it can open the port until `link.expires_at` (60 s by default) or until `expire_signed_preview_links()` is called |
+
+```python
+endpoint = sandbox.ports.expose(8080, public=True)
+print(endpoint.url)  # opens without any credential
+
+link = sandbox.ports.signed_preview_link(8080, expires_in_seconds=3600)
+print(link.url)  # private: the URL carries a token, valid until link.expires_at
+```
+
+A signed link is not credential-free: the URL is the credential. Ports are
+private by default, and `preview_link()` returns an empty token only for a port
+that is already public.
+
 `computer_use` needs a sandbox where desktop automation is available (an
 image with a desktop, where the platform offers it); elsewhere its calls raise
 `AddonUnavailableError` (503, `ADDON_UNAVAILABLE`). The
@@ -2029,6 +2097,8 @@ a lone surrogate, in
 `create*(env=...)` and `update_env()` alike. `update_env()` refuses reserved `DAYTONA_*` names in the keys it sets or
 unsets too (`DAYTONA_SANDBOX_ID`, for one), by the sandbox's own list, which
 differs from the create's: it accepts `DAYTONA_SANDBOX_TOKEN`, for one.
+Code in the sandbox can read these variables, so pass credentials for HTTPS
+APIs as [secrets](#secrets) rather than `env`.
 
 ### Telemetry from code in a sandbox
 

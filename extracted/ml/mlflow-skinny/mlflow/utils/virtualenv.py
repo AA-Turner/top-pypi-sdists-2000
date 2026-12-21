@@ -319,7 +319,7 @@ def _create_virtualenv(
                             " Copying instead. Exception: %s",
                             e,
                         )
-                        _copy_model_to_writeable_destination(local_model_path, tmpdir)
+                        _copy_model_to_writable_destination(local_model_path, tmpdir)
 
                     tmp_req_file = f"requirements.{uuid.uuid4().hex}.txt"
                     Path(tmpdir).joinpath(tmp_req_file).write_text("\n".join(deps))
@@ -333,18 +333,38 @@ def _create_virtualenv(
                 "Installing additional dependencies specified by "
                 f"pip_requirements_override: {pip_requirements_override}"
             )
-            cmd = _join_commands(
-                activate_cmd,
-                f"{install_deps_cmd_prefix} --quiet {' '.join(pip_requirements_override)}",
+            # Invoke pip / uv directly without a shell so version specifiers (`<`, `>`) and
+            # markers are never mangled by shell quoting (e.g. list2cmdline + cmd /c on Windows).
+            env_python = (
+                env_dir / "Scripts" / "python.exe" if is_windows() else env_dir / "bin" / "python"
             )
+            if env_manager == em.VIRTUALENV:
+                cmd = [
+                    str(env_python),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--quiet",
+                    *pip_requirements_override,
+                ]
+            else:
+                cmd = [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--python",
+                    str(env_python),
+                    "--quiet",
+                    *pip_requirements_override,
+                ]
             _exec_cmd(cmd, capture_output=capture_output, extra_env=extra_env)
 
         return activate_cmd
 
 
-def _copy_model_to_writeable_destination(model_src, dst):
+def _copy_model_to_writable_destination(model_src, dst):
     """
-    Copies the specified `model_src` directory, which may be read-only, to the writeable `dst`
+    Copies the specified `model_src` directory, which may be read-only, to the writable `dst`
     directory.
     """
     os.makedirs(dst, exist_ok=True)

@@ -24,6 +24,21 @@ if T.TYPE_CHECKING:
 
     TV_ResultTuple = T.Tuple[T.Optional[str], T.Optional[str], bool]
 
+# Subdirectories to search for specific modules
+EXTRA_SEARCH_PATHS: T.Dict[str, T.Dict[str, T.List[str]]] = {
+    'cupti': {
+        'incdir': [os.path.join('extras', 'CUPTI', 'include')],
+        'libdir': [os.path.join('extras', 'CUPTI', lib) for lib in ('lib64', 'lib')],
+    },
+    'nvvm': {
+        'incdir': [os.path.join('nvvm', 'include')],
+        'libdir': [os.path.join('nvvm', lib) for lib in ('lib64', 'lib')],
+    },
+}
+for cupti_module in ('nvperf_host', 'nvperf_target', 'pcsamplingutil', 'checkpoint'):
+    EXTRA_SEARCH_PATHS[cupti_module] = EXTRA_SEARCH_PATHS['cupti']
+
+
 class CudaDependency(SystemDependency):
 
     supported_languages: ImmutableListProtocol[Language] = ['cpp', 'c', 'cuda']
@@ -63,8 +78,21 @@ class CudaDependency(SystemDependency):
         # nvcc already knows where to find the CUDA Toolkit, but if we're compiling
         # a mixed C/C++/CUDA project, we still need to make the include dir searchable
         if self.language != 'cuda' or len(compilers) > 1:
-            self.incdir = os.path.join(self.cuda_path, self.target_path, 'include')
-            self.compile_args += [f'-I{self.incdir}']
+            incdir = os.path.join(self.cuda_path, self.target_path, 'include')
+            self.compile_args += [f'-I{incdir}']
+
+            if mesonlib.version_compare(self.version, '>=13.0'):
+                # CUDA 13 moved CCCL (Thrust, CUB, libcu++) into include/cccl, which nvcc
+                # adds implicitly as a system include but host compilers don't know about
+                # https://nvidia.github.io/cccl/unstable/cccl/3.0_migration_guide.html
+                self.compile_args += ['-isystem' + os.path.join(incdir, 'cccl')]
+
+        # Some modules also introduce extra include paths that are required
+        for module in self.requested_modules:
+            for extra_incdir in EXTRA_SEARCH_PATHS.get(module, {}).get('incdir', []):
+                extra_incdir = os.path.join(self.cuda_path, extra_incdir)
+                if os.path.exists(extra_incdir):
+                    self.compile_args += [f'-I{extra_incdir}']
 
         arch_libdir = self._detect_arch_libdir()
         self.libdir = os.path.join(self.cuda_path, self.target_path, arch_libdir)
@@ -145,17 +173,16 @@ class CudaDependency(SystemDependency):
         return (None, None, False)
 
     def _detect_target_path(self, machine: MachineInfo) -> str:
-        # Non-Linux hosts: nothing to detect.
-        if not machine.is_linux():
+        if not (machine.is_linux() or machine.is_qnx()):
             return '.'
 
-        # Canonical target: '<arch>-<system>', e.g. 'x86_64-linux'.
+        # Canonical target: '<arch>-<system>', e.g. 'x86_64-linux' or 'aarch64-qnx'.
         canonical_target = f'{machine.cpu_family}-{machine.system}'
         rel_path = os.path.join(self.targets_dir, canonical_target)
         abs_path = os.path.join(self.cuda_path, rel_path)
 
-        # AArch64 may need the SBSA fallback.
-        if machine.cpu_family == 'aarch64' and not os.path.exists(abs_path):
+        # AArch64 Linux may need the SBSA fallback
+        if machine.is_linux() and machine.cpu_family == 'aarch64' and not os.path.exists(abs_path):
             rel_path = os.path.join(self.targets_dir, f"sbsa-{machine.system}")
             abs_path = os.path.join(self.cuda_path, rel_path)
             mlog.debug(
@@ -261,7 +288,7 @@ class CudaDependency(SystemDependency):
             if arch not in libdirs:
                 raise DependencyException(msg.format(arch, 'Windows'))
             return os.path.join('lib', libdirs[arch])
-        elif machine.is_linux():
+        elif machine.is_linux() or machine.is_qnx():
             return 'lib'
         elif machine.is_darwin():
             libdirs = {'x86_64': 'lib64'}
@@ -282,7 +309,12 @@ class CudaDependency(SystemDependency):
             # - libnvidia-ml.so in /usr/lib/ that is provided by the nvidia drivers
             #
             # Users should never link to the latter, since its ABI may change.
-            args = self.clib_compiler.find_library(module, [self.libdir, os.path.join(self.libdir, 'stubs')], self.libtype, ignore_system_dirs=True)
+            search_dirs = [self.libdir, os.path.join(self.libdir, 'stubs')]
+            for extra_libdir in EXTRA_SEARCH_PATHS.get(module, {}).get('libdir', []):
+                extra_libdir = os.path.join(self.cuda_path, extra_libdir)
+                if os.path.exists(extra_libdir):
+                    search_dirs.append(extra_libdir)
+            args = self.clib_compiler.find_library(module, search_dirs, self.libtype, ignore_system_dirs=True)
 
             if args is None:
                 self._report_dependency_error(f'Couldn\'t find requested CUDA module \'{module}\'')

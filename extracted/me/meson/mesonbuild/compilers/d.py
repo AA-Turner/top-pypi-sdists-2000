@@ -9,9 +9,10 @@ import typing as T
 
 from .. import mesonlib
 from ..arglist import CompilerArgs
-from ..linkers import RSPFileSyntax
+from ..backend.rspfile import RSPFileSyntax
 from ..mesonlib import (
-    EnvironmentException, MesonBugException, version_compare, is_windows
+    EnvironmentException, MesonBugException, version_compare, is_windows,
+    is_lib_filename
 )
 from ..options import OptionKey
 
@@ -211,8 +212,7 @@ class DmdLikeCompilerMixin(CompilerMixinBase):
             if arg.startswith('-Wl,'):
                 # Translate linker arguments here.
                 linkargs = arg[arg.index(',') + 1:].split(',')
-                for la in linkargs:
-                    dcargs.append('-L=' + la.strip())
+                dcargs.extend('-L=' + la.strip() for la in linkargs)
                 continue
             elif arg.startswith(('-link-defaultlib', '-linker', '-link-internally', '-linkonce-templates', '-lib')):
                 # these are special arguments to the LDC linker call,
@@ -285,16 +285,15 @@ class DmdLikeCompilerMixin(CompilerMixinBase):
                     dcargs.append(arg)
                     continue
 
-                # Make sure static library files are passed properly to the linker.
-                if arg.endswith('.a') or arg.endswith('.lib'):
-                    if len(suffix) > 0 and not suffix.startswith('-'):
-                        dcargs.append('-L=' + suffix)
-                        continue
+                # Make sure library files are passed properly to the linker.
+                if is_lib_filename(suffix):
+                    dcargs.append('-L=' + suffix)
+                    continue
 
                 dcargs.append('-L=' + arg)
                 continue
-            elif not arg.startswith('-') and arg.endswith(('.a', '.lib')):
-                # ensure static libraries are passed through to the linker
+            elif not arg.startswith('-') and is_lib_filename(arg):
+                # ensure libraries are passed through to the linker
                 dcargs.append('-L=' + arg)
                 continue
             else:
@@ -308,10 +307,8 @@ class DmdLikeCompilerMixin(CompilerMixinBase):
         if arg.startswith('-Wl,'):
             # Translate linker arguments here.
             linkargs = arg[arg.index(',') + 1:].split(',')
-            for la in linkargs:
-                if la.startswith('--out-implib='):
-                    # Import library name
-                    args.append('-L=/IMPLIB:' + la[13:].strip())
+            args.extend('-L=/IMPLIB:' + la[13:].strip()
+                        for la in linkargs if la.startswith('--out-implib='))
         elif arg.startswith('-mscrtlib='):
             args.append(arg)
             mscrtlib = arg[10:].lower()
@@ -502,8 +499,6 @@ class DCompiler(Compiler):
                 extra_args = extra_args(CompileCheckMode.COMPILE)
             if isinstance(extra_args, list):
                 args.extend(extra_args)
-            elif isinstance(extra_args, str):
-                args.append(extra_args)
         return args
 
     def run(self, code: 'mesonlib.FileOrString',

@@ -14,7 +14,10 @@ from ..build import (CustomTarget, BuildTarget,
 from ..options import OptionKey
 from ..dependencies import Dependency, DependencyMethods, InternalDependency
 from ..interpreterbase import Feature
-from ..interpreterbase.decorators import KwargInfo, ContainerTypeInfo, FeatureBroken, FeatureDeprecated
+from ..interpreterbase.decorators import (
+    KwargInfo, ContainerTypeInfo, FeatureBroken, FeatureDeprecated, FeatureNew,
+    PosArgInfo, OptArgInfo, VarArgInfo,
+)
 from ..mesonlib import (File, FileMode, MachineChoice, has_path_sep, listify, stringlistify,
                         EnvironmentVariables)
 from ..programs import Program, ExternalProgram
@@ -26,7 +29,7 @@ if T.TYPE_CHECKING:
     from typing_extensions import Literal
 
     from .kwargs import CustomTargetInputs
-    from ..build import ObjectTypes, GeneratedTypes, CommandTypes, TargetSources
+    from ..build import ObjectTypes, GeneratedTypes, CommandTypes, TargetSources, LinkableTypes, StaticTypes
     from ..interpreterbase import TYPE_var
     from ..options import ElementaryOptionValues
     from ..mesonlib import EnvInitValueType
@@ -37,12 +40,18 @@ if T.TYPE_CHECKING:
     SourcesVarargsType = T.List[T.Union[str, File, GeneratedTypes, StructuredSources, ExtractedObjects, BuildTarget]]
 
 
+def _quote(x: T.Iterable[str]) -> T.Iterable[str]:
+    if isinstance(x, str):
+        return f'"{x}"'
+    return [f'"{c}"' for c in x]
+
+
 def in_set_validator(choices: T.Set[str]) -> T.Callable[[str], T.Optional[str]]:
     """Check that the choice given was one of the given set."""
 
     def inner(check: str) -> T.Optional[str]:
         if check not in choices:
-            return f"must be one of {', '.join(sorted(choices))}, not {check}"
+            return f"must be one of {', '.join(_quote(sorted(choices)))}, not \"{check}\""
         return None
 
     return inner
@@ -55,7 +64,7 @@ def _language_validator(l: T.List[str]) -> T.Optional[str]:
     """
     diff = {a.lower() for a in l}.difference(compilers.all_languages)
     if diff:
-        return f'unknown languages: {", ".join(diff)}'
+        return f'unknown languages: {", ".join(_quote(diff))}. This may be a typing mistake, or a newer version of Meson is required.'
     return None
 
 
@@ -68,14 +77,14 @@ def _install_mode_validator(mode: T.List[T.Union[str, bool, int]]) -> T.Optional
     """
     if not mode:
         return None
-    if True in mode:
-        return 'components can only be permission strings, numbers, or False'
+    if any(m is True for m in mode):
+        return 'components can only be permission strings, numbers, or false'
     if len(mode) > 3:
         return 'may have at most 3 elements'
 
     perms = mode[0]
     if not isinstance(perms, (str, bool)):
-        return 'first component must be a permissions string or False'
+        return 'first component must be a permissions string or false'
 
     if isinstance(perms, str):
         if not len(perms) == 9:
@@ -93,11 +102,6 @@ def _install_mode_validator(mode: T.List[T.Union[str, bool, int]]) -> T.Optional
         if perms[8] not in {'-', 'x', 't', 'T'}:
             return f'permission character 9 must be "-", "t", "T", or "x", not {perms[8]}'
 
-        if len(mode) >= 2 and not isinstance(mode[1], (int, str, bool)):
-            return 'second component can only be a string, number, or False'
-        if len(mode) >= 3 and not isinstance(mode[2], (int, str, bool)):
-            return 'third component can only be a string, number, or False'
-
     return None
 
 
@@ -112,7 +116,7 @@ def _install_mode_convertor(mode: T.Optional[T.List[T.Union[str, bool, int]]]) -
     # generators clobber types via homogeneous return. But also we *must*
     # convert the first element different from the rest
     m1 = mode[0] if isinstance(mode[0], str) else None
-    rest = (m if isinstance(m, (str, int)) else None for m in mode[1:])
+    rest = (None if isinstance(m, bool) else m for m in mode[1:])
 
     return FileMode(m1, *rest)
 
@@ -195,8 +199,8 @@ REQUIRED_KW: KwargInfo[T.Union[bool, Feature]] = KwargInfo(
 
 DISABLER_KW: KwargInfo[bool] = KwargInfo('disabler', bool, default=False)
 
-def _env_validator(value: T.Union[EnvironmentVariables, T.List['TYPE_var'], T.Dict[str, 'TYPE_var'], str, None],
-                   only_dict_str: bool = True) -> T.Optional[str]:
+def env_validator(value: T.Union[EnvironmentVariables, T.List['TYPE_var'], T.Dict[str, 'TYPE_var'], str, None],
+                  only_dict_str: bool = True) -> T.Optional[str]:
     def _splitter(v: str) -> T.Optional[str]:
         split = v.split('=', 1)
         if len(split) == 1:
@@ -231,7 +235,7 @@ def _env_validator(value: T.Union[EnvironmentVariables, T.List['TYPE_var'], T.Di
 
 def _options_validator(value: T.Union[EnvironmentVariables, T.List['TYPE_var'], T.Dict[str, 'TYPE_var'], str, None]) -> T.Optional[str]:
     # Reusing the env validator is a little overkill, but nicer than duplicating the code
-    return _env_validator(value, only_dict_str=False)
+    return env_validator(value, only_dict_str=False)
 
 def split_equal_string(input: str) -> T.Tuple[str, str]:
     """Split a string in the form `x=y`
@@ -241,11 +245,9 @@ def split_equal_string(input: str) -> T.Tuple[str, str]:
     a, b = input.split('=', 1)
     return (a, b)
 
-# Split _env_convertor() and env_convertor_with_method() to make mypy happy.
-# It does not want extra arguments in KwargInfo convertor callable.
-def env_convertor_with_method(value: FullEnvInitValueType,
-                              init_method: Literal['set', 'prepend', 'append'] = 'set',
-                              separator: str = os.pathsep) -> EnvironmentVariables:
+def env_convertor(value: FullEnvInitValueType,
+                  init_method: Literal['set', 'prepend', 'append'] = 'set',
+                  separator: str = os.pathsep) -> EnvironmentVariables:
     if isinstance(value, str):
         return EnvironmentVariables(dict([split_equal_string(value)]), init_method, separator)
     elif isinstance(value, list):
@@ -256,14 +258,11 @@ def env_convertor_with_method(value: FullEnvInitValueType,
         return EnvironmentVariables()
     return value
 
-def _env_convertor(value: FullEnvInitValueType) -> EnvironmentVariables:
-    return env_convertor_with_method(value)
-
 ENV_KW: KwargInfo[T.Union[EnvironmentVariables, T.List, T.Dict, str, None]] = KwargInfo(
     'env',
     (EnvironmentVariables, list, dict, str, NoneType),
-    validator=_env_validator,
-    convertor=_env_convertor,
+    validator=env_validator,
+    convertor=env_convertor,
 )
 
 DEPFILE_KW: KwargInfo[T.Optional[str]] = KwargInfo(
@@ -419,6 +418,11 @@ INCLUDE_DIRECTORIES: KwargInfo[T.List[T.Union[str, IncludeDirs]]] = KwargInfo(
     default=[],
 )
 
+EMBED_DIRECTORIES = INCLUDE_DIRECTORIES.evolve(
+    name='embed_directories',
+    since='1.13.0',
+)
+
 def _default_options_convertor(raw: T.Union[str, T.List[str], T.Dict[str, ElementaryOptionValues]]) -> T.Dict[OptionKey, ElementaryOptionValues]:
     d = _override_options_convertor(raw)
     return {OptionKey.from_string(k): v for k, v in d.items()}
@@ -454,10 +458,7 @@ D_MODULE_VERSIONS_KW: KwargInfo[T.List[T.Union[str, int]]] = KwargInfo(
 
 _LINK_WITH_ERROR = 'Dependency and external_library objects must go in the "dependencies" keyword argument'
 
-def _link_with_validator(values: T.List[T.Union[BothLibraries, SharedLibrary, StaticLibrary,
-                                                CustomTarget, CustomTargetIndex, Jar, Executable,
-                                                ]]
-                         ) -> T.Optional[str]:
+def _link_with_validator(values: T.List[LinkableTypes]) -> T.Optional[str]:
     for value in values:
         if not value.is_linkable_target():
             return f'Link target "{value!s}" is not linkable'
@@ -467,13 +468,14 @@ def _link_with_validator(values: T.List[T.Union[BothLibraries, SharedLibrary, St
 LINK_WITH_KW: KwargInfo[T.List[T.Union[BothLibraries, SharedLibrary, StaticLibrary, CustomTarget, CustomTargetIndex, Jar, Executable]]] = KwargInfo(
     'link_with',
     ContainerTypeInfo(list, (BothLibraries, SharedLibrary, StaticLibrary, CustomTarget, CustomTargetIndex, Jar, Executable)),
+    accept_second_level_holder=True,
     listify=True,
     default=[],
     extra_types={Dependency: lambda _: _LINK_WITH_ERROR},
     validator=_link_with_validator,
 )
 
-def link_whole_validator(values: T.List[T.Union[StaticLibrary, CustomTarget, CustomTargetIndex]]) -> T.Optional[str]:
+def link_whole_validator(values: T.List[StaticTypes]) -> T.Optional[str]:
     for l in values:
         if isinstance(l, (CustomTarget, CustomTargetIndex)) and l.links_dynamically():
             return f'{type(l).__name__} returning a shared library is not allowed'
@@ -484,6 +486,7 @@ def link_whole_validator(values: T.List[T.Union[StaticLibrary, CustomTarget, Cus
 LINK_WHOLE_KW: KwargInfo[T.List[T.Union[BothLibraries, StaticLibrary, CustomTarget, CustomTargetIndex]]] = KwargInfo(
     'link_whole',
     ContainerTypeInfo(list, (BothLibraries, StaticLibrary, CustomTarget, CustomTargetIndex)),
+    accept_second_level_holder=True,
     listify=True,
     default=[],
     validator=link_whole_validator,
@@ -524,11 +527,18 @@ def suite_convertor(suite: T.List[str]) -> T.List[str]:
         return ['']
     return suite
 
+
+def _test_timeout_feature_validator(value: int) -> T.Iterable[FeatureCheckBase]:
+    if value <= 0:
+        yield FeatureNew('test timeout <= 0', '0.57.0')
+
+
 TEST_KWS_NO_ARGS: T.List[KwargInfo] = [
     KwargInfo('should_fail', (bool, NoneType), deprecated='1.11.0', deprecated_message='Use expected_fail instead of should_fail'),
     KwargInfo('expected_fail', (bool, NoneType), since='1.11.0'),
     KwargInfo('expected_exitcode', (int, NoneType), since='1.11.0'),
-    KwargInfo('timeout', int, default=30),
+    KwargInfo('timeout', int, default=30,
+              feature_validator=_test_timeout_feature_validator),
     KwargInfo('workdir', (str, NoneType), default=None,
               validator=lambda x: 'must be an absolute path' if not os.path.isabs(x) else None),
     KwargInfo('protocol', str,
@@ -544,8 +554,13 @@ TEST_KWS_NO_ARGS: T.List[KwargInfo] = [
 ]
 
 TEST_KWS: T.List[KwargInfo] = TEST_KWS_NO_ARGS + [
-    KwargInfo('args', ContainerTypeInfo(list, (str, File, BuildTarget, CustomTarget, CustomTargetIndex, Program)),
-              listify=True, default=[]),
+    KwargInfo(
+        'args',
+        ContainerTypeInfo(list, (str, File, BuildTarget, CustomTarget, CustomTargetIndex, Program)),
+        listify=True,
+        default=[],
+        since_values={ExternalProgram: '1.6.0'},
+    ),
 ]
 
 # Cannot have a default value because we need to check that rust_crate_type and
@@ -600,7 +615,7 @@ BUILD_SUBDIR_KW: KwargInfo[str] = KwargInfo(
     since='1.10.0'
 )
 
-def _objects_validator(vals: T.List[ObjectTypes]) -> T.Optional[str]:
+def _objects_validator(vals: T.List[ObjectTypes | GeneratedTypes]) -> T.Optional[str]:
     non_objects: T.List[str] = []
 
     for val in vals:
@@ -641,7 +656,7 @@ def _bt_install_dir_deprecated(args: T.List[T.Union[str, bool]]) -> T.Iterator[F
 
 # Applies to all build_target like classes
 _ALL_TARGET_KWS: T.List[KwargInfo] = [
-    OVERRIDE_OPTIONS_KW,
+    OVERRIDE_OPTIONS_KW.evolve(since='0.40.0'),
     KwargInfo('build_by_default', bool, default=True, since='0.38.0'),
     DEPENDENCIES_KW,
     KwargInfo(
@@ -782,8 +797,10 @@ _BUILD_TARGET_KWS: T.List[KwargInfo] = [
     *_LANGUAGE_KWS,
     BT_SOURCES_KW,
     INCLUDE_DIRECTORIES.evolve(name='d_import_dirs'),
+    EMBED_DIRECTORIES,
     LINK_ARGS_KW,
     LINK_WHOLE_KW.evolve(
+        since='0.40.0',
         as_default=[('', ('1.11.0', "Replace an empty string with an empty array: `link_whole : ''` -> `link_whole : []`"))],
     ),
     _NAME_PREFIX_KW,
@@ -994,7 +1011,7 @@ SHARED_MOD_KWS = [
 _EXCLUSIVE_JAR_KWS: T.List[KwargInfo] = [
     KwargInfo('main_class', str, default=''),
     KwargInfo('java_resources', (StructuredSources, NoneType), since='0.62.0'),
-    _JAVA_LANG_KW.evolve(deprecated=None, deprecated_message=None),
+    _JAVA_LANG_KW.evolve(deprecated=None),
 ]
 
 # The total list of arguments used by JAR
@@ -1068,19 +1085,30 @@ def _pkgconfig_define_convertor(x: T.List[str]) -> PkgConfigDefineType:
         return tuple(zip(keys, vals))
     return None
 
-PKGCONFIG_DEFINE_KW: KwargInfo = KwargInfo(
+def _pkgconfig_define_feature_validator(x: list[str]) -> T.Iterable[FeatureCheckBase]:
+    if len(x) > 2:
+        yield FeatureNew(
+            'dependency.get_variable keyword argument "pkgconfig_define" with more than one pair',
+            '1.3.0', 'In previous versions, this silently returned a malformed value.')
+
+PKGCONFIG_DEFINE_KW: KwargInfo[list[str]] = KwargInfo(
     'pkgconfig_define',
     ContainerTypeInfo(list, str, pairs=True),
     default=[],
     convertor=_pkgconfig_define_convertor,
+    feature_validator=_pkgconfig_define_feature_validator,
 )
+
+
+INCLUDE_TYPE_VALIDATOR = in_set_validator({'system', 'non-system', 'preserve'})
+
 
 INCLUDE_TYPE = KwargInfo(
     'include_type',
     str,
     default='preserve',
     since='0.52.0',
-    validator=in_set_validator({'system', 'non-system', 'preserve'})
+    validator=INCLUDE_TYPE_VALIDATOR,
 )
 
 
@@ -1135,3 +1163,28 @@ DEPENDENCY_KWS: T.List[KwargInfo] = [
     KwargInfo('static', (bool, NoneType)),
     KwargInfo('version', ContainerTypeInfo(list, str), listify=True, default=[]),
 ]
+
+_TGT_VALUES = (str, File, CustomTarget, CustomTargetIndex, GeneratedList)
+
+STR_PARG = PosArgInfo(str)
+STR_FILE_PARG = PosArgInfo((str, File))
+INT_PARG = PosArgInfo(int)
+BOOL_PARG = PosArgInfo(bool)
+OBJ_PARG = PosArgInfo(object)
+ENV_PARG = PosArgInfo((str, list, dict, EnvironmentVariables), validator=env_validator)
+LANG_PARG = STR_PARG.evolve(validator=lambda x: _language_validator([x]))
+TGT_PARG = PosArgInfo(ContainerTypeInfo(list, _TGT_VALUES), listify=True)
+
+STR_OARG = OptArgInfo(str)
+INT_OARG = OptArgInfo(int)
+BOOL_OARG = OptArgInfo(bool)
+OBJ_OARG = OptArgInfo(object)
+
+STR_VARG = VarArgInfo(str)
+STR_VARG_1 = VarArgInfo(str, min_args=1)
+STR_FILE_VARG = VarArgInfo((str, File))
+INT_VARG = VarArgInfo(int)
+BOOL_VARG = VarArgInfo(bool)
+OBJ_VARG = VarArgInfo(object)
+SRC_VARG = VarArgInfo(SOURCES_VARARGS)
+TGT_VARG = VarArgInfo(_TGT_VALUES)

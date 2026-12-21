@@ -12,11 +12,10 @@ import textwrap
 import os
 import shutil
 import platform
-import pickle
 import zipfile, tarfile
 import sys
 import sysconfig
-from unittest import mock, SkipTest, skipIf, skipUnless, expectedFailure
+from unittest import mock, SkipTest, skipIf, skipUnless
 from contextlib import contextmanager
 from glob import glob
 from pathlib import (PurePath, Path)
@@ -24,6 +23,7 @@ import typing as T
 
 from mesonbuild.build import BuildProject
 import mesonbuild.mlog
+import mesonbuild.meson_pickle
 import mesonbuild.depfile
 import mesonbuild.dependencies.base
 import mesonbuild.dependencies.factory
@@ -38,7 +38,7 @@ from mesonbuild.mesonlib import (
     is_sunos, windows_proof_rmtree, python_command, version_compare, split_args, quote_arg,
     relpath, is_linux, git, search_version, do_conf_file, do_conf_str, default_prefix,
     SubProject, MesonException, EnvironmentException,
-    windows_proof_rm, first
+    as_posix, windows_proof_rm, first
 )
 from mesonbuild.options import OptionKey
 from mesonbuild.programs import ExternalProgram
@@ -68,10 +68,13 @@ from run_tests import (
 )
 
 from .baseplatformtests import BasePlatformTests
-from .helpers import *
+from .helpers import (
+    skip_if_not_language, skipIfNoExecutable, skip_if_no_cmake,
+    skipIfNoPkgconfig, IS_CI, chdir, get_rpath, skip_if_not_base_option,
+)
 
 if T.TYPE_CHECKING:
-    from mesonbuild.compilers.compilers import Language
+    from mesonbuild.compilers.compilers import Compiler, Language
     from mesonbuild.environment import Environment
 
 UNIT_MACHINEFILE_DIR = Path(__file__).parent / 'machinefiles'
@@ -219,6 +222,13 @@ class AllPlatformTests(BasePlatformTests):
         self.assertEqual(conf_str(['#cmakedefine VAR xxx ${VAR} yyy ${VAR}'], confdata, 'cmake'), '#define VAR xxx value yyy value\n')
         self.assertEqual(conf_str(['#define VAR xxx ${VAR} yyy ${VAR}'], confdata, 'cmake'), '#define VAR xxx value yyy value')
 
+        # An empty replacement must not hide the next variable
+        confdata.values = {'A': ('', 'description'), 'B': ('', 'description'), 'P': ('pkg', 'description')}
+        self.assertEqual(conf_str(['@A@@B@@P@'], confdata, 'cmake@'), 'pkg')
+        self.assertEqual(conf_str(['@A@@B@ x @P@'], confdata, 'cmake'), ' x pkg')
+        self.assertEqual(conf_str(['${A}${B}${P}'], confdata, 'cmake'), 'pkg')
+        self.assertEqual(conf_str(['x @A@@P@ @B@@P@'], confdata, 'cmake@'), 'x pkg pkg')
+
         # Handles meson format exceptions
         #   Unknown format
         self.assertRaises(MesonException, conf_str, ['#mesondefine VAR xxx'], confdata, 'unknown_format')
@@ -266,7 +276,6 @@ class AllPlatformTests(BasePlatformTests):
                 with open(os.path.join(self.builddir, header), encoding='utf-8') as f:
                     meson_header = f.read()
 
-                cmake_header_path = os.path.join(cmake_builddir, header)
                 with open(os.path.join(cmake_builddir, header), encoding='utf-8') as f:
                     cmake_header = f.read()
 
@@ -737,6 +746,32 @@ class AllPlatformTests(BasePlatformTests):
         out = self._run(self.mtest_command + ['--suite', 'verbose'])
         self.assertIn('1/1 subtest 1', out)
 
+    def test_tap_subtest_skip_count(self):
+        testdir = os.path.join(self.common_test_dir, '206 tap tests')
+        self.init(testdir)
+        self.build()
+        out = self._run(self.mtest_command + ['partially skipped (real-world example)'])
+        self.assertIn('21 subtests passed, 5 skipped', out)
+
+    def test_tap_subtest_failure_summary(self):
+        testdir = os.path.join(self.unit_test_dir, '141 tap summary')
+        self.init(testdir)
+        with self.assertRaises(subprocess.CalledProcessError) as cm:
+            self._run(self.mtest_command + ['--print-errorlogs'])
+        # The summary lists the failed test's failing and skipped subtests, but not its passing ones.
+        summary = cm.exception.stdout.split('Summary of Failures:')[1]
+        self.assertIn('sub-fail', summary)
+        self.assertIn('sub-skip', summary)
+        self.assertNotIn('sub-pass-one', summary)
+        self.assertNotIn('sub-pass-two', summary)
+
+        with open(os.path.join(self.logdir, 'testlog.txt'), encoding='utf-8') as f:
+            summary = f.read().split('Summary of Failures:')[1]
+        self.assertIn('sub-fail', summary)
+        self.assertIn('sub-skip', summary)
+        self.assertNotIn('sub-pass-one', summary)
+        self.assertNotIn('sub-pass-two', summary)
+
     def test_long_output(self):
         testdir = os.path.join(self.common_test_dir, '254 long output')
         self.init(testdir)
@@ -900,7 +935,7 @@ class AllPlatformTests(BasePlatformTests):
         try:
             self._run(command)
             self.assertEqual(0, failure_count, 'Expected %d tests to fail.' % failure_count)
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             actual_fails = 0
             with open(os.path.join(self.logdir, 'testlog.json'), encoding='utf-8') as f:
                 for line in f:
@@ -1339,7 +1374,7 @@ class AllPlatformTests(BasePlatformTests):
         for cmd in self.get_compdb():
             # Get compiler
             split = split_args(cmd['command'])
-            if split[0] in ('ccache', 'sccache'):
+            if os.path.basename(split[0]) in ('ccache', 'sccache', 'buildcache'):
                 compiler = split[1]
             else:
                 compiler = split[0]
@@ -1485,6 +1520,22 @@ class AllPlatformTests(BasePlatformTests):
         # Changing mtime of generator should rebuild the executable
         self.utime(os.path.join(testdir, 'srcgen.py'))
         self.assertRebuiltTarget('basic')
+
+    def test_qml_cache_resource_dependency(self):
+        if self.backend is not Backend.ninja:
+            raise SkipTest('This test requires the Ninja backend')
+        testdir = os.path.join(self.unit_test_dir, '146 qml cache resource dependency')
+        self.init(testdir)
+        cache_source = 'cache.a.p/MyModule_Main.cpp'
+        loader = 'MyModule_qmlcache_loader.cpp'
+        self.build(cache_source, extra_args=[loader])
+        for source in (cache_source, loader):
+            self.assertIn('_old_MyModule_Main_qml', Path(self.builddir, source).read_text(encoding='utf-8'))
+
+        self.setconf('-Dresource_prefix=/new', will_build=False)
+        self.build(cache_source, extra_args=[loader])
+        for source in (cache_source, loader):
+            self.assertIn('_new_MyModule_Main_qml', Path(self.builddir, source).read_text(encoding='utf-8'))
 
     def test_long_opt_vs_D(self):
         '''
@@ -2124,7 +2175,7 @@ class AllPlatformTests(BasePlatformTests):
                         Version: 1.0.0
                         Libs: {}
                         ''').format(
-                            Path(linkfile).as_posix().replace(' ', r'\ '),
+                            as_posix(linkfile).replace(' ', r'\ '),
                         ))
 
                 # Run the test
@@ -2642,7 +2693,7 @@ class AllPlatformTests(BasePlatformTests):
         tdir = os.path.join(self.unit_test_dir, '25 non-permitted kwargs')
         with self.assertRaises(subprocess.CalledProcessError) as cm:
             self.init(tdir)
-        self.assertIn('ERROR: compiler.has_header_symbol got unknown keyword arguments "prefixxx"', cm.exception.output)
+        self.assertIn('ERROR: "compiler.has_header_symbol" got unknown keyword arguments "prefixxx"', cm.exception.output)
 
     def _template_test_fresh(self, lang: Language, target_type: str, env: Environment, ninja: list[str]) -> None:
         if is_windows() and lang == 'fortran' and target_type == 'library':
@@ -2979,51 +3030,56 @@ class AllPlatformTests(BasePlatformTests):
 
         # Verify default values when passing no args that affect the
         # configuration, and as a bonus, test that --profile-self works.
-        out = self.init(testdir, extra_args=['--profile-self', '--fatal-meson-warnings'])
-        self.assertNotIn('[default: true]', out)
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('default_library'), 'static')
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), '1')
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('set_sub_opt', '')), True)
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('subp_opt', 'subp')), 'default3')
+        with self.subTest('default values'):
+            out = self.init(testdir, extra_args=['--profile-self', '--fatal-meson-warnings'])
+            self.assertNotIn('[default: true]', out)
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('default_library'), 'static')
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), '1')
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('set_sub_opt', '')), True)
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('subp_opt', 'subp')), 'default3')
         self.wipe()
 
         # warning_level is special, it's --warnlevel instead of --warning-level
         # for historical reasons
-        self.init(testdir, extra_args=['--warnlevel=2', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), '2')
-        self.setconf('--warnlevel=3')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), '3')
-        self.setconf('--warnlevel=everything')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), 'everything')
+        with self.subTest('--warnlevel'):
+            self.init(testdir, extra_args=['--warnlevel=2', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), '2')
+            self.setconf('--warnlevel=3')
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), '3')
+            self.setconf('--warnlevel=everything')
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), 'everything')
         self.wipe()
 
         # But when using -D syntax, it should be 'warning_level'
-        self.init(testdir, extra_args=['-Dwarning_level=2', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), '2')
-        self.setconf('-Dwarning_level=3')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), '3')
-        self.setconf('-Dwarning_level=everything')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('warning_level'), 'everything')
+        with self.subTest('-Dwarning_level'):
+            self.init(testdir, extra_args=['-Dwarning_level=2', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), '2')
+            self.setconf('-Dwarning_level=3')
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), '3')
+            self.setconf('-Dwarning_level=everything')
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('warning_level'), 'everything')
         self.wipe()
 
         # Mixing --option and -Doption is forbidden
-        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
-            self.init(testdir, extra_args=['--warnlevel=1', '-Dwarning_level=3'])
+        with self.subTest('mixing --opt and -D opt'):
+            with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
+                self.init(testdir, extra_args=['--warnlevel=1', '-Dwarning_level=3'])
             if isinstance(cm.exception, subprocess.CalledProcessError):
                 self.assertNotEqual(0, cm.exception.returncode)
                 self.assertIn('as both', cm.exception.output)
             else:
                 self.assertIn('as both', str(cm.exception))
-        self.init(testdir)
-        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
-            self.setconf(['--warnlevel=1', '-Dwarning_level=3'])
+
+            self.init(testdir)
+            with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
+                self.setconf(['--warnlevel=1', '-Dwarning_level=3'])
             if isinstance(cm.exception, subprocess.CalledProcessError):
                 self.assertNotEqual(0, cm.exception.returncode)
                 self.assertIn('as both', cm.exception.output)
@@ -3032,38 +3088,41 @@ class AllPlatformTests(BasePlatformTests):
         self.wipe()
 
         # --default-library should override default value from project()
-        self.init(testdir, extra_args=['--default-library=both', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('default_library'), 'both')
-        self.setconf('--default-library=shared')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for('default_library'), 'shared')
-        if self.backend is Backend.ninja:
-            # reconfigure target works only with ninja backend
-            self.build('reconfigure')
-            obj = mesonbuild.coredata.load(self.builddir)
+        with self.subTest('default-library override'):
+            self.init(testdir, extra_args=['--default-library=both', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for('default_library'), 'both')
+            self.setconf('--default-library=shared')
+            obj = self.load_coredata()
             self.assertEqual(obj.optstore.get_value_for('default_library'), 'shared')
+            if self.backend is Backend.ninja:
+                # reconfigure target works only with ninja backend
+                self.build('reconfigure')
+                obj = self.load_coredata()
+                self.assertEqual(obj.optstore.get_value_for('default_library'), 'shared')
         self.wipe()
 
         # Should fail on unknown options
-        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
-            self.init(testdir, extra_args=['-Dbad=1', '-Dfoo=2', '-Dwrong_link_args=foo'])
+        with self.subTest('unknown option'):
+            with self.assertRaises(subprocess.CalledProcessError) as cm:
+                self.init(testdir, extra_args=['-Dbad=1', '-Dfoo=2', '-Dwrong_link_args=foo'])
             self.assertNotEqual(0, cm.exception.returncode)
-            self.assertIn(msg, cm.exception.output)
+            self.assertIn('Unknown option: "bad"', cm.exception.output)
         self.wipe()
 
         # Should fail on malformed option
-        msg = "Option 'foo' must have a value separated by equals sign."
-        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
-            self.init(testdir, extra_args=['-Dfoo'])
+        with self.subTest('malformed option'):
+            msg = "The argument for option '-D' must be in OPTION=VALUE format."
+            with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
+                self.init(testdir, extra_args=['-Dfoo'])
             if isinstance(cm.exception, subprocess.CalledProcessError):
                 self.assertNotEqual(0, cm.exception.returncode)
                 self.assertIn(msg, cm.exception.output)
             else:
                 self.assertIn(msg, str(cm.exception))
-        self.init(testdir)
-        with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
-            self.setconf('-Dfoo')
+            self.init(testdir)
+            with self.assertRaises((subprocess.CalledProcessError, RuntimeError)) as cm:
+                self.setconf('-Dfoo')
             if isinstance(cm.exception, subprocess.CalledProcessError):
                 self.assertNotEqual(0, cm.exception.returncode)
                 self.assertIn(msg, cm.exception.output)
@@ -3073,82 +3132,87 @@ class AllPlatformTests(BasePlatformTests):
 
         # It is not an error to set wrong option for unknown subprojects or
         # language because we don't have control on which one will be selected.
-        self.init(testdir, extra_args=['-Dc_wrong=1', '-Dwrong:bad=1'])
+        with self.subTest('unknown subproject option'):
+            self.init(testdir, extra_args=['-Dc_wrong=1', '-Dwrong:bad=1'])
         self.wipe()
 
         # Test we can set subproject option
-        self.init(testdir, extra_args=['-Dsubp:subp_opt=foo', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('subp_opt', 'subp')), 'foo')
+        with self.subTest('subproject option'):
+            self.init(testdir, extra_args=['-Dsubp:subp_opt=foo', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('subp_opt', 'subp')), 'foo')
         self.wipe()
 
         # c_args value should be parsed with split_args
-        self.init(testdir, extra_args=['-Dc_args=-Dfoo -Dbar "-Dthird=one two"', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dfoo', '-Dbar', '-Dthird=one two'])
+        with self.subTest('c_args'):
+            self.init(testdir, extra_args=['-Dc_args=-Dfoo -Dbar "-Dthird=one two"', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dfoo', '-Dbar', '-Dthird=one two'])
 
-        self.setconf('-Dc_args="foo bar" one two')
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['foo bar', 'one', 'two'])
+            self.setconf('-Dc_args="foo bar" one two')
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['foo bar', 'one', 'two'])
         self.wipe()
 
-        self.init(testdir, extra_args=['-Dset_percent_opt=myoption%', '--fatal-meson-warnings'])
-        obj = mesonbuild.coredata.load(self.builddir)
-        self.assertEqual(obj.optstore.get_value_for(OptionKey('set_percent_opt', '')), 'myoption%')
+        with self.subTest('option with "%" in vlaue'):
+            self.init(testdir, extra_args=['-Dset_percent_opt=myoption%', '--fatal-meson-warnings'])
+            obj = self.load_coredata()
+            self.assertEqual(obj.optstore.get_value_for(OptionKey('set_percent_opt', '')), 'myoption%')
         self.wipe()
 
         # Setting a 2nd time the same option should override the first value
-        try:
-            self.init(testdir, extra_args=['--bindir=foo', '--bindir=bar',
-                                           '-Dbuildtype=plain', '-Dbuildtype=release',
-                                           '-Db_sanitize=address', '-Db_sanitize=thread',
-                                           '-Dc_args=-Dfoo', '-Dc_args=-Dbar',
-                                           '-Db_lundef=false', '--fatal-meson-warnings'])
-            obj = mesonbuild.coredata.load(self.builddir)
-            self.assertEqual(obj.optstore.get_value_for('bindir'), 'bar')
-            self.assertEqual(obj.optstore.get_value_for('buildtype'), 'release')
-            self.assertEqual(obj.optstore.get_value_for('b_sanitize'), ['thread'])
-            self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dbar'])
-            self.setconf(['--bindir=bar', '--bindir=foo',
-                          '-Dbuildtype=release', '-Dbuildtype=plain',
-                          '-Db_sanitize=thread', '-Db_sanitize=address',
-                          '-Dc_args=-Dbar', '-Dc_args=-Dfoo'])
-            obj = mesonbuild.coredata.load(self.builddir)
-            self.assertEqual(obj.optstore.get_value_for('bindir'), 'foo')
-            self.assertEqual(obj.optstore.get_value_for('buildtype'), 'plain')
-            self.assertEqual(obj.optstore.get_value_for('b_sanitize'), ['address'])
-            self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dfoo'])
-            self.wipe()
-        except KeyError:
-            # Ignore KeyError, it happens on CI for compilers that does not
-            # support b_sanitize. We have to test with a base option because
-            # they used to fail this test with Meson 0.46 an earlier versions.
-            pass
+        with self.subTest('uses last instance of argument'):
+            try:
+                self.init(testdir, extra_args=['--bindir=foo', '--bindir=bar',
+                                            '-Dbuildtype=plain', '-Dbuildtype=release',
+                                            '-Db_sanitize=address', '-Db_sanitize=thread',
+                                            '-Dc_args=-Dfoo', '-Dc_args=-Dbar',
+                                            '-Db_lundef=false', '--fatal-meson-warnings'])
+                obj = self.load_coredata()
+                self.assertEqual(obj.optstore.get_value_for('bindir'), 'bar')
+                self.assertEqual(obj.optstore.get_value_for('buildtype'), 'release')
+                self.assertEqual(obj.optstore.get_value_for('b_sanitize'), ['thread'])
+                self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dbar'])
+                self.setconf(['--bindir=bar', '--bindir=foo',
+                            '-Dbuildtype=release', '-Dbuildtype=plain',
+                            '-Db_sanitize=thread', '-Db_sanitize=address',
+                            '-Dc_args=-Dbar', '-Dc_args=-Dfoo'])
+                obj = self.load_coredata()
+                self.assertEqual(obj.optstore.get_value_for('bindir'), 'foo')
+                self.assertEqual(obj.optstore.get_value_for('buildtype'), 'plain')
+                self.assertEqual(obj.optstore.get_value_for('b_sanitize'), ['address'])
+                self.assertEqual(obj.optstore.get_value_for(OptionKey('c_args')), ['-Dfoo'])
+                self.wipe()
+            except KeyError:
+                # Ignore KeyError, it happens on CI for compilers that does not
+                # support b_sanitize. We have to test with a base option because
+                # they used to fail this test with Meson 0.46 an earlier versions.
+                pass
 
     def test_warning_level_0(self):
         testdir = os.path.join(self.common_test_dir, '207 warning level 0')
 
         # Verify default values when passing no args
         self.init(testdir)
-        obj = mesonbuild.coredata.load(self.builddir)
+        obj = self.load_coredata()
         self.assertEqual(obj.optstore.get_value_for('warning_level'), '0')
         self.wipe()
 
         # verify we can override w/ --warnlevel
         self.init(testdir, extra_args=['--warnlevel=1'])
-        obj = mesonbuild.coredata.load(self.builddir)
+        obj = self.load_coredata()
         self.assertEqual(obj.optstore.get_value_for('warning_level'), '1')
         self.setconf('--warnlevel=0')
-        obj = mesonbuild.coredata.load(self.builddir)
+        obj = self.load_coredata()
         self.assertEqual(obj.optstore.get_value_for('warning_level'), '0')
         self.wipe()
 
         # verify we can override w/ -Dwarning_level
         self.init(testdir, extra_args=['-Dwarning_level=1'])
-        obj = mesonbuild.coredata.load(self.builddir)
+        obj = self.load_coredata()
         self.assertEqual(obj.optstore.get_value_for('warning_level'), '1')
         self.setconf('-Dwarning_level=0')
-        obj = mesonbuild.coredata.load(self.builddir)
+        obj = self.load_coredata()
         self.assertEqual(obj.optstore.get_value_for('warning_level'), '0')
         self.wipe()
 
@@ -3188,6 +3252,26 @@ class AllPlatformTests(BasePlatformTests):
             self.assertEqual(f.read().strip(), b'/* #undef FOO_BAR */')
         with open(os.path.join(self.builddir, 'nosubst-nocopy2.txt'), 'rb') as f:
             self.assertEqual(f.read().strip(), b'')
+
+    def test_configure_file_copy_readonly_input(self):
+        with tempfile.TemporaryDirectory() as srcdir:
+            source = os.path.join(srcdir, 'input.txt')
+            with open(source, 'w', encoding='utf-8') as f:
+                f.write('hello')
+            os.chmod(source, 0o444)
+            try:
+                with open(os.path.join(srcdir, 'meson.build'), 'w', encoding='utf-8') as f:
+                    f.write("project('test', version: '1.0')\n"
+                            "configure_file(input: 'input.txt', output: 'output.txt', copy: true)\n")
+                self.init(srcdir)
+                output = os.path.join(self.builddir, 'output.txt')
+                self.assertTrue(os.access(output, os.W_OK),
+                                'configure_file output must be writable even when source is read-only')
+                self.assertEqual(os.stat(output).st_mtime_ns, os.stat(source).st_mtime_ns,
+                                 'configure_file output must preserve source mtime')
+                self.init(srcdir, extra_args=['--reconfigure'])
+            finally:
+                os.chmod(source, 0o644)
 
     def test_dirs(self):
         with tempfile.TemporaryDirectory() as containing:
@@ -3386,7 +3470,7 @@ class AllPlatformTests(BasePlatformTests):
 
                             with tempfile.NamedTemporaryFile(mode='w', delete=False, encoding='utf-8') as cross_file:
                                 cross_file.write(
-                                    textwrap.dedent(f'''
+                                    textwrap.dedent('''
                                         [binaries]
                                         pkg-config = 'pkg-config'
                                     ''')
@@ -3418,21 +3502,35 @@ class AllPlatformTests(BasePlatformTests):
                             self.assertEqual(sorted(expected_files), sorted(intro_installed))
                             self.wipe()
 
-    def __reconfigure(self):
+    def __reconfigure(self, srcdir: str):
         # Set an older version to force a reconfigure from scratch
+        env = get_fake_env(srcdir, self.builddir, self.prefix)
         filename = os.path.join(self.privatedir, 'coredata.dat')
         with open(filename, 'rb') as f:
-            obj = pickle.load(f)
+            obj = mesonbuild.meson_pickle.load_unchecked(f, env)
         obj.version = '0.47.0'
         with open(filename, 'wb') as f:
-            pickle.dump(obj, f)
+            mesonbuild.meson_pickle.dump(obj, f, env)
+
+    def test_reconfigure_moved_builddir(self):
+        testdir = os.path.join(self.unit_test_dir, '47 reconfigure')
+        self.init(testdir, extra_args=['-Dopt1=val1'])
+
+        oldbuilddir = self.builddir
+        self.new_builddir()
+        shutil.rmtree(self.builddir)
+        shutil.move(oldbuilddir, self.builddir)
+        out = self.init(testdir, extra_args=['--reconfigure'])
+        self.assertIn('opt1 val1', out)
+        b = mesonbuild.build.load(self.builddir)
+        self.assertEqual(b.environment.get_build_dir(), self.builddir)
 
     def test_reconfigure(self):
         testdir = os.path.join(self.unit_test_dir, '47 reconfigure')
         self.init(testdir, extra_args=['-Dopt1=val1', '-Dsub1:werror=true'])
         self.setconf('-Dopt2=val2')
 
-        self.__reconfigure()
+        self.__reconfigure(testdir)
 
         out = self.init(testdir, extra_args=['--reconfigure', '-Dopt3=val3'])
         self.assertRegex(out, 'Regenerating configuration from scratch')
@@ -3462,10 +3560,27 @@ class AllPlatformTests(BasePlatformTests):
         self.build()
         self.run_tests()
 
+    def test_subproject_lang_args(self):
+        testdir = os.path.join(self.unit_test_dir, '140 subproject lang args')
+        self.init(testdir, extra_args=['-Dc_args=-DTOP_FLAG', '-Dsub:c_args=-DSUB_FLAG'])
+        # The source files #error out if their expected flag is missing.
+        self.build()
+        # A per-subproject or per-target value replaces the global one.
+        for cmd in self.get_compdb():
+            if cmd['file'].endswith('top.c'):
+                self.assertIn('-DTOP_FLAG', cmd['command'])
+                self.assertNotIn('-DSUB_FLAG', cmd['command'])
+            elif cmd['file'].endswith('sub.c'):
+                self.assertIn('-DSUB_FLAG', cmd['command'])
+                self.assertNotIn('-DTOP_FLAG', cmd['command'])
+            elif cmd['file'].endswith('over.c'):
+                self.assertIn('-DOVERRIDE_FLAG', cmd['command'])
+                self.assertNotIn('-DTOP_FLAG', cmd['command'])
+
     def test_wipe_from_builddir(self):
         testdir = os.path.join(self.common_test_dir, '157 custom target subdir depend files')
         self.init(testdir)
-        self.__reconfigure()
+        self.__reconfigure(testdir)
         self.init(testdir, extra_args=['--wipe'], workdir=self.builddir)
 
     def test_target_construct_id_from_path(self):
@@ -3515,6 +3630,7 @@ class AllPlatformTests(BasePlatformTests):
             'version': 'undefined',
             'license': ['unknown'],
             'license_files': [],
+            'meson_version': None,
             'subproject_dir': 'subprojects',
             'subprojects': [
                 {
@@ -3721,6 +3837,17 @@ class AllPlatformTests(BasePlatformTests):
         # XXX: These now generate in a different order, is that okay?
         self.assertListEqual(sorted(res_nb, key=lambda x: x['name']), sorted(res_wb, key=lambda x: x['name']))
 
+    def test_introspect_buildoptions_subproject_defaults(self):
+        testdir = os.path.join(self.unit_test_dir, '58 introspect buildoptions')
+        testfile = os.path.join(testdir, 'meson.build')
+        options = {
+            option['name']: option['value']
+            for option in self.introspect_directory(testfile, ['--buildoptions'] + self.meson_args)
+        }
+
+        self.assertEqual(options['projectA:buildtype'], 'release')
+        self.assertTrue(options['projectA:subproj_var'])
+
     def test_meson_configure_from_source_does_not_crash(self):
         testdir = os.path.join(self.unit_test_dir, '58 introspect buildoptions')
         self._run(self.mconf_command + [testdir])
@@ -3737,6 +3864,24 @@ class AllPlatformTests(BasePlatformTests):
         optnames = [o['name'] for o in res]
         self.assertIn('c_args', optnames)
         self.assertNotIn('build.c_args', optnames)
+
+    def test_introspect_buildoptions_subproject_augments(self):
+        testdir = os.path.join(self.unit_test_dir, '47 reconfigure')
+        self.init(testdir, extra_args=['-Dsub1:c_args=-DAUG', '-Dsub1:werror=true'])
+        res = self.introspect('--buildoptions')
+        opts = {o['name']: o for o in res}
+        self.assertEqual(opts['sub1:c_args']['value'], ['-DAUG'])
+        self.assertEqual(opts['sub1:werror']['value'], True)
+        # Non-yielding builtins get a row per subproject.
+        self.assertIn('sub1:warning_level', opts)
+        # The generated intro file matches the introspect command.
+        infofile = os.path.join(self.builddir, 'meson-info', 'intro-buildoptions.json')
+        with open(infofile, encoding='utf-8') as fp:
+            self.assertListEqual(json.load(fp), res)
+        # Source-only introspection takes the same path and must not crash.
+        testfile = os.path.join(testdir, 'meson.build')
+        res_nb = self.introspect_directory(testfile, ['--buildoptions'] + self.meson_args)
+        self.assertIn('sub1:warning_level', {o['name'] for o in res_nb})
 
     def test_introspect_json_flat(self):
         testdir = os.path.join(self.unit_test_dir, '56 introspection')
@@ -3948,11 +4093,23 @@ class AllPlatformTests(BasePlatformTests):
                 'license': ['unknown'],
                 'license_files': [],
                 'descriptive_name': 'introspection',
+                'meson_version': None,
                 'subproject_dir': 'subprojects',
                 'subprojects': []
             })
 
         with self.subTest('Check targets'):
+            target_ids = {target['name']: target['id'] for target in res['targets']}
+            target_depends = {
+                'sharedTestLib': [],
+                'staticTestLib': [],
+                'custom target test 1': [],
+                'custom target test 2': [target_ids['custom target test 1']],
+                'test1': [target_ids['sharedTestLib']],
+                'test2': [target_ids['staticTestLib']],
+                'test3': [target_ids['sharedTestLib'], target_ids['staticTestLib']],
+                'custom target test 3': [target_ids['test1'], target_ids['test3']],
+            }
             targets_to_find = {
                 'sharedTestLib': ('shared library', True, False, 'sharedlib/meson.build',
                                 [os.path.join(testdir, 'sharedlib', 'shared.cpp')]),
@@ -3979,6 +4136,7 @@ class AllPlatformTests(BasePlatformTests):
                     self.assertEqual(i['build_by_default'], tgt[1])
                     self.assertEqual(i['installed'], tgt[2])
                     self.assertPathEqual(i['defined_in'], os.path.join(testdir, tgt[3]))
+                    self.assertEqual(sorted(i['depends']), sorted(target_depends[i['name']]))
                     targets_to_find.pop(i['name'], None)
                 for j in i['target_sources']:
                     if 'compiler' in j:
@@ -4006,6 +4164,7 @@ class AllPlatformTests(BasePlatformTests):
             'installed',
             'install_plan',
             'machines',
+            'minimum_meson_version',
             'projectinfo',
             'targets',
             'tests',
@@ -4076,12 +4235,16 @@ class AllPlatformTests(BasePlatformTests):
         res_nb = self.introspect_directory(testfile, ['--targets'] + self.meson_args)
 
         # Account for differences in output
+        # Source introspection cannot resolve target dependencies without
+        # configuring the project.
+        for i in res_nb:
+            del i['depends']
         res_wb = [i for i in res_wb if i['type'] != 'custom']
         for i in res_wb:
             if i['id'] == 'test1@exe':
                 i['build_by_default'] = 'unknown'
             i['filename'] = [os.path.relpath(x, self.builddir) for x in i['filename']]
-            for k in ('install_filename', 'dependencies', 'win_subsystem'):
+            for k in ('install_filename', 'dependencies', 'depends', 'win_subsystem'):
                 if k in i:
                     del i[k]
 
@@ -4099,6 +4262,21 @@ class AllPlatformTests(BasePlatformTests):
 
         self.maxDiff = None
         self.assertListEqual(res_nb, res_wb)
+
+    def test_introspect_compile_target_dependencies(self):
+        testdir = os.path.join(self.common_test_dir, '259 preprocess')
+        self.init(testdir)
+
+        targets = {target['id']: target for target in self.introspect('--targets')}
+        compile_target_ids = {
+            target['id'] for target in targets.values() if target['type'] == 'compile'
+        }
+
+        self.assertSetEqual(
+            set(targets['preprocessor_0@compile']['depends']),
+            {'bar.x@cus', 'foo.h@cus'},
+        )
+        self.assertSetEqual(set(targets['app@exe']['depends']), compile_target_ids)
 
     @skipIfNoExecutable('gettext')
     @skipIfNoExecutable('xgettext')
@@ -4296,10 +4474,6 @@ class AllPlatformTests(BasePlatformTests):
                 integer: 1
                 boolean: true
 
-            subsub undefined
-
-                Something: Some value
-
             My Project 1.0
 
               Configuration
@@ -4331,7 +4505,6 @@ class AllPlatformTests(BasePlatformTests):
               Subprojects (for host machine)
                 sub            : YES
                 sub2           : NO Problem encountered: This subproject failed
-                subsub         : YES (from sub2)
 
               User defined options
                 backend        : ''' + self.backend_name + '''
@@ -4763,7 +4936,7 @@ class AllPlatformTests(BasePlatformTests):
         self.init(testdir)
         self.run_tests()
 
-    @skipUnless(is_linux() and (re.search('^i.86$|^x86$|^x64$|^x86_64$|^amd64$', platform.processor()) is not None),
+    @skipUnless(is_linux() and (re.search('^i.86$|^x86$|^x64$|^x86_64$|^amd64$', platform.processor() or platform.machine()) is not None),
         'Requires ASM compiler for x86 or x86_64 platform currently only available on Linux CI runners')
     def test_nostdlib(self):
         testdir = os.path.join(self.unit_test_dir, '77 nostdlib')
@@ -4923,6 +5096,33 @@ class AllPlatformTests(BasePlatformTests):
         self.setconf('-Duse-sub=true')
         self.build()
 
+    def test_native_subproject_build_dirs(self):
+        # Ensure that in a cross build, a native subproject has include dirs,
+        # configure_file outputs and subdirs under build.<subdir>, not in the host tree.
+        crossdir = os.path.join(self.unit_test_dir, '69 cross')
+        # Reuse the cross test project to generate a native and a cross file
+        # describing this machine, so the configuration below is treated as a
+        # cross build (see test_identity_cross).
+        self.init(crossdir, extra_args=['-Dgenerate=true'])
+        self.meson_native_files = [os.path.join(self.builddir, "nativefile")]
+        self.meson_cross_files = [os.path.join(self.builddir, "crossfile")]
+
+        self.new_builddir()
+        testdir = os.path.join(self.unit_test_dir, '145 native subproject build dirs')
+        self.init(testdir)
+        self.build()
+
+        build_path = Path(self.builddir, 'build.subprojects/sub/gen/sub2/gen.h')
+        self.assertPathExists(build_path)
+        self.assertIn('FOR_MACHINE 0', build_path.read_text(encoding='utf8'))
+
+        host_path = Path(self.builddir, 'subprojects/sub/gen/sub2/gen.h')
+        self.assertPathExists(host_path)
+        self.assertIn('FOR_MACHINE 1', host_path.read_text(encoding='utf8'))
+
+        self.assertPathExists(os.path.join(self.builddir, 'build.subprojects/nativeonly'))
+        self.assertPathDoesNotExist(os.path.join(self.builddir, 'subprojects/nativeonly'))
+
     def test_devenv(self):
         testdir = os.path.join(self.unit_test_dir, '90 devenv')
         self.init(testdir)
@@ -5015,20 +5215,49 @@ class AllPlatformTests(BasePlatformTests):
     def test_env_flags_to_linker(self) -> None:
         # Compilers that act as drivers should add their compiler flags to the
         # linker, those that do not shouldn't
-        with mock.patch.dict(os.environ, {'CFLAGS': '-DCFLAG', 'LDFLAGS': '-flto'}):
-            env = get_fake_env()
+        from mesonbuild.compilers.c import GnuCCompiler
 
-            # Get the compiler so we know which compiler class to mock.
-            cc =  detect_compiler_for(env, 'c', MachineChoice.HOST, True, '')
+        for cls, linker_driver in ((VisualStudioCCompiler, False), (GnuCCompiler, True)):
+            with self.subTest(cls.__name__):
+                self.assertEqual(cls.USED_FOR_SEPARATE_LINKING_STEP, linker_driver)
+                with mock.patch.dict(os.environ, {'CFLAGS': '-DCFLAG', 'LDFLAGS': '-flto'}):
+                    env = get_fake_env()
+                env.coredata.optstore.initialize_from_top_level_project_call({}, {}, {})
+                env.add_lang_args('c', cls, MachineChoice.HOST)
 
-            # C does have a separate linking step. It can be done through the compiler
-            # driver or not; act accordingly.
-            if cc.USED_FOR_SEPARATE_LINKING_STEP:
-                link_args = env.coredata.get_external_link_args(cc.for_machine, cc.language)
-                self.assertEqual(sorted(link_args), sorted(['-DCFLAG', '-flto']))
-            else:
-                link_args = env.coredata.get_external_link_args(cc.for_machine, cc.language)
-                self.assertEqual(sorted(link_args), sorted(['-flto']))
+                link_args = env.coredata.optstore.get_value_for(OptionKey('c_link_args'))
+                assert isinstance(link_args, list), 'for mypy'
+                if linker_driver:
+                    self.assertEqual(sorted(link_args), sorted(['-DCFLAG', '-flto']))
+                else:
+                    self.assertEqual(sorted(link_args), sorted(['-flto']))
+
+    def test_env_flags_to_linker_with_options(self) -> None:
+        # $CFLAGS are added to linker arguments from the command line too, if
+        # the compiler acts as a linker driver, but not if the compiler
+        # arguments come from the command line.
+        from mesonbuild.compilers.c import GnuCCompiler
+
+        def link_args(cls: T.Type[Compiler], cmdline: T.Dict[OptionKey, str],
+                      envvars: T.Dict[str, str]) -> T.List[str]:
+            with mock.patch.dict(os.environ, envvars):
+                env = get_fake_env()
+            env.coredata.optstore.initialize_from_top_level_project_call({}, cmdline, {})
+            env.add_lang_args('c', cls, MachineChoice.HOST)
+            value = env.coredata.optstore.get_value_for(OptionKey('c_link_args'))
+            assert isinstance(value, list), 'for mypy'
+            return value
+
+        for cls, linker_driver in ((VisualStudioCCompiler, False), (GnuCCompiler, True)):
+            with self.subTest(cls.__name__):
+                self.assertEqual(cls.USED_FOR_SEPARATE_LINKING_STEP, linker_driver)
+                extra = ['-DCFLAG'] if linker_driver else []
+                self.assertEqual(link_args(cls, {OptionKey('c_link_args'): '-DLINK'},
+                                           {'CFLAGS': '-DCFLAG'}),
+                                 ['-DLINK'] + extra)
+                self.assertEqual(link_args(cls, {OptionKey('c_args'): '-DCARG'},
+                                           {'CFLAGS': '-DCFLAG', 'LDFLAGS': '-DLDFLAG'}),
+                                 ['-DLDFLAG'])
 
     def test_install_tag(self) -> None:
         testdir = os.path.join(self.unit_test_dir, '98 install all targets')
@@ -5216,7 +5445,7 @@ class AllPlatformTests(BasePlatformTests):
                            orig_for_machine=MachineChoice.HOST, sources=[],
                            structured_sources=None,
                            objects=[], environment=env, compilers=env.coredata.compilers[MachineChoice.HOST],
-                           build_project=BuildProject('', '', SubProject(''), MachineChoice.HOST, MachineChoice.HOST),
+                           build_project=BuildProject('', '', SubProject(''), MachineChoice.HOST, MachineChoice.HOST, ''),
                            kwargs={'native': MachineChoice.HOST})
             target.process_compilers_late()
             return target.filename
@@ -5473,7 +5702,7 @@ class AllPlatformTests(BasePlatformTests):
     @skipIfNoExecutable('rustdoc')
     def test_rustdoc(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         try:
             with tempfile.TemporaryDirectory() as tmpdir:
                 testdir = os.path.join(tmpdir, 'a')
@@ -5491,7 +5720,7 @@ class AllPlatformTests(BasePlatformTests):
     @skipIfNoExecutable('clippy-driver')
     def test_rust_clippy(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         # When clippy is used, we should get an exception since a variable named
         # "foo" is used, but is on our denylist
         testdir = os.path.join(self.rust_test_dir, '1 basic')
@@ -5509,7 +5738,7 @@ class AllPlatformTests(BasePlatformTests):
     @skipIfNoExecutable('clippy-driver')
     def test_rust_clippy_as_rustc(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         # When clippy is used, we should get an exception since a variable named
         # "foo" is used, but is on our denylist
         testdir = os.path.join(self.rust_test_dir, '1 basic')
@@ -5522,14 +5751,14 @@ class AllPlatformTests(BasePlatformTests):
     @skip_if_not_language('rust')
     def test_rust_test_warnings(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         testdir = os.path.join(self.rust_test_dir, '9 unit tests')
         self.init(testdir, extra_args=['--fatal-meson-warnings'])
 
     @skip_if_not_language('rust')
     def test_rust_rlib_linkage(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         template = textwrap.dedent('''\
                 use std::process::exit;
 
@@ -5560,7 +5789,7 @@ class AllPlatformTests(BasePlatformTests):
     @skip_if_not_language('rust')
     def test_bindgen_drops_invalid(self) -> None:
         if self.backend is not Backend.ninja:
-            raise unittest.SkipTest('Rust is only supported with ninja currently')
+            raise SkipTest('Rust is only supported with ninja currently')
         testdir = os.path.join(self.rust_test_dir, '12 bindgen')
         env = get_fake_env(testdir, self.builddir, self.prefix)
         cc = detect_c_compiler(env, MachineChoice.HOST)
@@ -5571,7 +5800,7 @@ class AllPlatformTests(BasePlatformTests):
         elif cc.get_id() == 'msvc':
             bad_arg = '/fastfail'
         else:
-            raise unittest.SkipTest('Test only supports GCC and MSVC')
+            raise SkipTest('Test only supports GCC and MSVC')
         self.init(testdir, extra_args=[f"-Dc_args=['-DCMD_ARG', '{bad_arg}']"])
         intro = self.introspect(['--targets'])
         for i in intro:
@@ -5592,6 +5821,48 @@ class AllPlatformTests(BasePlatformTests):
         if self.backend is Backend.ninja:
             self.assertIn('Generating file.txt with a custom command', out)
             self.assertIn('Generating subdir/file.txt with a custom command', out)
+
+    def test_custom_target_depfile_output_substitution(self):
+        '''depfile: '@OUTPUT@.d' in a subdirectory must not double the path.
+
+        https://github.com/mesonbuild/meson/issues/14140
+        '''
+        testdir = os.path.join(self.common_test_dir, '49 custom target')
+        self.init(testdir)
+        self.build()
+        output = os.path.join(self.builddir, 'outputdepfile', 'out.dat')
+        self.assertPathExists(output)
+        self.assertPathDoesNotExist(os.path.join(self.builddir, 'outputdepfile', 'outputdepfile', 'out.dat.d'))
+        with open(output + '.path', encoding='utf-8') as f:
+            depfile_arg = f.read().strip().replace('\\', '/')
+        # Ninja passes a builddir-relative path; Visual Studio uses an
+        # absolute path. Either is fine so long as the subdirectory is
+        # not doubled (issue #14140).
+        self.assertTrue(
+            depfile_arg == 'outputdepfile/out.dat.d'
+            or depfile_arg.endswith('/outputdepfile/out.dat.d'),
+            depfile_arg)
+        self.assertNotIn('outputdepfile/outputdepfile/', depfile_arg)
+
+        placed = os.path.join(self.builddir, 'outputdepfile', 'placed', 'out.dat')
+        self.assertPathExists(placed)
+        self.assertPathDoesNotExist(os.path.join(
+            self.builddir, 'outputdepfile', 'placed', 'outputdepfile', 'placed', 'out.dat.d'))
+        with open(placed + '.path', encoding='utf-8') as f:
+            placed_arg = f.read().strip().replace('\\', '/')
+        self.assertTrue(
+            placed_arg == 'outputdepfile/placed/out.dat.d'
+            or placed_arg.endswith('/outputdepfile/placed/out.dat.d'),
+            placed_arg)
+        self.assertNotIn('placed/outputdepfile/placed/', placed_arg)
+        if self.backend is Backend.ninja:
+            with open(os.path.join(self.builddir, 'build.ninja'), encoding='utf-8') as f:
+                contents = f.read().replace('\\', '/')
+            self.assertIn('outputdepfile/out.dat.d', contents)
+            self.assertNotIn('outputdepfile/outputdepfile/out.dat.d', contents)
+            self.assertIn('outputdepfile/placed/out.dat.d', contents)
+            self.assertNotIn('outputdepfile/placed/outputdepfile/placed/out.dat.d', contents)
+            self.assertNotIn('@OUTPUT@.d', contents)
 
     def test_symlinked_subproject(self):
         testdir = os.path.join(self.unit_test_dir, '107 subproject symlink')
@@ -5756,7 +6027,7 @@ class AllPlatformTests(BasePlatformTests):
         cc = detect_c_compiler(env, MachineChoice.HOST)
         has_rsp = cc.linker.id in {
             'ld.bfd', 'ld.eld', 'ld.gold', 'ld.lld', 'ld.mold', 'ld.qcld', 'ld.wasm',
-            'link', 'lld-link', 'mwldarm', 'mwldeppc', 'optlink', 'xilink',
+            'link', 'lld-link', 'mwldarm', 'mwldeppc', 'optlink', 'wild', 'xilink',
         }
         self.assertEqual(cc.linker.get_accepts_rsp(), has_rsp)
 

@@ -1,12 +1,12 @@
-use std::sync::Arc;
+use std::{ptr, sync::Arc};
 
 use crate::{compiler, options::ValidationOptions};
-use ahash::AHashSet;
+use ahash::{AHashMap, AHashSet};
 use jsonschema_value::Json;
 #[cfg(feature = "resolve-async")]
 use referencing::AsyncRetrieve;
 use referencing::{Draft, Resolver, Retrieve};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 fn bundle_from_registry(
     schema: &Value,
@@ -17,10 +17,23 @@ fn bundle_from_registry(
     let resolver = registry.resolver(base_uri.clone());
     let mut defs: Map<String, Value> = Map::new();
     let mut visited: AHashSet<String> = AHashSet::new();
+    mark_document_resources(schema, draft, &resolver, &mut visited)?;
     // Seed visited with the root URI so back-references to root are not re-embedded
     visited.insert(base_uri.to_string());
-    walk(schema, draft, draft, &resolver, &mut defs, &mut visited)?;
-    Ok(merge_defs(schema.clone(), defs, draft))
+    let mut root = schema.clone();
+    let mut references = References::new();
+    walk(
+        &root,
+        draft,
+        draft,
+        &resolver,
+        &mut defs,
+        &mut visited,
+        &mut references,
+        true,
+    )?;
+    point_at_embedded_resources(&mut root, &references);
+    Ok(merge_defs(root, defs, draft))
 }
 
 pub(crate) fn bundle_with_options<F: Json>(
@@ -35,6 +48,7 @@ pub(crate) fn bundle_with_options<F: Json>(
             .add(base_uri.as_str(), resource)?
             .retriever(config.retriever.clone())
             .draft(draft)
+            .skip_ignored_conditionals()
             .prepare()?;
         let base_uri = compiler::normalize_base_uri(&registry, &base_uri);
         return bundle_from_registry(schema, draft, &registry, &base_uri);
@@ -56,6 +70,7 @@ pub(crate) async fn bundle_with_options_async<F: Json>(
             .add(base_uri.as_str(), resource)?
             .async_retriever(config.retriever.clone())
             .draft(draft)
+            .skip_ignored_conditionals()
             .async_prepare()
             .await?;
         let base_uri = compiler::normalize_base_uri(&registry, &base_uri);
@@ -64,6 +79,19 @@ pub(crate) async fn bundle_with_options_async<F: Json>(
     let (registry, base_uri) =
         compiler::build_registry_async(config, draft, resource, resource.id()).await?;
     bundle_from_registry(schema, draft, &registry, &base_uri)
+}
+
+/// `then` and `else` without a sibling `if` never apply.
+pub(crate) fn is_ignored_conditional_branch(
+    schema: &Map<String, Value>,
+    subschema: &Value,
+) -> bool {
+    !schema.contains_key("if")
+        && ["then", "else"].iter().any(|keyword| {
+            schema
+                .get(*keyword)
+                .is_some_and(|branch| ptr::eq(branch, subschema))
+        })
 }
 
 fn definitions_keyword(draft: Draft) -> &'static str {
@@ -122,11 +150,64 @@ fn ensure_embedded_ids(
     let embedded_keyword = embedded_draft.id_keyword();
     let uri_value = Value::String(uri.to_owned());
 
-    obj.entry(embedded_keyword.to_string())
-        .or_insert_with(|| uri_value.clone());
+    match obj.get_mut(embedded_keyword) {
+        // A fragment alone is an anchor, not the identifier of the resource
+        Some(Value::String(id)) if !id.starts_with('#') => uri.clone_into(id),
+        Some(_) => {}
+        None => {
+            obj.insert(embedded_keyword.to_string(), uri_value.clone());
+        }
+    }
     if root_keyword != embedded_keyword {
         obj.entry(root_keyword.to_string()).or_insert(uri_value);
     }
+}
+
+/// The `$ref` values of one document that name a resource by a URI other than the one it is
+/// embedded under, each with the reference to that URI.
+type References = AHashMap<*const Value, String>;
+
+fn point_at_embedded_resources(value: &mut Value, references: &References) {
+    if references.is_empty() {
+        return;
+    }
+    if let Some(reference) = references.get(&ptr::from_ref(value)) {
+        *value = Value::String(reference.clone());
+        return;
+    }
+    match value {
+        Value::Object(object) => {
+            for value in object.values_mut() {
+                point_at_embedded_resources(value, references);
+            }
+        }
+        Value::Array(items) => {
+            for value in items {
+                point_at_embedded_resources(value, references);
+            }
+        }
+        _ => {}
+    }
+}
+
+// Resources the document already holds are referenced in place, never embedded again
+fn mark_document_resources(
+    schema: &Value,
+    draft: Draft,
+    resolver: &Resolver<'_>,
+    visited: &mut AHashSet<String>,
+) -> Result<(), referencing::Error> {
+    if schema.is_object() {
+        let resource = draft.create_resource_ref(schema);
+        let resolver = resolver.in_subresource(resource)?;
+        if resource.id().is_some() {
+            visited.insert(resolver.base_uri().as_str().to_owned());
+        }
+        for subresource in draft.subresources_of(schema) {
+            mark_document_resources(subresource, draft, &resolver, visited)?;
+        }
+    }
+    Ok(())
 }
 
 fn walk(
@@ -136,22 +217,63 @@ fn walk(
     resolver: &Resolver<'_>,
     defs: &mut Map<String, Value>,
     visited: &mut AHashSet<String>,
+    references: &mut References,
+    required: bool,
 ) -> Result<(), referencing::Error> {
     if let Value::Object(obj) = schema {
         let resolver = resolver.in_subresource(draft.create_resource_ref(schema))?;
 
-        if let Some(Value::String(ref_str)) = obj.get("$ref") {
+        let dynamic_reference = obj
+            .get("$dynamicRef")
+            .filter(|_| draft.is_known_keyword("$dynamicRef"));
+        for reference in obj.get("$ref").into_iter().chain(dynamic_reference) {
+            let Value::String(ref_str) = reference else {
+                continue;
+            };
             // Fragment-only refs (e.g. "#/$defs/Foo") are local — skip
-            if !ref_str.starts_with('#') {
-                let resolved = resolver.lookup(ref_str)?;
+            let resolved = if ref_str.starts_with('#') {
+                None
+            } else {
+                match resolver
+                    .lookup_target(ref_str)
+                    .and_then(|target| resolver.lookup(target.document().as_str()))
+                {
+                    Ok(resolved) => Some(resolved),
+                    // The registry holds the references of an ignored branch only when another
+                    // reference selects it
+                    Err(_) if !required => None,
+                    Err(error) => return Err(error),
+                }
+            };
+            if let Some(resolved) = resolved {
+                // Embed the whole resource so the fragment still resolves inside it
                 let (contents, inner_resolver, inner_draft) = resolved.into_inner();
                 let base_uri = inner_resolver.base_uri();
+                // The bundle holds the resource under its base URI only
+                let named = resolver.resolve_uri(&resolver.base_uri().borrow(), ref_str)?;
+                if named.as_str().split('#').next() != Some(base_uri.as_str()) {
+                    let fragment = ref_str.find('#').map_or("", |start| &ref_str[start..]);
+                    references.insert(
+                        ptr::from_ref(reference),
+                        format!("{}{fragment}", base_uri.as_str()),
+                    );
+                }
 
+                if inner_resolver.is_openapi_document(contents) {
+                    return Err(referencing::Error::OpenApiDocumentInBundle {
+                        uri: base_uri.as_str().to_owned(),
+                    });
+                }
                 if !visited.contains(base_uri.as_str()) {
                     let uri = base_uri.as_str().to_owned();
                     visited.insert(uri.clone());
 
-                    let mut embedded = contents.clone();
+                    // A boolean schema cannot hold `$id`, so embed the object schema it equals
+                    let mut embedded = match contents {
+                        Value::Bool(true) => Value::Object(Map::new()),
+                        Value::Bool(false) => json!({"not": {}}),
+                        other => other.clone(),
+                    };
                     // Ensure the embedded resource is discoverable both by its own draft and
                     // by the root draft that will index subresources in the final bundle.
                     if let Some(obj) = embedded.as_object_mut() {
@@ -160,6 +282,7 @@ fn walk(
 
                     // Walk before inserting: `walk` reads `embedded` while adding its dependencies
                     // to `defs`
+                    let mut embedded_references = References::new();
                     walk(
                         &embedded,
                         root_draft,
@@ -167,7 +290,10 @@ fn walk(
                         &inner_resolver,
                         defs,
                         visited,
+                        &mut embedded_references,
+                        required,
                     )?;
+                    point_at_embedded_resources(&mut embedded, &embedded_references);
 
                     defs.insert(uri, embedded);
                 }
@@ -177,7 +303,17 @@ fn walk(
         // Recurse only into draft-defined subresource locations. This avoids
         // treating annotation payloads as schemas.
         for subresource in draft.subresources_of(schema) {
-            walk(subresource, root_draft, draft, &resolver, defs, visited)?;
+            let required = required && !is_ignored_conditional_branch(obj, subresource);
+            walk(
+                subresource,
+                root_draft,
+                draft,
+                &resolver,
+                defs,
+                visited,
+                references,
+                required,
+            )?;
         }
     }
     Ok(())
