@@ -20,6 +20,7 @@ limitations under the License.
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from streamlit.proto import ButtonLikeIconPosition_pb2 as _ButtonLikeIconPosition_pb2
+from streamlit.proto import ButtonLikeSize_pb2 as _ButtonLikeSize_pb2
 import builtins as _builtins
 import sys
 import typing as _typing
@@ -47,6 +48,7 @@ class Button(_message.Message):
     SHORTCUT_FIELD_NUMBER: _builtins.int
     ICON_POSITION_FIELD_NUMBER: _builtins.int
     WRAP_FIELD_NUMBER: _builtins.int
+    SIZE_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     label: _builtins.str
     default: _builtins.bool
@@ -66,6 +68,10 @@ class Button(_message.Message):
     """If false, the button label ellipsizes on one line instead of wrapping.
     Absent means the frontend decides the optimal wrapping behavior based on the layout.
     """
+    size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType
+    """Public `size` preset (minimum height and padding). UNSPECIFIED means `size`
+    was not set and renders as large.
+    """
     def __init__(
         self,
         *,
@@ -81,10 +87,11 @@ class Button(_message.Message):
         shortcut: _builtins.str = ...,
         icon_position: _ButtonLikeIconPosition_pb2.ButtonLikeIconPosition.ValueType = ...,
         wrap: _builtins.bool | None = ...,
+        size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "wrap", b"wrap"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "default", b"default", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "icon", b"icon", "icon_position", b"icon_position", "id", b"id", "is_form_submitter", b"is_form_submitter", "label", b"label", "shortcut", b"shortcut", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "default", b"default", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "icon", b"icon", "icon_position", b"icon_position", "id", b"id", "is_form_submitter", b"is_form_submitter", "label", b"label", "shortcut", b"shortcut", "size", b"size", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__wrap: _TypeAlias = _typing.Literal["wrap"]  # noqa: Y015
     _WhichOneofArgType__wrap: _TypeAlias = _typing.Literal["_wrap", b"_wrap"]  # noqa: Y015

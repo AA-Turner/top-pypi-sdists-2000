@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
@@ -12,10 +11,9 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
-from django.utils.crypto import constant_time_compare
 from django.utils.translation import gettext_lazy as _
 
-from allauth.account.internal.userkit import get_user_auth_hash
+from allauth.account.internal.userkit import get_user_auth_hash, matches_user_auth_hash
 from allauth.idp.oidc.adapter import get_adapter
 
 
@@ -221,25 +219,37 @@ class Client(models.Model):
         return check_password(secret, self.secret)
 
     def clean_redirect_uris(self) -> list[str]:
-        from allauth.idp.oidc.internal.clientkit import _validate_uri_wildcard_format
+        from allauth.idp.oidc.internal.clientkit import (
+            _validate_uri_wildcard_format,
+            parse_client_uri,
+        )
 
         uris = self.get_redirect_uris()
         for uri in uris:
+            parse_client_uri(uri)
             _validate_uri_wildcard_format(uri, self.allow_uri_wildcards)
         return uris
 
     def clean_cors_origins(self) -> list[str]:
-        from allauth.idp.oidc.internal.clientkit import _validate_uri_wildcard_format
+        from allauth.idp.oidc.internal.clientkit import (
+            _validate_uri_wildcard_format,
+            parse_client_uri,
+        )
 
         origins = self.get_cors_origins()
         for origin in origins:
+            parse_client_uri(origin)
             _validate_uri_wildcard_format(origin, self.allow_uri_wildcards)
         return origins
 
     def clean(self) -> None:
+        from allauth.idp.oidc.internal.clientkit import parse_client_uri
+
         # the django admin doesn't call full_clean, so we need to call them here
         self.clean_redirect_uris()
         self.clean_cors_origins()
+        for uri in self.get_post_logout_redirect_uris():
+            parse_client_uri(uri)
 
     def __str__(self) -> str:
         return self.id
@@ -344,23 +354,7 @@ class Token(models.Model):
         user_auth_hash = self._data_get("user_auth_hash")
         if user_auth_hash is None:
             return True
-        if not isinstance(user_auth_hash, str):
-            return False
-        auth_hash = get_user_auth_hash(self.user)
-        if auth_hash is None:
-            return False
-        if constant_time_compare(user_auth_hash, auth_hash):
-            return True
-        get_fallback_hashes = getattr(self.user, "get_session_auth_fallback_hash", None)
-        if get_fallback_hashes is None:
-            return False
-        return any(
-            constant_time_compare(
-                user_auth_hash,
-                hashlib.sha256(fallback_hash.encode("utf-8")).hexdigest(),
-            )
-            for fallback_hash in get_fallback_hashes()
-        )
+        return matches_user_auth_hash(self.user, user_auth_hash)
 
     def get_redirect_uri(self) -> str | None:
         redirect_uri = self._data_get("redirect_uri")

@@ -20,6 +20,7 @@ limitations under the License.
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
+from streamlit.proto import ButtonLikeSize_pb2 as _ButtonLikeSize_pb2
 from streamlit.proto import GapSize_pb2 as _GapSize_pb2
 from streamlit.proto import HeightConfig_pb2 as _HeightConfig_pb2
 from streamlit.proto import WidthConfig_pb2 as _WidthConfig_pb2
@@ -320,6 +321,70 @@ class Block(_message.Message):
         def WhichOneof(self, oneof_group: _WhichOneofArgType__query_param_key) -> _WhichOneofReturnType__query_param_key | None: ...
 
     @_typing.final
+    class Card(_message.Message):
+        """A titled panel with a header and a body. Its children are always two
+        blocks: the body, then the right-aligned header extras slot. Width,
+        height, and the key (`id`) are on the parent Block.
+        """
+
+        DESCRIPTOR: _descriptor.Descriptor
+
+        class _Child:
+            ValueType = _typing.NewType("ValueType", _builtins.int)
+            V: _TypeAlias = ValueType  # noqa: Y015
+
+        class _ChildEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[Block.Card._Child.ValueType], _builtins.type):
+            DESCRIPTOR: _descriptor.EnumDescriptor
+            BODY: Block.Card._Child.ValueType  # 0
+            HEADER_EXTRAS: Block.Card._Child.ValueType  # 1
+
+        class Child(_Child, metaclass=_ChildEnumTypeWrapper):
+            """Index of a child block that the frontend and backend both rely on. The
+            body comes first so that other children can be added after it.
+            """
+
+        BODY: Block.Card.Child.ValueType  # 0
+        HEADER_EXTRAS: Block.Card.Child.ValueType  # 1
+
+        LABEL_FIELD_NUMBER: _builtins.int
+        ICON_FIELD_NUMBER: _builtins.int
+        CAPTION_FIELD_NUMBER: _builtins.int
+        HELP_FIELD_NUMBER: _builtins.int
+        BORDER_FIELD_NUMBER: _builtins.int
+        ELEVATED_FIELD_NUMBER: _builtins.int
+        label: _builtins.str
+        """The card title. Inline Markdown."""
+        icon: _builtins.str
+        """An emoji or Material icon shown before the label."""
+        caption: _builtins.str
+        """A short line under the label. Inline Markdown."""
+        help: _builtins.str
+        """Tooltip text for the help icon beside the label."""
+        border: _builtins.bool
+        """Whether to draw an outline. The backend resolves an unset `border` to
+        the opposite of `elevated`, so this is always the final value.
+        """
+        elevated: _builtins.bool
+        """Whether to draw a drop shadow and paint the surrounding theme's
+        background. The frontend uses a lighter shade in dark themes.
+        """
+        def __init__(
+            self,
+            *,
+            label: _builtins.str = ...,
+            icon: _builtins.str = ...,
+            caption: _builtins.str = ...,
+            help: _builtins.str = ...,
+            border: _builtins.bool = ...,
+            elevated: _builtins.bool = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["border", b"border", "caption", b"caption", "elevated", b"elevated", "help", b"help", "icon", b"icon", "label", b"label"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    @_typing.final
     class Dialog(_message.Message):
         DESCRIPTOR: _descriptor.Descriptor
 
@@ -503,6 +568,7 @@ class Block(_message.Message):
         OPEN_FIELD_NUMBER: _builtins.int
         ID_FIELD_NUMBER: _builtins.int
         WRAP_FIELD_NUMBER: _builtins.int
+        SIZE_FIELD_NUMBER: _builtins.int
         label: _builtins.str
         help: _builtins.str
         disabled: _builtins.bool
@@ -520,6 +586,10 @@ class Block(_message.Message):
         """If false, the trigger label ellipsizes on one line instead of wrapping.
         Absent means the frontend decides the optimal wrapping behavior based on the layout.
         """
+        size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType
+        """Public `size` preset (minimum height and padding). UNSPECIFIED means `size`
+        was not set and renders as large.
+        """
         def __init__(
             self,
             *,
@@ -531,10 +601,11 @@ class Block(_message.Message):
             open: _builtins.bool | None = ...,
             id: _builtins.str | None = ...,
             wrap: _builtins.bool | None = ...,
+            size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType = ...,
         ) -> None: ...
         _HasFieldArgType: _TypeAlias = _typing.Literal["_id", b"_id", "_open", b"_open", "_wrap", b"_wrap", "id", b"id", "open", b"open", "wrap", b"wrap"]  # noqa: Y015
         def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-        _ClearFieldArgType: _TypeAlias = _typing.Literal["_id", b"_id", "_open", b"_open", "_wrap", b"_wrap", "disabled", b"disabled", "help", b"help", "icon", b"icon", "id", b"id", "label", b"label", "open", b"open", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["_id", b"_id", "_open", b"_open", "_wrap", b"_wrap", "disabled", b"disabled", "help", b"help", "icon", b"icon", "id", b"id", "label", b"label", "open", b"open", "size", b"size", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
         def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
         _WhichOneofReturnType__id: _TypeAlias = _typing.Literal["id"]  # noqa: Y015
         _WhichOneofArgType__id: _TypeAlias = _typing.Literal["_id", b"_id"]  # noqa: Y015
@@ -781,6 +852,7 @@ class Block(_message.Message):
     FLEX_CONTAINER_FIELD_NUMBER: _builtins.int
     TRANSPARENT_FIELD_NUMBER: _builtins.int
     GRID_CONTAINER_FIELD_NUMBER: _builtins.int
+    CARD_FIELD_NUMBER: _builtins.int
     ALLOW_EMPTY_FIELD_NUMBER: _builtins.int
     ID_FIELD_NUMBER: _builtins.int
     HEIGHT_CONFIG_FIELD_NUMBER: _builtins.int
@@ -818,6 +890,8 @@ class Block(_message.Message):
     @_builtins.property
     def grid_container(self) -> Global___Block.GridContainer: ...
     @_builtins.property
+    def card(self) -> Global___Block.Card: ...
+    @_builtins.property
     def height_config(self) -> _HeightConfig_pb2.HeightConfig: ...
     @_builtins.property
     def width_config(self) -> _WidthConfig_pb2.WidthConfig: ...
@@ -849,6 +923,7 @@ class Block(_message.Message):
         flex_container: Global___Block.FlexContainer | None = ...,
         transparent: Global___Block.Transparent | None = ...,
         grid_container: Global___Block.GridContainer | None = ...,
+        card: Global___Block.Card | None = ...,
         allow_empty: _builtins.bool = ...,
         id: _builtins.str | None = ...,
         height_config: _HeightConfig_pb2.HeightConfig | None = ...,
@@ -857,9 +932,9 @@ class Block(_message.Message):
         grid_cell: Global___Block.GridCell | None = ...,
         loading: Global___Block.Loading | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "autoscroll", b"autoscroll", "card", b"card", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "allow_empty", b"allow_empty", "autoscroll", b"autoscroll", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll", "_grid_cell", b"_grid_cell", "_height_config", b"_height_config", "_id", b"_id", "_loading", b"_loading", "_width_config", b"_width_config", "allow_empty", b"allow_empty", "autoscroll", b"autoscroll", "card", b"card", "chat_message", b"chat_message", "column", b"column", "dialog", b"dialog", "expandable", b"expandable", "flex_container", b"flex_container", "form", b"form", "grid_cell", b"grid_cell", "grid_container", b"grid_container", "height_config", b"height_config", "horizontal", b"horizontal", "id", b"id", "loading", b"loading", "popover", b"popover", "tab", b"tab", "tab_container", b"tab_container", "transparent", b"transparent", "type", b"type", "vertical", b"vertical", "width_config", b"width_config"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__autoscroll: _TypeAlias = _typing.Literal["autoscroll"]  # noqa: Y015
     _WhichOneofArgType__autoscroll: _TypeAlias = _typing.Literal["_autoscroll", b"_autoscroll"]  # noqa: Y015
@@ -873,7 +948,7 @@ class Block(_message.Message):
     _WhichOneofArgType__loading: _TypeAlias = _typing.Literal["_loading", b"_loading"]  # noqa: Y015
     _WhichOneofReturnType__width_config: _TypeAlias = _typing.Literal["width_config"]  # noqa: Y015
     _WhichOneofArgType__width_config: _TypeAlias = _typing.Literal["_width_config", b"_width_config"]  # noqa: Y015
-    _WhichOneofReturnType_type: _TypeAlias = _typing.Literal["vertical", "horizontal", "column", "expandable", "form", "tab_container", "tab", "chat_message", "popover", "dialog", "flex_container", "transparent", "grid_container"]  # noqa: Y015
+    _WhichOneofReturnType_type: _TypeAlias = _typing.Literal["vertical", "horizontal", "column", "expandable", "form", "tab_container", "tab", "chat_message", "popover", "dialog", "flex_container", "transparent", "grid_container", "card"]  # noqa: Y015
     _WhichOneofArgType_type: _TypeAlias = _typing.Literal["type", b"type"]  # noqa: Y015
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__autoscroll) -> _WhichOneofReturnType__autoscroll | None: ...

@@ -1,29 +1,24 @@
 use std::borrow::Borrow;
 use std::collections::HashMap;
-use std::io;
-use std::io::Write as _;
 use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
 use anyhow::Result;
 use fs_err as fs;
-use fs_err::File;
-#[cfg(unix)]
-use fs_err::os::unix::fs::OpenOptionsExt as _;
 use tracing::{debug, warn};
 
 use crate::BuildArtifact;
 use crate::BuildContext;
 use crate::ModuleWriter;
+use crate::PathWriter;
 use crate::VirtualWriter;
-use crate::WheelWriter;
-use crate::archive_source::ArchiveSource;
-#[cfg(unix)]
-use crate::module_writer::default_permission;
-use crate::module_writer::file_permission_mode;
-use crate::module_writer::permission_is_executable;
-use crate::module_writer::write_python_part;
+use crate::archive_source::{ArchiveSource, FileSourceData};
+use crate::module_writer::{
+    ModuleWriterInternal, file_permission_mode, permission_is_executable, write_included_files,
+    write_python_packages,
+};
+use crate::project_layout::InstallLocation;
 use walkdir::WalkDir;
 
 mod bin_binding;
@@ -33,7 +28,7 @@ mod uniffi_binding;
 
 pub use bin_binding::BinBindingGenerator;
 pub use cffi_binding::CffiBindingGenerator;
-pub use pyo3_binding::Pyo3BindingGenerator;
+pub use pyo3_binding::{Pyo3BindingGenerator, layout_stub_files};
 pub use uniffi_binding::UniFfiBindingGenerator;
 
 use crate::target::Os;
@@ -93,51 +88,77 @@ pub(crate) struct GeneratorOutput {
     additional_files: HashMap<PathBuf, ArchiveSource>,
 }
 
-enum InstallDest<'writer, 'base> {
+#[cfg(test)]
+impl GeneratorOutput {
+    pub(crate) fn for_test(
+        artifact_target: ArtifactTarget,
+        additional_files: HashMap<PathBuf, ArchiveSource>,
+    ) -> Self {
+        Self {
+            artifact_target,
+            artifact_source_override: None,
+            additional_files,
+        }
+    }
+}
+
+enum InstallDest<'writer, 'base, W: ModuleWriterInternal> {
     Editable {
-        writer: &'writer mut VirtualWriter<WheelWriter>,
+        writer: &'writer mut VirtualWriter<W>,
+        fs_writer: PathWriter,
         base_path: &'base Path,
     },
     Archive {
-        writer: &'writer mut VirtualWriter<WheelWriter>,
+        writer: &'writer mut VirtualWriter<W>,
     },
 }
 
-impl<'writer, 'base> InstallDest<'writer, 'base> {
-    fn new(
-        writer: &'writer mut VirtualWriter<WheelWriter>,
-        editable: bool,
-        base_path: Option<&'base Path>,
-    ) -> Self {
-        match (editable, base_path) {
-            (true, Some(base_path)) => Self::Editable { writer, base_path },
-            _ => Self::Archive { writer },
+impl<'writer, 'base, W: ModuleWriterInternal> InstallDest<'writer, 'base, W> {
+    fn new(writer: &'writer mut VirtualWriter<W>, location: InstallLocation<'base>) -> Self {
+        match location {
+            InstallLocation::SourceTree(base_path) => Self::Editable {
+                writer,
+                fs_writer: PathWriter::from_path(base_path),
+                base_path,
+            },
+            InstallLocation::Archive => Self::Archive { writer },
         }
     }
 
     fn add_artifact(&mut self, artifact_target: &ArtifactTarget, source: &Path) -> Result<()> {
         match self {
-            Self::Editable { writer, base_path } => match artifact_target {
+            Self::Editable {
+                writer, fs_writer, ..
+            } => match artifact_target {
                 ArtifactTarget::Binary(path) => {
                     // Use add_file_force to bypass exclusion checks for the compiled artifact
                     writer.add_file_force(path, source, true)?;
                 }
                 ArtifactTarget::ExtensionModule(path) => {
-                    let target = base_path.join(path);
+                    // Validate `path` before unlinking anything on disk so unsafe paths
+                    // (e.g. `..` traversal) can never delete files outside `base_path`.
+                    let target = fs_writer.validate_target(path)?;
                     debug!("Removing previously built module {}", target.display());
-                    fs::create_dir_all(target.parent().unwrap())?;
-                    // Remove existing so file to avoid triggering SIGSEV in running process
+                    // Remove existing so file to avoid triggering SIGSEGV in running process
                     // See https://github.com/PyO3/maturin/issues/758
                     let _ = fs::remove_file(&target);
 
                     debug!("Installing {} from {}", target.display(), source.display());
-                    fs::copy(source, &target).with_context(|| {
-                        format!(
-                            "Failed to copy {} to {}",
-                            source.display(),
-                            target.display(),
+                    fs_writer
+                        .add_entry(
+                            path,
+                            ArchiveSource::File(FileSourceData {
+                                path: source.to_path_buf(),
+                                executable: true,
+                            }),
                         )
-                    })?;
+                        .with_context(|| {
+                            format!(
+                                "Failed to copy {} to {}",
+                                source.display(),
+                                target.display(),
+                            )
+                        })?;
                 }
             },
             Self::Archive { writer } => {
@@ -165,25 +186,25 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
 
     fn add_generated_file(&mut self, target: PathBuf, source: ArchiveSource) -> Result<()> {
         match self {
-            Self::Editable { base_path, .. } => {
-                let target = base_path.join(target);
-                fs::create_dir_all(target.parent().unwrap())?;
-                debug!("Generating file {}", target.display());
-                let mut options = File::options();
-                options.write(true).create(true).truncate(true);
-                #[cfg(unix)]
-                {
-                    options.mode(default_permission(source.executable()));
+            Self::Editable {
+                writer,
+                fs_writer,
+                base_path,
+            } => {
+                // `.data/` wheel entries (e.g. shimmed binary scripts) belong in the wheel
+                // archive even in editable mode, never written into the user's source tree.
+                let is_wheel_data_entry = target
+                    .components()
+                    .next()
+                    .and_then(|c| c.as_os_str().to_str())
+                    .is_some_and(|first| first.ends_with(".data"));
+                if is_wheel_data_entry {
+                    debug!("Generating archive entry {}", target.display());
+                    writer.add_entry_force(target, source)?;
+                    return Ok(());
                 }
-
-                let mut file = options.open(&target)?;
-                match source {
-                    ArchiveSource::Generated(source) => file.write_all(&source.data)?,
-                    ArchiveSource::File(source) => {
-                        let mut source = File::options().read(true).open(source.path)?;
-                        io::copy(&mut source, &mut file)?;
-                    }
-                }
+                debug!("Generating file {}", base_path.join(&target).display());
+                fs_writer.add_entry(&target, source)?;
             }
             Self::Archive { writer } => {
                 debug!("Generating archive entry {}", target.display());
@@ -195,15 +216,32 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
     }
 
     fn add_import_lib(&mut self, import_lib: &Path, module: &Path) -> Result<()> {
+        let file_name = import_lib.file_name().with_context(|| {
+            format!(
+                "Import library path `{}` has no file name",
+                import_lib.display()
+            )
+        })?;
+        let dest = module.join(file_name);
         match self {
-            Self::Editable { base_path, .. } => {
-                let target = base_path.join(import_lib.file_name().unwrap());
-                fs::create_dir_all(target.parent().unwrap())?;
-                debug!("Installing import library {}", target.display());
-                fs::copy(import_lib, &target)?;
+            Self::Editable {
+                fs_writer,
+                base_path,
+                ..
+            } => {
+                debug!(
+                    "Installing import library {}",
+                    base_path.join(&dest).display()
+                );
+                fs_writer.add_entry(
+                    &dest,
+                    ArchiveSource::File(FileSourceData {
+                        path: import_lib.to_path_buf(),
+                        executable: false,
+                    }),
+                )?;
             }
             Self::Archive { writer } => {
-                let dest = module.join(import_lib.file_name().unwrap());
                 debug!("Adding import library to archive {}", dest.display());
                 writer.add_file_force(dest, import_lib, false)?;
             }
@@ -218,14 +256,25 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
         module: &Path,
     ) -> Result<()> {
         match self {
-            Self::Editable { base_path, .. } => {
+            Self::Editable { writer, .. }
+                if matches!(artifact_target, ArtifactTarget::Binary(_)) =>
+            {
+                // Binary artifacts stay in the wheel archive in editable mode, so route
+                // their debug info into the archive rather than the user's source tree.
+                Self::add_debuginfo_to_archive(writer, debuginfo, artifact_target, module)?;
+            }
+            Self::Editable {
+                fs_writer,
+                base_path,
+                ..
+            } => {
                 let debuginfo_base = match artifact_target {
-                    ArtifactTarget::Binary(_) => base_path.to_path_buf(),
-                    ArtifactTarget::ExtensionModule(path) => base_path
-                        .join(path)
+                    ArtifactTarget::ExtensionModule(path) => fs_writer
+                        .validate_target(path)?
                         .parent()
                         .map(|p| p.to_path_buf())
                         .unwrap_or_else(|| base_path.to_path_buf()),
+                    ArtifactTarget::Binary(_) => unreachable!(),
                 };
                 let debuginfo_name = debuginfo
                     .file_name()
@@ -254,7 +303,9 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
                         debuginfo.display(),
                         target.display()
                     );
-                    fs::create_dir_all(target.parent().unwrap())?;
+                    if let Some(parent) = target.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
                     fs::copy(debuginfo, &target)?;
                 } else {
                     warn!(
@@ -264,87 +315,107 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
                 }
             }
             Self::Archive { writer } => {
-                // Binary artifacts go into the `.data/scripts/` directory.
-                // The wheel spec only permits regular files in `scripts/`, so
-                // a `.dSYM` directory bundle (macOS debug info) cannot be
-                // placed there.  Skip debug-info installation for binaries to
-                // avoid producing an invalid wheel that tools like uv reject.
-                if matches!(artifact_target, ArtifactTarget::Binary(_)) {
-                    warn!(
-                        "Skipping debug info for binary artifact in wheel: {} \
-                         (directory bundles such as .dSYM are not permitted in \
-                         the wheel `scripts` directory)",
-                        debuginfo.display()
-                    );
-                    return Ok(());
-                }
-
-                // Place debug info next to the artifact inside the wheel,
-                // not at the top-level module (the artifact may be nested
-                // in a subdirectory for CFFI/UniFFI mixed projects).
-                let debuginfo_dir = artifact_target
-                    .path()
-                    .parent()
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_else(|| module.to_path_buf());
-                let debuginfo_name = debuginfo
-                    .file_name()
-                    .context("Failed to get debug info file name")?;
-
-                if debuginfo.is_dir() {
-                    // .dSYM is a directory bundle on macOS - add all files recursively
-                    for entry in WalkDir::new(debuginfo).follow_links(true) {
-                        let entry = entry?;
-                        if entry.file_type().is_file() {
-                            let relative = entry
-                                .path()
-                                .strip_prefix(debuginfo)
-                                .context("Failed to compute relative path in debug info bundle")?;
-                            let dest = debuginfo_dir.join(debuginfo_name).join(relative);
-                            debug!(
-                                "Adding debug info {} to archive at {}",
-                                entry.path().display(),
-                                dest.display()
-                            );
-                            writer.add_file_force(dest, entry.path(), false)?;
-                        }
-                    }
-                } else if debuginfo.is_file() {
-                    let dest = debuginfo_dir.join(debuginfo_name);
-                    debug!(
-                        "Adding debug info {} to archive at {}",
-                        debuginfo.display(),
-                        dest.display()
-                    );
-                    writer.add_file_force(dest, debuginfo, false)?;
-                } else {
-                    warn!(
-                        "Debug info path {} is neither a file nor a directory, skipping",
-                        debuginfo.display()
-                    );
-                }
+                Self::add_debuginfo_to_archive(writer, debuginfo, artifact_target, module)?;
             }
         }
         Ok(())
     }
 
-    fn add_out_dir_include(&mut self, target: &Path, source: &Path) -> Result<()> {
-        match self {
-            Self::Editable { base_path, .. } => {
-                let target = base_path.join(target);
-                if let Some(parent) = target.parent() {
-                    fs::create_dir_all(parent)?;
+    fn add_debuginfo_to_archive(
+        writer: &mut VirtualWriter<W>,
+        debuginfo: &Path,
+        artifact_target: &ArtifactTarget,
+        module: &Path,
+    ) -> Result<()> {
+        // The wheel spec only permits regular files in `.data/scripts/`, so
+        // a `.dSYM` directory bundle cannot be placed there. Regular debug info
+        // files (`.pdb`/`.dwp`) and shimmed binaries outside `.data/scripts/` are fine.
+        let is_in_data_scripts = matches!(artifact_target, ArtifactTarget::Binary(p) if p
+            .components()
+            .next()
+            .and_then(|c| c.as_os_str().to_str())
+            .is_some_and(|first| first.ends_with(".data")));
+        if is_in_data_scripts && debuginfo.is_dir() {
+            warn!(
+                "Skipping debug info directory bundle for binary artifact in wheel: {} \
+                 (directory bundles such as .dSYM are not permitted in \
+                 the wheel `scripts` directory)",
+                debuginfo.display()
+            );
+            return Ok(());
+        }
+
+        // Place debug info next to the artifact inside the wheel,
+        // not at the top-level module (the artifact may be nested
+        // in a subdirectory for CFFI/UniFFI mixed projects).
+        let debuginfo_dir = artifact_target
+            .path()
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| module.to_path_buf());
+        let debuginfo_name = debuginfo
+            .file_name()
+            .context("Failed to get debug info file name")?;
+
+        if debuginfo.is_dir() {
+            // .dSYM is a directory bundle on macOS - add all files recursively
+            for entry in WalkDir::new(debuginfo).follow_links(true) {
+                let entry = entry?;
+                if entry.file_type().is_file() {
+                    let relative = entry
+                        .path()
+                        .strip_prefix(debuginfo)
+                        .context("Failed to compute relative path in debug info bundle")?;
+                    let dest = debuginfo_dir.join(debuginfo_name).join(relative);
+                    debug!(
+                        "Adding debug info {} to archive at {}",
+                        entry.path().display(),
+                        dest.display()
+                    );
+                    writer.add_file_force(dest, entry.path(), false)?;
                 }
+            }
+        } else if debuginfo.is_file() {
+            let dest = debuginfo_dir.join(debuginfo_name);
+            debug!(
+                "Adding debug info {} to archive at {}",
+                debuginfo.display(),
+                dest.display()
+            );
+            writer.add_file_force(dest, debuginfo, false)?;
+        } else {
+            warn!(
+                "Debug info path {} is neither a file nor a directory, skipping",
+                debuginfo.display()
+            );
+        }
+        Ok(())
+    }
+
+    fn add_out_dir_include(&mut self, target: &Path, source: &Path) -> Result<()> {
+        let mode = file_permission_mode(source)?;
+        let executable = permission_is_executable(mode);
+        match self {
+            Self::Editable {
+                fs_writer,
+                base_path,
+                ..
+            } => {
                 debug!(
                     "Installing OUT_DIR file {} from {}",
-                    target.display(),
+                    base_path.join(target).display(),
                     source.display()
                 );
-                fs::copy(source, &target)?;
+                fs_writer.add_entry(
+                    target,
+                    ArchiveSource::File(FileSourceData {
+                        path: source.to_path_buf(),
+                        executable,
+                    }),
+                )?;
             }
             Self::Archive { writer } => {
-                let mode = file_permission_mode(source)?;
-                writer.add_file(target, source, permission_is_executable(mode))?;
+                writer.add_file(target, source, executable)?;
             }
         }
         Ok(())
@@ -370,32 +441,43 @@ impl<'writer, 'base> InstallDest<'writer, 'base> {
 /// 2. everything else => install to archive/build as normal
 ///
 /// Note: Writing the pth to the archive is handled by [BuildContext], not here
-pub fn generate_binding<A>(
-    writer: &mut VirtualWriter<WheelWriter>,
+pub fn generate_binding<W, A>(
+    writer: &mut VirtualWriter<W>,
     generator: &mut (impl BindingGenerator + ?Sized),
     context: &BuildContext,
     artifacts: &[A],
     out_dirs: &HashMap<String, PathBuf>,
 ) -> Result<()>
 where
+    W: ModuleWriterInternal,
     A: Borrow<BuildArtifact>,
 {
-    // 1. Install the python files
+    // 1. Install the python packages and wheel `include` files
     if !context.project.editable {
-        write_python_part(
+        write_python_packages(
+            writer,
+            &context.project.project_layout,
+            &context.project.target_dir,
+            context.artifact.generate_stubs,
+        )
+        .context("Failed to add the python module to the package")?;
+        write_included_files(
             writer,
             &context.project.project_layout,
             context.project.pyproject_toml.as_ref(),
-            &context.project.target_dir,
         )
-        .context("Failed to add the python module to the package")?;
+        .context("Failed to add included files to the package")?;
     }
 
-    let base_path = context.project.project_layout.base_path();
+    let python_dir = context.project.project_layout.python_dir();
+    let ext_location = context
+        .project
+        .project_layout
+        .extension_install_location(context.project.editable);
     let module = context.project.project_layout.module_dir();
 
     {
-        let mut dest = InstallDest::new(writer, context.project.editable, base_path.as_deref());
+        let mut dest = InstallDest::new(writer, ext_location);
         for artifact in artifacts {
             let artifact = artifact.borrow();
             let GeneratorOutput {
@@ -421,31 +503,55 @@ where
     }
 
     // 4. Install type stubs
-    if context.project.project_layout.python_module.is_none() {
-        let ext_name = &context.project.project_layout.extension_name;
-        let type_stub = context
-            .project
-            .project_layout
-            .rust_module
-            .join(format!("{ext_name}.pyi"));
-        if type_stub.exists() {
-            if context.artifact.generate_stubs {
-                eprintln!(
-                    "⚠️  Warning: Ignoring the type stub file at {ext_name}.pyi, stubs are automatically generated instead"
-                );
-            } else {
-                eprintln!("📖 Found type stub file at {ext_name}.pyi");
-                writer.add_file(module.join("__init__.pyi"), type_stub, false)?;
-                writer.add_empty_file(module.join("py.typed"))?;
+    let ext_name = &context.project.project_layout.extension_name;
+    match &context.project.project_layout.placement {
+        crate::ExtensionPlacement::Wrapped => {
+            let type_stub = context
+                .project
+                .project_layout
+                .project_root
+                .join(format!("{ext_name}.pyi"));
+            if type_stub.exists() {
+                if context.artifact.generate_stubs {
+                    crate::ui::warning!(
+                        "⚠️  Warning: Ignoring the type stub file at {ext_name}.pyi, stubs are automatically generated instead"
+                    );
+                } else {
+                    crate::ui::status!("📖 Found type stub file at {ext_name}.pyi");
+                    writer.add_file(module.join("__init__.pyi"), type_stub, false)?;
+                    writer.add_empty_file(module.join("py.typed"))?;
+                }
             }
         }
+        // Include pre-existing top-level stubs in non-editable wheels, and also
+        // in editable wheels when there are no Python packages (because no `.pth`
+        // file is emitted to expose `python_dir` on `sys.path`).
+        crate::ExtensionPlacement::TopLevel
+            if !context.project.editable
+                || !context.project.project_layout.has_python_packages() =>
+        {
+            if let Some(python_dir) = python_dir {
+                for stub_file in context.project.project_layout.top_level_stubs() {
+                    let rel = stub_file.strip_prefix(python_dir)?;
+                    if context.artifact.generate_stubs {
+                        crate::ui::warning!(
+                            "⚠️  Warning: Ignoring the type stub file at {}, stubs are automatically generated instead",
+                            rel.display()
+                        );
+                    } else {
+                        crate::ui::status!("📖 Found type stub file at {}", rel.display());
+                        writer.add_file(rel, stub_file, false)?;
+                    }
+                }
+            }
+        }
+        crate::ExtensionPlacement::TopLevel | crate::ExtensionPlacement::InPackage(_) => {}
     }
 
     // 5. Include files from OUT_DIR
     if let Some(pyproject) = context.project.pyproject_toml.as_ref()
         && let Some(glob_patterns) = pyproject.include()
     {
-        let mut dest = InstallDest::new(writer, context.project.editable, base_path.as_deref());
         for inc in glob_patterns.iter().filter_map(|p| p.as_out_dir_include()) {
             let pkg_name = inc.crate_name.unwrap_or(&context.project.crate_name);
             let out_dir = out_dirs.get(pkg_name).with_context(|| {
@@ -454,20 +560,25 @@ where
                      Make sure the crate has a build script (build.rs)."
                 )
             })?;
-            eprintln!(
+            crate::ui::status!(
                 "📦 Including files matching \"{}\" from OUT_DIR of \"{pkg_name}\"",
                 inc.path
             );
             let matches =
                 crate::module_writer::glob::resolve_out_dir_includes(inc.path, out_dir, inc.to)?;
             if matches.is_empty() {
-                eprintln!(
+                crate::ui::warning!(
                     "⚠️  Warning: No files matched \"{}\" in OUT_DIR ({})",
                     inc.path,
                     out_dir.display()
                 );
             }
             for m in matches {
+                let include_location = context
+                    .project
+                    .project_layout
+                    .include_install_location(context.project.editable, &m.target);
+                let mut dest = InstallDest::new(writer, include_location);
                 dest.add_out_dir_include(&m.target, &m.source)?;
             }
         }
@@ -493,4 +604,49 @@ pub(crate) fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{ArtifactTarget, InstallDest};
+    use crate::module_writer::{PathWriter, VirtualWriter};
+    use fs_err as fs;
+    use ignore::overrides::Override;
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+    use std::path::PathBuf;
+
+    #[test]
+    fn install_dest_unlinks_existing_extension_module_before_copying_in_editable_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("pkg_base");
+        let existing = base.join("pkg").join("ext.so");
+        fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        fs::write(&existing, b"old-bytes").unwrap();
+
+        let old_ino = fs::metadata(&existing).unwrap().ino();
+        let mut open_old = fs::File::open(&existing).unwrap();
+
+        let new_src = dir.path().join("built_ext.so");
+        fs::write(&new_src, b"new-bytes").unwrap();
+
+        let archive_dir = dir.path().join("archive");
+        let mut writer = VirtualWriter::new(PathWriter::from_path(&archive_dir), Override::empty());
+        let mut dest = InstallDest::Editable {
+            writer: &mut writer,
+            fs_writer: PathWriter::from_path(&base),
+            base_path: &base,
+        };
+        dest.add_artifact(
+            &ArtifactTarget::ExtensionModule(PathBuf::from("pkg/ext.so")),
+            &new_src,
+        )
+        .unwrap();
+
+        assert_eq!(fs::read(&existing).unwrap(), b"new-bytes");
+        assert_ne!(fs::metadata(&existing).unwrap().ino(), old_ino);
+        let mut still_old = Vec::new();
+        open_old.read_to_end(&mut still_old).unwrap();
+        assert_eq!(still_old, b"old-bytes");
+    }
 }

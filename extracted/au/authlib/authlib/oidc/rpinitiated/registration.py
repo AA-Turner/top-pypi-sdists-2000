@@ -3,11 +3,14 @@
 https://openid.net/specs/openid-connect-rpinitiated-1_0.html
 """
 
+from typing import ClassVar
+
 from joserfc.errors import InvalidClaimError
 
 from authlib.common.security import is_secure_transport
 from authlib.common.urls import is_valid_url
 from authlib.oauth2.claims import BaseClaims
+from authlib.oauth2.claims import _ClaimType
 
 
 class ClientMetadataClaims(BaseClaims):
@@ -15,26 +18,31 @@ class ClientMetadataClaims(BaseClaims):
 
     This can be used with :ref:`specs/rfc7591` and :ref:`specs/rfc7592` endpoints::
 
+        from authlib.oauth2 import rfc7591
+        from authlib.oidc import registration
+        from authlib.oidc import rpinitiated
+
         server.register_endpoint(
-            ClientRegistrationEndpoint(
+            MyClientRegistrationEndpoint(
                 claims_classes=[
                     rfc7591.ClientMetadataClaims,
-                    oidc.registration.ClientMetadataClaims,
-                    oidc.rpinitiated.ClientMetadataClaims,
+                    registration.ClientMetadataClaims,
+                    rpinitiated.ClientMetadataClaims,
                 ]
             )
         )
     """
 
-    REGISTERED_CLAIMS = [
+    REGISTERED_CLAIMS: ClassVar[list[str]] = [
         "post_logout_redirect_uris",
     ]
+    CLAIM_TYPES: dict[str, _ClaimType] = {"post_logout_redirect_uris": [str]}
 
-    def validate(self, now=None, leeway=0):
+    def validate(self, now: int | None = None, leeway: int = 0) -> None:
         super().validate(now, leeway)
         self._validate_post_logout_redirect_uris()
 
-    def _validate_post_logout_redirect_uris(self):
+    def _validate_post_logout_redirect_uris(self) -> None:
         # rpinitiated §3.1: "post_logout_redirect_uris - Array of URLs supplied
         # by the RP to which it MAY request that the End-User's User Agent be
         # redirected using the post_logout_redirect_uri parameter after a
@@ -52,6 +60,4 @@ class ClientMetadataClaims(BaseClaims):
                 raise InvalidClaimError("post_logout_redirect_uris")
 
             if is_public and not is_secure_transport(uri):
-                raise ValueError(
-                    '"post_logout_redirect_uris" MUST use "https" scheme for public clients'
-                )
+                raise InvalidClaimError("post_logout_redirect_uris")

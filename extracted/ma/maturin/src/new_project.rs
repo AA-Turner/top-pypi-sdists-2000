@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use console::style;
 use dialoguer::{Select, theme::ColorfulTheme};
 use fs_err as fs;
-use minijinja::{Environment, context};
+use minijinja::{Environment, context, syntax::SyntaxConfig};
 use semver::Version;
 use std::path::Path;
 
@@ -35,7 +35,11 @@ impl ProjectGenerator<'_> {
     ) -> Result<Self> {
         let crate_name = project_name.replace('-', "_");
         let mut env = Environment::new();
-        env.set_keep_trailing_newline(true);
+        env.set_syntax(
+            SyntaxConfig::builder()
+                .keep_trailing_newline(true)
+                .build()?,
+        );
         env.add_template(".gitignore", include_str!("templates/.gitignore.j2"))?;
         env.add_template("Cargo.toml", include_str!("templates/Cargo.toml.j2"))?;
         env.add_template(
@@ -55,7 +59,7 @@ impl ProjectGenerator<'_> {
             "uniffi" => BridgeModel::UniFfi,
             _ => BridgeModel::PyO3(PyO3 {
                 crate_name: bindings.parse()?,
-                version: Version::new(0, 23, 1),
+                version: Version::new(0, 29, 0),
                 stable_abi: None,
                 metadata: None,
             }),
@@ -133,9 +137,9 @@ impl ProjectGenerator<'_> {
         let version_minor: usize = env!("CARGO_PKG_VERSION_MINOR").parse().unwrap();
         let tmpl = self.env.get_template(tmpl_name)?;
         let out = tmpl.render(context!(
-            name => self.project_name,
-            crate_name => self.crate_name,
-            bindings => self.bindings,
+            name => self.project_name.as_str(),
+            crate_name => self.crate_name.as_str(),
+            bindings => self.bindings.as_str(),
             mixed_non_src => matches!(self.layout, ProjectLayout::Mixed { src: false }),
             version_major => version_major,
             version_minor => version_minor
@@ -204,10 +208,14 @@ pub fn new_project(path: String, options: GenerateProjectOptions) -> Result<()> 
 
 /// Generate a new cargo project in an existing directory
 pub fn init_project(path: Option<String>, options: GenerateProjectOptions) -> Result<()> {
-    let project_path = path
+    let raw_path: std::path::PathBuf = path
         .map(Into::into)
         .map_or_else(std::env::current_dir, Ok)?;
-    if project_path.join("pyproject.toml").exists() || project_path.join("Cargo.toml").exists() {
+    let project_path = dunce::canonicalize(&raw_path).unwrap_or(raw_path);
+    if project_path.join("pyproject.toml").exists()
+        || project_path.join("Cargo.toml").exists()
+        || project_path.join("rust").join("Cargo.toml").exists()
+    {
         bail!("`maturin init` cannot be run on existing projects");
     }
     generate_project(&project_path, options, false)?;
@@ -238,12 +246,16 @@ fn generate_project(
 
         validate_name(temp.as_str()).map_err(|e| anyhow::anyhow!(e))?
     };
-    let bindings_items = if options.mixed {
+    let mixed = options.mixed || options.src;
+    let bindings_items = if mixed {
         vec!["pyo3", "cffi", "uniffi"]
     } else {
         vec!["pyo3", "cffi", "uniffi", "bin"]
     };
     let bindings = if let Some(bindings) = options.bindings {
+        if mixed && bindings == "bin" {
+            bail!("`--mixed` / `--src` layout is not supported with `bin` bindings");
+        }
         bindings
     } else {
         let selection = Select::with_theme(&ColorfulTheme::default())
@@ -258,7 +270,7 @@ fn generate_project(
         bindings_items[selection].to_string()
     };
 
-    let layout = if options.mixed {
+    let layout = if mixed {
         ProjectLayout::Mixed { src: options.src }
     } else {
         ProjectLayout::PureRust
@@ -396,5 +408,76 @@ mod package_name_validations {
     /// An artifact with this name will conflict with one of Cargo's build directories.
     pub fn is_conflicting_artifact_name(name: &str) -> bool {
         ["deps", "examples", "build", "incremental"].contains(&name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_project_generator_all_layouts_and_bindings_produce_valid_toml_and_no_tabs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cases: &[(ProjectLayout, &[&str])] = &[
+            (ProjectLayout::PureRust, &["pyo3", "cffi", "uniffi", "bin"]),
+            (
+                ProjectLayout::Mixed { src: false },
+                &["pyo3", "cffi", "uniffi"],
+            ),
+            (
+                ProjectLayout::Mixed { src: true },
+                &["pyo3", "cffi", "uniffi"],
+            ),
+        ];
+
+        for (idx, (layout, bindings_list)) in cases.iter().enumerate() {
+            for bindings in *bindings_list {
+                let project_dir = tmp.path().join(format!("proj_{idx}_{bindings}"));
+                let generator = ProjectGenerator::new(
+                    "my-demo".to_string(),
+                    *layout,
+                    (*bindings).to_string(),
+                    true,
+                )
+                .unwrap();
+                generator.generate(&project_dir).unwrap();
+
+                let cargo_toml_path = match layout {
+                    ProjectLayout::Mixed { src: true } => project_dir.join("rust/Cargo.toml"),
+                    _ => project_dir.join("Cargo.toml"),
+                };
+                let cargo_toml_raw = fs::read_to_string(&cargo_toml_path).unwrap();
+                let cargo_toml: toml::Value = toml::from_str(&cargo_toml_raw).unwrap_or_else(|e| {
+                    panic!("invalid Cargo.toml for {layout:?}/{bindings}: {e}\n{cargo_toml_raw}")
+                });
+                if *bindings == "bin" {
+                    assert!(cargo_toml.get("lib").is_none());
+                } else {
+                    assert!(
+                        cargo_toml.get("lib").is_some(),
+                        "expected [lib] table for {layout:?}/{bindings}:\n{cargo_toml_raw}"
+                    );
+                }
+
+                let pyproject_raw = fs::read_to_string(project_dir.join("pyproject.toml")).unwrap();
+                let _pyproject: toml::Value = toml::from_str(&pyproject_raw).unwrap_or_else(|e| {
+                    panic!("invalid pyproject.toml for {layout:?}/{bindings}: {e}\n{pyproject_raw}")
+                });
+
+                if let ProjectLayout::Mixed { src } = layout {
+                    let py_root = project_dir.join(if *src { "src" } else { "python" });
+                    let init_py = fs::read_to_string(py_root.join("my_demo/__init__.py")).unwrap();
+                    let test_py = fs::read_to_string(py_root.join("tests/test_all.py")).unwrap();
+                    assert!(
+                        !init_py.contains('\t'),
+                        "__init__.py must not contain literal tabs for {layout:?}/{bindings}:\n{init_py}"
+                    );
+                    assert!(
+                        !test_py.contains('\t'),
+                        "test_all.py must not contain literal tabs for {layout:?}/{bindings}:\n{test_py}"
+                    );
+                }
+            }
+        }
     }
 }

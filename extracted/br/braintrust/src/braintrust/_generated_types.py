@@ -737,10 +737,16 @@ class EnvVar(TypedDict):
     Optional classification for the secret (for example, the AI provider name)
     """
     secret_category: NotRequired[
-        Literal['env_var', 'ai_provider', 'sandbox_provider', 'automation_integration']
+        Literal[
+            'env_var',
+            'ai_provider',
+            'sandbox_provider',
+            'world_service',
+            'automation_integration',
+        ]
     ]
     """
-    The category of the secret: env_var for regular environment variables, ai_provider for AI provider API keys, sandbox_provider for sandbox provider credentials, automation_integration for automation delivery credentials
+    The category of the secret
     """
 
 
@@ -2473,7 +2479,11 @@ class ProjectSettings(TypedDict):
         ]
     ]
     """
-    Project-wide Slack, webhook, and PagerDuty destinations for new and reactivated Pattern alerts. An empty array disables alerts.
+    Project-wide Slack, webhook, and PagerDuty destinations for every Pattern alert. A Pattern alert with routing rules also goes to the destinations of each one the project uses, and their Slack channels link to the alert in this Slack destination. An empty array disables alerts that match none of the routing rules.
+    """
+    alert_routing_rule_ids: NotRequired[Sequence[str] | None]
+    """
+    IDs of the routing rules this project uses. They can belong to any project in the organization. Agents see only these rules, and routed alerts go only to their destinations. Unset or empty uses none.
     """
     pattern_alert_min_severity: NotRequired[Literal['high', 'medium', 'low'] | None]
     """
@@ -3774,6 +3784,10 @@ class WindowedAutomationConfigPatternsClassification(TypedDict):
 
 class WindowedAutomationConfigPatterns(TypedDict):
     preprocessor: NotRequired[SavedPreprocessorId | None]
+    log_classifier_spans: NotRequired[bool | None]
+    """
+    Log a child span for each background classifier run. Off by default. Answers are always saved on the automation span.
+    """
     classification: NotRequired[WindowedAutomationConfigPatternsClassification | None]
     """
     Answer pattern questions on new traces as they are logged. Off when unset.

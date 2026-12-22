@@ -14,17 +14,17 @@ Docs: https://fastcore.fast.ai/nbio.md"""
 __all__ = ['langs', 'cell_insert_line', 'cell_str_replace', 'cell_strs_replace', 'cell_replace_lines', 'cell_del_lines',
            'cell_ast_replace', 'CellEdit', 'IMG_MIMES', 'MAXLEN', 'jupyter_json_default', 'nb_lang', 'NbCell',
            'dict2nb', 'read_nb', 'mk_cell', 'new_nb', 'cell_frontmatter', 'md_frontmatter', 'nb_frontmatter',
-           'first_code_ln', 'dir_tag', 'nb2dict', 'nb2str', 'record_nb_edit', 'write_nb', 'find_id', 'view_cell',
-           'cell_edit', 'diff_cells', 'validate_cell', 'validate_nb', 'repair_cell', 'repair_nb', 'preferred_out',
-           'join_out', 'mk_stream', 'mk_error', 'mk_result', 'mk_display', 'concat_streams', 'preferred_msg_out',
-           'render_output', 'render_outputs', 'render_text', 'item2xml', 'cell2xml', 'cells2xml', 'Notebook',
-           'prev_line', 'CellRow', 'CellRows', 'summary_nb', 'Found', 'FoundCells', 'find_cells', 'deep_merge',
-           'update_cell', 'is_export_call', 'fm_default_eval', 'does_cell_eval', 'select_cells', 'run_cell', 'msg2out',
-           'apply_out_msg', 'msgs2outs']
+           'frontmatter_cells', 'first_code_ln', 'dir_tag', 'nb2dict', 'nb2str', 'record_nb_edit', 'write_nb',
+           'find_id', 'view_cell', 'cell_edit', 'diff_cells', 'validate_cell', 'validate_nb', 'repair_cell',
+           'repair_nb', 'preferred_out', 'join_out', 'mk_stream', 'mk_error', 'mk_result', 'mk_display',
+           'concat_streams', 'preferred_msg_out', 'render_output', 'render_outputs', 'render_text', 'item2xml',
+           'cell2xml', 'cells2xml', 'Notebook', 'prev_line', 'CellRow', 'CellRows', 'summary_nb', 'Found', 'FoundCells',
+           'find_cells', 'deep_merge', 'update_cell', 'is_export_call', 'fm_default_eval', 'does_cell_eval',
+           'select_cells', 'run_cell', 'msg2out', 'apply_out_msg', 'msgs2outs']
 
 # %% #954ca1aa
 from .basics import *
-from .xtras import dict2obj,frontmatter,rtoken_hex,clean_cli_output,str_diff,truncstr
+from .xtras import dict2obj,frontmatter,frontmatter_lines,rtoken_hex,clean_cli_output,str_diff,truncstr
 from .imports import *
 from .ansi import ansi2html
 from .meta import delegates,splice_sig
@@ -167,19 +167,14 @@ def cell_frontmatter(s:str, strvals:bool=False):
 # %% #cd61342b
 def md_frontmatter(s:str, strvals:bool=False):
     "Frontmatter synthesized from leading H1-formatted markdown lines: `# title`, `> description`, and `- key: value`"
-    import yaml
-    res, kvs = {}, []
-    for ln in s.splitlines():
-        if not (st := ln.strip()): continue
-        if 'title' not in res and (m := re.match(r'^#\s+(\S.*?)$', st)): res['title'] = m.group(1)
-        elif 'title' not in res: return {}
-        elif 'description' not in res and (m := re.match(r'^>\s+(\S.*?)$', st)): res['description'] = m.group(1)
+    lines = filter(None, map(str.strip, s.splitlines()))
+    if not (title := re.match(r'^#\s+(\S.*?)$', next(lines, ''))): return {}
+    res, kvs = dict(title=title.group(1)), []
+    for st in lines:
+        if 'description' not in res and (m := re.match(r'^>\s+(\S.*?)$', st)): res['description'] = m.group(1)
         elif m := re.match(r'^-\s+(\S.*:.*\S)$', st): kvs.append(m.group(1))
         else: break
-    if kvs:
-        try: res.update(frontmatter('---\n' + '\n'.join(kvs) + '\n---\n', strvals=strvals)[0])
-        except yaml.YAMLError as e: warn(f'Failed to create YAML dict for:\n{kvs}\n\n{e}\n')
-    return res
+    return res | frontmatter_lines(kvs, strvals)
 
 # %% #d6020cba
 def nb_frontmatter(nb, strvals:bool=False):
@@ -190,6 +185,21 @@ def nb_frontmatter(nb, strvals:bool=False):
     if md: res.update(cell_frontmatter(md.source, strvals=strvals) or md_frontmatter(md.source, strvals=strvals))
     if raw: res.update(cell_frontmatter(raw.source, strvals=strvals))
     return res
+
+# %% #73b11b84
+def frontmatter_cells(nb, initial=None):
+    "Merge publishing frontmatter in notebook order over `initial`. Return the mapping and the set of contributing cell indices."
+    fm, used = dict(initial or {}), set()
+    for i, cell in enumerate(nb.cells):
+        if not (s := cell.get('source')): continue
+        ct = cell.cell_type
+        if ct=='raw' or (ct=='markdown' and i==0 and s.lstrip().startswith('---')): d = cell_frontmatter(s)
+        elif ct=='markdown' and 'title' not in fm: d = md_frontmatter(s)
+        else: continue
+        if d:
+            fm.update(d)
+            used.add(i)
+    return fm,used
 
 # %% #c2ed0d5e
 def _dir_pre(lang): return fr"\s*{langs[lang]}\s*\|"
@@ -811,6 +821,13 @@ class Found:
         super().__init__(items if items is not None else [])
         self.matched = set(matched) if matched is not None else {o.id for o in self}
         self.maxlen = maxlen
+    @classmethod
+    def from_hits(cls, items, hits, before=0, after=0, context=None, maxlen=MAXLEN):
+        "Select matched indices in `items` and their neighbours, merging overlapping ranges"
+        if context is None and not (before or after): context = 1
+        if context: before = after = context
+        keep = [o for lo,hi in context_ranges(items, hits, before, after) for o in items[lo:hi]]
+        return cls(keep, matched={items[i].id for i in hits}, maxlen=maxlen)
     def kind(self, o): return 'match' if o.id in self.matched else 'context'
     def __getitem__(self, k):
         if not isinstance(k, str): raise TypeError(f"Find results include context rows, so a position may hold a neighbour of the match: index by {self._unit} id (exact or unique prefix), e.g. res[{next(iter(sorted(self.matched)), 'ab12')!r}]")
@@ -820,10 +837,8 @@ class Found:
 class FoundCells(Found, list):
     "Find results: cells indexed by id (exact or unique prefix), shown as `CellRow` lines with context rows marked"
     _unit = 'cell'
-    def __repr__(self):
-        rows = [c if isinstance(c, CellRow) else CellRow(c, self.maxlen) for c in self]
-        for r in rows: r.kind = self.kind(r)
-        return '\n'.join(repr(r) for r in rows)
+    def _rows(self): return CellRows(c if isinstance(c, CellRow) else CellRow(c, self.maxlen, self.kind(c)) for c in self)
+    def __repr__(self): return repr(self._rows())
 
 # %% #93d8cd94
 @patch
@@ -837,13 +852,10 @@ def find_cells(self:Notebook,
     maxlen:int=MAXLEN, # Maximum source characters per displayed cell
 ):
     "Find live cells matching all the given criteria, plus `before`/`after`/`context` neighbouring cells"
-    if context is None: context = 0 if before or after else 1
-    if context: before = after = context
     if ids: ids = {_nb_cell(self.nb, i.strip() if isinstance(i,str) else i.id).id for i in (ids.split(',') if isinstance(ids,str) else ids)}
     cs = self.cells
     idxs = [i for i,c in enumerate(cs) if (not pat or re.search(pat, c.source)) and (not cell_type or c.cell_type==cell_type) and (not ids or c.id in ids)]
-    keep = [c for lo,hi in context_ranges(cs, idxs, before, after) for c in cs[lo:hi]]
-    return FoundCells(keep, matched={cs[i].id for i in idxs}, maxlen=maxlen)
+    return FoundCells.from_hits(cs, idxs, before, after, context, maxlen)
 
 # %% #cb639e77
 @delegates(Notebook.find_cells)
@@ -854,7 +866,7 @@ def find_cells(
 ):
     "Snapshot `FoundCells` for matching cells in the notebook at `path`"
     fc = Notebook.open(path).find_cells(pat, **kwargs)
-    return FoundCells([CellRow(c, fc.maxlen) for c in fc], matched=fc.matched)
+    return FoundCells(fc._rows(), fc.matched, fc.maxlen)
 
 # %% #202a29f1
 def deep_merge(

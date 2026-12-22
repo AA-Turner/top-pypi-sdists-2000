@@ -18,7 +18,6 @@ from openai.types.responses.response_function_tool_call import ResponseFunctionT
 
 from .. import _debug
 from .._tool_identity import get_hosted_mcp_approval_request_identity
-from .._tool_invocation import tool_output_identity
 from ..agent import Agent
 from ..exceptions import UserError
 from ..items import (
@@ -50,6 +49,8 @@ from ..memory.openai_conversations_session import (
 )
 from ..memory.session import (
     _call_session_method,
+    _compaction_tail,
+    _CompactionTail,
     _current_history_window,
     _get_session_wrapper,
     _HistoryWindow,
@@ -84,6 +85,7 @@ from .items import (
     strip_internal_input_item_metadata,
 )
 from .oai_conversation import OpenAIServerConversationTracker
+from .run_cancellation import _raise_if_stopped
 from .run_steps import (
     NextStepHandoff,
     NextStepInterruption,
@@ -190,6 +192,7 @@ async def admit_pending_input(
     if not pending_input:
         return []
 
+    _raise_if_stopped()
     admission_items: list[RunItem] = [
         InputItem(agent=agent, raw_item=item) for item in pending_input
     ]
@@ -250,11 +253,6 @@ def commit_server_pending_input(
     if not accepted_ids:
         return False
 
-    state_generated_items = list(generated_items)
-    state_session_items = list(session_items)
-
-    run_state._generated_items = state_generated_items
-    run_state._session_items = state_session_items
     if not run_state._model_responses or run_state._model_responses[-1] is not model_response:
         run_state._model_responses.append(model_response)
     run_state._last_processed_response = processed_response
@@ -272,6 +270,7 @@ def commit_server_pending_input(
     # The accepted model response is durable, but its processed items have not yet been merged
     # because local hooks and tool work can still fail. Preserve that distinction across retries.
     run_state._clear_generated_items_last_processed_marker()
+    run_state._retain_history(list(generated_items), session_items)
     return True
 
 
@@ -280,13 +279,16 @@ async def _session_get_items(
     limit: int | None | object = _SESSION_LIMIT_UNSET,
     *,
     wrapper: RunContextWrapper[Any] | None = None,
-    capture_compaction_generation: bool = False,
+    for_run_input: bool = False,
     history_window: _HistoryWindow | None = None,
 ) -> list[TResponseInputItem]:
-    """Read session items while preserving the legacy method call shape."""
+    """Read items, capturing the compaction generation when preparing new run input."""
     session_wrapper = _get_session_wrapper(session, wrapper)
 
     async def read_items() -> list[TResponseInputItem]:
+        if for_run_input:
+            # A concurrent append can keep this read waiting for the compaction lock.
+            _raise_if_stopped()
         if limit is _SESSION_LIMIT_UNSET:
             reader = session.get_items
             if history_window is None:
@@ -307,7 +309,7 @@ async def _session_get_items(
         return cast(list[TResponseInputItem], result)
 
     get_with_generation = getattr(session, "_get_items_with_generation", None)
-    if capture_compaction_generation and wrapper is not None and callable(get_with_generation):
+    if for_run_input and wrapper is not None and callable(get_with_generation):
         result, generation = await _call_session_method(get_with_generation, read_items)
         wrapper._session_compaction_generation = generation  # type: ignore[attr-defined]
         return cast(list[TResponseInputItem], result)
@@ -319,8 +321,8 @@ async def _session_add_items(
     items: list[TResponseInputItem],
     *,
     wrapper: RunContextWrapper[Any] | None = None,
-) -> None:
-    """Append session items while preserving the legacy method call shape."""
+) -> int | None:
+    """Append session items and return the verified branch tail, when available."""
     session_wrapper = _get_session_wrapper(session, wrapper)
 
     async def write_items() -> None:
@@ -329,14 +331,26 @@ async def _session_add_items(
     add_with_generation = getattr(session, "_add_items_with_generation", None)
     if wrapper is not None and callable(add_with_generation):
         expected_generation = getattr(wrapper, "_session_compaction_generation", None)
-        generation = await _call_session_method(
-            add_with_generation,
-            write_items,
-            expected_generation=expected_generation,
-        )
+        # Carry the backend's append result through adapters without exposing the run context.
+        scoped = isinstance(getattr(session, "_compaction_scope", None), tuple)
+        tail = _CompactionTail() if scoped else None
+        token = _compaction_tail.set(tail)
+        try:
+            generation = await _call_session_method(
+                add_with_generation,
+                write_items,
+                expected_generation=expected_generation,
+            )
+        finally:
+            _compaction_tail.reset(token)
+        if tail is not None:
+            wrapper._session_compaction_usage_target = (  # type: ignore[attr-defined]
+                tail.usage_target if generation is not None else None
+            )
         wrapper._session_compaction_generation = generation  # type: ignore[attr-defined]
-        return
+        return tail.row_id if tail is not None and generation is not None else None
     await write_items()
+    return None
 
 
 async def _session_pop_item(
@@ -467,6 +481,14 @@ async def prepare_input_with_session(
     old history as fresh input.
     """
 
+    if wrapper is not None:
+        # Fresh runs can reuse a context and its cumulative usage, but never the
+        # previous run's compaction ownership. Resumed runs bypass input preparation.
+        state = vars(wrapper)
+        state.pop("_session_compaction_generation", None)
+        state.pop("_session_compaction_completed", None)
+        state.pop("_session_compaction_usage_target", None)
+
     if session is None:
         return input, []
 
@@ -480,7 +502,7 @@ async def prepare_input_with_session(
             session,
             limit=resolved_settings.limit,
             wrapper=wrapper,
-            capture_compaction_generation=True,
+            for_run_input=True,
         )
     else:
         # A wrapper can delegate the default read to a store that applies its own window.
@@ -492,11 +514,12 @@ async def prepare_input_with_session(
         history = await _session_get_items(
             session,
             wrapper=wrapper,
-            capture_compaction_generation=True,
+            for_run_input=True,
             history_window=window,
         )
         if window is not None and window.limit is not None and window.limit > 0:
             history_window_limit = window.limit
+    _raise_if_stopped()
     is_openai_conversation_session = isinstance(session, OpenAIConversationsSession)
     converted_history = [
         strip_internal_input_item_metadata(ensure_input_item_format(item)) for item in history
@@ -720,21 +743,9 @@ def resumed_failure_items(
     if _should_defer_interrupted_session_items(agent, run_config):
         return public_items
     boundary = _current_response_boundary((), run_state._last_processed_response, run_state)
-    if not boundary.proven or boundary.generated_start is None:
+    if boundary.unpublished_prefix:
         return public_items
-    published_outputs = {
-        tool_output_identity(item.raw_item)
-        for item in public_items
-        if isinstance(item, ToolCallOutputItem)
-    }
-    return public_items + [
-        item
-        for item in run_state._generated_items[
-            boundary.generated_start + len(boundary.processed_items) :
-        ]
-        if isinstance(item, ToolCallOutputItem)
-        and tool_output_identity(item.raw_item) not in published_outputs
-    ]
+    return public_items + boundary.pending_items(run_state._generated_items, public_items)
 
 
 def resumed_turn_items(
@@ -749,11 +760,9 @@ def resumed_turn_items(
     generated_items = list(turn_result.pre_step_items) + list(turn_result.new_step_items)
     # A handoff may filter model history, so locate its remaining response anchors again.
     generated_output_start = _identity_sequence_start(generated_items, boundary.processed_items)
-    session_output_start = boundary.session_start
+    session_output_start = boundary.session_output_start
     if generated_output_start is not None:
         generated_output_start += len(boundary.processed_items)
-    if session_output_start is not None:
-        session_output_start += len(boundary.processed_items)
     generated_items = order_current_turn_tool_outputs(
         generated_items,
         start=generated_output_start,
@@ -778,16 +787,19 @@ def update_run_state_after_resume(
 ) -> None:
     """Update run state fields after resolving an interruption."""
     run_state._original_input = copy_input_items(turn_result.original_input)
-    run_state._generated_items = generated_items
-    if session_items is not None:
-        run_state._session_items = list(session_items)
     next_step = turn_result.next_step
+    if isinstance(next_step, NextStepInterruption) and turn_result.processed_response is not None:
+        # Both input and result checkpoints now carry the newly offered approval.
+        turn_result.processed_response = turn_result.processed_response._published()
+        run_state._last_processed_response = turn_result.processed_response
     if isinstance(next_step, NextStepHandoff):
         # The target agent is already committed, so the rest of the turn is an ordinary
         # "run again". Normalizing here, before the fallible Session append, lets the existing
         # pending-write checkpoint carry the handoff batch without a new persisted step type.
+        run_state._current_agent = next_step.new_agent
         next_step = NextStepRunAgain()
     run_state._current_step = next_step  # type: ignore[assignment]
+    run_state._retain_history(generated_items, session_items)
 
 
 async def _apply_post_write_compaction(
@@ -799,6 +811,8 @@ async def _apply_post_write_compaction(
     wrapper: RunContextWrapper[Any] | None = None,
 ) -> None:
     """Evaluate deferred/forced Responses compaction for a settled session append.
+
+    Notify the session of the saved response even when a stop skips automatic compaction.
 
     Shared by the immediate-write path in ``save_result_to_session`` and the checkpoint
     replay path in ``resume_pending_session_write``, so a batch that only settles later
@@ -813,11 +827,19 @@ async def _apply_post_write_compaction(
     if has_local_tool_outputs:
         defer_compaction = getattr(session, "_defer_compaction", None)
         if callable(defer_compaction):
+            # Carry the originating read through the deferred decision without exposing
+            # the run context to a backend that does not accept it.
+            ownership = {}
+            if isinstance(getattr(session, "_compaction_scope", None), tuple):
+                ownership["expected_generation"] = getattr(
+                    wrapper, "_session_compaction_generation", None
+                )
             await _call_session_method(
                 defer_compaction,
                 response_id,
                 store=store,
                 wrapper=_get_session_wrapper(session, wrapper),
+                **ownership,
             )
         logger.debug(
             "skip: deferring compaction for response %s due to local tool outputs",
@@ -1003,6 +1025,16 @@ async def save_result_to_session(
             "store": store,
             "has_local_tool_outputs": has_local_tool_outputs,
         }
+        # A failed append must retry against the original predecessor, even when
+        # a newer writer supplied an identical message before reconciliation.
+        if isinstance(getattr(session, "_compaction_scope", None), tuple):
+            read_tail = getattr(session, "_compaction_tail_for_generation", None)
+            if callable(read_tail):
+                predecessor = read_tail(
+                    getattr(compaction_wrapper, "_session_compaction_generation", None)
+                )
+                if predecessor is not None:
+                    resumed_write_state._pending_session_write["compaction_tail_id"] = predecessor
         model_exchange = getattr(compaction_wrapper, "_session_compaction_model_exchange", None)
         if model_exchange is not None:
             resumed_write_state._pending_session_write["compaction_model_exchange"] = {
@@ -1687,10 +1719,29 @@ async def resume_pending_session_write(
                 and wrapper is not None
                 and (not acknowledged or committed)
             ):
+                # Content reconciliation decides whether to append the batch again.
+                # Only the original row can authorize replacing a branch suffix.
+                if isinstance(getattr(session, "_compaction_scope", None), tuple):
+                    original_tail = pending.get("compaction_tail_id")
+                    read_tail = getattr(session, "_compaction_tail_for_generation", None)
+                    if (
+                        original_tail is None
+                        or not callable(read_tail)
+                        or original_tail != read_tail(observed_generation)
+                    ):
+                        observed_generation = None
+                        wrapper._session_compaction_usage_target = None  # type: ignore[attr-defined]
                 wrapper._session_compaction_generation = observed_generation  # type: ignore[attr-defined]
         if append:
             # Keep the checkpoint detached from backend input retention or transformation.
-            await _session_add_items(session, copy.deepcopy(pending["items"]), wrapper=wrapper)
+            tail_id = await _session_add_items(
+                session, copy.deepcopy(pending["items"]), wrapper=wrapper
+            )
+            # Once acknowledged, the appended row replaces the predecessor as proof.
+            if tail_id is None:
+                pending.pop("compaction_tail_id", None)
+            else:
+                pending["compaction_tail_id"] = tail_id
         # Restore evidence from the successful exchange, never from all stored history.
         # A changed history after replacement must not regain compaction ownership.
         model_exchange = pending.get("compaction_model_exchange")

@@ -9,6 +9,49 @@ eval_debug = int(os.environ.get('EVAL_DEBUG','0'))
 strTypes = (bytes,str)
 isPy39 = sys.version_info[:2]>=(3,9)
 isPy313 = sys.version_info[:2]>=(3,13)
+isPy314 = sys.version_info[:2]>=(3,14)
+
+_osfre=re.compile(
+        r'%(?P<m>\([^\)]*\))?'          #optional mapping
+        r'(?P<f>[-#0 +]*)'              #flag characters
+        r'(?P<w>\*|\d*)'                #optional width
+        r'(?:\.(?P<p>\*|\d*)|)'         #optional precision
+        r'(?P<lm>[hlL]?)'               #length modifiers
+        r'(?P<c>[diouxXeEfFgGcrsa])',   #conversion codes
+        re.M)
+
+def _osfcheck(fmt,right):
+    df = isinstance(right,dict)
+    if not df and not isinstance(right,tuple): right = (right,)
+    if isinstance(fmt,bytes): fmt = fmt.decode('latin1')
+    fmt = fmt.replace('%%','')
+    i = 0
+    for m in _osfre.finditer(fmt):
+        #print(f'{fmt=} {m.groupdict()}')
+        name = m.group('m')
+        if name:
+            if not df or name[1:-1] not in right:
+                raise BadCode(f'bad format {fmt}: {name!r} not found in dictionary format')
+        elif df:
+            raise BadCode(f'bad format {fmt}: missing mapping in dictionary format')
+        for g in ('width', 'precision'):
+            v = m.group(g[0])
+            if v=='*':
+                if df: raise BadCode(f'bad format {fmt!r}: * used for {g} value in dictionary format')
+                v = right[i]
+                i += 1
+                if i==len(right): raise BadCode(f'bad format {fmt!r}: * {g} exhausted arguments')
+                if not isinstance(v, int):
+                    raise BadCode(f'bad format {fmt!r}: * {g} {v!r} is not int')
+            if v:
+                try:
+                    r = int(v)
+                except:
+                    raise BadCode(f'bad format {fmt!r}: invalid {g} value')
+                else:
+                    if r>1000:
+                        raise BadCode(f'bad format {fmt!r}: {g} value too large')
+        i += 1
 
 try:
     GenericAlias = types.GenericAlias
@@ -783,12 +826,13 @@ class UntrustedAstTransformer(ast.NodeTransformer):
     def visit_BinOp(self,node):
         node = self.visit_children(node)
         op = node.op
-        if isinstance(op,(ast.Mult,ast.Add,ast.Pow,ast.LShift,ast.RShift)):
+        if isinstance(op,(ast.Mult,ast.Add,ast.Pow,ast.LShift,ast.RShift,ast.Mod)):
             opf = ('__rl_mult__' if isinstance(op,ast.Mult)
                     else '__rl_add__' if isinstance(op,ast.Add)
                     else '__rl_pow__' if isinstance(op,ast.Pow)
                     else '__rl_lshift__' if isinstance(op,ast.LShift)
-                    else '__rl_rshift__')
+                    else '__rl_rshift__' if isinstance(op,ast.RShift)
+                    else '__rl_mod__')
             new_node = ast.Call(
                         func=ast.Name(opf, ast.Load()),
                             args=[node.left, node.right],
@@ -806,7 +850,11 @@ class UntrustedAstTransformer(ast.NodeTransformer):
         self.not_allowed(node)
 
     def not_allowed(self, node):
-        self.error(node, '%s statements are not allowed.'%node.__class__.__name__)
+        self.error(node, f'{node.__class__.__name__} statements are not allowed.')
+
+    @staticmethod
+    def not_allowed_kind(kind):
+        return lambda _self, node: _self.error(node,f'{kind} expressions are not allowed node={node.__class__.__name__}')
 
     def visit_children(self, node):
         """Visit the contents of a node."""
@@ -837,8 +885,7 @@ class UntrustedAstTransformer(ast.NodeTransformer):
     visit_Tuple = visit_children
     visit_Set = visit_children
     visit_Dict = visit_children
-    visit_FormattedValue = visit_children
-    visit_JoinedStr = visit_children
+    visit_FormattedValue = visit_JoinedStr = not_allowed_kind('f/t' if isPy314 else 'f')
     visit_NameConstant = visit_children
     visit_Load = visit_children
     visit_Store = visit_children
@@ -1010,6 +1057,7 @@ class __RL_SAFE_ENV__:
         __rl_builtins__['__rl_pow__'] = self.__rl_pow__
         __rl_builtins__['__rl_lshift__'] = self.__rl_lshift__
         __rl_builtins__['__rl_rshift__'] = self.__rl_rshift__
+        __rl_builtins__['__rl_mod__'] = self.__rl_mod__
         __rl_builtins__['__rl_sd__'] = self.__rl_sd__
         __rl_builtins__['__rl_augAssign__'] = self.__rl_augAssign__
         __rl_builtins__['__rl_getitem__'] = self.__rl_getitem__
@@ -1261,12 +1309,17 @@ class __RL_SAFE_ENV__:
             raise BadCode(f'{a!r}>>{b!r} invalid or too large')
         return a>>b
 
+    def __rl_mod__(self, a, b):
+        if isinstance(a,(str,bytes)): 
+            _osfcheck(a, b)
+        return a % b
+
     def __rl_augAssign__(self,op,v,i):
         if op=='+=': return self.__rl_add__(v,i)
         if op=='-=': return v-i
         if op=='*=': return self.__rl_mult__(v,i)
         if op=='/=': return v/i
-        if op=='%=': return v%i
+        if op=='%=': return self.__rl_mod__(v,i)
         if op=='**=': return self.__rl_pow__(v,i)
         if op=='<<=': return self.__rl_lshift__(v,i)
         if op=='>>=': return self.__rl_rshift__(v,i)
@@ -1376,8 +1429,6 @@ class __rl_safe_eval__:
 
     def __call__(self, expr, g=None, l=None, timeout=None, allowed_magic_methods=None,
               allowed_magic_names=None, mnames=(), excluded_names=None):
-        _loc = inspect.stack()[1]
-        #print(f'+++++ {os.path.basename(_loc[1])}:{_loc[2]} {expr=}')
         if not self.env: self.env = __RL_SAFE_ENV__()
         return self.env.__rl_safe_eval__(expr, g, l, self.mode, timeout=timeout,
             allowed_magic_methods=allowed_magic_methods,

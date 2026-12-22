@@ -51,6 +51,11 @@ from vercel_runtime.headers import (
     set_vercel_headers_from_http_headers,
     strip_internal_headers,
 )
+from vercel_runtime.legacy.workers import (
+    is_worker_service,
+    maybe_bootstrap_worker_service_app,
+    prepare_worker_environment,
+)
 from vercel_runtime.resolver import (
     detect_app_type,
     import_module,
@@ -61,18 +66,13 @@ from vercel_runtime.routing import (
     apply_service_route_prefix_to_target,
     split_request_target,
 )
+from vercel_runtime.subscribers import install_queue_integrations
 from vercel_runtime.utils import read_wsgi_request_body
 from vercel_runtime.wait_until import (
     WaitUntilCollector,
     begin_wait_until,
     finish_wait_until,
     finish_wait_until_async,
-)
-from vercel_runtime.workers import (
-    install_queue_integrations,
-    is_worker_service,
-    maybe_bootstrap_worker_service_app,
-    prepare_worker_environment,
 )
 from vercel_runtime.wsgi_websocket import attach_wsgi_websocket
 

@@ -64,7 +64,6 @@ class MetricsEvent(_message.Message):
     CONTEXT_PAGE_TITLE_FIELD_NUMBER: _builtins.int
     CONTEXT_PAGE_PATH_FIELD_NUMBER: _builtins.int
     CONTEXT_PAGE_REFERRER_FIELD_NUMBER: _builtins.int
-    CONTEXT_PAGE_SEARCH_FIELD_NUMBER: _builtins.int
     CONTEXT_LOCALE_FIELD_NUMBER: _builtins.int
     CONTEXT_USER_AGENT_FIELD_NUMBER: _builtins.int
     LABEL_FIELD_NUMBER: _builtins.int
@@ -98,6 +97,11 @@ class MetricsEvent(_message.Message):
     QUERY_USAGE_FIELD_NUMBER: _builtins.int
     ARROW_BYTES_FIELD_NUMBER: _builtins.int
     RECEIVED_MESSAGES_FIELD_NUMBER: _builtins.int
+    SNOWFLAKE_QUERIES_FIELD_NUMBER: _builtins.int
+    IS_EMBED_FIELD_NUMBER: _builtins.int
+    EMBED_OPTIONS_FIELD_NUMBER: _builtins.int
+    IS_OEMBED_FIELD_NUMBER: _builtins.int
+    PAGE_URL_LENGTH_FIELD_NUMBER: _builtins.int
     event: _builtins.str
     """Common Event Fields:"""
     anonymous_id: _builtins.str
@@ -126,7 +130,6 @@ class MetricsEvent(_message.Message):
     context_page_title: _builtins.str
     context_page_path: _builtins.str
     context_page_referrer: _builtins.str
-    context_page_search: _builtins.str
     context_locale: _builtins.str
     context_user_agent: _builtins.str
     label: _builtins.str
@@ -162,6 +165,20 @@ class MetricsEvent(_message.Message):
     arrow_bytes: _builtins.int
     """58-61 are held for planned rerun-reason and render-timing fields.
     Same as PageProfile.arrow_bytes.
+    """
+    is_embed: _builtins.bool
+    """Whether the app runs inside an iframe, regardless of URL query params.
+    This includes apps shown in a host's wrapper iframe, and differs from
+    `?embed=true` (the embedded display mode).
+    """
+    is_oembed: _builtins.bool
+    """Whether the initial app URL had `?utm_medium=oembed` (value matched
+    case-insensitively).
+    """
+    page_url_length: _builtins.int
+    """Length of the browser's full URL (`window.location.href`, including the
+    query string and fragment, which are not sent otherwise). Tracks how
+    close apps get to browsers' maximum URL length.
     """
     @_builtins.property
     def commands(self) -> _containers.RepeatedCompositeFieldContainer[_PageProfile_pb2.Command]:
@@ -201,6 +218,16 @@ class MetricsEvent(_message.Message):
         because only the browser measures it.
         """
 
+    @_builtins.property
+    def snowflake_queries(self) -> _PageProfile_pb2.SnowflakeQueries:
+        """Same as PageProfile.snowflake_queries."""
+
+    @_builtins.property
+    def embed_options(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Recognized `?embed_options=` values (e.g. "dark_theme"), read from the
+        browser's URL.
+        """
+
     def __init__(
         self,
         *,
@@ -229,7 +256,6 @@ class MetricsEvent(_message.Message):
         context_page_title: _builtins.str = ...,
         context_page_path: _builtins.str = ...,
         context_page_referrer: _builtins.str = ...,
-        context_page_search: _builtins.str = ...,
         context_locale: _builtins.str = ...,
         context_user_agent: _builtins.str = ...,
         label: _builtins.str = ...,
@@ -263,10 +289,15 @@ class MetricsEvent(_message.Message):
         query_usage: _PageProfile_pb2.QueryUsage | None = ...,
         arrow_bytes: _builtins.int | None = ...,
         received_messages: Global___ReceivedMessages | None = ...,
+        snowflake_queries: _PageProfile_pb2.SnowflakeQueries | None = ...,
+        is_embed: _builtins.bool = ...,
+        embed_options: _abc.Iterable[_builtins.str] | None = ...,
+        is_oembed: _builtins.bool = ...,
+        page_url_length: _builtins.int = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "received_messages", b"received_messages", "script_cpu_time", b"script_cpu_time", "server_uptime_seconds", b"server_uptime_seconds"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "received_messages", b"received_messages", "script_cpu_time", b"script_cpu_time", "server_uptime_seconds", b"server_uptime_seconds", "snowflake_queries", b"snowflake_queries"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "active_theme", b"active_theme", "agent_api_usage", b"agent_api_usage", "anonymous_id", b"anonymous_id", "app_id", b"app_id", "arrow_bytes", b"arrow_bytes", "attributions", b"attributions", "branch", b"branch", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "commands", b"commands", "config", b"config", "context_locale", b"context_locale", "context_page_path", b"context_page_path", "context_page_referrer", b"context_page_referrer", "context_page_search", b"context_page_search", "context_page_title", b"context_page_title", "context_page_url", b"context_page_url", "context_user_agent", b"context_user_agent", "creator_id", b"creator_id", "dev", b"dev", "event", b"event", "exec_time", b"exec_time", "has_display", b"has_display", "headless", b"headless", "hosted_at", b"hosted_at", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_fragment_run", b"is_fragment_run", "is_hello", b"is_hello", "is_webdriver", b"is_webdriver", "label", b"label", "machine_id_v3", b"machine_id_v3", "machine_id_v4", b"machine_id_v4", "main_module", b"main_module", "num_pages", b"num_pages", "os", b"os", "owner", b"owner", "page_script_hash", b"page_script_hash", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "prep_time", b"prep_time", "process_cpu_time", b"process_cpu_time", "python_version", b"python_version", "query_usage", b"query_usage", "received_messages", b"received_messages", "repo", b"repo", "report_hash", b"report_hash", "script_cpu_time", b"script_cpu_time", "server_mode", b"server_mode", "server_os", b"server_os", "server_uptime_seconds", b"server_uptime_seconds", "session_id", b"session_id", "source", b"source", "streamlit_version", b"streamlit_version", "surface", b"surface", "timezone", b"timezone", "total_load_time", b"total_load_time", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "active_theme", b"active_theme", "agent_api_usage", b"agent_api_usage", "anonymous_id", b"anonymous_id", "app_id", b"app_id", "arrow_bytes", b"arrow_bytes", "attributions", b"attributions", "branch", b"branch", "browser_info", b"browser_info", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "commands", b"commands", "config", b"config", "context_locale", b"context_locale", "context_page_path", b"context_page_path", "context_page_referrer", b"context_page_referrer", "context_page_title", b"context_page_title", "context_page_url", b"context_page_url", "context_user_agent", b"context_user_agent", "creator_id", b"creator_id", "dev", b"dev", "embed_options", b"embed_options", "event", b"event", "exec_time", b"exec_time", "has_display", b"has_display", "headless", b"headless", "hosted_at", b"hosted_at", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_embed", b"is_embed", "is_fragment_run", b"is_fragment_run", "is_hello", b"is_hello", "is_oembed", b"is_oembed", "is_webdriver", b"is_webdriver", "label", b"label", "machine_id_v3", b"machine_id_v3", "machine_id_v4", b"machine_id_v4", "main_module", b"main_module", "num_pages", b"num_pages", "os", b"os", "owner", b"owner", "page_script_hash", b"page_script_hash", "page_url_length", b"page_url_length", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "prep_time", b"prep_time", "process_cpu_time", b"process_cpu_time", "python_version", b"python_version", "query_usage", b"query_usage", "received_messages", b"received_messages", "repo", b"repo", "report_hash", b"report_hash", "script_cpu_time", b"script_cpu_time", "server_mode", b"server_mode", "server_os", b"server_os", "server_uptime_seconds", b"server_uptime_seconds", "session_id", b"session_id", "snowflake_queries", b"snowflake_queries", "source", b"source", "streamlit_version", b"streamlit_version", "surface", b"surface", "timezone", b"timezone", "total_load_time", b"total_load_time", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__arrow_bytes: _TypeAlias = _typing.Literal["arrow_bytes"]  # noqa: Y015
     _WhichOneofArgType__arrow_bytes: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes"]  # noqa: Y015

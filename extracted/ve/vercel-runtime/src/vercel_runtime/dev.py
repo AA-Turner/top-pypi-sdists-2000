@@ -17,24 +17,26 @@ from vercel_runtime._vendor.uvicorn.config import (
 from vercel_runtime._vendor.werkzeug.serving import run_simple
 from vercel_runtime.crons import bootstrap_cron_service_app, is_cron_service
 from vercel_runtime.headers import is_internal_header
+from vercel_runtime.legacy.workers import (
+    is_worker_service,
+    maybe_bootstrap_worker_service_app,
+    prepare_worker_environment,
+)
 from vercel_runtime.resolver import detect_app_type, import_module, resolve_app
 from vercel_runtime.routing import (
     apply_service_route_prefix_to_asgi_scope,
     strip_service_route_prefix,
+)
+from vercel_runtime.subscribers import (
+    bootstrap_queue_service_app,
+    install_queue_integrations,
+    is_dev_queue_serving,
 )
 from vercel_runtime.wait_until import (
     WaitUntilCollector,
     begin_wait_until,
     finish_wait_until,
     finish_wait_until_async,
-)
-from vercel_runtime.workers import (
-    bootstrap_queue_service_app,
-    install_queue_integrations,
-    is_dev_queue_serving,
-    is_worker_service,
-    maybe_bootstrap_worker_service_app,
-    prepare_worker_environment,
 )
 
 if TYPE_CHECKING:

@@ -1089,7 +1089,7 @@ class Object(ObjectAliasMixin):
         module = self.module
         while module.parent:
             module = module.parent
-        return module  # ty:ignore[invalid-return-type]
+        return module  # ty:ignore[invalid-explicit-return]
 
     @property
     def filepath(self) -> Path | list[Path]:
@@ -1291,7 +1291,7 @@ class Object(ObjectAliasMixin):
         # Name is a member of this object.
         if name in self.members:
             if self.members[name].is_alias:
-                return self.members[name].target_path  # ty:ignore[unresolved-attribute]
+                return self.members[name].target_path  # ty:ignore[missing-union-attribute]
             return self.members[name].path
 
         # Name unknown and no more parent scope, could be a built-in.
@@ -1565,7 +1565,7 @@ class Alias(ObjectAliasMixin):
 
         See also: [`canonical_path`][griffe.Alias.canonical_path].
         """
-        return f"{self.parent.path}.{self.name}"  # ty:ignore[unresolved-attribute]
+        return f"{self.parent.path}.{self.name}"  # ty:ignore[missing-union-attribute]
 
     @property
     def public(self) -> bool | None:
@@ -1575,7 +1575,7 @@ class Alias(ObjectAliasMixin):
             return self._public
         # For inherited members, return original member's visibility.
         if self.inherited:
-            return self.final_target.public
+            return self.target.public
         # Last case, none.
         return None
 
@@ -1591,7 +1591,7 @@ class Alias(ObjectAliasMixin):
     def modules_collection(self) -> ModulesCollection:
         """The modules collection attached to the alias parents."""
         # No need to forward to the target.
-        return self.parent.modules_collection  # ty:ignore[unresolved-attribute]
+        return self.parent.modules_collection  # ty:ignore[missing-union-attribute]
 
     @property
     def members(self) -> dict[str, Object | Alias]:
@@ -1657,6 +1657,19 @@ class Alias(ObjectAliasMixin):
     # The following methods and properties exist on the target(s).
     # We first try to reach the final target, triggering alias resolution errors
     # and cyclic aliases errors early. We avoid recursing in the alias chain.
+
+    def set_member(self, key: str | Sequence[str], value: Object | Alias) -> None:
+        """Set a member on the final target with its name or path.
+
+        This method is part of the producer API:
+        you can use it safely while building Griffe trees
+        (for example in Griffe extensions).
+
+        Parameters:
+            key: The name or path of the member.
+            value: The member.
+        """
+        self.final_target.set_member(key, value)
 
     @property
     def git_info(self) -> GitInfo | None:
@@ -2089,7 +2102,7 @@ class Alias(ObjectAliasMixin):
 
     @property
     def parameters(self) -> Parameters:
-        """The parameters of the current function or `__init__` method for classes.
+        """The parameters of the current function or class constructor.
 
         This property can fetch inherited members,
         and therefore is part of the consumer API:
@@ -2176,7 +2189,7 @@ class Alias(ObjectAliasMixin):
         """
         if not self.resolved:
             self.resolve_target()
-        return self._target  # ty:ignore[invalid-return-type]
+        return self._target  # ty:ignore[invalid-explicit-return]
 
     @target.setter
     def target(self, value: Object | Alias) -> None:
@@ -2210,8 +2223,8 @@ class Alias(ObjectAliasMixin):
             if target.path in paths_seen:
                 raise CyclicAliasError([*paths_seen, target.path])
             paths_seen[target.path] = None
-            target = target.target  # ty:ignore[unresolved-attribute]
-        return target  # ty:ignore[invalid-return-type]
+            target = target.target  # ty:ignore[missing-union-attribute]
+        return target  # ty:ignore[invalid-explicit-return]
 
     def resolve_target(self) -> None:
         """Resolve the target.
@@ -2264,7 +2277,7 @@ class Alias(ObjectAliasMixin):
 
     def _update_target_aliases(self) -> None:
         with suppress(AttributeError, AliasResolutionError, CyclicAliasError):
-            self._target.aliases[self.path] = self  # ty:ignore[unresolved-attribute]
+            self._target.aliases[self.path] = self  # ty:ignore[missing-union-attribute]
 
     @property
     def resolved(self) -> bool:
@@ -2371,7 +2384,7 @@ class Module(Object):
         return (
             "annotations" in self.members
             and self.members["annotations"].is_alias
-            and self.members["annotations"].target_path == "__future__.annotations"  # ty:ignore[unresolved-attribute]
+            and self.members["annotations"].target_path == "__future__.annotations"  # ty:ignore[missing-union-attribute]
         )
 
     @property
@@ -2495,19 +2508,29 @@ class Class(Object):
 
     @property
     def parameters(self) -> Parameters:
-        """The parameters of this class' `__init__` method, if any.
+        """The parameters of this class' `__init__` method, or `__new__` if absent.
+
+        Inherited methods are considered, with `__init__` taking precedence over `__new__`.
 
         This property fetches inherited members,
         and therefore is part of the consumer API:
         do not use when producing Griffe trees!
         """
-        try:
-            return self.all_members["__init__"].parameters  # ty:ignore[unresolved-attribute]
-        except KeyError:
-            return Parameters()
+        all_members = self.all_members
+        # Ideally, `__new__` would get precedence over `__init__` to match runtime behavior,
+        # but we do the opposite for backward compatibility, as well as supporting the case
+        # where users define a catch-all `__new__(cls, *args, **kwargs)`
+        # and an `__init__` method with actual parameters.
+        # We're OK to reconsider given users feedback.
+        for method_name in ("__init__", "__new__"):
+            if method_name in all_members:
+                return all_members[method_name].parameters  # ty:ignore[missing-union-attribute]
+        return Parameters()
 
     def signature(self, *, return_type: bool = False, name: str | None = None) -> str:
         """Construct the class signature.
+
+        Use `__init__`, or `__new__` if absent, including inherited methods.
 
         Parameters:
             return_type: Whether to include the return type in the signature.
@@ -2517,10 +2540,11 @@ class Class(Object):
             A string representation of the class signature.
         """
         all_members = self.all_members
-        if "__init__" in all_members:
-            init = all_members["__init__"]
-            if isinstance(init, Function):
-                return init.signature(return_type=return_type, name=name or self.name)
+        # See comment in the `parameters` property regarding precedence of  `__init__` over `__new__`.
+        for method_name in ("__init__", "__new__"):
+            constructor = all_members.get(method_name)
+            if isinstance(constructor, (Function, Alias)) and constructor.is_function:
+                return constructor.signature(return_type=return_type, name=name or self.name)
         return ""
 
     @property

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: streamlit
-Version: 1.68.0
+Version: 1.69.0
 Summary: The agent-native framework for data apps and dashboards
 Author-email: Snowflake Inc <hello@streamlit.io>
 License-Expression: Apache-2.0
@@ -45,7 +45,7 @@ Requires-Dist: anyio<5,>=4.0.0
 Requires-Dist: python-multipart<1,>=0.0.10
 Requires-Dist: websockets<18,>=12.0.0
 Requires-Dist: itsdangerous<3,>=2.1.2
-Requires-Dist: watchdog<8,>=2.1.5; platform_system != "Darwin"
+Requires-Dist: watchdog<8,>=2.2.0; sys_platform != "emscripten"
 Provides-Extra: snowflake
 Requires-Dist: snowflake-snowpark-python[modin]>=1.17.0; extra == "snowflake"
 Requires-Dist: snowflake-connector-python>=3.3.0; extra == "snowflake"
@@ -58,13 +58,11 @@ Provides-Extra: charts
 Requires-Dist: matplotlib>=3.0.0; extra == "charts"
 Requires-Dist: graphviz>=0.19.0; extra == "charts"
 Requires-Dist: plotly>=4.0.0; extra == "charts"
-Requires-Dist: orjson>=3.5.0; extra == "charts"
 Provides-Extra: sql
 Requires-Dist: SQLAlchemy>=2.0.0; extra == "sql"
 Provides-Extra: performance
-Requires-Dist: httptools>=0.6.3; extra == "performance"
-Requires-Dist: orjson>=3.5.0; extra == "performance"
-Requires-Dist: uvloop>=0.15.2; (sys_platform != "win32" and sys_platform != "cygwin" and platform_python_implementation != "PyPy") and extra == "performance"
+Requires-Dist: httptools>=0.6.3; sys_platform != "emscripten" and extra == "performance"
+Requires-Dist: uvloop>=0.15.2; (sys_platform != "win32" and sys_platform != "cygwin" and sys_platform != "emscripten" and platform_python_implementation != "PyPy") and extra == "performance"
 Provides-Extra: all
 Requires-Dist: streamlit[auth,charts,pdf,performance,snowflake,sql]; extra == "all"
 Requires-Dist: rich>=11.0.0; extra == "all"
@@ -236,9 +234,9 @@ Python, and the plumbing is our job. See
   in [Streamlit for agents](https://streamlit.io/agents).
 - **Enterprise-ready.** Sign-in is built in (`st.login`), and security scans run on every
   change, with fixes in regular releases. Streamlit targets WCAG 2.2 Level A and AA for its
-  commands and default themes, and publishes an
-  [ongoing audit](https://github.com/streamlit/streamlit/blob/develop/wiki/accessibility-wcag.md),
-  known gaps included. Run it in your own cloud, on
+  commands and default themes, and tracks its progress in an
+  [open accessibility audit](https://github.com/streamlit/streamlit/blob/develop/wiki/accessibility-wcag.md).
+  Run it in your own cloud, on
   [Community Cloud](https://streamlit.io/cloud), or natively
   [inside Snowflake](https://docs.streamlit.io/deploy/snowflake). More in
   [Streamlit for the enterprise](https://streamlit.io/enterprise).
@@ -270,6 +268,7 @@ Thanks for your interest in helping improve Streamlit!
 We have paused accepting pull requests from outside the Streamlit maintainer team. You can still
 make a valuable contribution by [reporting bugs](https://github.com/streamlit/streamlit/issues/new?template=bug_report.yml),
 [requesting features](https://github.com/streamlit/streamlit/issues/new?template=feature_request.yml),
+[suggesting documentation improvements](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml),
 [improving or upvoting existing issues](https://github.com/streamlit/streamlit/issues?q=is%3Aissue%20state%3Aopen%20sort%3Areactions-%2B1-desc),
 [commenting on open specs](https://github.com/streamlit/streamlit/issues?q=state%3Aopen%20label%3Achange%3Aspec), creating
 [custom components](https://docs.streamlit.io/develop/concepts/custom-components/components-v2),

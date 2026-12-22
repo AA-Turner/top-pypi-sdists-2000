@@ -7,14 +7,16 @@ from typing import Any, Dict, List, Optional, Union, overload
 
 import numpy as np
 import pytest
+from hypothesis import assume
 from sklearn.datasets import make_regression
 
 import xgboost.testing as tm
 
 from ..callback import TrainingCallback
-from ..compat import import_cupy
+from ..compat import import_cudf, import_cupy
 from ..core import (
     Booster,
+    CustomObj,
     DataIter,
     DMatrix,
     ExtMemQuantileDMatrix,
@@ -57,6 +59,101 @@ def get_basescore(
 
 
 # pylint: disable=too-many-locals
+def check_base_weights(
+    params: Dict[str, Any],
+    data: DMatrix,
+    obj: Optional[CustomObj] = None,
+) -> None:
+    """Check unscaled base weights and eta-scaled scalar or vector prediction leaves."""
+    params = {**params, "base_score": 0.0, "max_depth": 2}
+
+    def trees(booster: Booster) -> list[dict]:
+        model = json.loads(booster.save_raw(raw_format="json"))
+        return model["learner"]["gradient_booster"]["model"]["trees"]
+
+    for is_stump, num_parallel_tree in ((False, 1), (True, 1), (False, 2)):
+        params.update(
+            learning_rate=1.0,
+            num_parallel_tree=1,
+            min_split_loss=1e20 if is_stump else 0.0,
+        )
+        ref = train(params, data, num_boost_round=1, obj=obj)
+        ref_tree = trees(ref)[0]
+        ref_prediction = ref.predict(data)
+        assert (ref_tree["left_children"][0] == -1) == is_stump
+        if not is_stump:
+            assert len(ref_tree["left_children"]) > 3
+
+        params["num_parallel_tree"] = num_parallel_tree
+        for learning_rate in (0.0, 2.0):
+            params["learning_rate"] = learning_rate
+            booster = train(params, data, num_boost_round=1, obj=obj)
+            model_trees = trees(booster)
+            assert len(model_trees) == num_parallel_tree
+            for tree in model_trees:
+                np.testing.assert_equal(tree["base_weights"], ref_tree["base_weights"])
+            np.testing.assert_allclose(
+                booster.predict(data), ref_prediction * learning_rate, rtol=1e-6
+            )
+
+
+def check_split_gain_extremes(
+    device: Device, multi_strategy: str, tree_method: str = "hist"
+) -> None:
+    """Check tiny gains and small improvements to large parent scores."""
+    params = {
+        "tree_method": tree_method,
+        "device": device,
+        "multi_strategy": multi_strategy,
+        "reg_lambda": 0,
+        "eta": 1,
+    }
+
+    # Tiny gains should still separate the four groups. Each group has constant labels.
+    labels = np.repeat(np.arange(4, dtype=np.float32) * 1e-8, 32)
+    if multi_strategy == "multi_output_tree":
+        labels = np.column_stack((labels, -labels))
+    data = DMatrix(np.arange(len(labels)).reshape(-1, 1), label=labels)
+    grow_params = (
+        {"grow_policy": "lossguide", "max_depth": 0, "max_leaves": 128}
+        if tree_method == "hist"
+        else {}
+    )
+    model = train({**params, **grow_params}, data, num_boost_round=1)
+    np.testing.assert_array_equal(model.predict(data), labels)
+    assert np.unique(model.predict(data, pred_leaf=True)).size == 4
+
+    # Each target gains 2 from splitting a parent with a score of 8,388,608.
+    params["base_score"] = 0
+    labels = np.array([[2047, -2047], [2049, -2049]], dtype=np.float32)
+    data = DMatrix(np.array([[0], [1]]), label=labels)
+    model = train(params, data, num_boost_round=1)
+    np.testing.assert_array_equal(model.predict(data), labels)
+
+    # Constant labels can yield apparent gains from float rounding or summation across
+    # targets.
+    for n_rows, label in [(5, 4097), (24, 0.1)]:
+        labels = np.full((n_rows, 2), label, dtype=np.float32)
+        data = DMatrix(np.arange(n_rows).reshape(-1, 1), label=labels)
+        model = train(params, data, num_boost_round=1)
+        assert (model.predict(data, pred_leaf=True) == 0).all()
+
+
+def check_scalar_base_weights(
+    tree_method: str, device: Device, categorical: bool
+) -> None:
+    """Run the shared eta checks for scalar tree builders."""
+    features = np.repeat(np.arange(4, dtype=np.float32), 4).reshape(-1, 1)
+    labels = 2 * features[:, 0] + 1
+    data = DMatrix(features, labels, feature_types=["c" if categorical else "q"])
+    params = {
+        "tree_method": tree_method,
+        "device": device,
+        "max_cat_to_onehot": 1,
+    }
+    check_base_weights(params, data)
+
+
 def check_quantile_loss(tree_method: str, weighted: bool, device: Device) -> None:
     """Test for quantile loss."""
     from sklearn.metrics import mean_pinball_loss
@@ -362,7 +459,7 @@ def check_get_quantile_cut_device(tree_method: str, use_cupy: bool) -> None:
         n_samples, n_features, n_categories, onehot=False, sparsity=0.8
     )
     if use_cupy:
-        import cudf
+        cudf = import_cudf()
 
         cp = import_cupy()
 
@@ -689,7 +786,9 @@ def run_invalid_category(tree_method: str, device: Device) -> None:
         train({"tree_method": tree_method, "device": device}, Xy)
 
     # mixed positive and negative values
-    X = rng.normal(loc=0, scale=1, size=1000).reshape(100, 10)  # type: ignore[assignment]
+    X = rng.normal(loc=0, scale=1, size=1000).reshape(  # type: ignore[assignment]
+        100, 10
+    )
     y = rng.normal(loc=0, scale=1, size=100)
 
     Xy = DMatrix(X, y, feature_types=["c"] * 10)
@@ -708,6 +807,9 @@ def train_result(
     param: Dict[str, Any], dmat: DMatrix, num_rounds: int
 ) -> Dict[str, Any]:
     """Get training result from parameters and data."""
+    # A single leaf can move the smooth L1 prediction away from the median.
+    if param.get("max_leaves") == 1:
+        assume(param.get("objective") != "reg:absoluteerror")
     result: Dict[str, Any] = {}
     booster = train(
         param,

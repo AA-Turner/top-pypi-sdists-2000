@@ -19,17 +19,24 @@ except ImportError:
     )
     sys.exit(1)
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from PIL.Image import Image as PILImage
 from pymatting.alpha.estimate_alpha_cf import estimate_alpha_cf
 from pymatting.foreground.estimate_foreground_ml import estimate_foreground_ml
 from pymatting.util.util import stack_images
 from scipy.ndimage import binary_erosion, gaussian_filter, grey_opening
 
+from .image_formats import (
+    HEIF_MISSING_MESSAGE,
+    is_heif_bytes,
+    register_heif_support,
+)
 from .matting import vitmatte_alpha
 from .session_factory import new_session
 from .sessions import sessions, sessions_names, sessions_names_downloadable
 from .sessions.base import BaseSession
+
+register_heif_support()
 
 ort.set_default_logger_severity(3)
 
@@ -324,7 +331,13 @@ def remove(
         img = cast(PILImage, Image.fromarray(data))
     elif isinstance(data, bytes) or force_return_bytes:
         return_type = ReturnType.BYTES
-        img = cast(PILImage, Image.open(io.BytesIO(cast(bytes, data))))
+        raw_bytes = cast(bytes, data)
+        try:
+            img = cast(PILImage, Image.open(io.BytesIO(raw_bytes)))
+        except UnidentifiedImageError as exc:
+            if not register_heif_support() and is_heif_bytes(raw_bytes):
+                raise UnidentifiedImageError(HEIF_MISSING_MESSAGE) from exc
+            raise
     else:
         raise ValueError(
             "Input type {} is not supported. Try using force_return_bytes=True to force python bytes output".format(
@@ -354,6 +367,10 @@ def remove(
         img.mode == "I" and source_format == "PPM"
     ):
         img = Image.fromarray((np.asarray(img) >> 8).astype(np.uint8))
+    elif img.mode == "La":
+        # Pillow cannot convert premultiplied grayscale directly to the RGB
+        # input used by the session or the RGBA output used by the cutout.
+        img = img.convert("LA")
 
     if session is None:
         session = new_session("bria-rmbg", *args, **kwargs)
@@ -418,6 +435,13 @@ def remove(
 
     if bgcolor is not None and not only_mask:
         cutout = apply_background_color(cutout, bgcolor)
+
+    # Keep the color profile: without it, viewers read the pixels of a Display P3
+    # or Adobe RGB photo as sRGB and show the wrong colors. A gray or CMYK profile
+    # does not describe the RGBA cutout, and a mask has no color.
+    icc_profile = original.info.get("icc_profile")
+    if icc_profile and not only_mask and original.mode in ("RGB", "RGBA", "P"):
+        cutout.info["icc_profile"] = icc_profile
 
     if ReturnType.PILLOW == return_type:
         return cutout

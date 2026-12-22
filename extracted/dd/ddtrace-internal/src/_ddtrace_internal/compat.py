@@ -16,6 +16,7 @@ import wrapt
 
 
 __all__ = [
+    "ensure_text",  # port-deviation: exported for datadog-profiling's tag formatting
     "maybe_stringify",
     "MAX_PY",
     "NEXT_MAX_PY",

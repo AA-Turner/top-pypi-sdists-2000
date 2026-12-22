@@ -20,6 +20,14 @@ from ..result import RunResultStreaming
 from ..run_context import RunContextWrapper, TContext
 from ..tracing import Span, SpanError, guardrail_span
 from ..util import _error_tracing
+from .run_cancellation import (
+    _cancel_and_drain_turn_tasks,
+    _close_tool_results,
+    _create_callback_task,
+    _current_owner,
+    _start_if_active,
+    _stop_task,
+)
 from .run_steps import QueueCompleteSentinel
 
 __all__ = [
@@ -37,7 +45,8 @@ class _InputGuardrailToolGate:
     should_cancel: Callable[[], bool] | None = None
     rejection: InputGuardrailResult | None = None
     task: asyncio.Task[Any] | None = None
-    parent: _InputGuardrailToolGate | None = None
+    awaited_parent: _InputGuardrailToolGate | None = None
+    enclosing: _InputGuardrailToolGate | None = None
     cancel_tools: set[Callable[[], None]] = field(default_factory=set)
 
 
@@ -67,7 +76,7 @@ async def agent_tool_input_guardrails() -> AsyncIterator[None]:
 
 async def wait_for_parent_input_guardrails() -> None:
     gate = _input_guardrail_tool_gate.get()
-    parent = gate.parent if gate is not None else None
+    parent = gate.awaited_parent if gate is not None else None
     if parent is not None and parent.task is not None:
         # The parent owns cancellation of its check, even when the child stops first.
         await asyncio.shield(parent.task)
@@ -78,10 +87,20 @@ async def wait_for_parent_input_guardrails() -> None:
 @contextmanager
 def input_guardrail_tool_gate_scope(
     should_cancel: Callable[[], bool] | None = None,
+    *,
+    checking: bool = False,
 ) -> Iterator[None]:
-    """Keep rejection and tool cancellation local to one Runner invocation."""
-    # Only the delegated run waits. Its input guardrails can run their own validator agents.
-    gate = _InputGuardrailToolGate(should_cancel=should_cancel, parent=_agent_tool_parent.get())
+    """Own the current verdict and tool cancellations without losing an enclosing veto."""
+    gate = _InputGuardrailToolGate(
+        should_cancel=should_cancel, awaited_parent=_agent_tool_parent.get()
+    )
+    current = _input_guardrail_tool_gate.get()
+    if checking:
+        # A validator skips its own verdict but remains subject to enclosing runs.
+        gate.enclosing = current.enclosing if current is not None else None
+    elif (owner := _current_owner()) is not None and owner.follows_parent_verdict:
+        # Only an agent tool waits for its parent. Other owned callbacks observe a live veto.
+        gate.enclosing = current
     parent_token = _agent_tool_parent.set(None)
     token = _input_guardrail_tool_gate.set(gate)
     try:
@@ -97,14 +116,23 @@ def _reject_input_guardrail_tools(result: InputGuardrailResult) -> None:
         if gate.should_cancel is not None and not gate.should_cancel():
             return
         gate.rejection = result
+        _close_tool_results()
         for cancel in tuple(gate.cancel_tools):
             cancel()
 
 
-def raise_if_input_guardrail_rejected() -> None:
+def input_guardrail_rejection(*, enclosing_only: bool = False) -> InputGuardrailResult | None:
     gate = _input_guardrail_tool_gate.get()
-    if gate is not None and gate.rejection is not None:
-        raise InputGuardrailTripwireTriggered(gate.rejection)
+    if enclosing_only and gate is not None:
+        gate = gate.enclosing
+    while gate is not None and gate.rejection is None:
+        gate = gate.enclosing
+    return gate.rejection if gate is not None else None
+
+
+def raise_if_input_guardrail_rejected(*, enclosing_only: bool = False) -> None:
+    if (rejection := input_guardrail_rejection(enclosing_only=enclosing_only)) is not None:
+        raise InputGuardrailTripwireTriggered(rejection)
 
 
 @contextmanager
@@ -126,8 +154,10 @@ async def run_single_input_guardrail(
     input: str | list[TResponseInputItem],
     context: RunContextWrapper[TContext],
 ) -> InputGuardrailResult:
-    # A validator called as a tool by this check must not wait for its own verdict.
-    with input_guardrail_tool_gate_scope(), guardrail_span(guardrail.get_name()) as span_guardrail:
+    with (
+        input_guardrail_tool_gate_scope(checking=True),
+        guardrail_span(guardrail.get_name()) as span_guardrail,
+    ):
         result = await guardrail.run(agent, input, context)
         span_guardrail.span_data.triggered = result.output.tripwire_triggered
         return result
@@ -162,6 +192,20 @@ def _unreported_guardrail_results(
     return missing
 
 
+def _input_guardrail_tasks(
+    agent: Agent[Any],
+    guardrails: list[InputGuardrail[TContext]],
+    input: str | list[TResponseInputItem],
+    context: RunContextWrapper[TContext],
+) -> list[asyncio.Task[InputGuardrailResult]]:
+    return [
+        _create_callback_task(
+            _start_if_active(run_single_input_guardrail, agent, guardrail, input, context)
+        )
+        for guardrail in guardrails
+    ]
+
+
 async def run_input_guardrails_with_queue(
     agent: Agent[Any],
     guardrails: list[InputGuardrail[TContext]],
@@ -175,13 +219,24 @@ async def run_input_guardrails_with_queue(
     """Run guardrails concurrently and stream results into the queue."""
     queue = streamed_result._input_guardrail_queue
 
-    guardrail_tasks = [
-        asyncio.create_task(run_single_input_guardrail(agent, guardrail, input, context))
-        for guardrail in guardrails
-    ]
+    guardrail_tasks = _input_guardrail_tasks(agent, guardrails, input, context)
+
+    def record_completed_siblings() -> None:
+        streamed_result.input_guardrail_results = (
+            streamed_result.input_guardrail_results
+            + _unreported_guardrail_results(
+                guardrail_tasks, streamed_result.input_guardrail_results
+            )
+        )
+
     try:
         for done in asyncio.as_completed(guardrail_tasks):
-            result = await done
+            try:
+                result = await done
+            except Exception:
+                # Report completed siblings without queuing a tripwire that could mask the error.
+                record_completed_siblings()
+                raise
             # Publish into the runner-owned accumulator as each guardrail completes, so no exit
             # path can omit results that already finished. This mirrors how the non-streamed
             # `run_input_guardrails` records into its caller-owned sink.
@@ -189,18 +244,11 @@ async def run_input_guardrails_with_queue(
                 result
             ]
             if result.output.tripwire_triggered:
-                streamed_result.input_guardrail_results = (
-                    streamed_result.input_guardrail_results
-                    + _unreported_guardrail_results(
-                        guardrail_tasks, streamed_result.input_guardrail_results
-                    )
-                )
+                record_completed_siblings()
                 streamed_result._triggered_input_guardrail_result = result
                 _reject_input_guardrail_tools(result)
                 queue.put_nowait(result)
-                for t in guardrail_tasks:
-                    t.cancel()
-                await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+                await _cancel_and_drain_turn_tasks(*guardrail_tasks)
                 span_error = SpanError(
                     message="Guardrail tripwire triggered",
                     data={
@@ -220,10 +268,7 @@ async def run_input_guardrails_with_queue(
             if completes_initial_input:
                 streamed_result._initial_input_guardrails_pending = False
     except BaseException as error:
-        for t in guardrail_tasks:
-            if not t.done():
-                t.cancel()
-        await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+        await _cancel_and_drain_turn_tasks(*guardrail_tasks)
         if (
             isinstance(error, Exception)
             and asyncio.current_task() is not streamed_result._input_guardrails_task
@@ -236,7 +281,7 @@ async def run_input_guardrails_with_queue(
             and not streamed_result._tool_error_selected
         ):
             if streamed_result.run_loop_task and not streamed_result.run_loop_task.done():
-                streamed_result.run_loop_task.cancel()
+                streamed_result._request_stop(streamed_result.run_loop_task)
             streamed_result._event_queue.put_nowait(QueueCompleteSentinel())
         raise
 
@@ -257,10 +302,7 @@ async def run_input_guardrails(
     if not guardrails:
         return []
 
-    guardrail_tasks = [
-        asyncio.create_task(run_single_input_guardrail(agent, guardrail, input, context))
-        for guardrail in guardrails
-    ]
+    guardrail_tasks = _input_guardrail_tasks(agent, guardrails, input, context)
 
     guardrail_results: list[InputGuardrailResult] = []
 
@@ -271,15 +313,18 @@ async def run_input_guardrails(
 
     try:
         for done in asyncio.as_completed(guardrail_tasks):
-            result = await done
+            try:
+                result = await done
+            except Exception:
+                for sibling in _unreported_guardrail_results(guardrail_tasks, guardrail_results):
+                    record(sibling)
+                raise
             if result.output.tripwire_triggered:
                 record(result)
                 _reject_input_guardrail_tools(result)
                 for sibling in _unreported_guardrail_results(guardrail_tasks, guardrail_results):
                     record(sibling)
-                for t in guardrail_tasks:
-                    t.cancel()
-                await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+                await _cancel_and_drain_turn_tasks(*guardrail_tasks)
                 _error_tracing.attach_error_to_current_span(
                     SpanError(
                         message="Guardrail tripwire triggered",
@@ -291,10 +336,7 @@ async def run_input_guardrails(
     except BaseException:
         # On any error (including a guardrail raising or the caller being cancelled),
         # cancel and await siblings so they don't leak past this function's return.
-        for t in guardrail_tasks:
-            if not t.done():
-                t.cancel()
-        await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+        await _cancel_and_drain_turn_tasks(*guardrail_tasks)
         raise
 
     return guardrail_results
@@ -306,6 +348,8 @@ async def run_output_guardrails(
     agent_output: Any,
     context: RunContextWrapper[TContext],
     results_sink: list[OutputGuardrailResult] | None = None,
+    *,
+    unreported_results: list[OutputGuardrailResult] | None = None,
 ) -> list[OutputGuardrailResult]:
     """Run output guardrails in parallel and raise on tripwires.
 
@@ -317,7 +361,9 @@ async def run_output_guardrails(
         return []
 
     guardrail_tasks = [
-        asyncio.create_task(run_single_output_guardrail(guardrail, agent, agent_output, context))
+        _create_callback_task(
+            _start_if_active(run_single_output_guardrail, guardrail, agent, agent_output, context)
+        )
         for guardrail in guardrails
     ]
 
@@ -335,9 +381,7 @@ async def run_output_guardrails(
                 record(result)
                 for sibling in _unreported_guardrail_results(guardrail_tasks, guardrail_results):
                     record(sibling)
-                for t in guardrail_tasks:
-                    t.cancel()
-                await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+                await _cancel_and_drain_turn_tasks(*guardrail_tasks)
                 _error_tracing.attach_error_to_current_span(
                     SpanError(
                         message="Guardrail tripwire triggered",
@@ -347,12 +391,15 @@ async def run_output_guardrails(
                 raise OutputGuardrailTripwireTriggered(result)
             record(result)
     except BaseException:
-        # On any error (including a guardrail raising or the caller being cancelled),
-        # cancel and await siblings so they don't leak past this function's return.
-        for t in guardrail_tasks:
-            if not t.done():
-                t.cancel()
-        await asyncio.gather(*guardrail_tasks, return_exceptions=True)
+        try:
+            await _cancel_and_drain_turn_tasks(*guardrail_tasks)
+        finally:
+            # A guardrail can return a blocking verdict while handling cancellation.
+            # Keep unreported verdicts private even if the drain re-raises cancellation.
+            if unreported_results is not None:
+                unreported_results.extend(
+                    _unreported_guardrail_results(guardrail_tasks, guardrail_results)
+                )
         raise
 
     return guardrail_results
@@ -373,7 +420,7 @@ async def input_guardrail_tripwire_triggered_for_stream(
         try:
             await asyncio.wait((task,))
         except asyncio.CancelledError:
-            task.cancel()
+            _stop_task(task)
             raise
         if not ignore_cancelled or not task.cancelled():
             task.result()

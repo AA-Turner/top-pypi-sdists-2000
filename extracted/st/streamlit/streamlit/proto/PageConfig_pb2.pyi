@@ -165,10 +165,17 @@ class PageConfig(_message.Message):
     INITIAL_SIDEBAR_STATE_FIELD_NUMBER: _builtins.int
     MENU_ITEMS_FIELD_NUMBER: _builtins.int
     INITIAL_SIDEBAR_WIDTH_FIELD_NUMBER: _builtins.int
+    RUN_EVERY_FIELD_NUMBER: _builtins.int
     title: _builtins.str
     favicon: _builtins.str
     layout: Global___PageConfig.Layout.ValueType
     initial_sidebar_state: Global___PageConfig.SidebarState.ValueType
+    run_every: _builtins.float
+    """Interval in seconds for automatic full-page reruns.
+    Unset: omitted in this set_page_config call (inherit current setting).
+    0: explicitly disabled (run_every=None).
+    >= 1: rerun interval in seconds.
+    """
     @_builtins.property
     def menu_items(self) -> Global___PageConfig.MenuItems: ...
     @_builtins.property
@@ -182,13 +189,19 @@ class PageConfig(_message.Message):
         initial_sidebar_state: Global___PageConfig.SidebarState.ValueType = ...,
         menu_items: Global___PageConfig.MenuItems | None = ...,
         initial_sidebar_width: Global___PageConfig.SidebarWidthConfig | None = ...,
+        run_every: _builtins.float | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_initial_sidebar_width", b"_initial_sidebar_width", "initial_sidebar_width", b"initial_sidebar_width", "menu_items", b"menu_items"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_initial_sidebar_width", b"_initial_sidebar_width", "_run_every", b"_run_every", "initial_sidebar_width", b"initial_sidebar_width", "menu_items", b"menu_items", "run_every", b"run_every"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_initial_sidebar_width", b"_initial_sidebar_width", "favicon", b"favicon", "initial_sidebar_state", b"initial_sidebar_state", "initial_sidebar_width", b"initial_sidebar_width", "layout", b"layout", "menu_items", b"menu_items", "title", b"title"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_initial_sidebar_width", b"_initial_sidebar_width", "_run_every", b"_run_every", "favicon", b"favicon", "initial_sidebar_state", b"initial_sidebar_state", "initial_sidebar_width", b"initial_sidebar_width", "layout", b"layout", "menu_items", b"menu_items", "run_every", b"run_every", "title", b"title"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__initial_sidebar_width: _TypeAlias = _typing.Literal["initial_sidebar_width"]  # noqa: Y015
     _WhichOneofArgType__initial_sidebar_width: _TypeAlias = _typing.Literal["_initial_sidebar_width", b"_initial_sidebar_width"]  # noqa: Y015
+    _WhichOneofReturnType__run_every: _TypeAlias = _typing.Literal["run_every"]  # noqa: Y015
+    _WhichOneofArgType__run_every: _TypeAlias = _typing.Literal["_run_every", b"_run_every"]  # noqa: Y015
+    @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__initial_sidebar_width) -> _WhichOneofReturnType__initial_sidebar_width | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__run_every) -> _WhichOneofReturnType__run_every | None: ...
 
 Global___PageConfig: _TypeAlias = PageConfig  # noqa: Y015

@@ -1,4 +1,7 @@
+from typing import Any
+
 from authlib.common.errors import AuthlibHTTPError
+from authlib.common.errors import OAuthError
 from authlib.common.urls import add_params_to_uri
 
 
@@ -20,16 +23,26 @@ def invalid_error_characters(text: str) -> list[str]:
     ]
 
 
+def quoted_string(value: object) -> str:
+    """Return the value as a quoted-string, for an auth-param of a
+    WWW-Authenticate header.
+
+    :rfc:`9110#section-5.6.4`
+    """
+    escaped = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 class OAuth2Error(AuthlibHTTPError):
     def __init__(
         self,
-        description=None,
-        uri=None,
-        status_code=None,
-        state=None,
-        redirect_uri=None,
-        redirect_fragment=False,
-        error=None,
+        description: str | None = None,
+        uri: str | None = None,
+        status_code: int | None = None,
+        state: str | None = None,
+        redirect_uri: str | None = None,
+        redirect_fragment: bool = False,
+        error: str | None = None,
     ):
         # Human-readable ASCII [USASCII] text providing
         # additional information, used to assist the client developer in
@@ -46,17 +59,26 @@ class OAuth2Error(AuthlibHTTPError):
         self.state = state
         self.redirect_uri = redirect_uri
         self.redirect_fragment = redirect_fragment
+        self.response_mode: str | None = None
 
-    def get_body(self):
+    def get_body(self) -> list[tuple[str, Any]]:
         """Get a list of body."""
         error = super().get_body()
         if self.state:
             error.append(("state", self.state))
         return error
 
-    def __call__(self, uri=None):
+    def __call__(
+        self, uri: str | None = None
+    ) -> tuple[int, dict[str, Any] | str, list[tuple[str, str]]]:
         if self.redirect_uri:
             params = self.get_body()
             loc = add_params_to_uri(self.redirect_uri, params, self.redirect_fragment)
-            return 302, "", [("Location", loc)]
+            return 303, "", [("Location", loc)]
         return super().__call__(uri=uri)
+
+
+class MissingTokenError(OAuthError):
+    """Raised when the client has no token."""
+
+    error = "missing_token"

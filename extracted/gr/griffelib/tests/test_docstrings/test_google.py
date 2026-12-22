@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from griffe import (
+    Alias,
     Attribute,
     Class,
     Docstring,
@@ -31,6 +32,7 @@ from griffe import (
     DocstringReturn,
     DocstringSectionKind,
     DocstringYield,
+    ExprCall,
     ExprName,
     Function,
     Module,
@@ -237,6 +239,48 @@ def test_starting_item_description_on_new_line(parse_google: ParserType, section
     assert sections[0].value[0].description.strip() == "Description."
 
 
+@pytest.mark.parametrize(
+    ("section", "line", "expected"),
+    [
+        ("Args", "foo : Foo.", {"name": "foo", "annotation": "int"}),
+        ("Args", "foo (int) : Foo.", {"name": "foo", "annotation": "int"}),
+        ("Type Parameters", "T : Foo.", {"name": "T", "annotation": None}),
+        ("Attributes", "foo : Foo.", {"name": "foo", "annotation": None}),
+        ("Functions", "foo(a) : Foo.", {"name": "foo", "annotation": "foo(a)"}),
+        ("Classes", "Foo : Foo.", {"name": "Foo", "annotation": None}),
+        ("Type Aliases", "Foo : Foo.", {"name": "Foo"}),
+        ("Modules", "foo : Foo.", {"name": "foo"}),
+        ("Raises", "ValueError : Foo.", {"annotation": "ValueError"}),
+        ("Warns", "UserWarning : Foo.", {"annotation": "UserWarning"}),
+    ],
+)
+def test_parse_item_with_space_before_colon(
+    parse_google: ParserType,
+    section: str,
+    line: str,
+    expected: dict[str, str | None],
+) -> None:
+    """Parse an item with a space between its name and the colon.
+
+    Parameters:
+        parse_google: Fixture parser.
+        section: A parametrized section title.
+        line: A parametrized item line.
+        expected: The expected attributes of the parsed item.
+    """
+    # Let parameters without an explicit type inherit their signature annotation.
+    parent = Function("func", parameters=Parameters(Parameter("foo", annotation="int"))) if section == "Args" else None
+
+    sections, warnings = parse_google(f"Summary.\n\n{section}:\n    {line}", parent=parent)
+
+    item = sections[1].value[0]
+    for attribute, value in expected.items():
+        actual = getattr(item, attribute)
+        assert (str(actual) if actual is not None else None) == value
+    assert item.description == "Foo."
+    assert not warnings
+
+
 # =============================================================================================
 # Annotations
 def test_parse_without_parent(parse_google: ParserType) -> None:
@@ -410,6 +454,67 @@ def test_parse_classes_section(parse_google: ParserType) -> None:
     assert class_d.name == "D"
     assert class_d.signature is None
     assert class_d.description == "Hi."
+    assert not warnings
+
+
+@pytest.mark.parametrize("section", ["Functions", "Methods", "Classes"])
+@pytest.mark.parametrize("name", ["item", "alias", "api.item"])
+def test_parse_signature_cross_references(parse_google: ParserType, section: str, name: str) -> None:
+    """Resolve documented signatures in their module or class scope."""
+    # Methods resolve in a class; functions and classes resolve in a module.
+    module = Module("module")
+    parent = Class("Container", parent=module) if section == "Methods" else module
+    item = Class("item") if section == "Classes" else Function("item")
+    parent.set_member("item", item)
+    parent.set_member("alias", Alias("alias", "package.item"))
+    parent.set_member("api", Alias("api", "package.api"))
+    signature_text = f"{name}(a, b=2, text='hello')"
+    docstring = f"""
+        {section}:
+            {signature_text}: First line.
+                Second line.
+            other: Another item.
+    """
+
+    sections, warnings = parse_google(docstring, parent=parent)
+
+    documented_item, other = sections[0].value
+    signature = documented_item.signature
+    targets = {"item": item.path, "alias": "package.item", "api.item": "package.api.item"}
+    target = targets[name]
+
+    # References follow local and imported names, while defaults retain their values.
+    assert documented_item.name == name
+    assert isinstance(signature, ExprCall)
+    assert str(signature) == signature_text
+    assert signature.canonical_path == target
+    assert signature.reference_path == target
+    assert signature.function.reference_path == target
+    assert signature.arguments[1].reference_path == f"{target}(b)"
+    assert documented_item.description == "First line.\nSecond line."
+    assert other.signature is None
+    assert not warnings
+
+
+@pytest.mark.parametrize("section", ["Functions", "Methods", "Classes"])
+@pytest.mark.parametrize("with_parent", [False, True])
+def test_preserve_unparsed_signatures(parse_google: ParserType, section: str, with_parent: bool) -> None:
+    """Keep signatures as text when parsing or name resolution is unavailable."""
+    # The keyword-only separator is valid signature syntax but is not a call expression.
+    parent = Module("module") if with_parent else None
+    signature_text = "item(a, *, b=2)"
+    docstring = f"""
+        {section}:
+            {signature_text}: Description.
+    """
+
+    sections, warnings = parse_google(docstring, parent=parent)
+
+    item = sections[0].value[0]
+    assert item.name == "item"
+    assert isinstance(item.signature, str)
+    assert item.signature == signature_text
+    assert item.description == "Description."
     assert not warnings
 
 
@@ -1103,6 +1208,25 @@ def test_unknown_type_params_scan_doesnt_crash_without_type_parameters(parse_goo
 
 # =============================================================================================
 # Attributes sections
+@pytest.mark.parametrize("parent", [None, Class("cls")])
+def test_attributes_do_not_reuse_previous_annotation(parse_google: ParserType, parent: Class | None) -> None:
+    """Keep an undocumented type unset after an explicitly typed attribute."""
+    docstring = """
+        Attributes:
+            a (int): First attribute.
+            b: Second attribute.
+    """
+
+    sections, warnings = parse_google(docstring, parent=parent)
+
+    # A missing type must stay unset, including when the parent has no matching member.
+    attributes = sections[0].value
+    assert str(attributes[0].annotation) == "int"
+    assert attributes[1].name == "b"
+    assert attributes[1].annotation is None
+    assert not warnings
+
+
 def test_retrieve_attributes_annotation_from_parent(parse_google: ParserType) -> None:
     """Retrieve the annotations of attributes from the parent object.
 
@@ -1115,16 +1239,23 @@ def test_retrieve_attributes_annotation_from_parent(parse_google: ParserType) ->
         Attributes:
             a: Whatever.
             b: Whatever.
+            c: Whatever.
     """
     parent = Class("cls")
     parent["a"] = Attribute("a", annotation=ExprName("int"))
     parent["b"] = Attribute("b", annotation=ExprName("str"))
+
     sections, _ = parse_google(docstring, parent=parent)
+
     attributes = sections[1].value
     assert attributes[0].name == "a"
     assert attributes[0].annotation.name == "int"
     assert attributes[1].name == "b"
     assert attributes[1].annotation.name == "str"
+
+    # A missing member must not reuse the previous member's annotation.
+    assert attributes[2].name == "c"
+    assert attributes[2].annotation is None
 
 
 # =============================================================================================

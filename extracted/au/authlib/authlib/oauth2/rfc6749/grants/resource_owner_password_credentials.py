@@ -1,15 +1,21 @@
 import logging
+from typing import ClassVar
 
+from .._typevars import ClientT
+from .._typevars import UserT
+from ..errors import InvalidGrantError
 from ..errors import InvalidRequestError
 from ..errors import UnauthorizedClientError
-from ..hooks import hooked
+from ..responses import JsonResponse
 from .base import BaseGrant
 from .base import TokenEndpointMixin
 
 log = logging.getLogger(__name__)
 
 
-class ResourceOwnerPasswordCredentialsGrant(BaseGrant, TokenEndpointMixin):
+class ResourceOwnerPasswordCredentialsGrant(
+    BaseGrant[ClientT, UserT], TokenEndpointMixin[ClientT, UserT]
+):
     """The resource owner password credentials grant type is suitable in
     cases where the resource owner has a trust relationship with the
     client, such as the device operating system or a highly privileged.
@@ -44,9 +50,9 @@ class ResourceOwnerPasswordCredentialsGrant(BaseGrant, TokenEndpointMixin):
         +---------+                                  +---------------+
     """
 
-    GRANT_TYPE = "password"
+    GRANT_TYPE: ClassVar[str] = "password"
 
-    def validate_token_request(self):
+    def validate_token_request(self) -> None:
         """The client makes a request to the token endpoint by adding the
         following parameters using the "application/x-www-form-urlencoded"
         format per Appendix B with a character encoding of UTF-8 in the HTTP
@@ -102,15 +108,15 @@ class ResourceOwnerPasswordCredentialsGrant(BaseGrant, TokenEndpointMixin):
         log.debug("Authenticate user of %r", params["username"])
         user = self.authenticate_user(params["username"], params["password"])
         if not user:
-            raise InvalidRequestError(
-                "Invalid 'username' or 'password' in request.",
-            )
+            # Per RFC 6749 §5.2, invalid resource owner credentials are an
+            # invalid_grant error.
+            raise InvalidGrantError("Invalid 'username' or 'password' in request.")
         self.request.client = client
         self.request.user = user
         self.validate_requested_scope()
+        self.request.scope = self.resolve_scope(self.request.payload.scope)
 
-    @hooked
-    def create_token_response(self):
+    def create_token_response(self) -> JsonResponse:
         """If the access token request is valid and authorized, the
         authorization server issues an access token and optional refresh
         token as described in Section 5.1.  If the request failed client
@@ -134,16 +140,21 @@ class ResourceOwnerPasswordCredentialsGrant(BaseGrant, TokenEndpointMixin):
                 "example_parameter":"example_value"
             }
 
-        :returns: (status_code, body, headers)
+        :returns: an :class:`~authlib.oauth2.rfc6749.OAuth2Response`
         """
         user = self.request.user
-        scope = self.request.payload.scope
-        token = self.generate_token(user=user, scope=scope)
-        log.debug("Issue token %r to %r", token, self.client)
+        client = self.client
+        scope = self.request.scope
+        token = self.generate_token(
+            user=user,
+            scope=scope,
+            include_refresh_token=client.check_grant_type("refresh_token"),
+        )
+        log.debug("Issue token %r to %r", token, client)
         self.save_token(token)
-        return 200, token, self.TOKEN_RESPONSE_HEADER
+        return JsonResponse(token, headers=self.TOKEN_RESPONSE_HEADER)
 
-    def authenticate_user(self, username, password):
+    def authenticate_user(self, username: str, password: str) -> UserT | None:
         """Validate the resource owner password credentials using its
         existing password validation algorithm::
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hmac
+from typing import Any
+from typing import ClassVar
 
 from joserfc.errors import InvalidClaimError
 from joserfc.errors import MissingClaimError
@@ -8,6 +10,7 @@ from joserfc.errors import MissingClaimError
 from authlib.common.encoding import to_bytes
 from authlib.common.language import is_valid_language_tag
 from authlib.oauth2.claims import JWTClaims
+from authlib.oauth2.rfc6749.util import normalize_response_type
 from authlib.oauth2.rfc6749.util import scope_to_list
 
 from .util import create_half_hash
@@ -15,6 +18,7 @@ from .util import create_half_hash
 __all__ = [
     "IDToken",
     "CodeIDToken",
+    "RefreshIDToken",
     "ImplicitIDToken",
     "HybridIDToken",
     "UserInfo",
@@ -38,21 +42,38 @@ _REGISTERED_CLAIMS = [
 
 
 class IDToken(JWTClaims):
-    ESSENTIAL_CLAIMS = ["iss", "sub", "aud", "exp", "iat"]
+    ESSENTIAL_CLAIMS: list[str] = ["iss", "sub", "aud", "exp", "iat"]
 
-    def validate(self, now=None, leeway=0):
+    def validate(self, now: int | None = None, leeway: int = 0) -> None:
         for k in self.ESSENTIAL_CLAIMS:
             if k not in self:
                 raise MissingClaimError(k)
 
         super().validate(now, leeway)
+        self.validate_aud()
         self.validate_auth_time()
         self.validate_nonce()
         self.validate_amr()
         self.validate_azp()
         self.validate_at_hash()
 
-    def validate_auth_time(self):
+    def validate_aud(self) -> None:
+        """REQUIRED. Audience(s) that this ID Token is intended for. It MUST
+        contain the OAuth 2.0 client_id of the Relying Party as an audience
+        value. The Client MUST validate that the aud (audience) Claim contains
+        its client_id value registered at the Issuer identified by the iss
+        (issuer) Claim as an audience.
+        """
+        client_id = self.params.get("client_id")
+        if not client_id:
+            return
+
+        aud = self["aud"]
+        audiences = aud if isinstance(aud, list) else [aud]
+        if client_id not in audiences:
+            raise InvalidClaimError("aud")
+
+    def validate_auth_time(self) -> None:
         """Time when the End-User authentication occurred. Its value is a JSON
         number representing the number of seconds from 1970-01-01T0:0:0Z as
         measured in UTC until the date/time. When a max_age request is made or
@@ -66,7 +87,7 @@ class IDToken(JWTClaims):
         if auth_time and not isinstance(auth_time, (int, float)):
             raise InvalidClaimError("auth_time")
 
-    def validate_nonce(self):
+    def validate_nonce(self) -> None:
         """String value used to associate a Client session with an ID Token,
         and to mitigate replay attacks. The value is passed through unmodified
         from the Authentication Request to the ID Token. If present in the ID
@@ -85,7 +106,7 @@ class IDToken(JWTClaims):
             if nonce_value != self["nonce"]:
                 raise InvalidClaimError("nonce")
 
-    def validate_amr(self):
+    def validate_amr(self) -> None:
         """OPTIONAL. Authentication Methods References. JSON array of strings
         that are identifiers for authentication methods used in the
         authentication. For instance, values might indicate that both password
@@ -99,7 +120,7 @@ class IDToken(JWTClaims):
         if amr and not isinstance(self["amr"], list):
             raise InvalidClaimError("amr")
 
-    def validate_azp(self):
+    def validate_azp(self) -> None:
         """OPTIONAL. Authorized party - the party to which the ID Token was
         issued. If present, it MUST contain the OAuth 2.0 Client ID of this
         party. This Claim is only needed when the ID Token has a single
@@ -110,13 +131,7 @@ class IDToken(JWTClaims):
         """
         aud = self.get("aud")
         client_id = self.params.get("client_id")
-        required = False
-        if aud and client_id:
-            if isinstance(aud, list) and len(aud) == 1:
-                aud = aud[0]
-            if aud != client_id:
-                required = True
-
+        required = bool(client_id) and isinstance(aud, list) and len(aud) > 1
         azp = self.get("azp")
         if required and not azp:
             raise MissingClaimError("azp")
@@ -124,7 +139,7 @@ class IDToken(JWTClaims):
         if azp and client_id and azp != client_id:
             raise InvalidClaimError("azp")
 
-    def validate_at_hash(self):
+    def validate_at_hash(self) -> None:
         """OPTIONAL. Access Token hash value. Its value is the base64url
         encoding of the left-most half of the hash of the octets of the ASCII
         representation of the access_token value, where the hash algorithm
@@ -141,16 +156,64 @@ class IDToken(JWTClaims):
 
 
 class CodeIDToken(IDToken):
-    RESPONSE_TYPES = ("code",)
+    RESPONSE_TYPES: ClassVar[tuple[str, ...]] = ("code",)
     REGISTERED_CLAIMS = _REGISTERED_CLAIMS
+
+
+class RefreshIDToken(CodeIDToken):
+    """Claims of an ID Token returned in a refresh token response.
+
+    Per OpenID Connect Core §12.2, the ID Token is compared with the ID Token
+    issued at the original authentication. Its claims are given as the
+    ``original`` parameter.
+    """
+
+    def validate(self, now: int | None = None, leeway: int = 0) -> None:
+        if not self.params.get("original"):
+            raise ValueError("The claims of the original ID Token are required.")
+
+        super().validate(now=now, leeway=leeway)
+        self.validate_original_claims()
+
+    def validate_original_claims(self) -> None:
+        """Its iss, sub and aud Claim Values MUST be the same as in the ID
+        Token issued when the original authentication occurred.
+        """
+        original = self.params["original"]
+        for name in ("iss", "sub"):
+            if self.get(name) != original.get(name):
+                raise InvalidClaimError(name)
+
+        if _audiences(self.get("aud")) != _audiences(original.get("aud")):
+            raise InvalidClaimError("aud")
+
+    def validate_auth_time(self) -> None:
+        """If the ID Token contains an auth_time Claim, its value MUST
+        represent the time of the original authentication. It is compared
+        when the original ID Token has one too.
+        """
+        super().validate_auth_time()
+        original = self.params["original"]
+        if "auth_time" in self and "auth_time" in original:
+            if self["auth_time"] != original["auth_time"]:
+                raise InvalidClaimError("auth_time")
+
+    def validate_nonce(self) -> None:
+        """It SHOULD NOT have a nonce Claim, even when the original ID Token
+        contained nonce. However, if it is present, its value MUST be the same
+        as in the original ID Token.
+        """
+        original = self.params["original"]
+        if "nonce" in self and self["nonce"] != original.get("nonce"):
+            raise InvalidClaimError("nonce")
 
 
 class ImplicitIDToken(IDToken):
-    RESPONSE_TYPES = ("id_token", "id_token token")
+    RESPONSE_TYPES: ClassVar[tuple[str, ...]] = ("id_token", "id_token token")
     ESSENTIAL_CLAIMS = ["iss", "sub", "aud", "exp", "iat", "nonce"]
     REGISTERED_CLAIMS = _REGISTERED_CLAIMS
 
-    def validate_at_hash(self):
+    def validate_at_hash(self) -> None:
         """If the ID Token is issued from the Authorization Endpoint with an
         access_token value, which is the case for the response_type value
         id_token token, this is REQUIRED; it MAY NOT be used when no Access
@@ -167,11 +230,11 @@ class HybridIDToken(ImplicitIDToken):
     RESPONSE_TYPES = ("code id_token", "code token", "code id_token token")
     REGISTERED_CLAIMS = _REGISTERED_CLAIMS + ["c_hash"]
 
-    def validate(self, now=None, leeway=0):
+    def validate(self, now: int | None = None, leeway: int = 0) -> None:
         super().validate(now=now, leeway=leeway)
         self.validate_c_hash()
 
-    def validate_c_hash(self):
+    def validate_c_hash(self) -> None:
         """Code hash value. Its value is the base64url encoding of the
         left-most half of the hash of the octets of the ASCII representation
         of the code value, where the hash algorithm used is the hash algorithm
@@ -192,14 +255,14 @@ class HybridIDToken(ImplicitIDToken):
                 raise InvalidClaimError("c_hash")
 
 
-class UserInfo(dict):
+class UserInfo(dict[str, Any]):
     """The standard claims of a UserInfo object. Defined per `Section 5.1`_.
 
     .. _`Section 5.1`: http://openid.net/specs/openid-connect-core-1_0.html#StandardClaims
     """
 
     #: registered claims that UserInfo supports
-    REGISTERED_CLAIMS = [
+    REGISTERED_CLAIMS: ClassVar[list[str]] = [
         "sub",
         "name",
         "given_name",
@@ -222,7 +285,7 @@ class UserInfo(dict):
         "updated_at",
     ]
 
-    SCOPES_CLAIMS_MAPPING = {
+    SCOPES_CLAIMS_MAPPING: dict[str, list[str]] = {
         "openid": ["sub"],
         "profile": [
             "name",
@@ -245,26 +308,29 @@ class UserInfo(dict):
         "phone": ["phone_number", "phone_number_verified"],
     }
 
-    def validate_locale(self):
+    def validate_locale(self) -> None:
         """Validate the locale claim is a BCP 47 language tag."""
         locale = self.get("locale")
         if locale is not None and not is_valid_language_tag(locale):
             raise ValueError('"locale" MUST be a BCP 47 language tag')
 
-    def filter(self, scope: str):
-        """Return a new UserInfo object containing only the claims matching the scope passed in parameter."""
-        scope = scope_to_list(scope)
+    def filter(self, scope: str, claims: dict[str, Any] | None = None) -> UserInfo:
+        """Return a new UserInfo object containing only the claims matching
+        the scope, and the claims that a member of the ``claims`` parameter
+        requests (OIDC Core §5.5)."""
+        scopes = scope_to_list(scope)
         filtered_claims = [
             claim
-            for scope_part in scope
+            for scope_part in scopes
             for claim in self.SCOPES_CLAIMS_MAPPING.get(scope_part, [])
         ]
+        filtered_claims.extend(claims or {})
         filtered_items = {
             key: val for key, val in self.items() if key in filtered_claims
         }
         return UserInfo(filtered_items)
 
-    def __getattr__(self, key):
+    def __getattr__(self, key: str) -> Any:
         try:
             return object.__getattribute__(self, key)
         except AttributeError as error:
@@ -273,14 +339,32 @@ class UserInfo(dict):
             raise error
 
 
-def get_claim_cls_by_response_type(response_type):
+def get_claim_cls_by_response_type(response_type: str) -> type[IDToken] | None:
+    """Return the ID Token claims class for a response type.
+
+    Per RFC 6749 §3.1.1, the order of the values does not matter.
+
+    :param response_type: the ``response_type`` of the authorization request
+    :return: a claims class, or ``None`` if no class matches
+    """
+    response_type = normalize_response_type(response_type)
     claims_classes = (CodeIDToken, ImplicitIDToken, HybridIDToken)
     for claims_cls in claims_classes:
-        if response_type in claims_cls.RESPONSE_TYPES:
+        if response_type in {
+            normalize_response_type(rt) for rt in claims_cls.RESPONSE_TYPES
+        }:
             return claims_cls
 
 
-def _verify_hash(signature, s, alg):
+def _audiences(aud: Any) -> set[str]:
+    """Return the audiences of an aud claim as a set."""
+    if isinstance(aud, str):
+        return {aud}
+
+    return set(aud or [])
+
+
+def _verify_hash(signature: str, s: str, alg: str) -> bool:
     hash_value = create_half_hash(s, alg)
     if hash_value is None:
         return False

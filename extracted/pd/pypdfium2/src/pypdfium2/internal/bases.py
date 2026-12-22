@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 geisserml <geisserml@gmail.com>
 # SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
 
-__all__ = ("AutoCastable", "AutoCloseable", "ObjectTracker", "LIBRARY_AVAILABLE", "DEBUG_AUTOCLOSE", "_debug_close", "_warn_close")
+__all__ = ("AutoCastable", "AutoCloseable", "DEBUG_AUTOCLOSE", "_debug_close", "_warn_close")
 
 import os
 import sys
@@ -9,16 +9,14 @@ import enum
 import uuid
 import weakref
 import logging
-from collections import defaultdict
 from pypdfium2_cfg import DEBUG_AUTOCLOSE  # bw compat
 from pypdfium2_cfg.stl import cached_property
 
 logger = logging.getLogger(__name__)
 
 LIBRARY_AVAILABLE = False
-ObjectTracker = defaultdict(set)
+ObjectTracker = None
 PARENTS_BEING_CLOSED = []
-REMOVE_FROM_TRACKER = True
 
 
 def _debug_close(msg, prio=logging.DEBUG):  # pragma: no cover
@@ -77,15 +75,15 @@ def _close_template(info, owner):
         return
     
     assert info.state != _STATE.INVALID
-    parent = owner.parent
-    if info.tracked and (parent is not None) and (parent not in PARENTS_BEING_CLOSED):
+    if info.tracked:  # implies owner.parent is not None
+        parent = owner.parent
         assert not parent._tree_closed()
-        #assert owner.wref in parent._kids, f"{owner.repr} {owner.wref}, {parent} {parent._kids}"
-        parent._kids.remove(owner.wref)
+        # assert owner.wref in parent._kids, f"{owner.repr} {owner.wref}, {parent} {parent._kids}"
+        if parent not in PARENTS_BEING_CLOSED:
+            parent._kids.remove(owner.wref)
     
     info.close_func(owner.raw, *info.args, **info.kwargs)
-    if REMOVE_FROM_TRACKER:
-        ObjectTracker[owner.type].remove(owner.wref)
+    ObjectTracker[owner.type].remove(owner.wref)
 
 
 class AutoCastable:
@@ -106,8 +104,9 @@ class AutoCloseable (AutoCastable):
     
     def __init__(self, close_func, *args, obj=None, needs_free=True, tracked=True, **kwargs):
         
-        # proactively prevent accidental double initialization
-        assert not hasattr(self, "_finalizer")
+        assert LIBRARY_AVAILABLE, "pdfium is not initialized, cannot construct object"
+        # # proactively prevent accidental double initialization
+        # assert not hasattr(self, "_finalizer")
         
         self._fin_info = _FinalizerInfo(close_func, args, kwargs, tracked)
         self._fin_obj = obj
@@ -170,11 +169,9 @@ class AutoCloseable (AutoCastable):
         if self._kids_loaded:
             PARENTS_BEING_CLOSED.append(self)
             try:
-                # retain copy() as an extra precaution for now
-                for k_wref in self._kids.copy():
+                for k_wref in self._kids:
                     k = k_wref()
-                    if k and k.raw:
-                        k.close(_by_parent=True)
+                    if k: k.close(_by_parent=True)
             finally:
                 PARENTS_BEING_CLOSED.pop()
             self._kids.clear()

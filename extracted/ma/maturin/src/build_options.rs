@@ -1,11 +1,9 @@
-use crate::auditwheel::{AuditWheelMode, CompatibilityTag};
 use crate::bridge::Bindings;
-use crate::build_context::BuildContextBuilder;
 pub use crate::cargo_options::{CargoOptions, TargetTriple};
 use crate::compression::CompressionOptions;
+use crate::target::{AuditWheelMode, CompatibilityTag};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tracing::instrument;
 
 /// Options for configuring the target Python environment and bindings.
 ///
@@ -21,6 +19,11 @@ pub struct PythonOptions {
     /// Find interpreters from the host machine
     #[arg(short = 'f', long, conflicts_with = "interpreter")]
     pub find_interpreter: bool,
+
+    /// Also build for prerelease (alpha/beta/rc) interpreters found by
+    /// `--find-interpreter`, which are skipped by default.
+    #[arg(long)]
+    pub allow_prereleases: bool,
 
     /// Which kind of bindings to use.
     #[arg(short, long)]
@@ -130,14 +133,6 @@ pub struct BuildOptions {
     pub generate_stubs: bool,
 }
 
-impl BuildOptions {
-    /// Tries to fill the missing metadata for a BuildContext by querying cargo and python
-    #[instrument(skip_all)]
-    pub fn into_build_context(self) -> BuildContextBuilder {
-        BuildContextBuilder::new(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,7 +210,7 @@ mod tests {
 
         let bridge = BridgeModel::PyO3(PyO3 {
             crate_name: PyO3Crate::PyO3,
-            version: semver::Version::new(0, 29, 0),
+            version: semver::Version::new(0, 29, 3),
             stable_abi: Some(StableAbi::from_abi3_version(3, 9)),
             metadata: Some(PyO3Metadata {
                 cpython: PyO3VersionMetadata {
@@ -341,17 +336,12 @@ mod tests {
     #[test]
     fn test_upgrade_bridge_pyo3_combined_abi3_and_abi3t_selects_single_abi() {
         use crate::bridge::upgrade_bridge_stable_abi;
-        use crate::python_interpreter::{InterpreterConfig, InterpreterKind};
+        use crate::python_interpreter::{InterpreterKind, TargetPythonAbi};
 
-        let metadata = MetadataCommand::new()
-            .manifest_path(test_crate_path("pyo3-abi3-and-abi3t").join("Cargo.toml"))
-            .exec()
-            .unwrap();
-        let bridge = find_bridge(&metadata, None, &CargoOptions::default()).unwrap();
         let target = Target::from_resolved_target_triple("x86_64-unknown-linux-gnu").unwrap();
         let cpython = |minor, abiflags| {
             crate::PythonInterpreter::from_config(
-                InterpreterConfig::lookup_one(
+                TargetPythonAbi::lookup_one(
                     &target,
                     InterpreterKind::CPython,
                     (3, minor),
@@ -360,40 +350,70 @@ mod tests {
                 .unwrap(),
             )
         };
-        let cases = [
+        let feature_sets = [
+            (None, StableAbi::from_abi3t_version(3, 15)),
             (
-                "only GIL-enabled 3.14",
-                vec![cpython(14, "")],
-                StableAbi::from_abi3_version(3, 8),
-            ),
-            (
-                "only free-threaded 3.14",
-                vec![cpython(14, "t")],
-                StableAbi::from_abi3_version(3, 8),
-            ),
-            (
-                "only free-threaded 3.15",
-                vec![cpython(15, "t")],
-                StableAbi::from_abi3t_version(3, 15),
-            ),
-            (
-                "only GIL-enabled 3.15",
-                vec![cpython(15, "")],
-                StableAbi::from_abi3t_version(3, 15),
-            ),
-            (
-                "GIL-enabled 3.14 and free-threaded 3.15",
-                vec![cpython(14, ""), cpython(15, "t")],
-                StableAbi::from_abi3t_version(3, 15),
+                Some("abi3-and-current-abi3t"),
+                StableAbi {
+                    kind: StableAbiKind::Abi3t,
+                    version: StableAbiVersion::CurrentPython,
+                },
             ),
         ];
 
-        let deps = CrateDependencies::resolve(&metadata, &CargoOptions::default()).unwrap();
-        for (name, interpreters, expected) in cases {
-            let bridge =
-                upgrade_bridge_stable_abi(bridge.clone(), &deps, None, &interpreters).unwrap();
-            let stable_abi = bridge.pyo3().and_then(|pyo3| pyo3.stable_abi);
-            assert_eq!(stable_abi, Some(expected), "{name}");
+        for (feature, expected_abi3t) in feature_sets {
+            let mut command = MetadataCommand::new();
+            command.manifest_path(test_crate_path("pyo3-abi3-and-abi3t").join("Cargo.toml"));
+            let mut cargo_options = CargoOptions::default();
+            if let Some(feature) = feature {
+                command.features(CargoOpt::NoDefaultFeatures);
+                command.features(CargoOpt::SomeFeatures(vec![feature.to_string()]));
+                cargo_options.no_default_features = true;
+                cargo_options.features = vec![feature.to_string()];
+            }
+            let metadata = command.exec().unwrap();
+            let bridge = find_bridge(&metadata, None, &cargo_options).unwrap();
+            let deps = CrateDependencies::resolve(&metadata, &cargo_options).unwrap();
+
+            let cases = [
+                (
+                    "only GIL-enabled 3.12",
+                    vec![cpython(12, "")],
+                    StableAbi::from_abi3_version(3, 8),
+                ),
+                (
+                    "only GIL-enabled 3.14",
+                    vec![cpython(14, "")],
+                    StableAbi::from_abi3_version(3, 8),
+                ),
+                (
+                    "only free-threaded 3.14",
+                    vec![cpython(14, "t")],
+                    StableAbi::from_abi3_version(3, 8),
+                ),
+                (
+                    "only free-threaded 3.15",
+                    vec![cpython(15, "t")],
+                    expected_abi3t,
+                ),
+                (
+                    "only GIL-enabled 3.15",
+                    vec![cpython(15, "")],
+                    expected_abi3t,
+                ),
+                (
+                    "GIL-enabled 3.14 and free-threaded 3.15",
+                    vec![cpython(14, ""), cpython(15, "t")],
+                    expected_abi3t,
+                ),
+            ];
+
+            for (name, interpreters, expected) in cases {
+                let upgraded =
+                    upgrade_bridge_stable_abi(bridge.clone(), &deps, None, &interpreters).unwrap();
+                let stable_abi = upgraded.pyo3().and_then(|pyo3| pyo3.stable_abi);
+                assert_eq!(stable_abi, Some(expected), "{feature:?}: {name}");
+            }
         }
     }
 
@@ -427,26 +447,26 @@ mod tests {
     #[test]
     fn test_stable_abi_for_interpreter_distinguishes_kinds() {
         use crate::bridge::{PyO3Metadata, PyO3VersionMetadata};
-        use crate::python_interpreter::{InterpreterConfig, InterpreterKind};
+        use crate::python_interpreter::{InterpreterKind, TargetPythonAbi};
         use crate::{PythonInterpreter, Target};
 
         let target = Target::from_resolved_target_triple("x86_64-unknown-linux-gnu").unwrap();
 
         // GIL-enabled CPython 3.15 - supports abi3 and abi3t
         let py315 = PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(&target, InterpreterKind::CPython, (3, 15), "").unwrap(),
+            TargetPythonAbi::lookup_one(&target, InterpreterKind::CPython, (3, 15), "").unwrap(),
         );
         // Free-threaded CPython 3.15 - supports abi3t and does NOT support abi3
         let py315t = PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(&target, InterpreterKind::CPython, (3, 15), "t").unwrap(),
+            TargetPythonAbi::lookup_one(&target, InterpreterKind::CPython, (3, 15), "t").unwrap(),
         );
         // Free-threaded CPython 3.14 — does NOT support abi3 or abi3t
         let py314t = PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(&target, InterpreterKind::CPython, (3, 14), "t").unwrap(),
+            TargetPythonAbi::lookup_one(&target, InterpreterKind::CPython, (3, 14), "t").unwrap(),
         );
         // GIL-enabled CPython 3.14 - supports abi3 and does NOT support abi3t
         let py314 = PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(&target, InterpreterKind::CPython, (3, 14), "").unwrap(),
+            TargetPythonAbi::lookup_one(&target, InterpreterKind::CPython, (3, 14), "").unwrap(),
         );
 
         let metadata = PyO3Metadata {
@@ -614,7 +634,7 @@ mod tests {
     #[test]
     fn test_find_bridge_conditional_abi3_filtered_by_interpreter() {
         use crate::bridge::upgrade_bridge_stable_abi;
-        use crate::python_interpreter::InterpreterConfig;
+        use crate::python_interpreter::TargetPythonAbi;
 
         // A pyproject.toml with pyo3/abi3-py311 gated on python-version >= 3.11
         let pyproject: crate::PyProjectToml = toml::from_str(
@@ -647,7 +667,7 @@ mod tests {
 
         // With a Python 3.10 interpreter, condition doesn't match → no abi3
         let py310 = crate::PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(
+            TargetPythonAbi::lookup_one(
                 &target,
                 crate::python_interpreter::InterpreterKind::CPython,
                 (3, 10),
@@ -670,7 +690,7 @@ mod tests {
 
         // With a Python 3.11 interpreter, condition matches → abi3
         let py311 = crate::PythonInterpreter::from_config(
-            InterpreterConfig::lookup_one(
+            TargetPythonAbi::lookup_one(
                 &target,
                 crate::python_interpreter::InterpreterKind::CPython,
                 (3, 11),
@@ -709,8 +729,28 @@ mod tests {
         let interpreter = vec![PathBuf::from("nonexistent-python-xyz")];
 
         let resolver = InterpreterResolver::new(&target, &bridge, None, &interpreter, false, false);
-        let result = resolver.resolve();
+        let result = resolver.resolve_with_bridge_upgrade(|_| Ok(bridge.clone()));
         let err_msg = result.unwrap_err().to_string();
         assert_snapshot!(err_msg, @"Failed to find a python interpreter from `nonexistent-python-xyz`");
+    }
+
+    #[test]
+    fn test_cli_parse_multiple_interpreters_single_and_repeated_flags() {
+        use clap::Parser as _;
+
+        let single_flag =
+            BuildOptions::try_parse_from(["build", "-i", "python3.11", "python3.12"]).unwrap();
+        assert_eq!(
+            single_flag.python.interpreter,
+            vec![PathBuf::from("python3.11"), PathBuf::from("python3.12")]
+        );
+
+        let repeated_flags =
+            BuildOptions::try_parse_from(["build", "-i", "python3.11", "-i", "python3.12"])
+                .unwrap();
+        assert_eq!(
+            repeated_flags.python.interpreter,
+            vec![PathBuf::from("python3.11"), PathBuf::from("python3.12")]
+        );
     }
 }

@@ -21,6 +21,7 @@ from ..models._retry_runtime import (
     get_status_code as _get_status_code,
     iter_error_chain as _iter_error_chain,
     provider_managed_retries_disabled,
+    retry_error_chain,
     websocket_pre_event_retries_disabled,
 )
 from ..retry import (
@@ -33,10 +34,20 @@ from ..retry import (
     RetryPolicy,
     RetryPolicyContext,
     _coerce_backoff_settings,
+    _evaluate_policy,
     retry_policy_retries_safe_transport_errors,
 )
 from ..usage import RequestUsage, Usage
 from ..util._error_tracing import mark_model_timeout_task
+from .run_cancellation import (
+    _create_callback_task,
+    _in_run_scope,
+    _invoke_if_active,
+    _raise_if_stopped,
+    _recovery_stopped,
+    _stop_requested,
+    _stop_task,
+)
 
 GetResponseCallable = Callable[[], Awaitable[ModelResponse]]
 GetStreamCallable = Callable[[], AsyncIterator[TResponseStreamEvent]]
@@ -96,14 +107,15 @@ def _is_abort_like_error(error: Exception) -> bool:
     return False
 
 
-def _is_network_like_error(error: Exception) -> bool:
+def _is_network_like_error(errors: tuple[Exception, ...]) -> bool:
+    error = errors[0]
     if isinstance(error, APIConnectionError | APITimeoutError | TimeoutError):
         return True
 
     if isinstance(error, _NETWORK_ERROR_TYPES):
         return True
 
-    for candidate in _iter_error_chain(error):
+    for candidate in errors:
         if isinstance(candidate, _NETWORK_ERROR_TYPES):
             return True
         if is_legacy_httpx_instance(candidate, *_LEGACY_NETWORK_ERROR_TYPE_NAMES):
@@ -125,18 +137,22 @@ def _is_network_like_error(error: Exception) -> bool:
 def _normalize_retry_error(
     error: Exception,
     provider_advice: ModelRetryAdvice | None,
+    *,
+    has_hosted_mcp: bool,
 ) -> ModelRetryNormalizedError:
+    errors = retry_error_chain(error, has_hosted_mcp=has_hosted_mcp)
     normalized = ModelRetryNormalizedError(
-        status_code=_get_status_code(error),
-        error_code=_get_error_code(error),
+        status_code=_get_status_code(errors),
+        error_code=_get_error_code(errors),
         message=str(error),
-        request_id=_get_request_id(error),
-        retry_after=_get_retry_after(error),
+        request_id=_get_request_id(errors),
+        retry_after=_get_retry_after(errors),
+        # Abort evidence remains a veto even when retry metadata excludes implicit context.
         is_abort=_is_abort_like_error(error),
-        is_network_error=_is_network_like_error(error),
+        is_network_error=_is_network_like_error(errors),
         is_timeout=any(
             isinstance(candidate, APITimeoutError | TimeoutError | ModelTimeoutError)
-            for candidate in _iter_error_chain(error)
+            for candidate in errors
         ),
     )
 
@@ -163,22 +179,6 @@ def _normalize_retry_error(
                 normalized.is_abort = normalized.is_abort or override.is_abort
 
     return normalized
-
-
-def _coerce_retry_decision(value: bool | RetryDecision) -> RetryDecision:
-    if isinstance(value, RetryDecision):
-        return value
-    return RetryDecision(retry=bool(value))
-
-
-async def _call_retry_policy(
-    retry_policy: RetryPolicy,
-    context: RetryPolicyContext,
-) -> RetryDecision:
-    decision = retry_policy(context)
-    if isawaitable(decision):
-        decision = await decision
-    return _coerce_retry_decision(decision)
 
 
 def _default_retry_delay(
@@ -216,6 +216,7 @@ def _default_retry_delay(
 async def _sleep_for_retry(delay: float) -> None:
     if delay <= 0:
         return
+    _raise_if_stopped()
     await asyncio.sleep(delay)
 
 
@@ -248,14 +249,22 @@ async def _cancel_and_drain_model_attempt_task(
 ) -> BaseException | None:
     if timeout_error is not None:
         mark_model_timeout_task(task, timeout_error)
-    task.cancel()
+    _stop_task(task)
     if cancel_cleanup:
         # Give a cancelled model operation one event-loop turn to enter its owner-owned cleanup,
         # then interrupt a cooperative cleanup wait that must not outlive the SDK deadline.
         # Caller-owned cancellation and early consumer close do not opt into this second cancel.
-        await asyncio.sleep(0)
-        if not task.done():
-            task.cancel()
+        try:
+            await asyncio.sleep(0)
+        except asyncio.CancelledError:
+            if _in_run_scope():
+                await _await_cleanup_ignoring_cancellation(
+                    asyncio.create_task(_drain_model_attempt_task(task))
+                )
+            raise
+        # A parallel guardrail can delay delivery of the owner's cancellation to this task.
+        if not task.done() and not _stop_requested():
+            _stop_task(task, interrupt="deadline")
     cleanup_task = asyncio.create_task(_drain_model_attempt_task(task))
     try:
         return await asyncio.shield(cleanup_task)
@@ -273,6 +282,7 @@ async def _run_stream_attempt_in_one_task(
     stream: AsyncIterator[TResponseStreamEvent] | None = None
     terminal_result: tuple[str, TResponseStreamEvent | BaseException | None] | None = None
     try:
+        _raise_if_stopped()
         stream = get_stream()
         while True:
             await requests.get()
@@ -427,7 +437,7 @@ async def _evaluate_retry(
     if attempt > max_retries:
         return RetryDecision(retry=False)
 
-    normalized = _normalize_retry_error(error, provider_advice)
+    normalized = _normalize_retry_error(error, provider_advice, has_hosted_mcp=has_hosted_mcp)
     context = RetryPolicyContext(
         error=error,
         attempt=attempt,
@@ -459,7 +469,7 @@ async def _evaluate_retry(
     if retry_policy is None:
         return RetryDecision(retry=False)
 
-    decision = await _call_retry_policy(retry_policy, context)
+    decision = await _evaluate_policy(retry_policy, context)
     if not decision.retry:
         return decision
 
@@ -604,6 +614,14 @@ async def get_response_with_retry(
     has_hosted_mcp: bool = False,
     reported_usage: dict[int, Usage] | None = None,
 ) -> ModelResponse:
+    def attempt() -> Awaitable[ModelResponse]:
+        if not _in_run_scope():
+            return get_response()
+        if timeout is None:
+            return _invoke_if_active(get_response)
+        # The timed task must observe a stopped turn even when the run owner remains live.
+        return _create_callback_task(_invoke_if_active(get_response))
+
     request_attempt = 1
     policy_attempt = 1
     requires_explicit_retry = replay_unsafe_request or has_hosted_mcp
@@ -631,7 +649,7 @@ async def get_response_with_retry(
                 ),
                 websocket_pre_event_retries_disabled(disable_websocket_pre_event_retry),
             ):
-                response = await _await_model_attempt(get_response(), timeout)
+                response = await _await_model_attempt(attempt(), timeout)
             response.usage = apply_retry_attempt_usage(
                 response.usage, request_attempt - 1, reported_usage
             )
@@ -639,6 +657,8 @@ async def get_response_with_retry(
         except Exception as error:
             if isinstance(error, ModelBehaviorError) and error._terminal_usage is not None:
                 reported_usage[request_attempt] = error._terminal_usage
+            if _recovery_stopped():
+                raise
             if (
                 not requires_explicit_retry
                 and _is_conversation_locked_error(error)
@@ -688,7 +708,7 @@ async def get_response_with_retry(
                 previous_response_id=previous_response_id,
                 conversation_id=conversation_id,
             )
-            if not decision.retry:
+            if _recovery_stopped() or not decision.retry:
                 raise
 
             logger.debug(
@@ -733,6 +753,7 @@ async def stream_response_with_retry(
     )
 
     while True:
+        _raise_if_stopped()
         # An attempt can raise before yielding its first event.
         if failed_retry_attempts_out is not None:
             failed_retry_attempts_out[:] = [request_attempt - 1]
@@ -767,7 +788,7 @@ async def stream_response_with_retry(
                     provider_managed_retries_disabled(disable_provider_managed_retries),
                     websocket_pre_event_retries_disabled(disable_websocket_pre_event_retry),
                 ):
-                    stream_owner = asyncio.create_task(
+                    stream_owner = _create_callback_task(
                         _run_stream_attempt_in_one_task(
                             get_stream,
                             stream_requests,
@@ -870,7 +891,7 @@ async def stream_response_with_retry(
                 await _close_async_iterator_quietly(stream)
             if isinstance(error, asyncio.CancelledError | GeneratorExit):
                 raise
-            if not isinstance(error, Exception):
+            if not isinstance(error, Exception) or _recovery_stopped():
                 raise
             if (
                 not requires_explicit_retry
@@ -919,7 +940,7 @@ async def stream_response_with_retry(
                 previous_response_id=previous_response_id,
                 conversation_id=conversation_id,
             )
-            if not decision.retry:
+            if _recovery_stopped() or not decision.retry:
                 if on_failure is not None:
                     on_failure(error)
                 raise

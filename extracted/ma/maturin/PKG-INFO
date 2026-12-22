@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: maturin
-Version: 1.16.0
+Version: 1.17.0
 Classifier: Topic :: Software Development :: Build Tools
 Classifier: Programming Language :: Rust
 Classifier: Programming Language :: Python :: Implementation :: CPython
@@ -14,7 +14,6 @@ Provides-Extra: zig
 License-File: license-mit
 License-File: license-apache
 Summary: Build and publish crates with pyo3, cffi and uniffi bindings as well as rust binaries as python packages
-Home-Page: https://github.com/pyo3/maturin
 Author-email: konstin <konstin@mailbox.org>
 License-Expression: MIT OR Apache-2.0
 Requires-Python: >=3.7

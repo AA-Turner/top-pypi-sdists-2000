@@ -31,8 +31,11 @@ client.
 
 """
 
+from typing import Any
+
 from authlib.common.security import is_secure_transport
 from authlib.oauth2.base import OAuth2Error
+from authlib.oauth2.base import quoted_string
 
 __all__ = [
     "OAuth2Error",
@@ -59,7 +62,7 @@ class InsecureTransportError(OAuth2Error):
     description = "OAuth 2 MUST utilize https."
 
     @classmethod
-    def check(cls, uri):
+    def check(cls, uri: str) -> None:
         """Check and raise InsecureTransportError with the given URI."""
         if not is_secure_transport(uri):
             raise cls()
@@ -96,15 +99,13 @@ class InvalidClientError(OAuth2Error):
     error = "invalid_client"
     status_code = 400
 
-    def get_headers(self):
+    def get_headers(self) -> list[tuple[str, str]]:
         headers = super().get_headers()
         if self.status_code == 401:
-            error_description = self.get_error_description()
-            # safe escape
-            error_description = error_description.replace('"', "|")
+            error_description = quoted_string(self.get_error_description())
             extras = [
                 f'error="{self.error}"',
-                f'error_description="{error_description}"',
+                f"error_description={error_description}",
             ]
             headers.append(("WWW-Authenticate", "Basic " + ", ".join(extras)))
         return headers
@@ -140,11 +141,11 @@ class UnsupportedResponseTypeError(OAuth2Error):
 
     error = "unsupported_response_type"
 
-    def __init__(self, response_type, *args, **kwargs):
+    def __init__(self, response_type: str, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.response_type = response_type
 
-    def get_error_description(self):
+    def get_error_description(self) -> str:
         return f"response_type={self.response_type} is not supported"
 
 
@@ -157,11 +158,11 @@ class UnsupportedGrantTypeError(OAuth2Error):
 
     error = "unsupported_grant_type"
 
-    def __init__(self, grant_type):
+    def __init__(self, grant_type: str | None):
         super().__init__()
         self.grant_type = grant_type
 
-    def get_error_description(self):
+    def get_error_description(self) -> str:
         return f"grant_type={self.grant_type} is not supported"
 
 
@@ -193,32 +194,61 @@ class AccessDeniedError(OAuth2Error):
 class ForbiddenError(OAuth2Error):
     status_code = 401
 
-    def __init__(self, auth_type=None, realm=None):
+    def __init__(self, auth_type: str | None = None, realm: str | None = None):
         super().__init__()
         self.auth_type = auth_type
         self.realm = realm
 
-    def get_headers(self):
+    def get_headers(self) -> list[tuple[str, str]]:
         headers = super().get_headers()
         if not self.auth_type:
             return headers
 
         extras = []
         if self.realm:
-            extras.append(f'realm="{self.realm}"')
+            extras.append(f"realm={quoted_string(self.realm)}")
+
         extras.append(f'error="{self.error}"')
-        error_description = self.description
-        extras.append(f'error_description="{error_description}"')
+        error_description = quoted_string(self.description)
+        extras.append(f"error_description={error_description}")
         headers.append(("WWW-Authenticate", f"{self.auth_type} " + ", ".join(extras)))
         return headers
 
 
 class MissingAuthorizationError(ForbiddenError):
+    """The request has no authentication information.
+
+    Per :rfc:`6750#section-3.1`, the response has no error code. It only has a
+    ``WWW-Authenticate`` header with the expected authentication scheme.
+    """
+
     error = "missing_authorization"
     description = "Missing 'Authorization' in headers."
 
+    def __init__(self, auth_type: str | None = "Bearer", realm: str | None = None):
+        super().__init__(auth_type or "Bearer", realm)
 
-class UnsupportedTokenTypeError(ForbiddenError):
+    def get_body(self) -> list[tuple[str, Any]]:
+        return []
+
+    def get_headers(self) -> list[tuple[str, str]]:
+        headers = OAuth2Error.get_headers(self)
+        challenge = self.auth_type or "Bearer"
+        if challenge.lower() == "bearer":
+            challenge = "Bearer"
+        if self.realm:
+            challenge += f" realm={quoted_string(self.realm)}"
+        headers.append(("WWW-Authenticate", challenge))
+        return headers
+
+
+class UnsupportedTokenTypeError(OAuth2Error):
+    """The authorization server does not support the revocation of the
+    presented token type.
+
+    :rfc:`7009#section-2.2.1`
+    """
+
     error = "unsupported_token_type"
 
 

@@ -7,13 +7,18 @@ from urllib.parse import urlsplit
 UNICODE_ASCII_CHARACTER_SET = string.ascii_letters + string.digits
 
 
-def generate_token(length=30, chars=UNICODE_ASCII_CHARACTER_SET):
+def generate_token(length: int = 30, chars: str = UNICODE_ASCII_CHARACTER_SET) -> str:
     rand = random.SystemRandom()
     return "".join(rand.choice(chars) for _ in range(length))
 
 
-def is_secure_transport(uri):
-    """Check if the uri is over ssl."""
+def is_secure_transport(uri: str, allow_loopback: bool = True) -> bool:
+    """Check if the uri is over ssl.
+
+    :param uri: The URI to check.
+    :param allow_loopback: Accept ``http`` for loopback hosts. Disable it for
+        URIs that the server calls itself.
+    """
     if os.getenv("AUTHLIB_INSECURE_TRANSPORT"):
         return True
 
@@ -28,7 +33,7 @@ def is_secure_transport(uri):
     if parts.scheme == "https":
         return True
 
-    if parts.scheme != "http":
+    if parts.scheme != "http" or not allow_loopback:
         return False
 
     # rfc8252 §7.3: native apps may use http for loopback redirection URIs.

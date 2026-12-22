@@ -1,14 +1,7 @@
-use crate::bridge::StableAbiKind;
-use crate::build_options::TargetTriple;
-use crate::cross_compile::is_cross_compiling;
-use crate::python_interpreter::InterpreterKind;
-use crate::python_interpreter::InterpreterKind::{CPython, GraalPy, PyPy};
-use crate::python_interpreter::python_command;
-use crate::{PlatformTag, PythonInterpreter};
 use anyhow::{Result, anyhow, bail, format_err};
 use platform_info::*;
 use rustc_version::VersionMeta;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt;
 use std::path::Path;
@@ -18,15 +11,89 @@ use std::str::FromStr;
 use target_lexicon::{Architecture, Environment, Triple};
 use tracing::error;
 
+mod compatibility_tag;
 mod legacy_py;
 mod platform_tag;
 mod pypi_tags;
 mod wheel_tag;
 
-pub use platform_tag::get_platform_tag;
+pub use compatibility_tag::{AuditWheelMode, CompatibilityTag, PlatformTag};
 pub(crate) use platform_tag::rustc_macosx_target_version;
+pub use platform_tag::{MacosDeploymentTargets, get_platform_tag};
 pub use pypi_tags::{is_arch_supported_by_pypi, validate_wheel_filename_for_pypi};
 pub use wheel_tag::WheelTag;
+
+/// A Rust target triple or a virtual target triple.
+#[derive(Debug, Serialize, Deserialize, Clone, Eq, PartialEq)]
+pub enum TargetTriple {
+    /// The virtual `universal2-apple-darwin` target triple, build a fat binary of
+    /// `aarch64-apple-darwin` and `x86_64-apple-darwin`.
+    Universal2,
+    /// Any target triple supported by Rust.
+    ///
+    /// It's not guaranteed that the value exists, it's passed verbatim to Cargo.
+    Regular(String),
+}
+
+impl FromStr for TargetTriple {
+    // TODO: Use the never type once stabilized
+    type Err = String;
+
+    fn from_str(triple: &str) -> std::result::Result<Self, Self::Err> {
+        match triple {
+            "universal2-apple-darwin" => Ok(TargetTriple::Universal2),
+            triple => Ok(TargetTriple::Regular(triple.to_string())),
+        }
+    }
+}
+
+/// Returns whether building for `target` constitutes cross-compilation relative
+/// to the host toolchain.
+fn is_cross_compiling(target: &Target) -> bool {
+    let target_triple = target.target_triple();
+    let host = target.host_triple();
+    if target_triple == host {
+        // Not cross-compiling
+        return false;
+    }
+
+    if target_triple == "x86_64-apple-darwin" && host == "aarch64-apple-darwin" {
+        // Not cross-compiling to compile for x86-64 Python from macOS arm64
+        return false;
+    }
+    if target_triple == "aarch64-apple-darwin" && host == "x86_64-apple-darwin" {
+        // Not cross-compiling to compile for arm64 Python from macOS x86_64
+        return false;
+    }
+
+    if target_triple.starts_with("i686-pc-windows") && host.starts_with("x86_64-pc-windows") {
+        // Not cross-compiling to compile for 32-bit Python from windows 64-bit
+        return false;
+    }
+    if target_triple.starts_with("x86_64-pc-windows") && host.starts_with("aarch64-pc-windows") {
+        // Not cross-compiling to compile for x86-64 Python from Windows arm64,
+        // Windows arm64 can run x86-64 binaries natively
+        return false;
+    }
+    if (target_triple.ends_with("windows-gnu") || target_triple.ends_with("windows-gnullvm"))
+        && (host.ends_with("windows-msvc")
+            || host.ends_with("windows-gnu")
+            || host.ends_with("windows-gnullvm"))
+        && target_triple.split('-').next() == host.split('-').next()
+    {
+        // Not cross-compiling to compile for Windows GNU/GNU-LLVM from a same-arch Windows host
+        return false;
+    }
+
+    if target.target_os() == Os::Ios {
+        // Not cross-compiling to compile for iOS. There's no on-device compilation,
+        // so compilation will always be in a "fake" cross-platform venv with a
+        // working python/sysconfig that can interrogated.
+        return false;
+    }
+
+    true
+}
 
 pub(crate) const RUST_1_64_0: semver::Version = semver::Version::new(1, 64, 0);
 pub(crate) const RUST_1_93_0: semver::Version = semver::Version::new(1, 93, 0);
@@ -362,43 +429,39 @@ impl Target {
             user_specified,
             cross_compiling: false,
         };
-        target.cross_compiling = is_cross_compiling(&target)?;
+        target.cross_compiling = is_cross_compiling(&target);
         Ok(target)
     }
 
     /// Returns the platform architecture
-    pub fn get_platform_arch(&self) -> Result<String> {
-        if self.cross_compiling {
-            return Ok(self.arch.to_string());
+    pub fn get_platform_arch(&self) -> String {
+        if self.cross_compiling || self.target_triple() != self.host_triple() {
+            return self.arch.to_string();
         }
         let machine = PlatformInfo::new().map(|info| info.machine().to_string_lossy().into_owned());
-        let arch = match machine {
-            Ok(machine) => {
-                let linux32 = (machine == "x86_64" && self.arch != Arch::X86_64)
-                    || (machine == "aarch64" && self.arch != Arch::Aarch64);
-                if linux32 {
-                    // When running in Docker sometimes uname returns 64-bit architecture while the container is actually 32-bit,
-                    // In this case we trust the architecture of rustc target
-                    self.arch.to_string()
-                } else {
-                    machine
-                }
-            }
+        match machine {
+            Ok(machine) => resolve_platform_arch(self.arch, &machine),
             Err(err) => {
                 error!("Failed to get machine architecture: {}", err);
                 self.arch.to_string()
             }
-        };
-        Ok(arch)
+        }
     }
 
     /// Returns the platform release
     pub fn get_platform_release(&self) -> Result<String> {
+        self.get_platform_release_with_env(|key| env::var(key).ok())
+    }
+
+    pub(crate) fn get_platform_release_with_env(
+        &self,
+        env_var: impl Fn(&str) -> Option<String>,
+    ) -> Result<String> {
         let os = self.os.to_string();
-        let os_version = env::var(format!("MATURIN_{}_VERSION", os.to_ascii_uppercase()));
+        let os_version = env_var(&format!("MATURIN_{}_VERSION", os.to_ascii_uppercase()));
         let release = match os_version {
-            Ok(os_ver) => os_ver,
-            Err(_) => {
+            Some(os_ver) => os_ver,
+            None => {
                 let info = PlatformInfo::new()
                     .map_err(|e| anyhow!("Failed to fetch platform information: {e}"))?;
                 info.release().to_string_lossy().into_owned()
@@ -430,94 +493,6 @@ impl Target {
             Arch::Sparc64 => "sparc64",
             Arch::Sparcv9 => "sparcv9",
             Arch::LoongArch64 => "loongarch64",
-        }
-    }
-
-    /// Returns the extension architecture name python uses in `ext_suffix` for this architecture.
-    pub fn get_python_ext_arch(&self, python_impl: InterpreterKind) -> &str {
-        if matches!(
-            self.target_arch(),
-            Arch::Armv5teL | Arch::Armv6L | Arch::Armv7L
-        ) {
-            "arm"
-        } else if matches!(self.target_arch(), Arch::Powerpc64Le)
-            && python_impl == InterpreterKind::PyPy
-        {
-            "ppc_64"
-        } else if matches!(self.target_arch(), Arch::X86) && python_impl == InterpreterKind::PyPy {
-            "x86"
-        } else if matches!(self.target_arch(), Arch::Powerpc) {
-            "powerpc"
-        } else {
-            self.get_python_arch()
-        }
-    }
-
-    /// Returns the environment python uses in `ext_suffix` for this architecture.
-    pub fn get_python_target_env(
-        &self,
-        python_impl: InterpreterKind,
-        python_version: (usize, usize),
-    ) -> String {
-        match python_impl {
-            CPython => {
-                // For musl handling see https://github.com/pypa/auditwheel/issues/349
-                if matches!(self.target_arch(), Arch::Mips64 | Arch::Mips64el) && self.is_linux() {
-                    "gnuabi64".to_string()
-                } else if python_version >= (3, 11) {
-                    self.target_env().to_string()
-                } else {
-                    self.target_env().to_string().replace("musl", "gnu")
-                }
-            }
-            PyPy | GraalPy => "gnu".to_string(),
-        }
-    }
-
-    /// Returns CPython's `SOABI_PLATFORM` for this target, if it can be derived from the
-    /// target alone.
-    ///
-    /// On Linux and Android this is the multiarch triplet (e.g. `x86_64-linux-gnu`),
-    /// on macOS it is `darwin`.
-    pub(crate) fn get_soabi_platform(&self) -> Option<String> {
-        if self.is_linux() || self.is_android() {
-            let python_ext_arch = self.get_python_ext_arch(CPython);
-            let target_env = self.get_python_target_env(CPython, (3, 15));
-            Some(format!("{python_ext_arch}-linux-{target_env}"))
-        } else if self.is_macos() {
-            Some("darwin".to_string())
-        } else {
-            None
-        }
-    }
-
-    /// Returns the stable ABI extension suffix for unix targets, e.g. `.abi3.so`.
-    ///
-    /// Python 3.15+ also accepts suffixes that include `SOABI_PLATFORM`, e.g.
-    /// `.abi3-x86_64-linux-gnu.so` (gh-122931), so the platform is only added when the
-    /// stable ABI minimum version is 3.15 or newer; older Pythons reject such filenames.
-    ///
-    /// The interpreter's `SOABI_PLATFORM` is only used when it describes the target,
-    /// i.e. when not cross compiling or when it was read from the target's sysconfig.
-    pub(crate) fn stable_abi_extension_suffix(
-        &self,
-        kind: StableAbiKind,
-        min_version: (u8, u8),
-        interpreter: Option<&PythonInterpreter>,
-    ) -> String {
-        if self.is_cygwin() {
-            return format!(".{kind}.dll");
-        }
-        if min_version < (3, 15) {
-            return format!(".{kind}.so");
-        }
-        let soabi_platform = interpreter
-            .filter(|interp| !self.cross_compiling || !interp.runnable)
-            .and_then(|interp| interp.soabi_platform.clone())
-            .or_else(|| self.get_soabi_platform());
-        match soabi_platform {
-            Some(platform) => format!(".{kind}-{platform}.so"),
-            None => format!(".{kind}.so"),
         }
     }
 
@@ -584,6 +559,9 @@ impl Target {
 
     /// Returns whether the platform is 64 bit or 32 bit
     pub fn pointer_width(&self) -> usize {
+        if matches!(self.env, Environment::Gnux32 | Environment::GnuIlp32) {
+            return 32;
+        }
         match self.arch {
             Arch::Aarch64
             | Arch::Powerpc64
@@ -762,6 +740,11 @@ impl Target {
         self.cross_compiling
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_cross_compiling(&mut self, cross_compiling: bool) {
+        self.cross_compiling = cross_compiling;
+    }
+
     /// Returns the path to the python executable inside a venv
     pub fn get_venv_python(&self, venv_base: impl AsRef<Path>) -> PathBuf {
         let python = if self.is_windows() {
@@ -774,34 +757,23 @@ impl Target {
 
     /// Returns the directory where the binaries are stored inside a venv
     pub fn get_venv_bin_dir(&self, venv_base: impl AsRef<Path>) -> PathBuf {
-        let venv = venv_base.as_ref();
-        if self.is_windows() {
-            let bin_dir = venv.join("Scripts");
-            if bin_dir.join("python.exe").exists() {
-                return bin_dir;
-            }
-            // Python installed via msys2 on Windows might produce a POSIX-like venv
-            // See https://github.com/PyO3/maturin/issues/1108
-            let bin_dir = venv.join("bin");
-            if bin_dir.join("python.exe").exists() {
-                return bin_dir;
-            }
-            // for conda environment
-            venv.to_path_buf()
-        } else {
-            venv.join("bin")
-        }
+        venv_bin_dir(venv_base.as_ref(), self.is_windows())
     }
 
-    /// Returns the path to the python executable
+    /// Returns the path to the host Python executable, even when cross-compiling.
     ///
     /// Checks in order: `VIRTUAL_ENV`'s python, `pythonLocation` (GitHub Actions),
     /// and finally falls back to `python.exe` (Windows) or `python3` (Unix).
     pub fn get_python(&self) -> PathBuf {
+        let host_windows = cfg!(windows);
         if let Some(venv) = env::var_os("VIRTUAL_ENV") {
             // Use the full path to the venv's python to ensure we get the
             // correct version, rather than relying on PATH resolution (#2198)
-            let venv_python = self.get_venv_python(&venv);
+            let venv_python = venv_bin_dir(Path::new(&venv), host_windows).join(if host_windows {
+                "python.exe"
+            } else {
+                "python"
+            });
             if venv_python.exists() {
                 return venv_python;
             }
@@ -809,7 +781,7 @@ impl Target {
         // GitHub Actions setup-python sets pythonLocation to the install dir
         if let Some(python_location) = env::var_os("pythonLocation") {
             let python_location = Path::new(&python_location);
-            let python = if self.is_windows() {
+            let python = if host_windows {
                 python_location.join("python.exe")
             } else {
                 python_location.join("bin").join("python3")
@@ -818,7 +790,7 @@ impl Target {
                 return python;
             }
         }
-        if self.is_windows() {
+        if host_windows {
             PathBuf::from("python.exe")
         } else {
             PathBuf::from("python3")
@@ -826,69 +798,73 @@ impl Target {
     }
 }
 
+fn venv_bin_dir(venv: &Path, windows: bool) -> PathBuf {
+    if windows {
+        // Check for Scripts/python.exe (standard venv) or bin/python.exe (MSYS2),
+        // falling back to venv root for conda environments where Scripts/ exists
+        // without python.exe.
+        let scripts = venv.join("Scripts");
+        if scripts.join("python.exe").exists() {
+            return scripts;
+        }
+        let bin = venv.join("bin");
+        if bin.join("python.exe").exists() {
+            return bin;
+        }
+        venv.to_path_buf()
+    } else {
+        venv.join("bin")
+    }
+}
+
+fn resolve_platform_arch(target_arch: Arch, machine: &str) -> String {
+    let linux32 = (machine == "x86_64" && target_arch != Arch::X86_64)
+        || (machine == "aarch64" && target_arch != Arch::Aarch64);
+    if linux32 {
+        // When running in Docker sometimes uname returns 64-bit architecture while the container is actually 32-bit,
+        // In this case we trust the architecture of rustc target
+        target_arch.to_string()
+    } else {
+        machine.to_string()
+    }
+}
+
 fn rustc_version_meta() -> Result<VersionMeta> {
+    use std::collections::HashMap;
+    use std::ffi::OsString;
+    use std::sync::{Mutex, OnceLock};
+
+    type CacheKey = (Option<OsString>, Option<OsString>, Option<OsString>);
+    static META: OnceLock<Mutex<HashMap<CacheKey, VersionMeta>>> = OnceLock::new();
+    let key = (
+        env::var_os("RUSTC"),
+        env::var_os("RUSTUP_TOOLCHAIN"),
+        env::var_os("PATH"),
+    );
+    let cache = META.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(meta) = guard.get(&key)
+    {
+        return Ok(meta.clone());
+    }
+
     let meta = rustc_version::version_meta().map_err(|err| match err {
         rustc_version::Error::CouldNotExecuteCommand(e)
             if e.kind() == std::io::ErrorKind::NotFound =>
         {
-            anyhow!(
+            anyhow::anyhow!(
                 "rustc, the rust compiler, is not installed or not in PATH. \
-                     This package requires Rust and Cargo to compile extensions. \
-                     Install it through the system's package manager or via https://rustup.rs/.",
+                 This package requires Rust and Cargo to compile extensions. \
+                 Install it through the system's package manager or via https://rustup.rs/."
             )
         }
-        err => anyhow!(err).context("Failed to run rustc to get the host target"),
+        err => anyhow::anyhow!("Failed to run rustc to get the host target: {err}"),
     })?;
+
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, meta.clone());
+    }
     Ok(meta)
-}
-
-pub(crate) fn detect_arch_from_python(python: &PathBuf, target: &Target) -> Option<TargetTriple> {
-    match python_command(python)
-        .arg("-c")
-        .arg("import sysconfig; print(sysconfig.get_platform(), end='')")
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            let platform = String::from_utf8_lossy(&output.stdout);
-            if platform.contains("macos") {
-                if platform.contains("x86_64") && target.target_arch() != Arch::X86_64 {
-                    return Some(TargetTriple::Regular("x86_64-apple-darwin".to_string()));
-                } else if platform.contains("arm64") && target.target_arch() != Arch::Aarch64 {
-                    return Some(TargetTriple::Regular("aarch64-apple-darwin".to_string()));
-                }
-            } else if platform.contains("win") {
-                // On Windows ARM with x86_64 Python (win-amd64), detect the arch mismatch
-                if platform.contains("amd64") && target.target_arch() != Arch::X86_64 {
-                    return Some(TargetTriple::Regular("x86_64-pc-windows-msvc".to_string()));
-                } else if platform.contains("arm64") && target.target_arch() != Arch::Aarch64 {
-                    return Some(TargetTriple::Regular("aarch64-pc-windows-msvc".to_string()));
-                }
-            }
-        }
-        _ => eprintln!("⚠️  Warning: Failed to determine python platform"),
-    }
-    None
-}
-
-pub(crate) fn detect_target_from_cross_python(python: &PathBuf) -> Option<TargetTriple> {
-    match python_command(python)
-        .arg("-c")
-        .arg("import sys, sysconfig; print(sysconfig.get_platform(), end='') if getattr(sys, 'cross_compiling', False) else ''")
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            let platform = String::from_utf8_lossy(&output.stdout);
-            if platform.ends_with("-arm64-iphoneos") {
-                return Some(TargetTriple::Regular("aarch64-apple-ios".to_string()));
-            } else if platform.ends_with("-arm64-iphonesimulator") {
-                return Some(TargetTriple::Regular("aarch64-apple-ios-sim".to_string()));
-            } else if platform.ends_with("-x86_64-iphonesimulator") {
-                return Some(TargetTriple::Regular("x86_64-apple-ios".to_string()));
-            }
-        }
-        _ => eprintln!("⚠️  Warning: Failed to determine python platform"),
-    }
-    None
 }
 
 #[cfg(test)]
@@ -902,89 +878,174 @@ mod tests {
         target
     }
 
-    fn interpreter(target: &Target, soabi_platform: &str, runnable: bool) -> PythonInterpreter {
-        let mut interpreter = PythonInterpreter::placeholder(3, 15, target);
-        interpreter.soabi_platform = Some(soabi_platform.to_string());
-        interpreter.runnable = runnable;
-        interpreter
-    }
-
     #[test]
-    fn test_stable_abi_extension_suffix_before_315() {
-        let linux = target("x86_64-unknown-linux-gnu", false);
-        let python = interpreter(&linux, "x86_64-linux-gnu", true);
-        for kind in [StableAbiKind::Abi3, StableAbiKind::Abi3t] {
-            for min_version in [(3, 8), (3, 14)] {
-                assert_eq!(
-                    linux.stable_abi_extension_suffix(kind, min_version, Some(&python)),
-                    format!(".{kind}.so")
-                );
+    fn test_get_python_uses_host_for_cross_target() {
+        let native = Target::from_target_triple(None).unwrap();
+        let cross = target(
+            if cfg!(windows) {
+                "aarch64-unknown-linux-gnu"
+            } else {
+                "x86_64-pc-windows-msvc"
+            },
+            true,
+        );
+        assert_eq!(native.get_python(), cross.get_python());
+        if let Some(venv) = env::var_os("VIRTUAL_ENV") {
+            let venv_python = native.get_venv_python(venv);
+            if venv_python.exists() {
+                assert_eq!(cross.get_python(), venv_python);
             }
         }
-        let cygwin = target("x86_64-pc-cygwin", true);
-        assert_eq!(
-            cygwin.stable_abi_extension_suffix(StableAbiKind::Abi3, (3, 15), None),
-            ".abi3.dll"
-        );
     }
 
     #[test]
-    fn test_stable_abi_extension_suffix_inferred() {
-        let cases = [
-            ("x86_64-unknown-linux-gnu", ".abi3-x86_64-linux-gnu.so"),
-            ("aarch64-unknown-linux-gnu", ".abi3-aarch64-linux-gnu.so"),
-            ("i686-unknown-linux-gnu", ".abi3-i386-linux-gnu.so"),
-            ("x86_64-unknown-linux-musl", ".abi3-x86_64-linux-musl.so"),
-            (
-                "armv7-unknown-linux-gnueabihf",
-                ".abi3-arm-linux-gnueabihf.so",
-            ),
-            ("aarch64-linux-android", ".abi3-aarch64-linux-android.so"),
-            ("x86_64-apple-darwin", ".abi3-darwin.so"),
-            ("aarch64-apple-ios", ".abi3.so"),
-        ];
-        for (triple, expected) in cases {
-            let target = target(triple, true);
-            assert_eq!(
-                target.stable_abi_extension_suffix(StableAbiKind::Abi3, (3, 15), None),
-                expected,
-                "{triple}"
+    fn test_pointer_width_ilp32_targets() {
+        for triple in [
+            "x86_64-unknown-linux-gnux32",
+            "aarch64-unknown-linux-gnu_ilp32",
+        ] {
+            let t = Target::from_resolved_target_triple(triple).unwrap();
+            assert_eq!(t.pointer_width(), 32, "{triple}");
+        }
+        for triple in ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"] {
+            let t = Target::from_resolved_target_triple(triple).unwrap();
+            assert_eq!(t.pointer_width(), 64, "{triple}");
+        }
+    }
+
+    #[test]
+    fn test_is_cross_compiling_windows_mingw_toolchains() {
+        let base_meta = rustc_version_meta().unwrap();
+        let make_target = |host: &str, target_triple: &str| {
+            let mut meta = base_meta.clone();
+            meta.host = host.to_string();
+            Target::from_triple(meta, target_triple, true).unwrap()
+        };
+
+        // Same-arch Windows GNU / GNU-LLVM / MSVC -> Windows GNU / GNU-LLVM are native
+        for (host, target_triple) in [
+            ("x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm"),
+            ("x86_64-pc-windows-gnullvm", "x86_64-pc-windows-gnu"),
+            ("x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"),
+            ("x86_64-pc-windows-msvc", "x86_64-pc-windows-gnullvm"),
+            ("aarch64-pc-windows-msvc", "aarch64-pc-windows-gnullvm"),
+        ] {
+            assert!(
+                !make_target(host, target_triple).cross_compiling(),
+                "{host} -> {target_triple} should not be cross-compiling"
             );
         }
-        let linux = target("x86_64-unknown-linux-gnu", true);
+
+        // Cross-arch, non-Windows host, or GNU -> MSVC remain cross-compiling
+        for (host, target_triple) in [
+            ("x86_64-pc-windows-gnu", "aarch64-pc-windows-gnullvm"),
+            ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnullvm"),
+            ("x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc"),
+            ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"),
+            ("i686-pc-windows-msvc", "x86_64-pc-windows-msvc"),
+        ] {
+            assert!(
+                make_target(host, target_triple).cross_compiling(),
+                "{host} -> {target_triple} should be cross-compiling"
+            );
+        }
+
+        // Windows 64-bit -> 32-bit and ARM64 -> x86_64 run natively
+        for (host, target_triple) in [
+            ("x86_64-pc-windows-msvc", "i686-pc-windows-msvc"),
+            ("x86_64-pc-windows-gnu", "i686-pc-windows-gnu"),
+            ("aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"),
+            ("aarch64-pc-windows-gnullvm", "x86_64-pc-windows-gnullvm"),
+        ] {
+            assert!(
+                !make_target(host, target_triple).cross_compiling(),
+                "{host} -> {target_triple} should not be cross-compiling"
+            );
+        }
+    }
+
+    #[test]
+    fn test_resolve_platform_arch_handles_32bit_docker_on_64bit_host() {
+        assert_eq!(resolve_platform_arch(Arch::X86, "x86_64"), "i686");
+        assert_eq!(resolve_platform_arch(Arch::Armv7L, "aarch64"), "armv7l");
+        assert_eq!(resolve_platform_arch(Arch::Armv6L, "aarch64"), "armv6l");
+        assert_eq!(resolve_platform_arch(Arch::X86_64, "x86_64"), "x86_64");
+        assert_eq!(resolve_platform_arch(Arch::Aarch64, "aarch64"), "aarch64");
+        assert_eq!(resolve_platform_arch(Arch::X86, "i686"), "i686");
+        assert_eq!(resolve_platform_arch(Arch::Armv7L, "armv7l"), "armv7l");
+    }
+
+    #[test]
+    fn test_venv_bin_dir_and_python_for_windows_conda_msys2_and_unix() {
+        let win = Target::from_resolved_target_triple("x86_64-pc-windows-msvc").unwrap();
+        let unix = Target::from_resolved_target_triple("x86_64-unknown-linux-gnu").unwrap();
+
+        // Bare conda layout: <venv>/python.exe with no Scripts/
+        let conda_bare = tempfile::tempdir().unwrap();
+        fs_err::write(conda_bare.path().join("python.exe"), "").unwrap();
+        assert_eq!(win.get_venv_bin_dir(conda_bare.path()), conda_bare.path());
         assert_eq!(
-            linux.stable_abi_extension_suffix(StableAbiKind::Abi3t, (3, 15), None),
-            ".abi3t-x86_64-linux-gnu.so"
+            win.get_venv_python(conda_bare.path()),
+            conda_bare.path().join("python.exe")
+        );
+
+        // Conda layout with Scripts/ and bin/ directories that do not contain python.exe
+        fs_err::create_dir_all(conda_bare.path().join("Scripts")).unwrap();
+        fs_err::create_dir_all(conda_bare.path().join("bin")).unwrap();
+        assert_eq!(win.get_venv_bin_dir(conda_bare.path()), conda_bare.path());
+        assert_eq!(
+            win.get_venv_python(conda_bare.path()),
+            conda_bare.path().join("python.exe")
+        );
+
+        // MSYS2 POSIX-style venv on Windows: bin/python.exe
+        fs_err::write(conda_bare.path().join("bin").join("python.exe"), "").unwrap();
+        assert_eq!(
+            win.get_venv_bin_dir(conda_bare.path()),
+            conda_bare.path().join("bin")
+        );
+        assert_eq!(
+            win.get_venv_python(conda_bare.path()),
+            conda_bare.path().join("bin").join("python.exe")
+        );
+
+        // Standard Windows venv: Scripts/python.exe takes precedence
+        fs_err::write(conda_bare.path().join("Scripts").join("python.exe"), "").unwrap();
+        assert_eq!(
+            win.get_venv_bin_dir(conda_bare.path()),
+            conda_bare.path().join("Scripts")
+        );
+        assert_eq!(
+            win.get_venv_python(conda_bare.path()),
+            conda_bare.path().join("Scripts").join("python.exe")
+        );
+
+        // Unix venv always uses bin/python
+        assert_eq!(
+            unix.get_venv_bin_dir(conda_bare.path()),
+            conda_bare.path().join("bin")
+        );
+        assert_eq!(
+            unix.get_venv_python(conda_bare.path()),
+            conda_bare.path().join("bin").join("python")
         );
     }
 
     #[test]
-    fn test_stable_abi_extension_suffix_from_interpreter() {
-        // Native build: trust the interpreter's SOABI_PLATFORM
-        let native = target("x86_64-unknown-linux-gnu", false);
-        let python = interpreter(&native, "x86_64-custom-linux-gnu", true);
-        assert_eq!(
-            native.stable_abi_extension_suffix(StableAbiKind::Abi3, (3, 15), Some(&python)),
-            ".abi3-x86_64-custom-linux-gnu.so"
-        );
+    fn test_ppc64_be_vs_le_and_hurd_python_os() {
+        let be = Target::from_resolved_target_triple("powerpc64-unknown-linux-gnu").unwrap();
+        assert_eq!(be.target_arch(), Arch::Powerpc64);
+        assert_eq!(be.target_arch().as_str(), "ppc64");
+        assert_eq!(be.get_python_arch(), "powerpc64");
+        assert_eq!(be.pointer_width(), 64);
 
-        // Cross compiling with a target sysconfig (non-runnable): trust it too
-        let cross = target("aarch64-unknown-linux-gnu", true);
-        let sysconfig = interpreter(&cross, "aarch64-custom-linux-gnu", false);
-        assert_eq!(
-            cross.stable_abi_extension_suffix(StableAbiKind::Abi3, (3, 15), Some(&sysconfig)),
-            ".abi3-aarch64-custom-linux-gnu.so"
-        );
+        let le = Target::from_resolved_target_triple("powerpc64le-unknown-linux-gnu").unwrap();
+        assert_eq!(le.target_arch(), Arch::Powerpc64Le);
+        assert_eq!(le.target_arch().as_str(), "ppc64le");
+        assert_eq!(le.get_python_arch(), "powerpc64le");
+        assert_eq!(le.pointer_width(), 64);
 
-        // Cross compiling with a host interpreter: its platform describes the host, not the target
-        let host = interpreter(&cross, "darwin", true);
-        assert_eq!(
-            cross.stable_abi_extension_suffix(StableAbiKind::Abi3, (3, 15), Some(&host)),
-            ".abi3-aarch64-linux-gnu.so"
-        );
-        assert_eq!(
-            cross.stable_abi_extension_suffix(StableAbiKind::Abi3t, (3, 15), Some(&host)),
-            ".abi3t-aarch64-linux-gnu.so"
-        );
+        let hurd = Target::from_resolved_target_triple("x86_64-unknown-hurd-gnu").unwrap();
+        assert_eq!(hurd.get_python_os(), "gnu");
     }
 }

@@ -4,6 +4,7 @@ from authlib.common.encoding import to_unicode
 from authlib.common.encoding import urlsafe_b64encode
 from authlib.jose.errors import BadSignatureError
 from authlib.jose.errors import DecodeError
+from authlib.jose.errors import ExceededSizeError
 from authlib.jose.errors import InvalidCritHeaderParameterNameError
 from authlib.jose.errors import InvalidHeaderParameterNameError
 from authlib.jose.errors import MissingAlgorithmError
@@ -93,7 +94,7 @@ class JsonWebSignature:
         :raise: BadSignatureError
         """
         if len(s) > self.MAX_CONTENT_LENGTH:
-            raise ValueError("Serialization is too long.")
+            raise ExceededSizeError(description="Serialization is too long.")
 
         try:
             s = to_bytes(s)
@@ -178,12 +179,12 @@ class JsonWebSignature:
         :param decode: a function to decode payload data
         :return: JWSObject
         :raise: BadSignatureError
-        :raise ValueError: if there are more than :attr:`MAX_SIGNATURES`
+        :raise ExceededSizeError: if there are more than :attr:`MAX_SIGNATURES`
             signatures
         """
         obj = ensure_dict(obj, "JWS")
         if len(obj.get("signatures") or []) > self.MAX_SIGNATURES:
-            raise ValueError("Too many signatures.")
+            raise ExceededSizeError(description="Too many signatures.")
 
         payload_segment = obj.get("payload")
         if payload_segment is None:
@@ -252,7 +253,7 @@ class JsonWebSignature:
         :param decode: a function to decode payload data
         :return: dict
         :raise: BadSignatureError
-        :raise ValueError: if a JSON Serialization has more than
+        :raise ExceededSizeError: if a JSON Serialization has more than
             :attr:`MAX_SIGNATURES` signatures
 
         If key is not provided, it will still deserialize the serialization
@@ -314,9 +315,7 @@ class JsonWebSignature:
             if self._private_headers:
                 names = names.union(self._private_headers)
             for k in crit_headers:
-                if k not in names:
-                    raise InvalidCritHeaderParameterNameError(k)
-                elif k not in header:
+                if k not in names or k not in header:
                     raise InvalidCritHeaderParameterNameError(k)
 
     def _validate_json_jws(self, payload_segment, payload, header_obj, key):

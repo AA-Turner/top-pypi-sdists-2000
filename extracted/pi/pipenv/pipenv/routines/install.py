@@ -29,7 +29,7 @@ from pipenv.utils.dependencies import (
 )
 from pipenv.utils.indexes import get_source_list
 from pipenv.utils.internet import download_file, is_valid_url
-from pipenv.utils.locking import atomic_open_for_write
+from pipenv.utils.locking import Lockfile, atomic_open_for_write
 from pipenv.utils.pip import (
     get_trusted_hosts,
     pip_install_deps,
@@ -210,13 +210,18 @@ def _pip_args_for_dependency(dependency, lockfile_section, pip_line=None):
         )
         matches_requirement = False
         if not matches_name and pip_line and isinstance(entry, dict):
-            generated_line = requirement_from_lockfile(
-                package_name,
-                entry,
-                include_hashes=False,
-                include_markers=False,
+            # The install line is built with hashes and markers (see
+            # ``Lockfile.get_requirements``), so match either form.
+            matches_requirement = any(
+                requirement_from_lockfile(
+                    package_name,
+                    Lockfile.pip_entry(entry) if specified else entry,
+                    include_hashes=specified,
+                    include_markers=specified,
+                )
+                == pip_line
+                for specified in (False, True)
             )
-            matches_requirement = generated_line == pip_line
         if not (matches_name or matches_requirement):
             continue
         if not isinstance(entry, dict):
@@ -270,7 +275,12 @@ def handle_new_packages(
         ]
 
         for pkg_line in pkg_list:
-            console.print(f"Installing {pkg_line}...", style="bold green")
+            console.print(
+                f"Installing {pkg_line}...",
+                style="bold green",
+                markup=False,
+                emoji=False,
+            )
             with temp_environ():
                 if not target.system:
                     os.environ["PIP_USER"] = "0"
@@ -291,7 +301,9 @@ def handle_new_packages(
                         elif source["name"] != default_index:
                             pkg_requirement.index = source["name"]
                 except ValueError as e:
-                    err.print(f"[red]WARNING[/red]: {e}")
+                    err.print(
+                        f"WARNING: {e}", style="red", markup=False, emoji=False
+                    )
                     err.print(
                         environments.PIPENV_SPINNER_FAIL_TEXT.format(
                             "Installation Failed"
@@ -329,7 +341,12 @@ def handle_new_packages(
                 except ValueError:
                     import traceback
 
-                    err.print(f"[bold][red]Error:[/red][/bold] {traceback.format_exc()}")
+                    err.print(
+                        f"Error: {traceback.format_exc()}",
+                        style="bold red",
+                        markup=False,
+                        emoji=False,
+                    )
                     err.print(
                         environments.PIPENV_SPINNER_FAIL_TEXT.format(
                             "Failed adding package to Pipfile"

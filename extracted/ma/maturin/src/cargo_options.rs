@@ -1,33 +1,8 @@
 use crate::pyproject_toml::{FeatureSpec, ToolMaturin};
-use anyhow::Result;
+pub use crate::target::TargetTriple;
 use cargo_options::heading;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::str::FromStr;
-
-/// A Rust target triple or a virtual target triple.
-#[derive(Debug, Serialize, Deserialize, Clone, Eq, PartialEq)]
-pub enum TargetTriple {
-    /// The virtual `universal2-apple-darwin` target triple, build a fat binary of
-    /// `aarch64-apple-darwin` and `x86_64-apple-darwin`.
-    Universal2,
-    /// Any target triple supported by Rust.
-    ///
-    /// It's not guaranteed that the value exists, it's passed verbatim to Cargo.
-    Regular(String),
-}
-
-impl FromStr for TargetTriple {
-    // TODO: Use the never type once stabilized
-    type Err = String;
-
-    fn from_str(triple: &str) -> std::result::Result<Self, Self::Err> {
-        match triple {
-            "universal2-apple-darwin" => Ok(TargetTriple::Universal2),
-            triple => Ok(TargetTriple::Regular(triple.to_string())),
-        }
-    }
-}
 
 /// Cargo options for the build process
 #[derive(Debug, Default, Serialize, Deserialize, clap::Parser, Clone, Eq, PartialEq)]
@@ -125,9 +100,37 @@ pub struct CargoOptions {
     pub args: Vec<String>,
 }
 
+/// Summary of `[tool.maturin]` options merged into [`CargoOptions`] from `pyproject.toml`.
+#[derive(Clone, Debug, Default)]
+pub struct MergedPyProjectOptions {
+    /// Names of `[tool.maturin]` keys that were applied from `pyproject.toml` (for status logging).
+    pub applied: Vec<&'static str>,
+    /// Whether `features` came from `pyproject.toml` rather than the CLI.
+    pub features_from_pyproject: bool,
+}
+
+impl MergedPyProjectOptions {
+    /// Record an additional `[tool.maturin]` key applied from `pyproject.toml`.
+    pub fn push(&mut self, key: &'static str) {
+        self.applied.push(key);
+    }
+
+    /// Returns `true` if no options were applied from `pyproject.toml`.
+    pub fn is_empty(&self) -> bool {
+        self.applied.is_empty()
+    }
+}
+
 impl CargoOptions {
+    /// Configuration overrides shared by Cargo queries and package file listing.
+    pub(crate) fn cargo_config_args(&self) -> impl Iterator<Item = &str> {
+        self.config
+            .iter()
+            .flat_map(|config| ["--config", config.as_str()])
+    }
+
     /// Extract `cargo metadata` extra arguments from the cargo options.
-    pub fn cargo_metadata_args(&self) -> Result<Vec<String>> {
+    pub fn cargo_metadata_args(&self) -> Vec<String> {
         let platform_args = match &self.target {
             Some(TargetTriple::Universal2) => vec![
                 "--filter-platform".to_string(),
@@ -140,7 +143,7 @@ impl CargoOptions {
             }
             None => vec![],
         };
-        Ok(self.resolve_args(platform_args))
+        self.resolve_args(platform_args)
     }
 
     /// Extract `cargo tree` extra arguments from the cargo options.
@@ -192,6 +195,7 @@ impl CargoOptions {
             args.push("-Z".to_string());
             args.push(opt.clone());
         }
+        args.extend(self.cargo_config_args().map(str::to_owned));
         args
     }
 
@@ -234,12 +238,12 @@ impl CargoOptions {
         &mut self,
         tool_maturin: ToolMaturin,
         editable_install: bool,
-    ) -> Vec<&'static str> {
-        let mut args_from_pyproject = Vec::new();
+    ) -> MergedPyProjectOptions {
+        let mut merged = MergedPyProjectOptions::default();
 
         if self.manifest_path.is_none() && tool_maturin.manifest_path.is_some() {
             self.manifest_path.clone_from(&tool_maturin.manifest_path);
-            args_from_pyproject.push("manifest-path");
+            merged.push("manifest-path");
         }
 
         if self.profile.is_none() {
@@ -254,7 +258,7 @@ impl CargoOptions {
                 };
             if let Some(tool_profile) = tool_profile {
                 self.profile = Some(tool_profile.clone());
-                args_from_pyproject.push(source_variable);
+                merged.push(source_variable);
             }
         }
 
@@ -263,52 +267,53 @@ impl CargoOptions {
         {
             let (plain, _conditional) = FeatureSpec::split(feature_specs);
             self.features = plain;
-            args_from_pyproject.push("features");
+            merged.features_from_pyproject = true;
+            merged.push("features");
         }
 
         if let Some(all_features) = tool_maturin.all_features
             && !self.all_features
         {
             self.all_features = all_features;
-            args_from_pyproject.push("all-features");
+            merged.push("all-features");
         }
 
         if let Some(no_default_features) = tool_maturin.no_default_features
             && !self.no_default_features
         {
             self.no_default_features = no_default_features;
-            args_from_pyproject.push("no-default-features");
+            merged.push("no-default-features");
         }
 
         if let Some(frozen) = tool_maturin.frozen
             && !self.frozen
         {
             self.frozen = frozen;
-            args_from_pyproject.push("frozen");
+            merged.push("frozen");
         }
 
         if let Some(locked) = tool_maturin.locked
             && !self.locked
         {
             self.locked = locked;
-            args_from_pyproject.push("locked");
+            merged.push("locked");
         }
 
         if let Some(config) = tool_maturin.config
             && self.config.is_empty()
         {
             self.config = config;
-            args_from_pyproject.push("config");
+            merged.push("config");
         }
 
         if let Some(unstable_flags) = tool_maturin.unstable_flags
             && self.unstable_flags.is_empty()
         {
             self.unstable_flags = unstable_flags;
-            args_from_pyproject.push("unstable-flags");
+            merged.push("unstable-flags");
         }
 
-        args_from_pyproject
+        merged
     }
 }
 
@@ -326,7 +331,7 @@ mod tests {
             )),
             ..Default::default()
         };
-        let cargo_metadata_extra_args = cargo_extra_args.cargo_metadata_args().unwrap();
+        let cargo_metadata_extra_args = cargo_extra_args.cargo_metadata_args();
         assert_eq!(
             cargo_metadata_extra_args,
             vec![
@@ -350,6 +355,10 @@ mod tests {
                 "x86_64-unknown-linux-musl".to_string(),
             )),
             unstable_flags: vec!["unstable-options".to_string()],
+            config: vec![
+                "config/overrides.toml".to_string(),
+                "net.offline=true".to_string(),
+            ],
             ..Default::default()
         };
 
@@ -363,8 +372,38 @@ mod tests {
             "x86_64-unknown-linux-musl",
             "-Z",
             "unstable-options",
+            "--config",
+            "config/overrides.toml",
+            "--config",
+            "net.offline=true",
         ];
 
-        assert_eq!(args.cargo_metadata_args().unwrap(), expected);
+        assert_eq!(args.cargo_metadata_args(), expected);
+    }
+
+    #[test]
+    fn test_universal2_target_expands_platform_args() {
+        let args = CargoOptions {
+            target: Some(TargetTriple::Universal2),
+            ..Default::default()
+        };
+        assert_eq!(
+            args.cargo_metadata_args(),
+            vec![
+                "--filter-platform",
+                "aarch64-apple-darwin",
+                "--filter-platform",
+                "x86_64-apple-darwin",
+            ]
+        );
+        assert_eq!(
+            args.cargo_tree_args(),
+            vec![
+                "--target",
+                "aarch64-apple-darwin",
+                "--target",
+                "x86_64-apple-darwin",
+            ]
+        );
     }
 }

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pypdfium2
-Version: 5.15.2
+Version: 5.16.0
 Summary: Python bindings to PDFium
 Home-page: https://github.com/pypdfium2-team/pypdfium2
 Author: pypdfium2-team
@@ -892,11 +892,11 @@ The same applies to Pull Requests. We will accept contributions only if we find 
 If the code owner decides a change is inappropriate, that's it, and further discussion will not be accepted.
 Any attempts to pressure us to merge a PR will not be tolerated, and may result in the offender being blocked.
 
-### No AI issues and PRs
+### AI content is prohibited
 
-<!-- Due to an extreme influx of AI slop on GitHub, nearly all major projects have added some kind of AI policy. This is ours. Perhaps, GitHub banning AI issues/PRs in the first place (similar to Stackoverflow) might have been the better approach. -->
+<!-- Due to an extreme influx of AI slop on GitHub, nearly all major OSS projects have established some kind of (anti-)AI policy. This is ours. Github really should have taken central action against AI slop as it has made the platform almost unbearable for a human maintainer these days. -->
 
-AI issues and PRs are banned from this project.
+Anything AI generated is banned from this project. This includes issues, pull requests and comments.
 
 Any issues or PRs that exhibit the typical characteristics of low-quality generative AI will be labelled as `spam / ai` and closed/locked immediately, no matter how important they may claim to be.
 
@@ -917,7 +917,9 @@ As outlined in the raw API section, it is essential that Python-managed resource
 The problem is that the Python interpreter may garbage collect objects with reference count zero at any time, so it can happen that an unreferenced but still required object by chance stays around long enough before it is garbage collected. However, it could also disappear too soon and cause breakage. Such dangling objects result in non-deterministic memory issues that are hard to debug.
 If the timeframe between reaching reference count zero and removal is sufficiently large and roughly consistent across different runs, it is even possible that mistakes regarding object lifetime remain unnoticed for a long time.
 
-Although we intend to develop helpers carefully, it cannot be fully excluded that unknown object lifetime violations might still be lurking around somewhere, especially if unexpected requirements were not documented by the time the code was written.
+Although we intend to develop helpers carefully, it cannot be ruled out that unknown object lifetime violations might be lurking around somewhere, especially if unexpected requirements were not documented by the time the code was written.
+
+In Python, the GC is actually optional (with some limitations) and can be toggled with `gc.{disable,enable}()`. When hitting indeterministic issues, turning off the GC might help debug things.
 
 #### Missing raw PDF access
 
@@ -1004,8 +1006,14 @@ This results in pypdfium2 being part of a large dependency tree and having rathe
 
 This causes us to prioritize stability and take some caution with new releases. This translates to a slowed-down release schedule and more interest in consolidation & code quality improvement than new features which add maintenance burden.
 
-We also highly recommend the use of lockfiles and dependency cooldowns, since the main thing to be concerned about is an actual supply chain attack (in the sense of a project being compromised). Edge-case memory inaccuracies might get assigned CVEs with absurdly high scores, but a memory bug isn't an exploit of its own – it still takes malicious input to that. Since there is no way to ever be sure to be free of memory bugs in a large C(++) codebase, this is just something you have to calculate with. Conversely, malicious input might well be able to abuse a yet-unknown issue ("zero-day exploit"), so touching a malicious source is always an extremely high risk of its own accord. Therefore, make sure you don't work with untrusted, potentially malicious data, and/or use a sandboxed environment.
+We also highly recommend the use of lockfiles and dependency cooldowns, since the main thing to be concerned about is an actual supply chain attack (in the sense of a project being compromised).
+Edge-case memory inaccuracies might get assigned CVEs with absurdly high scores, but a memory bug isn't an exploit of its own – it still takes malicious input to that.
+Since there is hardly any way to ever be sure to be free of potentially abusable bugs in a large and complex codebase like (py)pdfium, this is just something you have to calculate with.
+Conversely, malicious input might well be able to abuse a yet-unknown issue ("zero-day exploit"), so touching a malicious source is always an extremely high risk of its own accord.
+In our opinion, there is no conceptual problem solved from hastily rolling out updates if similar issues have been recurring in the past and there might well be more to come.
+Instead, you have to brace yourself for the possibility that malicious input may potentially lead to malicious action, and lay out your usage in a way that avoids these risks.
 
+Thus, make sure you don't work with untrusted, potentially malicious data, and/or use a sandboxed environment.
 
 ## Thanks to[^thanks_to]
 

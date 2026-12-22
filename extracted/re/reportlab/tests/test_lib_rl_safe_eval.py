@@ -1,4 +1,4 @@
-#Copyright ReportLab Europe Ltd. 2000-2017
+#Copyright ReportLab Europe Ltd. 2000-2026
 #see license.txt for license details
 """Tests for reportlab.lib.rl_safe_eval
 """
@@ -11,7 +11,7 @@ from reportlab import rl_config
 import unittest
 from reportlab.lib import colors
 from reportlab.lib.rl_safe_eval import rl_safe_eval, rl_safe_exec, rl_extended_literal_eval, \
-        FilteredModule, _g_filter, _mnames_pattern
+        FilteredModule, _g_filter, _mnames_pattern, isPy314
 from reportlab.lib.utils import annotateException
 from reportlab.lib import utils as rl_lib_utils
 from reportlab.lib.rl_safe_eval import BadCode
@@ -88,6 +88,15 @@ class SafeEvalTestSequenceMeta(type):
                 '2<<100',
                 '2>>100',
                 'int(1e100)',
+                '"%1000s" % 12',
+                'b"%1000d" % 12',
+                '"%s%%" % 12',
+                '"%(a)s%(b)d%%" % dict(a="1",b=2)',
+                '"|%s%7.2f|" % (1,2.1345)',
+                '"|%s%*.2f|" % (1,7,2.1345)',
+                '"|%s%7.*f|" % (1,2,2.1345)',
+                '"|%s%*.*f|" % (1,7,2,2.1345)',
+                '"%*s" % (1000,"a")',
                 )
                 ),
                 (
@@ -142,7 +151,17 @@ class SafeEvalTestSequenceMeta(type):
                 '1>>101',
                 'int(2e100)',
                 'int(2e100)*1',
-                )
+                '"%(a)s%d%%" % (1,2)',
+                '"%s%(b)d%%" % dict(a=1,b=2)',
+                '"%(a)*s %(b)10s" % dict(a=1,b=2)',
+                '"%2000s"%1', 
+                '"%*s" % (2000,1)',
+                '"%1000.*s"%1',
+                '"%1000.*f" % (7.54,2.13456789)',
+                '"%1000.*f" % ("test",2.13456789)',
+                '"%*s"%1',
+                'f"{79}"',
+                ) + (('t"{97}"',) if isPy314 else ())
                 ),
                 ):
             tfmt = 'test_ExpectedTo%s_%%02d' % kind.capitalize()

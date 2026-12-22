@@ -13,20 +13,28 @@
 # limitations under the License.
 from __future__ import annotations
 
+import inspect
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import (
     TYPE_CHECKING,
     Any,
     Final,
     Literal,
+    NoReturn,
     TypeAlias,
     cast,
     overload,
 )
 
+from streamlit.dataframe_util import (
+    DataFormat,
+    OptionSequence,
+    convert_anything_to_list,
+    determine_data_format,
+)
 from streamlit.elements.lib import agent_spec
 from streamlit.elements.lib.form_utils import current_form_id
 from streamlit.elements.lib.layout_utils import (
@@ -45,6 +53,8 @@ from streamlit.elements.lib.utils import (
     to_key,
 )
 from streamlit.errors import (
+    StreamlitAPIException,
+    StreamlitIncompatibleParametersError,
     StreamlitInvalidMinMaxError,
     StreamlitInvalidParameterTypeError,
     StreamlitValueAboveMaxError,
@@ -72,6 +82,8 @@ from streamlit.string_util import to_help_str
 from streamlit.time_util import adjust_years
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from streamlit.delta_generator import DeltaGenerator
 
 # Type for things that point to a specific time (even if a default time, though not None).
@@ -85,9 +97,42 @@ NullableScalarDateValue: TypeAlias = date | datetime | str | Literal["today"] | 
 # The accepted input value for st.date_input. Can be a date scalar or a date range.
 DateValue: TypeAlias = NullableScalarDateValue | Sequence[NullableScalarDateValue]
 
+# Exact dates, weekdays, or list-likes accepted by enabled_dates / disabled_dates.
+DateLike: TypeAlias = date | datetime | str
+DateFilter: TypeAlias = OptionSequence[DateLike] | DateLike | Collection[DateLike]
+
+# Dates accepted by quick_select_options: a single date, or a (start, end) pair
+# for a range input.
+DatePresetValue: TypeAlias = date | datetime | str | Literal["today"]
+DateRangePresetValue: TypeAlias = (
+    tuple[DatePresetValue, DatePresetValue] | list[DatePresetValue]
+)
+QuickSelectPresetValue: TypeAlias = DatePresetValue | DateRangePresetValue
+
 # The return value of st.date_input.
 DateWidgetRangeReturn: TypeAlias = tuple[()] | tuple[date] | tuple[date, date]
 DateWidgetReturn: TypeAlias = date | DateWidgetRangeReturn | None
+
+_WEEKDAY_NAME_TO_ISO: Final[dict[str, int]] = {
+    "monday": 1,
+    "tuesday": 2,
+    "wednesday": 3,
+    "thursday": 4,
+    "friday": 5,
+    "saturday": 6,
+    "sunday": 7,
+}
+_ISO_WEEKDAY_TO_NAME: Final[dict[int, str]] = {
+    value: name for name, value in _WEEKDAY_NAME_TO_ISO.items()
+}
+_DATE_FILTER_ACCEPTED_FORMS: Final[list[str]] = [
+    "date",
+    "datetime",
+    "ISO string",
+    '"today"',
+    'weekday name ("monday" through "sunday")',
+    "list-like of these",
+]
 
 DEFAULT_STEP_MINUTES: Final = 15
 _SUPPORTED_DATE_FORMATS: Final = [
@@ -274,6 +319,489 @@ def _parse_max_date(
             ["date", "datetime", "ISO string", "None"],
         )
     return parsed_max_date
+
+
+_QUICK_SELECT_PARAM: Final = "quick_select_options"
+_QUICK_SELECT_DATE_FORMS: Final[list[str]] = [
+    "date",
+    "datetime",
+    "ISO string",
+    '"today"',
+]
+
+
+def _is_date_sequence(value: object) -> bool:
+    """Whether ``value`` is a sequence other than ``str``."""
+    return isinstance(value, Sequence) and not isinstance(value, str)
+
+
+def _quick_select_id_token(value: object) -> object:
+    """Normalize a preset value for the element ID without ever raising.
+
+    Creates a stable token for each preset, keeping its shape. Like ``value``,
+    ``"today"`` stays symbolic so a keyless widget does not remount after
+    midnight. Shape and date validation happen later, once the widget mode is
+    known.
+    """
+    if _is_date_sequence(value):
+        return tuple(_quick_select_id_token(v) for v in cast("Sequence[Any]", value))
+    if isinstance(value, datetime):
+        return _date_to_proto_string(value.date())
+    if isinstance(value, date):
+        return _date_to_proto_string(value)
+    if isinstance(value, str):
+        return value
+    return type(value).__name__
+
+
+def _quick_select_options_for_id(quick_select_options: object) -> str | None:
+    """Normalize ``quick_select_options`` for the element ID without raising."""
+    if quick_select_options is None:
+        return None
+    if quick_select_options is False:
+        return "hidden"
+    if not isinstance(quick_select_options, Mapping):
+        return type(quick_select_options).__name__
+    if not quick_select_options:
+        # An empty mapping hides the row, like False.
+        return "hidden"
+    return repr(
+        tuple(
+            (str(label), _quick_select_id_token(preset))
+            for label, preset in quick_select_options.items()
+        )
+    )
+
+
+def _convert_quick_select_date(value: object, label: str) -> date:
+    """Convert one preset date, naming ``quick_select_options`` and the label."""
+    try:
+        return _convert_datelike_to_date(cast("NullableScalarDateValue", value))
+    except StreamlitInvalidParameterTypeError as exc:
+        raise StreamlitInvalidParameterTypeError(
+            _QUICK_SELECT_PARAM,
+            type(value).__name__,
+            _QUICK_SELECT_DATE_FORMS,
+            detail=f"Could not parse {value!r} as a date in preset {label!r}.",
+        ) from exc
+
+
+def _parse_quick_select_options(
+    quick_select_options: object,
+    *,
+    is_range: bool,
+) -> tuple[DateInputProto.QuickSelectMode.ValueType, list[tuple[str, list[date]]]]:
+    """Validate quick-select option labels, shapes, and date values.
+
+    A preset that cannot be chosen because of bounds or availability is not an
+    error; the frontend shows it disabled.
+    """
+    if quick_select_options is None:
+        return DateInputProto.QuickSelectMode.DEFAULT, []
+    if quick_select_options is False:
+        return DateInputProto.QuickSelectMode.HIDDEN, []
+    if not isinstance(quick_select_options, Mapping):
+        raise StreamlitInvalidParameterTypeError(
+            _QUICK_SELECT_PARAM,
+            type(quick_select_options).__name__,
+            ["None", "False", "Mapping of label to date or (start, end) dates"],
+        )
+    if not quick_select_options:
+        return DateInputProto.QuickSelectMode.HIDDEN, []
+
+    entries: list[tuple[str, list[date]]] = []
+    for label, preset in quick_select_options.items():
+        if not isinstance(label, str) or not label.strip():
+            raise StreamlitValueError(
+                _QUICK_SELECT_PARAM,
+                ["non-empty string labels"],
+                detail=f"Got the label {label!r}.",
+            )
+        if is_range:
+            if not _is_date_sequence(preset) or len(preset) != 2:  # ty: ignore[invalid-argument-type]
+                raise StreamlitValueError(
+                    _QUICK_SELECT_PARAM,
+                    ["a (start, end) pair of dates for each range preset"],
+                    detail=(
+                        f"Preset {label!r} has {preset!r}, but this date range "
+                        "input needs a list or tuple of exactly two dates per "
+                        "preset."
+                    ),
+                )
+            dates = [_convert_quick_select_date(v, label) for v in preset]  # ty: ignore[not-iterable]
+        else:
+            if _is_date_sequence(preset):
+                raise StreamlitValueError(
+                    _QUICK_SELECT_PARAM,
+                    ["a single date for each preset"],
+                    detail=(
+                        f"Preset {label!r} has {preset!r}, but this single date "
+                        "input needs one date per preset."
+                    ),
+                )
+            dates = [_convert_quick_select_date(preset, label)]
+        entries.append((label, dates))
+
+    return DateInputProto.QuickSelectMode.CUSTOM, entries
+
+
+def _is_table_like(obj: object) -> bool:
+    """Return whether ``obj`` is a dataframe-like or matrix-shaped value that
+    cannot be used as a one-dimensional date filter.
+    """
+    return determine_data_format(obj) in {
+        DataFormat.PANDAS_DATAFRAME,
+        DataFormat.POLARS_DATAFRAME,
+        DataFormat.POLARS_LAZYFRAME,
+        DataFormat.MODIN_OBJECT,
+        DataFormat.PYSPARK_OBJECT,
+        DataFormat.SNOWPARK_OBJECT,
+        DataFormat.SNOWPANDAS_OBJECT,
+        DataFormat.DASK_OBJECT,
+        DataFormat.XARRAY_DATASET,
+        DataFormat.XARRAY_DATA_ARRAY,
+        DataFormat.PYARROW_TABLE,
+        DataFormat.NUMPY_MATRIX,
+    }
+
+
+def _convert_numpy_datetime64_to_date(value: object) -> date | None:
+    """Convert a NumPy datetime64-like value to date, or return None if unsupported."""
+    # pandas Timestamp is a datetime subclass and is handled elsewhere.
+    if type(value).__name__ != "datetime64":
+        return None
+    try:
+        # Prefer pandas when available: handles datetime64[ns] and DatetimeArray entries.
+        import pandas as pd
+
+        converted = pd.Timestamp(cast("np.datetime64", value)).date()
+        return _as_real_calendar_date(converted)
+    except Exception:
+        try:
+            text = str(value)
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            return None
+
+
+def _invalid_date_filter_entry_error(
+    param_name: str,
+    entry: object,
+) -> StreamlitInvalidParameterTypeError:
+    return StreamlitInvalidParameterTypeError(
+        param_name,
+        type(entry).__name__,
+        _DATE_FILTER_ACCEPTED_FORMS,
+        detail=f"Could not parse {entry!r} as a date or weekday name.",
+    )
+
+
+def _as_real_calendar_date(value: object) -> date | None:
+    """Return a concrete ``datetime.date``, or None for NaT / non-dates.
+
+    Accepts ``date`` subclasses (for example pendulum ``Date`` or freezegun
+    ``FakeDate``) by normalizing to ``datetime.date``. Rejects pandas ``NaT``,
+    which claims to be a ``datetime`` / ``date`` but cannot format as ISO.
+    """
+    if isinstance(value, datetime):
+        value = value.date()
+    # NaT.date() is still NaT (a datetime impostor); stop before the format check.
+    if isinstance(value, datetime) or not isinstance(value, date):
+        return None
+    try:
+        return date(value.year, value.month, value.day)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _parse_date_filter_entry(
+    entry: object,
+    param_name: str,
+) -> tuple[date | None, int | None, bool]:
+    """Parse one filter entry into ``(exact_date, weekday, is_today_literal)``.
+
+    Exactly one of ``exact_date`` and ``weekday`` is set. ``is_today_literal``
+    is True when the entry was the string ``"today"``.
+    """
+    if isinstance(entry, str):
+        stripped = entry.strip()
+        weekday = _WEEKDAY_NAME_TO_ISO.get(stripped.casefold())
+        if weekday is not None:
+            return None, weekday, False
+        if stripped.casefold() == "today":
+            return datetime.now().date(), None, True
+        try:
+            return _convert_datelike_to_date(stripped), None, False
+        except StreamlitInvalidParameterTypeError as exc:
+            raise _invalid_date_filter_entry_error(param_name, entry) from exc
+
+    if isinstance(entry, (datetime, date)):
+        converted = _as_real_calendar_date(entry)
+        if converted is not None:
+            return converted, None, False
+        raise _invalid_date_filter_entry_error(param_name, entry)
+
+    converted = _as_real_calendar_date(_convert_numpy_datetime64_to_date(entry))
+    if converted is not None:
+        return converted, None, False
+
+    raise _invalid_date_filter_entry_error(param_name, entry)
+
+
+@dataclass(frozen=True)
+class _DateAvailability:
+    """Normalized availability configuration for ``st.date_input``."""
+
+    mode: DateInputProto.AvailabilityMode.ValueType
+    # Resolved exact dates after materialization (including resolved "today").
+    exact_dates: frozenset[date]
+    weekdays: frozenset[int]
+    # Element-ID tokens: exact dates as ISO strings, with "today" kept symbolic.
+    id_exact_entries: tuple[str, ...]
+    id_weekdays: tuple[int, ...]
+    # Public parameter that produced this config; keys the element ID and agent report.
+    param_name: Literal["enabled_dates", "disabled_dates"]
+
+    def is_available(self, value: date) -> bool:
+        """Return True when ``value`` is selectable under this configuration."""
+        matches = value in self.exact_dates or value.isoweekday() in self.weekdays
+        if self.mode == DateInputProto.AvailabilityMode.ALLOW:
+            return matches
+        if self.mode == DateInputProto.AvailabilityMode.BLOCK:
+            return not matches
+        return True
+
+    def bounds_filtered(self, min_value: date, max_value: date) -> _DateAvailability:
+        """Drop exact dates outside the min/max window for protobuf / agent use."""
+        filtered = frozenset(d for d in self.exact_dates if min_value <= d <= max_value)
+        return replace(self, exact_dates=filtered)
+
+    def agent_report(self) -> list[str]:
+        """Return the weekday names and in-window ISO dates the browser receives."""
+        values = [_ISO_WEEKDAY_TO_NAME[day] for day in sorted(self.weekdays)]
+        values.extend(_date_to_proto_string(d) for d in sorted(self.exact_dates))
+        return values
+
+
+def _normalize_date_filter(
+    raw: DateFilter,
+    param_name: Literal["enabled_dates", "disabled_dates"],
+    mode: DateInputProto.AvailabilityMode.ValueType,
+) -> _DateAvailability:
+    """Materialize, validate, deduplicate, and sort a date filter parameter."""
+    if inspect.isgenerator(raw):
+        raise StreamlitInvalidParameterTypeError(
+            param_name,
+            type(raw).__name__,
+            _DATE_FILTER_ACCEPTED_FORMS,
+            detail=(
+                "Generators are not accepted. Pass a list, tuple, set, Series, "
+                "Index, or NumPy array instead."
+            ),
+        )
+
+    # Scalars and builtin collections first so weekday lists never pay the
+    # determine_data_format import/scan used to reject table-shaped values.
+    if isinstance(raw, (str, date, datetime)):
+        entries: list[object] = [raw]
+    elif isinstance(raw, (list, tuple, set, frozenset)):
+        entries = list(raw)
+    elif _is_table_like(raw):
+        raise StreamlitInvalidParameterTypeError(
+            param_name,
+            type(raw).__name__,
+            _DATE_FILTER_ACCEPTED_FORMS,
+            detail=(
+                "DataFrames are not accepted. Pass a column as a Series, Index, "
+                'or NumPy array instead (for example `df["date"]` or '
+                '`df["date"].unique()`).'
+            ),
+        )
+    else:
+        entries = cast("list[object]", convert_anything_to_list(raw))
+
+    exact_dates: set[date] = set()
+    weekdays: set[int] = set()
+    id_exact: set[str] = set()
+    for entry in entries:
+        exact, weekday, is_today = _parse_date_filter_entry(entry, param_name)
+        if weekday is not None:
+            weekdays.add(weekday)
+        elif exact is not None:
+            exact_dates.add(exact)
+            id_exact.add("today" if is_today else _date_to_proto_string(exact))
+
+    return _DateAvailability(
+        mode=mode,
+        exact_dates=frozenset(exact_dates),
+        weekdays=frozenset(weekdays),
+        id_exact_entries=tuple(sorted(id_exact)),
+        id_weekdays=tuple(sorted(weekdays)),
+        param_name=param_name,
+    )
+
+
+def _parse_date_availability(
+    enabled_dates: DateFilter | None,
+    disabled_dates: DateFilter | None,
+) -> _DateAvailability | None:
+    """Parse enabled_dates / disabled_dates into a single availability config."""
+    if enabled_dates is not None and disabled_dates is not None:
+        raise StreamlitIncompatibleParametersError(
+            "enabled_dates",
+            "disabled_dates",
+        )
+
+    if enabled_dates is not None:
+        return _normalize_date_filter(
+            enabled_dates,
+            "enabled_dates",
+            DateInputProto.AvailabilityMode.ALLOW,
+        )
+
+    if disabled_dates is not None:
+        return _normalize_date_filter(
+            disabled_dates,
+            "disabled_dates",
+            DateInputProto.AvailabilityMode.BLOCK,
+        )
+
+    return None
+
+
+def _is_date_selectable(
+    value: date,
+    min_value: date,
+    max_value: date,
+    availability: _DateAvailability | None,
+) -> bool:
+    """True when ``value`` is inside bounds and allowed by availability."""
+    if value < min_value or value > max_value:
+        return False
+    if availability is None:
+        return True
+    return availability.is_available(value)
+
+
+def _resolve_today_to_selectable(
+    today: date,
+    min_value: date,
+    max_value: date,
+    availability: _DateAvailability | None,
+) -> date | None:
+    """Snap ``today`` to a selectable date: keep, else next, else previous, else None."""
+    if _is_date_selectable(today, min_value, max_value, availability):
+        return today
+
+    # An exact-date-only allowlist can leave most of the window unavailable, so
+    # pick from the list directly instead of walking day by day. Same rule:
+    # next listed date, then previous; None if no listed date is in the window.
+    if (
+        availability is not None
+        and availability.mode == DateInputProto.AvailabilityMode.ALLOW
+        and not availability.weekdays
+    ):
+        in_window = [d for d in availability.exact_dates if min_value <= d <= max_value]
+        if not in_window:
+            return None
+        later = [d for d in in_window if d > today]
+        if later:
+            return min(later)
+        earlier = [d for d in in_window if d < today]
+        if earlier:
+            return max(earlier)
+        return None  # pragma: no cover - today is the only listed date, returned above
+
+    # Blocking every weekday makes the whole calendar empty; do not walk the
+    # min/max window day by day (date.min..date.max is millions of checks).
+    if (
+        availability is not None
+        and availability.mode == DateInputProto.AvailabilityMode.BLOCK
+        and availability.weekdays >= frozenset(range(1, 8))
+    ):
+        return None
+
+    candidate = _step_calendar_date(today, 1)
+    while candidate is not None and candidate <= max_value:
+        if _is_date_selectable(candidate, min_value, max_value, availability):
+            return candidate
+        candidate = _step_calendar_date(candidate, 1)
+
+    candidate = _step_calendar_date(today, -1)
+    while candidate is not None and candidate >= min_value:
+        if _is_date_selectable(candidate, min_value, max_value, availability):
+            return candidate
+        candidate = _step_calendar_date(candidate, -1)
+
+    return None
+
+
+def _step_calendar_date(value: date, days: int) -> date | None:
+    """Add ``days`` to ``value``, or ``None`` if that overflows ``date`` limits."""
+    try:
+        return value + timedelta(days=days)
+    except OverflowError:
+        return None
+
+
+def _raise_unavailable_value_error(
+    value: date,
+    param_name: Literal["enabled_dates", "disabled_dates"],
+    *,
+    is_range: bool = False,
+) -> NoReturn:
+    """Raise when an explicit ``value`` is blocked by availability."""
+    if is_range:
+        raise StreamlitAPIException(
+            f"The range `value` endpoint {value} is not selectable because of "
+            f"`{param_name}`. "
+            "Pass a range whose start and end are both selectable.",
+            error_id="date-input-value-unavailable",
+        )
+    raise StreamlitAPIException(
+        f"The `value` {value} is not selectable because of `{param_name}`. "
+        'Pass a selectable date, or pass `value="today"` to snap to a '
+        "selectable date instead of raising.",
+        error_id="date-input-value-unavailable",
+    )
+
+
+def _apply_availability_to_parsed_values(
+    parsed_values: _DateInputValues,
+    availability: _DateAvailability | None,
+    *,
+    value_was_today: bool,
+) -> _DateInputValues:
+    """Snap or validate ``parsed_values.value`` against availability."""
+    if availability is None:
+        return parsed_values
+
+    if value_was_today:
+        today = parsed_values.value[0] if parsed_values.value else datetime.now().date()
+        resolved = _resolve_today_to_selectable(
+            today, parsed_values.min, parsed_values.max, availability
+        )
+        if resolved is None:
+            return replace(
+                parsed_values,
+                value=None if not parsed_values.is_range else [],
+            )
+        return replace(parsed_values, value=[resolved])
+
+    if not parsed_values.value:
+        return parsed_values
+
+    for entry in parsed_values.value:
+        if not _is_date_selectable(
+            entry, parsed_values.min, parsed_values.max, availability
+        ):
+            _raise_unavailable_value_error(
+                entry,
+                availability.param_name,
+                is_range=parsed_values.is_range,
+            )
+
+    return parsed_values
 
 
 def _normalize_time(value: time, *, keep_seconds: bool = False) -> time:
@@ -620,6 +1148,11 @@ def _to_date(v: date) -> date:
     return v.date() if isinstance(v, datetime) else v
 
 
+def _is_date_range_session_value(value: object) -> bool:
+    """True for list/tuple range values from Session State (not strings)."""
+    return isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+
+
 def _validate_date_value(
     current_value: DateWidgetReturn,
     parsed_values: _DateInputValues,
@@ -654,22 +1187,28 @@ def _validate_date_value(
     if current_value is None or not has_explicit_bounds:
         return current_value, value_needs_reset
 
-    # For range inputs, current_value is a tuple; for single inputs, it's a date
+    # Range Session State may be a list or tuple; single inputs are a date.
     if (
         parsed_values.is_range
-        and isinstance(current_value, tuple)
-        and len(current_value) > 0
+        and _is_date_range_session_value(current_value)
+        and len(cast("Sequence[object]", current_value)) > 0
     ):
-        # For range mode, check if any date in the tuple is outside bounds.
-        # Cast to tuple[date, ...] to satisfy the type checker after the length check.
-        non_empty_value = cast("tuple[date, ...]", current_value)
-        start_date = non_empty_value[0]
-        end_date = non_empty_value[-1] if len(non_empty_value) > 1 else start_date
-        if (
-            _to_date(start_date) < parsed_values.min
-            or _to_date(end_date) > parsed_values.max
-        ):
+        range_value = cast("Sequence[object]", current_value)
+        # Non-date endpoints (e.g. ISO strings) can't be compared to min/max;
+        # reset before bound checks so we never raise TypeError. ``datetime`` /
+        # Timestamp are date subclasses and still go through ``_to_date``.
+        if not all(isinstance(d, date) for d in range_value):
             value_needs_reset = True
+        else:
+            # For range mode, check if any date in the range is outside bounds.
+            date_endpoints = cast("Sequence[date]", range_value)
+            start_date = date_endpoints[0]
+            end_date = date_endpoints[-1] if len(date_endpoints) > 1 else start_date
+            if (
+                _to_date(start_date) < parsed_values.min
+                or _to_date(end_date) > parsed_values.max
+            ):
+                value_needs_reset = True
     elif not parsed_values.is_range and isinstance(current_value, date):
         # For single date mode. Use _to_date to handle datetime values from session_state.
         if (
@@ -685,12 +1224,52 @@ def _validate_date_value(
     if not value_needs_reset:
         return current_value, value_needs_reset
 
-    # Reset to the default value from parsed_values
+    return _default_date_widget_return(parsed_values), True
+
+
+def _default_date_widget_return(parsed_values: _DateInputValues) -> DateWidgetReturn:
     if parsed_values.value is None or len(parsed_values.value) == 0:
-        return (() if parsed_values.is_range else None), True
+        return () if parsed_values.is_range else None
     if not parsed_values.is_range:
-        return parsed_values.value[0], True
-    return cast("DateWidgetReturn", tuple(parsed_values.value)), True
+        return parsed_values.value[0]
+    return cast("DateWidgetReturn", tuple(parsed_values.value))
+
+
+def _validate_date_availability(
+    current_value: DateWidgetReturn,
+    parsed_values: _DateInputValues,
+    availability: _DateAvailability | None,
+) -> tuple[DateWidgetReturn, bool]:
+    """Reset the current value when it is unavailable under the current config.
+
+    Runs even when min/max were not explicitly set, unlike bounds validation.
+    """
+    if availability is None or current_value is None:
+        return current_value, False
+
+    dates_to_check: tuple[date, ...]
+    if parsed_values.is_range and _is_date_range_session_value(current_value):
+        range_value = cast("Sequence[object]", current_value)
+        if len(range_value) == 0:
+            return current_value, False
+        # Non-date endpoints (e.g. ISO strings) can't be checked; reset like
+        # the single-date type-mismatch branch. ``datetime`` / Timestamp are
+        # subclasses of ``date``, so they pass this guard and still need
+        # ``_to_date`` for exact_dates membership.
+        if not all(isinstance(d, date) for d in range_value):
+            return _default_date_widget_return(parsed_values), True
+        dates_to_check = tuple(_to_date(cast("date", d)) for d in range_value)
+    elif not parsed_values.is_range and isinstance(current_value, date):
+        dates_to_check = (_to_date(current_value),)
+    else:
+        # Stored value doesn't match the widget mode (e.g. a tuple for a
+        # single-date widget); reset to the default.
+        return _default_date_widget_return(parsed_values), True
+
+    if all(availability.is_available(d) for d in dates_to_check):
+        return current_value, False
+
+    return _default_date_widget_return(parsed_values), True
 
 
 def _validate_datetime_value(
@@ -732,6 +1311,7 @@ def _validate_datetime_value(
 @dataclass
 class DateInputSerde:
     value: _DateInputValues
+    availability: _DateAvailability | None = None
 
     @staticmethod
     def _parse_date(value: str) -> date:
@@ -752,11 +1332,17 @@ class DateInputSerde:
                 # Invalid URL query param value (e.g. "not-a-date") — revert to default.
                 return_value = self.value.value
             else:
-                # Return the default for out-of-range dates and for ranges whose
-                # start is after the end. URL seeding then sees the default and
-                # removes the bad query param.
+                # Return the default for out-of-range dates, unavailable dates, and
+                # for ranges whose start is after the end. URL seeding then sees the
+                # default and removes the bad query param.
                 if return_value and (
                     any(d < self.value.min or d > self.value.max for d in return_value)
+                    or (
+                        self.availability is not None
+                        and any(
+                            not self.availability.is_available(d) for d in return_value
+                        )
+                    )
                     or (
                         self.value.is_range
                         and len(return_value) > 1
@@ -885,6 +1471,10 @@ class TimeWidgetsMixin:
               given time, ignoring any date if included.
             - ``None``: The widget initializes with no time and returns
               ``None`` until the user selects a time.
+
+            Users can only clear the widget if you pass ``value=None``. To
+            prefill a clearable widget, set its value through Session State
+            using ``key``.
 
             Any seconds in the initial value are only preserved in the returned
             ``datetime.time`` when ``step`` is not a whole number of minutes
@@ -1401,6 +1991,10 @@ class TimeWidgetsMixin:
             - ``None``: The widget initializes with no value and returns ``None``
               until the user selects a datetime.
 
+            Users can only clear the widget if you pass ``value=None``. To
+            prefill a clearable widget, set its value through Session State
+            using ``key``.
+
             Any seconds in the initial value are only preserved in the returned
             ``datetime`` when ``step`` is not a whole number of minutes
             (``step % 60 != 0``). With the default step, seconds are stripped
@@ -1883,12 +2477,17 @@ class TimeWidgetsMixin:
         kwargs: WidgetKwargs | None = None,
         *,  # keyword-only arguments:
         format: str = "YYYY/MM/DD",
+        enabled_dates: DateFilter | None = None,
+        disabled_dates: DateFilter | None = None,
         disabled: bool = False,
         required: bool = False,
         label_visibility: LabelVisibility = "visible",
         width: WidthWithoutContent = "stretch",
         bind: BindOption = None,
         persist_state: PersistStateOption = None,
+        quick_select_options: Mapping[str, DatePresetValue]
+        | Literal[False]
+        | None = None,
     ) -> date: ...
 
     @overload
@@ -1905,12 +2504,17 @@ class TimeWidgetsMixin:
         kwargs: WidgetKwargs | None = None,
         *,  # keyword-only arguments:
         format: str = "YYYY/MM/DD",
+        enabled_dates: DateFilter | None = None,
+        disabled_dates: DateFilter | None = None,
         disabled: bool = False,
         required: bool = False,
         label_visibility: LabelVisibility = "visible",
         width: WidthWithoutContent = "stretch",
         bind: BindOption = None,
         persist_state: PersistStateOption = None,
+        quick_select_options: Mapping[str, DatePresetValue]
+        | Literal[False]
+        | None = None,
     ) -> date | None: ...
 
     @overload
@@ -1929,12 +2533,17 @@ class TimeWidgetsMixin:
         kwargs: WidgetKwargs | None = None,
         *,  # keyword-only arguments:
         format: str = "YYYY/MM/DD",
+        enabled_dates: DateFilter | None = None,
+        disabled_dates: DateFilter | None = None,
         disabled: bool = False,
         required: bool = False,
         label_visibility: LabelVisibility = "visible",
         width: WidthWithoutContent = "stretch",
         bind: BindOption = None,
         persist_state: PersistStateOption = None,
+        quick_select_options: Mapping[str, DateRangePresetValue]
+        | Literal[False]
+        | None = None,
     ) -> DateWidgetRangeReturn: ...
 
     @gather_metrics("date_input")
@@ -1951,12 +2560,17 @@ class TimeWidgetsMixin:
         kwargs: WidgetKwargs | None = None,
         *,  # keyword-only arguments:
         format: str = "YYYY/MM/DD",
+        enabled_dates: DateFilter | None = None,
+        disabled_dates: DateFilter | None = None,
         disabled: bool = False,
         required: bool = False,
         label_visibility: LabelVisibility = "visible",
         width: WidthWithoutContent = "stretch",
         bind: BindOption = None,
         persist_state: PersistStateOption = None,
+        quick_select_options: Mapping[str, QuickSelectPresetValue]
+        | Literal[False]
+        | None = None,
     ) -> DateWidgetReturn:
         r"""Display a date input widget.
 
@@ -1992,12 +2606,20 @@ class TimeWidgetsMixin:
             The value of this widget when it first renders. This can be one of
             the following:
 
-            - ``"today"`` (default): The widget initializes with the current date.
+            - ``"today"`` (default): The widget initializes with the current
+              date. With ``enabled_dates`` or ``disabled_dates``, if today is
+              unavailable the widget snaps to the next selectable date, then
+              the previous one, or becomes empty if none exist. The return
+              type is still ``date``; pass ``value=None`` when that empty
+              result should be typed as ``date | None``.
             - A ``datetime.date`` or ``datetime.datetime`` object: The widget
               initializes with the given date, ignoring any time if included.
+              An unavailable explicit date raises; pass ``"today"`` to snap
+              instead.
             - An ISO-formatted date (YYYY-MM-DD) or datetime
               (YYYY-MM-DD hh:mm:ss) string: The widget initializes with the
-              given date, ignoring any time if included.
+              given date, ignoring any time if included. Unavailable explicit
+              dates raise as above.
             - A list or tuple with up to two of the above: The widget will
               initialize with the given date interval and return a tuple of the
               selected interval. You can pass an empty list to initialize the
@@ -2005,6 +2627,12 @@ class TimeWidgetsMixin:
               initialize only the beginning date of the iterval.
             - ``None``: The widget initializes with no date and returns
               ``None`` until the user selects a date.
+
+            For a single date, users can only clear the widget if you pass
+            ``value=None``. An interval can be cleared by deleting both dates,
+            but it only shows a clear button if you pass ``[]``. To prefill a
+            clearable widget, set its value through Session State using
+            ``key``.
 
         min_value : "today", datetime.date, datetime.datetime, str, or None
             The minimum selectable date. This can be any of the date types
@@ -2089,6 +2717,37 @@ class TimeWidgetsMixin:
             A format string controlling how the interface should display dates.
             Supports ``"YYYY/MM/DD"`` (default), ``"DD/MM/YYYY"``, or ``"MM/DD/YYYY"``.
             You may also use a period (.) or hyphen (-) as separators.
+
+        enabled_dates : date, datetime, str, list-like of these, or None
+            Dates and weekdays that are selectable between ``min_value`` and
+            ``max_value``. If this is ``None`` (default), every date in that
+            window is selectable. Accepts exact dates (``date``, ``datetime``,
+            ISO strings, or ``"today"``), English weekday names
+            (``"monday"`` through ``"sunday"``), or a list-like of these (list,
+            tuple, set, Series, Index, NumPy array). Cannot be set together
+            with ``disabled_dates``. When this is set, every other date is
+            unavailable. An empty collection makes every date unavailable;
+            pass ``value=None`` (or ``value=()`` for a range) in that case.
+
+            For a range ``value``, only the start and end dates must be
+            selectable (or just the start of a partial range); the range may
+            span unavailable days. In the range calendar, quick-select options
+            such as "Past Week" shrink to the nearest selectable start and end
+            within ``min_value`` and ``max_value``. Options with no selectable
+            range are hidden.
+
+            A weekday name always means the same day of the week, whatever the
+            user's locale or first day of the week. If a keyed widget's current
+            value becomes unavailable, Streamlit resets it to the widget's
+            default.
+
+        disabled_dates : date, datetime, str, list-like of these, or None
+            Dates and weekdays that are not selectable between ``min_value``
+            and ``max_value``. If this is ``None`` (default), no dates are
+            disabled. Accepts the same forms as ``enabled_dates``. Cannot be
+            set together with ``enabled_dates``. An empty collection disables
+            nothing. Range endpoints, weekday names, quick-select snapping,
+            and keyed resets follow the same rules as ``enabled_dates``.
 
         disabled : bool
             An optional boolean that disables the date input if set to
@@ -2179,6 +2838,35 @@ class TimeWidgetsMixin:
             persists across page switches regardless of the ``persist_state``
             scope.
 
+        quick_select_options : dict, False, or None
+            Presets for the quick-select control below the calendar. If this
+            is ``None`` (default), range inputs show Streamlit's built-in
+            presets when ``min_value`` is more than two years in the past
+            (true for the default ``min_value``), and single-date inputs show
+            no quick-select control.
+
+            If this is ``False`` or an empty dictionary, Streamlit hides the
+            control.
+
+            If this is a non-empty dictionary, the control always appears and
+            shows only your presets, in dictionary order. Each key is a label
+            (a non-empty string, displayed as plain text). For a single-date
+            input, each value is one date (``date``, ``datetime``, ISO string,
+            or ``"today"``). For a date range input, each value is a
+            ``(start, end)`` pair of those. Whether the widget is a single-date or
+            date range input depends on ``value``, so the preset shape must
+            match it.
+
+            Streamlit uses presets exactly as you give them. A preset whose
+            dates are outside ``min_value`` and ``max_value``, are unavailable
+            under ``enabled_dates`` or ``disabled_dates``, or form a range that
+            ends before it starts appears disabled and cannot be selected. It
+            is not an error, so presets computed from today's date work on
+            every day. The calendar stays open after a preset is chosen, and
+            choosing the active preset again clears a widget that allows an
+            empty value. Pass a ``key`` when presets are computed from today's
+            date. Without a key, changing the presets resets the widget.
+
         Returns
         -------
         datetime.date or a tuple with 0-2 dates or None
@@ -2235,6 +2923,64 @@ class TimeWidgetsMixin:
            https://doc-date-input-empty.streamlit.app/
            height: 380px
 
+        **Example 4: Allow only specific dates**
+
+        >>> from datetime import date
+        >>> import streamlit as st
+        >>>
+        >>> d = st.date_input(
+        ...     "Appointment",
+        ...     value=date(2026, 8, 25),
+        ...     enabled_dates=[date(2026, 8, 25), date(2026, 8, 26), "monday"],
+        ... )
+        >>> st.write("Selected:", d)
+
+        **Example 5: Disable weekends and holidays**
+
+        >>> from datetime import date
+        >>> import streamlit as st
+        >>>
+        >>> d = st.date_input(
+        ...     "Trading day",
+        ...     disabled_dates=["saturday", "sunday", date(2026, 12, 25)],
+        ... )
+        >>> st.write("Selected:", d)
+
+        **Example 6: Reporting range that may span unavailable days**
+
+        >>> from datetime import date
+        >>> import streamlit as st
+        >>>
+        >>> period = st.date_input(
+        ...     "Reporting period",
+        ...     value=(date(2026, 8, 24), date(2026, 8, 28)),
+        ...     disabled_dates=["saturday", "sunday", date(2026, 9, 7)],
+        ... )
+        >>> st.write("Selected:", period)
+
+        **Example 7: Custom quick-select presets**
+
+        >>> from datetime import date, timedelta
+        >>> import streamlit as st
+        >>>
+        >>> yesterday = date.today() - timedelta(days=1)
+        >>>
+        >>> period = st.date_input(
+        ...     "Reporting period",
+        ...     value=(yesterday - timedelta(days=29), yesterday),
+        ...     max_value=yesterday,
+        ...     key="reporting_period",
+        ...     quick_select_options={
+        ...         "Previous day": (yesterday, yesterday),
+        ...         "Last 7 complete days": (yesterday - timedelta(days=6), yesterday),
+        ...         "Last 30 complete days": (
+        ...             yesterday - timedelta(days=29),
+        ...             yesterday,
+        ...         ),
+        ...     },
+        ... )
+        >>> st.write("Selected:", period)
+
         """
         ctx = get_script_run_ctx()
         return self._date_input(
@@ -2247,13 +2993,16 @@ class TimeWidgetsMixin:
             on_change=on_change,
             args=args,
             kwargs=kwargs,
+            format=format,
+            enabled_dates=enabled_dates,
+            disabled_dates=disabled_dates,
             disabled=disabled,
             required=required,
             label_visibility=label_visibility,
-            format=format,
             width=width,
             bind=bind,
             persist_state=persist_state,
+            quick_select_options=quick_select_options,
             ctx=ctx,
         )
 
@@ -2270,12 +3019,17 @@ class TimeWidgetsMixin:
         kwargs: WidgetKwargs | None = None,
         *,  # keyword-only arguments:
         format: str = "YYYY/MM/DD",
+        enabled_dates: DateFilter | None = None,
+        disabled_dates: DateFilter | None = None,
         disabled: bool = False,
         required: bool = False,
         label_visibility: LabelVisibility = "visible",
         width: WidthWithoutContent = "stretch",
         bind: BindOption = None,
         persist_state: PersistStateOption = None,
+        quick_select_options: Mapping[str, QuickSelectPresetValue]
+        | Literal[False]
+        | None = None,
         ctx: ScriptRunContext | None = None,
     ) -> DateWidgetReturn:
         key = to_key(key)
@@ -2317,16 +3071,38 @@ class TimeWidgetsMixin:
         else:
             parsed = parse_date_deterministic_for_id(value)
 
-        # TODO: this is missing the error path, integrate with the dateinputvalues parsing
+        availability = _parse_date_availability(enabled_dates, disabled_dates)
+        # Hash the normalized filter, with "today" kept symbolic, under its
+        # public parameter name. Always pass both kwargs (as None when unused)
+        # so ID computation stays aligned with the public signature.
+        availability_payload = (
+            None
+            if availability is None
+            else {
+                "dates": availability.id_exact_entries,
+                "weekdays": availability.id_weekdays,
+            }
+        )
+        enabled_dates_id = (
+            availability_payload
+            if availability is not None and availability.param_name == "enabled_dates"
+            else None
+        )
+        disabled_dates_id = (
+            availability_payload
+            if availability is not None and availability.param_name == "disabled_dates"
+            else None
+        )
 
         element_id = compute_and_register_element_id(
             "date_input",
             user_key=key,
             # When a key is set, only format stays in the widget identity, so a
             # format change resets the widget. min_value and max_value can
-            # change without remounting. `required` is hashed only for unkeyed
-            # widgets: toggling it cannot make a stored value incompatible, so
-            # it is omitted from keyed identity.
+            # change without remounting. Availability follows the same rule.
+            # `required` is hashed only for unkeyed widgets: toggling it cannot
+            # make a stored value incompatible, so it is omitted from keyed
+            # identity.
             key_as_main_identity={"format"},
             dg=self.dg,
             label=label,
@@ -2337,9 +3113,24 @@ class TimeWidgetsMixin:
             format=format,
             width=width,
             required=required,
+            enabled_dates=enabled_dates_id,
+            disabled_dates=disabled_dates_id,
+            # Changing the presets resets an unkeyed widget. With a key, only
+            # ``format`` stays in the identity, so a keyed widget keeps its
+            # value.
+            quick_select_options=_quick_select_options_for_id(quick_select_options),
         )
         _validate_date_format(format)
 
+        # Presets are validated against the mode that `value` implies, like
+        # `value` itself. Session State can still turn a keyed widget into the
+        # other mode; that case is handled below once the mode is resolved.
+        value_implies_range = _is_date_sequence(value)
+        quick_select_mode, quick_select_entries = _parse_quick_select_options(
+            quick_select_options, is_range=value_implies_range
+        )
+
+        value_was_today = value == "today"
         parsed_values = _DateInputValues.from_raw_values(
             value=value,
             min_value=min_value,
@@ -2359,13 +3150,93 @@ class TimeWidgetsMixin:
 
             if key is not None and key in session_state:
                 state_value = session_state[key]
-                parsed_values = _DateInputValues.from_raw_values(
-                    value=state_value,
-                    min_value=min_value,
-                    max_value=max_value,
-                )
+                # Read only the stored value's single/range shape here. Parsing
+                # it as the default can raise when the bounds changed since it
+                # was stored, so the branches below either keep the "today"
+                # default or catch that error.
+                _, stored_is_range = _parse_date_value(value=state_value)
+                if availability is not None:
+                    # Keep the snapped today value as the reset target. A
+                    # stored date that is still selectable is returned from
+                    # widget state. Carry range mode so an out-of-bounds or
+                    # unavailable stored range does not collapse to a
+                    # single-date control. For implicit bounds, also keep the
+                    # stored-value window so a historical Session State date
+                    # or range stays selectable near itself (otherwise
+                    # bounds_filtered can drop allowlisted endpoints).
+                    if stored_is_range:
+                        parsed_values = replace(parsed_values, is_range=True)
+                    if not has_explicit_bounds:
+                        try:
+                            stored_values = _DateInputValues.from_raw_values(
+                                value=state_value,
+                                min_value=min_value,
+                                max_value=max_value,
+                            )
+                        except (  # pragma: no cover - implicit bounds are 10 years around the stored value
+                            StreamlitValueBelowMinError,
+                            StreamlitValueAboveMaxError,
+                        ):
+                            pass
+                        else:
+                            # Empty disabled_dates disables nothing — same
+                            # Session State / bounds path as omitting the filter.
+                            if (
+                                availability.mode
+                                == DateInputProto.AvailabilityMode.BLOCK
+                                and not availability.exact_dates
+                                and not availability.weekdays
+                            ):
+                                parsed_values = stored_values
+                                value_was_today = False
+                            else:
+                                # Widen so today remains a valid reset target
+                                # while historical nearby dates stay in range.
+                                parsed_values = replace(
+                                    parsed_values,
+                                    min=min(parsed_values.min, stored_values.min),
+                                    max=max(parsed_values.max, stored_values.max),
+                                )
+                else:
+                    try:
+                        stored_values = _DateInputValues.from_raw_values(
+                            value=state_value,
+                            min_value=min_value,
+                            max_value=max_value,
+                        )
+                    except (
+                        StreamlitValueBelowMinError,
+                        StreamlitValueAboveMaxError,
+                    ):
+                        # Changed bounds invalidated the stored date; keep the
+                        # "today" default as the reset target, but preserve
+                        # range mode so the widget does not collapse to a
+                        # single-date control.
+                        if stored_is_range:
+                            parsed_values = replace(parsed_values, is_range=True)
+                        value_was_today = False
+                    else:
+                        parsed_values = stored_values
+                        # The stored value replaces the "today" default, so it
+                        # must not snap.
+                        value_was_today = False
 
-        del value, min_value, max_value
+        parsed_values = _apply_availability_to_parsed_values(
+            parsed_values,
+            availability,
+            value_was_today=value_was_today,
+        )
+
+        if (
+            quick_select_mode == DateInputProto.QuickSelectMode.CUSTOM
+            and parsed_values.is_range != value_implies_range
+        ):
+            # Session State switched the widget into the other mode, so the
+            # presets no longer fit. Hide them for this run instead of raising.
+            quick_select_mode = DateInputProto.QuickSelectMode.HIDDEN
+            quick_select_entries = []
+
+        del value, min_value, max_value, enabled_dates, disabled_dates
 
         date_input_proto = DateInputProto()
         date_input_proto.id = element_id
@@ -2390,6 +3261,24 @@ class TimeWidgetsMixin:
         date_input_proto.max = _date_to_proto_string(parsed_values.max)
         date_input_proto.form_id = current_form_id(self.dg)
 
+        proto_availability = (
+            None
+            if availability is None
+            else availability.bounds_filtered(parsed_values.min, parsed_values.max)
+        )
+        if proto_availability is not None:
+            date_input_proto.availability_mode = proto_availability.mode
+            date_input_proto.filter_dates[:] = [
+                _date_to_proto_string(d) for d in sorted(proto_availability.exact_dates)
+            ]
+            date_input_proto.filter_weekdays[:] = sorted(proto_availability.weekdays)
+
+        date_input_proto.quick_select_mode = quick_select_mode
+        for preset_label, preset_dates in quick_select_entries:
+            preset_proto = date_input_proto.quick_select_options.add()
+            preset_proto.label = preset_label
+            preset_proto.dates[:] = [_date_to_proto_string(d) for d in preset_dates]
+
         if help is not None:
             date_input_proto.help = to_help_str(help)
 
@@ -2399,7 +3288,7 @@ class TimeWidgetsMixin:
         if isinstance(on_change, str) and on_change == "ignore":
             date_input_proto.ignore_rerun = True
 
-        serde = DateInputSerde(parsed_values)
+        serde = DateInputSerde(parsed_values, availability=proto_availability)
 
         widget_state = register_widget(
             date_input_proto.id,
@@ -2421,6 +3310,11 @@ class TimeWidgetsMixin:
         current_value, value_needs_reset = _validate_date_value(
             widget_state.value, parsed_values, has_explicit_bounds
         )
+        # Availability reset runs even without explicit bounds.
+        if not value_needs_reset:
+            current_value, value_needs_reset = _validate_date_availability(
+                current_value, parsed_values, proto_availability
+            )
 
         # Reset if needed.
         if value_needs_reset and key is not None:
@@ -2434,17 +3328,47 @@ class TimeWidgetsMixin:
                 with get_session_state().query_params() as qp:
                     qp.remove_param(str(key))
 
-        if value_needs_reset or widget_state.value_changed:
-            date_input_proto.value[:] = serde.serialize(current_value)
+        # Push set_value whenever the browser's value differs from the resolved
+        # one. The serde replaces an unavailable or out-of-range browser value
+        # with the default, so value_needs_reset alone misses that case
+        # (same pattern as button_group label changes).
+        correct_serialization = serde.serialize(current_value)
+        frontend_out_of_sync = (
+            widget_state.incoming_serialized_values is not None
+            and widget_state.incoming_serialized_values != correct_serialization
+        )
+        if value_needs_reset or widget_state.value_changed or frontend_out_of_sync:
+            date_input_proto.value[:] = correct_serialization
             date_input_proto.set_value = True
 
         layout_config = create_layout_config(width=width)
+
+        # Keep these as explicit kwargs so ty can check agent_spec.element.
+        agent_report = (
+            proto_availability.agent_report()
+            if agent_spec.is_recording() and proto_availability is not None
+            else None
+        )
+        agent_enabled = (
+            agent_report
+            if proto_availability is not None
+            and proto_availability.param_name == "enabled_dates"
+            else None
+        )
+        agent_disabled = (
+            agent_report
+            if proto_availability is not None
+            and proto_availability.param_name == "disabled_dates"
+            else None
+        )
 
         self.dg._enqueue(
             "date_input",
             date_input_proto,
             layout_config=layout_config,
-            has_one_shot_effect=value_needs_reset or widget_state.value_changed,
+            has_one_shot_effect=value_needs_reset
+            or widget_state.value_changed
+            or frontend_out_of_sync,
             agent_props=agent_spec.element(
                 "date_input",
                 key=element_id,
@@ -2461,6 +3385,8 @@ class TimeWidgetsMixin:
                 help=date_input_proto.help or None,
                 disabled=disabled,
                 required=required,
+                enabled_dates=agent_enabled,
+                disabled_dates=agent_disabled,
                 label_visibility=label_visibility,
                 on_change="ignore" if on_change == "ignore" else "rerun",
             ),

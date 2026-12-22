@@ -17,32 +17,46 @@ force ID-JAG to carry several RFC 7523 hooks
 three-party model.
 """
 
+import inspect
 import logging
+from collections.abc import Mapping
+from typing import Any
+from typing import ClassVar
+from typing import Generic
 
 from joserfc import jwk
 from joserfc import jws
 from joserfc import jwt
 from joserfc.errors import JoseError
+from joserfc.jwt import ClaimsOption
 from joserfc.util import to_bytes
 
 from authlib._joserfc_helpers import import_any_key
 from authlib.common.encoding import json_loads
 from authlib.common.security import generate_token
+from authlib.deprecate import deprecate
 
 from ..rfc6749 import BaseGrant
 from ..rfc6749 import InvalidGrantError
 from ..rfc6749 import InvalidRequestError
 from ..rfc6749 import InvalidScopeError
+from ..rfc6749 import JsonResponse
 from ..rfc6749 import TokenEndpointMixin
 from ..rfc6749 import UnauthorizedClientError
 from ..rfc6749 import scope_to_list
+from ..rfc6749._typevars import ClientT
+from ..rfc6749._typevars import UserT
 from ..rfc7523.assertion import sign_jwt_bearer_assertion
 from ..rfc7523.jwt_bearer import JWT_BEARER_GRANT_TYPE
 
 log = logging.getLogger(__name__)
 
 
-class IDJAGGrant(BaseGrant, TokenEndpointMixin):
+class IDJAGGrant(
+    BaseGrant[ClientT, UserT],
+    TokenEndpointMixin[ClientT, UserT],
+    Generic[ClientT, UserT],
+):
     """Identity Assertion JWT Authorization Grant (ID-JAG).
 
     A 3-party JWT bearer grant where an external IdP issues the
@@ -59,7 +73,7 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
 
     - :meth:`get_audiences`
     - :meth:`resolve_issuer_key`
-    - :meth:`authenticate_user`
+    - :meth:`resolve_user`
     - :meth:`check_jti`
     - :meth:`check_id_jag_permission`
     """
@@ -67,13 +81,13 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
     #: Same grant_type URI as RFC 7523.  Cannot coexist with
     #: :class:`~authlib.oauth2.rfc7523.JWTBearerGrant` on the same server;
     #: register only one of them.
-    GRANT_TYPE = JWT_BEARER_GRANT_TYPE
+    GRANT_TYPE: ClassVar[str] = JWT_BEARER_GRANT_TYPE
 
     #: Required JWT ``typ`` header value per the ID-JAG draft.
-    REQUIRED_TYP = "oauth-id-jag+jwt"
+    REQUIRED_TYP: str = "oauth-id-jag+jwt"
 
     #: Essential claims required by the ID-JAG draft.
-    CLAIMS_OPTIONS = {
+    CLAIMS_OPTIONS: dict[str, ClaimsOption] = {
         "iss": {"essential": True},
         "sub": {"essential": True},
         "aud": {"essential": True},
@@ -84,7 +98,37 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
     }
 
     #: Clock-skew allowance, in seconds.
-    LEEWAY = 60
+    LEEWAY: int = 60
+
+    _legacy_check_id_jag_permission: ClassVar[bool] = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if (
+            cls.authenticate_user is not IDJAGGrant.authenticate_user
+            and cls.resolve_user is IDJAGGrant.resolve_user
+        ):
+            deprecate(
+                "'IDJAGGrant.authenticate_user' is deprecated. Implement "
+                "'resolve_user(claims)' instead, and resolve the user with the "
+                "'iss' and 'sub' claims.",
+                version="1.11",
+            )
+
+        if cls.check_id_jag_permission is not IDJAGGrant.check_id_jag_permission:
+            signature = inspect.signature(cls.check_id_jag_permission)
+            try:
+                signature.bind(None, None, None, None, None)
+                cls._legacy_check_id_jag_permission = False
+            except TypeError:
+                cls._legacy_check_id_jag_permission = True
+
+            if cls._legacy_check_id_jag_permission:
+                deprecate(
+                    "'IDJAGGrant.check_id_jag_permission' without a 'claims' "
+                    "argument is deprecated.",
+                    version="1.11",
+                )
 
     # ------------------------------------------------------------------
     # Static helper for producing assertions (for tests and clients)
@@ -92,17 +136,17 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
 
     @staticmethod
     def sign(
-        key,
-        issuer,
-        audience,
-        subject,
-        client_id,
-        jti=None,
-        issued_at=None,
-        expires_at=None,
-        claims=None,
-        **kwargs,
-    ):
+        key: Any,
+        issuer: str,
+        audience: str | list[str],
+        subject: str,
+        client_id: str,
+        jti: str | None = None,
+        issued_at: int | None = None,
+        expires_at: int | None = None,
+        claims: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> str:
         """Create a signed ID-JAG JWT assertion.
 
         :param key: signing key (private key or shared secret)
@@ -148,7 +192,7 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
     # Grant lifecycle
     # ------------------------------------------------------------------
 
-    def validate_token_request(self):
+    def validate_token_request(self) -> None:
         """Validate an ID-JAG token request.
 
         Authenticates the client, binds it to the assertion's ``client_id``
@@ -161,7 +205,7 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
             raise InvalidRequestError("Missing 'assertion' in request")
 
         claims = self._process_assertion_claims(assertion)
-        self.request.id_jag_claims = claims
+        self.request.id_jag_claims = claims  # ty: ignore[missing-attribute]
 
         client_id_claim = claims["client_id"]
         if client.get_client_id() != client_id_claim:
@@ -186,14 +230,17 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
         self.validate_requested_scope()
         self.request.scope = self._resolve_scope(claims)
 
-        # Authenticate user from sub claim (required by ID-JAG).
-        user = self.authenticate_user(claims["sub"])
+        user = self.resolve_user(claims)
         if not user:
             raise InvalidGrantError(description="Invalid 'sub' value in assertion")
 
-        # Application policy check.
         scopes = scope_to_list(self.request.scope) or []
-        if not self.check_id_jag_permission(client, user, scopes):
+        if self._legacy_check_id_jag_permission:
+            allowed = self.check_id_jag_permission(client, user, scopes)  # ty: ignore[missing-argument]
+        else:
+            allowed = self.check_id_jag_permission(client, user, scopes, claims)
+
+        if not allowed:
             raise InvalidGrantError(
                 description=(
                     "Permission denied: client is not authorized "
@@ -203,7 +250,7 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
 
         self.request.user = user
 
-    def create_token_response(self):
+    def create_token_response(self) -> JsonResponse:
         """Issue an access token (no refresh token per the ID-JAG draft)."""
         token = self.generate_token(
             scope=self.request.scope,
@@ -212,13 +259,13 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
         )
         log.debug("Issue token %r to %r", token, self.request.client)
         self.save_token(token)
-        return 200, token, self.TOKEN_RESPONSE_HEADER
+        return JsonResponse(token, headers=self.TOKEN_RESPONSE_HEADER)
 
     # ------------------------------------------------------------------
     # JWT processing (internal)
     # ------------------------------------------------------------------
 
-    def _process_assertion_claims(self, assertion):
+    def _process_assertion_claims(self, assertion: str) -> dict[str, Any]:
         """Extract, verify, and return JWT claims from ``assertion``."""
         headers, raw_claims = self._extract_assertion(assertion)
         self._validate_typ_header(headers)
@@ -228,6 +275,9 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
             raise InvalidGrantError(
                 description="Missing required 'iss' claim in assertion"
             )
+
+        if not isinstance(issuer, str):
+            raise InvalidGrantError(description="Invalid 'iss' claim in assertion")
 
         key = import_any_key(self.resolve_issuer_key(issuer, headers))
 
@@ -244,7 +294,7 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
 
         return token.claims
 
-    def _resolve_scope(self, claims):
+    def _resolve_scope(self, claims: Mapping[str, Any]) -> str:
         """Return the scope of the access token.
 
         The scope is bounded by the scope claim of the assertion, and
@@ -252,54 +302,78 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
         """
         requested = self.request.payload.scope
         if "scope" not in claims:
-            return requested
+            return self.resolve_scope(requested)
 
         granted = claims["scope"]
         if not isinstance(granted, str):
             raise InvalidGrantError(description="Invalid 'scope' claim in assertion")
 
         if not requested:
-            return granted
+            scope = granted
+        else:
+            # RFC 7521 §4.1: "the requested scope MUST be equal to or less than
+            # the scope originally granted to the authorized accessor."
+            if not set(scope_to_list(requested)).issubset(scope_to_list(granted)):
+                raise InvalidScopeError(
+                    description="The requested scope exceeds the 'scope' claim in assertion"
+                )
+            scope = requested
 
-        # RFC 7521 §4.1: "the requested scope MUST be equal to or less than
-        # the scope originally granted to the authorized accessor."
-        if not set(scope_to_list(requested)).issubset(scope_to_list(granted)):
-            raise InvalidScopeError(
-                description="The requested scope exceeds the 'scope' claim in assertion"
-            )
-        return requested
+        if not scope_to_list(scope):
+            return ""
+        return self.resolve_scope(scope)
 
-    def _extract_assertion(self, assertion: str):
+    def _extract_assertion(
+        self, assertion: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         try:
             obj = jws.extract_compact(to_bytes(assertion))
         except (JoseError, ValueError) as e:
             log.debug("Assertion Error: %r", e)
             raise InvalidGrantError(description="Invalid JWT assertion") from e
+
         try:
             claims = json_loads(obj.payload)
         except ValueError:
             raise InvalidGrantError(description="Invalid JWT payload.") from None
+
+        if not isinstance(claims, dict):
+            raise InvalidGrantError(description="Invalid JWT payload.")
+
         return obj.headers(), claims
 
-    def _validate_typ_header(self, headers):
+    def _validate_typ_header(self, headers: Mapping[str, Any]) -> None:
         typ = headers.get("typ")
         if typ != self.REQUIRED_TYP:
             raise InvalidGrantError(
-                description=(
-                    f"Invalid 'typ' header: expected '{self.REQUIRED_TYP}', got '{typ}'"
-                )
+                description=f"Invalid 'typ' header: expected '{self.REQUIRED_TYP}'."
             ) from None
 
-    def _verify_claims(self, claims: jwt.Claims):
+    def _verify_claims(self, claims: jwt.Claims) -> None:
         options = dict(self.CLAIMS_OPTIONS)
-        options["aud"] = {"essential": True, "values": self.get_audiences()}
+        audiences = self.get_audiences()
+        if not audiences:
+            raise InvalidGrantError(
+                description="No audience identifiers configured for this authorization server."
+            )
+        options["aud"] = {"essential": True, "values": audiences}
 
-        claims_requests = jwt.JWTClaimsRegistry(leeway=self.LEEWAY, **options)
+        claims_requests = jwt.JWTClaimsRegistry(now=None, leeway=self.LEEWAY, **options)
         try:
             claims_requests.validate(claims)
         except JoseError as e:
             log.debug("Assertion Error: %r", e)
             raise InvalidGrantError(description=e.description) from e
+
+        # Per draft-ietf-oauth-identity-assertion-authz-grant-06 §4.4.1, an
+        # 'aud' array contains exactly one element.
+        if isinstance(claims["aud"], list) and len(claims["aud"]) != 1:
+            raise InvalidGrantError(
+                description="The 'aud' claim must contain exactly one audience."
+            )
+
+        if "tenant" in claims and not isinstance(claims["tenant"], str):
+            raise InvalidGrantError(description="Invalid 'tenant' claim in assertion")
 
         # Per draft-ietf-oauth-identity-assertion-authz-grant-06 §9.11, a
         # server that does not support the confirmation method in the 'cnf'
@@ -319,16 +393,19 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
     # instantiated by the framework.
     # ------------------------------------------------------------------
 
-    def get_audiences(self) -> list:
+    def get_audiences(self) -> list[str]:
         """Return the list of valid ``aud`` values for this AS.
 
         Per the ID-JAG draft, ``aud`` is the issuer identifier of the
         Resource Authorization Server. The returned list must be non-empty; ``aud`` validation is
-        mandatory for ID-JAG assertions.
+        mandatory for ID-JAG assertions. If the list is empty, the assertion is
+        rejected with an ``invalid_grant`` error.
         """
         raise NotImplementedError()
 
-    def resolve_issuer_key(self, issuer, headers) -> jwk.Key | jwk.KeySet:
+    def resolve_issuer_key(
+        self, issuer: str, headers: dict[str, Any]
+    ) -> jwk.Key | jwk.KeySet:
         """Return the IdP's public key(s) for the given ``issuer``.
 
         :param issuer: ``iss`` claim identifying the IdP
@@ -336,33 +413,55 @@ class IDJAGGrant(BaseGrant, TokenEndpointMixin):
         """
         raise NotImplementedError()
 
-    def authenticate_user(self, subject):
-        """Return the user identified by the ``sub`` claim, or *None*.
+    def resolve_user(self, claims: dict[str, Any]) -> UserT | None:
+        """Return the user of the ID-JAG, or *None* to reject it.
 
         Per the ID-JAG draft -06 §3.1, ``sub`` is only unique within its issuer,
         and within its ``tenant`` for a multi-tenant issuer. When the server
-        trusts several IdPs, resolve the user with the issuer too (§4.1). The
-        verified claims are in ``self.request.id_jag_claims``::
+        trusts several IdPs, resolve the user with the issuer too (§4.1)::
 
-            def authenticate_user(self, subject):
-                issuer = self.request.id_jag_claims["iss"]
-                return User.query.filter_by(issuer=issuer, sub=subject).first()
+            def resolve_user(self, claims):
+                return User.query.filter_by(
+                    issuer=claims["iss"], sub=claims["sub"]
+                ).first()
+
+        For a multi-tenant issuer, also resolve the user within the ``tenant``
+        claim (§4.4.1).
+
+        :param claims: the verified claims of the ID-JAG
+        :return: a user, or *None*
+        """
+        if type(self).authenticate_user is IDJAGGrant.authenticate_user:
+            raise NotImplementedError()
+
+        return self.authenticate_user(claims["sub"])
+
+    def authenticate_user(self, subject: str) -> UserT | None:
+        """Deprecated. Implement :meth:`resolve_user` instead.
 
         :param subject: the ``sub`` claim of the ID-JAG
         """
         raise NotImplementedError()
 
-    def check_jti(self, claims, jti) -> bool:
+    def check_jti(self, claims: dict[str, Any], jti: str) -> bool:
         """Return *True* if ``jti`` has not been seen before (replay
-        protection), *False* otherwise."""
+        protection), *False* otherwise.
+
+        Check and save the ``jti`` in one atomic operation. Otherwise, two
+        simultaneous requests can use the same ID-JAG.
+        """
         raise NotImplementedError()
 
-    def check_id_jag_permission(self, client, user, scopes) -> bool:
+    def check_id_jag_permission(
+        self, client: ClientT, user: UserT, scopes: list[str], claims: dict[str, Any]
+    ) -> bool:
         """Application policy: return *True* if *client* may act on
         behalf of *user* for *scopes*.
 
-        The verified claims of the ID-JAG are in
-        ``self.request.id_jag_claims``, for a policy that depends on the
-        issuer or the tenant.
+        :param client: the authenticated client
+        :param user: the user returned by :meth:`resolve_user`
+        :param scopes: the scopes of the access token
+        :param claims: the verified claims of the ID-JAG, for a policy that
+            depends on the issuer or the tenant
         """
         raise NotImplementedError()

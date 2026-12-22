@@ -1,8 +1,8 @@
 Metadata-Version: 2.4
 Name: ddtrace-internal
-Version: 0.5.0
+Version: 0.6.0
 Summary: Shared runtime and utilities for Datadog Python packages.
-Author-email: "Datadog, Inc." <dev@datadoghq.com>
+Author-email: "Datadog, Inc." <package@datadoghq.com>
 License-Expression: BSD-3-Clause OR Apache-2.0
 Project-URL: Repository, https://github.com/DataDog/datadog-apm-python
 Requires-Python: >=3.9
@@ -32,9 +32,16 @@ Pure-Python code shared by multiple products in dd-trace-py, extracted from
 - `utils` -- `get_argument_value`, `set_argument_value`, `ArgumentError`
 - `utils.formats` -- `asbool`, `parse_tags_str`, and `get_test_session_token`
 - `utils.time` -- `StopWatch`, `HourGlass`
-- `logger` -- rate-limited `get_logger` and log-injection helpers
+- `logger` -- rate-limited `get_logger` and log-injection helpers; a moved module logs under its
+  former ddtrace path (`_PACKAGE_PATHS`, where a dotted entry maps one subpackage or module)
 - `settings` / `settings.env` -- `dd_environ` accessor; the owner of the supported-configurations
   registry hands it over with `register_supported_configurations`
+- `settings.core` -- `DDConfig` and `ValueSource`, the public name of the settings core, for
+  packages that declare their own configuration (needs `_ddtrace_native`)
+- `settings.agent` -- `config`, the agent settings (`trace_agent_url`), the public name of
+  `settings._agent` (needs `_ddtrace_native`)
+- `runtime_id` -- `get_runtime_id` and `get_process_role`, the process identity
+- `unpatched` -- `threading` as ddtrace-internal imported it, before the application could patch it
 - `module` -- `ModuleWatchdog` import hooks
 - `bytecode_injection` -- `HookType`, `INJECTION_ASSEMBLY` and (3.10/3.11) `core`; the hook
   injection built on `wrapping` stays in dd-trace-py

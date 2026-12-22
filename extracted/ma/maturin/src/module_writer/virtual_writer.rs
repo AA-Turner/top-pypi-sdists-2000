@@ -6,8 +6,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use anyhow::Result;
 use anyhow::bail;
+use anyhow::{Context as _, Result};
 use ignore::overrides::Override;
 #[cfg(test)]
 use indexmap::IndexMap;
@@ -30,7 +30,7 @@ use super::WheelWriter;
 #[cfg(test)]
 use super::mock_writer::MockWriter;
 use super::py_preamble::find_python_insertion_point;
-use super::write_dist_info;
+use super::write_dist_info_with_preexisting;
 
 /// A 'virtual' module writer that tracks entries to be added to the archive
 /// and writes them to the underlying archive at the end.
@@ -105,7 +105,7 @@ impl<W: ModuleWriterInternal> VirtualWriter<W> {
         if self.exclude(&target) {
             if !self.target_exclusion_warning_emitted {
                 self.target_exclusion_warning_emitted = true;
-                eprintln!(
+                crate::ui::warning!(
                     "⚠️ Warning: A file was excluded from the archive by the target path in the archive\n\
                      ⚠️ instead of the source path on the filesystem. This behavior is deprecated and\n\
                      ⚠️ will be removed in future versions of maturin.",
@@ -191,8 +191,26 @@ impl<W: ModuleWriterInternal> VirtualWriter<W> {
         self.add_entry_force(target, source)
     }
 
+    /// Adds bytes to the archive, bypassing exclusion checks.
+    /// Used for structural wheel files (`METADATA`, `WHEEL`, `entry_points.txt`, `.pth`, SBOMs)
+    /// that must never be dropped by user `exclude` globs.
+    pub(crate) fn add_bytes_force(
+        &mut self,
+        target: impl AsRef<Path>,
+        source: Option<&Path>,
+        bytes: impl Into<Vec<u8>>,
+        executable: bool,
+    ) -> Result<()> {
+        let source = ArchiveSource::Generated(GeneratedSourceData {
+            data: bytes.into(),
+            path: source.map(Path::to_path_buf),
+            executable,
+        });
+        self.add_entry_force(target, source)
+    }
+
     /// Adds an entry to the archive, bypassing exclusion checks.
-    /// This is used for build artifacts and generated files that should
+    /// This is used for build artifacts and structural wheel files that should
     /// always be included regardless of exclude patterns.
     pub(crate) fn add_entry_force(
         &mut self,
@@ -201,12 +219,16 @@ impl<W: ModuleWriterInternal> VirtualWriter<W> {
     ) -> Result<()> {
         let target = target.as_ref();
         debug!("Adding {} (forced)", target.display());
-        // Directly insert into tracker, bypassing exclusion checks but still detecting duplicates
-        if self.tracker.insert(target.to_path_buf(), source).is_some() {
-            bail!(
-                "File {} overwrote an existing tracked file",
-                target.display()
-            );
+        match self.tracker.entry(target.to_path_buf()) {
+            Entry::Vacant(entry) => {
+                entry.insert(source);
+            }
+            Entry::Occupied(_) => {
+                bail!(
+                    "File {} overwrote an existing tracked file",
+                    target.display()
+                );
+            }
         }
         Ok(())
     }
@@ -261,8 +283,18 @@ impl<W: ModuleWriterInternal> VirtualWriter<W> {
                 0
             };
 
-            let mut new_data = Vec::with_capacity(file_content.len() + prepend_data.len());
+            let is_bom_end = insert_pos == 3 && file_content.starts_with(b"\xef\xbb\xbf");
+            let needs_leading_newline = is_python
+                && insert_pos > 0
+                && !is_bom_end
+                && !matches!(file_content[insert_pos - 1], b'\n' | b'\r');
+            let mut new_data = Vec::with_capacity(
+                file_content.len() + prepend_data.len() + usize::from(needs_leading_newline),
+            );
             new_data.extend_from_slice(&file_content[..insert_pos]);
+            if needs_leading_newline {
+                new_data.push(b'\n');
+            }
             new_data.extend_from_slice(&prepend_data);
             new_data.extend_from_slice(&file_content[insert_pos..]);
 
@@ -339,6 +371,47 @@ impl VirtualWriter<PathWriter> {
 }
 
 impl VirtualWriter<SDistWriter> {
+    /// Retain directories traversed by config references even if they are empty.
+    pub(crate) fn add_directory(&mut self, target: &Path) -> Result<()> {
+        if self.contains_target(target) {
+            bail!(
+                "sdist path `{}` is required as a directory",
+                target.display()
+            );
+        }
+        self.inner.add_directory(target)
+    }
+
+    /// Materialize the tracked archive entries for tools that need a working tree.
+    pub(crate) fn write_to_directory(&mut self, path: &Path) -> Result<()> {
+        self.apply_pending_prepends()?;
+        for directory in self.inner.directories() {
+            fs_err::create_dir_all(path.join(directory))?;
+        }
+        let mut writer = PathWriter::from_path(path);
+        for (target, source) in &self.tracker {
+            super::sdist_writer::portable_path(target)?;
+            writer.add_entry(target, source.clone())?;
+        }
+        Ok(())
+    }
+
+    /// Replace an existing entry's contents, preserving its source and permissions.
+    pub(crate) fn replace_file_contents(&mut self, target: &Path, data: Vec<u8>) -> Result<()> {
+        let entry = self.tracker.get_mut(target).with_context(|| {
+            format!(
+                "File {} is not in the source distribution",
+                target.display()
+            )
+        })?;
+        *entry = ArchiveSource::Generated(GeneratedSourceData {
+            data,
+            path: entry.path().map(Path::to_path_buf),
+            executable: entry.executable(),
+        });
+        Ok(())
+    }
+
     /// Commit the tracked entries to the underlying [SDistWriter]
     pub fn finish(self, pkg_info_path: &Path) -> Result<PathBuf> {
         let mut comparator = self.inner.file_ordering(pkg_info_path);
@@ -356,8 +429,15 @@ impl VirtualWriter<WheelWriter> {
         metadata24: &Metadata24,
         pyproject_dir: &Path,
         tags: &[crate::WheelTag],
+        pre_existing_metadata_dir: Option<&Path>,
     ) -> Result<PathBuf> {
-        let dist_info_dir = write_dist_info(&mut self, pyproject_dir, metadata24, tags)?;
+        let dist_info_dir = write_dist_info_with_preexisting(
+            &mut self,
+            pyproject_dir,
+            metadata24,
+            tags,
+            pre_existing_metadata_dir,
+        )?;
         let mut comparator = self.inner.file_ordering(&dist_info_dir);
         let inner = self.finish_internal(&mut comparator)?;
         inner.finish(&dist_info_dir)
@@ -389,6 +469,56 @@ mod tests {
     use crate::module_writer::mock_writer::MockWriter;
 
     use super::VirtualWriter;
+
+    #[test]
+    fn sdist_retains_required_empty_directories() -> Result<()> {
+        use crate::ModuleWriter;
+
+        let temp_dir = TempDir::new()?;
+        let metadata = crate::Metadata24::new("pkg".to_string(), pep440_rs::Version::new([1, 0]));
+        let sdist = super::SDistWriter::new(temp_dir.path(), &metadata, Some(42))?;
+        let mut writer = VirtualWriter::new(sdist, Override::empty());
+        let directory = Path::new("pkg-1.0/alias");
+        writer.add_directory(directory)?;
+        writer.add_directory(directory)?;
+        assert!(writer.add_directory(Path::new("../outside")).is_err());
+        let pkg_info = Path::new("pkg-1.0/PKG-INFO");
+        writer.add_bytes(pkg_info, None, b"metadata", false)?;
+        let staging = temp_dir.path().join("staging");
+        writer.write_to_directory(&staging)?;
+        assert!(staging.join(directory).is_dir());
+
+        let path = writer.finish(pkg_info)?;
+        let mut archive =
+            tar::Archive::new(flate2::read::GzDecoder::new(fs_err::File::open(path)?));
+        let mut entries = archive.entries()?;
+        assert_eq!(entries.next().unwrap()?.path()?, pkg_info);
+        let entry = entries.next().unwrap()?;
+        assert_eq!(entry.path()?, directory);
+        assert!(entry.header().entry_type().is_dir());
+        assert_eq!(entry.header().mode()?, 0o755);
+        assert_eq!(entry.header().mtime()?, 42);
+        assert_eq!(entry.header().size()?, 0);
+        assert!(entries.next().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn sdist_working_directory_rejects_parent_paths() -> Result<()> {
+        let temp_dir = TempDir::new()?;
+        let metadata =
+            crate::Metadata24::new("test-pkg".to_string(), pep440_rs::Version::new([1, 0]));
+        let sdist = super::SDistWriter::new(temp_dir.path(), &metadata, None)?;
+        let mut writer = VirtualWriter::new(sdist, Override::empty());
+        writer.add_bytes("../outside", None, b"unexpected", false)?;
+
+        let err = writer
+            .write_to_directory(&temp_dir.path().join("staging"))
+            .unwrap_err();
+        assert!(err.to_string().contains("must not contain `..`"));
+        assert!(!temp_dir.path().join("outside").exists());
+        Ok(())
+    }
 
     #[test]
     fn virtual_writer_no_excludes() -> Result<()> {

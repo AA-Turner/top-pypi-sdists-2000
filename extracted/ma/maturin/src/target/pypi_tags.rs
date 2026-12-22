@@ -50,7 +50,7 @@ pub fn is_arch_supported_by_pypi(target: &Target) -> bool {
                 arch.as_str()
             };
             // PyPI allows iOS with arm64 and x86_64 (simulator)
-            matches!(normalized_arch, "arm64" | "x86_64")
+            IOS_ARCHES.contains(&normalized_arch)
         }
         Os::Android => {
             // Android target triples map to specific platform tag architectures
@@ -124,12 +124,6 @@ fn is_platform_tag_allowed_by_pypi(platform_tag: &str) -> bool {
         };
     }
 
-    // Old arm versions
-    // https://github.com/pypi/warehouse/blob/556e1e3390999381c382873b003a779a1363cb4d/warehouse/forklift/legacy.py#L122-L123
-    if platform_tag == "linux_armv6l" || platform_tag == "linux_armv7l" {
-        return true;
-    }
-
     // iOS
     if let Some(captures) = IOS_PLATFORM_RE.captures(platform_tag) {
         let arch = captures.name("arch").unwrap().as_str();
@@ -143,11 +137,7 @@ fn is_platform_tag_allowed_by_pypi(platform_tag: &str) -> bool {
     }
 
     // Emscripten / Pyodide, PEP 783
-    if PYEMSCRIPTEN_PLATFORM_RE.is_match(platform_tag) {
-        return true;
-    }
-
-    false
+    PYEMSCRIPTEN_PLATFORM_RE.is_match(platform_tag)
 }
 
 /// Validates a wheel filename against PyPI platform tag rules.
@@ -188,8 +178,7 @@ fn extract_platform_tags_from_wheel_filename(filename: &str) -> Result<Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build_options::TargetTriple;
-    use crate::target::Target;
+    use crate::target::{Target, TargetTriple};
 
     #[test]
     fn test_platform_tag_validation() {

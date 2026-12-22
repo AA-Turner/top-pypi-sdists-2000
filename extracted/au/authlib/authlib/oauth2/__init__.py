@@ -1,5 +1,7 @@
 from .auth import ClientAuth
 from .auth import TokenAuth
+from .authorization_session import AuthorizationSession
+from .base import MissingTokenError
 from .base import OAuth2Error
 from .client import OAuth2Client
 from .rfc6749 import AuthorizationServer
@@ -9,6 +11,8 @@ from .rfc6749 import OAuth2Request
 from .rfc6749 import ResourceProtector
 
 __all__ = [
+    "AuthorizationSession",
+    "MissingTokenError",
     "OAuth2Error",
     "ClientAuth",
     "TokenAuth",

@@ -53,7 +53,7 @@ from griffe._internal.docstrings.models import (
     DocstringWarn,
     DocstringYield,
 )
-from griffe._internal.docstrings.utils import docstring_warning, parse_docstring_annotation
+from griffe._internal.docstrings.utils import docstring_warning, parse_docstring_annotation, parse_docstring_signature
 from griffe._internal.enumerations import DocstringSectionKind, LogLevel
 
 if TYPE_CHECKING:
@@ -240,6 +240,9 @@ def _read_parameters(
 
         description = "\n".join([description.lstrip(), *param_lines[1:]]).rstrip("\n")
 
+        # A space is allowed before the colon, as in `name (type) : description`.
+        name_with_type = name_with_type.strip()
+
         # Use the type given after the parameter name, if any.
         if "(" in name_with_type and name_with_type.endswith(")"):
             name, annotation = name_with_type.split("(", 1)
@@ -251,12 +254,12 @@ def _read_parameters(
             name = name_with_type
             # Try to use the annotation from the signature.
             try:
-                annotation = docstring.parent.parameters[name].annotation  # ty:ignore[unresolved-attribute]
+                annotation = docstring.parent.parameters[name].annotation  # ty:ignore[missing-attribute]
             except (AttributeError, KeyError):
                 annotation = None
 
         try:
-            default = docstring.parent.parameters[name].default  # ty:ignore[unresolved-attribute]
+            default = docstring.parent.parameters[name].default  # ty:ignore[missing-attribute]
         except (AttributeError, KeyError):
             default = None
 
@@ -265,7 +268,7 @@ def _read_parameters(
 
         if warnings and warn_unknown_params:
             with suppress(AttributeError):  # For Parameters sections in objects without parameters.
-                params = docstring.parent.parameters  # ty:ignore[unresolved-attribute]
+                params = docstring.parent.parameters  # ty:ignore[missing-attribute]
                 if name not in params:
                     message = f"Parameter '{name}' does not appear in the function signature"
                     for starred_name in (f"*{name}", f"**{name}"):
@@ -330,6 +333,7 @@ def _read_type_parameters_section(
             continue
 
         description = "\n".join([description.lstrip(), *type_param_lines[1:]]).rstrip("\n")
+        name_with_bound = name_with_bound.strip()
 
         # use the type given after the type parameter name, if any
         if " " in name_with_bound:
@@ -342,20 +346,20 @@ def _read_type_parameters_section(
             name = name_with_bound
             # try to use the annotation from the signature
             try:
-                bound = docstring.parent.type_parameters[name].annotation  # ty:ignore[unresolved-attribute]
+                bound = docstring.parent.type_parameters[name].annotation  # ty:ignore[missing-union-attribute]
             except (AttributeError, KeyError):
                 bound = None
 
         try:
-            default = docstring.parent.type_parameters[name].default  # ty:ignore[unresolved-attribute]
+            default = docstring.parent.type_parameters[name].default  # ty:ignore[missing-union-attribute]
         except (AttributeError, KeyError):
             default = None
 
         if warnings and warn_unknown_params:
             with suppress(AttributeError):  # for type parameters sections in objects without type parameters
-                type_params = docstring.parent.type_parameters  # ty:ignore[unresolved-attribute]
+                type_params = docstring.parent.type_parameters  # ty:ignore[missing-union-attribute]
                 if name not in type_params:
-                    message = f"Type parameter '{name}' does not appear in the {docstring.parent.kind.value} signature"  # ty:ignore[unresolved-attribute]
+                    message = f"Type parameter '{name}' does not appear in the {docstring.parent.kind.value} signature"  # ty:ignore[missing-union-attribute]
                     for starred_name in (f"*{name}", f"**{name}"):
                         if starred_name in type_params:
                             message += f". Did you mean '{starred_name}'?"
@@ -385,8 +389,8 @@ def _read_attributes_section(
     attributes = []
     block, new_offset = _read_block_items(lines, docstring, offset=offset, warnings=warnings, **options)
 
-    annotation: str | Expr | None = None
     for line_number, attr_lines in block:
+        annotation: str | Expr | None = None
         try:
             name_with_type, description = attr_lines[0].split(":", 1)
         except ValueError:
@@ -399,6 +403,7 @@ def _read_attributes_section(
             continue
 
         description = "\n".join([description.lstrip(), *attr_lines[1:]]).rstrip("\n")
+        name_with_type = name_with_type.strip()
 
         if " " in name_with_type:
             name, annotation = name_with_type.split(" ", 1)
@@ -442,10 +447,11 @@ def _read_functions_section(
             continue
 
         description = "\n".join([description.lstrip(), *func_lines[1:]]).rstrip("\n")
+        name_with_signature = name_with_signature.strip()
 
         if "(" in name_with_signature:
             name = name_with_signature.split("(", 1)[0]
-            signature = name_with_signature
+            signature = parse_docstring_signature(name_with_signature, docstring)
         else:
             name = name_with_signature
             signature = None
@@ -480,10 +486,11 @@ def _read_classes_section(
             continue
 
         description = "\n".join([description.lstrip(), *class_lines[1:]]).rstrip("\n")
+        name_with_signature = name_with_signature.strip()
 
         if "(" in name_with_signature:
             name = name_with_signature.split("(", 1)[0]
-            signature = name_with_signature
+            signature = parse_docstring_signature(name_with_signature, docstring)
         else:
             name = name_with_signature
             signature = None
@@ -516,6 +523,7 @@ def _read_type_aliases_section(
                 )
             continue
         description = "\n".join([description.lstrip(), *type_alias_lines[1:]]).rstrip("\n")
+        name = name.strip()
         type_aliases.append(DocstringTypeAlias(name=name, description=description))
 
     return DocstringSectionTypeAliases(type_aliases), new_offset
@@ -545,6 +553,7 @@ def _read_modules_section(
             continue
 
         description = "\n".join([description.lstrip(), *module_lines[1:]]).rstrip("\n")
+        name = name.strip()
         modules.append(DocstringModule(name=name, description=description))
 
     return DocstringSectionModules(modules), new_offset
@@ -575,6 +584,7 @@ def _read_raises_section(
             continue
 
         description = "\n".join([description.lstrip(), *exception_lines[1:]]).rstrip("\n")
+        annotation = annotation.strip()
         # Try to compile the annotation to transform it into an expression.
         annotation = parse_docstring_annotation(annotation, docstring)
         exceptions.append(DocstringRaise(annotation=annotation, description=description))
@@ -606,6 +616,7 @@ def _read_warns_section(
             continue
 
         description = "\n".join([description.lstrip(), *warning_lines[1:]]).rstrip("\n")
+        annotation = annotation.strip()
         warns.append(DocstringWarn(annotation=annotation, description=description))
 
     return DocstringSectionWarns(warns), new_offset
@@ -666,7 +677,7 @@ def _annotation_from_parent(
 ) -> str | Expr | None:
     annotation = None
     with suppress(Exception):
-        annotation = docstring.parent.annotation  # ty:ignore[unresolved-attribute]
+        annotation = docstring.parent.annotation  # ty:ignore[missing-attribute]
         if annotation.is_generator:
             annotation = annotation.slice.elements[gen_index]
         elif annotation.is_iterator and gen_index == 0:

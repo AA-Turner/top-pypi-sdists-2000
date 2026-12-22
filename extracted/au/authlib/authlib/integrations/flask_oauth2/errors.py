@@ -1,40 +1,36 @@
-import importlib.metadata
+from typing import Any
+from typing import NoReturn
 
 from werkzeug.exceptions import HTTPException
-
-_version = importlib.metadata.version("werkzeug").split(".")[0]
-
-if _version in ("0", "1"):
-
-    class _HTTPException(HTTPException):
-        def __init__(self, code, body, headers, response=None):
-            super().__init__(None, response)
-            self.code = code
-
-            self.body = body
-            self.headers = headers
-
-        def get_body(self, environ=None):
-            return self.body
-
-        def get_headers(self, environ=None):
-            return self.headers
-else:
-
-    class _HTTPException(HTTPException):
-        def __init__(self, code, body, headers, response=None):
-            super().__init__(None, response)
-            self.code = code
-
-            self.body = body
-            self.headers = headers
-
-        def get_body(self, environ=None, scope=None):
-            return self.body
-
-        def get_headers(self, environ=None, scope=None):
-            return self.headers
+from werkzeug.sansio.response import Response
 
 
-def raise_http_exception(status, body, headers):
+class _HTTPException(HTTPException):
+    def __init__(
+        self,
+        code: int,
+        body: str,
+        headers: list[tuple[str, str]],
+        response: Response | None = None,
+    ):
+        super().__init__(None, response)
+        self.code = code
+
+        self.body = body
+        self.headers = headers
+
+    def get_body(
+        self, environ: dict[str, Any] | None = None, scope: dict[str, Any] | None = None
+    ) -> str:
+        return self.body
+
+    def get_headers(
+        self, environ: dict[str, Any] | None = None, scope: dict[str, Any] | None = None
+    ) -> list[tuple[str, str]]:
+        return self.headers
+
+
+def raise_http_exception(
+    status: int, body: str, headers: list[tuple[str, str]]
+) -> NoReturn:
     raise _HTTPException(status, body, headers)

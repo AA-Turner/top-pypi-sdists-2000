@@ -4,7 +4,7 @@ import json
 import logging
 from typing import Any
 
-from braintrust.integrations.utils import _materialize_attachment
+from braintrust.integrations.utils import _materialize_attachment, _parse_openai_usage_metrics, _try_to_dict
 from braintrust.logger import start_span as _bt_start_span
 from braintrust.span_types import SpanTypeAttribute
 
@@ -236,14 +236,13 @@ class BraintrustDSpyCallback(BaseCallback):
         if provider is not None:
             metadata["provider"] = provider
 
-        logged_inputs = dict(inputs)
+        logged_inputs = {key: inputs[key] for key in ("prompt", "messages") if key in inputs}
         try:
             prompt = inputs.get("prompt")
             if _HAS_LM15 and isinstance(prompt, lm15.Request):
-                parameters = {key: getattr(prompt.config, key, None) for key in _LM_METADATA_PARAM_ALLOWLIST}
-                messages = _prompt_messages(prompt)
                 logged_inputs.pop("prompt", None)
-                logged_inputs["messages"] = messages
+                logged_inputs["messages"] = _prompt_messages(prompt)
+                parameters = {key: getattr(prompt.config, key, None) for key in _LM_METADATA_PARAM_ALLOWLIST}
                 if prompt.tools:
                     metadata["tools"] = [
                         {
@@ -367,12 +366,27 @@ class BraintrustDSpyCallback(BaseCallback):
                         matching_entries = [entry for entry in input_matches if entry.get("outputs") == outputs]
                     usage = matching_entries[0].get("usage") if len(matching_entries) == 1 else None
                     if isinstance(usage, dict):
+                        # DSPy copies LiteLLM's usage shallowly, so token details can still be objects.
+                        parsed = _parse_openai_usage_metrics(
+                            {
+                                key: _try_to_dict(value) if key.endswith("_tokens_details") else value
+                                for key, value in usage.items()
+                            },
+                            token_name_map={"total_tokens": "tokens"},
+                            token_prefix_map={},
+                        )
                         for source, target in (
                             ("prompt_tokens", "prompt_tokens"),
                             ("completion_tokens", "completion_tokens"),
-                            ("total_tokens", "tokens"),
+                            ("tokens", "tokens"),
+                            ("prompt_cached_tokens", "prompt_cached_tokens"),
+                            ("prompt_cache_write_tokens", "prompt_cache_creation_tokens"),
+                            ("prompt_cache_creation_tokens", "prompt_cache_creation_tokens"),
+                            ("completion_reasoning_tokens", "completion_reasoning_tokens"),
+                            ("prompt_audio_tokens", "prompt_audio_tokens"),
+                            ("completion_audio_tokens", "completion_audio_tokens"),
                         ):
-                            value = usage.get(source)
+                            value = parsed.get(source)
                             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                                 metrics[target] = value
         except Exception:

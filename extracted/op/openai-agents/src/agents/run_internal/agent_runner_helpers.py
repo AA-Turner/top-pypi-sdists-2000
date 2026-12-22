@@ -11,7 +11,9 @@ from weakref import WeakValueDictionary
 from openai.types.responses.response_usage import OutputTokensDetails
 
 from ..agent import Agent
-from ..agent_tool_state import set_agent_tool_state_scope
+from ..agent_tool_state import (
+    set_agent_tool_state_scope,
+)
 from ..exceptions import UserError
 from ..guardrail import InputGuardrailResult
 from ..items import ModelResponse, RunItem, ToolApprovalItem, TResponseInputItem
@@ -29,8 +31,7 @@ from ..tracing.traces import TraceState
 from ..usage import (
     Usage,
     _cache_write_tokens,
-    _cached_tokens,
-    _make_input_tokens_details,
+    _copy_input_tokens_details,
     _span_usage_scopes,
     _usage_delta as usage_delta,
     task_usage_to_span_data,
@@ -93,10 +94,7 @@ def snapshot_usage(usage: Usage) -> Usage:
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
         total_tokens=usage.total_tokens,
-        input_tokens_details=_make_input_tokens_details(
-            cached_tokens=_cached_tokens(usage.input_tokens_details),
-            cache_write_tokens=_cache_write_tokens(usage.input_tokens_details),
-        ),
+        input_tokens_details=_copy_input_tokens_details(usage.input_tokens_details),
         output_tokens_details=OutputTokensDetails(
             reasoning_tokens=(
                 usage.output_tokens_details.reasoning_tokens
@@ -601,11 +599,9 @@ def update_run_state_for_interruption(
     """Sync run-state fields needed to resume after an interruption."""
     run_state._model_responses = model_responses
     run_state._last_processed_response = processed_response
-    run_state._generated_items = generated_items
-    if session_items is not None:
-        run_state._session_items = list(session_items)
     run_state._current_step = next_step
     run_state._current_turn = current_turn
+    run_state._retain_history(generated_items, session_items)
 
 
 async def save_turn_items_if_needed(

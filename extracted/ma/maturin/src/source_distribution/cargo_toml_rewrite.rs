@@ -43,19 +43,38 @@ pub(super) fn rewrite_cargo_toml(
                 document.remove("workspace");
             }
         } else {
-            // Build a set of relative directory paths (from workspace root) for
-            // all known path dependencies. Workspace `members` entries are
-            // directory paths, not crate names, so we must compare against the
-            // actual directory of each dependency rather than its name.
+            // Build a set of normalized relative directory paths (from this workspace
+            // manifest's directory) for all known path dependencies in this workspace.
+            // Use `relative_path` so out-of-tree workspace members (e.g. `../sibling`)
+            // and symlink-mismatched paths are matched accurately.
+            let manifest_dir = manifest_path.parent().unwrap_or_else(|| Path::new(""));
+            let norm_manifest_dir = normalize_path(manifest_dir);
+            let canon_manifest_dir = dunce::canonicalize(manifest_dir).ok();
             let relative_dep_dirs: HashSet<String> = known_path_deps
                 .values()
                 .filter_map(|path_dep| {
-                    let manifest_rel = path_dep
-                        .manifest_path
-                        .strip_prefix(&path_dep.workspace_root)
-                        .ok()?;
-                    // Strip the trailing `Cargo.toml` to get the directory
-                    manifest_rel.parent().and_then(|p| p.to_slash()).map(|s| {
+                    let dep_workspace_matches = normalize_path(&path_dep.workspace_root)
+                        == norm_manifest_dir
+                        || canon_manifest_dir.as_ref().is_some_and(|cm| {
+                            dunce::canonicalize(&path_dep.workspace_root)
+                                .map(|cw| cw == *cm)
+                                .unwrap_or(false)
+                        });
+                    if !dep_workspace_matches {
+                        return None;
+                    }
+                    let dep_dir = path_dep.manifest_path.parent()?;
+                    let rel =
+                        if let Ok(r) = normalize_path(dep_dir).strip_prefix(&norm_manifest_dir) {
+                            r.to_path_buf()
+                        } else if let (Some(cm), Ok(cd)) =
+                            (canon_manifest_dir.as_ref(), dunce::canonicalize(dep_dir))
+                        {
+                            relative_path(cm, &cd)
+                        } else {
+                            relative_path(&norm_manifest_dir, dep_dir)
+                        };
+                    rel.to_slash().map(|s| {
                         if s.is_empty() {
                             ".".into()
                         } else {
@@ -69,10 +88,21 @@ pub(super) fn rewrite_cargo_toml(
             for member in members {
                 if let toml_edit::Value::String(s) = member {
                     let member_path = s.value();
+                    let norm_member = normalize_path(Path::new(member_path));
+                    let norm_member_str = norm_member
+                        .to_slash()
+                        .map(|s| {
+                            if s.is_empty() {
+                                ".".to_string()
+                            } else {
+                                s.into_owned()
+                            }
+                        })
+                        .unwrap_or_else(|| member_path.to_string());
                     // See https://github.com/rust-lang/cargo/blob/0de91c89e6479016d0ed8719fdc2947044335b36/src/cargo/util/restricted_names.rs#L119-L122
                     let is_glob_pattern = member_path.contains(['*', '?', '[', ']']);
                     if is_glob_pattern {
-                        let pattern = glob::Pattern::new(member_path).with_context(|| {
+                        let pattern = glob::Pattern::new(&norm_member_str).with_context(|| {
                             format!(
                                 "Invalid `workspace.members` glob pattern: {} in {}",
                                 member_path,
@@ -82,7 +112,7 @@ pub(super) fn rewrite_cargo_toml(
                         if relative_dep_dirs.iter().any(|dir| pattern.matches(dir)) {
                             new_members.push(member_path);
                         }
-                    } else if relative_dep_dirs.contains(member_path) {
+                    } else if relative_dep_dirs.contains(&norm_member_str) {
                         new_members.push(member_path);
                     }
                 }
@@ -118,6 +148,42 @@ pub(super) fn strip_non_workspace_tables(document: &mut DocumentMut, manifest_pa
         "Stripping [package] from workspace Cargo.toml at {} (source files not in sdist)",
         manifest_path.display()
     );
+
+    // A virtual workspace defaults to resolver 1, whereas a root package can
+    // select a resolver explicitly or through its (possibly inherited) edition.
+    // Preserve that choice before removing the package's configuration.
+    if let Some(package) = document.get("package").and_then(|item| item.as_table()) {
+        let resolver = package
+            .get("resolver")
+            .and_then(|item| item.as_str())
+            .or_else(|| {
+                let edition = if is_workspace_inherited(package, "edition") {
+                    document
+                        .get("workspace")?
+                        .get("package")?
+                        .get("edition")?
+                        .as_str()
+                } else {
+                    package.get("edition").and_then(|item| item.as_str())
+                };
+                match edition {
+                    Some("2024") => Some("3"),
+                    Some("2021") => Some("2"),
+                    // Earlier editions already use the virtual workspace default.
+                    _ => None,
+                }
+            })
+            .map(str::to_owned);
+        if let Some(resolver) = resolver
+            && let Some(workspace) = document
+                .get_mut("workspace")
+                .and_then(|item| item.as_table_mut())
+            && !workspace.contains_key("resolver")
+        {
+            workspace.insert("resolver", toml_edit::value(resolver));
+        }
+    }
+
     let package_level_keys: Vec<String> = document
         .as_table()
         .iter()
@@ -445,6 +511,22 @@ enum DepSource {
     Registry(String),
 }
 
+fn normalize_cfg_expr(expr: &str) -> String {
+    let mut out = String::with_capacity(expr.len());
+    let mut in_quotes = false;
+    for ch in expr.chars() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            out.push(ch);
+        } else if !in_quotes && ch.is_ascii_whitespace() {
+            continue;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// Finds a resolved dependency by name in the package metadata.
 fn find_resolved_dep(
     resolved: &cargo_metadata::Package,
@@ -452,23 +534,26 @@ fn find_resolved_dep(
     target: Option<&str>,
     kind: DependencyKind,
 ) -> Option<ResolvedDep> {
+    let canonical_target = target.map(normalize_cfg_expr);
+
     resolved.dependencies.iter().find_map(|d| {
-        let matches_name = d.rename.as_deref() == Some(name) || d.name == name;
-        if !matches_name {
+        let dep_key = d.rename.as_deref().unwrap_or(&d.name);
+        if dep_key != name {
             return None;
         }
         if d.kind != kind {
             return None;
         }
-        if let Some(target_str) = target
-            && d.target.as_ref().map(|t| t.to_string()).as_deref() != Some(target_str)
-        {
-            return None;
+        match (&canonical_target, &d.target) {
+            (None, None) => {}
+            (Some(expected), Some(actual))
+                if normalize_cfg_expr(&actual.to_string()) == *expected => {}
+            _ => return None,
         }
 
         let package = d.rename.as_ref().map(|_| d.name.clone());
         let source = if let Some(dep_path) = d.path.as_ref() {
-            let manifest_dir = resolved.manifest_path.parent().unwrap();
+            let manifest_dir = resolved.manifest_path.parent()?;
             DepSource::Path(relative_path(
                 manifest_dir.as_std_path(),
                 dep_path.as_std_path(),
@@ -556,7 +641,11 @@ fn merge_registry_workspace_dependency(
         table.remove("optional");
     }
     if !dep.default_features {
+        table.remove("default_features");
         table.insert("default-features", toml_edit::value(false));
+    } else {
+        table.remove("default-features");
+        table.remove("default_features");
     }
     if !dep.features.is_empty() {
         let mut arr = toml_edit::Array::new();
@@ -579,7 +668,8 @@ fn resolved_dep_to_toml(
     dep: &ResolvedDep,
     workspace_dependency: Option<&toml_edit::Item>,
 ) -> toml_edit::Item {
-    if matches!(dep.source, DepSource::CratesIo)
+    if (matches!(dep.source, DepSource::CratesIo)
+        || (matches!(dep.source, DepSource::Registry(_)) && workspace_dependency.is_none()))
         && dep.default_features
         && !dep.optional
         && dep.features.is_empty()
@@ -595,7 +685,12 @@ fn resolved_dep_to_toml(
         }
         DepSource::Path(path) => {
             let path_str = path.to_slash().unwrap_or_else(|| path.to_string_lossy());
-            table.insert("path", path_str.as_ref().into());
+            let path_val = if path_str.is_empty() {
+                "."
+            } else {
+                path_str.as_ref()
+            };
+            table.insert("path", path_val.into());
             if dep.req != "*" {
                 table.insert("version", dep.req.as_str().into());
             }
@@ -616,9 +711,10 @@ fn resolved_dep_to_toml(
             }
         }
         DepSource::Registry(_registry_index) => {
-            return workspace_dependency
-                .map(|item| merge_registry_workspace_dependency(item, dep))
-                .unwrap_or_else(|| toml_edit::value(dep.req.as_str()));
+            if let Some(item) = workspace_dependency {
+                return merge_registry_workspace_dependency(item, dep);
+            }
+            table.insert("version", dep.req.as_str().into());
         }
     }
 
@@ -659,15 +755,24 @@ pub(super) fn rewrite_cargo_toml_targets(
         manifest_path.display()
     );
 
-    let manifest_dir = manifest_path.parent().unwrap();
+    // Prefer `package_metadata.manifest_path.parent()` since it comes from the same
+    // `cargo metadata` invocation as `target.src_path` (avoiding symlink/prefix mismatch).
+    let metadata_manifest_dir = package_metadata
+        .manifest_path
+        .parent()
+        .map(|p| p.as_std_path());
+    let caller_manifest_dir = manifest_path.parent();
 
     let normalize = |path: &Path| -> PathBuf {
-        let path = if path.is_absolute() {
-            path.strip_prefix(manifest_dir).unwrap_or(path)
+        let stripped = if path.is_absolute() {
+            metadata_manifest_dir
+                .and_then(|dir| path.strip_prefix(dir).ok())
+                .or_else(|| caller_manifest_dir.and_then(|dir| path.strip_prefix(dir).ok()))
+                .unwrap_or(path)
         } else {
             path
         };
-        normalize_path(path)
+        normalize_path(stripped)
     };
 
     let target_src_path =
@@ -844,6 +949,34 @@ pub(super) fn rewrite_cargo_toml_package_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[rstest::rstest]
+    #[case::default("", "", None)]
+    #[case::edition_2018("edition = \"2018\"", "", None)]
+    #[case::edition_2021("edition = \"2021\"", "", Some("2"))]
+    #[case::edition_2024("edition = \"2024\"", "", Some("3"))]
+    #[case::inherited_edition("edition.workspace = true", "package.edition = \"2024\"", Some("3"))]
+    #[case::package_override("edition = \"2024\"\nresolver = \"1\"", "", Some("1"))]
+    #[case::workspace_override("edition = \"2024\"", "resolver = \"2\"", Some("2"))]
+    fn preserves_workspace_resolver(
+        #[case] package: &str,
+        #[case] workspace: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        let mut document: DocumentMut = format!(
+            "[package]\nname = \"root\"\nversion = \"0.1.0\"\n{package}\n[workspace]\nmembers = [\"py\"]\n{workspace}\n"
+        )
+        .parse()
+        .unwrap();
+        strip_non_workspace_tables(&mut document, Path::new("Cargo.toml"));
+        assert!(!document.contains_key("package"));
+        assert_eq!(
+            document["workspace"]
+                .get("resolver")
+                .and_then(|item| item.as_str()),
+            expected
+        );
+    }
 
     #[test]
     fn test_resolved_dep_to_toml_path_dep() {
@@ -1030,6 +1163,160 @@ default-members = ["crate-a", "crate-c"]
         assert!(
             !result.contains("default-members"),
             "expected default-members to be removed, got: {result}"
+        );
+    }
+
+    #[test]
+    fn strip_non_workspace_tables_preserves_effective_resolver() {
+        let manifest_path = Path::new("Cargo.toml");
+        let cases = [
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition = \"2018\"\n[dependencies]\nfoo = \"1\"\n[workspace]\nmembers = [\"py\"]\n[profile.release]\nlto = true\n",
+                None,
+                true,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\nmembers = [\"py\"]\n",
+                Some("2"),
+                false,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\nmembers = [\"py\"]\n",
+                Some("3"),
+                false,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition.workspace = true\n[workspace]\nmembers = [\"py\"]\n[workspace.package]\nedition = \"2021\"\n",
+                Some("2"),
+                false,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition.workspace = true\n[workspace]\nmembers = [\"py\"]\n[workspace.package]\nedition = \"2024\"\n",
+                Some("3"),
+                false,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nresolver = \"2\"\n[workspace]\nmembers = [\"py\"]\n",
+                Some("2"),
+                false,
+            ),
+            (
+                "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace]\nresolver = \"2\"\nmembers = [\"py\"]\n",
+                Some("2"),
+                false,
+            ),
+        ];
+
+        for (toml_str, expected_resolver, expect_profile) in cases {
+            let mut doc = toml_str.parse::<DocumentMut>().unwrap();
+            strip_non_workspace_tables(&mut doc, manifest_path);
+            let parsed: toml::Value = toml::from_str(&doc.to_string()).unwrap();
+            assert!(parsed.get("package").is_none(), "package remained: {doc}");
+            assert!(
+                parsed.get("dependencies").is_none(),
+                "dependencies remained: {doc}"
+            );
+            assert_eq!(
+                parsed["workspace"]
+                    .get("resolver")
+                    .and_then(toml::Value::as_str),
+                expected_resolver,
+                "unexpected resolver for:\n{toml_str}"
+            );
+            assert_eq!(parsed.get("profile").is_some(), expect_profile);
+        }
+    }
+
+    #[test]
+    fn test_rewrite_cargo_toml_matches_member_dir_paths_and_globs() {
+        let manifest_path = Path::new("/ws/Cargo.toml");
+        let toml_str = r#"
+[workspace]
+resolver = "2"
+members = ["libs/mylib", "crates/*", "packages/?/rust", "unused/*"]
+"#;
+        let mut document = toml_str.parse::<DocumentMut>().unwrap();
+        let mut known_path_deps = HashMap::new();
+        // Key differs from member directory path (`dep-lib` vs `libs/mylib`).
+        known_path_deps.insert(
+            "dep-lib".to_string(),
+            PathDependency {
+                manifest_path: PathBuf::from("/ws/libs/mylib/Cargo.toml"),
+                workspace_root: PathBuf::from("/ws"),
+                readme: None,
+                license_file: None,
+                resolved_package: None,
+            },
+        );
+        known_path_deps.insert(
+            "crate-a".to_string(),
+            PathDependency {
+                manifest_path: PathBuf::from("/ws/crates/alpha/Cargo.toml"),
+                workspace_root: PathBuf::from("/ws"),
+                readme: None,
+                license_file: None,
+                resolved_package: None,
+            },
+        );
+        known_path_deps.insert(
+            "pkg-x".to_string(),
+            PathDependency {
+                manifest_path: PathBuf::from("/ws/packages/x/rust/Cargo.toml"),
+                workspace_root: PathBuf::from("/ws"),
+                readme: None,
+                license_file: None,
+                resolved_package: None,
+            },
+        );
+
+        rewrite_cargo_toml(&mut document, manifest_path, &known_path_deps).unwrap();
+        let parsed: toml::Value = toml::from_str(&document.to_string()).unwrap();
+        let members: Vec<&str> = parsed["workspace"]["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(members, ["libs/mylib", "crates/*", "packages/?/rust"]);
+
+        let mut bad_doc = "[workspace]\nmembers = [\"crates/[\"]\n"
+            .parse::<DocumentMut>()
+            .unwrap();
+        let err = rewrite_cargo_toml(&mut bad_doc, manifest_path, &known_path_deps).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("Invalid `workspace.members` glob pattern"),
+            "unexpected error: {err:#}"
+        );
+    }
+
+    #[test]
+    fn test_rewrite_cargo_toml_removes_members_when_all_excluded_with_external_path_dep() {
+        let manifest_path = Path::new("/ws/Cargo.toml");
+        let toml_str = r#"
+[workspace]
+resolver = "2"
+members = ["excluded-a", "excluded-b"]
+"#;
+        let mut document = toml_str.parse::<DocumentMut>().unwrap();
+        let mut known_path_deps = HashMap::new();
+        known_path_deps.insert(
+            "external-dep".to_string(),
+            PathDependency {
+                manifest_path: PathBuf::from("/other/dep/Cargo.toml"),
+                workspace_root: PathBuf::from("/other"),
+                readme: None,
+                license_file: None,
+                resolved_package: None,
+            },
+        );
+
+        rewrite_cargo_toml(&mut document, manifest_path, &known_path_deps).unwrap();
+        let parsed: toml::Value = toml::from_str(&document.to_string()).unwrap();
+        assert_eq!(parsed["workspace"]["resolver"].as_str(), Some("2"));
+        assert!(
+            parsed["workspace"].get("members").is_none(),
+            "expected workspace.members to be removed: {document}"
         );
     }
 }

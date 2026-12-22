@@ -19,6 +19,7 @@ from typing import (
     TypeAlias,
     TypeGuard,
     Union,
+    cast,
 )
 
 import numpy as np
@@ -69,9 +70,11 @@ from .compat import (
     _is_polars,
     _is_polars_lazyframe,
     _is_polars_series,
+    import_cudf,
     import_pandas,
     import_polars,
     import_pyarrow,
+    import_scipy_sparse,
     is_pyarrow_available,
     lazy_isinstance,
 )
@@ -80,6 +83,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
     from pandas import DataFrame as PdDataFrame
     from pandas import Series as PdSeries
+    from pandas.arrays import SparseArray as PdSparseArray
 
     from .core import DMatrix, _ProxyDMatrix
 
@@ -109,21 +113,9 @@ def _check_data_shape(data: DataType) -> None:
 
 def is_scipy_csr(data: DataType) -> bool:
     """Predicate for scipy CSR input."""
-    is_array = False
-    is_matrix = False
-    try:
-        from scipy.sparse import csr_array
-
-        is_array = isinstance(data, csr_array)
-    except ImportError:
-        pass
-    try:
-        from scipy.sparse import csr_matrix
-
-        is_matrix = isinstance(data, csr_matrix)
-    except ImportError:
-        pass
-    return is_array or is_matrix
+    if ss := import_scipy_sparse(required=False):
+        return isinstance(data, (ss.csr_array, ss.csr_matrix))
+    return False
 
 
 def transform_scipy_sparse(data: DataType, is_csr: bool) -> DataType:
@@ -131,7 +123,7 @@ def transform_scipy_sparse(data: DataType, is_csr: bool) -> DataType:
     be either csr or csc matrix.
 
     """
-    from scipy.sparse import csc_matrix, csr_matrix
+    ss = import_scipy_sparse(required=True)
 
     if len(data.indices) != len(data.data):
         raise ValueError(f"length mismatch: {len(data.indices)} vs {len(data.data)}")
@@ -145,9 +137,9 @@ def transform_scipy_sparse(data: DataType, is_csr: bool) -> DataType:
         or values is not data.data
     ):
         if is_csr:
-            data = csr_matrix((values, indices, indptr), shape=data.shape)
+            data = ss.csr_matrix((values, indices, indptr), shape=data.shape)
         else:
-            data = csc_matrix((values, indices, indptr), shape=data.shape)
+            data = ss.csc_matrix((values, indices, indptr), shape=data.shape)
     return data
 
 
@@ -181,21 +173,9 @@ def _from_scipy_csr(
 
 def is_scipy_csc(data: DataType) -> bool:
     """Predicate for scipy CSC input."""
-    is_array = False
-    is_matrix = False
-    try:
-        from scipy.sparse import csc_array
-
-        is_array = isinstance(data, csc_array)
-    except ImportError:
-        pass
-    try:
-        from scipy.sparse import csc_matrix
-
-        is_matrix = isinstance(data, csc_matrix)
-    except ImportError:
-        pass
-    return is_array or is_matrix
+    if ss := import_scipy_sparse(required=False):
+        return isinstance(data, (ss.csc_array, ss.csc_matrix))
+    return False
 
 
 def _from_scipy_csc(
@@ -227,21 +207,9 @@ def _from_scipy_csc(
 
 def is_scipy_coo(data: DataType) -> bool:
     """Predicate for scipy COO input."""
-    is_array = False
-    is_matrix = False
-    try:
-        from scipy.sparse import coo_array
-
-        is_array = isinstance(data, coo_array)
-    except ImportError:
-        pass
-    try:
-        from scipy.sparse import coo_matrix
-
-        is_matrix = isinstance(data, coo_matrix)
-    except ImportError:
-        pass
-    return is_array or is_matrix
+    if ss := import_scipy_sparse(required=False):
+        return isinstance(data, (ss.coo_array, ss.coo_matrix))
+    return False
 
 
 def _is_np_array_like(data: DataType) -> TypeGuard[np.ndarray]:
@@ -375,7 +343,7 @@ def pandas_feature_info(
         if isinstance(data.columns, pd.MultiIndex):
             feature_names = [" ".join([str(x) for x in i]) for i in data.columns]
         else:
-            feature_names = list(data.columns.map(str))
+            feature_names = [str(col) for col in data.columns]
 
     # handle feature types and dtype validation
     new_feature_types = []
@@ -534,7 +502,7 @@ def pandas_transform_data(
     np_dtypes = _lazy_has_npdtypes()
 
     def cat_codes(ser: "PdSeries") -> DfCatAccessor:
-        return ser.cat
+        return cast(DfCatAccessor, ser.cat)
 
     def nu_type(ser: "PdSeries") -> np.ndarray:
         # Avoid conversion when possible
@@ -560,7 +528,10 @@ def pandas_transform_data(
             ),
         )
 
-        if npdtypes or dtype in {np.float32, np.float64}:
+        if npdtypes or dtype in {np.dtype(np.float32), np.dtype(np.float64)}:
+            array = ser.to_numpy()
+        elif isinstance(dtype, np.dtype) and dtype.kind in "iu":
+            # Integers are read natively, as for numpy input, so no float32 copy.
             array = ser.to_numpy()
         else:
             # Specifying the dtype can significantly slow down the conversion (about
@@ -568,25 +539,24 @@ def pandas_transform_data(
             array = ser.to_numpy(dtype=np.float32, na_value=np.nan)
         return _ensure_np_dtype(array, array.dtype)[0]
 
-    for col, dtype in zip(data.columns, data.dtypes):
+    for dtype, (_, ser) in zip(data.dtypes, data.items()):
         if is_pa_ext_categorical_dtype(dtype):
             raise ValueError(
                 "pyarrow dictionary type is not supported. Use pandas category instead."
             )
         if is_pd_cat_dtype(dtype):
-            result.append(cat_codes(data[col]))
+            result.append(cat_codes(ser))
         elif is_pa_ext_dtype(dtype):
-            result.append(pandas_pa_type(data[col]))
+            result.append(pandas_pa_type(ser))
         elif is_nullable_dtype(dtype):
-            result.append(nu_type(data[col]))
+            result.append(nu_type(ser))
         elif is_pd_sparse_dtype(dtype):
-            arr = data[col].values
-            arr = arr.to_dense()
+            arr = cast("PdSparseArray", ser.values).to_dense()
             if _is_np_array_like(arr):
                 arr, _ = _ensure_np_dtype(arr, arr.dtype)
             result.append(arr)
         else:
-            result.append(oth_type(data[col]))
+            result.append(oth_type(ser))
 
     # FIXME(jiamingy): Investigate the possibility of using dataframe protocol or arrow
     # IPC format for pandas so that we can apply the data transformation inside XGBoost
@@ -717,6 +687,8 @@ def _meta_from_pandas_series(
         data = data.values.to_dense().astype(np.float32)
     elif is_pa_ext_dtype(data.dtype):
         data = pandas_pa_type(data)
+    elif isinstance(data.dtype, np.dtype) and data.dtype.kind in "fiu":
+        data = data.to_numpy()
     else:
         data = data.to_numpy(np.float32, na_value=np.nan)
 
@@ -818,8 +790,7 @@ def _transform_arrow_table(
         feature_types = t_types
 
     columns = []
-    for cname in feature_names:
-        col0 = data.column(cname)
+    for col0 in data.columns:
         col: Union["pa.NumericArray", "pa.DictionaryArray"] = col0.combine_chunks()
         if isinstance(col, pa.BooleanArray):
             col = col.cast(pa.int8())  # bit-compressed array, not supported.
@@ -885,6 +856,23 @@ def _arrow_feature_info(data: DataType) -> Tuple[List[str], List]:
 
     table: "pa.Table" = data
     names = table.column_names
+
+    def is_valid(name: str) -> bool:
+        col_type = table.column(name).type
+        if isinstance(col_type, pa.DictionaryType):
+            return pa.types.is_string(col_type.value_type) or pa.types.is_large_string(
+                col_type.value_type
+            )
+        return col_type in _arrow_dtype()
+
+    bad_fields = [
+        f"{name}: {table.column(name).type}" for name in names if not is_valid(name)
+    ]
+    if bad_fields:
+        raise ValueError(
+            "DataFrame.dtypes for data must be int, float, bool or category."
+            " Invalid columns:" + ", ".join(bad_fields)
+        )
 
     def map_type(name: str) -> str:
         col = table.column(name)
@@ -972,13 +960,14 @@ def _from_polars_df(  # pylint: disable=too-many-positional-arguments
 
 @functools.cache
 def _lazy_load_cudf_is_cat() -> Callable[[Any], bool]:
+    cudf = import_cudf()
     try:
-        from cudf import CategoricalDtype
+        CategoricalDtype = cudf.CategoricalDtype
 
         def is_categorical_dtype(dtype: Any) -> bool:
             return isinstance(dtype, CategoricalDtype)
 
-    except ImportError:
+    except AttributeError:
         try:
             from cudf.api.types import (  # type: ignore[no-redef]
                 is_categorical_dtype,
@@ -989,13 +978,6 @@ def _lazy_load_cudf_is_cat() -> Callable[[Any], bool]:
             )
 
     return is_categorical_dtype
-
-
-@functools.cache
-def _lazy_load_cudf_is_bool() -> Callable[[Any], bool]:
-    from cudf.api.types import is_bool_dtype
-
-    return is_bool_dtype
 
 
 class CudfTransformed(TransformedDf):
@@ -1053,7 +1035,8 @@ def _transform_cudf_df(
     Optional[FeatureNames],
     Optional[FeatureTypes],
 ]:
-    is_bool_dtype = _lazy_load_cudf_is_bool()
+    cudf = import_cudf()
+    is_bool_dtype = cudf.api.types.is_bool_dtype
 
     is_categorical_dtype = _lazy_load_cudf_is_cat()
     # Work around https://github.com/dmlc/xgboost/issues/10181
@@ -1283,13 +1266,12 @@ def _convert_unknown_data(data: DataType) -> DataType:
         f"Unknown data type: {type(data)}, trying to convert it to csr_matrix",
         UserWarning,
     )
-    try:
-        import scipy.sparse
-    except ImportError:
+    ss = import_scipy_sparse(required=False)
+    if ss is None:
         return None
 
     try:
-        data = scipy.sparse.csr_matrix(data)
+        data = ss.csr_matrix(data)
     except Exception:  # pylint: disable=broad-except
         return None
 
@@ -1495,9 +1477,6 @@ def _meta_from_numpy(
     handle: ctypes.c_void_p,
 ) -> None:
     data, dtype = _ensure_np_dtype(data, dtype)
-    interface = data.__array_interface__
-    if interface.get("mask", None) is not None:
-        raise ValueError("Masked array is not supported.")
     interface_str = array_interface(data)
     _check_call(_LIB.XGDMatrixSetInfoFromInterface(handle, c_str(field), interface_str))
 

@@ -1,11 +1,11 @@
 Metadata-Version: 2.4
 Name: workos
-Version: 11.1.0
+Version: 11.1.1
 Summary: WorkOS Python Client
 Author: WorkOS
 Author-email: WorkOS <sdk@workos.com>
 License-Expression: MIT
-Requires-Dist: cryptography~=50.0
+Requires-Dist: cryptography~=51.0
 Requires-Dist: httpx2~=2.13
 Requires-Dist: pyjwt~=2.15
 Requires-Dist: typing-extensions~=4.0 ; python_full_version < '3.11'

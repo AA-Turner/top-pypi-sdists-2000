@@ -9,17 +9,17 @@ import dataclasses
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from openai.types.responses import ResponseComputerToolCall, ResponseFunctionToolCall
 from openai.types.responses.response_output_item import LocalShellCall, McpApprovalRequest
 
 from .._function_tool_arguments import FunctionToolApproval
-from .._tool_identity import MCPToolBinding
+from .._tool_identity import MCPOmissions, MCPToolBinding, normalize_mcp_arguments
 from ..agent import Agent, ToolsToFinalOutputResult
 from ..guardrail import OutputGuardrailResult
 from ..handoffs import Handoff
-from ..items import ModelResponse, RunItem, ToolApprovalItem, TResponseInputItem
+from ..items import HandoffOutputItem, ModelResponse, RunItem, ToolApprovalItem, TResponseInputItem
 from ..tool import (
     ApplyPatchTool,
     ComputerTool,
@@ -74,6 +74,18 @@ class ToolRunFunction:
     tool_call: ResponseFunctionToolCall
     function_tool: FunctionTool
     _approval_evaluation: FunctionToolApproval | None = dataclasses.field(default=None, repr=False)
+
+    omitted_mcp_arguments: MCPOmissions = dataclasses.field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def __post_init__(self) -> None:
+        # Plan approvals, guardrails and dispatch from the same call without editing model history.
+        arguments = normalize_mcp_arguments(
+            self.function_tool._mcp_server_ref, self.tool_call.arguments, self.omitted_mcp_arguments
+        )
+        if arguments != self.tool_call.arguments:
+            self.tool_call = self.tool_call.model_copy(update={"arguments": arguments})
 
 
 @dataclass
@@ -197,6 +209,23 @@ class ProcessedResponse:
     tool_output_guardrail_result_start: int | None = None
     # First checkpointed tool output guardrail result owned by this response.
 
+    # A failed scoped plan may owe the public history an entire accepted
+    # response or just its local outputs. The two histories show what is still due.
+    _pending_publication: Literal["outputs", "response"] | None = dataclasses.field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    # A resumed transfer can be confirmed while its notification is being
+    # interrupted. Retain its destination only when it can use the input as is.
+    _prepared_transfer: HandoffOutputItem | None = dataclasses.field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    def _published(self) -> ProcessedResponse:
+        """A newly offered approval owns an ordinary, published continuation."""
+        # Retire init=False retry fields on the new checkpoint only.
+        return dataclasses.replace(self) if self._pending_publication is not None else self
+
     def has_tools_or_approvals_to_run(self) -> bool:
         # Handoffs, functions and computer actions need local processing
         # Hosted tools have already run, so there's nothing to do.
@@ -294,8 +323,8 @@ class SingleStepResult:
     processed_response: ProcessedResponse | None = None
     """The processed model response. This is needed for resuming from interruptions."""
 
-    has_recovered_tool_outputs: bool = False
-    """Whether this step delivers outputs checkpointed before a failed callback."""
+    has_recovered_items: bool = False
+    """Whether this step delivers items checkpointed before a failed callback."""
 
     @property
     def generated_items(self) -> list[RunItem]:

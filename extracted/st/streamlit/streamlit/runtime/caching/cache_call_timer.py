@@ -17,7 +17,9 @@ per-run cache totals.
 
 Every call reports its hit or miss, compute time and wait to its function's
 ``FunctionCacheMetrics``. A hit returned a stored value, including one that
-another caller computed while this call waited. A miss ran the function.
+another caller computed while this call waited. A miss ran the function. The
+cache layer classifies that miss as expired, evicted, or new before it is
+recorded; an expired miss also says how far past the ttl the entry was.
 
 The page profile records a call only if it ran as part of the script run and no
 other recorded time already covers it:
@@ -49,7 +51,8 @@ A recorded call's time is split into waiting for another caller's computation,
 computing the value, and the remaining overhead (hashing the arguments, reading
 the result, and replaying cached elements). Listed commands that run during the
 call, such as ``st.*`` calls inside the cached function or the cache write, are
-left out of all three.
+left out of all three. The totals also keep the compute time of the longest
+single miss.
 
 Async cached calls awaited at the same time on one event loop each count the
 time they share. Their times aren't changed; the run's cache time
@@ -70,7 +73,13 @@ from streamlit.runtime.scriptrunner_utils.script_run_context import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from streamlit.runtime.caching.cache_metrics import FunctionCacheMetrics
+    from streamlit.runtime.caching.cache_miss_reason import (
+        CacheMissClassification,
+        CacheMissReason,
+    )
     from streamlit.runtime.scriptrunner_utils.cache_run_stats import (
         CacheTotals,
         ThreadCacheStats,
@@ -93,6 +102,8 @@ class CacheCallTimer:
     _is_hit: bool = False
     _is_stale: bool = False
     _is_miss: bool = False
+    _miss_reason: CacheMissReason = "new"
+    _miss_staleness_ttls: float | None = None
     _waited: bool = False
     _wait_start: float | None = None
     _wait_time: float = 0.0
@@ -143,9 +154,25 @@ class CacheCallTimer:
         self._wait_start = None
         self._enter_cache_code()
 
-    def begin_compute(self) -> None:
-        """Start timing the cached function, and count the call as a miss."""
+    def begin_compute(
+        self, classify_miss: Callable[[], CacheMissClassification] | None = None
+    ) -> None:
+        """Start timing the cached function, and count the call as a miss.
+
+        ``classify_miss`` returns the cache layer's miss reason. It runs only
+        when the page profile records the call. Without it, or if it raises,
+        the miss is new.
+        """
         self._metrics.record_miss()
+        if self._thread_stats is not None and classify_miss is not None:
+            try:
+                classification = classify_miss()
+            except Exception as ex:
+                # Telemetry must never reach the cached function's caller.
+                _LOGGER.debug("Failed to classify a cache miss", exc_info=ex)
+            else:
+                self._miss_reason = classification.reason
+                self._miss_staleness_ttls = classification.staleness_ttls
         self._compute_start = time.perf_counter()
         if self._thread_stats is None:
             return
@@ -231,10 +258,16 @@ class CacheCallTimer:
             totals.hits += 1
             if self._is_stale:
                 totals.stale_hits += 1
-        if self._is_miss:
-            totals.misses += 1
         command_time = thread_stats.tracked_command_time - self._command_time_at_start
         compute_time = max(self._compute_time - self._command_time_in_compute, 0)
+        if self._is_miss:
+            totals.misses += 1
+            if self._miss_reason == "expired":
+                totals.expired_misses += 1
+                totals.add_expired_compute_time(self._miss_staleness_ttls, compute_time)
+            elif self._miss_reason == "evicted":
+                totals.evicted_misses += 1
+                totals.evicted_miss_compute_time += compute_time
         # Command time during the compute is already excluded from compute_time,
         # so only the rest of command_time comes out of the overhead. Wall-clock
         # overlap between concurrent async calls on one event loop can make the
@@ -247,6 +280,8 @@ class CacheCallTimer:
             0,
         )
         totals.compute_time += compute_time
+        if self._is_miss:
+            totals.longest_compute_time = max(totals.longest_compute_time, compute_time)
         totals.wait_time += self._wait_time
         totals.overhead_time += overhead_time
         return compute_time + self._wait_time + overhead_time

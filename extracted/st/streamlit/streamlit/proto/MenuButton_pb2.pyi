@@ -21,6 +21,7 @@ from collections import abc as _abc
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import containers as _containers
+from streamlit.proto import ButtonLikeSize_pb2 as _ButtonLikeSize_pb2
 import builtins as _builtins
 import sys
 import typing as _typing
@@ -44,6 +45,7 @@ class MenuButton(_message.Message):
     DISABLED_FIELD_NUMBER: _builtins.int
     ICON_FIELD_NUMBER: _builtins.int
     WRAP_FIELD_NUMBER: _builtins.int
+    SIZE_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     label: _builtins.str
     help: _builtins.str
@@ -53,6 +55,10 @@ class MenuButton(_message.Message):
     wrap: _builtins.bool
     """If false, the trigger label ellipsizes on one line instead of wrapping.
     Absent means the frontend decides the optimal wrapping behavior based on the layout.
+    """
+    size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType
+    """Public `size` preset (minimum height and padding). UNSPECIFIED means `size`
+    was not set and renders as large.
     """
     @_builtins.property
     def options(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
@@ -67,10 +73,11 @@ class MenuButton(_message.Message):
         disabled: _builtins.bool = ...,
         icon: _builtins.str = ...,
         wrap: _builtins.bool | None = ...,
+        size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "wrap", b"wrap"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "disabled", b"disabled", "help", b"help", "icon", b"icon", "id", b"id", "label", b"label", "options", b"options", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_wrap", b"_wrap", "disabled", b"disabled", "help", b"help", "icon", b"icon", "id", b"id", "label", b"label", "options", b"options", "size", b"size", "type", b"type", "wrap", b"wrap"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__wrap: _TypeAlias = _typing.Literal["wrap"]  # noqa: Y015
     _WhichOneofArgType__wrap: _TypeAlias = _typing.Literal["_wrap", b"_wrap"]  # noqa: Y015

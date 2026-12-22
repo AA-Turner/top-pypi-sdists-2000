@@ -60,6 +60,11 @@ _PACKAGE_PATHS = {
     "_ddtrace_internal": "ddtrace.internal",
     "_ddtrace_coverage": "ddtrace.internal.coverage",
     "_ddtrace_native": "ddtrace.internal.native",
+    # A listed namespace maps even without the prefix. A dotted one maps one subpackage or module of a package root;  # port-deviation: dotted namespaces
+    # the longest match wins.  # port-deviation: dotted namespaces
+    "_datadog_profiling": "ddtrace.profiling",  # port-deviation: dotted namespaces
+    "_datadog_profiling.internal": "ddtrace.internal.datadog.profiling",  # port-deviation: dotted namespaces
+    "_datadog_profiling.settings": "ddtrace.internal.settings.profiling",  # port-deviation: dotted namespaces
 }
 
 
@@ -71,6 +76,9 @@ def logger_name(name: str) -> str:
     ``logging.getLogger(logger_name(__name__))``, so they stay under the ``ddtrace`` logger once they move into a
     package.
     """
+    for namespace in sorted(_PACKAGE_PATHS, key=len, reverse=True):  # port-deviation: dotted namespaces
+        if name == namespace or name.startswith(namespace + "."):  # port-deviation: dotted namespaces
+            return _PACKAGE_PATHS[namespace] + name[len(namespace) :]  # port-deviation: dotted namespaces
     root, dot, rest = name.partition(".")
     if not root.startswith(_PACKAGE_PREFIX) or root == _PACKAGE_PREFIX:
         return name

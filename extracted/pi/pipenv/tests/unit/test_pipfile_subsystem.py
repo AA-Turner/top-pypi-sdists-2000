@@ -399,6 +399,37 @@ def test_remove_package_matches_underscore_key_holding_vcs_name(tmp_path, monkey
 
 
 @pytest.mark.utils
+def test_remove_package_matches_key_spelled_with_dots(tmp_path, monkeypatch):
+    """Names that differ only in ``.``, ``_`` or ``-`` are the same project."""
+    pipfile = tmp_path / "Pipfile"
+    pipfile.write_text(
+        PIPFILE_BARE.replace("[packages]\n", '[packages]\n"zope.interface" = "*"\n')
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PIPENV_PIPFILE", raising=False)
+    project = Project(chdir=False)
+
+    name = project.pipfile.get_package_name("zope-interface", "packages")
+    assert name == "zope.interface"
+    assert project.pipfile.remove_package("zope-interface", category="packages") is True
+    assert "zope" not in pipfile.read_text()
+
+
+@pytest.mark.utils
+def test_remove_packages_matches_key_spelled_with_dots(tmp_path, monkeypatch):
+    pipfile = tmp_path / "Pipfile"
+    pipfile.write_text(
+        PIPFILE_BARE.replace("[packages]\n", '[packages]\n"zope.interface" = "*"\n')
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PIPENV_PIPFILE", raising=False)
+    project = Project(chdir=False)
+
+    project.pipfile.remove_packages(["zope_interface"])
+    assert "zope" not in pipfile.read_text()
+
+
+@pytest.mark.utils
 def test_reset_category_clears_entries(project_with_packages, tmp_path):
     project_with_packages.pipfile.reset_category("packages")
     parsed = project_with_packages.pipfile.parsed
@@ -485,6 +516,57 @@ def test_add_package_records_per_package_pip_args(project_bare):
 
     entry = project_bare.pipfile.parsed["packages"]["requests"]
     assert entry["pip_args"] == ["--config-settings", "editable_mode=strict"]
+
+
+@pytest.fixture
+def project_with_separator_keys(tmp_path, monkeypatch):
+    """Project whose Pipfile keys use ``_`` and ``.`` instead of ``-``."""
+    pipfile = tmp_path / "Pipfile"
+    pipfile.write_text(
+        PIPFILE_BARE.replace(
+            "[packages]\n",
+            '[packages]\nmy_pkg = "==1.0"\n"zope.interface" = "==5.0"\n',
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PIPENV_PIPFILE", raising=False)
+    return Project(chdir=False)
+
+
+@pytest.mark.utils
+def test_add_entry_replaces_key_spelled_with_other_separators(
+    project_with_separator_keys,
+):
+    pipfile = project_with_separator_keys.pipfile
+    pipfile.add_entry("my_pkg", "my-pkg", "==2.0", category="packages")
+    pipfile.add_entry("zope-interface", "zope-interface", "==6.0", category="packages")
+
+    assert dict(pipfile.parsed["packages"]) == {
+        "my-pkg": "==2.0",
+        "zope-interface": "==6.0",
+    }
+
+
+@pytest.mark.utils
+def test_add_packages_batch_replaces_key_spelled_with_other_separators(
+    project_with_separator_keys,
+):
+    pipfile = project_with_separator_keys.pipfile
+    pipfile.add_packages_batch(
+        [
+            ("my_pkg==2.0", "my_pkg==2.0"),
+            {
+                "name": "zope-interface",
+                "normalized_name": "zope-interface",
+                "entry": "==6.0",
+            },
+        ]
+    )
+
+    assert dict(pipfile.parsed["packages"]) == {
+        "my-pkg": "==2.0",
+        "zope-interface": "==6.0",
+    }
 
 
 # ---- hash ----------------------------------------------------------------

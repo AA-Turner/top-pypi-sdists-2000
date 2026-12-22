@@ -154,6 +154,10 @@ pub(crate) struct ResolvedTarget {
     pub rustup_components: Option<String>,
     pub before_script_linux: Option<String>,
     pub extra_args: Option<String>,
+    /// Built on a runner native to its arch (a manylinux or musllinux
+    /// `extra-runner` entry with an explicit `runner`), so its wheel is
+    /// tested on the host, not under QEMU
+    pub native: bool,
 }
 
 /// Resolved CI configuration after merging CLI args with pyproject.toml
@@ -232,8 +236,11 @@ fn min_python3_minor(requires_python: &VersionSpecifiers) -> Option<u8> {
         .filter(|spec| spec.version().release().first() == Some(&3))
         .filter_map(|spec| {
             let minor = *spec.version().release().get(1)?;
-            let minor = if matches!(spec.operator(), Operator::GreaterThan) {
-                // >3.12 means minimum is 3.13
+            let minor = if matches!(spec.operator(), Operator::GreaterThan)
+                && spec.version().release().len() <= 2
+            {
+                // `>3.12` means minimum minor is 3.13, whereas `>3.12.1` is still
+                // satisfied by 3.12.2 (minor 12).
                 minor + 1
             } else {
                 minor
@@ -265,7 +272,13 @@ impl GenerateCI {
             project_layout,
             cargo_options,
             ..
-        } = ProjectResolver::resolve(self.manifest_path.clone(), cargo_options, false, None)?;
+        } = ProjectResolver::resolve(
+            self.manifest_path.clone(),
+            cargo_options,
+            false,
+            None,
+            false,
+        )?;
         let pyproject = pyproject_toml.as_ref();
         let bridge = find_bridge(
             &cargo_metadata,
@@ -291,14 +304,14 @@ impl GenerateCI {
         match self.ci {
             Provider::GitHub => {
                 let resolved = github::resolve_config(self, github_config, &bridge)?;
-                github::generate_github(
+                Ok(github::generate_github(
                     self,
                     &resolved,
                     project_name,
                     &bridge,
                     sdist,
                     min_python_minor,
-                )
+                ))
             }
         }
     }
@@ -343,6 +356,7 @@ mod tests {
         assert_eq!(min_python3_minor(&parse(">=3.13")), Some(13));
         assert_eq!(min_python3_minor(&parse(">=3.12,<4")), Some(12));
         assert_eq!(min_python3_minor(&parse(">3.12")), Some(13));
+        assert_eq!(min_python3_minor(&parse(">3.12.1")), Some(12));
         assert_eq!(min_python3_minor(&parse(">=3.8")), Some(8));
         assert_eq!(min_python3_minor(&parse("~=3.13")), Some(13));
         assert_eq!(min_python3_minor(&parse("~=3.12.2")), Some(12));

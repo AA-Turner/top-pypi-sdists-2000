@@ -19,7 +19,6 @@ from braintrust.integrations.utils import (
     _materialize_attachment,
     _parse_openai_audio_usage_metrics,
     _parse_openai_usage_metrics,
-    _prettify_response_params,
     _serialize_response_format,
     _ServedServiceTierTracker,
     _service_tier_metadata,
@@ -806,12 +805,18 @@ class ChatCompletionWrapper:
     def _parse_params(cls, params: dict[str, Any]) -> dict[str, Any]:
         ret = params.pop("span_info", {})
         processed_input = _process_attachments_in_input(params.get("messages"))
+        metadata = _filter_metadata(params, _CHAT_COMPLETION_METADATA_PARAMS)
+        # DeepSeek uses the SDK's extra_body option for its Chat Completions thinking setting.
+        extra_body = params.get("extra_body")
+        thinking = extra_body.get("thinking") if isinstance(extra_body, Mapping) else None
+        if isinstance(thinking, Mapping) and thinking.get("type") in ("enabled", "disabled"):
+            metadata["thinking"] = {"type": thinking["type"]}
         return merge_dicts(
             ret,
             {
                 "input": processed_input,
                 "metadata": {
-                    **_filter_metadata(params, _CHAT_COMPLETION_METADATA_PARAMS),
+                    **metadata,
                     **_service_tier_metadata(requested=params.get("service_tier")),
                 },
             },
@@ -1385,7 +1390,13 @@ def _agent_session_params(params: dict[str, Any]) -> dict[str, Any]:
         if tools:
             metadata["tools"] = _normalize_agent_tools(tools)
 
-    metadata["environment_type"] = params["environment"]["type"]
+    # OpenAI 3.73 made `environment` optional: an omitted one falls back to the
+    # agent's default environment.
+    environment = params.get("environment")
+    if environment is None and isinstance(agent, dict):
+        environment = agent.get("default_environment")
+    if isinstance(environment, dict) and environment.get("type") is not None:
+        metadata["environment_type"] = environment["type"]
 
     return {
         "input": _process_attachments_in_input(params.get("input")),
@@ -2700,9 +2711,3 @@ def _svg_usage_metadata(response: Any) -> dict[str, Any]:
     """
     svg_usage = _try_to_dict(response.get("svg_usage")) if isinstance(response, Mapping) else None
     return {"svg_usage": svg_usage} if svg_usage else {}
-
-
-def prettify_params(params: dict[str, Any]) -> dict[str, Any]:
-    # Filter out NOT_GIVEN parameters
-    # https://linear.app/braintrustdata/issue/BRA-2467
-    return _prettify_response_params(params, drop_not_given=True)

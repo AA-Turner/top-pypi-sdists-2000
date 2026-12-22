@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: hyperframe
-Version: 6.2.0
+Version: 6.2.1
 Summary: Pure-Python HTTP/2 framing
 Author-email: Cory Benfield <cory@lukasa.co.uk>
 Maintainer-email: Thomas Kriechbaumer <thomas@kriechbaumer.name>

@@ -89,6 +89,7 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 from pipenv import environments
+from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.utils import console, err
 from pipenv.utils.constants import VCS_LIST
 from pipenv.utils.dependencies import (
@@ -897,9 +898,9 @@ class Pipfile:
         canonicalised package name, or the input name if absent.
         """
         section = self.parsed.get(category, {})
-        normalized_name = pep423_name(package_name)
+        normalized_name = canonicalize_name(package_name)
         for name in section:
-            if pep423_name(name) == normalized_name:
+            if canonicalize_name(name) == normalized_name:
                 return name
         return package_name
 
@@ -935,10 +936,10 @@ class Pipfile:
         """Remove a package from the named category. Returns success."""
         p = self.parsed
         section = p.get(category, {})
-        normalized_name = pep423_name(package_name)
+        normalized_name = canonicalize_name(package_name)
         name = None
         for key in section:
-            if pep423_name(key) == normalized_name:
+            if canonicalize_name(key) == normalized_name:
                 name = key
                 break
         if name and name in section:
@@ -962,10 +963,10 @@ class Pipfile:
     def remove_packages(self, packages) -> None:
         """Remove every Pipfile entry matching the supplied package names."""
         parsed = self.parsed
-        packages = {pep423_name(pkg) for pkg in packages}
+        packages = {canonicalize_name(pkg) for pkg in packages}
         for category in self.get_package_categories():
             pipfile_section = parsed.get(category, {})
-            pipfile_packages = {pep423_name(pkg_name) for pkg_name in pipfile_section}
+            pipfile_packages = {canonicalize_name(pkg_name) for pkg_name in pipfile_section}
             to_remove = packages & pipfile_packages
             for pkg in to_remove:
                 pkg_name = self.get_package_name(pkg, category=category)
@@ -1137,8 +1138,9 @@ class Pipfile:
             parsed_pipfile[category] = {}
 
         section = parsed_pipfile.get(category, {})
+        canonical_name = canonicalize_name(normalized_name)
         for entry_name in section.copy().keys():
-            if entry_name.lower() == normalized_name.lower():
+            if canonicalize_name(entry_name) == canonical_name:
                 del parsed_pipfile[category][entry_name]
 
         # Add the package to the group.
@@ -1201,10 +1203,11 @@ class Pipfile:
                 for category in categories:
                     newly_added = False
 
-                    # Remove any existing entries with different casing
+                    # Remove existing entries under another spelling of the name
                     section = parsed_pipfile.get(category, {})
+                    canonical_name = canonicalize_name(normalized_name)
                     for entry_name in section.copy().keys():
-                        if entry_name.lower() == normalized_name.lower():
+                        if canonicalize_name(entry_name) == canonical_name:
                             del parsed_pipfile[category][entry_name]
 
                     # Check if this is a new package
@@ -1225,10 +1228,11 @@ class Pipfile:
                     for category in categories:
                         newly_added = False
 
-                        # Remove any existing entries with different casing
+                        # Remove existing entries under another spelling of the name
                         section = parsed_pipfile.get(category, {})
+                        canonical_name = canonicalize_name(normalized_name)
                         for entry_name in section.copy().keys():
-                            if entry_name.lower() == normalized_name.lower():
+                            if canonicalize_name(entry_name) == canonical_name:
                                 del parsed_pipfile[category][entry_name]
 
                         # Check if this is a new package

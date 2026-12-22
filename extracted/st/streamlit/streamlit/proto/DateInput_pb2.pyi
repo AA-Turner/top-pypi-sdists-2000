@@ -21,21 +21,92 @@ from collections import abc as _abc
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from streamlit.proto import LabelVisibility_pb2 as _LabelVisibility_pb2
 import builtins as _builtins
 import sys
 import typing as _typing
 
-if sys.version_info >= (3, 10):
-    from typing import TypeAlias as _TypeAlias
+if sys.version_info >= (3, 11):
+    from typing import TypeAlias as _TypeAlias, Never as _Never
 else:
-    from typing_extensions import TypeAlias as _TypeAlias
+    from typing_extensions import TypeAlias as _TypeAlias, Never as _Never
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
 @_typing.final
 class DateInput(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
+
+    class _AvailabilityMode:
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
+
+    class _AvailabilityModeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[DateInput._AvailabilityMode.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        NONE: DateInput._AvailabilityMode.ValueType  # 0
+        ALLOW: DateInput._AvailabilityMode.ValueType  # 1
+        BLOCK: DateInput._AvailabilityMode.ValueType  # 2
+
+    class AvailabilityMode(_AvailabilityMode, metaclass=_AvailabilityModeEnumTypeWrapper):
+        """How exact dates and weekdays restrict selection inside min/max.
+        NONE: no availability filter (existing behavior).
+        ALLOW: only listed exact dates and weekdays are selectable.
+        BLOCK: listed exact dates and weekdays are not selectable.
+        """
+
+    NONE: DateInput.AvailabilityMode.ValueType  # 0
+    ALLOW: DateInput.AvailabilityMode.ValueType  # 1
+    BLOCK: DateInput.AvailabilityMode.ValueType  # 2
+
+    class _QuickSelectMode:
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
+
+    class _QuickSelectModeEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[DateInput._QuickSelectMode.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        DEFAULT: DateInput._QuickSelectMode.ValueType  # 0
+        HIDDEN: DateInput._QuickSelectMode.ValueType  # 1
+        CUSTOM: DateInput._QuickSelectMode.ValueType  # 2
+
+    class QuickSelectMode(_QuickSelectMode, metaclass=_QuickSelectModeEnumTypeWrapper):
+        """Controls the quick-select row below the calendar.
+        DEFAULT: the frontend keeps its built-in behavior (range inputs only, with
+          built-in presets).
+        HIDDEN: no quick-select row.
+        CUSTOM: show quick_select_options, in order.
+        """
+
+    DEFAULT: DateInput.QuickSelectMode.ValueType  # 0
+    HIDDEN: DateInput.QuickSelectMode.ValueType  # 1
+    CUSTOM: DateInput.QuickSelectMode.ValueType  # 2
+
+    @_typing.final
+    class QuickSelectOption(_message.Message):
+        """A custom quick-select preset."""
+
+        DESCRIPTOR: _descriptor.Descriptor
+
+        LABEL_FIELD_NUMBER: _builtins.int
+        DATES_FIELD_NUMBER: _builtins.int
+        label: _builtins.str
+        @_builtins.property
+        def dates(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+            """ISO YYYY-MM-DD dates: one for a single-date input, two (start, end) for
+            a range input.
+            """
+
+        def __init__(
+            self,
+            *,
+            label: _builtins.str = ...,
+            dates: _abc.Iterable[_builtins.str] | None = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["dates", b"dates", "label", b"label"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
 
     ID_FIELD_NUMBER: _builtins.int
     LABEL_FIELD_NUMBER: _builtins.int
@@ -53,6 +124,11 @@ class DateInput(_message.Message):
     QUERY_PARAM_KEY_FIELD_NUMBER: _builtins.int
     IGNORE_RERUN_FIELD_NUMBER: _builtins.int
     REQUIRED_FIELD_NUMBER: _builtins.int
+    AVAILABILITY_MODE_FIELD_NUMBER: _builtins.int
+    FILTER_DATES_FIELD_NUMBER: _builtins.int
+    FILTER_WEEKDAYS_FIELD_NUMBER: _builtins.int
+    QUICK_SELECT_MODE_FIELD_NUMBER: _builtins.int
+    QUICK_SELECT_OPTIONS_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     label: _builtins.str
     min: _builtins.str
@@ -72,15 +148,35 @@ class DateInput(_message.Message):
     values until submit.
     """
     required: _builtins.bool
-    """If true, empty values cannot be committed (client-side).
-    Next: 17
-    """
+    """If true, empty values cannot be committed (client-side)."""
+    availability_mode: Global___DateInput.AvailabilityMode.ValueType
+    quick_select_mode: Global___DateInput.QuickSelectMode.ValueType
     @_builtins.property
     def default(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     @_builtins.property
     def value(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     @_builtins.property
     def label_visibility(self) -> _LabelVisibility_pb2.LabelVisibility: ...
+    @_builtins.property
+    def filter_dates(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Exact dates in ISO YYYY-MM-DD used by availability_mode. In ALLOW mode
+        these are selectable; in BLOCK mode they are not. The backend omits exact
+        dates outside min/max.
+        """
+
+    @_builtins.property
+    def filter_weekdays(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """ISO-8601 weekday numbers (Monday=1 … Sunday=7) used by availability_mode.
+        In ALLOW mode these weekdays are selectable; in BLOCK mode they are not.
+        """
+
+    @_builtins.property
+    def quick_select_options(self) -> _containers.RepeatedCompositeFieldContainer[Global___DateInput.QuickSelectOption]:
+        """Only used in CUSTOM mode. Presets are not adjusted to min/max or the
+        availability filter; the frontend disables presets that cannot be chosen.
+        Next: 22
+        """
+
     def __init__(
         self,
         *,
@@ -100,10 +196,15 @@ class DateInput(_message.Message):
         query_param_key: _builtins.str | None = ...,
         ignore_rerun: _builtins.bool = ...,
         required: _builtins.bool = ...,
+        availability_mode: Global___DateInput.AvailabilityMode.ValueType = ...,
+        filter_dates: _abc.Iterable[_builtins.str] | None = ...,
+        filter_weekdays: _abc.Iterable[_builtins.int] | None = ...,
+        quick_select_mode: Global___DateInput.QuickSelectMode.ValueType = ...,
+        quick_select_options: _abc.Iterable[Global___DateInput.QuickSelectOption] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_query_param_key", b"_query_param_key", "label_visibility", b"label_visibility", "query_param_key", b"query_param_key"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_query_param_key", b"_query_param_key", "default", b"default", "disabled", b"disabled", "form_id", b"form_id", "format", b"format", "help", b"help", "id", b"id", "ignore_rerun", b"ignore_rerun", "is_range", b"is_range", "label", b"label", "label_visibility", b"label_visibility", "max", b"max", "min", b"min", "query_param_key", b"query_param_key", "required", b"required", "set_value", b"set_value", "value", b"value"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_query_param_key", b"_query_param_key", "availability_mode", b"availability_mode", "default", b"default", "disabled", b"disabled", "filter_dates", b"filter_dates", "filter_weekdays", b"filter_weekdays", "form_id", b"form_id", "format", b"format", "help", b"help", "id", b"id", "ignore_rerun", b"ignore_rerun", "is_range", b"is_range", "label", b"label", "label_visibility", b"label_visibility", "max", b"max", "min", b"min", "query_param_key", b"query_param_key", "quick_select_mode", b"quick_select_mode", "quick_select_options", b"quick_select_options", "required", b"required", "set_value", b"set_value", "value", b"value"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__query_param_key: _TypeAlias = _typing.Literal["query_param_key"]  # noqa: Y015
     _WhichOneofArgType__query_param_key: _TypeAlias = _typing.Literal["_query_param_key", b"_query_param_key"]  # noqa: Y015

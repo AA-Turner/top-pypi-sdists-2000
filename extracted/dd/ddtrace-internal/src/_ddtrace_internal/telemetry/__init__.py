@@ -37,7 +37,7 @@ from .noop_writer import NoOpTelemetryWriter  # port-deviation: the singleton is
 
 log = get_logger(__name__)
 
-__all__ = ["telemetry_writer"]
+__all__ = ["report_configuration", "telemetry_writer"]  # port-deviation: exported so datadog-profiling can report its settings to telemetry
 
 
 def _is_otel_env_set(otel_env: str) -> bool:

@@ -45,6 +45,7 @@ from google.genai.client import Client
 from google.genai.errors import ClientError, ServerError
 from google.genai.types import (
     Blob,
+    BlockedReason,
     Candidate,
     CodeExecutionResult,
     Content,
@@ -127,6 +128,11 @@ from langchain_core.runnables import (
 )
 from langchain_core.tools import BaseTool
 from langchain_core.utils import get_pydantic_field_names
+from langchain_core.utils._gateway import (
+    _gateway_headers,
+    _resolve_gateway_base_url,
+    _with_gateway_headers,
+)
 from langchain_core.utils.function_calling import (
     convert_to_json_schema,
     convert_to_openai_tool,
@@ -1648,6 +1654,14 @@ def _v1beta_dict_to_part(part: Mapping[str, Any]) -> Part | None:
     if not set(part).intersection(Part.model_fields):
         return None
     return Part.model_validate(part)
+
+
+def _drop_gateway_headers(
+    headers: Mapping[str, str], gateway_headers: Mapping[str, str] | None
+) -> dict[str, str]:
+    """Drop per-request headers that would override `langsmith_gateway` headers."""
+    protected = {name.lower() for name in gateway_headers or {}}
+    return {k: v for k, v in headers.items() if k.lower() not in protected}
 
 
 def _merge_http_options(base: HttpOptions | None, override: HttpOptions) -> HttpOptions:
@@ -3361,6 +3375,28 @@ def _mark_streamed_tool_call(gen: ChatGenerationChunk, saw_tool_call: bool) -> b
     return saw_tool_call
 
 
+def _base_url_string(base_url: str | dict | None) -> str | None:
+    """Return the endpoint from `base_url`, which may be a `client_options` dict."""
+    if isinstance(base_url, dict):
+        endpoint = base_url.get("api_endpoint")
+        return endpoint if isinstance(endpoint, str) else None
+    return base_url
+
+
+def _is_google_api_url(url: str | None) -> bool:
+    """Return whether `url` is unset or on a `googleapis.com` host."""
+    if not url:
+        return True
+    host = urlparse(url if "://" in url else f"https://{url}").hostname or ""
+    return host == "googleapis.com" or host.endswith(".googleapis.com")
+
+
+def _prompt_was_blocked(feedback: Any) -> bool:
+    """Return whether Gemini blocked the prompt itself."""
+    reason = getattr(feedback, "block_reason", None)
+    return reason is not None and reason != BlockedReason.BLOCKED_REASON_UNSPECIFIED
+
+
 def _response_to_result(
     response: GenerateContentResponse,
     stream: bool = False,
@@ -3538,6 +3574,9 @@ def _response_to_result(
         response_metadata: dict[str, Any] = {"model_provider": "google_genai"}
         if response.prompt_feedback:
             response_metadata["prompt_feedback"] = response.prompt_feedback.model_dump()
+            if _prompt_was_blocked(response.prompt_feedback):
+                # A blocked prompt ends the response, so mark it as finished.
+                response_metadata["normalized_finish_reason"] = "content_filter"
         if stream:
             generations = [
                 ChatGenerationChunk(
@@ -3648,6 +3687,12 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
             client_args={"proxy": "socks5://user:pass@host:port"},
         )
         ```
+
+        These settings apply to API requests, not to media URLs downloaded from
+        message content. Those downloads connect directly and do not use `HTTP_PROXY`,
+        `HTTPS_PROXY`, or the proxy in `client_args`. If you need a proxy, fetch the
+        media separately and pass it as base64 data (see the image input example below).
+        Remote downloads are limited to 50 MiB and require an unencoded HTTP response.
 
     ???+ example "Instantiation"
 
@@ -4543,6 +4588,10 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
     """
 
     _client_cleanup: _ClientCleanup = PrivateAttr()
+    _base_url_from_gateway: bool = PrivateAttr(default=False)
+    """Whether the base URL was set by the LangSmith gateway at construction."""
+    _langsmith_gateway_headers: dict[str, str] | None = PrivateAttr(default=None)
+    """Headers from `langsmith_gateway`, sent by the client but never serialized."""
     _env_use_interactions_api: bool | None = PrivateAttr(default=None)
 
     stop: list[str] | None = Field(default=None, alias="stop_sequences")
@@ -4874,6 +4923,28 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
         return _build_model_kwargs(values, all_required_field_names)
 
     @model_validator(mode="after")
+    def _record_gateway_base_url(self) -> Self:
+        """Note whether the base URL came from the LangSmith gateway."""
+        gateway_url = _resolve_gateway_base_url("gemini")
+        base_url = _base_url_string(self.base_url)
+        self._base_url_from_gateway = bool(
+            gateway_url and base_url and base_url.rstrip("/") == gateway_url.rstrip("/")
+        )
+        return self
+
+    def _requires_finish_signal(self) -> bool:
+        """Require a finish signal by default only on Google's own API.
+
+        Every complete Gemini stream ends with a `finish_reason`, a blocked
+        prompt, or a terminal Interactions status. A custom `base_url` may not.
+        """
+        if self.require_finish_signal is not None:
+            return self.require_finish_signal
+        if self._base_url_from_gateway:
+            return True
+        return _is_google_api_url(_base_url_string(self.base_url))
+
+    @model_validator(mode="after")
     def _set_langchain_google_genai_version(self) -> Self:
         """Set package version in metadata."""
         self._add_version("langchain-google-genai", __version__)
@@ -4928,7 +4999,17 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
         self.default_metadata = tuple(additional_headers.items())
 
         _, user_agent = get_user_agent("ChatGoogleGenerativeAI")
-        headers = {"user-agent": user_agent, **additional_headers}
+        # The gateway only proxies the Gemini Developer API, so its headers are
+        # never sent to Vertex AI.
+        if self._langsmith_gateway_headers is None and not self._use_vertexai:  # type: ignore[attr-defined]
+            self._langsmith_gateway_headers = _gateway_headers()
+        headers = dict(
+            _with_gateway_headers(
+                {"user-agent": user_agent, **additional_headers},
+                self._langsmith_gateway_headers or {},
+            )
+            or {}
+        )
 
         google_api_key = None
         if not self.credentials:
@@ -5862,6 +5943,15 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
         per_request_http_options = kwargs.pop("http_options", None)
         if isinstance(per_request_http_options, dict):
             per_request_http_options = HttpOptions(**per_request_http_options)
+        if per_request_http_options is not None and per_request_http_options.headers:
+            per_request_http_options = per_request_http_options.model_copy(
+                update={
+                    "headers": _drop_gateway_headers(
+                        per_request_http_options.headers,
+                        self._langsmith_gateway_headers,
+                    )
+                }
+            )
 
         retry_options = None
         if max_retries is not None:

@@ -64,7 +64,14 @@ pub(crate) fn generate_github_from_cli(
     sdist: bool,
 ) -> Result<String> {
     let resolved = resolve_config(cli, None, bridge_model)?;
-    generate_github(cli, &resolved, project_name, bridge_model, sdist, None)
+    Ok(generate_github(
+        cli,
+        &resolved,
+        project_name,
+        bridge_model,
+        sdist,
+        None,
+    ))
 }
 
 struct RenderContext<'a> {
@@ -86,7 +93,7 @@ pub(crate) fn generate_github(
     bridge_model: &BridgeModel,
     sdist: bool,
     min_python_minor: Option<u8>,
-) -> Result<String> {
+) -> String {
     let is_abi3 = bridge_model.has_stable_abi();
     let is_bin = bridge_model.is_bin();
     let setup_python = resolved.pytest
@@ -124,17 +131,22 @@ pub(crate) fn generate_github(
     }
 
     emit_release_job(&mut conf, resolved, &needs);
-    Ok(conf)
+    conf
 }
 
 fn workflow_header() -> String {
-    let mut gen_cmd = std::env::args()
+    workflow_header_from_args(std::env::args())
+}
+
+pub(super) fn workflow_header_from_args(args: impl IntoIterator<Item = String>) -> String {
+    let mut gen_cmd = args
+        .into_iter()
         .enumerate()
         .map(|(index, arg)| {
             if index == 0 {
                 env!("CARGO_PKG_NAME").to_string()
             } else {
-                arg
+                arg.replace(['\r', '\n'], " ")
             }
         })
         .collect::<Vec<String>>()
@@ -191,6 +203,7 @@ fn emit_platform_job(
         platform,
         context.setup_python,
         context.min_python_minor,
+        targets.iter().any(|t| t.native),
     );
 
     let maturin_args = build_maturin_args(
@@ -212,19 +225,21 @@ fn emit_platform_job(
         targets,
     );
 
-    if context.is_abi3 {
-        emit_free_threaded_setup(&mut y, platform, context.min_python_minor);
+    if context.is_abi3 && !matches!(platform, Platform::Emscripten | Platform::Android) {
+        let ft_version = free_threaded_python_version(context.min_python_minor);
+        emit_free_threaded_setup(&mut y, platform, &ft_version);
+        let ft_suffix = format!(" -i python{ft_version}");
         emit_build_step(
             &mut y,
             "Build free-threaded wheels",
             &maturin_args,
             &extra_args_suffix,
-            " -i python3.14t",
+            &ft_suffix,
             targets,
         );
     }
 
-    emit_upload_wheels_step(&mut y, platform);
+    emit_upload_wheels_step(&mut y, platform, has_duplicate_targets(targets));
 
     if context.resolved.pytest {
         let chdir = pytest_chdir_prefix(context.cli);
@@ -234,14 +249,31 @@ fn emit_platform_job(
             context.project_name,
             &chdir,
             context.min_python_minor,
+            targets,
         );
     }
+}
+
+fn has_duplicate_targets(targets: &[ResolvedTarget]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    targets.iter().any(|t| !seen.insert(t.target.as_str()))
 }
 
 fn emit_target_matrix(y: &mut Yaml, targets: &[ResolvedTarget]) {
     if targets.is_empty() {
         return;
     }
+
+    let duplicate_targets = has_duplicate_targets(targets);
+    let mut target_totals: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::new();
+    if duplicate_targets {
+        for target in targets {
+            *target_totals.entry(target.target.as_str()).or_insert(0) += 1;
+        }
+    }
+    let mut target_indices: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::new();
 
     y.line("strategy:")
         .indent()
@@ -250,10 +282,27 @@ fn emit_target_matrix(y: &mut Yaml, targets: &[ResolvedTarget]) {
         .line("platform:")
         .indent();
     for target in targets {
-        y.line(format!("- runner: {}", target.runner)).indent();
-        y.line(format!("target: {}", target.target));
+        y.list_field("runner", &target.runner).indent();
+        y.field("target", &target.target);
+        if duplicate_targets {
+            let total = target_totals
+                .get(target.target.as_str())
+                .copied()
+                .unwrap_or(1);
+            let artifact_name = if total > 1 {
+                let idx = target_indices.entry(target.target.as_str()).or_insert(0);
+                *idx += 1;
+                format!("{}-{idx}", target.target)
+            } else {
+                target.target.clone()
+            };
+            y.field("artifact_name", &artifact_name);
+        }
         if let Some(python_arch) = &target.python_arch {
-            y.line(format!("python_arch: {python_arch}"));
+            y.field("python_arch", python_arch);
+        }
+        if target.native {
+            y.line("native: true");
         }
         emit_varying_matrix_fields(y, targets, target);
         y.dedent();
@@ -266,11 +315,12 @@ fn emit_platform_setup(
     platform: Platform,
     setup_python: bool,
     min_python_minor: Option<u8>,
+    has_native: bool,
 ) {
     match platform {
         Platform::Emscripten => emit_emscripten_setup(y),
         Platform::Android => {}
-        _ if setup_python => emit_python_setup(y, platform, min_python_minor),
+        _ if setup_python => emit_python_setup(y, platform, min_python_minor, has_native),
         _ => {}
     }
 }
@@ -304,7 +354,8 @@ fn emit_emscripten_setup(y: &mut Yaml) {
         .line("with:")
         .indent()
         .line(format!("version: {}", gha_expr("env.EMSCRIPTEN_VERSION")))
-        .line("actions-cache-folder: emsdk-cache")
+        // Dot-prefixed so pytest's default norecursedirs skips emsdk's own test files
+        .line("actions-cache-folder: .emsdk-cache")
         .dedent_by(2)
         .line("- uses: actions/setup-python@v6")
         .indent()
@@ -318,7 +369,12 @@ fn emit_emscripten_setup(y: &mut Yaml) {
         .line("- run: pip install pyodide-build");
 }
 
-fn emit_python_setup(y: &mut Yaml, platform: Platform, min_python_minor: Option<u8>) {
+fn emit_python_setup(
+    y: &mut Yaml,
+    platform: Platform,
+    min_python_minor: Option<u8>,
+    has_native: bool,
+) {
     let python_version = match (platform, min_python_minor) {
         (Platform::Windows, Some(minor)) if minor >= 13 => format!("3.{minor}"),
         (Platform::Windows, _) => "3.13".to_string(),
@@ -326,9 +382,13 @@ fn emit_python_setup(y: &mut Yaml, platform: Platform, min_python_minor: Option<
         _ => "3.x".to_string(),
     };
 
-    y.line("- uses: actions/setup-python@v6")
-        .indent()
-        .line("with:")
+    y.line("- uses: actions/setup-python@v6").indent();
+    // setup-python has no builds for some native runner arches (e.g.
+    // riscv64); Linux builds run in containers and uv brings its own Python.
+    if has_native {
+        y.line("if: ${{ !matrix.platform.native }}");
+    }
+    y.line("with:")
         .indent()
         .line(format!("python-version: \"{python_version}\""));
     if matches!(platform, Platform::Windows) {
@@ -340,16 +400,17 @@ fn emit_python_setup(y: &mut Yaml, platform: Platform, min_python_minor: Option<
     y.dedent_by(2);
 }
 
-fn emit_free_threaded_setup(y: &mut Yaml, platform: Platform, min_python_minor: Option<u8>) {
+fn free_threaded_python_version(min_python_minor: Option<u8>) -> String {
+    match min_python_minor {
+        Some(minor) if minor > 14 => format!("3.{minor}t"),
+        _ => "3.14t".to_string(),
+    }
+}
+
+fn emit_free_threaded_setup(y: &mut Yaml, platform: Platform, python_version: &str) {
     if !matches!(platform, Platform::Windows | Platform::Macos) {
         return;
     }
-
-    let python_version = if matches!(min_python_minor, Some(minor) if minor > 14) {
-        format!("3.{}t", min_python_minor.unwrap())
-    } else {
-        "3.14t".to_string()
-    };
 
     y.line("- uses: actions/setup-python@v6")
         .indent()
@@ -418,15 +479,35 @@ fn pytest_chdir_prefix(cli: &GenerateCI) -> String {
     cli.manifest_path
         .as_ref()
         .and_then(|manifest_path| {
-            (manifest_path != Path::new("Cargo.toml"))
-                .then(|| manifest_path.parent().unwrap().display().to_string())
+            if manifest_path == Path::new("Cargo.toml") {
+                return None;
+            }
+            let parent = manifest_path.parent()?;
+            if parent.as_os_str().is_empty() || parent == Path::new(".") {
+                return None;
+            }
+            Some(parent.display().to_string())
         })
-        .map(|parent| format!("cd {parent} && "))
+        .map(|parent| {
+            let safe = parent
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-'));
+            if safe {
+                format!("cd {parent} && ")
+            } else {
+                format!("cd '{}' && ", parent.replace('\'', "'\\''"))
+            }
+        })
         .unwrap_or_default()
 }
 
-fn emit_upload_wheels_step(y: &mut Yaml, platform: Platform) {
-    let artifact_name = format!("wheels-{platform}-{}", gha_expr("matrix.platform.target"));
+fn emit_upload_wheels_step(y: &mut Yaml, platform: Platform, duplicate_targets: bool) {
+    let suffix_expr = if duplicate_targets {
+        "matrix.platform.artifact_name"
+    } else {
+        "matrix.platform.target"
+    };
+    let artifact_name = format!("wheels-{platform}-{}", gha_expr(suffix_expr));
 
     y.line("- name: Upload wheels")
         .indent()
@@ -456,7 +537,7 @@ fn emit_sdist_job(conf: &mut String, cli: &GenerateCI) {
         .line("with:")
         .indent()
         .line("command: sdist")
-        .line(format!("args: --out dist{manifest_args}"))
+        .field("args", &format!("--out dist{manifest_args}"))
         .dedent_by(2)
         .line("- name: Upload sdist")
         .indent()
@@ -482,7 +563,7 @@ fn emit_release_job(conf: &mut String, resolved: &ResolvedCIConfig, needs: &[Str
     y.line(format!("needs: [{}]", needs.join(", ")));
 
     if let Some(environment) = &resolved.publishing_environment {
-        y.line(format!("environment: {environment}"));
+        y.field("environment", environment);
     }
 
     emit_release_permissions(&mut y, resolved);
@@ -490,13 +571,18 @@ fn emit_release_job(conf: &mut String, resolved: &ResolvedCIConfig, needs: &[Str
 }
 
 fn emit_release_permissions(y: &mut Yaml, resolved: &ResolvedCIConfig) {
+    let needs_id_token = resolved.trusted_publishing || !resolved.skip_attestation;
+    let needs_attestations = !resolved.skip_attestation;
+    if !needs_id_token && !needs_attestations {
+        return;
+    }
     y.line("permissions:");
     y.indent();
-    y.line("# Use to sign the release artifacts");
-    y.line("id-token: write");
-    y.line("# Used to upload release artifacts");
-    y.line("contents: write");
-    if !resolved.skip_attestation {
+    if needs_id_token {
+        y.line("# Used to sign the release artifacts and/or publish via OIDC");
+        y.line("id-token: write");
+    }
+    if needs_attestations {
         y.line("# Used to generate artifact attestation");
         y.line("attestations: write");
     }
@@ -567,11 +653,19 @@ fn emit_pytest_steps(
     project_name: &str,
     chdir: &str,
     min_python_minor: Option<u8>,
+    targets: &[ResolvedTarget],
 ) {
+    // Targets on native runners test the wheel on the host instead of QEMU.
+    let native = targets
+        .iter()
+        .any(|t| t.native)
+        .then_some("matrix.platform.native");
     match platform {
         Platform::All | Platform::Android => {}
-        Platform::ManyLinux => emit_manylinux_pytest(y, project_name, chdir, min_python_minor),
-        Platform::Musllinux => emit_musllinux_pytest(y, project_name, chdir),
+        Platform::ManyLinux => {
+            emit_manylinux_pytest(y, project_name, chdir, min_python_minor, native)
+        }
+        Platform::Musllinux => emit_musllinux_pytest(y, project_name, chdir, native),
         Platform::Windows => {
             emit_uv_pytest(
                 y,
@@ -598,12 +692,17 @@ fn emit_manylinux_pytest(
     project_name: &str,
     chdir: &str,
     min_python_minor: Option<u8>,
+    native: Option<&str>,
 ) {
-    let if_x86_64 = gha_expr(&format!("startsWith({MATRIX_TARGET}, 'x86_64')"));
+    let (if_host, if_qemu) = pytest_conditions(
+        &format!("startsWith({MATRIX_TARGET}, 'x86_64')"),
+        &format!("!startsWith({MATRIX_TARGET}, 'x86') && {MATRIX_TARGET} != 'ppc64'"),
+        native,
+    );
 
     y.line("- uses: astral-sh/setup-uv@v7")
         .indent()
-        .line(format!("if: {if_x86_64}"))
+        .line(format!("if: {if_host}"))
         .dedent();
 
     emit_uv_pytest(
@@ -611,7 +710,7 @@ fn emit_manylinux_pytest(
         project_name,
         chdir,
         ".venv/bin/activate",
-        Some(&if_x86_64),
+        Some(&if_host),
         Some("bash"),
     );
 
@@ -620,12 +719,7 @@ fn emit_manylinux_pytest(
 
     y.line("- name: pytest")
         .indent()
-        .line(format!(
-            "if: {}",
-            gha_expr(&format!(
-                "!startsWith({MATRIX_TARGET}, 'x86') && {MATRIX_TARGET} != 'ppc64'"
-            ))
-        ))
+        .line(format!("if: {if_qemu}"))
         .line("uses: uraimo/run-on-arch-action@v3")
         .line("with:")
         .indent();
@@ -667,9 +761,12 @@ fn emit_manylinux_pytest(
 }
 
 /// Emit pytest steps for musllinux: docker (x86_64) + QEMU cross-arch.
-fn emit_musllinux_pytest(y: &mut Yaml, project_name: &str, chdir: &str) {
-    let if_x86_64 = gha_expr(&format!("startsWith({MATRIX_TARGET}, 'x86_64')"));
-    let if_not_x86 = gha_expr(&format!("!startsWith({MATRIX_TARGET}, 'x86')"));
+fn emit_musllinux_pytest(y: &mut Yaml, project_name: &str, chdir: &str, native: Option<&str>) {
+    let (if_x86_64, if_not_x86) = pytest_conditions(
+        &format!("startsWith({MATRIX_TARGET}, 'x86_64')"),
+        &format!("!startsWith({MATRIX_TARGET}, 'x86')"),
+        native,
+    );
 
     y.line("- name: pytest")
         .indent()
@@ -681,14 +778,16 @@ fn emit_musllinux_pytest(y: &mut Yaml, project_name: &str, chdir: &str) {
         "docker run --rm -v {}:/io -w /io alpine:latest sh -c '",
         gha_expr(GITHUB_WORKSPACE)
     ));
-    y.line("  apk add py3-pip py3-virtualenv");
+    y.line("  apk add py3-pip py3-virtualenv py3-packaging");
     y.line("  python3 -m virtualenv .venv");
     y.line("  source .venv/bin/activate");
     y.line(format!(
         "  pip install {project_name} --no-index --no-deps --find-links dist --force-reinstall"
     ));
     y.line(format!("  pip install {project_name} pytest"));
-    y.line(format!("  {chdir}pytest"));
+    // Escape any single quotes in `chdir` for the outer `sh -c '...'` string.
+    let chdir_in_sh_c = chdir.replace('\'', "'\\''");
+    y.line(format!("  {chdir_in_sh_c}pytest"));
     y.line("'")
         .dedent_by(2)
         .line("- name: pytest")
@@ -702,7 +801,7 @@ fn emit_musllinux_pytest(y: &mut Yaml, project_name: &str, chdir: &str) {
     y.line(format!("githubToken: {}", gha_expr(GITHUB_TOKEN)));
     y.line("install: |");
     y.indent();
-    y.line("apk add py3-virtualenv");
+    y.line("apk add py3-virtualenv py3-packaging");
     y.dedent();
     y.line("run: |");
     y.indent();
@@ -715,6 +814,18 @@ fn emit_musllinux_pytest(y: &mut Yaml, project_name: &str, chdir: &str) {
     y.line(format!("pip install {project_name} pytest"));
     y.line(format!("{chdir}pytest"));
     y.dedent_by(3);
+}
+
+/// Build the `if:` expressions for the host and QEMU pytest steps,
+/// moving targets matched by the `native` condition from QEMU to the host.
+fn pytest_conditions(host: &str, qemu: &str, native: Option<&str>) -> (String, String) {
+    match native {
+        None => (gha_expr(host), gha_expr(qemu)),
+        Some(native) => (
+            gha_expr(&format!("{host} || {native}")),
+            gha_expr(&format!("{qemu} && !{native}")),
+        ),
+    }
 }
 
 /// Emit uv-based pytest steps (shared by manylinux host, windows, macos).
@@ -786,9 +897,10 @@ fn emit_build_step(
         .line("with:")
         .indent();
     y.line(format!("target: {}", gha_expr(MATRIX_TARGET)));
-    y.line(format!(
-        "args: --release --out dist{maturin_args}{extra_args_suffix}{extra_suffix}"
-    ));
+    y.field(
+        "args",
+        &format!("--release --out dist{maturin_args}{extra_suffix}{extra_args_suffix}"),
+    );
     y.line(format!(
         "sccache: {}",
         gha_expr("!startsWith(github.ref, 'refs/tags/')")
@@ -809,7 +921,7 @@ fn emit_maturin_action_field(
 ) {
     if let Some(uniform_value) = uniform_field(targets, accessor) {
         if let Some(value) = uniform_value {
-            y.line(format!("{field_name}: {value}"));
+            y.field(field_name, &value);
         }
     } else {
         y.line(format!(
@@ -828,12 +940,12 @@ fn emit_varying_matrix_fields(
         if uniform_field(all_targets, accessor).is_none()
             && let Some(value) = accessor(target)
         {
-            y.line(format!("{matrix_key}: {value}"));
+            y.field(matrix_key, value);
         }
     }
     if uniform_field(all_targets, |target| target.extra_args.as_deref()).is_none()
         && let Some(value) = &target.extra_args
     {
-        y.line(format!("extra_args: {value}"));
+        y.field("extra_args", value);
     }
 }

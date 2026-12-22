@@ -22,6 +22,7 @@ from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
+from streamlit.proto import ButtonLikeSize_pb2 as _ButtonLikeSize_pb2
 from streamlit.proto import LabelVisibility_pb2 as _LabelVisibility_pb2
 import builtins as _builtins
 import sys
@@ -103,6 +104,7 @@ class ButtonGroup(_message.Message):
     REQUIRED_FIELD_NUMBER: _builtins.int
     WRAP_FIELD_NUMBER: _builtins.int
     IGNORE_RERUN_FIELD_NUMBER: _builtins.int
+    SIZE_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     disabled: _builtins.bool
     click_mode: Global___ButtonGroup.ClickMode.ValueType
@@ -127,6 +129,11 @@ class ButtonGroup(_message.Message):
     the next rerun. Bound widgets still update the URL when the value is
     committed. Inside a form, this flag has no effect because the form batches
     values until submit.
+    """
+    size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType
+    """Public `size` preset (height and padding). UNSPECIFIED means `size` was not
+    set and renders as medium, the standard height of pills and segmented
+    controls.
     """
     @_builtins.property
     def options(self) -> _containers.RepeatedCompositeFieldContainer[Global___ButtonGroup.Option]: ...
@@ -161,10 +168,11 @@ class ButtonGroup(_message.Message):
         required: _builtins.bool = ...,
         wrap: _builtins.bool | None = ...,
         ignore_rerun: _builtins.bool = ...,
+        size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_help", b"_help", "_query_param_key", b"_query_param_key", "_wrap", b"_wrap", "help", b"help", "label_visibility", b"label_visibility", "query_param_key", b"query_param_key", "wrap", b"wrap"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_help", b"_help", "_query_param_key", b"_query_param_key", "_wrap", b"_wrap", "click_mode", b"click_mode", "default", b"default", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "id", b"id", "ignore_rerun", b"ignore_rerun", "label", b"label", "label_visibility", b"label_visibility", "options", b"options", "query_param_key", b"query_param_key", "raw_values", b"raw_values", "required", b"required", "set_value", b"set_value", "style", b"style", "wrap", b"wrap"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_help", b"_help", "_query_param_key", b"_query_param_key", "_wrap", b"_wrap", "click_mode", b"click_mode", "default", b"default", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "id", b"id", "ignore_rerun", b"ignore_rerun", "label", b"label", "label_visibility", b"label_visibility", "options", b"options", "query_param_key", b"query_param_key", "raw_values", b"raw_values", "required", b"required", "set_value", b"set_value", "size", b"size", "style", b"style", "wrap", b"wrap"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__help: _TypeAlias = _typing.Literal["help"]  # noqa: Y015
     _WhichOneofArgType__help: _TypeAlias = _typing.Literal["_help", b"_help"]  # noqa: Y015

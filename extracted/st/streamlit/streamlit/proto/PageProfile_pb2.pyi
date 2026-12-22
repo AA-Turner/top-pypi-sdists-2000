@@ -21,6 +21,7 @@ from collections import abc as _abc
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 import builtins as _builtins
 import sys
 import typing as _typing
@@ -59,6 +60,7 @@ class PageProfile(_message.Message):
     PARALLEL_FRAGMENT_USAGE_FIELD_NUMBER: _builtins.int
     QUERY_USAGE_FIELD_NUMBER: _builtins.int
     ARROW_BYTES_FIELD_NUMBER: _builtins.int
+    SNOWFLAKE_QUERIES_FIELD_NUMBER: _builtins.int
     exec_time: _builtins.int
     prep_time: _builtins.int
     uncaught_exception: _builtins.str
@@ -118,9 +120,10 @@ class PageProfile(_message.Message):
         "project" (the in-app installer's resolved root — the nearest
         ``.agents``/``.claude`` or ``.git`` ancestor — when different from both
         ``app`` and ``repo``). Harnesses
-        are "agents", "claude", "codex", "cortex", "cursor", "gemini", and
-        "opencode" (each uses its own skills directory convention). Skills are
-        "developing-with-streamlit" and "finding-streamlit-skills".
+        are "agents", "claude", "codex", "copilot", "cortex", "cursor", "devin",
+        "gemini", and "opencode" (each uses its own skills directory convention).
+        Skills are "developing-with-streamlit" and
+        "developing-with-streamlit-in-snowflake".
         Empty when no bundled skills are installed.
         """
 
@@ -149,6 +152,12 @@ class PageProfile(_message.Message):
     def query_usage(self) -> Global___QueryUsage:
         """Database queries during this script run. Unset when no query was recorded."""
 
+    @_builtins.property
+    def snowflake_queries(self) -> Global___SnowflakeQueries:
+        """Snowflake queries during this script run. Unset when no Snowflake query
+        ID was recorded.
+        """
+
     def __init__(
         self,
         *,
@@ -175,10 +184,11 @@ class PageProfile(_message.Message):
         parallel_fragment_usage: Global___ParallelFragmentUsage | None = ...,
         query_usage: Global___QueryUsage | None = ...,
         arrow_bytes: _builtins.int | None = ...,
+        snowflake_queries: Global___SnowflakeQueries | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "script_cpu_time", b"script_cpu_time", "server_uptime_seconds", b"server_uptime_seconds"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "script_cpu_time", b"script_cpu_time", "server_uptime_seconds", b"server_uptime_seconds", "snowflake_queries", b"snowflake_queries"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "attributions", b"attributions", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "commands", b"commands", "config", b"config", "exec_time", b"exec_time", "headless", b"headless", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_fragment_run", b"is_fragment_run", "os", b"os", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "prep_time", b"prep_time", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "script_cpu_time", b"script_cpu_time", "server_mode", b"server_mode", "server_uptime_seconds", b"server_uptime_seconds", "timezone", b"timezone", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes", "_command_cpu_time", b"_command_cpu_time", "_parallel_fragment_cpu_time", b"_parallel_fragment_cpu_time", "_process_cpu_time", b"_process_cpu_time", "_script_cpu_time", b"_script_cpu_time", "_server_uptime_seconds", b"_server_uptime_seconds", "agent_api_usage", b"agent_api_usage", "arrow_bytes", b"arrow_bytes", "attributions", b"attributions", "cache_usage", b"cache_usage", "command_cpu_time", b"command_cpu_time", "commands", b"commands", "config", b"config", "exec_time", b"exec_time", "headless", b"headless", "installed_agents", b"installed_agents", "installed_skills", b"installed_skills", "is_fragment_run", b"is_fragment_run", "os", b"os", "parallel_fragment_cpu_time", b"parallel_fragment_cpu_time", "parallel_fragment_usage", b"parallel_fragment_usage", "prep_time", b"prep_time", "process_cpu_time", b"process_cpu_time", "query_usage", b"query_usage", "script_cpu_time", b"script_cpu_time", "server_mode", b"server_mode", "server_uptime_seconds", b"server_uptime_seconds", "snowflake_queries", b"snowflake_queries", "timezone", b"timezone", "uncaught_exception", b"uncaught_exception"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__arrow_bytes: _TypeAlias = _typing.Literal["arrow_bytes"]  # noqa: Y015
     _WhichOneofArgType__arrow_bytes: _TypeAlias = _typing.Literal["_arrow_bytes", b"_arrow_bytes"]  # noqa: Y015
@@ -208,6 +218,119 @@ class PageProfile(_message.Message):
 Global___PageProfile: _TypeAlias = PageProfile  # noqa: Y015
 
 @_typing.final
+class SnowflakeQueries(_message.Message):
+    """Snowflake queries from one script run, in the order they finished."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    QUERIES_FIELD_NUMBER: _builtins.int
+    DROPPED_FIELD_NUMBER: _builtins.int
+    dropped: _builtins.int
+    """Queries that finished after this list was full."""
+    @_builtins.property
+    def queries(self) -> _containers.RepeatedCompositeFieldContainer[Global___SnowflakeQuery]:
+        """The queries included here, in the order they finished."""
+
+    def __init__(
+        self,
+        *,
+        queries: _abc.Iterable[Global___SnowflakeQuery] | None = ...,
+        dropped: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["dropped", b"dropped", "queries", b"queries"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SnowflakeQueries: _TypeAlias = SnowflakeQueries  # noqa: Y015
+
+@_typing.final
+class SnowflakeQuery(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    class _RunLocation:
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
+
+    class _RunLocationEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[SnowflakeQuery._RunLocation.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        MAIN_SCRIPT: SnowflakeQuery._RunLocation.ValueType  # 0
+        FRAGMENT: SnowflakeQuery._RunLocation.ValueType  # 1
+        PARALLEL_FRAGMENT: SnowflakeQuery._RunLocation.ValueType  # 2
+        """A st.fragment(parallel=True) run on its worker thread."""
+        CALLBACK: SnowflakeQuery._RunLocation.ValueType  # 3
+        """A widget callback, including one for a widget inside a fragment."""
+
+    class RunLocation(_RunLocation, metaclass=_RunLocationEnumTypeWrapper):
+        """Where the query ran during the script run."""
+
+    MAIN_SCRIPT: SnowflakeQuery.RunLocation.ValueType  # 0
+    FRAGMENT: SnowflakeQuery.RunLocation.ValueType  # 1
+    PARALLEL_FRAGMENT: SnowflakeQuery.RunLocation.ValueType  # 2
+    """A st.fragment(parallel=True) run on its worker thread."""
+    CALLBACK: SnowflakeQuery.RunLocation.ValueType  # 3
+    """A widget callback, including one for a widget inside a fragment."""
+
+    QUERY_ID_FIELD_NUMBER: _builtins.int
+    RUN_LOCATION_FIELD_NUMBER: _builtins.int
+    IN_CACHE_FIELD_NUMBER: _builtins.int
+    IN_COMMAND_FIELD_NUMBER: _builtins.int
+    APP_FRAMES_FIELD_NUMBER: _builtins.int
+    query_id: _builtins.str
+    run_location: Global___SnowflakeQuery.RunLocation.ValueType
+    in_cache: _builtins.bool
+    """True when the query ran during a cached call and outside a listed command."""
+    in_command: _builtins.bool
+    """True when the query ran inside a listed command."""
+    @_builtins.property
+    def app_frames(self) -> _containers.RepeatedCompositeFieldContainer[Global___SourceLocation]:
+        """Locations in the app's files that led to the query, innermost first."""
+
+    def __init__(
+        self,
+        *,
+        query_id: _builtins.str = ...,
+        run_location: Global___SnowflakeQuery.RunLocation.ValueType = ...,
+        in_cache: _builtins.bool = ...,
+        in_command: _builtins.bool = ...,
+        app_frames: _abc.Iterable[Global___SourceLocation] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["app_frames", b"app_frames", "in_cache", b"in_cache", "in_command", b"in_command", "query_id", b"query_id", "run_location", b"run_location"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SnowflakeQuery: _TypeAlias = SnowflakeQuery  # noqa: Y015
+
+@_typing.final
+class SourceLocation(_message.Message):
+    """A line in one of the app's files."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FILE_HASH_FIELD_NUMBER: _builtins.int
+    LINE_FIELD_NUMBER: _builtins.int
+    file_hash: _builtins.str
+    """The first 12 hex characters of the SHA-256 digest of the file's bytes."""
+    line: _builtins.int
+    """1-based line number, or 0 when no line was reported."""
+    def __init__(
+        self,
+        *,
+        file_hash: _builtins.str = ...,
+        line: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["file_hash", b"file_hash", "line", b"line"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___SourceLocation: _TypeAlias = SourceLocation  # noqa: Y015
+
+@_typing.final
 class QueryUsage(_message.Message):
     """Database queries during one script run, summed across the Snowflake
     connector, SQLAlchemy and Snowpark. queries is a count, and the other fields
@@ -227,6 +350,7 @@ class QueryUsage(_message.Message):
     TIME_FIELD_NUMBER: _builtins.int
     TIME_IN_CACHE_FIELD_NUMBER: _builtins.int
     TIME_IN_COMMANDS_FIELD_NUMBER: _builtins.int
+    LONGEST_TIME_FIELD_NUMBER: _builtins.int
     queries: _builtins.int
     """All queries, including failed ones. Snowpark queries are counted but not
     timed, so they add nothing to the time fields, and time / queries isn't an
@@ -244,6 +368,10 @@ class QueryUsage(_message.Message):
     """Time of the queries inside a listed command, which the command's time
     already includes.
     """
+    longest_time: _builtins.int
+    """Time of the longest single timed query, measured the same way as time, so
+    it's never more than time. 0 when no query was timed.
+    """
     def __init__(
         self,
         *,
@@ -251,10 +379,11 @@ class QueryUsage(_message.Message):
         time: _builtins.int = ...,
         time_in_cache: _builtins.int = ...,
         time_in_commands: _builtins.int = ...,
+        longest_time: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["queries", b"queries", "time", b"time", "time_in_cache", b"time_in_cache", "time_in_commands", b"time_in_commands"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["longest_time", b"longest_time", "queries", b"queries", "time", b"time", "time_in_cache", b"time_in_cache", "time_in_commands", b"time_in_commands"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -311,9 +440,14 @@ Global___CacheUsage: _TypeAlias = CacheUsage  # noqa: Y015
 @_typing.final
 class CacheTypeUsage(_message.Message):
     """Recorded calls for one cache type, with times in microseconds. stale_hits
-    are also counted in hits. Calls that fail or stop before reading or
-    computing a value, for example on an unhashable argument or a rerun while
-    waiting for another caller, are neither hits nor misses.
+    are also counted in hits. expired_misses and evicted_misses are also counted
+    in misses. A miss counted in neither was never cached, was explicitly
+    cleared, fell out of the removal-record cap, came more than 16 ttls after its
+    entry expired, or came from a cache that keeps no removal records
+    (persist="disk", custom storage, or a restarted process). Calls that fail or
+    stop before reading or computing a value, for example on an unhashable
+    argument or a rerun while waiting for another caller, are neither hits nor
+    misses.
     """
 
     DESCRIPTOR: _descriptor.Descriptor
@@ -324,6 +458,11 @@ class CacheTypeUsage(_message.Message):
     COMPUTE_TIME_FIELD_NUMBER: _builtins.int
     WAIT_TIME_FIELD_NUMBER: _builtins.int
     OVERHEAD_TIME_FIELD_NUMBER: _builtins.int
+    EXPIRED_MISSES_FIELD_NUMBER: _builtins.int
+    EVICTED_MISSES_FIELD_NUMBER: _builtins.int
+    EVICTED_MISS_COMPUTE_TIME_FIELD_NUMBER: _builtins.int
+    EXPIRED_MISS_COMPUTE_TIME_BY_STALENESS_FIELD_NUMBER: _builtins.int
+    LONGEST_COMPUTE_TIME_FIELD_NUMBER: _builtins.int
     hits: _builtins.int
     """Calls that returned a cached value, including callers that waited for
     another caller to compute it.
@@ -349,6 +488,34 @@ class CacheTypeUsage(_message.Message):
     the cache write when the limits on tracked commands (_MAX_TRACKED_COMMANDS
     and _MAX_TRACKED_PER_COMMAND in metrics_util.py) left it out of commands.
     """
+    expired_misses: _builtins.int
+    """Misses whose entry had expired (its ttl elapsed), whether or not cleanup
+    had removed it yet. Includes an entry evicted earlier that would have
+    expired by the time of the miss.
+    """
+    evicted_misses: _builtins.int
+    """Misses whose entry was evicted by max_entries, max_size, the global memory
+    budget, or a failed validate, and would otherwise still have been stored.
+    """
+    evicted_miss_compute_time: _builtins.int
+    """Compute time of evicted misses, in microseconds. Part of compute_time."""
+    longest_compute_time: _builtins.int
+    """Compute time of the longest single miss, measured the same way as
+    compute_time, so it's never more than compute_time. 0 when no miss was
+    recorded.
+    """
+    @_builtins.property
+    def expired_miss_compute_time_by_staleness(self) -> _containers.RepeatedScalarFieldContainer[_builtins.int]:
+        """Compute time of expired misses, in microseconds, by how many ttls past the
+        end of its fresh period (the decorator's ttl) each entry was. Part of
+        compute_time. Entries 0 to 4 cover up to 1, 2, 4, 8 and 16 ttls, each
+        starting where the one before ends. The entries sum to all expired-miss
+        compute time. A stale window of 1, 2, 4, 8 or 16 ttls would have moved
+        the entries up to that bound off the request path, into a background
+        refresh; entry 0 alone is the default background window of one extra
+        ttl. Empty when there were no expired misses.
+        """
+
     def __init__(
         self,
         *,
@@ -358,10 +525,15 @@ class CacheTypeUsage(_message.Message):
         compute_time: _builtins.int = ...,
         wait_time: _builtins.int = ...,
         overhead_time: _builtins.int = ...,
+        expired_misses: _builtins.int = ...,
+        evicted_misses: _builtins.int = ...,
+        evicted_miss_compute_time: _builtins.int = ...,
+        expired_miss_compute_time_by_staleness: _abc.Iterable[_builtins.int] | None = ...,
+        longest_compute_time: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["compute_time", b"compute_time", "hits", b"hits", "misses", b"misses", "overhead_time", b"overhead_time", "stale_hits", b"stale_hits", "wait_time", b"wait_time"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["compute_time", b"compute_time", "evicted_miss_compute_time", b"evicted_miss_compute_time", "evicted_misses", b"evicted_misses", "expired_miss_compute_time_by_staleness", b"expired_miss_compute_time_by_staleness", "expired_misses", b"expired_misses", "hits", b"hits", "longest_compute_time", b"longest_compute_time", "misses", b"misses", "overhead_time", b"overhead_time", "stale_hits", b"stale_hits", "wait_time", b"wait_time"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -385,6 +557,9 @@ class ParallelFragmentUsage(_message.Message):
     RUN_COUNT_FIELD_NUMBER: _builtins.int
     CACHE_USAGE_FIELD_NUMBER: _builtins.int
     WAIT_TIME_FIELD_NUMBER: _builtins.int
+    MAIN_CACHE_DATA_LONGEST_COMPUTE_TIME_FIELD_NUMBER: _builtins.int
+    MAIN_CACHE_RESOURCE_LONGEST_COMPUTE_TIME_FIELD_NUMBER: _builtins.int
+    MAIN_LONGEST_QUERY_TIME_FIELD_NUMBER: _builtins.int
     run_count: _builtins.int
     """Number of parallel fragment runs, including those combined into overflow."""
     wait_time: _builtins.int
@@ -393,6 +568,14 @@ class ParallelFragmentUsage(_message.Message):
     an uncaught exception. Part of exec_time, but not of the main script's user
     code.
     """
+    main_cache_data_longest_compute_time: _builtins.int
+    """The longest cache_data miss, cache_resource miss and timed query outside
+    the parallel fragments' worker threads, in microseconds. The page-level
+    longest times include those workers, so these are needed to get the main
+    script's own values. 0 when there was no such miss or timed query.
+    """
+    main_cache_resource_longest_compute_time: _builtins.int
+    main_longest_query_time: _builtins.int
     @_builtins.property
     def runs(self) -> _containers.RepeatedCompositeFieldContainer[Global___ParallelFragmentRun]:
         """One entry per run, in the order the runs started, for at most
@@ -402,8 +585,9 @@ class ParallelFragmentUsage(_message.Message):
     @_builtins.property
     def overflow(self) -> Global___ParallelFragmentRun:
         """Runs after the first _MAX_PARALLEL_FRAGMENT_RUNS, combined into one entry.
-        Each time is the sum across those runs. start_time stays 0 because the
-        combined entry has no single start. Unset when no run went past the limit.
+        Each time is the sum across those runs, except longest_query_time, which
+        is the longest of them. start_time stays 0 because the combined entry has
+        no single start. Unset when no run went past the limit.
         """
 
     @_builtins.property
@@ -420,10 +604,13 @@ class ParallelFragmentUsage(_message.Message):
         run_count: _builtins.int = ...,
         cache_usage: Global___CacheUsage | None = ...,
         wait_time: _builtins.int = ...,
+        main_cache_data_longest_compute_time: _builtins.int = ...,
+        main_cache_resource_longest_compute_time: _builtins.int = ...,
+        main_longest_query_time: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["cache_usage", b"cache_usage", "overflow", b"overflow"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["cache_usage", b"cache_usage", "overflow", b"overflow", "run_count", b"run_count", "runs", b"runs", "wait_time", b"wait_time"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["cache_usage", b"cache_usage", "main_cache_data_longest_compute_time", b"main_cache_data_longest_compute_time", "main_cache_resource_longest_compute_time", b"main_cache_resource_longest_compute_time", "main_longest_query_time", b"main_longest_query_time", "overflow", b"overflow", "run_count", b"run_count", "runs", b"runs", "wait_time", b"wait_time"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -447,6 +634,7 @@ class ParallelFragmentRun(_message.Message):
     QUERY_TIME_IN_COMMANDS_FIELD_NUMBER: _builtins.int
     CPU_TIME_FIELD_NUMBER: _builtins.int
     CACHE_TIME_FIELD_NUMBER: _builtins.int
+    LONGEST_QUERY_TIME_FIELD_NUMBER: _builtins.int
     start_time: _builtins.int
     """When the run started, measured from the start of the script run."""
     exec_time: _builtins.int
@@ -467,6 +655,10 @@ class ParallelFragmentRun(_message.Message):
     """CPU time of the run's worker thread. Unset when it couldn't be measured."""
     cache_time: _builtins.int
     """This run's cache time, computed the same way as CacheUsage.time."""
+    longest_query_time: _builtins.int
+    """Time of the longest single timed query in this run, measured the same way
+    as query_time, so it's never more than query_time.
+    """
     def __init__(
         self,
         *,
@@ -478,10 +670,11 @@ class ParallelFragmentRun(_message.Message):
         query_time_in_commands: _builtins.int = ...,
         cpu_time: _builtins.int | None = ...,
         cache_time: _builtins.int = ...,
+        longest_query_time: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_cpu_time", b"_cpu_time", "cpu_time", b"cpu_time"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_cpu_time", b"_cpu_time", "cache_time", b"cache_time", "command_time", b"command_time", "cpu_time", b"cpu_time", "exec_time", b"exec_time", "query_time", b"query_time", "query_time_in_cache", b"query_time_in_cache", "query_time_in_commands", b"query_time_in_commands", "start_time", b"start_time"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_cpu_time", b"_cpu_time", "cache_time", b"cache_time", "command_time", b"command_time", "cpu_time", b"cpu_time", "exec_time", b"exec_time", "longest_query_time", b"longest_query_time", "query_time", b"query_time", "query_time_in_cache", b"query_time_in_cache", "query_time_in_commands", b"query_time_in_commands", "start_time", b"start_time"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__cpu_time: _TypeAlias = _typing.Literal["cpu_time"]  # noqa: Y015
     _WhichOneofArgType__cpu_time: _TypeAlias = _typing.Literal["_cpu_time", b"_cpu_time"]  # noqa: Y015

@@ -1,9 +1,9 @@
 #Copyright ReportLab Europe Ltd. 2000-2026
 #see license.txt for license details
 __doc__="""The Reportlab PDF generation library."""
-Version = "5.1.3"
+Version = "5.2.0"
 __version__=Version
-__date__='20261127'
+__date__='20261222'
 
 import sys, os
 

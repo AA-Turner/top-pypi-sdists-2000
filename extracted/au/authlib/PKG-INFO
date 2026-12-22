@@ -1,9 +1,10 @@
 Metadata-Version: 2.4
 Name: Authlib
-Version: 1.9.12
+Version: 1.10.0
 Summary: The ultimate Python library in building OAuth and OpenID Connect servers and clients.
 Author-email: Hsiaoming Yang <me@lepture.com>
-License: BSD-3-Clause
+Maintainer-email: Hsiaoming Yang <me@lepture.com>, Éloi Rivard <eloi@yaal.coop>
+License-Expression: BSD-3-Clause
 Project-URL: Documentation, https://docs.authlib.org/
 Project-URL: Purchase, https://authlib.org/plans
 Project-URL: Issues, https://github.com/authlib/authlib/issues
@@ -14,26 +15,27 @@ Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Console
 Classifier: Environment :: Web Environment
 Classifier: Intended Audience :: Developers
-Classifier: License :: OSI Approved :: BSD License
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Security
 Classifier: Topic :: Security :: Cryptography
 Classifier: Topic :: Internet :: WWW/HTTP :: Dynamic Content
 Classifier: Topic :: Internet :: WWW/HTTP :: WSGI :: Application
-Requires-Python: >=3.10
+Classifier: Typing :: Typed
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: cryptography>=45.0.1
 Requires-Dist: joserfc>=1.6.8
+Requires-Dist: typing-extensions>=4.12; python_version < "3.13"
 Dynamic: license-file
 
 <div align="center">
@@ -43,7 +45,7 @@ Dynamic: license-file
   <img alt="Authlib" src="docs/_static/light-logo.svg" height="68" />
 </picture>
 
-[![Build Status](https://github.com/authlib/authlib/workflows/tests/badge.svg)](https://github.com/authlib/authlib/actions)
+[![Build Status](https://github.com/authlib/authlib/actions/workflows/ci.yml/badge.svg)](https://github.com/authlib/authlib/actions)
 [![PyPI version](https://img.shields.io/pypi/v/authlib.svg)](https://pypi.org/project/authlib)
 [![conda-forge version](https://img.shields.io/conda/v/conda-forge/authlib.svg?label=conda-forge&colorB=0090ff)](https://anaconda.org/conda-forge/authlib)
 [![PyPI Downloads](https://static.pepy.tech/badge/authlib/month)](https://pepy.tech/projects/authlib)
@@ -55,7 +57,7 @@ Dynamic: license-file
 The ultimate Python library in building OAuth and OpenID Connect servers.
 JWS, JWK, JWA, JWT are included.
 
-Authlib is compatible with Python3.10+.
+Authlib is compatible with Python3.11+.
 
 ## Migrations
 
@@ -99,6 +101,9 @@ Generic, spec-compliant implementation to build clients and providers:
   - [RFC9068: JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens](https://docs.authlib.org/en/stable/oauth2/specs/rfc9068.html)
   - [RFC9101: The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)](https://docs.authlib.org/en/stable/oauth2/specs/rfc9101.html)
   - [RFC9207: OAuth 2.0 Authorization Server Issuer Identification](https://docs.authlib.org/en/stable/oauth2/specs/rfc9207.html)
+  - [RFC9728: OAuth 2.0 Protected Resource Metadata](https://docs.authlib.org/en/stable/oauth2/specs/rfc9728.html)
+  - [OAuth 2.0 Multiple Response Type Encoding Practices](https://docs.authlib.org/en/stable/oauth2/specs/multiple-response-types.html)
+  - [OAuth 2.0 Form Post Response Mode](https://docs.authlib.org/en/stable/oauth2/specs/form-post.html)
 - [Javascript Object Signing and Encryption](https://docs.authlib.org/en/stable/jose/index.html)
   - [RFC7515: JSON Web Signature](https://docs.authlib.org/en/stable/jose/jws.html)
   - [RFC7516: JSON Web Encryption](https://docs.authlib.org/en/stable/jose/jwe.html)
@@ -114,6 +119,8 @@ Generic, spec-compliant implementation to build clients and providers:
   - [x] OpenID Connect Discovery 1.0
   - [x] OpenID Connect Dynamic Client Registration 1.0
   - [x] [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)
+  - [x] [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)
+  - [x] [Initiating User Registration via OpenID Connect 1.0](https://openid.net/specs/openid-connect-prompt-create-1_0.html)
 
 Connect third party OAuth providers with Authlib built-in client integrations:
 

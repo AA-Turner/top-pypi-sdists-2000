@@ -9,16 +9,26 @@ from dataclasses import dataclass
 from dataclasses import field
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import cast
 
 from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
+from joserfc.jwk import KeySetSerialization
 from joserfc.jws import JWSRegistry
 
+from authlib._joserfc_helpers import import_any_key
 from authlib.common.urls import add_params_to_uri
+from authlib.deprecate import deprecate
+from authlib.deprecate import overrides
+from authlib.oauth2.rfc6749._typevars import ClientT
+from authlib.oauth2.rfc6749._typevars import UserT
 from authlib.oauth2.rfc6749.endpoint import Endpoint
 from authlib.oauth2.rfc6749.endpoint import EndpointRequest
 from authlib.oauth2.rfc6749.errors import InvalidRequestError
+from authlib.oauth2.rfc6749.keys import ServerKeysMixin
+from authlib.oauth2.rfc6749.responses import RedirectResponse
+from authlib.oauth2.rfc7591._client import get_client_metadata
 
 if TYPE_CHECKING:
     from authlib.oauth2.rfc6749.requests import OAuth2Request
@@ -30,19 +40,19 @@ class _NonExpiringClaimsRegistry(jwt.JWTClaimsRegistry):
     # rpinitiated §2: "The OP SHOULD accept ID Tokens when the RP identified by the
     # ID Token's aud claim and/or sid claim has a current session or had a
     # recent session at the OP, even when the exp time has passed."
-    def validate_exp(self, value: int) -> None:
+    def validate_exp(self, value: object) -> None:
         pass
 
 
 @dataclass
-class EndSessionRequest(EndpointRequest):
+class EndSessionRequest(EndpointRequest[ClientT, UserT]):
     """Validated end session request data.
 
     This object is returned by :meth:`EndSessionEndpoint.validate_request`
     and contains all the validated information from the logout request.
     """
 
-    id_token_claims: dict | None = field(default=None, repr=False)
+    id_token_claims: dict[str, Any] | None = field(default=None, repr=False)
     redirect_uri: str | None = None
     logout_hint: str | None = None
     ui_locales: str | None = None
@@ -57,7 +67,7 @@ class EndSessionRequest(EndpointRequest):
         return self.id_token_claims is None
 
 
-class EndSessionEndpoint(Endpoint):
+class EndSessionEndpoint(ServerKeysMixin, Endpoint[ClientT, UserT]):
     """OpenID Connect RP-Initiated Logout endpoint.
 
     This endpoint follows a two-phase pattern for interactive flows:
@@ -68,12 +78,12 @@ class EndSessionEndpoint(Endpoint):
     3. Call ``server.create_endpoint_response("end_session", end_session_request)``
        to execute logout and create the response
 
+    The ``id_token_hint`` is verified with the keys of the server, from
+    :meth:`~authlib.oauth2.rfc6749.AuthorizationServer.resolve_jwks`.
+
     Example usage::
 
         class MyEndSessionEndpoint(EndSessionEndpoint):
-            def get_server_jwks(self):
-                return load_jwks()
-
             def end_session(self, end_session_request):
                 session.clear()
 
@@ -88,6 +98,7 @@ class EndSessionEndpoint(Endpoint):
             except OAuth2Error as error:
                 return server.handle_error_response(None, error)
 
+            assert isinstance(req, EndSessionRequest)
             if req.needs_confirmation and request.method == "GET":
                 return render_template("confirm_logout.html", client=req.client)
 
@@ -106,7 +117,9 @@ class EndSessionEndpoint(Endpoint):
 
     ENDPOINT_NAME = "end_session"
 
-    def validate_request(self, request: OAuth2Request) -> EndSessionRequest:
+    def validate_request(
+        self, request: OAuth2Request[ClientT, UserT]
+    ) -> EndSessionRequest[ClientT, UserT]:
         """Validate an end session request.
 
         :param request: The OAuth2Request to validate
@@ -139,9 +152,7 @@ class EndSessionEndpoint(Endpoint):
         # MUST verify that the Client Identifier matches the one used as the
         # audience of the ID Token."
         if client_id and id_token_claims:
-            aud = id_token_claims.get("aud")
-            aud_list = [aud] if isinstance(aud, str) else (aud or [])
-            if client_id not in aud_list:
+            if client_id not in _audiences(id_token_claims):
                 raise InvalidRequestError("'client_id' does not match 'aud' claim")
 
         # rpinitiated §3: "The OP MUST NOT perform post-logout redirection if
@@ -178,8 +189,8 @@ class EndSessionEndpoint(Endpoint):
         )
 
     def create_response(
-        self, validated_request: EndSessionRequest
-    ) -> tuple[int, Any, list[tuple[str, str]]] | None:
+        self, validated_request: EndpointRequest[ClientT, UserT]
+    ) -> RedirectResponse | None:
         """Create the end session HTTP response.
 
         Executes the logout via :meth:`end_session`, then returns a redirect
@@ -187,59 +198,86 @@ class EndSessionEndpoint(Endpoint):
         application provide its own response.
 
         :param validated_request: The validated EndSessionRequest
-        :returns: Tuple of (status_code, body, headers) for redirect, or None
+        :returns: a :class:`~authlib.oauth2.rfc6749.RedirectResponse`, or None
         """
-        req: EndSessionRequest = validated_request  # type: ignore[assignment]
+        req = cast(EndSessionRequest[ClientT, UserT], validated_request)
         self.end_session(req)
 
         if req.redirect_uri:
-            return 302, "", [("Location", req.redirect_uri)]
+            return RedirectResponse(req.redirect_uri)
         return None
 
-    def _validate_id_token_hint(self, id_token_hint: str) -> dict:
+    def _validate_id_token_hint(self, id_token_hint: str) -> dict[str, Any]:
         """Validate that the OP was the issuer of the ID Token."""
         # rpinitiated §2: "When an id_token_hint parameter is present, the OP MUST
         # validate that it was the issuer of the ID Token."
         # This is done by verifying the signature against the server's JWKS.
-        jwks = self.get_server_jwks()
-        if isinstance(jwks, dict):
-            jwks = KeySet.import_key_set(jwks)
+        jwks = self._get_verification_keys()
+        algorithms = [alg for alg in self.get_algorithms() if alg != "none"]
+        if not algorithms:
+            raise InvalidRequestError("No algorithm can verify the id_token_hint.")
 
         # rpinitiated §4: "When the OP detects errors in the RP-Initiated
         # Logout request, the OP MUST not perform post-logout redirection."
         try:
-            token = jwt.decode(id_token_hint, jwks, algorithms=self.get_algorithms())
+            token = jwt.decode(id_token_hint, jwks, algorithms=algorithms)
             claims_registry = _NonExpiringClaimsRegistry(nbf={"essential": False})
             claims_registry.validate(token.claims)
         except JoseError as exc:
-            raise InvalidRequestError(exc.description) from exc
+            description = exc.description or "The id_token_hint is invalid."
+            raise InvalidRequestError(description) from exc
+
+        # Per RFC 8725 §3.11, other kinds of JWTs, like logout tokens or
+        # access tokens, use a typ header that ID tokens do not use.
+        typ = token.header.get("typ")
+        if typ is not None and typ.lower() not in ("jwt", "application/jwt"):
+            raise InvalidRequestError("The id_token_hint is not an ID token.")
+
+        # backchannel §2.4: a logout token MUST contain the events claim.
+        if "events" in token.claims:
+            raise InvalidRequestError("The id_token_hint is not an ID token.")
 
         return dict(token.claims)
 
-    def resolve_client_from_id_token_claims(self, id_token_claims: dict) -> Any | None:
-        """Resolve client from id_token aud claim.
+    def resolve_client_from_id_token_claims(
+        self, id_token_claims: dict[str, Any]
+    ) -> ClientT | None:
+        """Resolve the client from the ID token claims.
 
-        When aud is a single string, resolves the client directly.
-        When aud is a list, returns None (ambiguous case).
+        The client is one of the audiences of the ``aud`` claim. When ``aud``
+        has several audiences, the ``azp`` claim tells which one. Without
+        ``azp``, the client is ambiguous, and this method returns None.
         Override for custom resolution logic.
         """
-        aud = id_token_claims.get("aud")
-        if isinstance(aud, str):
-            return self.server.query_client(aud)
+        audiences = _audiences(id_token_claims)
+
+        # Per OIDC Core §2, azp is the party to which the ID Token was issued.
+        azp = id_token_claims.get("azp")
+        if azp is not None:
+            if azp not in audiences:
+                return None
+
+            return self.server.query_client(azp)
+
+        if len(audiences) == 1:
+            return self.server.query_client(audiences[0])
+
         return None
 
     def _is_valid_post_logout_redirect_uri(
-        self, client, post_logout_redirect_uri: str
+        self, client: ClientT, post_logout_redirect_uri: str
     ) -> bool:
         """Check if post_logout_redirect_uri is registered for the client."""
-        registered_uris = client.client_metadata.get("post_logout_redirect_uris", [])
+        registered_uris = get_client_metadata(client).get(
+            "post_logout_redirect_uris", []
+        )
         return post_logout_redirect_uri in registered_uris
 
     def is_post_logout_redirect_uri_legitimate(
         self,
-        request: OAuth2Request,
+        request: OAuth2Request[ClientT, UserT],
         post_logout_redirect_uri: str,
-        client,
+        client: ClientT,
         logout_hint: str | None,
     ) -> bool:
         """Confirm redirect_uri legitimacy when no id_token_hint is provided.
@@ -256,22 +294,50 @@ class EndSessionEndpoint(Endpoint):
         # other means of confirming the legitimacy"
         return False
 
-    def get_server_jwks(self) -> dict | KeySet:
-        """Return the server's JSON Web Key Set for validating ID tokens."""
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if overrides(cls, "get_server_jwks", EndSessionEndpoint):
+            deprecate(
+                "'EndSessionEndpoint.get_server_jwks' is deprecated. Implement "
+                "'resolve_jwks' on the authorization server, or override "
+                "'resolve_jwks'.",
+                version="1.11",
+            )
+
+    def get_server_jwks(self) -> dict[str, Any] | KeySet:
+        """Deprecated: implement
+        :meth:`~authlib.oauth2.rfc6749.AuthorizationServer.resolve_jwks` instead,
+        or override :meth:`resolve_jwks`. This method will be removed in 1.11.
+        """
         raise NotImplementedError()
+
+    def _get_verification_keys(self) -> Any:
+        """Return the keys that verify the ID tokens of the server."""
+        if overrides(self, "get_server_jwks", EndSessionEndpoint):
+            jwks = self.get_server_jwks()
+            if isinstance(jwks, dict):
+                return KeySet.import_key_set(cast(KeySetSerialization, jwks))
+
+            return jwks
+
+        return import_any_key(self.resolve_jwks())
 
     def get_algorithms(self) -> list[str]:
         """Return the list of allowed algorithms for ID token validation.
 
         By default, returns all algorithms compatible with the keys in the JWKS.
-        Override to restrict to specific algorithms.
+        Override to restrict to specific algorithms. The endpoint never
+        accepts ``none``, even when this method returns it.
         """
-        jwks = self.get_server_jwks()
-        if isinstance(jwks, dict):
-            jwks = KeySet.import_key_set(jwks)
+        jwks = self._get_verification_keys()
+        if jwks is None:
+            return []
+
         return [alg.name for alg in JWSRegistry.filter_algorithms(jwks)]
 
-    def end_session(self, end_session_request: EndSessionRequest) -> None:
+    def end_session(
+        self, end_session_request: EndSessionRequest[ClientT, UserT]
+    ) -> None:
         """Terminate the user's session.
 
         Implement this method to perform the actual logout logic,
@@ -283,3 +349,15 @@ class EndSessionEndpoint(Endpoint):
         :param end_session_request: The validated EndSessionRequest
         """
         raise NotImplementedError()
+
+
+def _audiences(id_token_claims: dict[str, Any]) -> list[str]:
+    """Return the audiences of the aud claim as a list."""
+    aud = id_token_claims.get("aud")
+    if isinstance(aud, str):
+        return [aud]
+
+    if isinstance(aud, list):
+        return [value for value in aud if isinstance(value, str)]
+
+    return []

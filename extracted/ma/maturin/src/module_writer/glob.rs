@@ -105,10 +105,20 @@ fn glob_files<'a>(root: &'a Path, pattern: &str) -> Result<Vec<(PathBuf, &'a Pat
     let full_pattern = escaped_root.join(pattern);
 
     let mut matches = Vec::new();
-    for source in glob::glob(&full_pattern.to_string_lossy())
+    for entry in glob::glob(&full_pattern.to_string_lossy())
         .with_context(|| format!("Invalid glob pattern: {pattern}"))?
-        .filter_map(Result::ok)
     {
+        let source = match entry {
+            Ok(source) => source,
+            Err(err) if err.error().kind() == std::io::ErrorKind::PermissionDenied => {
+                tracing::warn!("Skipping unreadable path matching glob `{pattern}`: {err}");
+                continue;
+            }
+            Err(err) => {
+                return Err(err)
+                    .with_context(|| format!("Failed to read path matching glob: {pattern}"));
+            }
+        };
         if source.is_dir() {
             continue;
         }
@@ -302,6 +312,18 @@ mod tests {
             resolve_include_matches("pkg/*", Format::Wheel, root, root)
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn test_invalid_glob_pattern_returns_error() {
+        let dir = TempDir::new().unwrap();
+        let err = resolve_include_matches("[unclosed", Format::Wheel, dir.path(), dir.path())
+            .err()
+            .expect("invalid glob must error");
+        assert!(
+            err.to_string().contains("Invalid glob pattern: [unclosed"),
+            "unexpected error: {err}"
         );
     }
 }

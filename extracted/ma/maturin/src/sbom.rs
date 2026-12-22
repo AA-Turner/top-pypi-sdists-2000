@@ -1,5 +1,5 @@
 use crate::BuildContext;
-use crate::module_writer::ModuleWriter;
+use crate::module_writer::{ModuleWriterInternal, VirtualWriter};
 #[cfg(feature = "sbom")]
 use anyhow::anyhow;
 use anyhow::{Context, Result};
@@ -11,6 +11,8 @@ use tracing::instrument;
 use cargo_cyclonedx::config::SbomConfig as CyclonedxConfig;
 #[cfg(feature = "sbom")]
 use cargo_cyclonedx::generator::SbomGenerator;
+#[cfg(feature = "sbom")]
+use cyclonedx_bom::models::bom::SpecVersion;
 
 /// Pre-generated SBOM data that can be reused across multiple wheel writes.
 ///
@@ -41,13 +43,7 @@ impl SbomData {
                 target: Some(cargo_cyclonedx::config::Target::AllTargets),
                 ..CyclonedxConfig::empty_config()
             };
-            // cargo-cyclonedx depends on cargo_metadata 0.18, while maturin uses
-            // cargo_metadata 0.23. The Metadata structs are incompatible at the
-            // type level but share the same JSON representation, so we bridge
-            // them via a serde round-trip.
-            let json = serde_json::to_value(context.project.cargo_metadata.as_ref())?;
-            let metadata = serde_json::from_value(json)
-                .context("Failed to convert cargo metadata for SBOM generation")?;
+            let metadata = context.project.cargo_metadata.as_ref().clone();
             let sboms = SbomGenerator::create_sboms(metadata, &config)
                 .map_err(|e| anyhow!("Failed to generate Rust SBOM: {}", e))?;
 
@@ -61,7 +57,7 @@ impl SbomData {
                 }
                 let mut buf = Vec::new();
                 sbom.bom
-                    .output_as_json_v1_5(&mut buf)
+                    .output_as_json(&mut buf, SpecVersion::V1_5)
                     .map_err(|e| anyhow!("Failed to serialize SBOM: {}", e))?;
                 rust_sboms.push((sbom.package_name, buf));
             }
@@ -77,17 +73,20 @@ impl SbomData {
     }
 
     /// Writes SBOMs into the wheel via the given writer.
-    pub(crate) fn write(
+    pub(crate) fn write<W: ModuleWriterInternal>(
         sbom_data: Option<&SbomData>,
         context: &BuildContext,
-        writer: &mut impl ModuleWriter,
+        writer: &mut VirtualWriter<W>,
         dist_info_dir: &Path,
     ) -> Result<()> {
-        // 1. Write pre-generated Rust SBOMs
+        let mut seen_filenames = HashSet::new();
+        // 1. Write pre-generated Rust SBOMs (bypassing user exclude patterns)
         if let Some(data) = sbom_data {
             for (package_name, json_bytes) in &data.rust_sboms {
-                let target = dist_info_dir.join(format!("sboms/{package_name}.cyclonedx.json"));
-                writer.add_bytes(&target, None, json_bytes.clone(), false)?;
+                let filename = format!("{package_name}.cyclonedx.json");
+                seen_filenames.insert(std::ffi::OsString::from(&filename));
+                let target = dist_info_dir.join("sboms").join(&filename);
+                writer.add_bytes_force(&target, None, json_bytes.clone(), false)?;
             }
         }
 
@@ -101,7 +100,6 @@ impl SbomData {
                 .canonicalize()
                 .context("Failed to canonicalize project root for SBOM includes")?;
 
-            let mut seen_filenames = HashSet::new();
             for path in include {
                 let resolved_path = resolve_sbom_include(path, &project_root)?;
 
@@ -115,7 +113,7 @@ impl SbomData {
                     );
                 }
                 let target = dist_info_dir.join("sboms").join(filename);
-                writer.add_file(&target, &resolved_path, false)?;
+                writer.add_file_force(&target, &resolved_path, false)?;
             }
         }
 
@@ -153,6 +151,13 @@ pub(crate) fn resolve_sbom_include(path: &Path, project_root: &Path) -> Result<P
             "SBOM include path '{}' escapes the project root '{}'",
             resolved_path.display(),
             project_root.display()
+        );
+    }
+
+    if !resolved_path.is_file() {
+        anyhow::bail!(
+            "SBOM include path '{}' is not a regular file",
+            resolved_path.display()
         );
     }
 

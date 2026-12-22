@@ -1,8 +1,9 @@
 //! A pyproject.toml as specified in PEP 517
 
-use crate::CompatibilityTag;
-use crate::auditwheel::AuditWheelMode;
-use crate::bridge::Bindings;
+pub use crate::ci_config::{
+    CIConfigOverrides, GenerateCIConfig, GitHubCIConfig, PlatformCIConfig, TargetCIConfig,
+};
+use crate::target::{AuditWheelMode, CompatibilityTag};
 use anyhow::{Context, Result};
 use fs_err as fs;
 use pep440_rs::{Version, VersionSpecifiers};
@@ -10,6 +11,7 @@ use pep508_rs::VersionOrUrl;
 use pyproject_toml::{BuildSystem, Project};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -202,6 +204,26 @@ pub struct TargetConfig {
     pub macos_deployment_target: Option<String>,
 }
 
+/// Controls where the compiled extension module is placed inside the wheel.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub enum ExtensionLayout {
+    /// Infer extension placement from `module-name`, `python-source`, `python-packages`,
+    /// and the project directory tree (default).
+    #[default]
+    Auto,
+    /// Place the extension in a generated `<ext>/__init__.py` wrapper package at
+    /// `<ext>/<ext>.<so>` (pure-Rust wrapper layout).
+    Wrapped,
+    /// Place the extension inside an existing Python package on disk
+    /// (`<module_dir>/<ext>.<so>`).
+    InPackage,
+    /// Place the extension directly at the wheel root (`<ext>.<so>`) with no generated
+    /// wrapper package.
+    TopLevel,
+}
+
 /// Source distribution generator
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -248,7 +270,7 @@ pub struct SbomConfig {
 /// ]
 /// ```
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum FeatureSpec {
     /// A plain feature name, always enabled
@@ -358,6 +380,9 @@ pub struct ToolMaturin {
     // maturin specific options
     /// Module name, accepts setuptools style import name like `foo.bar`
     pub module_name: Option<String>,
+    /// Controls where the compiled extension module is placed inside the wheel.
+    #[serde(default)]
+    pub extension_layout: ExtensionLayout,
     /// Include files matching the given glob pattern(s).
     /// Patterns are resolved relative to the directory containing `pyproject.toml`.
     /// When `python-source` is configured, patterns are also tried relative to
@@ -441,95 +466,176 @@ pub struct ToolMaturin {
     pub generate_ci: Option<GenerateCIConfig>,
 }
 
-/// The `[tool.maturin.generate-ci]` section
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct GenerateCIConfig {
-    /// GitHub Actions configuration
-    pub github: Option<GitHubCIConfig>,
+/// The `bindings` input spelling accepted on the CLI (`--bindings`) and in
+/// `[tool.maturin] bindings`.
+///
+/// This is the raw, user-facing choice of binding model, kept deliberately
+/// distinct from the resolved `BridgeModel`: auto-detection and resolved PyO3
+/// metadata are semantic build states, whereas this enum only names the
+/// accepted input spellings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bindings {
+    /// pyo3
+    PyO3,
+    /// pyo3-ffi
+    PyO3Ffi,
+    /// cffi
+    Cffi,
+    /// uniffi
+    UniFfi,
+    /// bin
+    Bin,
 }
 
-/// The `[tool.maturin.generate-ci.github]` section
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct GitHubCIConfig {
-    /// Enable pytest
-    pub pytest: Option<bool>,
-    /// Use zig for cross compilation
-    pub zig: Option<bool>,
-    /// Skip artifact attestation
-    pub skip_attestation: Option<bool>,
-    /// Use PyPI trusted publishing (OpenID Connect) instead of an API token
-    pub trusted_publishing: Option<bool>,
-    /// Name of the GitHub Actions environment to use for the release job
-    /// (typically used together with `trusted-publishing = true`)
-    pub publishing_environment: Option<String>,
-    /// Extra arguments to pass to maturin (applies to all platforms)
-    pub args: Option<String>,
-    /// Linux (manylinux) platform configuration
-    pub linux: Option<PlatformCIConfig>,
-    /// Musllinux platform configuration
-    pub musllinux: Option<PlatformCIConfig>,
-    /// Windows platform configuration
-    pub windows: Option<PlatformCIConfig>,
-    /// macOS platform configuration
-    pub macos: Option<PlatformCIConfig>,
-    /// Emscripten platform configuration
-    pub emscripten: Option<PlatformCIConfig>,
-    /// Android platform configuration
-    pub android: Option<PlatformCIConfig>,
+impl Bindings {
+    /// All accepted bindings, in declaration order.
+    pub const ALL: [Bindings; 5] = [
+        Bindings::PyO3,
+        Bindings::PyO3Ffi,
+        Bindings::Cffi,
+        Bindings::UniFfi,
+        Bindings::Bin,
+    ];
+
+    /// The accepted spellings as strings, derived from [`Bindings::as_str`].
+    ///
+    /// This is the single list handed to serde, clap and schemars when they
+    /// need to enumerate or reject variants.
+    pub const VARIANTS: [&'static str; 5] = [
+        Bindings::PyO3.as_str(),
+        Bindings::PyO3Ffi.as_str(),
+        Bindings::Cffi.as_str(),
+        Bindings::UniFfi.as_str(),
+        Bindings::Bin.as_str(),
+    ];
+
+    /// Returns the canonical spelling of this bindings type.
+    ///
+    /// This is the one place each spelling is written; `FromStr`, `Display`,
+    /// serde, clap and schemars all derive from it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Bindings::PyO3 => "pyo3",
+            Bindings::PyO3Ffi => "pyo3-ffi",
+            Bindings::Cffi => "cffi",
+            Bindings::UniFfi => "uniffi",
+            Bindings::Bin => "bin",
+        }
+    }
+
+    /// A one-line human description of this bindings type, used as the
+    /// per-variant documentation in the generated JSON schema.
+    pub const fn description(self) -> &'static str {
+        match self {
+            Bindings::PyO3 => "PyO3 bindings",
+            Bindings::PyO3Ffi => "pyo3-ffi (raw FFI) bindings",
+            Bindings::Cffi => "CFFI bindings",
+            Bindings::UniFfi => "UniFFI bindings",
+            Bindings::Bin => "Rust binary",
+        }
+    }
 }
 
-/// Shared CI configuration overrides used by both platform-level and
-/// per-target CI configuration.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct CIConfigOverrides {
-    /// Runner override
-    pub runner: Option<String>,
-    /// Manylinux version (e.g. "auto", "2_28", "musllinux_1_2")
-    pub manylinux: Option<String>,
-    /// Container image to use
-    pub container: Option<String>,
-    /// Docker options
-    pub docker_options: Option<String>,
-    /// Rust toolchain (e.g. "nightly", "stable")
-    pub rust_toolchain: Option<String>,
-    /// Rustup components to install
-    pub rustup_components: Option<String>,
-    /// Script to run before build on Linux
-    pub before_script_linux: Option<String>,
-    /// Extra arguments to pass to maturin
-    pub args: Option<String>,
+impl fmt::Display for Bindings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
-/// Per-platform CI configuration
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct PlatformCIConfig {
-    /// Simple list of target architectures (mutually exclusive with `target`)
-    pub targets: Option<Vec<String>>,
-    /// Detailed per-target configuration (mutually exclusive with `targets`)
-    pub target: Option<Vec<TargetCIConfig>>,
-    /// Platform-level overrides
-    #[serde(flatten)]
-    pub overrides: CIConfigOverrides,
+impl std::str::FromStr for Bindings {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Bindings::ALL
+            .into_iter()
+            .find(|binding| binding.as_str() == s)
+            .with_context(|| {
+                format!(
+                    "unknown bindings type `{s}`, expected one of {}",
+                    Bindings::VARIANTS.join(", ")
+                )
+            })
+    }
 }
 
-/// Per-target CI configuration within a platform
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-pub struct TargetCIConfig {
-    /// Target architecture (e.g. "x86_64", "aarch64")
-    pub arch: String,
-    /// Per-target overrides
-    #[serde(flatten)]
-    pub overrides: CIConfigOverrides,
+impl Serialize for Bindings {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for Bindings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct BindingsVisitor;
+
+        impl serde::de::Visitor<'_> for BindingsVisitor {
+            type Value = Bindings;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a bindings type")
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Bindings, E>
+            where
+                E: serde::de::Error,
+            {
+                Bindings::ALL
+                    .into_iter()
+                    .find(|binding| binding.as_str() == value)
+                    .ok_or_else(|| E::unknown_variant(value, &Bindings::VARIANTS))
+            }
+        }
+
+        deserializer.deserialize_str(BindingsVisitor)
+    }
+}
+
+impl clap::ValueEnum for Bindings {
+    fn value_variants<'a>() -> &'a [Self] {
+        &Bindings::ALL
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        Some(clap::builder::PossibleValue::new(self.as_str()))
+    }
+}
+
+#[cfg(feature = "schemars")]
+impl schemars::JsonSchema for Bindings {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Bindings".into()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        "maturin::Bindings".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        // Document the string form (e.g. "pyo3", "cffi") so the schema matches
+        // serde Deserialize/Serialize rather than an externally-tagged object.
+        // Emit one `const` per variant with a description, mirroring the house
+        // style of the other documented string enums (e.g. `CargoCrateType`).
+        let one_of: Vec<serde_json::Value> = Bindings::ALL
+            .iter()
+            .map(|binding| {
+                serde_json::json!({
+                    "description": binding.description(),
+                    "type": "string",
+                    "const": binding.as_str(),
+                })
+            })
+            .collect();
+        schemars::json_schema!({
+            "description": "The kind of bindings to use.",
+            "oneOf": one_of,
+        })
+    }
 }
 
 /// A pyproject.toml as specified in PEP 517
@@ -581,6 +687,13 @@ impl PyProjectToml {
     /// Returns the value of `[tool.maturin.module-name]` in pyproject.toml
     pub fn module_name(&self) -> Option<&str> {
         self.maturin()?.module_name.as_deref()
+    }
+
+    /// Returns the value of `[tool.maturin.extension-layout]` in pyproject.toml
+    pub fn extension_layout(&self) -> ExtensionLayout {
+        self.maturin()
+            .map(|maturin| maturin.extension_layout)
+            .unwrap_or_default()
     }
 
     /// Returns the value of `[tool.maturin.include]` in pyproject.toml
@@ -755,6 +868,19 @@ impl PyProjectToml {
                 packaging tools such as pip will not use maturin to build this project."
         );
         false
+    }
+
+    /// Returns true if version information is specified correctly or no project table is present.
+    pub fn has_valid_version_info(&self) -> bool {
+        let Some(project) = &self.project else {
+            return true;
+        };
+        let has_static_version = project.version.is_some();
+        let has_dynamic_version = project
+            .dynamic
+            .as_ref()
+            .is_some_and(|d| d.iter().any(|s| s == "version"));
+        has_static_version != has_dynamic_version
     }
 
     /// Having a pyproject.toml project table with neither `version` nor `dynamic = ['version']`

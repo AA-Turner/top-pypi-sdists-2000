@@ -7,7 +7,7 @@
 //! - [`super::linux::ElfRepairer`]
 //! - [`super::macos::MacOSRepairer`]
 
-use crate::compile::BuildArtifact;
+use crate::artifact::BuildArtifact;
 use crate::util::hash_file;
 use anyhow::{Context, Result};
 use std::borrow::Borrow;
@@ -84,12 +84,14 @@ pub struct GraftedLib {
 
 /// Result of auditing a build artifact for external dependencies.
 ///
-/// Contains the platform policy, discovered external libraries, and
-/// (for universal2 macOS builds) architecture requirements.
+/// Contains the optional Linux platform policy (`Some` on Linux, `None` on
+/// macOS/Windows or when auditwheel is skipped), discovered external libraries,
+/// and (for universal2 macOS builds) architecture requirements.
 #[derive(Debug)]
 pub struct AuditResult {
-    /// The determined platform policy (e.g., manylinux tag).
-    pub policy: super::Policy,
+    /// The determined Linux platform policy (e.g., manylinux/musllinux tag).
+    /// Always `None` on non-Linux targets or when auditwheel is skipped.
+    pub policy: Option<super::Policy>,
     /// External shared libraries that need to be bundled.
     pub external_libs: Vec<lddtree::Library>,
     /// **Universal2 only**: CPU architectures that require each library.
@@ -102,10 +104,24 @@ pub struct AuditResult {
 }
 
 impl AuditResult {
-    /// Create a new AuditResult with no arch requirements (for single-arch/Linux).
-    pub fn new(policy: super::Policy, external_libs: Vec<lddtree::Library>) -> Self {
+    /// Create an empty AuditResult with no policy and no external libraries.
+    pub fn empty() -> Self {
+        Self::new(Vec::new())
+    }
+
+    /// Create an AuditResult with no Linux policy (e.g., macOS or Windows).
+    pub fn new(external_libs: Vec<lddtree::Library>) -> Self {
         Self {
-            policy,
+            policy: None,
+            external_libs,
+            arch_requirements: HashMap::new(),
+        }
+    }
+
+    /// Create an AuditResult carrying a resolved Linux policy.
+    pub fn with_policy(policy: super::Policy, external_libs: Vec<lddtree::Library>) -> Self {
+        Self {
+            policy: Some(policy),
             external_libs,
             arch_requirements: HashMap::new(),
         }
@@ -126,7 +142,7 @@ impl AuditResult {
 /// upcoming `patch` call will modify in place. The build pipeline uses
 /// that prediction to keep a clean, unpatched copy at every artifact's
 /// cargo output path (see `copy_back_cargo_outputs` in
-/// `build_context/repair.rs` and #2969 / #3111).
+/// `build_orchestrator/repair.rs` and #2969 / #3111).
 #[derive(Debug)]
 pub enum PatchKind<'a> {
     /// Wheel-build patching after `prepare_grafted_libs` has staged the
@@ -253,14 +269,20 @@ pub trait WheelRepairer {
 /// to track which CPU architectures require each library (by realpath). This
 /// enables verification that grafted dylibs contain all necessary architecture
 /// slices. For single-arch builds or Linux, pass `None`.
+/// The optional `name_prefix` namespaces the grafted filename by distribution
+/// (e.g. `<dist>-<stem>-<hash>.dll`) when libraries are placed at the wheel
+/// root instead of a `<dist>.libs/` subdirectory, preventing two distributions
+/// bundling the same DLL from colliding on uninstall.
 pub fn prepare_grafted_libs(
     audited: &[AuditedArtifact],
     temp_dir: &Path,
     arch_requirements: Option<&HashMap<PathBuf, HashSet<String>>>,
+    name_prefix: Option<&str>,
 ) -> Result<(Vec<GraftedLib>, HashSet<PathBuf>)> {
     let mut grafted = Vec::new();
     let mut libs_copied = HashSet::new();
     let mut realpath_to_idx: HashMap<PathBuf, usize> = HashMap::new();
+    let mut new_name_to_idx: HashMap<String, usize> = HashMap::new();
 
     for lib in audited.iter().flat_map(|a| &a.external_libs) {
         let source_path = lib.realpath.clone().with_context(|| {
@@ -276,10 +298,55 @@ pub fn prepare_grafted_libs(
             if lib.name != existing.original_name && !existing.aliases.contains(&lib.name) {
                 existing.aliases.push(lib.name.clone());
             }
+            for needed in &lib.needed {
+                if !existing.needed.contains(needed) {
+                    existing.needed.push(needed.clone());
+                }
+            }
+            for rpath in &lib.rpath {
+                if !existing.rpath.contains(rpath) {
+                    existing.rpath.push(rpath.clone());
+                }
+            }
             continue;
         }
 
-        let new_name = hashed_lib_name(&lib.name, &source_path)?;
+        let new_name = hashed_lib_name_with_prefix(&lib.name, &source_path, name_prefix)?;
+        let new_name_key = if new_name
+            .rsplit('.')
+            .next()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+        {
+            new_name.to_ascii_lowercase()
+        } else {
+            new_name.clone()
+        };
+
+        // Identical-content libraries at different paths share the same hashed `new_name`.
+        // Merge into the existing GraftedLib rather than overwriting `dest_path` and
+        // emitting duplicate entries into the wheel.
+        if let Some(&idx) = new_name_to_idx.get(&new_name_key) {
+            let existing: &mut GraftedLib = &mut grafted[idx];
+            if lib.name != existing.original_name && !existing.aliases.contains(&lib.name) {
+                existing.aliases.push(lib.name.clone());
+            }
+            for needed in &lib.needed {
+                if !existing.needed.contains(needed) {
+                    existing.needed.push(needed.clone());
+                }
+            }
+            for rpath in &lib.rpath {
+                if !existing.rpath.contains(rpath) {
+                    existing.rpath.push(rpath.clone());
+                }
+            }
+            if let Some(reqs) = arch_requirements.and_then(|reqs| reqs.get(&source_path)) {
+                existing.required_archs.extend(reqs.iter().cloned());
+            }
+            realpath_to_idx.insert(source_path, idx);
+            continue;
+        }
+
         let dest_path = temp_dir.join(&new_name);
 
         fs::copy(&source_path, &dest_path)?;
@@ -291,6 +358,7 @@ pub fn prepare_grafted_libs(
 
         let idx = grafted.len();
         realpath_to_idx.insert(source_path.clone(), idx);
+        new_name_to_idx.insert(new_name_key, idx);
         libs_copied.insert(source_path.clone());
 
         // Get required architectures for this library (universal2 only).
@@ -333,21 +401,39 @@ pub(crate) fn leaf_filename(lib_name: &str) -> &str {
 /// Examples:
 /// - `libfoo.so.1` + hash `ab12cd34` → `libfoo-ab12cd34.so.1`
 /// - `/usr/local/lib/libbar.dylib` + hash `ef56gh78` → `libbar-ef56gh78.dylib`
+#[cfg(test)]
 pub(crate) fn hashed_lib_name(lib_name: &str, lib_path: &Path) -> Result<String> {
-    let short_hash = &hash_file(lib_path)
-        .with_context(|| format!("Failed to hash library {}", lib_path.display()))?[..8];
+    hashed_lib_name_with_prefix(lib_name, lib_path, None)
+}
 
-    let leaf = leaf_filename(lib_name);
+/// Like [`hashed_lib_name`], with an optional distribution prefix for libraries
+/// placed directly at the wheel root (`<prefix>-<stem>-<hash><ext>`).
+pub(crate) fn hashed_lib_name_with_prefix(
+    lib_name: &str,
+    lib_path: &Path,
+    prefix: Option<&str>,
+) -> Result<String> {
+    let base = {
+        let short_hash = &hash_file(lib_path)
+            .with_context(|| format!("Failed to hash library {}", lib_path.display()))?[..8];
 
-    Ok(if let Some(pos) = leaf.find('.') {
-        let (stem, ext) = leaf.split_at(pos);
-        if stem.ends_with(&format!("-{short_hash}")) {
-            leaf.to_string()
+        let leaf = leaf_filename(lib_name);
+
+        if let Some(pos) = leaf.find('.') {
+            let (stem, ext) = leaf.split_at(pos);
+            if stem.ends_with(&format!("-{short_hash}")) {
+                leaf.to_string()
+            } else {
+                format!("{stem}-{short_hash}{ext}")
+            }
         } else {
-            format!("{stem}-{short_hash}{ext}")
+            format!("{leaf}-{short_hash}")
         }
-    } else {
-        format!("{leaf}-{short_hash}")
+    };
+
+    Ok(match prefix {
+        Some(prefix) if !base.starts_with(&format!("{prefix}-")) => format!("{prefix}-{base}"),
+        _ => base,
     })
 }
 
@@ -356,10 +442,14 @@ pub fn log_grafted_libs(libs_copied: &HashSet<PathBuf>, libs_dir: &Path) {
     let mut grafted_paths: Vec<&PathBuf> = libs_copied.iter().collect();
     grafted_paths.sort();
 
-    eprintln!(
-        "🖨  Copied external shared libraries to package {} directory:",
-        libs_dir.display()
-    );
+    if libs_dir.as_os_str().is_empty() {
+        eprintln!("🖨  Copied external shared libraries to wheel root:");
+    } else {
+        eprintln!(
+            "🖨  Copied external shared libraries to package {} directory:",
+            libs_dir.display()
+        );
+    }
     for lib_path in &grafted_paths {
         eprintln!("    {}", lib_path.display());
     }
@@ -407,5 +497,71 @@ mod tests {
         let name = hashed_lib_name("/usr/local/lib/libbar.dylib", &lib_path).unwrap();
         assert!(name.starts_with("libbar-"));
         assert!(name.ends_with(".dylib"));
+    }
+
+    #[test]
+    fn test_hashed_lib_name_with_dist_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib_path = dir.path().join("foo.dll");
+        let mut f = fs_err::File::create(&lib_path).unwrap();
+        f.write_all(b"same dll bytes").unwrap();
+
+        let a = hashed_lib_name_with_prefix("foo.dll", &lib_path, Some("dist_a")).unwrap();
+        let b = hashed_lib_name_with_prefix("foo.dll", &lib_path, Some("dist_b")).unwrap();
+        assert!(a.starts_with("dist_a-foo-"));
+        assert!(b.starts_with("dist_b-foo-"));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn test_prepare_grafted_libs_makes_readonly_source_writable() {
+        use crate::artifact::{BuildArtifact, CargoOutputState};
+
+        let src_dir = tempfile::tempdir().unwrap();
+        let dest_dir = tempfile::tempdir().unwrap();
+        let src_lib = src_dir.path().join("libreadonly.so.1");
+        fs_err::write(&src_lib, b"readonly shared library bytes").unwrap();
+        let mut perms = fs_err::metadata(&src_lib).unwrap().permissions();
+        perms.set_readonly(true);
+        fs_err::set_permissions(&src_lib, perms).unwrap();
+
+        let audited = [AuditedArtifact {
+            artifact: BuildArtifact {
+                path: src_dir.path().join("ext.so"),
+                import_lib_path: None,
+                debuginfo_path: None,
+                linked_paths: Vec::new(),
+                thin_artifacts: Vec::new(),
+                staging: CargoOutputState::NotStaged,
+            },
+            external_libs: vec![lddtree::Library {
+                name: "libreadonly.so.1".to_string(),
+                path: src_lib.clone(),
+                realpath: Some(src_lib.clone()),
+                needed: Vec::new(),
+                rpath: Vec::new(),
+            }],
+            arch_requirements: HashMap::new(),
+        }];
+
+        let (grafted, _) = prepare_grafted_libs(&audited, dest_dir.path(), None, None).unwrap();
+        assert_eq!(grafted.len(), 1);
+        assert!(
+            !fs_err::metadata(&grafted[0].dest_path)
+                .unwrap()
+                .permissions()
+                .readonly(),
+            "grafted copy must be writable for patchelf/install_name_tool"
+        );
+        fs_err::OpenOptions::new()
+            .write(true)
+            .open(&grafted[0].dest_path)
+            .unwrap();
+
+        // Restore write permission so TempDir cleanup succeeds on Windows too.
+        let mut cleanup_perms = fs_err::metadata(&src_lib).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        cleanup_perms.set_readonly(false);
+        let _ = fs_err::set_permissions(&src_lib, cleanup_perms);
     }
 }

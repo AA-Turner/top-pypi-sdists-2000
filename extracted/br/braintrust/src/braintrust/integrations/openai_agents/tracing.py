@@ -202,6 +202,10 @@ def _usage_to_metrics(usage: dict[str, Any]) -> dict[str, Any]:
                 continue
             metrics[f"{prefix}_{sub_key}"] = sub_value
 
+    cache_write_tokens = metrics.pop("prompt_cache_write_tokens", None)
+    if cache_write_tokens is not None:
+        metrics.setdefault("prompt_cache_creation_tokens", cache_write_tokens)
+
     return metrics
 
 
@@ -223,7 +227,7 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
         trace_meta = trace.export() or {}
         metadata = {
             "group_id": trace_meta.get("group_id"),
-            **(trace_meta.get("metadata") or {}),
+            **_select_metadata(trace_meta.get("metadata"), ("conversation_id",)),
         }
 
         current_context = current_span()
@@ -286,9 +290,6 @@ class BraintrustTracingProcessor(tracing.TracingProcessor):
             metrics = _usage_to_metrics(response.usage.model_dump())
         else:
             metrics = _usage_to_metrics(getattr(span.span_data, "usage", None) or {})
-            cache_write_tokens = metrics.pop("prompt_cache_write_tokens", None)
-            if cache_write_tokens is not None:
-                metrics.setdefault("prompt_cache_creation_tokens", cache_write_tokens)
 
         ttft = _maybe_timestamp_elapsed(span.ended_at, span.started_at)
         if ttft is not None:

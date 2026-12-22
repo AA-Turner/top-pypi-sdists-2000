@@ -20,6 +20,7 @@ limitations under the License.
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from streamlit.proto import ButtonLikeIconPosition_pb2 as _ButtonLikeIconPosition_pb2
+from streamlit.proto import ButtonLikeSize_pb2 as _ButtonLikeSize_pb2
 import builtins as _builtins
 import sys
 import typing as _typing
@@ -50,6 +51,7 @@ class DownloadButton(_message.Message):
     SHORTCUT_FIELD_NUMBER: _builtins.int
     ICON_POSITION_FIELD_NUMBER: _builtins.int
     WRAP_FIELD_NUMBER: _builtins.int
+    SIZE_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     label: _builtins.str
     default: _builtins.bool
@@ -67,6 +69,10 @@ class DownloadButton(_message.Message):
     wrap: _builtins.bool
     """If false, the button label ellipsizes on one line instead of wrapping.
     Absent means the frontend decides the optimal wrapping behavior based on the layout.
+    """
+    size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType
+    """Public `size` preset (minimum height and padding). UNSPECIFIED means `size`
+    was not set and renders as large.
     """
     def __init__(
         self,
@@ -86,10 +92,11 @@ class DownloadButton(_message.Message):
         shortcut: _builtins.str = ...,
         icon_position: _ButtonLikeIconPosition_pb2.ButtonLikeIconPosition.ValueType = ...,
         wrap: _builtins.bool | None = ...,
+        size: _ButtonLikeSize_pb2.ButtonLikeSize.ValueType = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_deferred_file_id", b"_deferred_file_id", "_wrap", b"_wrap", "deferred_file_id", b"deferred_file_id", "wrap", b"wrap"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_deferred_file_id", b"_deferred_file_id", "_wrap", b"_wrap", "default", b"default", "deferred_file_id", b"deferred_file_id", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "icon", b"icon", "icon_position", b"icon_position", "id", b"id", "ignore_rerun", b"ignore_rerun", "label", b"label", "shortcut", b"shortcut", "type", b"type", "url", b"url", "use_container_width", b"use_container_width", "wrap", b"wrap"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_deferred_file_id", b"_deferred_file_id", "_wrap", b"_wrap", "default", b"default", "deferred_file_id", b"deferred_file_id", "disabled", b"disabled", "form_id", b"form_id", "help", b"help", "icon", b"icon", "icon_position", b"icon_position", "id", b"id", "ignore_rerun", b"ignore_rerun", "label", b"label", "shortcut", b"shortcut", "size", b"size", "type", b"type", "url", b"url", "use_container_width", b"use_container_width", "wrap", b"wrap"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__deferred_file_id: _TypeAlias = _typing.Literal["deferred_file_id"]  # noqa: Y015
     _WhichOneofArgType__deferred_file_id: _TypeAlias = _typing.Literal["_deferred_file_id", b"_deferred_file_id"]  # noqa: Y015

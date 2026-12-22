@@ -157,24 +157,28 @@ class RealtimeSpeechConnection:
         self,
         *,
         voice_id: Optional[str] = None,
+        voice_locale: Optional[str] = None,
         ref_audio: Optional[str] = None,
         response_format: Optional[SpeechOutputFormat] = None,
         streaming_mode: Optional[RealtimeSpeechStreamingMode] = None,
         expressiveness: Optional[float] = None,
         phoneme_hints: Optional[Dict[str, List[IPAPhoneme]]] = None,
         watermarking: Optional[bool] = None,
+        language: Optional[str] = None,
     ) -> None:
         if self._closed:
             raise RuntimeError("Connection is closed")
 
         fields = {
             "voice": voice_id,
+            "voice_locale": voice_locale,
             "ref_audio": ref_audio,
             "response_format": response_format,
             "streaming_mode": streaming_mode,
             "expressiveness": expressiveness,
             "phoneme_hints": phoneme_hints,
             "watermarking": watermarking,
+            "language": language,
         }
         fields = {name: value for name, value in fields.items() if value is not None}
         if not fields:
@@ -257,12 +261,14 @@ class RealtimeSpeech:
         model: str,
         *,
         voice_id: Optional[str] = None,
+        voice_locale: Optional[str] = None,
         ref_audio: Optional[str] = None,
         response_format: Optional[SpeechOutputFormat] = None,
         streaming_mode: Optional[RealtimeSpeechStreamingMode] = None,
         expressiveness: Optional[float] = None,
         phoneme_hints: Optional[Dict[str, List[IPAPhoneme]]] = None,
         watermarking: Optional[bool] = None,
+        language: Optional[str] = None,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
         http_headers: Optional[Mapping[str, str]] = None,
@@ -315,6 +321,7 @@ class RealtimeSpeech:
                 additional_headers=dict(headers),
                 open_timeout=open_timeout,
                 user_agent_header=self._sdk_config.user_agent,
+                compression=None,
             )
 
             created_session, initial_events = await _recv_handshake(
@@ -328,22 +335,26 @@ class RealtimeSpeech:
 
             session_fields = (
                 voice_id,
+                voice_locale,
                 ref_audio,
                 response_format,
                 streaming_mode,
                 expressiveness,
                 phoneme_hints,
                 watermarking,
+                language,
             )
             if any(value is not None for value in session_fields):
                 await connection.update_session(
                     voice_id=voice_id,
+                    voice_locale=voice_locale,
                     ref_audio=ref_audio,
                     response_format=response_format,
                     streaming_mode=streaming_mode,
                     expressiveness=expressiveness,
                     phoneme_hints=phoneme_hints,
                     watermarking=watermarking,
+                    language=language,
                 )
 
             return connection
@@ -363,12 +374,14 @@ class RealtimeSpeech:
         model: str,
         *,
         voice_id: Optional[str] = None,
+        voice_locale: Optional[str] = None,
         ref_audio: Optional[str] = None,
         response_format: Optional[SpeechOutputFormat] = None,
         streaming_mode: Optional[RealtimeSpeechStreamingMode] = None,
         expressiveness: Optional[float] = None,
         phoneme_hints: Optional[Dict[str, List[IPAPhoneme]]] = None,
         watermarking: Optional[bool] = None,
+        language: Optional[str] = None,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
         http_headers: Optional[Mapping[str, str]] = None,
@@ -376,12 +389,14 @@ class RealtimeSpeech:
         async with await self.connect(
             model,
             voice_id=voice_id,
+            voice_locale=voice_locale,
             ref_audio=ref_audio,
             response_format=response_format,
             streaming_mode=streaming_mode,
             expressiveness=expressiveness,
             phoneme_hints=phoneme_hints,
             watermarking=watermarking,
+            language=language,
             server_url=server_url,
             timeout_ms=timeout_ms,
             http_headers=http_headers,

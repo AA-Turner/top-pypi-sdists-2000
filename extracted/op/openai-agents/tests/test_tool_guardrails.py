@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ from typing_extensions import assert_type
 from agents import (
     Agent,
     MaxTurnsExceeded,
+    RunConfig,
     Runner,
     ToolGuardrailFunctionOutput,
     ToolInputGuardrail,
@@ -20,11 +22,14 @@ from agents import (
     UserError,
     function_tool,
 )
-from agents.testing import ScriptedModel
+from agents.decorators import tool
+from agents.run_internal.run_cancellation import _run_with_cancellation
+from agents.testing import ScriptedModel, function_call
 from agents.tool_context import ToolContext
 from agents.tool_guardrails import tool_input_guardrail, tool_output_guardrail
 
 from .test_responses import get_function_tool_call
+from .testing_processor import fetch_ordered_spans
 
 
 def get_mock_tool_context(tool_arguments: str = '{"param": "value"}') -> ToolContext:
@@ -527,6 +532,86 @@ async def test_mixed_behavior_output_guardrail():
     assert result.output_info["status"] == "clean"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_sensitive", [True, False])
+@pytest.mark.parametrize("blocked_at", ["input", "output", None])
+async def test_tool_guardrail_spans_distinguish_identical_outputs(
+    blocked_at: str | None, include_sensitive: bool
+) -> None:
+    executed = False
+
+    @tool_input_guardrail(name="policy")
+    def check_input(data: ToolInputGuardrailData) -> ToolGuardrailFunctionOutput:
+        if blocked_at == "input":
+            return ToolGuardrailFunctionOutput.reject_content("unavailable", output_info="private")
+        return ToolGuardrailFunctionOutput.allow()
+
+    @tool_output_guardrail(name="policy")
+    async def check_output(data: ToolOutputGuardrailData) -> ToolGuardrailFunctionOutput:
+        if blocked_at == "output":
+            return ToolGuardrailFunctionOutput.reject_content("unavailable", output_info="private")
+        return ToolGuardrailFunctionOutput.allow()
+
+    @tool(tool_input_guardrails=[check_input], tool_output_guardrails=[check_output])
+    async def lookup() -> str:
+        nonlocal executed
+        executed = True
+        return "private" if blocked_at == "output" else "unavailable"
+
+    model = ScriptedModel([[function_call("lookup", {}, call_id="read")]])
+    agent = Agent(
+        name="reader", model=model, tools=[lookup], tool_use_behavior="stop_on_first_tool"
+    )
+    result = await Runner.run(
+        agent, "read", run_config=RunConfig(trace_include_sensitive_data=include_sensitive)
+    )
+    assert result.final_output == "unavailable"
+    assert executed == (blocked_at != "input")
+
+    spans = [record for span in fetch_ordered_spans() if (record := span.export())]
+    [function] = [s for s in spans if s["span_data"]["type"] == "function"]
+    assert function["error"] is None
+    assert function["span_data"]["output"] == ("unavailable" if include_sensitive else None)
+    checks = [s for s in spans if s["span_data"]["type"] == "guardrail"]
+    expected = [
+        {"type": "guardrail", "name": "Tool input (policy)", "triggered": blocked_at == "input"}
+    ]
+    if blocked_at != "input":
+        expected.append(
+            {
+                "type": "guardrail",
+                "name": "Tool output (policy)",
+                "triggered": blocked_at == "output",
+            }
+        )
+    assert [s["span_data"] for s in checks] == expected
+    assert all(s["parent_id"] == function["id"] for s in checks)
+
+
+@pytest.mark.asyncio
+async def test_streamed_tool_tripwire_marks_guardrail_and_leaves_error_on_function() -> None:
+    @tool_input_guardrail
+    def block(data: ToolInputGuardrailData) -> ToolGuardrailFunctionOutput:
+        return ToolGuardrailFunctionOutput.raise_exception()
+
+    @tool(tool_input_guardrails=[block])
+    async def lookup() -> str:
+        pytest.fail("A tripped input guardrail must prevent tool execution.")
+
+    model = ScriptedModel([[function_call("lookup", {}, call_id="read")]])
+    result = Runner.run_streamed(Agent(name="reader", model=model, tools=[lookup]), "read")
+    with pytest.raises(ToolInputGuardrailTripwireTriggered):
+        async for _ in result.stream_events():
+            pass
+
+    spans = fetch_ordered_spans()
+    [function] = [s for s in spans if s.span_data.type == "function"]
+    [guardrail] = [s for s in spans if s.span_data.type == "guardrail"]
+    assert guardrail.parent_id == function.span_id
+    assert guardrail.span_data.triggered is True
+    assert function.error is not None
+
+
 def _agent_with_repeated_guarded_tool_calls(
     *,
     input_guardrails: list[ToolInputGuardrail[Any]] | None = None,
@@ -675,3 +760,33 @@ if __name__ == "__main__":
         print("✅ All basic tests passed!")
 
     asyncio.run(main())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["normal", "streamed", "scoped"])
+async def test_frozen_output_check_error_remains_the_tool_error_cause(entry: str) -> None:
+    @dataclass(frozen=True)
+    class UnknownReceipt(Exception):
+        receipt: str
+
+    failure = UnknownReceipt("receipt")
+
+    @tool_output_guardrail
+    async def verify(data: ToolOutputGuardrailData) -> ToolGuardrailFunctionOutput:
+        raise failure
+
+    @tool(tool_output_guardrails=[verify])
+    async def lookup() -> str:
+        return "receipt"
+
+    model = ScriptedModel([[function_call("lookup", {}, call_id="read")]])
+    agent = Agent(name="reader", model=model, tools=[lookup])
+    with pytest.raises(UserError) as caught:
+        if entry == "streamed":
+            async for _ in Runner.run_streamed(agent, "read").stream_events():
+                pass
+        elif entry == "scoped":
+            await _run_with_cancellation(lambda: Runner.run(agent, "read"))
+        else:
+            await Runner.run(agent, "read")
+    assert caught.value.__cause__ is failure

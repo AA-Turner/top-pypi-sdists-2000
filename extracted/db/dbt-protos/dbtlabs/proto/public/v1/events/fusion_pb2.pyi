@@ -323,6 +323,8 @@ class Invocation(google.protobuf.message.Message):
     GIT_COMMIT_SHA_FIELD_NUMBER: builtins.int
     DISTRIBUTION_FIELD_NUMBER: builtins.int
     COMMON_CONTEXT_FIELD_NUMBER: builtins.int
+    NODE_COUNT_FIELD_NUMBER: builtins.int
+    TERMINAL_PROGRAM_FIELD_NUMBER: builtins.int
     event_id: builtins.str
     """event_id is the unique identifier for this event. It is a generated UUID.
     Required.
@@ -374,6 +376,16 @@ class Invocation(google.protobuf.message.Message):
     """
     distribution: builtins.str
     """The distribution of dbt that was used to run this command."""
+    node_count: builtins.int
+    """The number of selected nodes that the invocation runs, not counting
+    ephemeral models. This includes seeds, snapshots, data tests, unit tests
+    and skipped nodes, the same as dbt Core's RunModel `total`. Set only on
+    the end event. 0 when the command does not run nodes.
+    """
+    terminal_program: builtins.str
+    """The TERM_PROGRAM environment variable of the terminal that ran this
+    command, e.g. vscode, iTerm.app, Apple_Terminal. Empty if unset.
+    """
     @property
     def enrichment(self) -> dbtlabs.proto.public.v1.events.vortex_pb2.VortexMessageEnrichment:
         """This field is a toggle to enable enrichment of the message by the Vortex service."""
@@ -395,9 +407,11 @@ class Invocation(google.protobuf.message.Message):
         git_commit_sha: builtins.str = ...,
         distribution: builtins.str = ...,
         common_context: dbtlabs.proto.public.v1.common.vortex_telemetry_contexts_pb2.VortexTelemetryCommonContext | None = ...,
+        node_count: builtins.int = ...,
+        terminal_program: builtins.str = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["common_context", b"common_context", "enrichment", b"enrichment"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["command", b"command", "common_context", b"common_context", "distribution", b"distribution", "enrichment", b"enrichment", "event_id", b"event_id", "git_commit_sha", b"git_commit_sha", "invocation_id", b"invocation_id", "progress", b"progress", "project_id", b"project_id", "result_type", b"result_type", "user_id", b"user_id", "version", b"version"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["command", b"command", "common_context", b"common_context", "distribution", b"distribution", "enrichment", b"enrichment", "event_id", b"event_id", "git_commit_sha", b"git_commit_sha", "invocation_id", b"invocation_id", "node_count", b"node_count", "progress", b"progress", "project_id", b"project_id", "result_type", b"result_type", "terminal_program", b"terminal_program", "user_id", b"user_id", "version", b"version"]) -> None: ...
 
 Global___Invocation: typing_extensions.TypeAlias = Invocation
 
@@ -535,6 +549,7 @@ class ResourceCounts(google.protobuf.message.Message):
     CATALOGS_FIELD_NUMBER: builtins.int
     COMMON_CONTEXT_FIELD_NUMBER: builtins.int
     CHECKS_FIELD_NUMBER: builtins.int
+    FUNCTIONS_FIELD_NUMBER: builtins.int
     event_id: builtins.str
     """event_id is the unique identifier for this event. It is a generated UUID."""
     invocation_id: builtins.str
@@ -573,6 +588,8 @@ class ResourceCounts(google.protobuf.message.Message):
     """total count of catalogs in the project."""
     checks: builtins.int
     """total count of checks (project quality checks under `checks/`) in the project."""
+    functions: builtins.int
+    """total count of enabled functions (user-defined functions) in the project."""
     @property
     def enrichment(self) -> dbtlabs.proto.public.v1.events.vortex_pb2.VortexMessageEnrichment:
         """This field is a toggle to enable enrichment of the message by the Vortex service."""
@@ -602,9 +619,10 @@ class ResourceCounts(google.protobuf.message.Message):
         catalogs: builtins.int = ...,
         common_context: dbtlabs.proto.public.v1.common.vortex_telemetry_contexts_pb2.VortexTelemetryCommonContext | None = ...,
         checks: builtins.int = ...,
+        functions: builtins.int = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["common_context", b"common_context", "enrichment", b"enrichment"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["analyses", b"analyses", "catalogs", b"catalogs", "checks", b"checks", "common_context", b"common_context", "enrichment", b"enrichment", "event_id", b"event_id", "exposures", b"exposures", "groups", b"groups", "invocation_id", b"invocation_id", "macros", b"macros", "metrics", b"metrics", "models", b"models", "operations", b"operations", "saved_queries", b"saved_queries", "seeds", b"seeds", "semantic_models", b"semantic_models", "snapshots", b"snapshots", "sources", b"sources", "tests", b"tests", "unit_tests", b"unit_tests"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["analyses", b"analyses", "catalogs", b"catalogs", "checks", b"checks", "common_context", b"common_context", "enrichment", b"enrichment", "event_id", b"event_id", "exposures", b"exposures", "functions", b"functions", "groups", b"groups", "invocation_id", b"invocation_id", "macros", b"macros", "metrics", b"metrics", "models", b"models", "operations", b"operations", "saved_queries", b"saved_queries", "seeds", b"seeds", "semantic_models", b"semantic_models", "snapshots", b"snapshots", "sources", b"sources", "tests", b"tests", "unit_tests", b"unit_tests"]) -> None: ...
 
 Global___ResourceCounts: typing_extensions.TypeAlias = ResourceCounts
 
@@ -648,6 +666,14 @@ class RunModel(google.protobuf.message.Message):
     BYTES_PROCESSED_FIELD_NUMBER: builtins.int
     BYTES_BILLED_FIELD_NUMBER: builtins.int
     SLOT_MS_FIELD_NUMBER: builtins.int
+    ADAPTER_TYPE_FIELD_NUMBER: builtins.int
+    STORE_FAILURES_FIELD_NUMBER: builtins.int
+    HAS_CONSTRAINTS_FIELD_NUMBER: builtins.int
+    HAS_CROSS_PROJECT_REF_FIELD_NUMBER: builtins.int
+    HAS_DEFERRED_REF_FIELD_NUMBER: builtins.int
+    STATIC_ANALYSIS_FIELD_NUMBER: builtins.int
+    RENDER_TIME_FIELD_NUMBER: builtins.int
+    ANALYZE_TIME_FIELD_NUMBER: builtins.int
     event_id: builtins.str
     """event_id is the unique identifier for this event. It is a generated UUID."""
     invocation_id: builtins.str
@@ -655,9 +681,11 @@ class RunModel(google.protobuf.message.Message):
     start of the fusion process.
     """
     index: builtins.int
-    """the numerical index of that model with respect to the total models being run"""
+    """Deprecated: Fusion only sent 0, and no longer sets it."""
     total: builtins.int
-    """the total number of models being run in this invocation"""
+    """Deprecated: Fusion only sent 0, and no longer sets it. Use
+    Invocation.node_count for the run's node count.
+    """
     execution_time: builtins.float
     """the time it took for a model to execute in seconds. This should mirror what
     is displayed in the dbt output logs next to each model.
@@ -732,6 +760,48 @@ class RunModel(google.protobuf.message.Message):
     """bytes billed, per the BigQuery adapter response. Unset for other adapters."""
     slot_ms: builtins.int
     """slot milliseconds used, per the BigQuery adapter response. Unset for other adapters."""
+    adapter_type: builtins.str
+    """the adapter type the node ran on (ex. "snowflake", "databricks"). this is
+    the node's +adapter config if it sets one, else the target's adapter type.
+    """
+    store_failures: builtins.bool
+    """whether the data test stores its failing rows (`store_failures`). false
+    for nodes that are not data tests.
+    """
+    has_constraints: builtins.bool
+    """whether the model has at least one model-level or column-level constraint.
+    false for nodes that are not models.
+    """
+    has_cross_project_ref: builtins.bool
+    """whether the node has at least one `ref` to a public model in an upstream
+    project (a cross-project ref). a `ref` to a model in an installed package
+    does not count.
+    """
+    has_deferred_ref: builtins.bool
+    """whether the node depends on at least one node that `--defer` resolved
+    from the state manifest and not from the current run.
+    """
+    static_analysis: builtins.str
+    """the static analysis level the node ran with: "strict", "baseline" or
+    "off". it can differ from the level the node configures because of its
+    upstream nodes. the same values as
+    StaticAnalysisInvocation.max_static_analysis_level. empty string when the
+    node had no static analysis level.
+    """
+    render_time: builtins.float
+    """the time it took to render the node's SQL in seconds, measured the same
+    way as execution_time. 0 when the render step was skipped before it
+    started. Unset when the node has no render step.
+    """
+    analyze_time: builtins.float
+    """the time the static analysis of the node took in seconds, measured the
+    same way as execution_time. 0 when the analysis step was skipped before
+    it started. Unset when the node has no analysis step (ex. a seed).
+
+    execution_time covers the run step only. dbt Core's execution_time covers
+    compile and execute, so the value to compare with it is
+    render_time + analyze_time + execution_time.
+    """
     @property
     def enrichment(self) -> dbtlabs.proto.public.v1.events.vortex_pb2.VortexMessageEnrichment:
         """This field is a toggle to enable enrichment of the message by the Vortex service."""
@@ -771,13 +841,25 @@ class RunModel(google.protobuf.message.Message):
         bytes_processed: builtins.int | None = ...,
         bytes_billed: builtins.int | None = ...,
         slot_ms: builtins.int | None = ...,
+        adapter_type: builtins.str = ...,
+        store_failures: builtins.bool = ...,
+        has_constraints: builtins.bool = ...,
+        has_cross_project_ref: builtins.bool = ...,
+        has_deferred_ref: builtins.bool = ...,
+        static_analysis: builtins.str = ...,
+        render_time: builtins.float | None = ...,
+        analyze_time: builtins.float | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["_bytes_billed", b"_bytes_billed", "_bytes_processed", b"_bytes_processed", "_rows_affected", b"_rows_affected", "_slot_ms", b"_slot_ms", "bytes_billed", b"bytes_billed", "bytes_processed", b"bytes_processed", "common_context", b"common_context", "enrichment", b"enrichment", "rows_affected", b"rows_affected", "slot_ms", b"slot_ms"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["_bytes_billed", b"_bytes_billed", "_bytes_processed", b"_bytes_processed", "_rows_affected", b"_rows_affected", "_slot_ms", b"_slot_ms", "access", b"access", "bytes_billed", b"bytes_billed", "bytes_processed", b"bytes_processed", "catalog_name", b"catalog_name", "catalog_type", b"catalog_type", "common_context", b"common_context", "compute_mode", b"compute_mode", "contract_enforced", b"contract_enforced", "enrichment", b"enrichment", "event_id", b"event_id", "execution_time", b"execution_time", "has_group", b"has_group", "hashed_contents", b"hashed_contents", "index", b"index", "invocation_id", b"invocation_id", "language", b"language", "model_id", b"model_id", "model_incremental_strategy", b"model_incremental_strategy", "model_materialization", b"model_materialization", "resource_type", b"resource_type", "rows_affected", b"rows_affected", "run_model_id", b"run_model_id", "run_skipped", b"run_skipped", "run_skipped_reason", b"run_skipped_reason", "run_status", b"run_status", "slot_ms", b"slot_ms", "snapshot_strategy", b"snapshot_strategy", "table_format", b"table_format", "total", b"total", "versioned", b"versioned"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["_analyze_time", b"_analyze_time", "_bytes_billed", b"_bytes_billed", "_bytes_processed", b"_bytes_processed", "_render_time", b"_render_time", "_rows_affected", b"_rows_affected", "_slot_ms", b"_slot_ms", "analyze_time", b"analyze_time", "bytes_billed", b"bytes_billed", "bytes_processed", b"bytes_processed", "common_context", b"common_context", "enrichment", b"enrichment", "render_time", b"render_time", "rows_affected", b"rows_affected", "slot_ms", b"slot_ms"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["_analyze_time", b"_analyze_time", "_bytes_billed", b"_bytes_billed", "_bytes_processed", b"_bytes_processed", "_render_time", b"_render_time", "_rows_affected", b"_rows_affected", "_slot_ms", b"_slot_ms", "access", b"access", "adapter_type", b"adapter_type", "analyze_time", b"analyze_time", "bytes_billed", b"bytes_billed", "bytes_processed", b"bytes_processed", "catalog_name", b"catalog_name", "catalog_type", b"catalog_type", "common_context", b"common_context", "compute_mode", b"compute_mode", "contract_enforced", b"contract_enforced", "enrichment", b"enrichment", "event_id", b"event_id", "execution_time", b"execution_time", "has_constraints", b"has_constraints", "has_cross_project_ref", b"has_cross_project_ref", "has_deferred_ref", b"has_deferred_ref", "has_group", b"has_group", "hashed_contents", b"hashed_contents", "index", b"index", "invocation_id", b"invocation_id", "language", b"language", "model_id", b"model_id", "model_incremental_strategy", b"model_incremental_strategy", "model_materialization", b"model_materialization", "render_time", b"render_time", "resource_type", b"resource_type", "rows_affected", b"rows_affected", "run_model_id", b"run_model_id", "run_skipped", b"run_skipped", "run_skipped_reason", b"run_skipped_reason", "run_status", b"run_status", "slot_ms", b"slot_ms", "snapshot_strategy", b"snapshot_strategy", "static_analysis", b"static_analysis", "store_failures", b"store_failures", "table_format", b"table_format", "total", b"total", "versioned", b"versioned"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing.Literal["_analyze_time", b"_analyze_time"]) -> typing.Literal["analyze_time"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing.Literal["_bytes_billed", b"_bytes_billed"]) -> typing.Literal["bytes_billed"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing.Literal["_bytes_processed", b"_bytes_processed"]) -> typing.Literal["bytes_processed"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing.Literal["_render_time", b"_render_time"]) -> typing.Literal["render_time"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing.Literal["_rows_affected", b"_rows_affected"]) -> typing.Literal["rows_affected"] | None: ...
     @typing.overload
@@ -1085,3 +1167,81 @@ class RunCheck(google.protobuf.message.Message):
     def WhichOneof(self, oneof_group: typing.Literal["_violations", b"_violations"]) -> typing.Literal["violations"] | None: ...
 
 Global___RunCheck: typing_extensions.TypeAlias = RunCheck
+
+@typing.final
+class InvocationUsage(google.protobuf.message.Message):
+    """InvocationUsage is emitted once per invocation that loads a project, after the
+    project resolves. It reports the resolved flags of the run. The command and
+    version can be found by joining this message on the Invocation message
+    specified in the invocation_id field.
+
+    Values that can name a customer (selectors, paths, target and profile names,
+    var values, SQL) are never sent. See FlagUsage.value.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    EVENT_ID_FIELD_NUMBER: builtins.int
+    INVOCATION_ID_FIELD_NUMBER: builtins.int
+    FLAGS_FIELD_NUMBER: builtins.int
+    COMMON_CONTEXT_FIELD_NUMBER: builtins.int
+    event_id: builtins.str
+    """Unique identifier for this event (UUID). Required."""
+    invocation_id: builtins.str
+    """A foreign key to the Invocation message that was emitted at the
+    start of the fusion process. Required.
+    """
+    @property
+    def flags(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[Global___FlagUsage]:
+        """CLI flags and dbt_project.yml `flags:` entries that have a value, with
+        defaults and behavior change flags included. One entry per flag.
+        """
+
+    @property
+    def common_context(self) -> dbtlabs.proto.public.v1.common.vortex_telemetry_contexts_pb2.VortexTelemetryCommonContext: ...
+    def __init__(
+        self,
+        *,
+        event_id: builtins.str = ...,
+        invocation_id: builtins.str = ...,
+        flags: collections.abc.Iterable[Global___FlagUsage] | None = ...,
+        common_context: dbtlabs.proto.public.v1.common.vortex_telemetry_contexts_pb2.VortexTelemetryCommonContext | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing.Literal["common_context", b"common_context"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["common_context", b"common_context", "event_id", b"event_id", "flags", b"flags", "invocation_id", b"invocation_id"]) -> None: ...
+
+Global___InvocationUsage: typing_extensions.TypeAlias = InvocationUsage
+
+@typing.final
+class FlagUsage(google.protobuf.message.Message):
+    """One resolved flag in an InvocationUsage event."""
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    NAME_FIELD_NUMBER: builtins.int
+    VALUE_FIELD_NUMBER: builtins.int
+    USER_SET_FIELD_NUMBER: builtins.int
+    name: builtins.str
+    """The flag name: the CLI arg id (e.g. "fail_fast", "static_analysis") or the
+    dbt_project.yml `flags:` key. Required.
+    """
+    value: builtins.str
+    """The resolved value as text, e.g. "true", "4" or "strict". For list and map
+    flags such as `--vars` and `--warn-error-options`, the number of entries.
+    Empty for free-form values such as selectors, paths, and target and
+    profile names, which are never sent.
+    """
+    user_set: builtins.bool
+    """True when the flag was set on the command line, in an environment variable
+    or in dbt_project.yml. False when the default applies.
+    """
+    def __init__(
+        self,
+        *,
+        name: builtins.str = ...,
+        value: builtins.str = ...,
+        user_set: builtins.bool = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing.Literal["name", b"name", "user_set", b"user_set", "value", b"value"]) -> None: ...
+
+Global___FlagUsage: typing_extensions.TypeAlias = FlagUsage

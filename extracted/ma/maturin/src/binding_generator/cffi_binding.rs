@@ -33,11 +33,11 @@ pub struct CffiBindingGenerator<'a> {
 }
 
 impl<'a> CffiBindingGenerator<'a> {
-    pub fn new(interpreter: &'a PythonInterpreter, tempdir: Rc<TempDir>) -> Result<Self> {
-        Ok(Self {
+    pub fn new(interpreter: &'a PythonInterpreter, tempdir: Rc<TempDir>) -> Self {
+        Self {
             interpreter,
             tempdir,
-        })
+        }
     }
 }
 
@@ -46,18 +46,14 @@ impl<'a> BindingGenerator for CffiBindingGenerator<'a> {
         &mut self,
         context: &BuildContext,
         _artifact: &BuildArtifact,
-        module: &Path,
+        _module: &Path,
     ) -> Result<GeneratorOutput> {
         let cffi_module_file_name = {
             let extension_name = &context.project.project_layout.extension_name;
             // https://cffi.readthedocs.io/en/stable/embedding.html#issues-about-using-the-so
             super::cdylib_filename(extension_name, context.project.target.target_os())
         };
-        let base_path = if context.project.project_layout.python_module.is_some() {
-            module.join(&context.project.project_layout.extension_name)
-        } else {
-            module.to_path_buf()
-        };
+        let base_path = context.project.artifact_dir();
         let artifact_target =
             ArtifactTarget::ExtensionModule(base_path.join(&cffi_module_file_name));
 
@@ -71,10 +67,21 @@ impl<'a> BindingGenerator for CffiBindingGenerator<'a> {
             }),
         );
 
+        let manifest_dir = context.project.manifest_path.parent().with_context(|| {
+            format!(
+                "Cargo.toml path `{}` has no parent directory",
+                context.project.manifest_path.display()
+            )
+        })?;
         let declarations = generate_cffi_declarations(
-            context.project.manifest_path.parent().unwrap(),
+            manifest_dir,
             &context.project.target_dir,
-            &self.interpreter.executable,
+            self.interpreter.executable().with_context(|| {
+                format!(
+                    "cffi bindings need a runnable Python interpreter, but {} isn't runnable",
+                    self.interpreter
+                )
+            })?,
             &self.tempdir,
         )?;
         additional_files.insert(
@@ -159,10 +166,76 @@ fn cffi_header(crate_dir: &Path, target_dir: &Path, tempdir: &TempDir) -> Result
             .context("Failed to run cbindgen")?;
 
         let header = tempdir.as_ref().join("header.h");
-        bindings.write_to_file(&header);
+        let mut raw = Vec::new();
+        bindings.write(&mut raw);
+        let raw = String::from_utf8(raw).context("cbindgen produced non-UTF-8 header")?;
+        let cleaned = strip_c23_conditionals(&raw);
+        fs::write(&header, cleaned)?;
         debug!("Generated header.h at {}", header.display());
         Ok(header)
     }
+}
+
+/// Strip `#if __STDC_VERSION__ >= 202311L` blocks emitted by `cbindgen` >= 0.29.4
+/// for sized C enums, keeping the pre-C23 `#else` fallback branch so Python's
+/// `cffi` (`pycparser`) can parse the header without a C preprocessor.
+fn strip_c23_conditionals(header: &str) -> String {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Outside,
+        InThen { nested: usize },
+        InElse { nested: usize },
+    }
+
+    let mut state = State::Outside;
+    let mut out = String::with_capacity(header.len());
+
+    for line in header.lines() {
+        let trimmed = line.trim();
+        match state {
+            State::Outside => {
+                if trimmed == "#if __STDC_VERSION__ >= 202311L" {
+                    state = State::InThen { nested: 0 };
+                } else {
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+            State::InThen { nested } => {
+                if trimmed.starts_with("#if") {
+                    state = State::InThen { nested: nested + 1 };
+                } else if trimmed.starts_with("#endif") {
+                    if nested == 0 {
+                        state = State::Outside;
+                    } else {
+                        state = State::InThen { nested: nested - 1 };
+                    }
+                } else if nested == 0 && trimmed == "#else" {
+                    state = State::InElse { nested: 0 };
+                }
+            }
+            State::InElse { nested } => {
+                if trimmed.starts_with("#if") {
+                    state = State::InElse { nested: nested + 1 };
+                    out.push_str(line);
+                    out.push('\n');
+                } else if trimmed.starts_with("#endif") {
+                    if nested == 0 {
+                        state = State::Outside;
+                    } else {
+                        state = State::InElse { nested: nested - 1 };
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                } else {
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+
+    out
 }
 
 /// Returns the content of what will become ffi.py by invoking cbindgen and cffi
@@ -184,27 +257,30 @@ fn generate_cffi_declarations(
 
     let ffi_py = tempdir.as_ref().join("ffi.py");
 
-    // Using raw strings is important because on windows there are path like
-    // `C:\Users\JohnDoe\AppData\Local\TEmpl\pip-wheel-asdf1234` where the \U
-    // would otherwise be a broken unicode escape sequence
-    let cffi_invocation = format!(
-        r#"
+    // Pass paths via sys.argv rather than string interpolation so quotes, backslashes,
+    // or special characters in directory names cannot break or inject Python code.
+    const CFFI_SCRIPT: &str = "\
+import sys
 import cffi
 from cffi import recompiler
 
 ffi = cffi.FFI()
-with open(r"{header}") as header:
+with open(sys.argv[1]) as header:
     ffi.cdef(header.read())
-recompiler.make_py_source(ffi, "ffi", r"{ffi_py}")
-"#,
-        ffi_py = ffi_py.display(),
-        header = header.display(),
-    );
+recompiler.make_py_source(ffi, 'ffi', sys.argv[2])
+";
 
-    let output = call_python(python, ["-c", &cffi_invocation])?;
+    let cffi_args = [
+        std::ffi::OsStr::new("-c"),
+        std::ffi::OsStr::new(CFFI_SCRIPT),
+        header.as_os_str(),
+        ffi_py.as_os_str(),
+    ];
+    let output = call_python(python, cffi_args)?;
     let install_cffi = if !output.status.success() {
         // First, check whether the error was cffi not being installed
-        let last_line = str::from_utf8(&output.stderr)?.lines().last().unwrap_or("");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let last_line = stderr.lines().last().unwrap_or("");
         if last_line == "ModuleNotFoundError: No module named 'cffi'" {
             // Then check whether we're running in a virtualenv.
             // We don't want to modify any global environment
@@ -214,7 +290,7 @@ recompiler.make_py_source(ffi, "ffi", r"{ffi_py}")
                 ["-c", "import sys\nprint(sys.base_prefix != sys.prefix)"],
             )?;
 
-            match str::from_utf8(&output.stdout)?.trim() {
+            match String::from_utf8_lossy(&output.stdout).trim() {
                 "True" => true,
                 "False" => false,
                 _ => {
@@ -253,14 +329,14 @@ recompiler.make_py_source(ffi, "ffi", r"{ffi_py}")
         bail!(
             "Installing cffi with `{python:?} -m pip install cffi` failed: {}\n--- Stdout:\n{}\n--- Stderr:\n{}\n---\nPlease install cffi yourself.",
             output.status,
-            str::from_utf8(&output.stdout)?,
-            str::from_utf8(&output.stderr)?
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
         );
     }
     eprintln!("🎁 Installed cffi");
 
     // Try again
-    let output = call_python(python, ["-c", &cffi_invocation])?;
+    let output = call_python(python, cffi_args)?;
     handle_cffi_call_result(python, &ffi_py, &output)
 }
 
@@ -271,8 +347,8 @@ fn handle_cffi_call_result(python: &Path, ffi_py: &Path, output: &Output) -> Res
             "Failed to generate cffi declarations using {}: {}\n--- Stdout:\n{}\n--- Stderr:\n{}",
             python.display(),
             output.status,
-            str::from_utf8(&output.stdout)?,
-            str::from_utf8(&output.stderr)?,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
         );
     } else {
         // Don't swallow warnings
@@ -280,5 +356,75 @@ fn handle_cffi_call_result(python: &Path, ffi_py: &Path, output: &Output) -> Res
 
         let ffi_py_content = fs::read_to_string(ffi_py)?;
         Ok(ffi_py_content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cffi_header, strip_c23_conditionals};
+    use fs_err as fs;
+    use std::path::Path;
+    use tempfile::TempDir;
+
+    #[test]
+    fn cffi_header_finds_custom_header_in_workspace_target_dir() {
+        let workspace = TempDir::new().unwrap();
+        let crate_dir = workspace.path().join("crates/my-cffi");
+        let target_dir = workspace.path().join("target");
+        fs::create_dir_all(&crate_dir).unwrap();
+        fs::create_dir_all(&target_dir).unwrap();
+        let custom_header = target_dir.join("header.h");
+        fs::write(&custom_header, "int add(int a, int b);\n").unwrap();
+
+        let scratch = TempDir::new().unwrap();
+        let found = cffi_header(&crate_dir, &target_dir, &scratch).unwrap();
+        assert_eq!(found, custom_header);
+    }
+
+    #[test]
+    fn strip_c23_conditionals_keeps_pre_c23_enum_fallback() {
+        let input = "\
+enum Foo
+#if __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // __STDC_VERSION__ >= 202311L
+ {
+  A = 1,
+  B,
+  C,
+};
+#if __STDC_VERSION__ >= 202311L
+typedef enum Foo Foo;
+#else
+typedef uint32_t Foo;
+#endif // __STDC_VERSION__ >= 202311L
+";
+        let expected = "\
+enum Foo
+ {
+  A = 1,
+  B,
+  C,
+};
+typedef uint32_t Foo;
+";
+        assert_eq!(strip_c23_conditionals(input), expected);
+    }
+
+    #[test]
+    fn cffi_header_strips_c23_conditionals_for_sized_enums() {
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-crates/cffi-pure");
+        let empty_target = TempDir::new().unwrap();
+        let scratch = TempDir::new().unwrap();
+        let header_path = cffi_header(&crate_dir, empty_target.path(), &scratch).unwrap();
+        let header = fs::read_to_string(&header_path).unwrap();
+        assert!(
+            !header.contains("#if"),
+            "generated cffi header must not contain preprocessor #if directives:\n{header}"
+        );
+        assert!(
+            header.contains("typedef uint32_t Foo;"),
+            "expected pre-C23 enum typedef fallback in header:\n{header}"
+        );
     }
 }

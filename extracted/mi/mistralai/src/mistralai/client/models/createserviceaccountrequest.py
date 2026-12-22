@@ -18,23 +18,23 @@ from typing_extensions import NotRequired, TypedDict
 
 class CreateServiceAccountRequestTypedDict(TypedDict):
     name: str
-    r"""Workspace-unique, immutable slug: a lowercase letter followed by lowercase letters, digits, or hyphens, 2-63 characters total. The `agent-` prefix is reserved for agent service accounts, so new non-agent service accounts cannot use it."""
+    r"""Workspace-unique, immutable slug: a lowercase letter followed by lowercase letters, digits, or hyphens, 2-63 characters total. The `agent-` and `app-` prefixes are reserved for agent and app service accounts, so new service accounts of another kind cannot use them."""
     workspace_id: str
     description: NotRequired[Nullable[str]]
     role_ids: NotRequired[List[str]]
-    r"""Workspace role UUIDs to assign. Omitted or empty lists default to member, which grants no role permissions. Workspace-wide sharing may still grant access."""
+    r"""Workspace role UUIDs to assign; omit them to get member, which grants no role permissions."""
 
 
 class CreateServiceAccountRequest(BaseModel):
     name: str
-    r"""Workspace-unique, immutable slug: a lowercase letter followed by lowercase letters, digits, or hyphens, 2-63 characters total. The `agent-` prefix is reserved for agent service accounts, so new non-agent service accounts cannot use it."""
+    r"""Workspace-unique, immutable slug: a lowercase letter followed by lowercase letters, digits, or hyphens, 2-63 characters total. The `agent-` and `app-` prefixes are reserved for agent and app service accounts, so new service accounts of another kind cannot use them."""
 
     workspace_id: str
 
     description: OptionalNullable[str] = UNSET
 
     role_ids: Optional[List[str]] = None
-    r"""Workspace role UUIDs to assign. Omitted or empty lists default to member, which grants no role permissions. Workspace-wide sharing may still grant access."""
+    r"""Workspace role UUIDs to assign; omit them to get member, which grants no role permissions."""
 
     @model_serializer(mode="wrap")
     def _serialize_model_with_info(self, handler, info):

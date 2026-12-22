@@ -1,107 +1,98 @@
 import time
-import warnings
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Generic
 
+from authlib._joserfc_helpers import import_any_key
+from authlib.deprecate import deprecate
+from authlib.deprecate import overrides
 from authlib.oauth2 import OAuth2Request
+from authlib.oauth2.rfc6749._typevars import ClientT
+from authlib.oauth2.rfc6749.keys import ServerKeysMixin
+from authlib.oidc.core.keys import ClientAlgorithmMixin
+from authlib.oidc.core.keys import OpenIDClientKeysMixin
+from authlib.oidc.core.keys import server_signing_key
+from authlib.oidc.core.keys import server_verification_key
 
 
-class LegacyMixin:
-    DEFAULT_EXPIRES_IN = 3600
+class LegacyMixin(
+    ServerKeysMixin, OpenIDClientKeysMixin, ClientAlgorithmMixin, Generic[ClientT]
+):
+    """The ID token settings of the OpenID Connect grants and extensions.
+    Its type argument is the client model."""
 
-    def resolve_client_private_key(self, client):
-        """Resolve the client private key for encoding ``id_token`` Developers
-        MUST implement this method in subclass, e.g.::
+    DEFAULT_EXPIRES_IN: int = 3600
 
-            import json
-            from joserfc.jwk import KeySet
+    # Per OpenID Connect Registration §2, the default ID token algorithm is
+    # RS256.
+    CLIENT_ALGORITHM_METADATA = "id_token_signed_response_alg"
+    DEFAULT_ALGORITHM = "RS256"
 
+    if TYPE_CHECKING:
 
-            def resolve_client_private_key(self, client):
-                with open(jwks_file_path) as f:
-                    data = json.load(f)
-                return KeySet.import_key_set(data)
+        def get_client_algorithm(self, client: ClientT) -> str: ...
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if overrides(cls, "resolve_client_private_key", LegacyMixin):
+            deprecate(
+                "'resolve_client_private_key' is deprecated. Implement "
+                "'resolve_jwks' on the authorization server and "
+                "'get_client_secret' on the client model.",
+                version="1.11",
+            )
+
+    def resolve_client_private_key(self, client: ClientT) -> Any:
+        """Deprecated: implement
+        :meth:`~authlib.oauth2.rfc6749.AuthorizationServer.resolve_jwks` and
+        :meth:`~authlib.oauth2.rfc6749.ClientMixin.get_client_secret` instead.
+        This method will be removed in 1.11.
+
+        When a subclass implements it, its key signs the ID tokens and
+        verifies the ``id_token_hint`` parameter.
         """
-        config = self._compatible_resolve_jwt_config(None, client)
-        return config["key"]
+        raise NotImplementedError()
 
-    def get_client_algorithm(self, client):
-        """Return the algorithm for encoding ``id_token``.
+    def _get_id_token_signing_key(self, client: ClientT, alg: str) -> Any:
+        """Return the key that signs the ID tokens of a client."""
+        if overrides(self, "resolve_client_private_key", LegacyMixin):
+            return import_any_key(self.resolve_client_private_key(client))
 
-        Per `OpenID Connect Registration 1.0 Section 2
-        <https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata>`_,
-        the client metadata ``id_token_signed_response_alg`` takes precedence.
-        It falls back to ``get_jwt_config()["alg"]`` (acting as a server-wide
-        default) and finally to ``RS256``.
-        """
-        if hasattr(client, "id_token_signed_response_alg") and (
-            client_alg := client.id_token_signed_response_alg
-        ):
-            return client_alg
+        return server_signing_key(self, alg, client)
 
-        config = self._compatible_resolve_jwt_config(None, client)
-        alg = config.get("alg")
-        if alg:
-            return alg
+    def _get_id_token_verification_key(self, client: ClientT, alg: str) -> Any:
+        """Return the keys that verify the ID tokens of a client."""
+        if overrides(self, "resolve_client_private_key", LegacyMixin):
+            return import_any_key(self.resolve_client_private_key(client))
 
-        return "RS256"
+        return server_verification_key(self, alg, client)
 
-    def get_client_claims(self, client):
+    def get_client_claims(self, client: ClientT) -> dict[str, Any]:
         """Return the default client claims for encoding the ``id_token``. Developers
         MUST implement this method in subclass, e.g.::
 
             def get_client_claims(self, client):
                 return {
                     "iss": "your-service-url",
-                    "aud": [client.get_client_id()],
+                    "aud": client.get_client_id(),
                 }
+
+        Per OpenID Connect Core §2, ``aud`` can be a single string or a list.
+        Without ``aud``, the ID token has ``client_id`` as a single string.
         """
-        config = self._compatible_resolve_jwt_config(None, client)
-        claims = {k: config[k] for k in config if k not in ["key", "alg"]}
-        if "exp" in config:
-            now = int(time.time())
-            claims["exp"] = now + config["exp"]
-        return claims
+        raise NotImplementedError()
 
-    def get_encode_header(self, client):
-        config = self._compatible_resolve_jwt_config(None, client)
-        kid = config.get("kid")
-        header = {"alg": self.get_client_algorithm(client)}
-        if kid:
-            header["kid"] = kid
-        return header
+    def get_encode_header(self, client: ClientT) -> dict[str, Any]:
+        return {"alg": self.get_client_algorithm(client)}
 
-    def get_compatible_claims(self, request: OAuth2Request):
+    def get_compatible_claims(
+        self, request: OAuth2Request[ClientT, Any]
+    ) -> dict[str, Any]:
         now = int(time.time())
 
         claims = dict(self.get_client_claims(request.client))
         claims.setdefault("iat", now)
         claims.setdefault("exp", now + self.DEFAULT_EXPIRES_IN)
         claims.setdefault("auth_time", now)
-
-        # compatible code
-        if "aud" not in claims and hasattr(self, "get_audiences"):
-            warnings.warn(
-                "get_audiences(self, request) is deprecated and will be removed in version 1.8. "
-                "You can set the ``aud`` value in get_client_claims instead.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            claims["aud"] = self.get_audiences(request)
-
-        claims.setdefault("aud", [request.client.get_client_id()])
+        claims.setdefault("aud", request.client.get_client_id())
         return claims
-
-    def _compatible_resolve_jwt_config(self, grant, client):
-        if not hasattr(self, "get_jwt_config"):
-            return {}
-
-        warnings.warn(
-            "get_jwt_config(self, grant) is deprecated and will be removed in version 1.8. "
-            "Use resolve_client_private_key, get_client_claims, get_client_algorithm instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        try:
-            config = self.get_jwt_config(grant, client)
-        except TypeError:
-            config = self.get_jwt_config(grant)
-        return config

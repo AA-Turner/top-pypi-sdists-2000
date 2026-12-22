@@ -26,15 +26,18 @@ metadata = {
     "executable": sys.executable or None,
     "major": sys.version_info.major,
     "minor": sys.version_info.minor,
+    "releaselevel": sys.version_info.releaselevel,
     "abiflags": sysconfig.get_config_var("ABIFLAGS"),
     "interpreter": platform.python_implementation().lower(),
     "ext_suffix": ext_suffix,
     "soabi": sysconfig.get_config_var("SOABI") or None,
     "soabi_platform": sysconfig.get_config_var("SOABI_PLATFORM") or None,
     "platform": sysconfig.get_platform(),
+    # Directory containing libpython, used when the target requires linking it (e.g. iOS, Android, AIX, Cygwin)
+    "libdir": sysconfig.get_config_var("LIBDIR") or None,
     # This one isn't technically necessary, but still very useful for sanity checks
     "system": platform.system().lower(),
-    # This one is for generating a config file for pyo3
+    # Used during native discovery to reject mismatched 32-bit/64-bit interpreters
     "pointer_width": struct.calcsize("P") * 8,
     "gil_disabled": sysconfig.get_config_var("Py_GIL_DISABLED") == 1,
     "debug": sysconfig.get_config_var("Py_DEBUG") == 1,

@@ -148,19 +148,19 @@ class Breakage:
     @property
     def _filepath(self) -> Path:
         if self.obj.is_alias:
-            return self.obj.parent.filepath  # ty:ignore[invalid-return-type, unresolved-attribute]
-        return self.obj.filepath  # ty:ignore[invalid-return-type]
+            return self.obj.parent.filepath  # ty:ignore[invalid-explicit-return, missing-union-attribute]
+        return self.obj.filepath  # ty:ignore[invalid-explicit-return]
 
     @property
     def _relative_filepath(self) -> Path:
         if self.obj.is_alias:
-            return self.obj.parent.relative_filepath  # ty:ignore[unresolved-attribute]
+            return self.obj.parent.relative_filepath  # ty:ignore[missing-union-attribute]
         return self.obj.relative_filepath
 
     @property
     def _relative_package_filepath(self) -> Path:
         if self.obj.is_alias:
-            return self.obj.parent.relative_package_filepath  # ty:ignore[unresolved-attribute]
+            return self.obj.parent.relative_package_filepath  # ty:ignore[missing-union-attribute]
         return self.obj.relative_package_filepath
 
     @property
@@ -184,7 +184,7 @@ class Breakage:
     @property
     def _module_path(self) -> str:
         if self.obj.is_alias:
-            return self.obj.parent.module.path  # ty:ignore[unresolved-attribute]
+            return self.obj.parent.module.path  # ty:ignore[missing-union-attribute]
         return self.obj.module.path
 
     @property
@@ -199,7 +199,7 @@ class Breakage:
         if self.kind is BreakageKind.OBJECT_REMOVED and self._relative_filepath != self._location:
             return 0
         if self.obj.is_alias:
-            return self.obj.alias_lineno or 0  # ty:ignore[unresolved-attribute]
+            return self.obj.alias_lineno or 0  # ty:ignore[missing-attribute]
         return self.obj.lineno or 0
 
     def _format_location(self, *, colors: bool = True) -> str:
@@ -506,11 +506,14 @@ def _class_incompatibilities(
     old_class: Class,
     new_class: Class,
     *,
-    seen_paths: set[str],
+    seen_paths: set[tuple[str, str]],
 ) -> Iterable[Breakage]:
     yield from ()
-    if new_class.bases != old_class.bases and len(new_class.bases) < len(old_class.bases):
-        yield ClassRemovedBaseBreakage(new_class, old_class.bases, new_class.bases)
+    new_bases = {base if isinstance(base, str) else base.canonical_path for base in new_class.bases}
+    for base in old_class.bases:
+        base_path = base if isinstance(base, str) else base.canonical_path
+        if base_path not in new_bases:
+            yield ClassRemovedBaseBreakage(new_class, [base], [])
     yield from _member_incompatibilities(old_class, new_class, seen_paths=seen_paths)
 
 
@@ -602,11 +605,11 @@ def _alias_incompatibilities(
     old_obj: Object | Alias,
     new_obj: Object | Alias,
     *,
-    seen_paths: set[str],
+    seen_paths: set[tuple[str, str]],
 ) -> Iterable[Breakage]:
     try:
-        old_member = old_obj.target if old_obj.is_alias else old_obj  # ty:ignore[unresolved-attribute]
-        new_member = new_obj.target if new_obj.is_alias else new_obj  # ty:ignore[unresolved-attribute]
+        old_member = old_obj.target if old_obj.is_alias else old_obj  # ty:ignore[missing-union-attribute]
+        new_member = new_obj.target if new_obj.is_alias else new_obj  # ty:ignore[missing-union-attribute]
     except AliasResolutionError:
         logger.debug("API check: %s | %s: skip alias with unknown target", old_obj.path, new_obj.path)
         return
@@ -618,7 +621,7 @@ def _member_incompatibilities(
     old_obj: Object | Alias,
     new_obj: Object | Alias,
     *,
-    seen_paths: set[str] | None = None,
+    seen_paths: set[tuple[str, str]] | None = None,
 ) -> Iterator[Breakage]:
     seen_paths = set() if seen_paths is None else seen_paths
     new_members = new_obj.all_members
@@ -643,11 +646,12 @@ def _type_based_yield(
     old_member: Object | Alias,
     new_member: Object | Alias,
     *,
-    seen_paths: set[str],
+    seen_paths: set[tuple[str, str]],
 ) -> Iterator[Breakage]:
-    if old_member.path in seen_paths:
+    paths = (old_member.path, new_member.path)
+    if paths in seen_paths:
         return
-    seen_paths.add(old_member.path)
+    seen_paths.add(paths)
     if old_member.is_alias or new_member.is_alias:
         # Should be first, since there can be the case where there is an alias and another kind of object,
         # which may not be a breaking change.

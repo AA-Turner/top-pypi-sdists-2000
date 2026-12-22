@@ -308,3 +308,40 @@ def test_w_is_a_working_day(locale_code: str, expression: str, expected: str) ->
     # W is the nearest Monday to Friday, not a day of the week in general.
     descriptor = ExpressionDescriptor(expression, locale_code=locale_code, use_24hour_time_format=True)
     assert expected in descriptor.get_description()
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("locale_code", "expression", "expected"),
+    [
+        ("zh_CN", "5/10 * * * *", "每 10 分钟, 在每小时的 5 分 开始"),
+        ("zh_CN", "0 5/3 * * *", "每 3 小时, 在 05:00 开始"),
+        ("zh_CN", "0 0 5/7 * *", "每 7 天, 每月的 5 号 开始"),
+        ("zh_CN", "0 0 * * 5#2", "在 00:00, 每月的第二个星期五"),
+        ("zh_CN", "0 0 * */4 *", "在 00:00, 每 4 个月"),
+        ("zh_TW", "5/10 * * * *", "每 10 分鐘, 在每小時的 5 分 開始"),
+        ("zh_TW", "0 5/3 * * *", "每 3 小時, 在 05:00 開始"),
+        ("zh_TW", "0 0 5/7 * *", "每 7 天, 每月的 5 號 開始"),
+        ("zh_TW", "0 0 * * 5#2", "在 00:00, 每月的第二個星期五"),
+        ("zh_TW", "0 0 * */4 *", "在 00:00, 每 4 個月"),
+    ],
+)
+def test_chinese_word_order(locale_code: str, expression: str, expected: str) -> None:
+    # "starting" and "of the month" come before what they modify in Chinese, and months take a measure word.
+    descriptor = ExpressionDescriptor(expression, locale_code=locale_code, use_24hour_time_format=True)
+    assert expected in descriptor.get_description()
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("expression", "expected"),
+    [
+        ("0 0 L * *", "次において実施 00:00、月の最終日に"),
+        ("0 0 L 2 *", "次において実施 00:00、月の最終日に、2月 でのみ"),
+        ("0 0 * * 5#2", "次において実施 00:00、月の第 2 金曜日"),
+        ("0 0 * * 1#1,5#3", "次において実施 00:00、月の第 1 月曜日 と 第 3 金曜日"),
+        ("0 0 * * 1#1,5L", "次において実施 00:00、月の第 1 月曜日 と 月の最後の 金曜日 に"),
+    ],
+)
+def test_japanese_day_of_month_wording(expression: str, expected: str) -> None:
+    # "on the" is not "next" (次), and the nth weekday reads as 月の第 N 曜日.
+    descriptor = ExpressionDescriptor(expression, locale_code="ja_JP", use_24hour_time_format=True)
+    assert descriptor.get_description() == expected

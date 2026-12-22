@@ -19,6 +19,7 @@ use crate::Target;
 use crate::archive_source::ArchiveSource;
 use crate::archive_source::GeneratedSourceData;
 use crate::binding_generator::ArtifactTarget;
+use crate::project_layout::ProjectLayout;
 
 use super::BindingGenerator;
 use super::GeneratorOutput;
@@ -32,6 +33,8 @@ use super::GeneratorOutput;
 pub struct Pyo3BindingGenerator<'a> {
     binding_type: BindingType<'a>,
     tempdir: Rc<TempDir>,
+    #[cfg(test)]
+    stub_files_override: Option<HashMap<PathBuf, String>>,
 }
 
 enum BindingType<'a> {
@@ -57,6 +60,8 @@ impl<'a> Pyo3BindingGenerator<'a> {
                 min_version,
             },
             tempdir,
+            #[cfg(test)]
+            stub_files_override: None,
         }
     }
 
@@ -64,7 +69,15 @@ impl<'a> Pyo3BindingGenerator<'a> {
         Self {
             binding_type: BindingType::VersionSpecific(interpreter),
             tempdir,
+            #[cfg(test)]
+            stub_files_override: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_stub_files(mut self, stub_files: HashMap<PathBuf, String>) -> Self {
+        self.stub_files_override = Some(stub_files);
+        self
     }
 }
 
@@ -84,9 +97,28 @@ fn ext_suffix(
             _ => format!("{ext_name}.pyd"),
         }
     } else {
-        let suffix = target.stable_abi_extension_suffix(kind, min_version, interpreter);
+        let suffix = crate::python_interpreter::stable_abi_extension_suffix(
+            target,
+            kind,
+            min_version,
+            interpreter,
+        );
         format!("{ext_name}{suffix}")
     }
+}
+
+/// Map raw introspected stub files (keyed relative to the extension package root)
+/// onto their final wheel / output paths according to `project_layout`.
+///
+/// - For wrapped pure-Rust projects: stubs are placed directly under `<module_dir>/`.
+/// - For in-package and top-level extensions: a single `__init__.pyi` is inlined as
+///   `<module_dir>/<extension_name>.pyi`; multi-file stubs go under
+///   `<module_dir>/<extension_name>/`.
+pub fn layout_stub_files(
+    project_layout: &ProjectLayout,
+    stubs: HashMap<PathBuf, String>,
+) -> HashMap<PathBuf, String> {
+    project_layout.stub_layout().layout_generated_files(stubs)
 }
 
 impl<'a> BindingGenerator for Pyo3BindingGenerator<'a> {
@@ -122,34 +154,27 @@ impl<'a> BindingGenerator for Pyo3BindingGenerator<'a> {
         };
 
         let stubs_files = if context.artifact.generate_stubs {
-            let module_introspection = introspect_cdylib(&artifact.path, ext_name).context("Failed to introspect the built libraries to generate type stubs, have you enabled the \"experimental-inspect\" PyO3 Cargo feature?")?;
-            eprintln!("📖 Type stub extracted from the built binary");
-            Some(module_stub_files(&module_introspection))
+            #[cfg(test)]
+            let override_stubs = self.stub_files_override.take();
+            #[cfg(not(test))]
+            let override_stubs: Option<HashMap<PathBuf, String>> = None;
+
+            if let Some(stubs) = override_stubs {
+                Some(stubs)
+            } else {
+                let introspect_path = artifact_source_override
+                    .as_deref()
+                    .unwrap_or(&artifact.path);
+                let module_introspection = introspect_cdylib(introspect_path, ext_name).context("Failed to introspect the built libraries to generate type stubs, have you enabled the \"experimental-inspect\" PyO3 Cargo feature?")?;
+                crate::ui::status!("📖 Type stub extracted from the built binary");
+                Some(module_stub_files(&module_introspection))
+            }
         } else {
             None
         };
 
         let mut additional_files = HashMap::new();
-        if context.project.project_layout.python_module.is_some() {
-            if let Some(mut stubs_files) = stubs_files {
-                if stubs_files.len() == 1
-                    && let Some(init_stub_content) = stubs_files.remove(Path::new("__init__.pyi"))
-                {
-                    // Single file, we inline it
-                    add_file(
-                        module.join(format!("{ext_name}.pyi")),
-                        init_stub_content,
-                        &mut additional_files,
-                    );
-                } else {
-                    // Multiple files, we put them in a directory {ext_name} (the name of the module)
-                    let output_dir = module.join(ext_name);
-                    for (path, stub_content) in stubs_files {
-                        add_file(output_dir.join(path), stub_content, &mut additional_files);
-                    }
-                }
-            }
-        } else {
+        if context.project.project_layout.placement.is_wrapped() {
             add_file(
                 module.join("__init__.py"),
                 format!(
@@ -161,10 +186,17 @@ if hasattr({ext_name}, "__all__"):
                 ),
                 &mut additional_files,
             );
-            if let Some(stubs_files) = stubs_files {
-                for (path, stub_content) in stubs_files {
-                    add_file(module.join(path), stub_content, &mut additional_files);
-                }
+        }
+        if let Some(stubs_files) = stubs_files {
+            for (path, stub_content) in context
+                .project
+                .project_layout
+                .stub_layout()
+                .layout_generated_files(stubs_files)
+            {
+                add_file(path, stub_content, &mut additional_files);
+            }
+            if context.project.project_layout.placement.is_wrapped() {
                 add_file(
                     module.join("py.typed"),
                     String::new(),
@@ -199,7 +231,11 @@ fn unpack_big_archive(target: &Target, artifact: &Path, temp_dir_path: &Path) ->
     if !status.success() {
         bail!(r#"ar finished with "{}": `{:?}`"#, status, ar_command,)
     }
-    let unpacked_artifact = temp_dir_path.join(artifact.with_extension("so").file_name().unwrap());
+    let so_path = artifact.with_extension("so");
+    let so_name = so_path
+        .file_name()
+        .with_context(|| format!("Artifact path `{}` has no file name", artifact.display()))?;
+    let unpacked_artifact = temp_dir_path.join(so_name);
     Ok(unpacked_artifact)
 }
 
