@@ -11,12 +11,13 @@ from datamodel_code_generator import Formatter, InputFileType
 from tests.main.conftest import (
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     XML_SCHEMA_DATA_PATH,
     assert_generated_model_json_invalid,
     assert_generated_model_json_validation,
     run_generate_and_assert,
     run_generate_file_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -51,35 +52,24 @@ def test_allof_root_types(output_file: Path, fixture: str, field_constraints: bo
     }
     if entry_point == "api":
         run_generate_and_assert(
-            input_=input_path if fixture == "string_external" else json.loads(input_path.read_text(encoding="utf-8")),
+            input_path if fixture == "string_external" else json.loads(input_path.read_text(encoding="utf-8")),
             assert_input_unchanged=True,
             **options,
         )
-        run_generate_file_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            name="file",
-            **options,
-        )
+        run_generate_file_and_assert(input_path, output_file, name="file", **options)
     else:
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
-                *(["--field-constraints"] if field_constraints else []),
-            ],
+        run_main_case(
+            output_file,
+            input_path,
+            "jsonschema",
+            [*NO_TS_BUILTIN_ARGS, *(["--field-constraints"] if field_constraints else [])],
             force_exec_validation=True,
         )
 
     payload = json.loads((DATA_PATH / "payloads" / "allof_root_types.json").read_text(encoding="utf-8"))[fixture]
     assert_generated_model_json_validation(
         output_file,
-        module_name="allof_root_types",
-        model_name="Root",
+        "Root",
         valid_json=json.dumps(payload["valid"]),
         invalid_json=json.dumps(payload["invalid"]),
         expected_error_type=payload["error_type"],
@@ -88,8 +78,7 @@ def test_allof_root_types(output_file: Path, fixture: str, field_constraints: bo
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="allof_root_types",
-        model_name="Root",
+        "Root",
         invalid_json=json.dumps(payload["constraint_invalid"]),
         expected_error_type=payload["constraint_error_type"],
     )
@@ -100,26 +89,25 @@ def test_xmlschema_allof_root_type(output_file: Path, entry_point: str) -> None:
     input_path = XML_SCHEMA_DATA_PATH / "allof_root_type.xsd"
     if entry_point == "api":
         run_generate_file_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type=InputFileType.XMLSchema,
+            input_path,
+            output_file,
+            InputFileType.XMLSchema,
             field_constraints=True,
             disable_timestamp=True,
             formatters=[Formatter.BUILTIN],
         )
     else:
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="xmlschema",
-            extra_args=["--field-constraints", "--disable-timestamp", "--formatters", "builtin"],
+        run_main_case(
+            output_file,
+            input_path,
+            "xmlschema",
+            ["--field-constraints", *NO_TS_BUILTIN_ARGS],
             force_exec_validation=True,
         )
     payload = json.loads((DATA_PATH / "payloads" / "allof_root_types.json").read_text(encoding="utf-8"))["string_ref"]
     assert_generated_model_json_validation(
         output_file,
-        module_name="xmlschema_allof_root_type",
-        model_name="Root",
+        "Root",
         valid_json=json.dumps(payload["valid"]),
         invalid_json=json.dumps(payload["invalid"]),
         expected_error_type=payload["error_type"],
@@ -128,8 +116,7 @@ def test_xmlschema_allof_root_type(output_file: Path, entry_point: str) -> None:
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="xmlschema_allof_root_type",
-        model_name="Root",
+        "Root",
         invalid_json=json.dumps(payload["constraint_invalid"]),
         expected_error_type=payload["constraint_error_type"],
     )

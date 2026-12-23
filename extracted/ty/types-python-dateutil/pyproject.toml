@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-python-dateutil"
-version = "2.9.0.20261218"
+version = "2.9.0.20261223"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for python-dateutil"
@@ -25,13 +25,13 @@ for more details. The source for this package can be found in the
 directory.
 
 This package was tested with the following type checkers:
-* [mypy](https://www.mypy-lang.org/) 2.4.1
+* [mypy](https://www.mypy-lang.org/) 2.5.0
 * [pyrefly](https://pyrefly.org/) 1.5.3
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 1.3.0
+* [ty](https://docs.astral.sh/ty/) 1.4.0
 
 It was generated from typeshed commit
-[`85cb6b9e18516360d8a1acb2feaa34667b5cb4df`](https://github.com/python/typeshed/commit/85cb6b9e18516360d8a1acb2feaa34667b5cb4df).
+[`c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb`](https://github.com/python/typeshed/commit/c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",

@@ -41,7 +41,7 @@ __all__ = [
 
 type _Mode = Literal["reflect", "constant", "nearest", "mirror", "wrap", "grid-constant", "grid-mirror", "grid-wrap"]
 type _Modes = _Mode | Sequence[_Mode]
-type _Ints = int | Sequence[int]
+type _Ints = onp.ToInt | onp.ToInt1D
 type _AnyOutput = onp.ArrayND[npc.number | np.bool] | onp.AnyDType
 
 type _FilterFunc1D = Callable[Concatenate[onp.Array1D[np.float64], onp.Array1D[np.float64], ...], Unused]
@@ -66,30 +66,30 @@ class _GaussianKwargs(TypedDict, total=False):
 @overload
 def vectorized_filter(
     input: onp.ToComplexND,
-    function: Callable[..., _ScalarT],
+    function: Callable[..., _ScalarT | onp.ArrayND[_ScalarT]],
     *,
     size: SupportsIndex | tuple[SupportsIndex, ...] | None = None,
     footprint: onp.Array | None = None,
     output: None = None,
-    mode: Literal["reflect", "constant", "nearest", "mirror", "wrap"] = "reflect",
+    mode: _Mode | Literal["valid"] = "reflect",
     cval: onp.ToFloat | None = None,
     origin: onp.ToInt | onp.ToInt1D | None = None,
     axes: tuple[SupportsIndex, ...] | None = None,
-    batch_memory: int = 1_073_741_824,
+    batch_memory: onp.ToFloat = 1_073_741_824,
 ) -> onp.ArrayND[_ScalarT]: ...
 @overload
 def vectorized_filter(
     input: onp.ToComplexND,
-    function: Callable[..., onp.ToComplex],
+    function: Callable[..., onp.ToComplex | onp.ToComplexND],
     *,
     size: SupportsIndex | tuple[SupportsIndex, ...] | None = None,
     footprint: onp.Array | None = None,
     output: onp.ArrayND[_ScalarT] | np.dtype[_ScalarT] | type[_ScalarT] | None = None,
-    mode: Literal["reflect", "constant", "nearest", "mirror", "wrap"] = "reflect",
+    mode: _Mode | Literal["valid"] = "reflect",
     cval: onp.ToFloat | None = None,
     origin: onp.ToInt | onp.ToInt1D | None = None,
     axes: tuple[SupportsIndex, ...] | None = None,
-    batch_memory: int = 1_073_741_824,
+    batch_memory: onp.ToFloat = 1_073_741_824,
 ) -> onp.ArrayND[_ScalarT]: ...
 
 # keep roughly in sync with sobel
@@ -98,7 +98,7 @@ def correlate1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]]
     input: nptc.CanArray[ShapeT, DTypeT],
     weights: onp.ToFloat1D,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: int = 0,
@@ -146,7 +146,7 @@ def correlate1d(
 @overload
 def correlate1d(
     input: onp.ToComplexND,
-    weights: onp.ToFloat1D,
+    weights: onp.ToComplex1D,
     axis: int = -1,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
@@ -159,12 +159,12 @@ def correlate1d(
 def correlate[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     weights: onp.ToFloatND,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def correlate(
@@ -173,7 +173,7 @@ def correlate(
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.intp]: ...
@@ -184,7 +184,7 @@ def correlate(
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.float64]: ...
@@ -195,7 +195,7 @@ def correlate(
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.complex128]: ...
@@ -206,18 +206,18 @@ def correlate(
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[_ScalarT]: ...
 @overload
 def correlate(
     input: onp.ToComplexND,
-    weights: onp.ToFloatND,
+    weights: onp.ToComplexND,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[Any]: ...
@@ -228,7 +228,7 @@ def convolve1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     weights: onp.ToFloat1D,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: int = 0,
@@ -276,7 +276,7 @@ def convolve1d(
 @overload
 def convolve1d(
     input: onp.ToComplexND,
-    weights: onp.ToFloat1D,
+    weights: onp.ToComplex1D,
     axis: int = -1,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
@@ -289,12 +289,12 @@ def convolve1d(
 def convolve[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     weights: onp.ToFloatND,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def convolve(
@@ -303,7 +303,7 @@ def convolve(
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.intp]: ...
@@ -314,7 +314,7 @@ def convolve(
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.float64]: ...
@@ -325,7 +325,7 @@ def convolve(
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.complex128]: ...
@@ -336,18 +336,18 @@ def convolve(
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[_ScalarT]: ...
 @overload
 def convolve(
     input: onp.ToComplexND,
-    weights: onp.ToFloatND,
+    weights: onp.ToComplexND,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
-    origin: int = 0,
+    origin: _Ints = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[Any]: ...
@@ -355,11 +355,7 @@ def convolve(
 # keep in sync with sobel
 @overload
 def prewitt[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
-    input: nptc.CanArray[ShapeT, DTypeT],
-    axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
-    mode: _Modes = "reflect",
-    cval: onp.ToComplex = 0.0,
+    input: nptc.CanArray[ShapeT, DTypeT], axis: int = -1, output: None = None, mode: _Modes = "reflect", cval: onp.ToComplex = 0.0
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def prewitt(
@@ -405,11 +401,7 @@ def prewitt(
 # keep in sync with prewitt
 @overload
 def sobel[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
-    input: nptc.CanArray[ShapeT, DTypeT],
-    axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
-    mode: _Modes = "reflect",
-    cval: onp.ToComplex = 0.0,
+    input: nptc.CanArray[ShapeT, DTypeT], axis: int = -1, output: None = None, mode: _Modes = "reflect", cval: onp.ToComplex = 0.0
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def sobel(
@@ -456,11 +448,11 @@ def sobel(
 @overload
 def laplace[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def laplace(
@@ -513,11 +505,11 @@ def laplace(
 def gaussian_laplace[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     sigma: onp.ToFloat | onp.ToFloatND,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
     **kwargs: Unpack[_GaussianKwargs],
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
@@ -581,13 +573,13 @@ def gaussian_laplace(
 def generic_laplace[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     derivative2: _Derivative[DTypeT, Any],
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     extra_arguments: tuple[object, ...] = (),
     extra_keywords: dict[str, Any] | None = None,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def generic_laplace(
@@ -655,11 +647,11 @@ def generic_laplace(
 def gaussian_gradient_magnitude[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     sigma: onp.ToFloat | onp.ToFloatND,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
     **kwargs: Unpack[_GaussianKwargs],
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
@@ -723,13 +715,13 @@ def gaussian_gradient_magnitude(
 def generic_gradient_magnitude[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     derivative: _Derivative[DTypeT, Any],
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     extra_arguments: tuple[object, ...] = (),
     extra_keywords: dict[str, Any] | None = None,
     *,
-    axes: ShapeT | None = None,
+    axes: tuple[int, ...] | None = None,
 ) -> np.ndarray[ShapeT, DTypeT]: ...
 @overload
 def generic_gradient_magnitude(
@@ -799,7 +791,7 @@ def gaussian_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.nu
     sigma: onp.ToFloat,
     axis: int = -1,
     order: int = 0,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Mode = "reflect",
     cval: onp.ToComplex = 0.0,
     truncate: float = 4.0,
@@ -878,7 +870,7 @@ def gaussian_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.numb
     input: nptc.CanArray[ShapeT, DTypeT],
     sigma: onp.ToFloat | onp.ToFloatND,
     order: _Ints = 0,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     truncate: float = 4.0,
@@ -956,10 +948,10 @@ def gaussian_filter(
 @overload
 def generic_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    function: _FilterFunc1D | LowLevelCallable,
+    function: _FilterFunc1D | LowLevelCallable[Any, Any],
     filter_size: float,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Mode = "reflect",
     cval: onp.ToFloat = 0.0,
     origin: int = 0,
@@ -969,7 +961,7 @@ def generic_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.num
 @overload
 def generic_filter1d(
     input: onp.ToArrayND[op.JustInt, np.intp],
-    function: _FilterFunc1D | LowLevelCallable,
+    function: _FilterFunc1D | LowLevelCallable[Any, Any],
     filter_size: float,
     axis: int = -1,
     output: onp.AnyIntPDType | None = None,
@@ -982,7 +974,7 @@ def generic_filter1d(
 @overload
 def generic_filter1d(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
-    function: _FilterFunc1D | LowLevelCallable,
+    function: _FilterFunc1D | LowLevelCallable[Any, Any],
     filter_size: float,
     axis: int = -1,
     output: onp.AnyFloat64DType | None = None,
@@ -995,7 +987,7 @@ def generic_filter1d(
 @overload
 def generic_filter1d(
     input: onp.ToFloat | onp.ToFloatND,
-    function: _FilterFunc1D | LowLevelCallable,
+    function: _FilterFunc1D | LowLevelCallable[Any, Any],
     filter_size: float,
     axis: int = -1,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
@@ -1008,7 +1000,7 @@ def generic_filter1d(
 @overload
 def generic_filter1d(
     input: onp.ToFloat | onp.ToFloatND,
-    function: _FilterFunc1D | LowLevelCallable,
+    function: _FilterFunc1D | LowLevelCallable[Any, Any],
     filter_size: float,
     axis: int = -1,
     output: _AnyOutput | None = None,
@@ -1023,10 +1015,10 @@ def generic_filter1d(
 @overload
 def generic_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    function: _FilterFuncND | LowLevelCallable,
+    function: _FilterFuncND | LowLevelCallable[Any, Any],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat = 0.0,
     origin: _Ints = 0,
@@ -1038,9 +1030,9 @@ def generic_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.numbe
 @overload
 def generic_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
-    function: _FilterFuncND | LowLevelCallable,
+    function: _FilterFuncND | LowLevelCallable[Any, Any],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1053,9 +1045,9 @@ def generic_filter(
 @overload
 def generic_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
-    function: _FilterFuncND | LowLevelCallable,
+    function: _FilterFuncND | LowLevelCallable[Any, Any],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1068,9 +1060,9 @@ def generic_filter(
 @overload
 def generic_filter(
     input: onp.ToFloat | onp.ToFloatND,
-    function: _FilterFuncND | LowLevelCallable,
+    function: _FilterFuncND | LowLevelCallable[Any, Any],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat = 0.0,
@@ -1083,9 +1075,9 @@ def generic_filter(
 @overload
 def generic_filter(
     input: onp.ToFloat | onp.ToFloatND,
-    function: _FilterFuncND | LowLevelCallable,
+    function: _FilterFuncND | LowLevelCallable[Any, Any],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat = 0.0,
@@ -1100,9 +1092,9 @@ def generic_filter(
 @overload
 def uniform_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: int = 0,
@@ -1110,7 +1102,7 @@ def uniform_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.num
 @overload
 def uniform_filter1d(
     input: onp.ToArrayND[op.JustInt, np.intp],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
@@ -1120,7 +1112,7 @@ def uniform_filter1d(
 @overload
 def uniform_filter1d(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
@@ -1130,7 +1122,7 @@ def uniform_filter1d(
 @overload
 def uniform_filter1d(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
@@ -1140,7 +1132,7 @@ def uniform_filter1d(
 @overload
 def uniform_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
@@ -1150,7 +1142,7 @@ def uniform_filter1d(
 @overload
 def uniform_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
@@ -1163,7 +1155,7 @@ def uniform_filter1d(
 def uniform_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     size: _Ints = 3,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1230,9 +1222,9 @@ def uniform_filter(
 @overload
 def minimum_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: int = 0,
@@ -1240,7 +1232,7 @@ def minimum_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.num
 @overload
 def minimum_filter1d(
     input: onp.ToArrayND[op.JustInt, np.intp],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
@@ -1250,7 +1242,7 @@ def minimum_filter1d(
 @overload
 def minimum_filter1d(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
@@ -1260,7 +1252,7 @@ def minimum_filter1d(
 @overload
 def minimum_filter1d(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
@@ -1270,7 +1262,7 @@ def minimum_filter1d(
 @overload
 def minimum_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
@@ -1280,7 +1272,7 @@ def minimum_filter1d(
 @overload
 def minimum_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
@@ -1293,8 +1285,8 @@ def minimum_filter1d(
 def minimum_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1305,7 +1297,7 @@ def minimum_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.numbe
 def minimum_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1317,7 +1309,7 @@ def minimum_filter(
 def minimum_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1329,7 +1321,7 @@ def minimum_filter(
 def minimum_filter(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
@@ -1341,7 +1333,7 @@ def minimum_filter(
 def minimum_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1353,7 +1345,7 @@ def minimum_filter(
 def minimum_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1366,9 +1358,9 @@ def minimum_filter(
 @overload
 def maximum_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: int = 0,
@@ -1376,7 +1368,7 @@ def maximum_filter1d[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.num
 @overload
 def maximum_filter1d(
     input: onp.ToArrayND[op.JustInt, np.intp],
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
@@ -1386,7 +1378,7 @@ def maximum_filter1d(
 @overload
 def maximum_filter1d(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
@@ -1396,7 +1388,7 @@ def maximum_filter1d(
 @overload
 def maximum_filter1d(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
@@ -1406,7 +1398,7 @@ def maximum_filter1d(
 @overload
 def maximum_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
@@ -1416,7 +1408,7 @@ def maximum_filter1d(
 @overload
 def maximum_filter1d(
     input: onp.ToComplex | onp.ToComplexND,
-    size: int,
+    size: SupportsIndex,
     axis: int = -1,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
@@ -1429,8 +1421,8 @@ def maximum_filter1d(
 def maximum_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1441,7 +1433,7 @@ def maximum_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.numbe
 def maximum_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1453,7 +1445,7 @@ def maximum_filter(
 def maximum_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1465,7 +1457,7 @@ def maximum_filter(
 def maximum_filter(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
@@ -1477,7 +1469,7 @@ def maximum_filter(
 def maximum_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1489,7 +1481,7 @@ def maximum_filter(
 def maximum_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1503,8 +1495,8 @@ def maximum_filter(
 def median_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]](
     input: nptc.CanArray[ShapeT, DTypeT],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1515,7 +1507,7 @@ def median_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number
 def median_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1527,7 +1519,7 @@ def median_filter(
 def median_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1539,7 +1531,7 @@ def median_filter(
 def median_filter(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
@@ -1551,7 +1543,7 @@ def median_filter(
 def median_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1563,7 +1555,7 @@ def median_filter(
 def median_filter(
     input: onp.ToComplex | onp.ToComplexND,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1578,8 +1570,8 @@ def rank_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.number]]
     input: nptc.CanArray[ShapeT, DTypeT],
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1591,7 +1583,7 @@ def rank_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1604,7 +1596,7 @@ def rank_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1617,7 +1609,7 @@ def rank_filter(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
@@ -1630,7 +1622,7 @@ def rank_filter(
     input: onp.ToComplex | onp.ToComplexND,
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1643,7 +1635,7 @@ def rank_filter(
     input: onp.ToComplex | onp.ToComplexND,
     rank: int,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1658,8 +1650,8 @@ def percentile_filter[ShapeT: tuple[int, ...], DTypeT: np.dtype[np.bool | npc.nu
     input: nptc.CanArray[ShapeT, DTypeT],
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
-    output: np.ndarray[ShapeT, DTypeT] | DTypeT | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
+    output: None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
     origin: _Ints = 0,
@@ -1671,7 +1663,7 @@ def percentile_filter(
     input: onp.ToArrayND[op.JustInt, np.intp],
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyIntPDType | None = None,
     mode: _Modes = "reflect",
     cval: float | onp.ToInt = 0.0,
@@ -1684,7 +1676,7 @@ def percentile_filter(
     input: onp.ToJustFloat64 | onp.ToJustFloat64_ND,
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyFloat64DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToFloat64 = 0.0,
@@ -1697,7 +1689,7 @@ def percentile_filter(
     input: onp.ToJustComplex128 | onp.ToJustComplex128_ND,
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.AnyComplex128DType | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex128 = 0.0,
@@ -1710,7 +1702,7 @@ def percentile_filter(
     input: onp.ToComplex | onp.ToComplexND,
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: onp.ArrayND[_ScalarT] | onp.ToDType[_ScalarT] | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,
@@ -1723,7 +1715,7 @@ def percentile_filter(
     input: onp.ToComplex | onp.ToComplexND,
     percentile: onp.ToFloat,
     size: _Ints | None = None,
-    footprint: onp.ToInt | onp.ToIntND | None = None,
+    footprint: onp.ToFloat | onp.ToFloatND | None = None,
     output: _AnyOutput | None = None,
     mode: _Modes = "reflect",
     cval: onp.ToComplex = 0.0,

@@ -23,6 +23,7 @@ import pytest
 import tomllib
 
 from datamodel_code_generator import chdir
+from datamodel_code_generator.cli_options import CLI_OPTION_META
 from datamodel_code_generator.format import PythonVersion
 from datamodel_code_generator.preset import get_preset_infos, latest_preset_name
 from tests.main.conftest import (
@@ -30,7 +31,7 @@ from tests.main.conftest import (
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
     OPEN_API_DATA_PATH,
-    run_main_and_assert,
+    run_main_case,
 )
 
 CASES_PATH = Path(__file__).parent / "preset_opt_in_cases"
@@ -200,6 +201,9 @@ OPT_IN_OPTIONS_20261216: tuple[str, ...] = _argv(_added_options("20261208", "202
 OPT_IN_OPTIONS_20261217: tuple[str, ...] = _argv(_added_options("20261216", "20261217"))
 """The options the 20261217 presets set beyond the 20261216 presets, from the rows that join them."""
 
+OPT_IN_OPTIONS_20261222: tuple[str, ...] = _argv(_added_options("20261217", "20261222"))
+"""The options the 20261222 presets set beyond the 20261217 presets, from the rows that join them."""
+
 
 class CaseFile(TypedDict):
     """A case file: the option, its input under tests/data and the arguments of the two tests that generate it.
@@ -291,6 +295,7 @@ PRESET_RELEASES: dict[str, tuple[str, tuple[str, ...]]] = {
     "20261208": ("20261206", OPT_IN_OPTIONS_20261208),
     "20261216": ("20261208", OPT_IN_OPTIONS_20261216),
     "20261217": ("20261216", OPT_IN_OPTIONS_20261217),
+    "20261222": ("20261217", OPT_IN_OPTIONS_20261222),
 }
 """The preset before each dated preset and the options it adds to it."""
 
@@ -741,6 +746,16 @@ DERIVED_CASES: tuple[pytest.ParameterSet, ...] = tuple(
 )
 """The inputs each opt-in option of the dates from ``DERIVED_FROM`` on changes, from the case files."""
 
+
+def _options_implying(option: str) -> tuple[str, ...]:
+    """Return the options the dates from ``DERIVED_FROM`` on add that turn ``option`` on (its ``implies``)."""
+    return tuple(
+        source
+        for source in sorted(DERIVED_OPTIONS)
+        if any(relation.option == option for relation in CLI_OPTION_META[source.split()[0]].implies)
+    )
+
+
 TURNED_OFF_CASES: tuple[pytest.ParameterSet, ...] = tuple(
     pytest.param(
         DATA_PATH / case["input"],
@@ -987,30 +1002,42 @@ def test_preset_sets_opt_in_option(
         preset_output = preset_output.with_suffix(".py")
         options_output = options_output.with_suffix(".py")
     common = ["--disable-timestamp", *extra_args]
-    with _warns(WARNINGS_WITH_OPTION, input_path):
-        run_main_and_assert(
-            input_path=_input_file(input_path, extra_args),
-            output_path=preset_output,
-            input_file_type=input_file_type,
-            extra_args=["--preset", f"{family}-py312-{release}", *common],
-            skip_code_validation=sys.version_info < (3, 12),
-            name="tree" if input_path.is_dir() else "model",
-        )
-    with _warns(WARNINGS_WITH_OPTION, input_path):
-        run_main_and_assert(
-            input_path=_input_file(input_path, extra_args),
-            output_path=options_output,
-            input_file_type=input_file_type,
-            extra_args=[
+    runs = (
+        (preset_output, ["--preset", f"{family}-py312-{release}", *common]),
+        (
+            options_output,
+            [
                 "--preset",
                 f"{family}-py312-{previous}",
                 *common,
                 *options,
                 *(PRACTICAL_OPT_IN_OPTIONS.get(release, ()) if family == "practical" else ()),
             ],
-            skip_code_validation=sys.version_info < (3, 12),
-            name="tree" if input_path.is_dir() else "model",
-        )
+        ),
+    )
+    resolved_input = _input_file(input_path, extra_args)
+    skip_validation = sys.version_info < (3, 12)
+    is_dir = input_path.is_dir()
+    for output_path, run_args in runs:
+        with _warns(WARNINGS_WITH_OPTION, input_path):
+            if is_dir:
+                run_main_case(
+                    output_path,
+                    resolved_input,
+                    input_file_type,
+                    run_args,
+                    skip_code_validation=skip_validation,
+                    name="tree",
+                )
+            else:
+                run_main_case(
+                    output_path,
+                    resolved_input,
+                    input_file_type,
+                    run_args,
+                    skip_code_validation=skip_validation,
+                    name="model",
+                )
 
 
 @pytest.mark.parametrize("source", ["command-line", "pyproject"])
@@ -1161,27 +1188,31 @@ def test_preset_option_turned_off(
 
     The --no- form on the command line, or false (no items for an option that takes values) for the option in the
     pyproject.toml that selects the preset, gives the output of the 20261017 preset plus every option the dated presets
-    after it add but that one; an alias of the option has a --no- form and a key too.
+    after it add but that one; an alias of the option has a --no- form and a key too. An option of the preset that
+    turns the option on (``_options_implying``) is turned off with it, as the option would stay on beside it.
     """
+    left_out = {option, *_options_implying(option)}
+    offs = [off, *(f"--no-{name.removeprefix('--')}" for name in _options_implying(option))]
     project = tmp_path / "project"
     project.mkdir()
     preset = latest_preset_name("standard", PythonVersion.PY_312)
-    preset_args = ["--preset", preset, off]
+    preset_args = ["--preset", preset, *offs]
     if source == "pyproject":
         cleared = "[]" if " " in option else "false"
+        keys = "".join(f"{name.removeprefix('--no-')} = {cleared}\n" for name in offs)
         (project / "pyproject.toml").write_text(
-            f'[tool.datamodel-codegen]\npreset = "{preset}"\n{off.removeprefix("--no-")} = {cleared}\n',
+            f'[tool.datamodel-codegen]\npreset = "{preset}"\n{keys}',
             encoding="utf-8",
         )
         preset_args = []
     common = ["--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp", *extra_args]
     off_output = tmp_path / "off.py"
     with chdir(project), _warns(WARNINGS_WITHOUT_OPTION, input_path):
-        run_main_and_assert(
-            input_path=_input_file(input_path, extra_args),
-            output_path=off_output,
-            input_file_type=input_file_type,
-            extra_args=[*preset_args, *common],
+        run_main_case(
+            off_output,
+            _input_file(input_path, extra_args),
+            input_file_type,
+            [*preset_args, *common],
             skip_code_validation=sys.version_info < (3, 12),
             name="model",
         )
@@ -1193,14 +1224,14 @@ def test_preset_option_turned_off(
             for word in words
             if word != option
         ),
-        *_argv(tuple(item for item in sorted(DERIVED_OPTIONS) if item != option)),
+        *_argv(tuple(sorted(DERIVED_OPTIONS - left_out))),
     ]
     with _warns(WARNINGS_WITHOUT_OPTION, input_path):
-        run_main_and_assert(
-            input_path=_input_file(input_path, extra_args),
-            output_path=tmp_path / "options.py",
-            input_file_type=input_file_type,
-            extra_args=["--preset", "standard-py312-20261017", *common, *options],
+        run_main_case(
+            tmp_path / "options.py",
+            _input_file(input_path, extra_args),
+            input_file_type,
+            ["--preset", "standard-py312-20261017", *common, *options],
             skip_code_validation=sys.version_info < (3, 12),
             name="model",
         )
@@ -1245,17 +1276,5 @@ def test_option_list_in_pyproject(
     common = ["--output-model-type", "msgspec.Struct", "--strip-default-none"]
     pyproject_output = tmp_path / "pyproject.py"
     with chdir(project):
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=pyproject_output,
-            input_file_type="openapi",
-            extra_args=[*common, *pyproject_args],
-            name="model",
-        )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=tmp_path / "options.py",
-        input_file_type="openapi",
-        extra_args=[*common, *options_args],
-        name="model",
-    )
+        run_main_case(pyproject_output, input_path, "openapi", [*common, *pyproject_args], name="model")
+    run_main_case(tmp_path / "options.py", input_path, "openapi", [*common, *options_args], name="model")

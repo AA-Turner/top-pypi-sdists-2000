@@ -1,6 +1,6 @@
-# ruff: file-ignore[typed-argument-default-in-stub]
+# ruff: file-ignore[complex-default-for-annotated-parameter-in-stub]
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Concatenate, Final, Generic, Literal, Protocol, overload, type_check_only
 from typing_extensions import TypeVar
 
@@ -205,7 +205,7 @@ def fmin(
     retall: onp.ToFalse = 0,
     callback: _Callback_1d | None = None,
     initial_simplex: onp.ToFloat2D | None = None,
-) -> tuple[_Float1D, onp.ToFloat, int, int, _WarnFlag]: ...  # x, fun, nit, nfev, status
+) -> tuple[_Float1D, np.float64, int, int, _WarnFlag]: ...  # x, fun, nit, nfev, status
 @overload  # full_output: True  (keyword), retall: True
 def fmin(
     func: _Fn1_1d[onp.ToFloat],
@@ -221,14 +221,14 @@ def fmin(
     retall: onp.ToTrue,
     callback: _Callback_1d | None = None,
     initial_simplex: onp.ToFloat2D | None = None,
-) -> tuple[_Float1D, onp.ToFloat, int, int, _WarnFlag, _AllVecs]: ...  # x, fun, nit, nfev, status, allvecs
+) -> tuple[_Float1D, np.float64, int, int, _WarnFlag, _AllVecs]: ...  # x, fun, nit, nfev, status, allvecs
 
 #
 @overload  # full_output: False = ..., retall: False = ...
 def fmin_bfgs(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
@@ -247,7 +247,7 @@ def fmin_bfgs(
 def fmin_bfgs(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
@@ -267,7 +267,7 @@ def fmin_bfgs(
 def fmin_bfgs(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
@@ -287,7 +287,7 @@ def fmin_bfgs(
 def fmin_bfgs(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
@@ -309,11 +309,11 @@ def fmin_bfgs(
 def fmin_cg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     full_output: onp.ToFalse = 0,
     disp: _Disp = 1,
@@ -326,11 +326,11 @@ def fmin_cg(
 def fmin_cg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     full_output: onp.ToFalse = 0,
     disp: _Disp = 1,
@@ -344,11 +344,11 @@ def fmin_cg(
 def fmin_cg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     *,
     full_output: onp.ToTrue,
@@ -362,11 +362,11 @@ def fmin_cg(
 def fmin_cg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     gtol: onp.ToFloat = 1e-05,
     norm: onp.ToFloat = ...,  # inf
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     *,
     full_output: onp.ToTrue,
@@ -380,12 +380,12 @@ def fmin_cg(
 def fmin_ncg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND],
-    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat] | None = None,
-    fhess: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND],
+    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat | onp.ToFloat1D] | None = None,
+    fhess: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     avextol: onp.ToFloat = 1e-5,
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     full_output: onp.ToFalse = 0,
     disp: _Disp = 1,
@@ -398,12 +398,12 @@ def fmin_ncg(
 def fmin_ncg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND],
-    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat] | None = None,
-    fhess: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND],
+    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat | onp.ToFloat1D] | None = None,
+    fhess: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     avextol: onp.ToFloat = 1e-5,
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     full_output: onp.ToFalse = 0,
     disp: _Disp = 1,
@@ -417,12 +417,12 @@ def fmin_ncg(
 def fmin_ncg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND],
-    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat] | None = None,
-    fhess: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND],
+    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat | onp.ToFloat1D] | None = None,
+    fhess: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     avextol: onp.ToFloat = 1e-5,
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     *,
     full_output: onp.ToTrue,
@@ -436,12 +436,12 @@ def fmin_ncg(
 def fmin_ncg(
     f: _Fn1_1d[onp.ToFloat],
     x0: onp.ToFloat | onp.ToFloat1D,
-    fprime: _Fn1_1d[_ToFloatingND],
-    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat] | None = None,
-    fhess: _Fn1_1d[_ToFloatingND] | None = None,
+    fprime: _Fn1_1d[onp.ToFloatND],
+    fhess_p: _Fn2[_Float1D, _Float1D, onp.ToFloat | onp.ToFloat1D] | None = None,
+    fhess: _Fn1_1d[onp.ToFloatND] | None = None,
     args: _Args = (),
     avextol: onp.ToFloat = 1e-5,
-    epsilon: onp.ToFloat | _ToFloatingND = ...,
+    epsilon: onp.ToFloat | onp.ToFloat1D = ...,
     maxiter: int | None = None,
     *,
     full_output: onp.ToTrue,
@@ -628,7 +628,7 @@ def brute(
 @overload  # ?d
 def brute(
     func: _Fn1_1d[onp.ToFloat],
-    ranges: tuple[_ToRange, ...],
+    ranges: Sequence[_ToRange],
     args: _Args = (),
     Ns: int = 20,
     full_output: onp.ToFalse = 0,
@@ -639,7 +639,7 @@ def brute(
 @overload  # ?d, full_output=True
 def brute(
     func: _Fn1_1d[onp.ToFloat],
-    ranges: tuple[_ToRange, ...],
+    ranges: Sequence[_ToRange],
     args: _Args = (),
     Ns: int = 20,
     *,
@@ -737,6 +737,8 @@ def rosen(x: onp.ToArrayStrict2D[float, npc.integer | np.bool]) -> onp.Array1D[n
 def rosen(x: onp.ToArrayStrict3D[float, npc.integer | np.bool]) -> onp.Array2D[np.float64]: ...
 @overload
 def rosen(x: onp.ToArrayND[float, npc.integer | np.bool]) -> onp.ArrayND[np.float64] | np.float64: ...
+@overload
+def rosen(x: onp.ToFloatND) -> onp.ArrayND[np.float64] | Any: ...
 
 #
 @overload
@@ -769,17 +771,17 @@ def show_options(solver: Solver | None = None, method: MethodAll | None = None, 
 #
 @overload
 def approx_fprime(
-    xk: onp.ToFloat1D, f: _Fn1_1d[_Float], epsilon: onp.ToFloat | _ToFloatingND = ..., *args: object
+    xk: onp.ToFloat1D, f: _Fn1_1d[_Float], epsilon: onp.ToFloat | onp.ToFloat1D = ..., *args: object
 ) -> _Float1D: ...
 @overload
 def approx_fprime(
-    xk: onp.ToFloat1D, f: _Fn1_1d[_Float1D], epsilon: onp.ToFloat | _ToFloatingND = ..., *args: object
+    xk: onp.ToFloat1D, f: _Fn1_1d[_Float1D], epsilon: onp.ToFloat | onp.ToFloat1D = ..., *args: object
 ) -> _Float2D: ...
 
 #
 def check_grad(
-    func: _Fn1_1d[onp.ToFloat],
-    grad: _Fn1_1d[_ToFloatingND],
+    func: _Fn1_1d[onp.ToFloat | onp.ToFloat1D],
+    grad: _Fn1_1d[onp.ToFloatND],
     x0: onp.ToFloat | onp.ToFloat1D,
     *args: object,
     epsilon: onp.ToFloat = ...,

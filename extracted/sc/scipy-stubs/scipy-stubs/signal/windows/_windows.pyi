@@ -47,8 +47,8 @@ type _ToWindow = (
     float
     | str
     | tuple[str]
-    | tuple[str, float | onp.ToFloat1D]
-    | tuple[str, float, float]
+    | tuple[str, float | onp.ToFloat1D | None]
+    | tuple[str, float | None, float]
     | tuple[str, int, int, bool]
 )  # fmt: skip
 
@@ -219,7 +219,7 @@ def general_gaussian(
 def taylor(
     M: int,
     nbar: onp.ToInt = 4,
-    sll: onp.ToInt = 30,
+    sll: onp.ToFloat = 30,
     norm: bool = True,
     sym: bool = True,
     *,
@@ -230,7 +230,7 @@ def taylor(
 def taylor(
     M: int,
     nbar: onp.ToInt = 4,
-    sll: onp.ToInt = 30,
+    sll: onp.ToFloat = 30,
     norm: bool = True,
     sym: bool = True,
     *,

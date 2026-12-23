@@ -1508,10 +1508,69 @@ def test_translate_markers_preserves_non_extra_marker_literal_containing_extra()
     }
 
 
+@pytest.mark.parametrize(
+    "marker, expected",
+    [
+        ("python_version < '3.8' or extra == 'socks'", None),
+        ("extra == 'socks' or python_version < '3.8'", None),
+        (
+            "sys_platform == 'win32' and (python_version < '3.8' or extra == 'socks')",
+            "sys_platform == 'win32'",
+        ),
+        (
+            "python_version < '3.8' or sys_platform == 'win32' and extra == 'socks'",
+            "python_version < '3.8' or sys_platform == 'win32'",
+        ),
+        ("platform_release == 'extra'", "platform_release == 'extra'"),
+    ],
+)
+def test_translate_markers_treats_extra_clause_as_met(marker, expected):
+    entry = {"version": "==1.0.0", "markers": marker}
+
+    assert translate_markers(entry).get("markers") == expected
+
+
 def test_translate_markers_omits_bare_extra_clause():
     entry = {"version": "==1.0.0", "markers": "extra == 'socks'"}
 
     assert translate_markers(entry) == {"version": "==1.0.0"}
+
+
+def test_translate_markers_keeps_os_name_shorthand():
+    entry = {"version": "==1.0.0", "os_name": "== 'nt'"}
+
+    assert translate_markers(entry) == {
+        "version": "==1.0.0",
+        "markers": "os_name == 'nt'",
+    }
+
+
+def test_translate_markers_merges_os_name_shorthand_with_markers():
+    entry = {
+        "version": "==1.0.0",
+        "markers": "python_version >= '3.10'",
+        "os_name": "== 'nt'",
+    }
+
+    marker = Marker(translate_markers(entry)["markers"])
+    assert marker.evaluate({"os_name": "nt", "python_version": "3.12"})
+    assert not marker.evaluate({"os_name": "posix", "python_version": "3.12"})
+    assert not marker.evaluate({"os_name": "nt", "python_version": "3.9"})
+
+
+def test_dependency_as_pip_install_line_keeps_os_name_shorthand_marker():
+    from pipenv.utils.dependencies import dependency_as_pip_install_line
+
+    line = dependency_as_pip_install_line(
+        "six",
+        {"version": "==1.17.0", "os_name": "== 'nt'"},
+        include_hashes=False,
+        include_markers=True,
+        include_index=False,
+        indexes=[],
+    )
+
+    assert line == "six==1.17.0; os_name == 'nt'"
 
 
 @pytest.mark.parametrize(

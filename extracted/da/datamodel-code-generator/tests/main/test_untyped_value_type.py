@@ -17,7 +17,7 @@ from tests.main.conftest import (
     OPEN_API_DATA_PATH,
     PROTOBUF_DATA_PATH,
     _generated_model,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -108,11 +108,11 @@ def test_untyped_value_type(output_file: Path, option_set: str, output_model_typ
     ``--use-object-type`` alone writes ``object``. Every model parses the documents the schema accepts to the values
     it parses them to without the option, and ``JsonValue`` rejects the Python values that are no JSON values.
     """
-    run_main_and_assert(
-        input_path=EVENT_LOG,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*COMMON_ARGS, "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        EVENT_LOG,
+        "jsonschema",
+        [*COMMON_ARGS, "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
         force_exec_validation=True,
     )
     if output_model_type != "pydantic_v2.BaseModel":
@@ -133,11 +133,11 @@ def test_untyped_value_type(output_file: Path, option_set: str, output_model_typ
     ],
 )
 def test_untyped_value_type_stdlib_outputs(output_file: Path, output_model_type: str, value: str) -> None:
-    run_main_and_assert(
-        input_path=EVENT_LOG,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*COMMON_ARGS, "--output-model-type", output_model_type, "--untyped-value-type", value],
+    run_main_case(
+        output_file,
+        EVENT_LOG,
+        "jsonschema",
+        [*COMMON_ARGS, "--output-model-type", output_model_type, "--untyped-value-type", value],
         force_exec_validation=True,
     )
 
@@ -145,27 +145,19 @@ def test_untyped_value_type_stdlib_outputs(output_file: Path, output_model_type:
 def test_untyped_value_type_keeps_msgspec_any(output_file: Path, tmp_path: Path) -> None:
     without = tmp_path / "without.py"
     args = [*COMMON_ARGS, "--output-model-type", "msgspec.Struct"]
-    run_main_and_assert(
-        input_path=EVENT_LOG, output_path=without, input_file_type="jsonschema", extra_args=args, name="model"
-    )
-    run_main_and_assert(
-        input_path=EVENT_LOG,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*args, *JSON_VALUE],
-        name="model",
-    )
+    run_main_case(without, EVENT_LOG, "jsonschema", args, name="model")
+    run_main_case(output_file, EVENT_LOG, "jsonschema", [*args, *JSON_VALUE], name="model")
 
 
 @pytest.mark.parametrize("value", ["JsonValue", "pydantic.", "my module.Value"])
 def test_untyped_value_type_refuses_other_values(
     output_file: Path, capsys: pytest.CaptureFixture[str], value: str
 ) -> None:
-    run_main_and_assert(
-        input_path=EVENT_LOG,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*COMMON_ARGS, "--untyped-value-type", value],
+    run_main_case(
+        output_file,
+        EVENT_LOG,
+        "jsonschema",
+        [*COMMON_ARGS, "--untyped-value-type", value],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains="untyped_value_type must be Any, object or a dotted import path",
@@ -178,20 +170,14 @@ def test_untyped_value_type_refuses_other_values(
 )
 def test_untyped_value_type_pydantic_floor(output_file: Path, target: str, *, warns: bool) -> None:
     with pytest.warns(UserWarning, match=r"pydantic\.JsonValue needs 2\.5") if warns else nullcontext():
-        run_main_and_assert(
-            input_path=EVENT_LOG,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[*COMMON_ARGS, *JSON_VALUE, "--target-pydantic-version", target],
+        run_main_case(
+            output_file, EVENT_LOG, "jsonschema", [*COMMON_ARGS, *JSON_VALUE, "--target-pydantic-version", target]
         )
 
 
 def test_untyped_value_type_imports_only_where_used(output_dir: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "event_log_untyped" / "modules",
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[*COMMON_ARGS, *JSON_VALUE],
+    run_main_case(
+        output_dir, JSON_SCHEMA_DATA_PATH / "event_log_untyped" / "modules", "jsonschema", [*COMMON_ARGS, *JSON_VALUE]
     )
 
 
@@ -202,11 +188,11 @@ def test_untyped_value_type_openapi(output_file: Path, option_set: str) -> None:
     The component named ``JsonValue`` becomes ``JsonValueModel`` beside the import, and ``--collapse-root-models``
     writes ``JsonValue`` at its references instead.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "untyped_value_type" / "task_api.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[*COMMON_ARGS, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "untyped_value_type" / "task_api.yaml",
+        "openapi",
+        [*COMMON_ARGS, *OPTION_SETS[option_set]],
         force_exec_validation=True,
     )
 
@@ -272,11 +258,11 @@ def test_untyped_value_type_object_in_targets(
     monkeypatch.chdir(tmp_path)
     document = tmp_path / "items.yaml"
     document.write_text(UNTYPED_API, encoding="utf-8")
-    run_main_and_assert(
-        input_path=document,
-        output_path=tmp_path / "models.py",
-        input_file_type="openapi",
-        extra_args=[
+    run_main_case(
+        tmp_path / "models.py",
+        document,
+        "openapi",
+        [
             *COMMON_ARGS,
             *("--openapi-scopes", "schemas", "api", "--untyped-value-type", "object"),
             *target,
@@ -285,9 +271,4 @@ def test_untyped_value_type_object_in_targets(
 
 
 def test_untyped_value_type_protobuf(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "complex_proto3.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=[*COMMON_ARGS, *JSON_VALUE],
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "complex_proto3.proto", "protobuf", [*COMMON_ARGS, *JSON_VALUE])

@@ -10,9 +10,10 @@ import optype.numpy.compat as npc
 
 from ._base import _spbase, sparray
 from ._coo import coo_array, coo_matrix
+from ._csr import csr_array, csr_matrix
 from ._data import _data_matrix
 from ._matrix import spmatrix
-from ._typing import _ToShape2D
+from ._typing import _ToShape2D, _ToShapeND
 
 __all__ = ["dia_array", "dia_matrix", "isspmatrix_dia"]
 
@@ -20,7 +21,7 @@ type _Scalar = npc.number | np.bool
 
 type _ToMatrixPy[T] = Sequence[T] | Sequence[Sequence[T]]
 type _ToMatrix[ST: _Scalar] = _spbase[ST] | onp.CanArrayND[ST] | Sequence[onp.CanArrayND[ST]] | _ToMatrixPy[ST]
-type _ToData[ST: _Scalar] = tuple[onp.ArrayND[ST], onp.ArrayND[npc.integer]]
+type _ToData[ST: _Scalar] = tuple[onp.ArrayND[ST] | Sequence[onp.CanArray1D[ST]], onp.ToJustInt | onp.ToJustInt1D]
 
 _ScalarT_co = TypeVar("_ScalarT_co", bound=_Scalar, default=Any, covariant=True)
 
@@ -65,10 +66,31 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
     def __assoc_stacked_as__[ST: _Scalar](self, sctype: ST, /) -> coo_array[ST, tuple[int, int]]: ...
     @override
     @type_check_only
+    def __assoc_cs__(self, /) -> csr_array[_ScalarT_co]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_int64__(self, /) -> csr_array[np.int64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_float64__(self, /) -> csr_array[np.float64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_complex128__(self, /) -> csr_array[np.complex128]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_any__(self, /) -> csr_array[Any]: ...
+    @type_check_only
+    def __assoc_dia__(self, /) -> dia_array[_ScalarT_co]: ...
+    @type_check_only
+    def __assoc_dia_as_any__(self, /) -> dia_array[Any]: ...
+    @override
+    @type_check_only
     def __assoc_as_float32__(self, /) -> dia_array[np.float32]: ...
     @override
     @type_check_only
     def __assoc_as_float64__(self, /) -> dia_array[np.float64]: ...
+    @type_check_only
+    def __assoc_as_complex128__(self, /) -> dia_array[np.complex128]: ...
     @override
     @type_check_only
     def __assoc_as_any__(self, /) -> dia_array[Any]: ...
@@ -79,7 +101,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self,
         /,
         arg1: _ToMatrix[_ScalarT_co] | _ToData[_ScalarT_co],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: None = None,
         copy: bool = False,
         *,
@@ -90,7 +112,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.float64],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -101,7 +123,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.bool],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyBoolDType,
         copy: bool = False,
@@ -112,7 +134,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.int64],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyIntDType,
         copy: bool = False,
@@ -123,7 +145,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.complex128],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyComplex128DType,
         copy: bool = False,
@@ -134,7 +156,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self,
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
@@ -145,7 +167,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.bool],
         /,
         arg1: _ToMatrixPy[bool],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyBoolDType | None = None,
         copy: bool = False,
         *,
@@ -156,7 +178,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.int_],
         /,
         arg1: _ToMatrixPy[op.JustInt],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyIntDType | None = None,
         copy: bool = False,
         *,
@@ -167,7 +189,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.float64],
         /,
         arg1: _ToMatrixPy[op.JustFloat],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -178,7 +200,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self: dia_array[np.complex128],
         /,
         arg1: _ToMatrixPy[op.JustComplex],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyComplex128DType | None = None,
         copy: bool = False,
         *,
@@ -189,7 +211,7 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None,
+        shape: _ToShapeND | None,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
         *,
@@ -200,14 +222,14 @@ class dia_array(_dia_base[_ScalarT_co], sparray[_ScalarT_co, tuple[int, int]], G
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
         maxprint: int | None = None,
     ) -> None: ...
 
-class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT_co]):
+class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT_co]):  # type: ignore[misc]
     # NOTE: These four methods do not exist at runtime.
     # See the relevant comment in `sparse._base._spbase` for more information.
     @override
@@ -218,10 +240,31 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
     def __assoc_stacked_as__[ST: _Scalar](self, sctype: ST, /) -> coo_matrix[ST]: ...
     @override
     @type_check_only
+    def __assoc_cs__(self, /) -> csr_matrix[_ScalarT_co]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_int64__(self, /) -> csr_matrix[np.int64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_float64__(self, /) -> csr_matrix[np.float64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_complex128__(self, /) -> csr_matrix[np.complex128]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_any__(self, /) -> csr_matrix[Any]: ...
+    @type_check_only
+    def __assoc_dia__(self, /) -> dia_matrix[_ScalarT_co]: ...
+    @type_check_only
+    def __assoc_dia_as_any__(self, /) -> dia_matrix[Any]: ...
+    @override
+    @type_check_only
     def __assoc_as_float32__(self, /) -> dia_matrix[np.float32]: ...
     @override
     @type_check_only
     def __assoc_as_float64__(self, /) -> dia_matrix[np.float64]: ...
+    @type_check_only
+    def __assoc_as_complex128__(self, /) -> dia_matrix[np.complex128]: ...
     @override
     @type_check_only
     def __assoc_as_any__(self, /) -> dia_matrix[Any]: ...
@@ -232,7 +275,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self,
         /,
         arg1: _ToMatrix[_ScalarT_co] | _ToData[_ScalarT_co],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: None = None,
         copy: bool = False,
         *,
@@ -254,7 +297,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self: dia_matrix[np.bool],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyBoolDType,
         copy: bool = False,
@@ -265,7 +308,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self,
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
@@ -276,7 +319,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self: dia_matrix[np.bool],
         /,
         arg1: _ToMatrixPy[bool],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyBoolDType | None = None,
         copy: bool = False,
         *,
@@ -287,7 +330,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self: dia_matrix[np.int_],
         /,
         arg1: _ToMatrixPy[op.JustInt],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyIntDType | None = None,
         copy: bool = False,
         *,
@@ -298,7 +341,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self: dia_matrix[np.float64],
         /,
         arg1: _ToMatrixPy[op.JustFloat],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -309,7 +352,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self: dia_matrix[np.complex128],
         /,
         arg1: _ToMatrixPy[op.JustComplex],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyComplex128DType | None = None,
         copy: bool = False,
         *,
@@ -320,7 +363,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None,
+        shape: _ToShapeND | None,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
         *,
@@ -331,7 +374,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
@@ -342,7 +385,7 @@ class dia_matrix(_dia_base[_ScalarT_co], spmatrix[_ScalarT_co], Generic[_ScalarT
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: npt.DTypeLike | None = None,
         copy: bool = False,
         *,

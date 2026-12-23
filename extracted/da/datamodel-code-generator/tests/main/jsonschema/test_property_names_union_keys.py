@@ -13,7 +13,7 @@ from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
     _generated_model,
     assert_generated_model_json_validation,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -40,17 +40,16 @@ def test_property_names_root_model_union_keys(extra_args: list[str], output_file
     of a RootModel, the items of a list, a map in a map value and a member that names another RootModel. Frozen
     RootModels keep their class, which hashes.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_keys.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_keys.json",
+        "jsonschema",
+        extra_args,
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="property_names_root_model_union_keys",
-        model_name="Model",
+        "Model",
         valid_json=json.dumps({
             "direct": {"kg": 1, "x-a": 2},
             "limits": {"lb": 1, "x-b": 2},
@@ -72,17 +71,16 @@ def test_property_names_root_model_union_key_roots(extra_args: list[str], output
     A member whose root type is a union of RootModels is typed through each of them; a RootModel that its own root
     type names again, here through an array, keeps its class there.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_key_roots.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_key_roots.json",
+        "jsonschema",
+        extra_args,
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="property_names_root_model_union_key_roots",
-        model_name="Model",
+        "Model",
         valid_json='{"either": {"kg": 1, "e-a": 2, "long-key": 3}, "recursive": {"r1": 1}}',
         invalid_json='{"recursive": {"x": 1}}',
         expected_error_type="string_pattern_mismatch",
@@ -91,21 +89,21 @@ def test_property_names_root_model_union_key_roots(extra_args: list[str], output
 
 @pytest.mark.parametrize("output_model_type", ["pydantic_v2.dataclass", "typing.TypedDict", "dataclasses.dataclass"])
 def test_property_names_root_model_union_keys_output_models(output_file: Path, output_model_type: str) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_keys.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", output_model_type],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_keys.json",
+        "jsonschema",
+        ["--output-model-type", output_model_type],
         force_exec_validation=True,
     )
 
 
 def test_property_names_root_model_union_key_modules(output_dir: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_key_modules",
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_dir,
+        JSON_SCHEMA_DATA_PATH / "property_names_root_model_union_key_modules",
+        "jsonschema",
+        ["--output-model-type", "pydantic_v2.BaseModel"],
         force_exec_validation=True,
     )
 
@@ -182,12 +180,6 @@ def test_property_names_root_model_mixed_union_keys(extra_args: list[str], outpu
     that both a ``str`` and a uuid-format RootModel match parses as ``str``. With it the root types are written and
     that key parses as ``UUID`` from JSON.
     """
-    run_main_and_assert(
-        input_path=MIXED_KEYS,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
-        force_exec_validation=True,
-    )
+    run_main_case(output_file, MIXED_KEYS, "jsonschema", extra_args, force_exec_validation=True)
     with _generated_model(output_file, "property_names_root_model_mixed_union_keys", "Model") as model:
         assert_output(_key_verdicts(model), name="payloads")

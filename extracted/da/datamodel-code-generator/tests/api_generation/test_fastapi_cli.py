@@ -31,6 +31,7 @@ from scripts.build_docs_examples import read_with_newest_preset
 from tests.conftest import (
     assert_directory_content,
     assert_output,
+    capture_warnings,
     freeze_time,
 )
 from tests.data.python.custom_formatters.shift_frozen_time import CodeFormatter
@@ -39,6 +40,7 @@ from tests.main.conftest import (
     InputFileTypeLiteral,
     run_generate_and_assert,
     run_main_and_assert,
+    run_main_case,
     run_main_with_args,
     run_main_with_system_exit,
 )
@@ -153,66 +155,55 @@ def test_fastapi_cli_generate(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(),
-        copy_files=_inputs(tmp_path),
-        name="model",
+    run_main_case(
+        Path("models.py"), Path("pets.yaml"), "openapi", _server(), copy_files=_inputs(tmp_path), name="model"
     )
     assert_output(capsys.readouterr().err, name="notice")
     assert_directory_content(tmp_path / "server", name="server")
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--check"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--check"),
         capsys=capsys,
         assert_no_stderr=True,
         name="model",
     )
     monkeypatch.chdir(tmp_path / "server")
-    run_main_and_assert(
-        input_path=tmp_path / "pets.yaml",
-        output_path=tmp_path / "models.py",
-        input_file_type="openapi",
-        extra_args=_server("--check", output=str(tmp_path / "server")),
+    run_main_case(
+        tmp_path / "models.py",
+        tmp_path / "pets.yaml",
+        "openapi",
+        _server("--check", output=str(tmp_path / "server")),
         capsys=capsys,
         assert_no_stderr=True,
         name="model",
     )
     monkeypatch.chdir(tmp_path)
     (tmp_path / "models.py").write_text("# edited\n", encoding="utf-8")
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--check"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--check"),
         expected_exit=Exit.DIFF,
         capsys=capsys,
         derived_stdout=True,
         assert_no_stderr=True,
     )
     (tmp_path / "server" / "README.md").unlink()
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--check"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--check"),
         expected_exit=Exit.DIFF,
         capsys=capsys,
         derived_stdout=True,
         assert_no_stderr=True,
         name="missing",
     )
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(),
-        name="model",
-    )
+    run_main_case(Path("models.py"), Path("pets.yaml"), "openapi", _server(), name="model")
     assert_output(capsys.readouterr().err, name="regenerated")
     assert_directory_content(tmp_path / "server", name="server")
 
@@ -227,11 +218,11 @@ def test_fastapi_cli_model_dependencies(
     compared, not run: they import optional libraries that a test environment need not hold.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("contacts.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*MODEL_DEPENDENCIES[case_name]),
+    run_main_case(
+        Path("models.py"),
+        Path("contacts.yaml"),
+        "openapi",
+        _server(*MODEL_DEPENDENCIES[case_name]),
         copy_files=[(CLI / "model-dependencies.yaml", tmp_path / "contacts.yaml")],
         skip_code_validation=True,
     )
@@ -247,11 +238,11 @@ def test_fastapi_cli_request_response_discriminated_enum(
     with ``NotImplementedError`` (#5706); the marker names no schema, so the split reads nothing there.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--read-only-write-only-model-type", "request-response"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--read-only-write-only-model-type", "request-response"),
         copy_files=[(CLI / "request-response-discriminator.yaml", tmp_path / "pets.yaml")],
         capsys=capsys,
         skip_code_validation=True,
@@ -281,13 +272,8 @@ def test_fastapi_cli_check_read_only(
     server = case.get("server", "server")
     arguments = case.get("arguments", ())
     nested_package = bool(case.get("modular")) and bool({"model", "server"} & case.keys())
-    run_main_and_assert(
-        input_path=source,
-        input_file_type="openapi",
-        output_path=output,
-        extra_args=_server(*arguments, output=server),
-        skip_code_validation=nested_package,
-        name="model",
+    run_main_case(
+        output, source, "openapi", _server(*arguments, output=server), skip_code_validation=nested_package, name="model"
     )
     assert_output(capsys.readouterr().err, name="stderr")
     roots = [root for root in (tmp_path / server, tmp_path / output) if root.is_dir()]
@@ -295,13 +281,11 @@ def test_fastapi_cli_check_read_only(
     for directory in directories:
         directory.chmod(0o555)
     try:
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=output,
-            extra_args=_server(
-                "--check", *arguments, *(["--output-format", "json"] if structured else []), output=server
-            ),
+        run_main_case(
+            output,
+            source,
+            "openapi",
+            _server("--check", *arguments, *(["--output-format", "json"] if structured else []), output=server),
             capsys=capsys,
             assert_no_stderr=True,
             derived_stdout=True,
@@ -348,13 +332,8 @@ def test_fastapi_cli_check_outputs(
         shutil.copytree(CLI / "check-templates", tmp_path / "templates")
         options.extend(["--custom-template-dir", "templates"])
     if not case.get("fresh"):
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=output,
-            extra_args=_server(*options, output=server),
-            skip_code_validation=unvalidated,
-            name="model",
+        run_main_case(
+            output, source, "openapi", _server(*options, output=server), skip_code_validation=unvalidated, name="model"
         )
         assert_output(capsys.readouterr().err, name="notice")
     for name in case.get("remove", ()):
@@ -373,18 +352,17 @@ def test_fastapi_cli_check_outputs(
         (path := tmp_path / name).write_text(path.read_text(encoding=encoding), encoding=encoding, newline=newline)
     for name in case.get("binary", ()):
         (tmp_path / name).write_bytes((CLI / "non-text.dat").read_bytes())
-    with warnings.catch_warnings(record=True) as regenerated:
-        warnings.simplefilter("always", UserWarning)
+    with capture_warnings(UserWarning) as regenerated:
         if case.get("regenerate"):
-            run_main_and_assert(
-                input_path=source,
-                input_file_type="openapi",
-                output_path=output,
-                extra_args=_server(*options, *case.get("options", ()), output=server),
+            run_main_case(
+                output,
+                source,
+                "openapi",
+                _server(*options, *case.get("options", ()), output=server),
                 skip_code_validation=unvalidated,
                 name="regenerated",
             )
-            assert_output(capsys.readouterr().err, name="notice" if case.get("fresh") else "regenerated")
+            assert_output(capsys.readouterr().err, name="regenerated")
     assert_output("\n".join(f"{item.category.__name__}: {item.message}" for item in regenerated), name="warnings")
     before = {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
     if case.get("nested"):
@@ -395,11 +373,11 @@ def test_fastapi_cli_check_outputs(
     changed = case.get("changed", changed)
     with warnings.catch_warnings(record=True) as recorded:
         warnings.simplefilter("error", UserWarning)
-        run_main_and_assert(
-            input_path=base / source,
-            input_file_type="openapi",
-            output_path=base / output,
-            extra_args=_server(
+        run_main_case(
+            base / output,
+            base / source,
+            "openapi",
+            _server(
                 "--check",
                 *options,
                 *case.get("options", ()),
@@ -445,24 +423,17 @@ def test_fastapi_cli_generation_json(
         shutil.copytree(CLI / "check-templates", tmp_path / "templates")
         options.extend(["--custom-template-dir", "templates"])
     if case.get("repeat"):
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=model,
-            extra_args=_server("--encoding", encoding, output=str(server)),
-            name="initial",
-        )
+        run_main_case(model, source, "openapi", _server("--encoding", encoding, output=str(server)), name="initial")
         assert_output(capsys.readouterr().err, name="initial")
     for name, text in case.get("write", {}).items():
         (path := tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding=encoding)
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always", UserWarning)
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=model,
-            extra_args=_server(*options, *case.get("publish", ()), output=str(server)),
+    with capture_warnings(UserWarning) as recorded:
+        run_main_case(
+            model,
+            source,
+            "openapi",
+            _server(*options, *case.get("publish", ()), output=str(server)),
             skip_code_validation=unvalidated,
             name="model",
         )
@@ -477,13 +448,12 @@ def test_fastapi_cli_generation_json(
         if published in case.get("published", ()):
             assert_output((tmp_path / published).read_text(encoding="utf-8"), name=role)
     stale = case.get("stale")
-    with warnings.catch_warnings(record=True) as checked:
-        warnings.simplefilter("always", UserWarning)
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=model,
-            extra_args=_server("--check", *options, output=str(server)),
+    with capture_warnings(UserWarning) as checked:
+        run_main_case(
+            model,
+            source,
+            "openapi",
+            _server("--check", *options, output=str(server)),
             capsys=capsys,
             assert_no_stderr=True,
             expected_exit=Exit.DIFF if stale else Exit.OK,
@@ -505,11 +475,11 @@ def test_fastapi_cli_generation_json(
                 shutil.rmtree(path)
             else:
                 path.unlink()
-        run_main_and_assert(
-            input_path=source,
-            input_file_type="openapi",
-            output_path=model,
-            extra_args=_server("--check", *options, output=str(server)),
+        run_main_case(
+            model,
+            source,
+            "openapi",
+            _server("--check", *options, output=str(server)),
             expected_exit=Exit.DIFF,
             skip_code_validation=unvalidated,
         )
@@ -530,11 +500,11 @@ def test_fastapi_cli_pyproject(
 
 def test_fastapi_cli_ignore_pyproject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*OPTIONS, "--ignore-pyproject"],
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        [*OPTIONS, "--ignore-pyproject"],
         copy_files=_inputs(tmp_path, "pyproject-server.toml"),
         file_should_not_exist=tmp_path / "server",
     )
@@ -547,11 +517,11 @@ def test_fastapi_cli_unselected_pyproject(tmp_path: Path, monkeypatch: pytest.Mo
         (CLI / "pyproject-configured.toml").read_text(encoding="utf-8").replace('generate-server = "fastapi"\n', ""),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=OPTIONS,
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        OPTIONS,
         copy_files=_inputs(tmp_path),
         file_should_not_exist=tmp_path / "server",
     )
@@ -674,13 +644,7 @@ def test_fastapi_cli_lockfile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*options),
-        copy_files=_inputs(tmp_path),
-    )
+    run_main_case(Path("models.py"), Path("pets.yaml"), "openapi", _server(*options), copy_files=_inputs(tmp_path))
     assert_output((tmp_path / lockfile).read_text(encoding="utf-8"), name="remote_lock_empty")
 
 
@@ -689,11 +653,11 @@ def test_fastapi_cli_include_paths(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     include = ["--openapi-include-paths", "/pets*"]
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*include, output="service"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*include, output="service"),
         copy_files=_inputs(tmp_path),
         file_should_not_exist=tmp_path / "server",
     )
@@ -701,11 +665,11 @@ def test_fastapi_cli_include_paths(
     assert_output(
         "\n".join(sorted(path.name for path in (tmp_path / "service" / "routers").iterdir())) + "\n",
     )
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--check", *include, output="service"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--check", *include, output="service"),
         capsys=capsys,
         assert_no_stderr=True,
     )
@@ -778,11 +742,11 @@ def test_fastapi_cli_stdin(tmp_path: Path, capsys: pytest.CaptureFixture[str], m
 def test_fastapi_cli_usage(
     arguments: list[str], message: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    run_main_and_assert(
-        input_path=SOURCE / "pets.yaml",
-        output_path=tmp_path / "models.py",
-        input_file_type="openapi",
-        extra_args=arguments,
+    run_main_case(
+        tmp_path / "models.py",
+        SOURCE / "pets.yaml",
+        "openapi",
+        arguments,
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=f"Error: {message}\n",
@@ -798,11 +762,11 @@ def test_fastapi_cli_usage(
 def test_fastapi_cli_input_file_type(
     input_file_type: InputFileTypeLiteral | None, given: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    run_main_and_assert(
-        input_path=tmp_path / "missing.yaml",
-        output_path=tmp_path / "models.py",
-        input_file_type=input_file_type,
-        extra_args=_server(),
+    run_main_case(
+        tmp_path / "models.py",
+        tmp_path / "missing.yaml",
+        input_file_type,
+        _server(),
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=f"Error: --generate-server requires --input-file-type openapi, not {given}\n",
@@ -858,11 +822,11 @@ def test_fastapi_cli_invalid_unselected_pyproject(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=OPTIONS,
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        OPTIONS,
         copy_files=_inputs(tmp_path, "pyproject-bogus.toml"),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -875,11 +839,11 @@ def test_fastapi_cli_information(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=SOURCE / "pets.yaml",
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*SERVER, "--list-experimental"],
+    run_main_case(
+        Path("models.py"),
+        SOURCE / "pets.yaml",
+        "openapi",
+        [*SERVER, "--list-experimental"],
         capsys=capsys,
         derived_stdout=True,
         file_should_not_exist=[tmp_path / "models.py", tmp_path / "server"],
@@ -897,11 +861,11 @@ def test_fastapi_cli_models_as_given(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     with freeze_time(TIMESTAMP):
-        run_main_and_assert(
-            input_path=Path("pets.yaml"),
-            output_path=Path("models.py"),
-            input_file_type="openapi",
-            extra_args=[*MODEL_OPTIONS, *options, *server],
+        run_main_case(
+            Path("models.py"),
+            Path("pets.yaml"),
+            "openapi",
+            [*MODEL_OPTIONS, *options, *server],
             copy_files=_inputs(tmp_path),
         )
 
@@ -974,11 +938,11 @@ def test_fastapi_cli_output_options(options: list[str], tmp_path: Path, monkeypa
     Ruff reads only UTF-8, so the server files are formatted whatever encoding they are written in.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*options),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*options),
         copy_files=_inputs(tmp_path),
         skip_code_validation="--encoding" in options,
         transform=lambda text: text.replace(f"#   version:   {get_version()}", "#   version:   0.0.0"),
@@ -1001,11 +965,11 @@ def test_fastapi_cli_api_scope_required(
     scopes: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*PYTHON, *BACKEND, *FORMATTERS, "--disable-timestamp", *scopes, *SERVER],
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        [*PYTHON, *BACKEND, *FORMATTERS, "--disable-timestamp", *scopes, *SERVER],
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1018,11 +982,11 @@ def test_fastapi_cli_strict_date_time_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*PYTHON, *BACKEND, *FORMATTERS, "--disable-timestamp", "--strict-types", "datetime", *SERVER],
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        [*PYTHON, *BACKEND, *FORMATTERS, "--disable-timestamp", "--strict-types", "datetime", *SERVER],
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1056,11 +1020,11 @@ def test_fastapi_cli_model_option_errors(
     options: list[str], stderr: str, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*options),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*options),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1073,12 +1037,8 @@ def test_fastapi_cli_model_option_warning(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--reuse-scope", "tree"),
-        copy_files=_inputs(tmp_path),
+    run_main_case(
+        Path("models.py"), Path("pets.yaml"), "openapi", _server("--reuse-scope", "tree"), copy_files=_inputs(tmp_path)
     )
     stderr = capsys.readouterr().err
     notice = stderr.removeprefix("Warning: --reuse-scope=tree has no effect without --reuse-model\n")
@@ -1095,8 +1055,7 @@ def test_fastapi_cli_model_option_warning(
 def test_fastapi_cli_disable_warnings(options: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     _copy(tmp_path)
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always", FutureWarning)
+    with capture_warnings(FutureWarning) as recorded:
         run_main_with_args(
             [
                 *("--input", "pets.yaml", "--input-file-type", "openapi", "--output", "models.py"),
@@ -1133,11 +1092,11 @@ def test_fastapi_cli_target_python(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*SCOPES, *BACKEND, *FORMATTERS, "--disable-timestamp", *SERVER, *arguments],
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        [*SCOPES, *BACKEND, *FORMATTERS, "--disable-timestamp", *SERVER, *arguments],
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1162,11 +1121,11 @@ def test_fastapi_cli_target_pydantic(
     arguments: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1198,11 +1157,11 @@ def test_fastapi_cli_missing_sentinel_target(
     older than the sentinel's own minimum gets the same message, so that one change fixes the run.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--use-missing-sentinel", *arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--use-missing-sentinel", *arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1227,11 +1186,11 @@ def test_fastapi_cli_dataclass_missing_sentinel(
     (tmp_path / "pyproject.toml").write_text(
         "[tool.datamodel-codegen]\nuse-missing-sentinel = false\n", encoding="utf-8"
     )
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--output-model-type", "pydantic_v2.dataclass", *arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--output-model-type", "pydantic_v2.dataclass", *arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1245,11 +1204,11 @@ def test_fastapi_cli_dataclass_missing_sentinel(
 
 def test_fastapi_cli_target_python_pyproject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*SCOPES, *BACKEND, *FORMATTERS, "--disable-timestamp", *SERVER],
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        [*SCOPES, *BACKEND, *FORMATTERS, "--disable-timestamp", *SERVER],
         copy_files=_inputs(tmp_path, "pyproject-target.toml"),
     )
 
@@ -1284,11 +1243,11 @@ def test_fastapi_cli_conflicts(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     root = tmp_path.resolve()
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=_inputs(tmp_path, "pyproject-target.toml"),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -1328,11 +1287,11 @@ def test_fastapi_cli_input_diff(
     _copy(tmp_path)
     for name in ("pets-baseline.yaml", "pets-form-baseline.yaml"):
         shutil.copy2(CLI / name, tmp_path / name)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--diff-against", baseline, *(["--output-format", "json"] if structured else [])),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--diff-against", baseline, *(["--output-format", "json"] if structured else [])),
         expected_exit=expected_exit,
         capsys=capsys,
         assert_no_stderr=True,
@@ -1348,13 +1307,12 @@ def test_fastapi_cli_input_diff_model_name_map_warnings(
     monkeypatch.chdir(tmp_path)
     _copy(tmp_path)
     shutil.copy2(CLI / "pets-baseline.yaml", tmp_path / "pets-baseline.yaml")
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always")
-        run_main_and_assert(
-            input_path=Path("pets.yaml"),
-            output_path=Path("models.py"),
-            input_file_type="openapi",
-            extra_args=_server("--diff-against", "pets-baseline.yaml", "--model-name-map", '{"Nope": "Unused"}'),
+    with capture_warnings() as recorded:
+        run_main_case(
+            Path("models.py"),
+            Path("pets.yaml"),
+            "openapi",
+            _server("--diff-against", "pets-baseline.yaml", "--model-name-map", '{"Nope": "Unused"}'),
             expected_exit=Exit.DIFF,
             capsys=capsys,
             assert_no_stderr=True,
@@ -1398,11 +1356,11 @@ def test_fastapi_cli_models_package_onto_a_file(
     monkeypatch.chdir(tmp_path)
     (tmp_path / "models").write_text("kept = 1\n", encoding="utf-8")
     compares = bool(option) and option[0] == "--diff-against"
-    run_main_and_assert(
-        input_path=CLI / "layout-clash.yaml",
-        output_path=Path("models"),
-        input_file_type="openapi",
-        extra_args=_server(*option),
+    run_main_case(
+        Path("models"),
+        CLI / "layout-clash.yaml",
+        "openapi",
+        _server(*option),
         expected_exit=Exit.OK if compares else Exit.ERROR,
         capsys=capsys,
         expected_stderr=None if compares else "Error: Modular references require an output directory, not a file\n",
@@ -1429,11 +1387,11 @@ def test_fastapi_cli_layout_errors(
     monkeypatch.chdir(tmp_path)
     source = case.get("input", "pets.yaml")
     shutil.copy2((CLI if "input" in case else SOURCE) / source, tmp_path / source)
-    run_main_and_assert(
-        input_path=Path(source),
-        output_path=Path(case["output"]),
-        input_file_type="openapi",
-        extra_args=_server(*case["arguments"], output=case.get("server", "server")),
+    run_main_case(
+        Path(case["output"]),
+        Path(source),
+        "openapi",
+        _server(*case["arguments"], output=case.get("server", "server")),
         expected_exit=Exit.ERROR,
         output_should_not_exist=True,
     )
@@ -1445,11 +1403,11 @@ def test_fastapi_cli_model_and_form_dependencies(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("contacts.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--use-pendulum"),
+    run_main_case(
+        Path("models.py"),
+        Path("contacts.yaml"),
+        "openapi",
+        _server("--use-pendulum"),
         copy_files=[(SOURCE / "install" / "contacts.yaml", tmp_path / "contacts.yaml")],
         skip_code_validation=True,
     )
@@ -1471,11 +1429,11 @@ def test_fastapi_cli_pydantic_dependency(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("contacts.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("contacts.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=[(SOURCE / "install" / "contacts.yaml", tmp_path / "contacts.yaml")],
         skip_code_validation=True,
     )
@@ -1500,11 +1458,11 @@ def test_fastapi_cli_missing_sentinel_models_as_given(
     server: list[str], options: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("contacts.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*OPTIONS, *MISSING, *options, *server],
+    run_main_case(
+        Path("models.py"),
+        Path("contacts.yaml"),
+        "openapi",
+        [*OPTIONS, *MISSING, *options, *server],
         copy_files=[(SOURCE / "install" / "contacts.yaml", tmp_path / "contacts.yaml")],
         skip_code_validation=True,
     )
@@ -1587,8 +1545,7 @@ def test_fastapi_cli_naming_hint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     shutil.copy2(DATA / "recommend_options" / "naming_hint.yaml", tmp_path / "naming_hint.yaml")
     lines = []
     for run, options in (("generate", []), ("check", ["--check"])):
-        with warnings.catch_warnings(record=True) as recorded:
-            warnings.simplefilter("always", NamingHintWarning)
+        with capture_warnings(NamingHintWarning) as recorded:
             run_main_with_args(["--input", "naming_hint.yaml", *DOC_OPTIONS, *options])
         lines.append(f"# {run} run")
         lines.extend(
@@ -1643,8 +1600,7 @@ def test_fastapi_cli_shadowed_modules(
         ("unchanged", [], Exit.OK),
         ("check", ["--check"], check),
     ):
-        with warnings.catch_warnings(record=True) as recorded:
-            warnings.simplefilter("always", UserWarning)
+        with capture_warnings(UserWarning) as recorded:
             run_main_with_args([*arguments, *options], expected_exit=expected_exit)
         lines.append(f"# {run} run")
         lines.extend(
@@ -1675,8 +1631,7 @@ def test_fastapi_cli_jobs_json(
     with (tmp_path / "server" / "services.py").open("a", encoding="utf-8") as services:
         services.write("# edited\n")
     (tmp_path / "server" / "README.md").unlink()
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always", UserWarning)
+    with capture_warnings(UserWarning) as recorded:
         run_main_with_args(["--all-jobs", "--check", "--output-format", "json"], expected_exit=Exit.DIFF)
         checked = capsys.readouterr()
         lines.append(f"check warnings {len(recorded)}; stderr {checked.err!r}")
@@ -2180,11 +2135,11 @@ def test_fastapi_cli_config_errors(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "metadata").mkdir()
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -2246,11 +2201,11 @@ def test_fastapi_cli_config_values(form: str, tmp_path: Path, monkeypatch: pytes
             monkeypatch.chdir(elsewhere)
             generate(tmp_path / "pets.yaml", config=load_pyproject_config(tmp_path, overrides=models))
         case _:
-            run_main_and_assert(
-                input_path=Path("pets.yaml"),
-                output_path=Path("models.py"),
-                input_file_type="openapi",
-                extra_args=[
+            run_main_case(
+                Path("models.py"),
+                Path("pets.yaml"),
+                "openapi",
+                [
                     *OPTIONS,
                     "--custom-template-dir",
                     "templates",
@@ -2328,11 +2283,11 @@ def test_fastapi_cli_json_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -2345,11 +2300,11 @@ def test_fastapi_cli_pyproject_json_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(),
         copy_files=_inputs(tmp_path, "pyproject-invalid.toml"),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -2395,11 +2350,11 @@ def test_fastapi_cli_setting_errors(
     """
     monkeypatch.chdir(tmp_path)
     shutil.copytree(CLI / "json-files", tmp_path / "api")
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server(*arguments),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server(*arguments),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         output_should_not_exist=True,
@@ -2643,11 +2598,11 @@ def test_fastapi_cli_options(
     arguments: list[str], generated: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("options.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=[*OPTIONS, *SERVER, *arguments],
+    run_main_case(
+        Path("models.py"),
+        Path("options.yaml"),
+        "openapi",
+        [*OPTIONS, *SERVER, *arguments],
         copy_files=[(CLI / "options.yaml", tmp_path / "options.yaml")],
     )
     assert_output((tmp_path / "server" / generated).read_text(encoding="utf-8"), name="server", suffix=".py")
@@ -2661,11 +2616,11 @@ def test_fastapi_cli_failures(
     The traceback of the unexpected failure ends with a blank line, as the model CLI prints it.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("broken.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--strict-refs"),
+    run_main_case(
+        Path("models.py"),
+        Path("broken.yaml"),
+        "openapi",
+        _server("--strict-refs"),
         copy_files=[(SOURCE / "unresolved-ref.yaml", tmp_path / "broken.yaml")],
         expected_exit=Exit.ERROR,
         output_should_not_exist=True,
@@ -2674,11 +2629,11 @@ def test_fastapi_cli_failures(
     assert_output(captured.err, name="stderr")
     assert_output(captured.out, name="stdout")
 
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--custom-formatters", "tests.data.python.custom_formatters.stop"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--custom-formatters", "tests.data.python.custom_formatters.stop"),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,
@@ -2736,11 +2691,11 @@ def test_fastapi_cli_model_error_context(
         case _:
             (tmp_path / "occupied").write_text("occupied\n", encoding="utf-8")
             output = Path("occupied/models.py")
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=output,
-        input_file_type="openapi",
-        extra_args=_server(*options, *(["--output-format", "json"] if structured else [])),
+    run_main_case(
+        output,
+        Path("pets.yaml"),
+        "openapi",
+        _server(*options, *(["--output-format", "json"] if structured else [])),
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=stderr if case.startswith("class-name") else None,
@@ -2947,11 +2902,11 @@ def test_fastapi_cli_implied_sentinel_target(
     The message says that the target set the sentinel, which the command did not give.
     """
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=Path("pets.yaml"),
-        output_path=Path("models.py"),
-        input_file_type="openapi",
-        extra_args=_server("--output-model-type", "pydantic_v2.dataclass", "--target-pydantic-version", "2.11"),
+    run_main_case(
+        Path("models.py"),
+        Path("pets.yaml"),
+        "openapi",
+        _server("--output-model-type", "pydantic_v2.dataclass", "--target-pydantic-version", "2.11"),
         copy_files=_inputs(tmp_path),
         expected_exit=Exit.ERROR,
         capsys=capsys,

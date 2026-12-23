@@ -27,7 +27,15 @@ from datamodel_code_generator.__main__ import Exit
 from datamodel_code_generator.config import GenerateConfig
 from datamodel_code_generator.dynamic import generate_dynamic_models, generate_dynamic_module
 from tests.conftest import assert_output
-from tests.main.conftest import DATA_PATH, JSON_SCHEMA_DATA_PATH, run_main_and_assert, run_main_with_args
+from tests.main.conftest import (
+    BUILTIN_ARGS,
+    DATA_PATH,
+    JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
+    run_main_case,
+    run_main_with_args,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,11 +72,11 @@ def test_cli_preset_error_before_delimiter_error(
     tmp_path: Path, output_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=PERSON,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
+        run_main_case(
+            output_file,
+            PERSON,
+            "jsonschema",
+            [
                 "--preset",
                 "standard-py312-20260619",
                 "--target-python-version",
@@ -95,11 +103,11 @@ def test_cli_config_validation_before_preset_error(
 ) -> None:
     (tmp_path / "header.txt").write_text("# header\n", encoding="utf-8")
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=PERSON,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
+        run_main_case(
+            output_file,
+            PERSON,
+            "jsonschema",
+            [
                 "--preset",
                 "standard-py312-20260619",
                 "--target-python-version",
@@ -119,11 +127,11 @@ def test_cli_pyproject_read_error_before_validator_error(
     (tmp_path / "pyproject.toml").write_text("[tool.datamodel-codegen]\ndisable-timestamp = true\n", encoding="utf-8")
     (tmp_path / "header.txt").write_text("# header\n", encoding="utf-8")
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=PERSON,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
+        run_main_case(
+            output_file,
+            PERSON,
+            "jsonschema",
+            [
                 "--profile",
                 "missing",
                 "--custom-file-header",
@@ -142,18 +150,11 @@ def test_cli_use_annotated_deprecation_reuse_scope_warning_and_collapse_refusal(
     tmp_path: Path, output_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=PERSON,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--output-model-type",
-                "pydantic_v2.BaseModel",
-                "--reuse-scope",
-                "tree",
-                "--collapse-root-models-name-strategy",
-                "child",
-            ],
+        run_main_case(
+            output_file,
+            PERSON,
+            "jsonschema",
+            [*PYDANTIC_V2_ARGS, "--reuse-scope", "tree", "--collapse-root-models-name-strategy", "child"],
             expected_exit=Exit.ERROR,
             output_should_not_exist=True,
         )
@@ -165,13 +166,12 @@ def test_cli_run_option_refusal_before_generate_sentinel_refusal(
     tmp_path: Path, output_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=PERSON,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--output-model-type",
-                "pydantic_v2.BaseModel",
+        run_main_case(
+            output_file,
+            PERSON,
+            "jsonschema",
+            [
+                *PYDANTIC_V2_ARGS,
                 "--use-annotated",
                 "--use-missing-sentinel",
                 "--target-pydantic-version",
@@ -262,7 +262,7 @@ collapse-root-models-name-strategy = "child"
         encoding="utf-8",
     )
     with chdir(tmp_path):
-        exit_code = run_main_with_args(["--all-jobs", "--formatters", "builtin"], expected_exit=Exit.ERROR)
+        exit_code = run_main_with_args(["--all-jobs", *BUILTIN_ARGS], expected_exit=Exit.ERROR)
     assert_output(_seen(capsys, exit_code) + _written(tmp_path))
 
 
@@ -387,7 +387,7 @@ target-python-version = "3.10"
         encoding="utf-8",
     )
     with chdir(tmp_path):
-        exit_code = run_main_with_args(["--all-jobs", "--formatters", "builtin", *arguments], expected_exit=Exit.ERROR)
+        exit_code = run_main_with_args(["--all-jobs", *BUILTIN_ARGS, *arguments], expected_exit=Exit.ERROR)
     assert_output(_seen(capsys, exit_code) + _written(tmp_path))
 
 
@@ -409,7 +409,7 @@ target-python-version = "3.10"
         encoding="utf-8",
     )
     with chdir(tmp_path):
-        exit_code = run_main_with_args(["--all-jobs", "--formatters", "builtin"], expected_exit=Exit.ERROR)
+        exit_code = run_main_with_args(["--all-jobs", *BUILTIN_ARGS], expected_exit=Exit.ERROR)
     assert_output(_seen(capsys, exit_code) + _written(tmp_path))
 
 
@@ -491,11 +491,8 @@ def test_cli_target_use_annotated_deprecation_before_implied_settings_notice(
                 "models.py",
                 "--input-file-type",
                 "openapi",
-                "--output-model-type",
-                "pydantic_v2.BaseModel",
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
+                *PYDANTIC_V2_ARGS,
+                *NO_TS_BUILTIN_ARGS,
                 "--server-package",
                 "server",
                 "--server-model-package",
@@ -675,12 +672,42 @@ def test_cli_target_warns_once_of_an_option_turned_off_that_a_preset_turns_on(
         pytest.param(
             {"formatters": ["builtin"], "use_annotated": True, "field_constraints": False}, id="field-constraints"
         ),
+        pytest.param(
+            {
+                "formatters": ["builtin"],
+                "read_allof_sites_by_their_schema": True,
+                "intersect_allof_keywords": False,
+                "read_one_member_combinators_as_their_member": False,
+            },
+            id="several-of-one-option",
+        ),
+        pytest.param(
+            {
+                "preset": "standard-py312-20261222",
+                "read_allof_sites_by_their_schema": True,
+                "keep_allof_member_annotations": False,
+            },
+            id="option-the-preset-sets-too",
+        ),
+        pytest.param(
+            {
+                "preset": "standard-py312-20261222",
+                "read_allof_sites_by_their_schema": True,
+                "intersect_allof_keywords": False,
+            },
+            id="one-of-several-options",
+        ),
     ],
 )
 def test_api_warns_of_an_option_turned_off_that_another_option_turns_on(
     options: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """An option that generate() is given as False meets an option, or a preset, that turns it on (#6850)."""
+    """An option that generate() is given as False meets an option, or a preset, that turns it on (#6850).
+
+    ``--read-allof-sites-by-their-schema`` turns on several options, ``--intersect-allof-keywords`` among them, which
+    ``--intersect-combined-schema-keywords``, which the preset sets, turns on too: each warning names the options that
+    turn it on and the arguments that turn them off.
+    """
     code = generate(
         REF_WITH_SIBLING,
         input_file_type="jsonschema",
@@ -809,12 +836,11 @@ def test_read_implied_options_from_merged_values(*, option: bool, tmp_path: Path
     """
     (tmp_path / "pyproject.toml").write_text(ANNOTATED_TABLE, encoding="utf-8")
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=INTEGER_MAXIMUM,
-            output_path=tmp_path / "model.py",
-            input_file_type="jsonschema",
-            extra_args=[*PYDANTIC, "--disable-timestamp", *BUILTIN, "--no-use-annotated"]
-            + ([MERGED_VALUES] if option else []),
+        run_main_case(
+            tmp_path / "model.py",
+            INTEGER_MAXIMUM,
+            "jsonschema",
+            [*PYDANTIC, "--disable-timestamp", *BUILTIN, "--no-use-annotated"] + ([MERGED_VALUES] if option else []),
         )
 
 

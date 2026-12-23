@@ -899,6 +899,31 @@ fn trajectory_typed_api_specific_variants_fail_closed() {
     }
 }
 
+#[test]
+fn trajectory_preserves_anthropic_context_window_stop_reason() {
+    let response: nemo_relay_types::codec::response::AnnotatedLlmResponse =
+        serde_json::from_value(json!({
+            "finish_reason": "length",
+            "api_specific": {
+                "api": "anthropic_messages",
+                "object_type": "message",
+                "role": "assistant",
+                "stop_reason": "model_context_window_exceeded",
+                "content_blocks": []
+            }
+        }))
+        .unwrap();
+    let sanitized = trajectory_sanitizer()
+        .sanitize_annotated_response(response)
+        .unwrap();
+    let value = serde_json::to_value(&sanitized).unwrap();
+    assert_eq!(value["finish_reason"], "length");
+    assert_eq!(
+        value["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+}
+
 #[tokio::test]
 async fn trajectory_event_profile_preserves_provider_and_marks_identifiers() {
     let request: AnnotatedLlmRequest = serde_json::from_value(json!({
@@ -1297,6 +1322,74 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
     assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
 
     deregister_subscriber("pii-trajectory-active-codec-surface").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[tokio::test]
+async fn trajectory_llm_end_event_keeps_anthropic_context_window_stop_reason() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    test_initialize_plugin_host_exact(plugin_config(json!({
+        "codec": "anthropic_messages",
+        "mode": "builtin",
+        "builtin": {"preset": "trajectory_context"}
+    })))
+    .await
+    .unwrap();
+    let events = capture_events("pii-trajectory-anthropic-context-window");
+    let response = json!({
+        "id": "msg_context_window",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-5",
+        "content": [{"type": "text", "text": "SECRET partial answer"}],
+        "stop_reason": "model_context_window_exceeded",
+        "stop_sequence": null,
+        "usage": {"input_tokens": 12, "output_tokens": 4}
+    });
+
+    let result = llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("anthropic")
+            .request(LlmRequest {
+                headers: serde_json::Map::new(),
+                content: json!({
+                    "model": "claude-sonnet-4-5",
+                    "max_tokens": 64,
+                    "messages": [{"role": "user", "content": "hello"}]
+                }),
+            })
+            .func(noop_openai_chat_exec_fn(response.clone()))
+            .codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .response_codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(result, response);
+    let captured = captured_events_snapshot(&events);
+    assert_eq!(captured.len(), 2);
+    assert_eq!(
+        captured[1].output().unwrap()["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    let annotated =
+        serde_json::to_value(captured[1].annotated_response().unwrap().as_ref()).unwrap();
+    assert_eq!(annotated["finish_reason"], "length");
+    assert_eq!(
+        annotated["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+
+    deregister_subscriber("pii-trajectory-anthropic-context-window").unwrap();
     test_close_plugin_host().unwrap();
 }
 
@@ -5186,6 +5279,49 @@ async fn trajectory_preset_sanitizes_stream_finalization_without_changing_client
 }
 
 #[tokio::test]
+async fn normalized_chat_stream_redaction_keeps_custom_and_function_arguments_in_their_slots() {
+    use nemo_relay_codecs::openai_chat::OpenAIChatStreamingCodec;
+    use nemo_relay_types::codec::streaming::StreamingCodec;
+
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            pattern: Some("SECRET".into()),
+            replacement: Some("safe".into()),
+            target_path_globs: vec!["/tool_calls/*/arguments/**".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize = crate::builtin::targeted_response(Some(rule), None).unwrap();
+    for (input, query) in [("public", "SECRET"), ("SECRET", "public")] {
+        let codec = OpenAIChatStreamingCodec::new();
+        let mut collect = codec.collector();
+        let finalize = codec.finalizer();
+        collect(json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+            {"index": 0, "id": "a", "type": "custom", "custom": {"name": "exec", "input": input}},
+            {"index": 1, "id": "b", "type": "function", "function": {
+                "name": "lookup", "arguments": json!({"query": query}).to_string()
+            }}
+        ]}, "finish_reason": "tool_calls"}]}))
+        .unwrap();
+        let original = finalize();
+        let context =
+            LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(OpenAIChatCodec)));
+        let recorded = sanitize(original.clone(), context).await.unwrap();
+        let mut expected = original;
+        let calls = &mut expected["choices"][0]["message"]["tool_calls"];
+        if input == "SECRET" {
+            calls[0]["custom"]["input"] = json!("safe");
+        } else {
+            calls[1]["function"]["arguments"] = json!(r#"{"query":"safe"}"#);
+        }
+        assert_eq!(recorded, Some(expected));
+    }
+}
+
+#[tokio::test]
 async fn normalized_paths_use_the_active_codec_for_stream_finalization() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
@@ -6290,7 +6426,7 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     .unwrap();
 
     let events = capture_events("pii-redaction-credit-card-default-mask-events");
-    let credit_card = ["4111", "1111", "1111", "1234"].join(" ");
+    let credit_card = ["4111", "1111", "1111", "1111"].join(" ");
     let _handle = tool_call(
         ToolCallParams::builder()
             .name("notify")
@@ -6307,12 +6443,68 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     assert_eq!(
         captured_events[0].input(),
         Some(&json!({
-            "card": "**** **** **** 1234",
+            "card": "**** **** **** 1111",
             "keep": "unchanged"
         }))
     );
 
     deregister_subscriber("pii-redaction-credit-card-default-mask-events").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_skips_numbers_that_fail_luhn() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "codec": "openai_chat",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": false,
+        "builtin": {
+            "action": "redact",
+            "detector": "credit_card"
+        }
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-credit-card-luhn-events");
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let amex = ["3782", "822463", "10005"].join("-");
+    let _handle = tool_call(
+        ToolCallParams::builder()
+            .name("notify")
+            .args(json!({
+                "note": format!("card {card} expires 12/28"),
+                "amex": format!("amex {amex}, thanks"),
+                "created_at_ms": "1765843200000",
+                "time_unix_nano": "1765843200123456789",
+                "message_id": "1450129387612340225",
+                "order": "order 2026121700045812 has shipped"
+            }))
+            .build(),
+    )
+    .unwrap();
+
+    let captured_events = captured_events_snapshot(&events);
+    assert_eq!(captured_events.len(), 1);
+    assert_eq!(
+        captured_events[0].input(),
+        Some(&json!({
+            "note": "card [REDACTED] expires 12/28",
+            "amex": "amex [REDACTED], thanks",
+            "created_at_ms": "1765843200000",
+            "time_unix_nano": "1765843200123456789",
+            "message_id": "1450129387612340225",
+            "order": "order 2026121700045812 has shipped"
+        }))
+    );
+
+    deregister_subscriber("pii-redaction-credit-card-luhn-events").unwrap();
     test_close_plugin_host().unwrap();
 }
 
@@ -9303,4 +9495,78 @@ fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
 
     deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
     test_close_plugin_host().unwrap();
+}
+
+async fn responses_echo_redaction(echoed: bool) -> Json {
+    let mut assistant = json!({
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "SECRET reply", "annotations": []}]
+    });
+    if echoed {
+        // OpenAI SDKs and the docs' manual-history pattern append
+        // `response.output` items, which carry the item id and status.
+        let item = assistant.as_object_mut().unwrap();
+        item.insert("id".into(), json!("msg_123"));
+        item.insert("status".into(), json!("completed"));
+    }
+    let request = LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({
+            "model": "test-model",
+            "input": [
+                {"role": "user", "content": "SECRET question"},
+                assistant,
+                {"role": "user", "content": "next"}
+            ]
+        }),
+    };
+    let sanitize = chat_tool_argument_sanitizer(&["/messages/*/content/**"]);
+    sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIResponsesCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("request payload must be retained")
+    .content
+}
+
+#[tokio::test]
+async fn responses_content_redaction_covers_echoed_output_messages() {
+    for echoed in [false, true] {
+        let content = responses_echo_redaction(echoed).await;
+        let text = content.to_string();
+        assert!(!text.contains("SECRET"), "echoed={echoed}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_covers_sdk_echoed_assistant_messages() {
+    let arguments = json!({"customer": {"ids": {"ssn": "SECRET"}}}).to_string();
+    let mut request = chat_tool_argument_request(&[&arguments]);
+    // OpenAI SDKs echo the response message's empty fields when a client
+    // appends `completion.choices[0].message` to the history.
+    let message = request.content["messages"][0].as_object_mut().unwrap();
+    message.insert("refusal".into(), Json::Null);
+    message.insert("annotations".into(), json!([]));
+    let sanitize = chat_tool_argument_sanitizer(&[
+        "/messages/*/tool_calls/*/function/arguments/customer/ids/ssn",
+    ]);
+
+    let sanitized = sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("valid structured arguments must retain the request payload");
+
+    let arguments = sanitized.content["messages"][0]["tool_calls"][0]["function"]["arguments"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Json>(arguments).unwrap(),
+        json!({"customer": {"ids": {"ssn": "[REDACTED]"}}})
+    );
 }

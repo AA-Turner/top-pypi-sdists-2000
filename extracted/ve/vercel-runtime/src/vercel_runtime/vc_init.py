@@ -25,6 +25,7 @@ from vercel_runtime import (
     deadline,
     init_log_buffer,
     runtime_install,
+    telemetry,
 )
 from vercel_runtime.cache import (
     SC_HEADERS_ALWAYS_STRIP,
@@ -443,6 +444,7 @@ def _send_server_started(http_port: int) -> None:
 if _ipc_sock is not None:
     setup_logging(send_message, storage)
     custom_metrics.configure(send_message, storage)
+    telemetry.configure(send_message, storage)
 
 
 # Runtime dependency installation for large Lambda functions
@@ -637,6 +639,8 @@ class ASGIMiddleware:
         new_headers: list[tuple[bytes, bytes]] = []
         invocation_id = "0"
         request_id = 0
+        trace_id: str | None = None
+        span_id: str | None = None
         deadline_value: str | None = None
         internal_oidc_token: str | None = None
         sc_pairs: list[tuple[bytes, bytes]] = []
@@ -653,10 +657,11 @@ class ASGIMiddleware:
             if key == "x-vercel-internal-request-id":
                 request_id = int(val) if val.isdigit() else 0
                 continue
-            if key in (
-                "x-vercel-internal-span-id",
-                "x-vercel-internal-trace-id",
-            ):
+            if key == telemetry.TRACE_ID_HEADER:
+                trace_id = val
+                continue
+            if key == telemetry.SPAN_ID_HEADER:
+                span_id = val
                 continue
             if key == deadline.INTERNAL_DEADLINE_HEADER:
                 deadline_value = val
@@ -707,6 +712,7 @@ class ASGIMiddleware:
             {
                 "invocationId": invocation_id,
                 "requestId": request_id,
+                **telemetry.root_span_fields(trace_id, span_id),
             }
         )
         deadline_token = deadline.set_deadline(deadline_value)
@@ -941,10 +947,14 @@ class BaseHandler(BaseHTTPRequestHandler):
         request_id = int(raw_request_id) if raw_request_id.isdigit() else 0
         self._vc_invocation_id = invocation_id
         self._vc_request_id = request_id
+        root_span_fields = telemetry.root_span_fields(
+            self.headers.get(telemetry.TRACE_ID_HEADER),
+            self.headers.get(telemetry.SPAN_ID_HEADER),
+        )
         del self.headers["x-vercel-internal-invocation-id"]
         del self.headers["x-vercel-internal-request-id"]
-        del self.headers["x-vercel-internal-span-id"]
-        del self.headers["x-vercel-internal-trace-id"]
+        del self.headers[telemetry.SPAN_ID_HEADER]
+        del self.headers[telemetry.TRACE_ID_HEADER]
         deadline_value = self.headers.get(deadline.INTERNAL_DEADLINE_HEADER)
         with contextlib.suppress(Exception):
             del self.headers[deadline.INTERNAL_DEADLINE_HEADER]
@@ -993,6 +1003,7 @@ class BaseHandler(BaseHTTPRequestHandler):
             {
                 "invocationId": invocation_id,
                 "requestId": request_id,
+                **root_span_fields,
             }
         )
         deadline_token = deadline.set_deadline(deadline_value)

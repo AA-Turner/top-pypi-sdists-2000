@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.main.conftest import OPEN_API_DATA_PATH, assert_generated_model_json_validation, run_main_and_assert
+from tests.main.conftest import (
+    OPEN_API_DATA_PATH,
+    PYDANTIC_V2_ARGS,
+    assert_generated_model_json_validation,
+    run_main_case,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,16 +35,15 @@ def test_tag_property_named_like_its_enum(output_file: Path) -> None:
     the union then finds no Enum for the variants, which inherit the field, and L5 writes every member of ``Kind`` into
     ``C`` and into ``Z``. The union is a plain one: the module imports and decodes a document of the schema.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "tag_named_like_enum.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--use-enum-values-in-discriminator", *OPTIONS],
+    run_main_case(
+        output_file,
+        DATA_PATH / "tag_named_like_enum.yaml",
+        "openapi",
+        [*PYDANTIC_V2_ARGS, "--use-enum-values-in-discriminator", *OPTIONS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="discriminator_shared_written_tag_named_like_enum",
-        model_name="Holder",
+        "Holder",
         valid_json='{"item": {"Kind": "c", "one": 1}}',
         invalid_json='{"item": {"Kind": "q"}}',
         expected_error_type="literal_error",
@@ -54,22 +58,15 @@ def test_tag_property_named_like_its_enum_in_collapsed_list_items(output_file: P
     ``discriminator=``, so nothing refuses the members that ``C`` and ``Z`` share: the module imported before and
     keeps its bytes.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "tag_named_like_enum_list_items.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-enum-values-in-discriminator",
-            "--collapse-root-models",
-            *OPTIONS,
-        ],
+    run_main_case(
+        output_file,
+        DATA_PATH / "tag_named_like_enum_list_items.yaml",
+        "openapi",
+        [*PYDANTIC_V2_ARGS, "--use-enum-values-in-discriminator", "--collapse-root-models", *OPTIONS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="discriminator_shared_written_tag_list_items",
-        model_name="Holder",
+        "Holder",
         valid_json='{"items": [{"Kind": "c", "one": 1}, {"Kind": "z", "two": 2}]}',
         invalid_json='{"items": [{"Kind": "q"}]}',
         expected_error_type="literal_error",
@@ -95,16 +92,15 @@ def test_nested_variant_inherits_the_tag_of_a_listed_parent(
     ``guest`` is a plain union and ``any`` keeps its discriminator. ``Young`` is a root model in a BaseModel module and
     a type alias in a dataclass one: one choice for Pydantic either way.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "nested_variant_inherits_tag.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type, *OPTIONS],
+    run_main_case(
+        output_file,
+        DATA_PATH / "nested_variant_inherits_tag.yaml",
+        "openapi",
+        ["--output-model-type", output_model_type, *OPTIONS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"discriminator_shared_written_tag_nested_{output_model_type.replace('.', '_')}",
-        model_name="Shelter",
+        "Shelter",
         valid_json='{"guest": {"kind": "Cat", "meow": "m"}}',
         invalid_json='{"guest": {"kind": "Dog"}}',
         expected_error_type="literal_error",
@@ -120,11 +116,11 @@ def test_nested_variant_inherits_the_tag_of_a_listed_parent_in_collapsed_list_it
     discriminator its own check gives it, and the root model ``Guest`` is not written. The union inside the list is
     asked like the union of a field: it is a plain one, and the package imports and decodes a document of the schema.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "nested_variant_inherits_tag_list_items.yaml",
-        output_path=output_dir,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--collapse-root-models", *OPTIONS],
+    run_main_case(
+        output_dir,
+        DATA_PATH / "nested_variant_inherits_tag_list_items.yaml",
+        "openapi",
+        [*PYDANTIC_V2_ARGS, "--collapse-root-models", *OPTIONS],
         runtime_validation_module="api",
         runtime_validation_model_name="Shelter",
         runtime_validation_data={"guests": [{"kind": "pets.Cat", "meow": "m"}]},

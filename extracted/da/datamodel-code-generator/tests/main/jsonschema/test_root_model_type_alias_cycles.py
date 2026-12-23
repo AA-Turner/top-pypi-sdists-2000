@@ -8,9 +8,11 @@ import pytest
 
 from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     OPEN_API_DATA_PATH,
+    PYDANTIC_V2_ARGS,
     assert_generated_model_json_validation,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -22,70 +24,44 @@ def test_main_jsonschema_root_model_type_alias_constrained_cycle(
     output_file: Path,
     target_python_version: str,
 ) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "root_model_type_alias_constrained_cycle.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "root_model_type_alias_constrained_cycle.json",
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
             "--use-root-model-type-alias",
             "--target-python-version",
             target_python_version,
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
+            *NO_TS_BUILTIN_ARGS,
         ],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"root_model_type_alias_constrained_cycle_{target_python_version.replace('.', '_')}",
-        model_name="Model",
+        "Model",
         valid_json='{"a":[[[[[[]]]]]]}',
         invalid_json='{"a":[[[[],[],[]]]]}',
         expected_error_type="too_long",
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name=f"root_model_type_alias_constrained_cycle_empty_{target_python_version.replace('.', '_')}",
-        model_name="Model",
-        valid_json='{"a":[[]]}',
-        invalid_json='{"a":[]}',
-        expected_error_type="too_short",
+        output_file, "Model", valid_json='{"a":[[]]}', invalid_json='{"a":[]}', expected_error_type="too_short"
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name=f"root_model_type_alias_constrained_cycle_alias_{target_python_version.replace('.', '_')}",
-        model_name="B",
-        valid_json="[[[[[]]]]]",
-        invalid_json="[[[], [], []]]",
-        expected_error_type="too_long",
+        output_file, "B", valid_json="[[[[[]]]]]", invalid_json="[[[], [], []]]", expected_error_type="too_long"
     )
 
 
 def test_main_jsonschema_root_model_type_alias_alias_cycle(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "root_model_type_alias_alias_cycle.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-root-model-type-alias",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "root_model_type_alias_alias_cycle.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--use-root-model-type-alias", *NO_TS_BUILTIN_ARGS],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name="root_model_type_alias_alias_cycle",
-        model_name="H",
-        valid_json='{"a": [[[]]]}',
-        invalid_json='{"a": [1]}',
-        expected_error_type="list_type",
+        output_file, "H", valid_json='{"a": [[[]]]}', invalid_json='{"a": [1]}', expected_error_type="list_type"
     )
 
 
@@ -95,32 +71,19 @@ def test_main_openapi_alias_cycle_used_from_another_module_keeps_its_name(output
     ``foo.A`` is ``list["B"]``, ``B`` is ``list["C"]`` and ``C`` is ``list[A]``: writing ``A``'s value in ``bar`` would
     name an alias of the cycle again, whose quoted name ``bar`` cannot resolve either, so ``bar`` keeps ``foo.A``.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "root_model_type_alias_constrained_cycle_modular.json",
-        output_path=output_dir,
-        input_file_type="openapi",
-        extra_args=[
-            "--output-model-type",
-            "dataclasses.dataclass",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-        ],
+    run_main_case(
+        output_dir,
+        OPEN_API_DATA_PATH / "root_model_type_alias_constrained_cycle_modular.json",
+        "openapi",
+        ["--output-model-type", "dataclasses.dataclass", *NO_TS_BUILTIN_ARGS],
     )
 
 
 def test_main_openapi_root_model_type_alias_constrained_cycle_modular(output_dir: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "root_model_type_alias_constrained_cycle_modular.json",
-        output_path=output_dir,
-        input_file_type="openapi",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-root-model-type-alias",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-        ],
+    run_main_case(
+        output_dir,
+        OPEN_API_DATA_PATH / "root_model_type_alias_constrained_cycle_modular.json",
+        "openapi",
+        [*PYDANTIC_V2_ARGS, "--use-root-model-type-alias", *NO_TS_BUILTIN_ARGS],
         force_exec_validation=True,
     )

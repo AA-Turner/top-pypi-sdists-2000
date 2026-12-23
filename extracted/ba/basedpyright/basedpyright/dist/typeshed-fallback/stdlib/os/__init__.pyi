@@ -1160,7 +1160,7 @@ def getppid() -> int:
     Return the parent's process id.
 
     If the parent process has already exited, Windows machines will still
-    return its id; others systems will return the id of the 'init' proces
+    return its id; other systems will return the id of the 'init' process
     (1).
     """
     ...
@@ -2842,8 +2842,7 @@ else:
             resetids
               If the value is `true` the POSIX_SPAWN_RESETIDS will be activated.
             setsid
-              If the value is `true` the POSIX_SPAWN_SETSID or POSIX_SPAWN_SETSID_NP
-              will be activated.
+              If the value is `true` the POSIX_SPAWN_SETSID or POSIX_SPAWN_SETSID_NP will be activated.
             setsigmask
               The sigmask to use with the POSIX_SPAWN_SETSIGMASK flag.
             setsigdef
@@ -2882,8 +2881,7 @@ else:
             resetids
               If the value is `True` the POSIX_SPAWN_RESETIDS will be activated.
             setsid
-              If the value is `True` the POSIX_SPAWN_SETSID or POSIX_SPAWN_SETSID_NP
-              will be activated.
+              If the value is `True` the POSIX_SPAWN_SETSID or POSIX_SPAWN_SETSID_NP will be activated.
             setsigmask
               The sigmask to use with the POSIX_SPAWN_SETSIGMASK flag.
             setsigdef

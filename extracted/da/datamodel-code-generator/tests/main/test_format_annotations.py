@@ -21,7 +21,7 @@ from tests.main.conftest import (
     PROTOBUF_DATA_PATH,
     XML_SCHEMA_DATA_PATH,
     _generated_model,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -82,8 +82,13 @@ def _verdict(model: Any, document: object) -> str:
 
 
 def _format_warnings(option_set: str) -> Any:
-    """Expect the warnings of unknown formats and of a msgspec Decimal bound without the option; with it none."""
-    return nullcontext() if option_set == "on" else pytest.warns(UserWarning, match="not understood|does not take")
+    """Expect the warnings of unknown formats, of a msgspec Decimal bound and of a number msgspec does not read.
+
+    They come without the option only.
+    """
+    if option_set == "on":
+        return nullcontext()
+    return pytest.warns(UserWarning, match="not understood|does not take|does not read")
 
 
 @pytest.mark.cli_doc(
@@ -122,11 +127,11 @@ def test_read_format_as_annotation(output_file: Path, option_set: str, output_fo
     written. Without the option the output and the unknown-format warnings are as in 0.96.0.
     """
     with _format_warnings(option_set):
-        run_main_and_assert(
-            input_path=TOOL_INPUT,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[*COMMON_ARGS, *OUTPUT_FORMS[output_form], *OPTION_SETS[option_set]],
+        run_main_case(
+            output_file,
+            TOOL_INPUT,
+            "jsonschema",
+            [*COMMON_ARGS, *OUTPUT_FORMS[output_form], *OPTION_SETS[option_set]],
             force_exec_validation=True,
         )
     if not output_form.startswith("pydantic_v2.BaseModel"):
@@ -158,11 +163,11 @@ def test_read_format_as_annotation_beside_options(output_file: Path, extra_args:
     enum subclasses ``str`` under ``--use-subclass-enum``, the one walk also reads single-value enums as const, and the
     class options of formats the option reads as annotations have no effect.
     """
-    run_main_and_assert(
-        input_path=TOOL_INPUT,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*COMMON_ARGS, "--read-format-as-annotation", *extra_args],
+    run_main_case(
+        output_file,
+        TOOL_INPUT,
+        "jsonschema",
+        [*COMMON_ARGS, "--read-format-as-annotation", *extra_args],
         force_exec_validation=True,
     )
 
@@ -175,11 +180,11 @@ def test_read_format_as_annotation_openapi(output_file: Path, option_set: str) -
     ``date-time`` strings of the document and its query parameter, and the ``email`` and ``uri`` strings of
     ``common.yaml``, are ``str``, ``homepage`` with its ``maxLength``.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "multipart_upload_formats" / "api.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[*COMMON_ARGS, "--openapi-scopes", "schemas", "paths", "parameters", *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "multipart_upload_formats" / "api.yaml",
+        "openapi",
+        [*COMMON_ARGS, "--openapi-scopes", "schemas", "paths", "parameters", *OPTION_SETS[option_set]],
         force_exec_validation=True,
     )
 
@@ -241,13 +246,7 @@ def test_schema_readings_keep_discriminator_mappings(
     """
     document = tmp_path / "pets.yaml"
     document.write_text(DISCRIMINATOR_MAPPING_DOCUMENT, encoding="utf-8")
-    run_main_and_assert(
-        input_path=document,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[*COMMON_ARGS, *extra_args],
-        force_exec_validation=True,
-    )
+    run_main_case(output_file, document, "openapi", [*COMMON_ARGS, *extra_args], force_exec_validation=True)
 
 
 @pytest.mark.parametrize("option_set", OPTION_SETS)
@@ -258,22 +257,22 @@ def test_read_format_as_annotation_asyncapi(output_file: Path, option_set: str) 
     the option; ``callEnded`` is Avro, whose logical types the conversion writes as formats, so they stay ``UUID`` and
     ``AwareDatetime``.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "format_annotations" / "calls.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*COMMON_ARGS, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "format_annotations" / "calls.yaml",
+        "asyncapi",
+        [*COMMON_ARGS, *OPTION_SETS[option_set]],
         force_exec_validation=True,
     )
 
 
 @pytest.mark.parametrize("option_set", OPTION_SETS)
 def test_read_format_as_annotation_mcp_tools(output_file: Path, option_set: str) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "mcp_tools" / "format_annotations.json",
-        output_path=output_file,
-        input_file_type="mcp-tools",
-        extra_args=[*COMMON_ARGS, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        DATA_PATH / "mcp_tools" / "format_annotations.json",
+        "mcp-tools",
+        [*COMMON_ARGS, *OPTION_SETS[option_set]],
         force_exec_validation=True,
     )
 
@@ -295,20 +294,8 @@ def test_read_format_as_annotation_keeps_converted_formats(
     which the conversion writes; they are not annotations an author wrote.
     """
     without = tmp_path / "without.py"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=without,
-        input_file_type=input_file_type,
-        extra_args=COMMON_ARGS,
-        name="model",
-    )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        extra_args=[*COMMON_ARGS, "--read-format-as-annotation"],
-        name="model",
-    )
+    run_main_case(without, input_path, input_file_type, COMMON_ARGS, name="model")
+    run_main_case(output_file, input_path, input_file_type, [*COMMON_ARGS, "--read-format-as-annotation"], name="model")
 
 
 def test_read_format_as_annotation_dynamic_models() -> None:

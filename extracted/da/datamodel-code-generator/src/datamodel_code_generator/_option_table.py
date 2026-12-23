@@ -732,18 +732,18 @@ OPTIONS: Final[tuple[Option, ...]] = (
     toggle(
         (Section.MODEL, _G.ROOT_MODEL),
         "--use-root-model-any-for-custom-type-path",
-        help="pydantic_v2.BaseModel output: write a RootModel whose root holds a class named by customTypePath as "
-        "RootModel[Any] with arbitrary_types_allowed=True and the class on root, so a module whose class Pydantic "
-        "cannot build imports. Without it the root is RootModel[<class>], as in 0.104.0, and a module naming such a "
-        "class fails at import. Under --use-root-model-type-alias a map root of such a class stays an alias unless "
-        "--keep-constrained-map-roots-as-classes is set too",
+        help="pydantic_v2.BaseModel output: write a RootModel whose root holds a class named by customTypePath or "
+        "x-python-import as RootModel[Any] with arbitrary_types_allowed=True and the class on root, so a module whose "
+        "class Pydantic cannot build imports. Without it the root is RootModel[<class>], as in 0.104.0, and a module "
+        "naming such a class fails at import. Under --use-root-model-type-alias a map root of such a class stays an "
+        "alias unless --keep-constrained-map-roots-as-classes is set too",
         preset=PresetJoin(
             "20261128",
             {"use_root_model_any_for_custom_type_path": True},
             title="Custom type path roots",
             description=(
-                "A Pydantic v2 RootModel whose root holds a customTypePath class is written as RootModel[Any] with "
-                "arbitrary_types_allowed=True and the class on root, so it imports for any class."
+                "A Pydantic v2 RootModel whose root holds a customTypePath or x-python-import class is written as "
+                "RootModel[Any] with arbitrary_types_allowed=True and the class on root, so it imports for any class."
             ),
         ),
     ),
@@ -1470,6 +1470,33 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "it), so a model written before its parents takes the field it takes when written after them; without it the "
         "declaration is looked up in the allOf members as written, and under --intersect-combined-schema-keywords such "
         "a field can lose its description or its constraints or become Any, as in 0.96.0",
+    ),
+    toggle(
+        Section.TYPING,
+        "--keep-allof-member-annotations",
+        help="Keep what an `allOf` member that writes only annotations says about the schema it sits in: its "
+        "`description`, `default`, `examples`, `example`, `deprecated`, `readOnly` and `writeOnly` fill the allOf "
+        "where the allOf does not write them itself. `allOf: [{$ref: Id}, {description: The owner.}]` then describes "
+        "the property, a `default` written this way is the property's default, and `readOnly` or `writeOnly` written "
+        "this way splits request and response models. Without it these members are not read where the allOf is read "
+        "as its one member or as a reference, as in 0.115.0",
+        preset=PresetJoin(
+            "20261222",
+            {"keep_allof_member_annotations": True},
+            title="allOf member annotations kept",
+            description="A member of an allOf that writes only annotations describes the allOf.",
+        ),
+    ),
+    toggle(
+        Section.TYPING,
+        "--read-allof-sites-by-their-schema",
+        help="Read an `allOf` by its schema wherever it is written (experimental), so a definition, a property, an "
+        "array item, a map value and a union member type the same `allOf` the same way: an allOf of values is one "
+        "value (its parts' keywords intersected, `enum` and `const` narrowed, the one `format` kept), and an allOf of "
+        "one `$ref` to an enum or a union beside annotations is that reference; an allOf that needs a model keeps its "
+        "model. Implies `--keep-allof-member-annotations` and the earlier allOf options. Without it a value allOf at a "
+        "property is typed by the property's own rules, an allOf of enums at a named schema is a model without fields, "
+        "and a `$ref` to a union at a named schema is distributed over its branches, as in 0.115.0",
     ),
     flag((Section.TYPING, _C.FIELD), "--field-constraints", help="Use field constraints and not con* annotations"),
     toggle(

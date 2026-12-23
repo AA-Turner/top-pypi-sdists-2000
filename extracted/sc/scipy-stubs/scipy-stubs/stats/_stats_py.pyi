@@ -249,8 +249,8 @@ if sys.version_info >= (3, 13):
     @dataclass
     class AlexanderGovernResult(Generic[_FloatOrArrayT_co]):
         # NOTE: an invariant typevar avoids these py>=3.13 mypy errors, but makes pyrefly infer `Unknown` for `... | Any` results
-        statistic: _FloatOrArrayT_co  # type: ignore[misc]
-        pvalue: _FloatOrArrayT_co  # type: ignore[misc]
+        statistic: _FloatOrArrayT_co
+        pvalue: _FloatOrArrayT_co
 
 else:
     @dataclass
@@ -280,6 +280,11 @@ class QuantileTestResult(Generic[_FloatT]):
     def confidence_interval(self, /, confidence_level: float = 0.95) -> ConfidenceInterval[_FloatT]: ...
 
 class SignificanceResult(_TestResultBunch[_FloatOrArrayT_co, _FloatOrArrayT_co], Generic[_FloatOrArrayT_co]): ...
+
+@type_check_only
+class _CorrelationResult(SignificanceResult[_FloatOrArrayT_co], Generic[_FloatOrArrayT_co]):
+    correlation: _FloatOrArrayT_co
+
 class PearsonRResultBase(
     _TestResultBunch[_FloatOrArrayT_co, _FloatOrArrayT2_co], Generic[_FloatOrArrayT_co, _FloatOrArrayT2_co]
 ): ...
@@ -339,7 +344,7 @@ class TtestResult(TtestResultBase[_FloatOrArrayT_co, _IntFloatOrArrayT_co], Gene
 
 class KstestResult(_TestResultBunch[_FloatOrArrayT_co, _FloatOrArrayT_co], Generic[_FloatOrArrayT_co, _SignOrArrayT_co]):
     @property
-    def statistic_location(self, /) -> _FloatOrArrayT_co: ...
+    def statistic_location(self, /) -> _FloatOrArrayT_co | Any: ...
     @property
     def statistic_sign(self, /) -> _SignOrArrayT_co: ...
 
@@ -371,10 +376,8 @@ type _KstestResult2 = KstestResult[onp.Array2D[np.float64], onp.Array2D[np.int8]
 type _KstestResultN = KstestResult[onp.ArrayND[np.float64], onp.ArrayND[np.int8]]
 
 class LinregressResult(
-    BunchMixin[
-        tuple[_FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co]
-    ],
-    tuple[_FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co],
+    BunchMixin[tuple[_FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co]],
+    tuple[_FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co, _FloatOrArrayT_co],
     Generic[_FloatOrArrayT_co],
 ):
     def __new__(
@@ -422,9 +425,9 @@ def gmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT | onp.ArrayND[InexactT]: ...
-@overload  # ?d i64|i32
+@overload  # ?d +int
 def gmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32, _JustAnyShape],
+    a: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
     axis: int = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
@@ -442,9 +445,9 @@ def gmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT: ...
-@overload  # 1d float|i64|i32
+@overload  # 1d +float
 def gmean(
-    a: onp.ToArrayStrict1D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict1D[float, npc.integer | np.bool],
     axis: int = 0,
     dtype: None = None,
     weights: onp.ToFloat1D | None = None,
@@ -472,9 +475,9 @@ def gmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.Array1D[InexactT]: ...
-@overload  # 2d float|i64|i32
+@overload  # 2d +float
 def gmean(
-    a: onp.ToArrayStrict2D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict2D[float, npc.integer | np.bool],
     axis: int = 0,
     dtype: None = None,
     weights: onp.ToFloat1D | onp.ToFloat2D | None = None,
@@ -495,7 +498,7 @@ def gmean(
 @overload  # Nd T@inexact
 def gmean[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
@@ -505,7 +508,7 @@ def gmean[InexactT: npc.inexact](
 @overload  # Nd T@inexact, keepdims=True
 def gmean[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
@@ -532,10 +535,20 @@ def gmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # Nd float, axis=<tuple>
+def gmean(
+    a: onp.SequenceND[float],
+    axis: tuple[int, ...],
+    dtype: None = None,
+    weights: onp.ToFloatND | None = None,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload  # Nd float, keepdims=True
 def gmean(
     a: onp.SequenceND[float],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
@@ -555,7 +568,7 @@ def gmean(
 @overload  # Nd ~complex, keepdims=True
 def gmean(
     a: onp.SequenceND[list[complex]] | list[complex],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
@@ -572,29 +585,29 @@ def gmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.complex128: ...
-@overload  # Nd i64|i32
+@overload  # Nd +int
 def gmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32],
-    axis: int = 0,
+    a: onp.ArrayND[npc.integer | np.bool],
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
-@overload  # Nd i64|i32, keepdims=True
+@overload  # Nd +int, keepdims=True
 def gmean[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.integer64 | npc.integer32, ShapeT],
-    axis: int | None = 0,
+    a: onp.ArrayND[npc.integer | np.bool, ShapeT],
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
-@overload  # Nd float|i64|i32, axis=None
+@overload  # Nd +float, axis=None
 def gmean(
-    a: onp.ToArrayND[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayND[float, npc.integer | np.bool],
     axis: None,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
@@ -635,7 +648,7 @@ def gmean[InexactT: npc.inexact](
 @overload  # Nd, dtype=<known>
 def gmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
@@ -645,7 +658,7 @@ def gmean[InexactT: npc.inexact](
 @overload  # Nd, dtype=<known>, keepdims=True
 def gmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
@@ -665,7 +678,7 @@ def gmean[InexactT: npc.inexact](
 @overload  # dtype=? (fallback)
 def gmean(
     a: onp.ToComplexND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     dtype: str | type,
     weights: onp.ToFloatND | None = None,
@@ -684,9 +697,9 @@ def hmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT | onp.ArrayND[InexactT]: ...
-@overload  # ?d i64|i32
+@overload  # ?d +int
 def hmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32, _JustAnyShape],
+    a: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
     axis: int = 0,
     dtype: None = None,
     *,
@@ -704,9 +717,9 @@ def hmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT: ...
-@overload  # 1d float|i64|i32
+@overload  # 1d +float
 def hmean(
-    a: onp.ToArrayStrict1D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict1D[float, npc.integer | np.bool],
     axis: int = 0,
     dtype: None = None,
     *,
@@ -734,9 +747,9 @@ def hmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.Array1D[InexactT]: ...
-@overload  # 2d float|i64|i32
+@overload  # 2d +float
 def hmean(
-    a: onp.ToArrayStrict2D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict2D[float, npc.integer | np.bool],
     axis: int = 0,
     dtype: None = None,
     *,
@@ -757,7 +770,7 @@ def hmean(
 @overload  # Nd T@inexact
 def hmean[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
@@ -767,7 +780,7 @@ def hmean[InexactT: npc.inexact](
 @overload  # Nd T@inexact, keepdims=True
 def hmean[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
@@ -794,10 +807,20 @@ def hmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # Nd float, axis=<tuple>
+def hmean(
+    a: onp.SequenceND[float],
+    axis: tuple[int, ...],
+    dtype: None = None,
+    *,
+    weights: onp.ToFloatND | None = None,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload  # Nd float, keepdims=True
 def hmean(
     a: onp.SequenceND[float],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
@@ -817,7 +840,7 @@ def hmean(
 @overload  # Nd ~complex, keepdims=True
 def hmean(
     a: onp.SequenceND[list[complex]] | list[complex],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
@@ -834,29 +857,29 @@ def hmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.complex128: ...
-@overload  # Nd i64|i32
+@overload  # Nd +int
 def hmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32],
-    axis: int = 0,
+    a: onp.ArrayND[npc.integer | np.bool],
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
-@overload  # Nd i64|i32, keepdims=True
+@overload  # Nd +int, keepdims=True
 def hmean[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.integer64 | npc.integer32, ShapeT],
-    axis: int | None = 0,
+    a: onp.ArrayND[npc.integer | np.bool, ShapeT],
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     *,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
-@overload  # Nd float|i64|i32, axis=None
+@overload  # Nd +float, axis=None
 def hmean(
-    a: onp.ToArrayND[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayND[float, npc.integer | np.bool],
     axis: None,
     dtype: None = None,
     *,
@@ -897,7 +920,7 @@ def hmean[InexactT: npc.inexact](
 @overload  # Nd, dtype=<known>
 def hmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
@@ -907,7 +930,7 @@ def hmean[InexactT: npc.inexact](
 @overload  # Nd, dtype=<known>, keepdims=True
 def hmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
@@ -927,7 +950,7 @@ def hmean[InexactT: npc.inexact](
 @overload  # dtype=? (fallback)
 def hmean(
     a: onp.ToComplexND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     dtype: str | type,
     weights: onp.ToFloatND | None = None,
@@ -947,9 +970,9 @@ def pmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT | onp.ArrayND[InexactT]: ...
-@overload  # ?d i64|i32
+@overload  # ?d +int
 def pmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32, _JustAnyShape],
+    a: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
     p: float,
     *,
     axis: int = 0,
@@ -969,9 +992,9 @@ def pmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT: ...
-@overload  # 1d float|i64|i32
+@overload  # 1d +float
 def pmean(
-    a: onp.ToArrayStrict1D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict1D[float, npc.integer | np.bool],
     p: float,
     *,
     axis: int = 0,
@@ -1002,9 +1025,9 @@ def pmean[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.Array1D[InexactT]: ...
-@overload  # 2d float|i64|i32
+@overload  # 2d +float
 def pmean(
-    a: onp.ToArrayStrict2D[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayStrict2D[float, npc.integer | np.bool],
     p: float,
     *,
     axis: int = 0,
@@ -1029,7 +1052,7 @@ def pmean[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
     p: float,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1040,7 +1063,7 @@ def pmean[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1068,12 +1091,23 @@ def pmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # Nd float, axis=<tuple>
+def pmean(
+    a: onp.SequenceND[float],
+    p: float,
+    *,
+    axis: tuple[int, ...],
+    dtype: None = None,
+    weights: onp.ToFloatND | None = None,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload  # Nd float, keepdims=True
 def pmean(
     a: onp.SequenceND[float],
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1095,7 +1129,7 @@ def pmean(
     a: onp.SequenceND[list[complex]] | list[complex],
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1112,31 +1146,31 @@ def pmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.complex128: ...
-@overload  # Nd i64|i32
+@overload  # Nd +int
 def pmean(
-    a: onp.ArrayND[npc.integer64 | npc.integer32],
+    a: onp.ArrayND[npc.integer | np.bool],
     p: float,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
-@overload  # Nd i64|i32, keepdims=True
+@overload  # Nd +int, keepdims=True
 def pmean[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.integer64 | npc.integer32, ShapeT],
+    a: onp.ArrayND[npc.integer | np.bool, ShapeT],
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: None = None,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
-@overload  # Nd float|i64|i32, axis=None
+@overload  # Nd +float, axis=None
 def pmean(
-    a: onp.ToArrayND[float, npc.integer64 | npc.integer32],
+    a: onp.ToArrayND[float, npc.integer | np.bool],
     p: float,
     *,
     axis: None,
@@ -1183,7 +1217,7 @@ def pmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
     p: float,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1194,7 +1228,7 @@ def pmean[InexactT: npc.inexact](
     a: onp.ToComplexND,
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: onp.ToDType[InexactT],
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1216,7 +1250,7 @@ def pmean(
     a: onp.ToComplexND,
     p: float,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     dtype: str | type,
     weights: onp.ToFloatND | None = None,
     nan_policy: NanPolicy = "propagate",
@@ -1234,7 +1268,11 @@ def mode(
 ) -> ModeResult[np.int_, np.intp]: ...
 @overload  # int ?d, keepdims=True (keyword)
 def mode(
-    a: int | onp.SequenceND[int], axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: int | onp.SequenceND[int],
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> ModeResult[onp.ArrayND[np.int_], onp.ArrayND[np.intp]]: ...
 @overload  # int >1d, axis: int (default)
 def mode(  # type: ignore[overload-overlap]
@@ -1254,7 +1292,7 @@ def mode(
 @overload  # float ?d, keepdims=True (keyword)
 def mode(
     a: op.JustFloat | onp.SequenceND[op.JustFloat],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
@@ -1273,7 +1311,11 @@ def mode[ST: _Real0D](
 ) -> ModeResult[ST, np.intp]: ...
 @overload  # T@real ?d, keepdims=True (keyword)
 def mode[ST: _Real0D](
-    a: ST | onp.ToArrayND[Never, ST], axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: ST | onp.ToArrayND[Never, ST],
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> ModeResult[onp.ArrayND[ST], onp.ArrayND[np.intp]]: ...
 @overload  # T@real >1d, axis: int (default)
 def mode[ST: _Real0D](
@@ -1285,11 +1327,18 @@ def mode(
 ) -> ModeResult[np.float64 | Any, np.intp]: ...
 @overload  # real ?d, keepdims=True (keyword)
 def mode(
-    a: onp.ToFloat | onp.ToFloatND, axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ToFloat | onp.ToFloatND,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> ModeResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.intp]]: ...
 @overload  # real ?d
 def mode(
-    a: onp.ToFloat | onp.ToFloatND, axis: int | None = 0, nan_policy: NanPolicy = "propagate", keepdims: bool = False
+    a: onp.ToFloat | onp.ToFloatND,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: bool = False,
 ) -> ModeResult: ...
 
 #
@@ -1403,12 +1452,32 @@ def tmean(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.Array1D[np.complex128]: ...
+@overload  # Nd T@inexact, axis=<given>
+def tmean[InexactT: npc.inexact](
+    a: onp.ArrayND[InexactT],
+    limits: _ComplexLimits | None = None,
+    inclusive: tuple[bool, bool] = (True, True),
+    *,
+    axis: int | tuple[int, ...],
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> InexactT | onp.ArrayND[InexactT]: ...
+@overload  # Nd +integer, axis=<given>
+def tmean(
+    a: onp.ArrayND[npc.integer | np.bool],
+    limits: _RealLimits | None = None,
+    inclusive: tuple[bool, bool] = (True, True),
+    *,
+    axis: int | tuple[int, ...],
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload  # S@Nd T@inexact, keepdims=True
 def tmean[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
     limits: _ComplexLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
@@ -1418,7 +1487,7 @@ def tmean[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.integer | np.bool, ShapeT],
     limits: _RealLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
@@ -1428,7 +1497,7 @@ def tmean(
     a: onp.SequenceND[float],
     limits: _RealLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
@@ -1438,7 +1507,7 @@ def tmean(
     a: onp.SequenceND[list[complex]] | list[complex],
     limits: _ComplexLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
@@ -1533,6 +1602,28 @@ def tvar(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> onp.Array1D[np.complex128]: ...
+@overload  # Nd T@inexact
+def tvar[InexactT: npc.inexact](
+    a: onp.ArrayND[InexactT],
+    limits: _ComplexLimits | None = None,
+    inclusive: tuple[bool, bool] = (True, True),
+    axis: int | tuple[int, ...] = 0,
+    ddof: int = 1,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> InexactT | onp.ArrayND[InexactT]: ...
+@overload  # Nd +integer
+def tvar(
+    a: onp.ArrayND[npc.integer | np.bool],
+    limits: _RealLimits | None = None,
+    inclusive: tuple[bool, bool] = (True, True),
+    axis: int | tuple[int, ...] = 0,
+    ddof: int = 1,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload  # ?d T@inexact, axis=None
 def tvar[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
@@ -1571,7 +1662,7 @@ def tvar[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
     limits: _ComplexLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     ddof: int = 1,
     *,
     nan_policy: NanPolicy = "propagate",
@@ -1582,7 +1673,7 @@ def tvar[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.integer | np.bool, ShapeT],
     limits: _RealLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     ddof: int = 1,
     *,
     nan_policy: NanPolicy = "propagate",
@@ -1593,7 +1684,7 @@ def tvar(
     a: onp.SequenceND[float],
     limits: _RealLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     ddof: int = 1,
     *,
     nan_policy: NanPolicy = "propagate",
@@ -1604,7 +1695,7 @@ def tvar(
     a: onp.SequenceND[list[complex]] | list[complex],
     limits: _ComplexLimits | None = None,
     inclusive: tuple[bool, bool] = (True, True),
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     ddof: int = 1,
     *,
     nan_policy: NanPolicy = "propagate",
@@ -1626,16 +1717,16 @@ def tmin[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> InexactT | onp.ArrayND[InexactT]: ...
-@overload  # ?d +integer
-def tmin(
-    a: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
+@overload  # ?d T@+integer
+def tmin[ScalarT: npc.integer | np.bool](
+    a: onp.ArrayND[ScalarT, _JustAnyShape],
     lowerlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[False] = False,
-) -> np.float64 | onp.ArrayND[np.float64]: ...
+) -> ScalarT | onp.ArrayND[ScalarT]: ...
 @overload  # 1d T@inexact
 def tmin[InexactT: npc.inexact](
     a: onp.ToArrayStrict1D[InexactT, InexactT],
@@ -1646,9 +1737,29 @@ def tmin[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> InexactT: ...
+@overload  # 1d T@+integer
+def tmin[ScalarT: npc.integer | np.bool](
+    a: onp.ToArrayStrict1D[ScalarT, ScalarT],
+    lowerlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> ScalarT: ...
+@overload  # 1d ~int
+def tmin(
+    a: list[int],
+    lowerlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> np.int_: ...
 @overload  # 1d +float|integer
 def tmin(
-    a: onp.ToArrayStrict1D[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64Strict1D,
     lowerlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
@@ -1676,9 +1787,29 @@ def tmin[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> onp.Array1D[InexactT]: ...
+@overload  # 2d T@+integer
+def tmin[ScalarT: npc.integer | np.bool](
+    a: onp.ToArrayStrict2D[ScalarT, ScalarT],
+    lowerlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.Array1D[ScalarT]: ...
+@overload  # 2d ~int
+def tmin(
+    a: Sequence[list[int]],
+    lowerlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.Array1D[np.int_]: ...
 @overload  # 2d +float|integer
 def tmin(
-    a: onp.ToArrayStrict2D[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64Strict2D,
     lowerlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
@@ -1696,6 +1827,16 @@ def tmin(
     *,
     keepdims: L[False] = False,
 ) -> onp.Array1D[np.complex128]: ...
+@overload  # Nd T@+number
+def tmin[ScalarT: npc.number | np.bool](
+    a: onp.ArrayND[ScalarT],
+    lowerlimit: _ComplexLimit | None = None,
+    axis: int | tuple[int, ...] = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> ScalarT | onp.ArrayND[ScalarT]: ...
 @overload  # ?d T@inexact, axis=None
 def tmin[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
@@ -1706,9 +1847,29 @@ def tmin[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT: ...
+@overload  # ?d T@+integer, axis=None
+def tmin[ScalarT: npc.integer | np.bool](
+    a: onp.ArrayND[ScalarT],
+    lowerlimit: _RealLimit | None = None,
+    *,
+    axis: None,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> ScalarT: ...
+@overload  # ?d ~int, axis=None
+def tmin(
+    a: onp.SequenceND[list[int]] | list[int],
+    lowerlimit: _RealLimit | None = None,
+    *,
+    axis: None,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.int_: ...
 @overload  # ?d +f64, axis=None
 def tmin(
-    a: onp.ToArrayND[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64_ND,
     lowerlimit: _RealLimit | None = None,
     *,
     axis: None,
@@ -1730,27 +1891,37 @@ def tmin(
 def tmin[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
     lowerlimit: _ComplexLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
 ) -> onp.ArrayND[InexactT, ShapeT]: ...
-@overload  # S@Nd +integer, keepdims=True
-def tmin[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.integer | np.bool, ShapeT],
+@overload  # S@Nd T@+integer, keepdims=True
+def tmin[ScalarT: npc.integer | np.bool, ShapeT: tuple[int, ...]](
+    a: onp.ArrayND[ScalarT, ShapeT],
     lowerlimit: _RealLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
-) -> onp.ArrayND[np.float64, ShapeT]: ...
+) -> onp.ArrayND[ScalarT, ShapeT]: ...
+@overload  # ?d ~int, keepdims=True
+def tmin(
+    a: onp.SequenceND[list[int]] | list[int],
+    lowerlimit: _RealLimit | None = None,
+    axis: int | tuple[int, ...] = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
+) -> onp.ArrayND[np.int_]: ...
 @overload  # ?d +float, keepdims=True
 def tmin(
     a: onp.SequenceND[float],
     lowerlimit: _RealLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -1760,7 +1931,7 @@ def tmin(
 def tmin(
     a: onp.SequenceND[list[complex]] | list[complex],
     lowerlimit: _ComplexLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -1778,16 +1949,16 @@ def tmax[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> InexactT | onp.ArrayND[InexactT]: ...
-@overload  # ?d +integer
-def tmax(
-    a: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
+@overload  # ?d T@+integer
+def tmax[ScalarT: npc.integer | np.bool](
+    a: onp.ArrayND[ScalarT, _JustAnyShape],
     upperlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[False] = False,
-) -> np.float64 | onp.ArrayND[np.float64]: ...
+) -> ScalarT | onp.ArrayND[ScalarT]: ...
 @overload  # 1d T@inexact
 def tmax[InexactT: npc.inexact](
     a: onp.ToArrayStrict1D[InexactT, InexactT],
@@ -1798,9 +1969,29 @@ def tmax[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> InexactT: ...
+@overload  # 1d T@+integer
+def tmax[ScalarT: npc.integer | np.bool](
+    a: onp.ToArrayStrict1D[ScalarT, ScalarT],
+    upperlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> ScalarT: ...
+@overload  # 1d ~int
+def tmax(
+    a: list[int],
+    upperlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> np.int_: ...
 @overload  # 1d +float|integer
 def tmax(
-    a: onp.ToArrayStrict1D[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64Strict1D,
     upperlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
@@ -1828,9 +2019,29 @@ def tmax[InexactT: npc.inexact](
     *,
     keepdims: L[False] = False,
 ) -> onp.Array1D[InexactT]: ...
+@overload  # 2d T@+integer
+def tmax[ScalarT: npc.integer | np.bool](
+    a: onp.ToArrayStrict2D[ScalarT, ScalarT],
+    upperlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.Array1D[ScalarT]: ...
+@overload  # 2d ~int
+def tmax(
+    a: Sequence[list[int]],
+    upperlimit: _RealLimit | None = None,
+    axis: int = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.Array1D[np.int_]: ...
 @overload  # 2d +float|integer
 def tmax(
-    a: onp.ToArrayStrict2D[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64Strict2D,
     upperlimit: _RealLimit | None = None,
     axis: int = 0,
     inclusive: bool = True,
@@ -1848,6 +2059,16 @@ def tmax(
     *,
     keepdims: L[False] = False,
 ) -> onp.Array1D[np.complex128]: ...
+@overload  # Nd T@+number
+def tmax[ScalarT: npc.number | np.bool](
+    a: onp.ArrayND[ScalarT],
+    upperlimit: _ComplexLimit | None = None,
+    axis: int | tuple[int, ...] = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> ScalarT | onp.ArrayND[ScalarT]: ...
 @overload  # ?d T@inexact, axis=None
 def tmax[InexactT: npc.inexact](
     a: onp.ArrayND[InexactT],
@@ -1858,9 +2079,29 @@ def tmax[InexactT: npc.inexact](
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> InexactT: ...
+@overload  # ?d T@+integer, axis=None
+def tmax[ScalarT: npc.integer | np.bool](
+    a: onp.ArrayND[ScalarT],
+    upperlimit: _RealLimit | None = None,
+    *,
+    axis: None,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> ScalarT: ...
+@overload  # ?d ~int, axis=None
+def tmax(
+    a: onp.SequenceND[list[int]] | list[int],
+    upperlimit: _RealLimit | None = None,
+    *,
+    axis: None,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.int_: ...
 @overload  # ?d +f64, axis=None
 def tmax(
-    a: onp.ToArrayND[float, npc.integer | np.bool],
+    a: onp.ToJustFloat64_ND,
     upperlimit: _RealLimit | None = None,
     *,
     axis: None,
@@ -1882,27 +2123,37 @@ def tmax(
 def tmax[InexactT: npc.inexact, ShapeT: tuple[int, ...]](
     a: onp.ArrayND[InexactT, ShapeT],
     upperlimit: _ComplexLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
 ) -> onp.ArrayND[InexactT, ShapeT]: ...
-@overload  # S@Nd +integer, keepdims=True
-def tmax[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.integer | np.bool, ShapeT],
+@overload  # S@Nd T@+integer, keepdims=True
+def tmax[ScalarT: npc.integer | np.bool, ShapeT: tuple[int, ...]](
+    a: onp.ArrayND[ScalarT, ShapeT],
     upperlimit: _RealLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
-) -> onp.ArrayND[np.float64, ShapeT]: ...
+) -> onp.ArrayND[ScalarT, ShapeT]: ...
+@overload  # ?d ~int, keepdims=True
+def tmax(
+    a: onp.SequenceND[list[int]] | list[int],
+    upperlimit: _RealLimit | None = None,
+    axis: int | tuple[int, ...] = 0,
+    inclusive: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
+) -> onp.ArrayND[np.int_]: ...
 @overload  # ?d +float, keepdims=True
 def tmax(
     a: onp.SequenceND[float],
     upperlimit: _RealLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -1912,7 +2163,7 @@ def tmax(
 def tmax(
     a: onp.SequenceND[list[complex]] | list[complex],
     upperlimit: _ComplexLimit | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     inclusive: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -1925,12 +2176,25 @@ def gstd(
     a: _ToFloatStrictND, axis: int = 0, ddof: int = 1, *, keepdims: L[False] = False, nan_policy: NanPolicy = "propagate"
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload
+def gstd[InexactT: npc.inexact](
+    a: onp.ArrayND[InexactT], axis: None, ddof: int = 1, *, keepdims: L[False] = False, nan_policy: NanPolicy = "propagate"
+) -> InexactT: ...
+@overload
 def gstd(
     a: onp.ToFloatND, axis: None, ddof: int = 1, *, keepdims: L[False] = False, nan_policy: NanPolicy = "propagate"
 ) -> np.float64: ...
 @overload
+def gstd[InexactT: npc.inexact](
+    a: onp.ToArrayStrict1D[InexactT, InexactT],
+    axis: int = 0,
+    ddof: int = 1,
+    *,
+    keepdims: L[False] = False,
+    nan_policy: NanPolicy = "propagate",
+) -> InexactT: ...
+@overload
 def gstd(
-    a: onp.ToFloatStrict1D,
+    a: onp.ToFloat64Strict1D,
     axis: int | None = 0,
     ddof: int = 1,
     *,
@@ -1938,12 +2202,35 @@ def gstd(
     nan_policy: NanPolicy = "propagate",
 ) -> np.float64: ...
 @overload
+def gstd[InexactT: npc.inexact](
+    a: onp.ToArrayStrict2D[InexactT, InexactT],
+    axis: int = 0,
+    ddof: int = 1,
+    *,
+    keepdims: L[False] = False,
+    nan_policy: NanPolicy = "propagate",
+) -> onp.Array1D[InexactT]: ...
+@overload
 def gstd(
-    a: onp.ToFloatND, axis: int | None = 0, ddof: int = 1, *, keepdims: L[True], nan_policy: NanPolicy = "propagate"
+    a: onp.ToFloat64Strict2D, axis: int = 0, ddof: int = 1, *, keepdims: L[False] = False, nan_policy: NanPolicy = "propagate"
+) -> onp.Array1D[np.float64]: ...
+@overload
+def gstd(
+    a: onp.ToFloatND,
+    axis: int | tuple[int, ...] | None = 0,
+    ddof: int = 1,
+    *,
+    keepdims: L[True],
+    nan_policy: NanPolicy = "propagate",
 ) -> onp.ArrayND[np.float64]: ...
 @overload
 def gstd(
-    a: onp.ToFloatND, axis: int | None = 0, ddof: int = 1, *, keepdims: bool = False, nan_policy: NanPolicy = "propagate"
+    a: onp.ToFloatND,
+    axis: int | tuple[int, ...] | None = 0,
+    ddof: int = 1,
+    *,
+    keepdims: bool = False,
+    nan_policy: NanPolicy = "propagate",
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
 
 #
@@ -2031,7 +2318,7 @@ def moment[FloatT: npc.floating](
 def moment(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     order: int = 1,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2061,7 +2348,7 @@ def moment(
 def moment(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     order: onp.ToIntND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2071,7 +2358,7 @@ def moment(
 def moment(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     order: int | onp.ToIntND = 1,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2081,7 +2368,7 @@ def moment(
 def moment[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
     order: int = 1,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2107,21 +2394,31 @@ def moment[FloatT: npc.floating](
     center: float | None = None,
     keepdims: L[False] = False,
 ) -> FloatT: ...
-@overload  # nd ~T: floating, order: nd
-def moment[FloatT: npc.floating](
-    a: onp.ToArrayND[FloatT, FloatT],
-    order: onp.ToIntND,
-    axis: int | None = 0,
+@overload  # nd ~f32, order: nd
+def moment(
+    a: onp.ToFloat32_ND,
+    order: onp.ToArrayND[op.JustInt, npc.integer32 | npc.integer64],
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
-    keepdims: L[False] = False,
-) -> onp.ArrayND[FloatT]: ...
-@overload  # nd ~T: floating, keepdims=True
+    keepdims: bool = False,
+) -> onp.ArrayND[np.float64]: ...
+@overload  # nd ~f80, order: nd
+def moment(
+    a: onp.ToJustLongDoubleND,
+    order: onp.ToIntND,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    center: float | None = None,
+    keepdims: bool = False,
+) -> onp.ArrayND[np.longdouble]: ...
+@overload  # nd ~T: floating, order: 0d, keepdims=True
 def moment[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
-    order: int | onp.ToIntND = 1,
-    axis: int | None = 0,
+    order: int = 1,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2131,7 +2428,7 @@ def moment[FloatT: npc.floating](
 def moment(
     a: onp.ToFloatND,
     order: int = 1,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2161,7 +2458,7 @@ def moment(
 def moment(
     a: onp.ToFloatND,
     order: onp.ToIntND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2171,7 +2468,7 @@ def moment(
 def moment(
     a: onp.ToFloatND,
     order: int | onp.ToIntND = 1,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     center: float | None = None,
@@ -2254,7 +2551,7 @@ def skew[FloatT: npc.floating](
 @overload  # nd ~f64
 def skew(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -2272,7 +2569,7 @@ def skew(
 @overload  # nd ~f64, keepdims=True
 def skew(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -2281,7 +2578,7 @@ def skew(
 @overload  # nd ~T
 def skew[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -2299,7 +2596,7 @@ def skew[FloatT: npc.floating](
 @overload  # nd ~T, keepdims=True
 def skew[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -2307,7 +2604,12 @@ def skew[FloatT: npc.floating](
 ) -> onp.ArrayND[FloatT]: ...
 @overload  # nd +floating
 def skew(
-    a: onp.ToFloatND, axis: int = 0, bias: bool = True, nan_policy: NanPolicy = "propagate", *, keepdims: L[False] = False
+    a: onp.ToFloatND,
+    axis: int | tuple[int, ...] = 0,
+    bias: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
 ) -> onp.ArrayND[np.float64 | Any] | Any: ...
 @overload  # nd +floating, axis=None
 def skew(
@@ -2315,7 +2617,12 @@ def skew(
 ) -> np.float64 | Any: ...
 @overload  # nd +floating, keepdims=True
 def skew(
-    a: onp.ToFloatND, axis: int | None = 0, bias: bool = True, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ToFloatND,
+    axis: int | tuple[int, ...] | None = 0,
+    bias: bool = True,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> onp.ArrayND[np.float64 | Any]: ...
 
 # keep in sync with skew
@@ -2402,7 +2709,7 @@ def kurtosis[FloatT: npc.floating](
 @overload  # nd ~f64
 def kurtosis(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2422,7 +2729,7 @@ def kurtosis(
 @overload  # nd ~f64, keepdims=True
 def kurtosis(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2432,7 +2739,7 @@ def kurtosis(
 @overload  # nd ~T
 def kurtosis[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2452,7 +2759,7 @@ def kurtosis[FloatT: npc.floating](
 @overload  # nd ~T, keepdims=True
 def kurtosis[FloatT: npc.floating](
     a: onp.ToArrayND[FloatT, FloatT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2462,7 +2769,7 @@ def kurtosis[FloatT: npc.floating](
 @overload  # nd +floating
 def kurtosis(
     a: onp.ToFloatND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2482,7 +2789,7 @@ def kurtosis(
 @overload  # nd +floating, keepdims=True
 def kurtosis(
     a: onp.ToFloatND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     fisher: bool = True,
     bias: bool = True,
     nan_policy: NanPolicy = "propagate",
@@ -2592,7 +2899,7 @@ def skewtest(
 @overload  # Nd ~f64, axis=<given>  (default)
 def skewtest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2601,7 +2908,7 @@ def skewtest(
 @overload  # Nd ~f64, keepdims=True
 def skewtest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating64 | npc.integer, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2610,7 +2917,7 @@ def skewtest[ShapeT: tuple[int, ...]](
 @overload  # ?d ~f64, keepdims=True
 def skewtest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2655,7 +2962,7 @@ def skewtest(
 @overload  # Nd ~f32, axis=<given>  (default)
 def skewtest(
     a: onp.ToJustFloat32_ND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2664,7 +2971,7 @@ def skewtest(
 @overload  # Nd ~f32, keepdims=True
 def skewtest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[np.float32, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2673,7 +2980,7 @@ def skewtest[ShapeT: tuple[int, ...]](
 @overload  # ?d ~f32, keepdims=True
 def skewtest(
     a: onp.ToJustFloat32_ND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2691,7 +2998,7 @@ def skewtest(
 @overload  # Nd floating, axis=<given>  (default)
 def skewtest(
     a: onp.ToArrayND[npc.floating, npc.floating],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2700,7 +3007,7 @@ def skewtest(
 @overload  # Nd floating, keepdims=True
 def skewtest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2709,7 +3016,7 @@ def skewtest[ShapeT: tuple[int, ...]](
 @overload  # ?d floating, keepdims=True
 def skewtest(
     a: onp.ToArrayND[npc.floating, npc.floating],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2756,7 +3063,7 @@ def kurtosistest(
 @overload  # Nd ~f64, axis=<given>  (default)
 def kurtosistest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2765,7 +3072,7 @@ def kurtosistest(
 @overload  # Nd ~f64, keepdims=True
 def kurtosistest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating64 | npc.integer, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2774,7 +3081,7 @@ def kurtosistest[ShapeT: tuple[int, ...]](
 @overload  # ?d ~f64, keepdims=True
 def kurtosistest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2819,7 +3126,7 @@ def kurtosistest(
 @overload  # Nd ~f32, axis=<given>  (default)
 def kurtosistest(
     a: onp.ToJustFloat32_ND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2828,7 +3135,7 @@ def kurtosistest(
 @overload  # Nd ~f32, keepdims=True
 def kurtosistest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[np.float32, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2837,7 +3144,7 @@ def kurtosistest[ShapeT: tuple[int, ...]](
 @overload  # ?d ~f32, keepdims=True
 def kurtosistest(
     a: onp.ToJustFloat32_ND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2855,7 +3162,7 @@ def kurtosistest(
 @overload  # Nd floating, axis=<given>  (default)
 def kurtosistest(
     a: onp.ToArrayND[npc.floating, npc.floating],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2864,7 +3171,7 @@ def kurtosistest(
 @overload  # Nd floating, keepdims=True
 def kurtosistest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2873,7 +3180,7 @@ def kurtosistest[ShapeT: tuple[int, ...]](
 @overload  # ?d floating, keepdims=True
 def kurtosistest(
     a: onp.ToArrayND[npc.floating, npc.floating],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -2916,7 +3223,7 @@ def normaltest(
 @overload  # Nd ~f64, axis=<given>  (default)
 def normaltest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[False] = False,
@@ -2924,7 +3231,7 @@ def normaltest(
 @overload  # Nd ~f64, keepdims=True
 def normaltest[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating64 | npc.integer, ShapeT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
@@ -2932,7 +3239,7 @@ def normaltest[ShapeT: tuple[int, ...]](
 @overload  # ?d ~f64, keepdims=True
 def normaltest(
     a: onp.ToArrayND[float, npc.floating64 | npc.integer],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[True],
@@ -2955,15 +3262,19 @@ def normaltest(
 ) -> NormaltestResult[onp.Array1D[np.float32]]: ...
 @overload  # Nd ~f32, axis=<given>  (default)
 def normaltest(
-    a: onp.ToJustFloat32_ND, axis: int = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[False] = False
+    a: onp.ToJustFloat32_ND, axis: int | tuple[int, ...] = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[False] = False
 ) -> NormaltestResult[onp.ArrayND[np.float32] | np.float32]: ...
 @overload  # Nd ~f32, keepdims=True
 def normaltest[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[np.float32, ShapeT], axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ArrayND[np.float32, ShapeT],
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> NormaltestResult[onp.ArrayND[np.float32, ShapeT]]: ...
 @overload  # ?d ~f32, keepdims=True
 def normaltest(
-    a: onp.ToJustFloat32_ND, axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ToJustFloat32_ND, axis: int | tuple[int, ...] | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
 ) -> NormaltestResult[onp.ArrayND[np.float32]]: ...
 @overload  # ?d floating, axis=None
 def normaltest(
@@ -2972,18 +3283,26 @@ def normaltest(
 @overload  # Nd floating, axis=<given>  (default)
 def normaltest(
     a: onp.ToArrayND[npc.floating, npc.floating],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     *,
     keepdims: L[False] = False,
 ) -> NormaltestResult[onp.ArrayND[np.float64 | Any] | Any]: ...
 @overload  # Nd floating, keepdims=True
 def normaltest[ShapeT: tuple[int, ...]](
-    a: onp.ArrayND[npc.floating, ShapeT], axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ArrayND[npc.floating, ShapeT],
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> NormaltestResult[onp.ArrayND[np.float64 | Any, ShapeT]]: ...
 @overload  # ?d floating, keepdims=True
 def normaltest(
-    a: onp.ToArrayND[npc.floating, npc.floating], axis: int | None = 0, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ToArrayND[npc.floating, npc.floating],
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> NormaltestResult[onp.ArrayND[np.float64 | Any]]: ...
 
 # keep in sync with `skewtest`, `kurtosistest`, and `normaltest` (but with axis=None instead of axis=0)
@@ -2999,7 +3318,7 @@ def jarque_bera(
 def jarque_bera(
     x: onp.ToArrayND[float, npc.floating64 | npc.integer],
     *,
-    axis: int,
+    axis: int | tuple[int, ...],
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
@@ -3007,7 +3326,7 @@ def jarque_bera(
 def jarque_bera[ShapeT: tuple[int, ...]](
     x: onp.ArrayND[npc.floating64 | npc.integer, ShapeT],
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64, ShapeT]]: ...
@@ -3015,7 +3334,7 @@ def jarque_bera[ShapeT: tuple[int, ...]](
 def jarque_bera(
     x: onp.ToArrayND[float, npc.floating64 | npc.integer],
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
@@ -3025,15 +3344,19 @@ def jarque_bera(
 ) -> SignificanceResult[np.float32]: ...
 @overload  # ?d ~f32, axis=<given>
 def jarque_bera(
-    x: onp.ToJustFloat32_ND, *, axis: int, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
+    x: onp.ToJustFloat32_ND, *, axis: int | tuple[int, ...], nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
 ) -> SignificanceResult[onp.ArrayND[np.float32]]: ...
 @overload  # Nd ~f32, keepdims=True
 def jarque_bera[ShapeT: tuple[int, ...]](
-    x: onp.ArrayND[np.float32, ShapeT], *, axis: int | None = None, nan_policy: NanPolicy = "propagate", keepdims: L[True]
+    x: onp.ArrayND[np.float32, ShapeT],
+    *,
+    axis: int | tuple[int, ...] | None = None,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float32, ShapeT]]: ...
 @overload  # ?d ~f32, keepdims=True
 def jarque_bera(
-    x: onp.ToJustFloat32_ND, *, axis: int | None = None, nan_policy: NanPolicy = "propagate", keepdims: L[True]
+    x: onp.ToJustFloat32_ND, *, axis: int | tuple[int, ...] | None = None, nan_policy: NanPolicy = "propagate", keepdims: L[True]
 ) -> SignificanceResult[onp.ArrayND[np.float32]]: ...
 @overload  # ?d floating, axis=None (default)
 def jarque_bera(
@@ -3045,25 +3368,42 @@ def jarque_bera(
 ) -> SignificanceResult[np.float64 | Any]: ...
 @overload  # ?d floating, axis=<given>
 def jarque_bera(
-    x: onp.ToArrayND[npc.floating, npc.floating], *, axis: int, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
+    x: onp.ToArrayND[npc.floating, npc.floating],
+    *,
+    axis: int | tuple[int, ...],
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
 ) -> SignificanceResult[onp.ArrayND[np.float64 | Any]]: ...
 @overload  # Nd floating, keepdims=True
 def jarque_bera[ShapeT: tuple[int, ...]](
-    x: onp.ArrayND[npc.floating, ShapeT], *, axis: int | None = None, nan_policy: NanPolicy = "propagate", keepdims: L[True]
+    x: onp.ArrayND[npc.floating, ShapeT],
+    *,
+    axis: int | tuple[int, ...] | None = None,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64 | Any, ShapeT]]: ...
 @overload  # ?d floating, keepdims=True
 def jarque_bera(
     x: onp.ToArrayND[npc.floating, npc.floating],
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64 | Any]]: ...
 
 # keep in sync with `percentileofscore`
+@overload  # ?d, axis=<given>  (workaround)
+def scoreatpercentile(
+    a: _ToFloatStrictND,
+    per: onp.ToFloat | onp.ToFloatND,
+    limit: _RealLimits | tuple[()] = (),
+    interpolation_method: _QuantileInterpolation = "fraction",
+    *,
+    axis: int,
+) -> onp.ArrayND[np.float64] | Any: ...
 @overload
 def scoreatpercentile(
-    a: onp.ToFloat1D,
+    a: onp.ToFloatStrict1D,
     per: onp.ToFloat,
     limit: _RealLimits | tuple[()] = (),
     interpolation_method: _QuantileInterpolation = "fraction",
@@ -3071,28 +3411,53 @@ def scoreatpercentile(
 ) -> np.float64: ...
 @overload
 def scoreatpercentile(
-    a: onp.ToFloat1D,
+    a: onp.ToFloatND,
+    per: onp.ToFloat,
+    limit: _RealLimits | tuple[()] = (),
+    interpolation_method: _QuantileInterpolation = "fraction",
+    axis: None = None,
+) -> np.float64: ...
+@overload
+def scoreatpercentile(
+    a: onp.ToFloatND,
     per: Sequence[onp.ToFloat],
     limit: _RealLimits | tuple[()] = (),
     interpolation_method: _QuantileInterpolation = "fraction",
-    axis: int | None = None,
+    axis: None = None,
 ) -> onp.Array1D[np.float64]: ...
 @overload
 def scoreatpercentile[ShapeT: tuple[int, ...]](
-    a: onp.ToFloat1D,
+    a: onp.ToFloatND,
     per: onp.ArrayND[npc.floating | npc.integer, ShapeT],
     limit: _RealLimits | tuple[()] = (),
     interpolation_method: _QuantileInterpolation = "fraction",
-    axis: int | None = None,
+    axis: None = None,
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
 @overload
 def scoreatpercentile(
-    a: onp.ToFloat1D,
+    a: onp.ToFloatND,
     per: onp.ToFloatND,
     limit: _RealLimits | tuple[()] = (),
     interpolation_method: _QuantileInterpolation = "fraction",
-    axis: int | None = None,
+    axis: None = None,
 ) -> onp.ArrayND[np.float64]: ...
+@overload
+def scoreatpercentile(
+    a: onp.ToFloatStrict2D | onp.ToFloatStrict3D,
+    per: onp.ToFloat | onp.ToFloatND,
+    limit: _RealLimits | tuple[()] = (),
+    interpolation_method: _QuantileInterpolation = "fraction",
+    *,
+    axis: int,
+) -> onp.ArrayND[np.float64]: ...
+@overload
+def scoreatpercentile(
+    a: onp.ToFloatND,
+    per: onp.ToFloat | onp.ToFloatND,
+    limit: _RealLimits | tuple[()] = (),
+    interpolation_method: _QuantileInterpolation = "fraction",
+    axis: int | None = None,
+) -> onp.ArrayND[np.float64] | Any: ...
 
 # keep in sync with `scoreatpercentile`
 @overload
@@ -3176,7 +3541,7 @@ def sem(
 @overload  # ?d ~inexact64 | +integer, keepdims=True
 def sem(
     a: onp.ToArrayND[complex, npc.inexact64 | npc.integer | np.bool],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     ddof: int = 1,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -3212,7 +3577,7 @@ def sem(
 @overload  # ?d ~inexact32, keepdims=True
 def sem(
     a: onp.ToArrayND[Never, npc.inexact32],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     ddof: int = 1,
     nan_policy: NanPolicy = "propagate",
     *,
@@ -3242,11 +3607,21 @@ def sem(
 ) -> np.float64 | Any: ...
 @overload  # ?d +complex, keepdims=True
 def sem(
-    a: onp.ToComplexND, axis: int | None = 0, ddof: int = 1, nan_policy: NanPolicy = "propagate", *, keepdims: L[True]
+    a: onp.ToComplexND,
+    axis: int | tuple[int, ...] | None = 0,
+    ddof: int = 1,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[True],
 ) -> onp.ArrayND[np.float64 | Any]: ...
 @overload  # ?d +complex
 def sem(
-    a: onp.ToComplexND, axis: int | None = 0, ddof: int = 1, nan_policy: NanPolicy = "propagate", *, keepdims: bool = False
+    a: onp.ToComplexND,
+    axis: int | tuple[int, ...] | None = 0,
+    ddof: int = 1,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: bool = False,
 ) -> onp.ArrayND[np.float64 | Any] | Any: ...
 
 # NOTE: keep in sync with `gzscore` and `zmap`
@@ -3507,6 +3882,26 @@ def iqr(
 ) -> onp.ArrayND[np.float64]: ...
 
 #
+@overload  # ?d T@floating  (workaround)
+def median_abs_deviation[FloatT: npc.floating](
+    x: onp.ArrayND[FloatT, _JustAnyShape],
+    axis: int = 0,
+    center: np.ufunc | _MADCenterFunc | None = None,
+    scale: L["normal"] | float = 1.0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.ArrayND[FloatT] | Any: ...
+@overload  # ?d +f64  (workaround)
+def median_abs_deviation(
+    x: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
+    axis: int = 0,
+    center: np.ufunc | _MADCenterFunc | None = None,
+    scale: L["normal"] | float = 1.0,
+    nan_policy: NanPolicy = "propagate",
+    *,
+    keepdims: L[False] = False,
+) -> onp.ArrayND[np.float64] | Any: ...
 @overload  # +f64, 1d
 def median_abs_deviation(
     x: onp.ToArrayStrict1D[float, npc.integer | np.bool],
@@ -3530,7 +3925,7 @@ def median_abs_deviation(
 @overload  # +f64, axis=<given>  (default)
 def median_abs_deviation(
     x: onp.ToArrayND[float, npc.integer | np.bool],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     center: np.ufunc | _MADCenterFunc | None = None,
     scale: L["normal"] | float = 1.0,
     nan_policy: NanPolicy = "propagate",
@@ -3540,7 +3935,7 @@ def median_abs_deviation(
 @overload  # +f64, keepdims=True
 def median_abs_deviation(
     x: onp.ToArrayND[float, npc.integer | np.bool],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     center: np.ufunc | _MADCenterFunc | None = None,
     scale: L["normal"] | float = 1.0,
     nan_policy: NanPolicy = "propagate",
@@ -3570,7 +3965,7 @@ def median_abs_deviation[FloatT: npc.floating](
 @overload  # T@floating, axis=<given>  (default)
 def median_abs_deviation[FloatT: npc.floating](
     x: onp.ToArrayND[FloatT, FloatT],
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     center: np.ufunc | _MADCenterFunc | None = None,
     scale: L["normal"] | float = 1.0,
     nan_policy: NanPolicy = "propagate",
@@ -3580,7 +3975,7 @@ def median_abs_deviation[FloatT: npc.floating](
 @overload  # T@floating, keepdims=True
 def median_abs_deviation[FloatT: npc.floating](
     x: onp.ToArrayND[FloatT, FloatT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     center: np.ufunc | _MADCenterFunc | None = None,
     scale: L["normal"] | float = 1.0,
     nan_policy: NanPolicy = "propagate",
@@ -3646,8 +4041,26 @@ def trim_mean(
     a: _ToFloatStrictND, proportiontocut: float, axis: int = 0, *, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload
+def trim_mean[InexactT: npc.inexact](
+    a: onp.ArrayND[InexactT],
+    proportiontocut: float,
+    axis: None,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> InexactT: ...
+@overload
+def trim_mean[InexactT: npc.inexact](
+    a: onp.ToArrayStrict1D[InexactT, InexactT],
+    proportiontocut: float,
+    axis: int = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> InexactT: ...
+@overload
 def trim_mean(
-    a: onp.ToFloatStrict1D,
+    a: onp.ToFloat64Strict1D,
     proportiontocut: float,
     axis: int | None = 0,
     *,
@@ -3655,16 +4068,44 @@ def trim_mean(
     keepdims: L[False] = False,
 ) -> np.float64: ...
 @overload
+def trim_mean[InexactT: npc.inexact](
+    a: onp.ToArrayStrict2D[InexactT, InexactT],
+    proportiontocut: float,
+    axis: int = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> onp.Array1D[InexactT]: ...
+@overload
+def trim_mean(
+    a: onp.ToFloat64Strict2D,
+    proportiontocut: float,
+    axis: int = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> onp.Array1D[np.float64]: ...
+@overload
 def trim_mean(
     a: onp.ToFloatND, proportiontocut: float, axis: None, *, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
 ) -> np.float64: ...
 @overload
 def trim_mean(
-    a: onp.ToFloatND, proportiontocut: float, axis: int = 0, *, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
+    a: onp.ToFloatND,
+    proportiontocut: float,
+    axis: int | tuple[int, ...] = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
 ) -> np.float64 | onp.ArrayND[np.float64]: ...
 @overload
 def trim_mean(
-    a: onp.ToFloatND, proportiontocut: float, axis: int = 0, *, nan_policy: NanPolicy = "propagate", keepdims: L[True]
+    a: onp.ToFloatND,
+    proportiontocut: float,
+    axis: int | tuple[int, ...] = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[True],
 ) -> onp.ArrayND[np.float64]: ...
 
 #
@@ -3829,7 +4270,7 @@ def f_oneway(
     /,
     *samples: _AsFloat64_ND,
     equal_var: bool = True,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> F_onewayResult[onp.ArrayND[np.float64] | Any]: ...
@@ -3840,7 +4281,7 @@ def f_oneway(
     /,
     *samples: onp.ToJustFloat32_ND,
     equal_var: bool = True,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> F_onewayResult[onp.ArrayND[np.float32] | Any]: ...
@@ -3873,7 +4314,7 @@ def f_oneway(
     /,
     *samples: _AsFloat64_ND,
     equal_var: bool = True,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> F_onewayResult[onp.ArrayND[np.float64]]: ...
@@ -3884,7 +4325,7 @@ def f_oneway(
     /,
     *samples: onp.ToJustFloat32_ND,
     equal_var: bool = True,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> F_onewayResult[onp.ArrayND[np.float32]]: ...
@@ -3895,7 +4336,7 @@ def f_oneway(
     /,
     *samples: onp.ToFloatND,
     equal_var: bool = True,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
 ) -> F_onewayResult[np.float64 | Any]: ...
@@ -4053,6 +4494,48 @@ def alexandergovern(
 ) -> AlexanderGovernResult[np.float64 | Any]: ...
 
 #
+@overload  # ?d +f64, ?d|1d +float  (workaround)
+def pearsonr(
+    x: onp.ArrayND[np.float64 | npc.integer | np.bool, _JustAnyShape],
+    y: _ToFloatStrictND | onp.ToFloatStrict1D,
+    *,
+    axis: int = 0,
+    alternative: Alternative = "two-sided",
+    method: ResamplingMethod | None = None,
+) -> PearsonRResult[np.float64 | Any, np.float64 | Any]: ...
+@overload  # ?d|1d +float, ?d +f64  (workaround)
+def pearsonr(
+    x: _ToFloatStrictND | onp.ToFloatStrict1D,
+    y: onp.ArrayND[np.float64 | npc.integer | np.bool, _JustAnyShape],
+    *,
+    axis: int = 0,
+    alternative: Alternative = "two-sided",
+    method: ResamplingMethod | None = None,
+) -> PearsonRResult[np.float64 | Any, np.float64 | Any]: ...
+@overload  # ?d +float, ?d|1d +float  (workaround)
+def pearsonr(
+    x: _ToFloatStrictND,
+    y: _ToFloatStrictND | onp.ToFloatStrict1D,
+    *,
+    axis: int = 0,
+    alternative: Alternative = "two-sided",
+    method: ResamplingMethod | None = None,
+) -> (
+    PearsonRResult[np.float64 | Any, np.float64 | Any]
+    | PearsonRResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.float64 | Any]]
+): ...
+@overload  # ?d|1d +float, ?d +float  (workaround)
+def pearsonr(
+    x: _ToFloatStrictND | onp.ToFloatStrict1D,
+    y: _ToFloatStrictND,
+    *,
+    axis: int = 0,
+    alternative: Alternative = "two-sided",
+    method: ResamplingMethod | None = None,
+) -> (
+    PearsonRResult[np.float64 | Any, np.float64 | Any]
+    | PearsonRResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.float64 | Any]]
+): ...
 @overload  # 1d +integer | ~float64, +floating
 def pearsonr(
     x: onp.ToJustFloat64Strict1D | onp.ToIntStrict1D,
@@ -4155,7 +4638,7 @@ def spearmanr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
-) -> SignificanceResult[np.float64 | onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[np.float64 | onp.Array2D[np.float64]]: ...
 @overload  # 1d, 1d
 def spearmanr(
     a: onp.ToFloatStrict1D,
@@ -4163,7 +4646,7 @@ def spearmanr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # 2d, 2d
 def spearmanr(
     a: onp.ToFloatStrict2D,
@@ -4171,15 +4654,15 @@ def spearmanr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
-) -> SignificanceResult[onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float64]]: ...
 @overload  # axis=None
 def spearmanr(
     a: onp.ToFloatND, b: onp.ToFloatND, axis: None, nan_policy: NanPolicy = "propagate", alternative: Alternative = "two-sided"
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # 2d, None
 def spearmanr(
     a: onp.ToFloat2D, b: None = None, axis: int = 0, nan_policy: NanPolicy = "propagate", alternative: Alternative = "two-sided"
-) -> SignificanceResult[np.float64 | onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[np.float64 | onp.Array2D[np.float64]]: ...
 
 #
 @overload  # ?d +integer, +integer | ~f64, axis=None
@@ -4190,7 +4673,7 @@ def pointbiserialr(
     axis: None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # 1d +integer, +integer | ~f64
 def pointbiserialr(
     x: onp.ToIntStrict1D,
@@ -4199,7 +4682,7 @@ def pointbiserialr(
     axis: int | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # 2d +integer, +integer | ~f64
 def pointbiserialr(
     x: onp.ToIntStrict2D,
@@ -4208,7 +4691,7 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array1D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array1D[np.float64]]: ...
 @overload  # 3d +integer, +integer | ~f64
 def pointbiserialr(
     x: onp.ToIntStrict3D,
@@ -4217,20 +4700,20 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float64]]: ...
 @overload  # ?d +integer, +integer | ~f64, keepdims=True
 def pointbiserialr(
     x: onp.ToIntND,
     y: onp.ToIntND | onp.ToJustFloat64_ND,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
-) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
+) -> _CorrelationResult[onp.ArrayND[np.float64]]: ...
 @overload  # ?d +bool, ~f32, axis=None
 def pointbiserialr(
     x: onp.ToBoolND, y: onp.ToJustFloat32_ND, *, axis: None, nan_policy: NanPolicy = "propagate", keepdims: L[False] = False
-) -> SignificanceResult[np.float32]: ...
+) -> _CorrelationResult[np.float32]: ...
 @overload  # 1d +bool, ~f32
 def pointbiserialr(
     x: onp.ToBoolStrict1D,
@@ -4239,7 +4722,7 @@ def pointbiserialr(
     axis: int | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[np.float32]: ...
+) -> _CorrelationResult[np.float32]: ...
 @overload  # 2d +bool, ~f32
 def pointbiserialr(
     x: onp.ToBoolStrict2D,
@@ -4248,7 +4731,7 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array1D[np.float32]]: ...
+) -> _CorrelationResult[onp.Array1D[np.float32]]: ...
 @overload  # 3d +bool, ~f32
 def pointbiserialr(
     x: onp.ToBoolStrict3D,
@@ -4257,15 +4740,25 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array2D[np.float32]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float32]]: ...
 @overload  # ?d +bool, ~f32, keepdims=True
 def pointbiserialr(
-    x: onp.ToBoolND, y: onp.ToJustFloat32_ND, *, axis: int | None = 0, nan_policy: NanPolicy = "propagate", keepdims: L[True]
-) -> SignificanceResult[onp.ArrayND[np.float32]]: ...
+    x: onp.ToBoolND,
+    y: onp.ToJustFloat32_ND,
+    *,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[True],
+) -> _CorrelationResult[onp.ArrayND[np.float32]]: ...
 @overload  # ?d +bool, ~f32, fallback
 def pointbiserialr(
-    x: onp.ToBoolND, y: onp.ToJustFloat32_ND, *, axis: int | None = 0, nan_policy: NanPolicy = "propagate", keepdims: bool = False
-) -> SignificanceResult[np.float32 | Any]: ...
+    x: onp.ToBoolND,
+    y: onp.ToJustFloat32_ND,
+    *,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: bool = False,
+) -> _CorrelationResult[np.float32 | Any]: ...
 @overload  # 2d +integer, +floating
 def pointbiserialr(
     x: onp.ToIntStrict2D,
@@ -4274,7 +4767,7 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array1D[np.float64 | Any]]: ...
+) -> _CorrelationResult[onp.Array1D[np.float64 | Any]]: ...
 @overload  # 3d +integer, +floating
 def pointbiserialr(
     x: onp.ToIntStrict3D,
@@ -4283,15 +4776,25 @@ def pointbiserialr(
     axis: int = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> SignificanceResult[onp.Array2D[np.float64 | Any]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float64 | Any]]: ...
 @overload  # ?d +integer, +floating, keepdims=True
 def pointbiserialr(
-    x: onp.ToIntND, y: onp.ToFloatND, *, axis: int | None = 0, nan_policy: NanPolicy = "propagate", keepdims: L[True]
-) -> SignificanceResult[onp.ArrayND[np.float64 | Any]]: ...
+    x: onp.ToIntND,
+    y: onp.ToFloatND,
+    *,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[True],
+) -> _CorrelationResult[onp.ArrayND[np.float64 | Any]]: ...
 @overload  # fallback
 def pointbiserialr(
-    x: onp.ToIntND, y: onp.ToFloatND, *, axis: int | None = 0, nan_policy: NanPolicy = "propagate", keepdims: bool = False
-) -> SignificanceResult[np.float64 | Any]: ...
+    x: onp.ToIntND,
+    y: onp.ToFloatND,
+    *,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: bool = False,
+) -> _CorrelationResult[np.float64 | Any]: ...
 
 #
 @overload  # nd, axis=None (default)
@@ -4305,7 +4808,7 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # ?d, axis: int
 def kendalltau(
     x: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
@@ -4317,7 +4820,7 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.ArrayND[np.float64] | Any]: ...
+) -> _CorrelationResult[onp.ArrayND[np.float64] | Any]: ...
 @overload  # 1d, axis: int
 def kendalltau(
     x: onp.ToComplexStrict1D,
@@ -4329,7 +4832,7 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload  # 2d, axis: int
 def kendalltau(
     x: onp.ToComplexStrict2D,
@@ -4341,7 +4844,7 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.Array1D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array1D[np.float64]]: ...
 @overload  # 3d, axis: int
 def kendalltau(
     x: onp.ToComplexStrict3D,
@@ -4353,19 +4856,19 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float64]]: ...
 @overload  # nd, axis: int
 def kendalltau(
     x: onp.ToComplexND,
     y: onp.ToComplexND,
     *,
-    axis: int,
+    axis: int | tuple[int, ...],
     keepdims: bool = False,
     method: _KendallTauMethod = "auto",
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.ArrayND[np.float64] | Any]: ...
+) -> _CorrelationResult[onp.ArrayND[np.float64] | Any]: ...
 @overload  # ?d, keepdims=True
 def kendalltau(
     x: onp.ToComplexND,
@@ -4377,7 +4880,7 @@ def kendalltau(
     variant: _KendallTauVariant = "b",
     alternative: Alternative = "two-sided",
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
+) -> _CorrelationResult[onp.ArrayND[np.float64]]: ...
 
 #
 @overload
@@ -4391,7 +4894,7 @@ def weightedtau(
     axis: None = None,
     keepdims: L[False] = False,
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload
 def weightedtau(
     x: onp.ToFloatStrict1D,
@@ -4403,7 +4906,7 @@ def weightedtau(
     axis: int | None = None,
     keepdims: L[False] = False,
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[np.float64]: ...
+) -> _CorrelationResult[np.float64]: ...
 @overload
 def weightedtau(
     x: onp.ToFloatStrict2D,
@@ -4415,7 +4918,7 @@ def weightedtau(
     axis: int,
     keepdims: L[False] = False,
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.Array1D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array1D[np.float64]]: ...
 @overload
 def weightedtau(
     x: onp.ToFloatStrict3D,
@@ -4427,7 +4930,7 @@ def weightedtau(
     axis: int,
     keepdims: L[False] = False,
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.Array2D[np.float64]]: ...
+) -> _CorrelationResult[onp.Array2D[np.float64]]: ...
 @overload
 def weightedtau(
     x: onp.ToFloatND,
@@ -4436,10 +4939,10 @@ def weightedtau(
     weigher: _Weigher | None = None,
     additive: bool = True,
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
+) -> _CorrelationResult[onp.ArrayND[np.float64]]: ...
 @overload
 def weightedtau(
     x: onp.ToFloatND,
@@ -4448,10 +4951,10 @@ def weightedtau(
     weigher: _Weigher | None = None,
     additive: bool = True,
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: bool = False,
     nan_policy: NanPolicy = "propagate",
-) -> SignificanceResult[np.float64 | Any]: ...
+) -> _CorrelationResult[np.float64 | Any]: ...
 
 #
 def pack_TtestResult[FloatOrArrayT: _ScalarOrND[npc.floating]](
@@ -4600,7 +5103,7 @@ def ttest_1samp(  # type: ignore[overload-overlap]
 def ttest_1samp(  # type: ignore[overload-overlap]
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     popmean: _AsFloat64OrND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -4620,7 +5123,7 @@ def ttest_1samp[FloatT: np.float32 | np.float16](
 def ttest_1samp[FloatT: np.float32 | np.float16](
     a: onp.ToArrayND[FloatT, FloatT],
     popmean: op.JustFloat | FloatT | onp.ToArrayND[op.JustFloat, FloatT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -4640,7 +5143,7 @@ def ttest_1samp(
 def ttest_1samp(
     a: onp.ToFloatND,
     popmean: _ToFloatOrND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -4650,7 +5153,7 @@ def ttest_1samp(
 def ttest_1samp(
     a: onp.ToFloatND,
     popmean: _ToFloatOrND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -4942,7 +5445,7 @@ def ttest_ind(  # type: ignore[overload-overlap]
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     b: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     equal_var: bool = True,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
@@ -4968,7 +5471,7 @@ def ttest_ind[FloatT: np.float32 | np.float16](
     a: onp.ToArrayND[FloatT, FloatT],
     b: onp.ToArrayND[FloatT, FloatT],
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     equal_var: bool = True,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
@@ -4994,7 +5497,7 @@ def ttest_ind(
     a: onp.ToFloatND,
     b: onp.ToFloatND,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     equal_var: bool = True,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
@@ -5007,7 +5510,7 @@ def ttest_ind(
     a: onp.ToFloatND,
     b: onp.ToFloatND,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     equal_var: bool = True,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
@@ -5141,7 +5644,7 @@ def ttest_rel(  # type: ignore[overload-overlap]
 def ttest_rel(  # type: ignore[overload-overlap]
     a: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
     b: onp.ToArrayND[float, npc.floating64 | npc.integer | np.bool],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -5161,7 +5664,7 @@ def ttest_rel[FloatT: np.float32 | np.float16](
 def ttest_rel[FloatT: np.float32 | np.float16](
     a: onp.ToArrayND[FloatT, FloatT],
     b: onp.ToArrayND[FloatT, FloatT],
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -5181,7 +5684,7 @@ def ttest_rel(
 def ttest_rel(
     a: onp.ToFloatND,
     b: onp.ToFloatND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -5191,7 +5694,7 @@ def ttest_rel(
 def ttest_rel(
     a: onp.ToFloatND,
     b: onp.ToFloatND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     alternative: Alternative = "two-sided",
     *,
@@ -5248,7 +5751,7 @@ def power_divergence(
     f_obs: _AsFloat64_ND,
     f_exp: _AsFloat64_ND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     lambda_: PowerDivergenceStatistic | float | None = None,
     *,
     keepdims: L[True],
@@ -5281,18 +5784,40 @@ def power_divergence(
     f_obs: onp.ToJustFloat32_ND,
     f_exp: onp.ToJustFloat32_ND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     lambda_: PowerDivergenceStatistic | float | None = None,
     *,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> Power_divergenceResult[onp.ArrayND[np.float32]]: ...
+@overload  # ?d, ddof: Nd
+def power_divergence(
+    f_obs: onp.ToFloatND,
+    f_exp: onp.ToFloatND | None,
+    ddof: onp.ToIntND,
+    axis: int | tuple[int, ...] | None = 0,
+    lambda_: PowerDivergenceStatistic | float | None = None,
+    *,
+    keepdims: bool = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[onp.ArrayND[np.float64] | Any]: ...
+@overload  # ?d, ddof: Nd (keyword)
+def power_divergence(
+    f_obs: onp.ToFloatND,
+    f_exp: onp.ToFloatND | None = None,
+    *,
+    ddof: onp.ToIntND,
+    axis: int | tuple[int, ...] | None = 0,
+    lambda_: PowerDivergenceStatistic | float | None = None,
+    keepdims: bool = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[onp.ArrayND[np.float64] | Any]: ...
 @overload  # fallback
 def power_divergence(
     f_obs: onp.ToFloatND,
     f_exp: onp.ToFloatND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     lambda_: PowerDivergenceStatistic | float | None = None,
     *,
     keepdims: bool = False,
@@ -5300,6 +5825,28 @@ def power_divergence(
 ) -> Power_divergenceResult[np.float64 | Any]: ...
 
 #
+@overload  # ?d +f64  (workaround)
+def chisquare(
+    f_obs: _AsFloat64StrictND,
+    f_exp: _AsFloat64_ND | None = None,
+    ddof: int = 0,
+    axis: int = 0,
+    *,
+    sum_check: bool = True,
+    keepdims: L[False] = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[np.float64 | Any]: ...
+@overload  # ?d ~f32  (workaround)
+def chisquare(
+    f_obs: _AsFloat32StrictND,
+    f_exp: onp.ToJustFloat32_ND | None = None,
+    ddof: int = 0,
+    axis: int = 0,
+    *,
+    sum_check: bool = True,
+    keepdims: L[False] = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[np.float32 | Any]: ...
 @overload  # 1d +f64
 def chisquare(
     f_obs: _AsFloat64_1D,
@@ -5349,7 +5896,7 @@ def chisquare(
     f_obs: _AsFloat64_ND,
     f_exp: _AsFloat64_ND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     sum_check: bool = True,
     keepdims: L[True],
@@ -5382,18 +5929,40 @@ def chisquare(
     f_obs: onp.ToJustFloat32_ND,
     f_exp: onp.ToJustFloat32_ND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     sum_check: bool = True,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> Power_divergenceResult[onp.ArrayND[np.float32]]: ...
+@overload  # ?d, ddof: Nd
+def chisquare(
+    f_obs: onp.ToFloatND,
+    f_exp: onp.ToFloatND | None,
+    ddof: onp.ToIntND,
+    axis: int | tuple[int, ...] | None = 0,
+    *,
+    sum_check: bool = True,
+    keepdims: bool = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[onp.ArrayND[np.float64] | Any]: ...
+@overload  # ?d, ddof: Nd (keyword)
+def chisquare(
+    f_obs: onp.ToFloatND,
+    f_exp: onp.ToFloatND | None = None,
+    *,
+    ddof: onp.ToIntND,
+    axis: int | tuple[int, ...] | None = 0,
+    sum_check: bool = True,
+    keepdims: bool = False,
+    nan_policy: NanPolicy = "propagate",
+) -> Power_divergenceResult[onp.ArrayND[np.float64] | Any]: ...
 @overload  # fallback
 def chisquare(
     f_obs: onp.ToFloatND,
     f_exp: onp.ToFloatND | None = None,
     ddof: int = 0,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     sum_check: bool = True,
     keepdims: bool = False,
@@ -5517,7 +6086,7 @@ def ks_1samp(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> _KstestResultN: ...
@@ -5529,7 +6098,7 @@ def ks_1samp(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KstestResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.int8]]: ...
@@ -5541,7 +6110,7 @@ def ks_1samp(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KstestResult[np.float64 | Any, np.int8 | Any]: ...
@@ -5708,7 +6277,7 @@ def ks_2samp(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KstestResult[np.float32 | Any, np.int8 | Any]: ...
@@ -5719,7 +6288,7 @@ def ks_2samp(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KstestResult[np.float64 | Any, np.int8 | Any]: ...
@@ -5730,7 +6299,7 @@ def ks_2samp(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KstestResult[onp.ArrayND[np.float32], onp.ArrayND[np.int8]]: ...
@@ -5763,7 +6332,7 @@ def ks_2samp(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> _KstestResultN: ...
@@ -5895,7 +6464,7 @@ def kstest(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> _KstestResultN: ...
@@ -5908,7 +6477,7 @@ def kstest(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KstestResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.int8]]: ...
@@ -5921,7 +6490,7 @@ def kstest(
     alternative: Alternative = "two-sided",
     method: _KS1TestMethod = "auto",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KstestResult[np.float64 | Any, np.int8 | Any]: ...
@@ -6200,7 +6769,7 @@ def kstest(  # type: ignore[overload-overlap]
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> _KstestResultN: ...
@@ -6213,7 +6782,7 @@ def kstest[FloatT: np.float32 | np.float16](
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KstestResult[onp.ArrayND[FloatT], onp.ArrayND[np.int8]]: ...
@@ -6226,7 +6795,7 @@ def kstest(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KstestResult[onp.ArrayND[np.float64 | Any], onp.ArrayND[np.int8]]: ...
@@ -6239,13 +6808,13 @@ def kstest(
     alternative: Alternative = "two-sided",
     method: _KS2TestMethod = "auto",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KstestResult[np.float64 | Any, np.int8 | Any]: ...
 
 #
-def tiecorrect(rankvals: onp.ToIntND) -> float: ...
+def tiecorrect(rankvals: onp.ToFloatND) -> float: ...
 
 #
 @overload  # ?d, ?d|1d
@@ -6344,7 +6913,7 @@ def ranksums(
     y: onp.ToFloat64_ND,
     alternative: Alternative = "two-sided",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> RanksumsResult[np.float64 | Any]: ...
@@ -6364,7 +6933,7 @@ def ranksums(
     y: onp.ToFloat64_ND,
     alternative: Alternative = "two-sided",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> RanksumsResult[onp.ArrayND[np.float64]]: ...
@@ -6516,7 +7085,7 @@ def kruskal(
     sample2: _AsFloat64_ND,
     /,
     *samples: _AsFloat64_ND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KruskalResult[onp.ArrayND[np.float64] | Any]: ...
@@ -6526,7 +7095,7 @@ def kruskal(
     sample2: onp.ToJustFloat32_ND,
     /,
     *samples: onp.ToJustFloat32_ND,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> KruskalResult[onp.ArrayND[np.float32] | Any]: ...
@@ -6556,7 +7125,7 @@ def kruskal(
     sample2: _AsFloat64_ND,
     /,
     *samples: _AsFloat64_ND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KruskalResult[onp.ArrayND[np.float64]]: ...
@@ -6566,7 +7135,7 @@ def kruskal(
     sample2: onp.ToJustFloat32_ND,
     /,
     *samples: onp.ToJustFloat32_ND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> KruskalResult[onp.ArrayND[np.float32]]: ...
@@ -6576,7 +7145,7 @@ def kruskal(
     sample2: onp.ToFloatND,
     /,
     *samples: onp.ToFloatND,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
 ) -> KruskalResult[np.float64 | Any]: ...
@@ -6944,7 +7513,7 @@ def brunnermunzel(
     distribution: L["t", "normal"] = "t",
     nan_policy: NanPolicy = "propagate",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: L[False] = False,
 ) -> BrunnerMunzelResult[onp.ArrayND[np.float64] | Any]: ...
 @overload  # Nd ~f32, Nd ~f32
@@ -6955,7 +7524,7 @@ def brunnermunzel(
     distribution: L["t", "normal"] = "t",
     nan_policy: NanPolicy = "propagate",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: L[False] = False,
 ) -> BrunnerMunzelResult[onp.ArrayND[np.float32] | Any]: ...
 @overload  # ?d +f64, ?d +f64, axis=None
@@ -6988,7 +7557,7 @@ def brunnermunzel(
     distribution: L["t", "normal"] = "t",
     nan_policy: NanPolicy = "propagate",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
 ) -> BrunnerMunzelResult[onp.ArrayND[np.float64]]: ...
 @overload  # ?d ~f32, ?d ~f32, keepdims=True
@@ -6999,7 +7568,7 @@ def brunnermunzel(
     distribution: L["t", "normal"] = "t",
     nan_policy: NanPolicy = "propagate",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
 ) -> BrunnerMunzelResult[onp.ArrayND[np.float32]]: ...
 @overload  # fallback
@@ -7010,7 +7579,7 @@ def brunnermunzel(
     distribution: L["t", "normal"] = "t",
     nan_policy: NanPolicy = "propagate",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: bool = False,
 ) -> BrunnerMunzelResult[np.float64 | Any]: ...
 
@@ -7071,7 +7640,7 @@ def combine_pvalues[FloatT: npc.floating](
     method: _CombinePValuesMethod = "fisher",
     weights: onp.ToFloatND | None = None,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> SignificanceResult[FloatT | onp.ArrayND[FloatT]]: ...
@@ -7111,7 +7680,7 @@ def combine_pvalues[FloatT: npc.floating, ShapeT: tuple[int, ...]](
     method: _CombinePValuesMethod = "fisher",
     weights: onp.ToFloatND | None = None,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[FloatT, ShapeT]]: ...
@@ -7121,7 +7690,7 @@ def combine_pvalues(
     method: _CombinePValuesMethod = "fisher",
     weights: onp.ToFloatND | None = None,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
@@ -7131,7 +7700,7 @@ def combine_pvalues(
     method: _CombinePValuesMethod = "fisher",
     weights: onp.ToFloatND | None = None,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64 | Any]]: ...
@@ -7258,43 +7827,73 @@ def rankdata(
 ) -> onp.ArrayND[np.float64 | Any]: ...
 
 #
-@overload  # axis=None (default)
+@overload  # Nd, axis=None
 def expectile(
     a: onp.ToFloatND,
     alpha: float = 0.5,
     *,
     weights: onp.ToFloatND | None = None,
-    axis: None = None,
+    axis: None,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> np.float64: ...
-@overload  # axis=<given>
+@overload  # ?d  (workaround)
+def expectile(
+    a: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    alpha: float = 0.5,
+    *,
+    weights: onp.ToFloatND | None = None,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> Any: ...
+@overload  # 1d
+def expectile(
+    a: onp.ToFloatStrict1D,
+    alpha: float = 0.5,
+    *,
+    weights: onp.ToFloatND | None = None,
+    axis: int | tuple[int, ...] | None = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> np.float64: ...
+@overload  # 2d
+def expectile(
+    a: onp.ToFloatStrict2D,
+    alpha: float = 0.5,
+    *,
+    weights: onp.ToFloatND | None = None,
+    axis: int = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> onp.Array1D[np.float64]: ...
+@overload  # Nd
 def expectile(
     a: onp.ToFloatND,
     alpha: float = 0.5,
     *,
     weights: onp.ToFloatND | None = None,
-    axis: int,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
-) -> onp.ArrayND[np.float64]: ...
+) -> onp.ArrayND[np.float64] | Any: ...
 @overload  # known shape, keepdims=True
 def expectile[ShapeT: tuple[int, ...]](
     a: onp.ArrayND[npc.floating | npc.integer, ShapeT],
     alpha: float = 0.5,
     *,
     weights: onp.ToFloatND | None = None,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
-@overload  # known shape, keepdims=True
+@overload  # Nd, keepdims=True
 def expectile(
     a: onp.ToFloatND,
     alpha: float = 0.5,
     *,
     weights: onp.ToFloatND | None = None,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> onp.ArrayND[np.float64]: ...
@@ -7376,7 +7975,7 @@ def linregress(
     y: onp.ToFloatND,
     alternative: Alternative = "two-sided",
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: L[False] = False,
     nan_policy: NanPolicy = "propagate",
 ) -> LinregressResult[np.float64 | Any]: ...
@@ -7386,7 +7985,7 @@ def linregress[FloatT: np.float32 | np.float64](
     y: onp.ArrayND[FloatT],
     alternative: Alternative = "two-sided",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> LinregressResult[onp.ArrayND[FloatT]]: ...
@@ -7396,7 +7995,7 @@ def linregress(
     y: _AsFloat64_ND,
     alternative: Alternative = "two-sided",
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> LinregressResult[onp.ArrayND[np.float64]]: ...
@@ -7673,7 +8272,7 @@ def lmoment(
     sample: _AsFloat64_ND,
     order: onp.ToInt1D | None = None,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: bool = False,
     sorted: bool = False,
     standardize: bool = True,
@@ -7695,7 +8294,7 @@ def lmoment(
     sample: _AsFloat64_ND,
     order: int,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: L[False] = False,
     sorted: bool = False,
     standardize: bool = True,
@@ -7706,7 +8305,7 @@ def lmoment(
     sample: _AsFloat64_ND,
     order: int,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
     sorted: bool = False,
     standardize: bool = True,
@@ -7728,7 +8327,7 @@ def lmoment(
     sample: _AsFloat32_ND,
     order: onp.ToInt1D | None = None,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: bool = False,
     sorted: bool = False,
     standardize: bool = True,
@@ -7750,7 +8349,7 @@ def lmoment(
     sample: _AsFloat32_ND,
     order: int,
     *,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     keepdims: L[False] = False,
     sorted: bool = False,
     standardize: bool = True,
@@ -7761,7 +8360,7 @@ def lmoment(
     sample: _AsFloat32_ND,
     order: int,
     *,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     keepdims: L[True],
     sorted: bool = False,
     standardize: bool = True,

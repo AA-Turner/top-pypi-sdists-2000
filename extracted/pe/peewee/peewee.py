@@ -1,6 +1,5 @@
 from bisect import bisect_left
 from bisect import bisect_right
-from collections.abc import Callable
 from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
@@ -69,7 +68,7 @@ except ImportError:
         mysql = None
 
 
-__version__ = '4.5.3'
+__version__ = '4.5.4'
 __all__ = [
     'AnyField',
     'AsIs',
@@ -157,7 +156,6 @@ logger = logging.getLogger('peewee')
 logger.addHandler(logging.NullHandler())
 
 
-callable_ = lambda c: isinstance(c, Callable)
 multi_types = (list, tuple, frozenset, set, range, types.GeneratorType)
 
 def qesc(s, q='"'):
@@ -784,8 +782,10 @@ def _query_val_transform(v):
         except UnicodeDecodeError:
             v = v.decode('raw_unicode_escape')
         v = "'%s'" % v.replace("'", "''")
+    elif isinstance(v, bool):
+        v = 'TRUE' if v else 'FALSE'  # Postgres rejects bool = 1.
     elif isinstance(v, int):
-        v = '%s' % int(v)  # Also handles booleans -> 1 or 0.
+        v = '%s' % int(v)
     elif v is None:
         v = 'NULL'
     else:
@@ -1015,6 +1015,15 @@ class _BoundTableContext(_callable_context_manager):
             self.table._model.bind(self._orig_database)
 
 
+def _merge_column_kwargs(table, data, kwargs):
+    if kwargs:
+        data = {} if data is None else data
+        src = table if table._columns else table.c
+        for key, value in kwargs.items():
+            data[getattr(src, key)] = value
+    return data
+
+
 class Table(_HashableSource, BaseTable):
     def __init__(self, name, columns=None, primary_key=None, schema=None,
                  alias=None, _model=None, _database=None):
@@ -1069,11 +1078,7 @@ class Table(_HashableSource, BaseTable):
 
     @__bind_database__
     def insert(self, insert=None, columns=None, **kwargs):
-        if kwargs:
-            insert = {} if insert is None else insert
-            src = self if self._columns else self.c
-            for key, value in kwargs.items():
-                insert[getattr(src, key)] = value
+        insert = _merge_column_kwargs(self, insert, kwargs)
         return Insert(self, insert=insert, columns=columns)
 
     @__bind_database__
@@ -1084,12 +1089,7 @@ class Table(_HashableSource, BaseTable):
 
     @__bind_database__
     def update(self, update=None, **kwargs):
-        if kwargs:
-            update = {} if update is None else update
-            src = self if self._columns else self.c
-            for key, value in kwargs.items():
-                update[getattr(src, key)] = value
-        return Update(self, update=update)
+        return Update(self, update=_merge_column_kwargs(self, update, kwargs))
 
     @__bind_database__
     def delete(self):
@@ -1633,7 +1633,7 @@ class Expression(ColumnBase):
             # the equivalent boolean expression.
             op_in = self.op == OP.IN or self.op == OP.NOT_IN
             rhs = self.rhs
-            if op_in and self._is_rhs_empty(rhs, ctx):
+            if op_in and self._is_rhs_empty(rhs):
                 return ctx.literal('0 = 1' if self.op == OP.IN else '1 = 1')
             if rhs is None and (self.op == OP.IS or self.op == OP.IS_NOT):
                 rhs = SQL('NULL')
@@ -1643,13 +1643,14 @@ class Expression(ColumnBase):
                     .literal(' %s ' % op_sql)
                     .sql(rhs))
 
-    def _is_rhs_empty(self, rhs, ctx):
+    def _is_rhs_empty(self, rhs):
         if isinstance(rhs, multi_types):
-            return not bool(rhs)
+            return not rhs
         elif isinstance(rhs, Value):
-            return (rhs.multi and not rhs.values)
-        else:
-            return ctx.as_new().parse(rhs)[0] == '()'
+            return rhs.multi and not rhs.values
+        elif isinstance(rhs, NodeList):
+            return rhs.parens and not rhs.nodes
+        return False
 
 
 class StringExpression(Expression):
@@ -2226,14 +2227,7 @@ class BaseQuery(Node):
 
     def __getitem__(self, value):
         self._ensure_execution()
-        if isinstance(value, slice):
-            index = value.stop
-        else:
-            index = value
-        if index is not None:
-            index = index + 1 if index >= 0 else 0
-        self._cursor_wrapper.fill_cache(index)
-        return self._cursor_wrapper.row_cache[value]
+        return self._cursor_wrapper[value]
 
     def __len__(self):
         self._ensure_execution()
@@ -2382,8 +2376,8 @@ class SelectBase(_HashableSource, Source, SelectQuery):
     @database_required
     def scalar(self, database, as_tuple=False, as_dict=False):
         if as_dict:
-            return self.dicts().first(database)
-        row = self.tuples().first(database)
+            return self.dicts().peek(database)
+        row = self.tuples().peek(database)
         return row[0] if row and not as_tuple else row
 
     @database_required
@@ -2580,8 +2574,6 @@ class Select(SelectBase):
                 self._simple_distinct = distinct
             else:
                 self._distinct = distinct
-
-        self._cursor_wrapper = None
 
     def clone(self):
         clone = super(Select, self).clone()
@@ -2908,118 +2900,66 @@ class Insert(_WriteQuery):
                     if col != self.table._primary_key]
 
     def _generate_insert(self, insert, ctx):
-        rows_iter = iter(insert)
-        columns = self._columns
+        rows = list(insert)
+        if not rows:
+            raise self.DefaultValuesException('Error: no rows to insert.')
 
-        # Load and organize column defaults (if provided).
         defaults = self.get_default_data()
-
-        # First figure out what columns are being inserted (if they weren't
-        # specified explicitly). Resulting columns are normalized and ordered.
-        if not columns:
-            try:
-                row = next(rows_iter)
-            except StopIteration:
-                raise self.DefaultValuesException('Error: no rows to insert.')
-
-            if not isinstance(row, Mapping):
-                columns = self.get_default_columns()
-                if columns is None:
-                    raise ValueError('Bulk insert must specify columns.')
-            else:
-                # Infer column names from the dict of data being inserted.
-                accum = []
-                for column in row:
-                    if isinstance(column, str):
-                        column = getattr(self.table, column)
-                    accum.append(column)
-
-                # Add any columns present in the default data that are not
-                # accounted for by the dictionary of row data.
-                column_set = set(accum)
-                for col in (set(defaults) - column_set):
-                    accum.append(col)
-
-                columns = sorted(accum, key=lambda obj: obj.get_sort_key(ctx))
-            rows_iter = itertools.chain(iter((row,)), rows_iter)
+        sort_key = lambda column: column.get_sort_key(ctx)
+        if self._columns:
+            # Explicit columns keep the caller's order.
+            columns = [getattr(self.table, c) if isinstance(c, str) else c
+                       for c in self._columns]
+            columns.extend(sorted(set(defaults) - set(columns), key=sort_key))
+        elif isinstance(rows[0], Mapping):
+            columns = [getattr(self.table, c) if isinstance(c, str) else c
+                       for c in rows[0]]
+            columns.extend(set(defaults) - set(columns))
+            columns.sort(key=sort_key)
         else:
-            clean_columns = []
-            seen = set()
-            for column in columns:
-                if isinstance(column, str):
-                    column_obj = getattr(self.table, column)
-                else:
-                    column_obj = column
-                clean_columns.append(column_obj)
-                seen.add(column_obj)
+            columns = self.get_default_columns()
+            if columns is None:
+                raise ValueError('Bulk insert must specify columns.')
 
-            columns = clean_columns
-            for col in sorted(defaults, key=lambda obj: obj.get_sort_key(ctx)):
-                if col not in seen:
-                    columns.append(col)
-
-        fk_fields = set()
-        nullable_columns = set()
-        value_lookups = {}
+        plan = []
         for column in columns:
-            lookups = [column, column.name]
-            if isinstance(column, Field):
-                if column.name != column.column_name:
-                    lookups.append(column.column_name)
-                if column.null:
-                    nullable_columns.add(column)
-                if isinstance(column, ForeignKeyField):
-                    fk_fields.add(column)
-            value_lookups[column] = lookups
+            is_field = isinstance(column, Field)
+            is_fk = isinstance(column, ForeignKeyField)
+            # A dict row may be keyed by column, name or column name.
+            keys = [column, column.name]
+            if is_field and column.name != column.column_name:
+                keys.append(column.column_name)
+            converter = column.db_value if is_field else None
+            nullable = is_field and column.null
+            default = defaults.get(column, None if nullable else SENTINEL)
+            plan.append((column.name, keys, converter, is_fk, default))
+
+        values = []
+        for row in rows:
+            is_dict = isinstance(row, Mapping)
+            cells = []
+            for i, (name, keys, converter, is_fk, default) in enumerate(plan):
+                val = SENTINEL
+                if is_dict:
+                    for key in keys:
+                        val = row.get(key, SENTINEL)
+                        if val is not SENTINEL:
+                            break
+                elif i < len(row):
+                    val = row[i]
+                if val is SENTINEL:
+                    if default is SENTINEL:
+                        raise ValueError('Missing value for %s.' % name)
+                    val = default() if callable(default) else default
+                if not isinstance(val, Node) or (is_fk and
+                                                 isinstance(val, Model)):
+                    val = Value(val, converter=converter, unpack=False)
+                cells.append(val)
+            values.append(EnclosedNodeList(cells))
 
         ctx.sql(EnclosedNodeList(columns)).literal(' VALUES ')
-        columns_converters = [
-            (column, column.db_value if isinstance(column, Field) else None)
-            for column in columns]
-
-        all_values = []
-        for row in rows_iter:
-            values = []
-            is_dict = isinstance(row, Mapping)
-            for i, (column, converter) in enumerate(columns_converters):
-                try:
-                    if is_dict:
-                        # The logic is a bit convoluted, but in order to be
-                        # flexible in what we accept (dict keyed by
-                        # column/field, field name, or underlying column name),
-                        # we try accessing the row data dict using each
-                        # possible key. If no match is found, throw an error.
-                        for lookup in value_lookups[column]:
-                            try:
-                                val = row[lookup]
-                            except KeyError: pass
-                            else: break
-                        else:
-                            raise KeyError
-                    else:
-                        val = row[i]
-                except (KeyError, IndexError):
-                    if column in defaults:
-                        val = defaults[column]
-                        if callable_(val):
-                            val = val()
-                    elif column in nullable_columns:
-                        val = None
-                    else:
-                        raise ValueError('Missing value for %s.' % column.name)
-
-                if not isinstance(val, Node) or (isinstance(val, Model) and
-                                                 column in fk_fields):
-                    val = Value(val, converter=converter, unpack=False)
-                values.append(val)
-
-            all_values.append(EnclosedNodeList(values))
-
-        if not all_values:
-            raise self.DefaultValuesException('Error: no data to insert.')
-
         with ctx.scope_values(subquery=True):
-            return ctx.sql(CommaNodeList(all_values))
+            return ctx.sql(CommaNodeList(values))
 
     def _query_insert(self, ctx):
         if self._columns:
@@ -3115,7 +3055,7 @@ class Delete(_WriteQuery):
 
 class Index(Node):
     def __init__(self, name, table, expressions, unique=False, safe=False,
-                 where=None, using=None, nulls_distinct=None):
+                 where=None, using=None, nulls_distinct=None, options=None):
         self._name = name
         self._table = Entity(table) if not isinstance(table, Table) else table
         self._expressions = expressions
@@ -3124,6 +3064,7 @@ class Index(Node):
         self._safe = safe
         self._using = using
         self._nulls_distinct = nulls_distinct
+        self._options = options
         if self._nulls_distinct is not None and not self._unique:
             raise ValueError('NULLS DISTINCT is only available with UNIQUE.')
 
@@ -3144,6 +3085,10 @@ class Index(Node):
         if nulls_distinct is not None and not self._unique:
             raise ValueError('NULLS DISTINCT is only available with UNIQUE.')
         self._nulls_distinct = nulls_distinct
+
+    @Node.copy
+    def options(self, _options=None):
+        self._options = _options
 
     def __sql__(self, ctx):
         statement = 'CREATE UNIQUE INDEX ' if self._unique else 'CREATE INDEX '
@@ -3183,6 +3128,11 @@ class Index(Node):
             if self._nulls_distinct is not None:
                 ctx.literal(' NULLS DISTINCT' if self._nulls_distinct else
                             ' NULLS NOT DISTINCT')
+            if self._options:
+                # Storage parameters, e.g. fillfactor (Postgres).
+                options = sorted(self._options.items())
+                ctx.literal(' WITH (%s)' % ', '.join(
+                    '%s=%s' % option for option in options))
             if self._where is not None:
                 ctx.literal(' WHERE ').sql(self._where)
 
@@ -3191,7 +3141,7 @@ class Index(Node):
 
 class ModelIndex(Index):
     def __init__(self, model, fields, unique=False, safe=True, where=None,
-                 using=None, name=None, nulls_distinct=None):
+                 using=None, name=None, nulls_distinct=None, options=None):
         self._model = model
         if name is None:
             name = self._generate_name_from_fields(model, fields)
@@ -3207,7 +3157,8 @@ class ModelIndex(Index):
             safe=safe,
             where=where,
             using=using,
-            nulls_distinct=nulls_distinct)
+            nulls_distinct=nulls_distinct,
+            options=options)
 
     def _generate_name_from_fields(self, model, fields):
         accum = []
@@ -3462,8 +3413,7 @@ class PostgresqlJSONMethods(BaseJSONMethods):
         # jsonb_set in a CASE.
         return Case(None, [
             (self.extract(field, keys).is_null(),
-             fn.jsonb_set(field, self._path_array(keys),
-                          self._jsonb_wrap(field, value), True))
+             self.set(field, keys, value))
         ], field)
 
     def replace(self, field, keys, value):
@@ -3599,24 +3549,23 @@ class MySQLJSONMethods(BaseJSONMethods):
         return Expression(call, OP.EQ, 1)
 
     def contained_by(self, field, keys, value):
-        lhs = self.extract(field, keys) if keys else field
-        call = fn.JSON_CONTAINS(self._contains_value(field, value), lhs)
+        call = fn.JSON_CONTAINS(self._contains_value(field, value),
+                                self.extract(field, keys))
+        return Expression(call, OP.EQ, 1)
+
+    def _contains_path(self, field, keys, key_list, one_or_all):
+        paths = [self._path(tuple(keys) + (k,)) for k in key_list]
+        call = fn.JSON_CONTAINS_PATH(field, one_or_all, *paths)
         return Expression(call, OP.EQ, 1)
 
     def has_key(self, field, keys, key):
-        path = self._path(tuple(keys) + (key,))
-        call = fn.JSON_CONTAINS_PATH(field, 'one', path)
-        return Expression(call, OP.EQ, 1)
+        return self._contains_path(field, keys, (key,), 'one')
 
     def has_keys(self, field, keys, key_list):
-        paths = [self._path(tuple(keys) + (k,)) for k in key_list]
-        call = fn.JSON_CONTAINS_PATH(field, 'all', *paths)
-        return Expression(call, OP.EQ, 1)
+        return self._contains_path(field, keys, key_list, 'all')
 
     def has_any_keys(self, field, keys, key_list):
-        paths = [self._path(tuple(keys) + (k,)) for k in key_list]
-        call = fn.JSON_CONTAINS_PATH(field, 'one', *paths)
-        return Expression(call, OP.EQ, 1)
+        return self._contains_path(field, keys, key_list, 'one')
 
 
 # DB-API 2.0 EXCEPTIONS.
@@ -4093,8 +4042,8 @@ class Database(_callable_context_manager):
             for fn in todo:
                 fn()
 
-    def _clear_commit_callbacks(self):
-        del self._state.commit_callbacks[:]
+    def _clear_commit_callbacks(self, start=0):
+        del self._state.commit_callbacks[start:]
 
     def atomic(self, *args, **kwargs):
         return _atomic(self, *args, **kwargs)
@@ -4489,14 +4438,10 @@ class SqliteDatabase(Database):
         index_to_sql = dict(cursor.fetchall())
 
         # Determine which indexes have a unique constraint.
-        unique_indexes = set()
         cursor = self.execute_sql('PRAGMA "%s".index_list("%s")' %
                                   (schema, qesc(table)))
-        for row in cursor.fetchall():
-            name = row[1]
-            is_unique = int(row[2]) == 1
-            if is_unique:
-                unique_indexes.add(name)
+        unique_indexes = set(row[1] for row in cursor.fetchall()
+                             if int(row[2]) == 1)
 
         # Retrieve the indexed columns.
         index_columns = {}
@@ -5155,8 +5100,7 @@ class MySQLDatabase(Database):
         for row in cursor.fetchall():
             if not row[1]:
                 unique.add(row[2])
-            indexes.setdefault(row[2], [])
-            indexes[row[2]].append(row[4])
+            indexes.setdefault(row[2], []).append(row[4])
         return [IndexMetadata(name, None, indexes[name], name in unique, table)
                 for name in indexes]
 
@@ -5184,8 +5128,7 @@ class MySQLDatabase(Database):
     def get_primary_keys(self, table, schema=None):
         cursor = self.execute_sql('SHOW INDEX FROM %s' %
                                   self._show_index_target(table, schema))
-        return [row[4] for row in
-                filter(lambda row: row[2] == 'PRIMARY', cursor.fetchall())]
+        return [row[4] for row in cursor.fetchall() if row[2] == 'PRIMARY']
 
     def get_foreign_keys(self, table, schema=None):
         query = """
@@ -5241,11 +5184,7 @@ class MySQLDatabase(Database):
 
             for column in on_conflict._preserve:
                 entity = ensure_entity(column)
-                expression = NodeList((
-                    ensure_entity(column),
-                    SQL('='),
-                    VALUE_FN(entity)))
-                updates.append(expression)
+                updates.append(NodeList((entity, SQL('='), VALUE_FN(entity))))
 
         if on_conflict._update:
             updates.extend(self._conflict_update_items(on_conflict, query,
@@ -5337,13 +5276,17 @@ class _transaction(_callable_context_manager):
 
     def commit(self, begin=True):
         self.db.commit()
-        self.db._run_commit_callbacks()
-        if begin:
-            self._begin()
+        try:
+            self.db._run_commit_callbacks()
+        finally:
+            if begin:
+                self._begin()
 
     def rollback(self, begin=True):
-        self.db.rollback()
-        self.db._clear_commit_callbacks()
+        try:
+            self.db.rollback()
+        finally:
+            self.db._clear_commit_callbacks()
         if begin:
             self._begin()
 
@@ -5362,7 +5305,10 @@ class _transaction(_callable_context_manager):
             try:
                 self.commit(False)
             except Exception:
-                self.rollback(False)
+                try:
+                    self.rollback(False)
+                except Exception:
+                    pass
                 raise
 
 
@@ -5377,6 +5323,7 @@ class _savepoint(_callable_context_manager):
 
     def _begin(self):
         self.db.execute_sql('SAVEPOINT %s;' % self.quoted_sid)
+        self._mark = len(self.db._state.commit_callbacks)
 
     def commit(self, begin=True):
         self.db.execute_sql('RELEASE SAVEPOINT %s;' % self.quoted_sid)
@@ -5384,6 +5331,7 @@ class _savepoint(_callable_context_manager):
 
     def rollback(self, begin=True):
         self.db.execute_sql('ROLLBACK TO SAVEPOINT %s;' % self.quoted_sid)
+        self.db._clear_commit_callbacks(self._mark)
         if begin: self._begin()
 
     def __enter__(self):
@@ -5420,18 +5368,17 @@ class CursorWrapper(object):
 
     def __getitem__(self, item):
         if isinstance(item, slice):
-            stop = item.stop
-            if stop is None or stop < 0:
+            start, stop, step = item.start or 0, item.stop, item.step or 1
+            if stop is None or start < 0 or stop < 0 or step < 0:
                 self.fill_cache()
-            else:
+            elif stop:
                 self.fill_cache(stop)
-            return self.row_cache[item]
         elif isinstance(item, int):
             self.fill_cache(item + 1 if item >= 0 else 0)
-            return self.row_cache[item]
         else:
             raise ValueError('CursorWrapper only supports integer and slice '
                              'indexes.')
+        return self.row_cache[item]
 
     def __len__(self):
         self.fill_cache()
@@ -5469,15 +5416,9 @@ class CursorWrapper(object):
         n = n or float('Inf')
         if n < 0:
             raise ValueError('Negative values are not supported.')
-        if self.populated or n <= self.count:
-            # We've already filled the requested rows.
-            return
-
-        iterator = ResultIterator(self)
-        iterator.index = self.count
-        while not self.populated and (n > self.count):
+        while not self.populated and n > self.count:
             try:
-                iterator.next()
+                self.iterate()
             except StopIteration:
                 break
 
@@ -5736,6 +5677,10 @@ class Field(ColumnBase):
 
     def get_modifiers(self):
         pass
+
+    def get_index(self):
+        return ModelIndex(self.model, (self,), unique=self.unique,
+                          using=self.index_type)
 
     def ddl_datatype(self, ctx):
         if ctx and ctx.state.field_types:
@@ -6054,11 +5999,8 @@ class BigBitFieldData(object):
             data = other
         else:
             raise ValueError('Incompatible data-type')
-        buf = bytearray(b'\x00' * max(len(self), len(other)))
         it = itertools.zip_longest(self._buffer, data, fillvalue=0)
-        for i, (a, b) in enumerate(it):
-            buf[i] = op(a, b)
-        return buf
+        return bytearray(op(a, b) for a, b in it)
 
     def __and__(self, other):
         return self._bitwise_op(other, operator.and_)
@@ -6295,9 +6237,7 @@ class TimeField(_BaseFormattedField):
 def _timestamp_date_part(date_part):
     def dec(self):
         db = self.model._meta.database
-        expr = ((self / Value(self.resolution, converter=False))
-                if self.resolution > 1 else self)
-        return db.extract_date(date_part, db.from_timestamp(expr))
+        return db.extract_date(date_part, self.from_timestamp())
     return dec
 
 
@@ -6746,7 +6686,7 @@ class ForeignKeyField(Field):
         super(ForeignKeyField, self).bind(model, name, set_attribute)
         self.safe_name = self.object_id_name
 
-        if callable_(self.declared_backref):
+        if callable(self.declared_backref):
             self.backref = self.declared_backref(self)
         else:
             self.backref, self.declared_backref = self.declared_backref, None
@@ -7255,8 +7195,7 @@ class SchemaManager(object):
         if field is None and index is None:
             raise ValueError('field or index must be specified.')
         elif field:
-            index = ModelIndex(self.model, (field,), unique=field.unique,
-                               using=field.index_type)
+            index = field.get_index()
         return self.database.execute(self._drop_index(index, safe=safe))
 
     def drop_indexes(self, safe=True):
@@ -7511,7 +7450,7 @@ class Metadata(object):
             if field.default is not None:
                 # This optimization helps speed up model instance construction.
                 self.defaults[field] = field.default
-                if callable_(field.default):
+                if callable(field.default):
                     self._default_callable_list.append((field.name,
                                                         field.default))
                 else:
@@ -7539,7 +7478,7 @@ class Metadata(object):
 
         if original.default is not None:
             del self.defaults[original]
-            if callable_(original.default):
+            if callable(original.default):
                 self._default_callable_list.remove((field_name,
                                                     original.default))
             else:
@@ -7575,8 +7514,7 @@ class Metadata(object):
             if f.primary_key:
                 continue
             if f.index or f.unique:
-                indexes.append(ModelIndex(self.model, (f,), unique=f.unique,
-                                          using=f.index_type))
+                indexes.append(f.get_index())
 
         for index_obj in self.indexes:
             if isinstance(index_obj, Node):
@@ -7615,11 +7553,7 @@ class Metadata(object):
 
     def get_database_instance(self):
         db = self.database
-        if db is None:
-            return
-        if isinstance(db, Proxy):
-            return db.obj if db.obj is not None else None
-        return db
+        return db.obj if isinstance(db, Proxy) else db
 
 
 class SubclassAwareMetadata(Metadata):
@@ -7896,7 +7830,8 @@ class Model(Node, metaclass=ModelBase):
         if batch_size is not None:
             batches = chunked(model_list, batch_size)
         else:
-            batches = [model_list]
+            model_list = list(model_list)
+            batches = [model_list] if model_list else []
 
         field_names = list(cls._meta.sorted_field_names)
         if cls._meta.auto_increment:
@@ -7936,7 +7871,8 @@ class Model(Node, metaclass=ModelBase):
         if batch_size is not None:
             batches = chunked(model_list, batch_size)
         else:
-            batches = [model_list]
+            model_list = list(model_list)
+            batches = [model_list] if model_list else []
 
         n = 0
         pk = cls._meta.primary_key
@@ -7951,12 +7887,9 @@ class Model(Node, metaclass=ModelBase):
                     if not isinstance(value, Node):
                         value = field.case_value(value)
                     accum.append((pk.to_value(model._pk), value))
-                case = Case(pk, accum)
-                update[field] = case
+                update[field] = Case(pk, accum)
 
-            n += (cls.update(update)
-                  .where(cls._meta.primary_key.in_(id_list))
-                  .execute())
+            n += cls.update(update).where(pk.in_(id_list)).execute()
         return n
 
     @classmethod
@@ -8117,37 +8050,39 @@ class Model(Node, metaclass=ModelBase):
         return [f.name for f in self.dirty_fields]
 
     def dependencies(self, search_nullable=True, exclude_null_children=False):
-        model_class = type(self)
-        stack = [(type(self), None)]
-        queries = {}
-        seen = set()
+        root = type(self)
+        models = set(m for _, m, _ in root._meta.model_graph(refs=False))
 
-        while stack:
-            klass, query = stack.pop()
-            if klass in seen:
-                continue
-            seen.add(klass)
-            for fk, rel_model in klass._meta.backrefs.items():
-                if rel_model is model_class or query is None:
-                    node = (fk == self.__data__[fk.rel_field.name])
+        exprs = {}
+        plan = []
+        for model in sort_models(models):
+            nodes = []
+            for fk, parent in model._meta.refs.items():
+                if fk.null and not search_nullable:
+                    continue
+                elif parent is root:
+                    node = fk == self.__data__[fk.rel_field.name]
+                elif parent in exprs:
+                    node = fk << (parent.select(fk.rel_field)
+                                  .where(exprs[parent]))
                 else:
-                    node = fk << query
-                subquery = (rel_model.select(rel_model._meta.primary_key)
-                            .where(node))
-                if not fk.null or search_nullable:
-                    queries.setdefault(rel_model, []).append((node, fk))
-                    # A nullable child is updated, not deleted, so skip its
-                    # children but leave it unseen for non-nullable paths.
-                    if not (fk.null and exclude_null_children):
-                        stack.append((rel_model, subquery))
+                    continue  # Parent loses no rows, or self-ref/cycle.
+                nodes.append((node, fk))
+            plan.append(nodes)
 
-        for m in reversed(sort_models(list(queries))):
-            for sq, q in queries.get(m, ()):
-                yield sq, q
+            deleted = [node for node, fk in nodes
+                       if not (fk.null and exclude_null_children)]
+            if deleted:
+                exprs[model] = reduce(operator.or_, deleted)
+
+        for nodes in reversed(plan):
+            for node, fk in nodes:
+                yield node, fk
 
     def delete_instance(self, recursive=False, delete_nullable=False):
         if recursive:
-            for query, fk in self.dependencies(exclude_null_children=not delete_nullable):
+            deps = self.dependencies(exclude_null_children=not delete_nullable)
+            for query, fk in deps:
                 model = fk.model
                 if fk.null and not delete_nullable:
                     model.update(**{fk.name: None}).where(query).execute()
@@ -8722,8 +8657,8 @@ class ModelSelect(BaseModelSelect, Select):
                 src, dest, on, attr)
             self._join_ctx = join_ctx
             if attr:
-                self._joins.setdefault(src, [])
-                self._joins[src].append((dest, attr, constructor, join_type))
+                self._joins.setdefault(src, []).append(
+                    (dest, attr, constructor, join_type))
         elif on is not None:
             raise ValueError('Cannot specify on clause with cross join.')
 
@@ -8793,55 +8728,32 @@ class ModelSelect(BaseModelSelect, Select):
             accum.append(op(model_attr, value))
         return accum, joins
 
+    def _convert_dq(self, node, joins):
+        # Copy the expression tree, replacing each DQ with its expression.
+        if isinstance(node, DQ):
+            expressions, dq_joins = self.convert_dict_to_node(node.query)
+            joins.extend(dq_joins)
+            expression = reduce(operator.and_, expressions)
+            return Negated(expression) if node._negated else expression
+        elif isinstance(node, Expression):
+            node = node.clone()
+            node.lhs = self._convert_dq(node.lhs, joins)
+            node.rhs = self._convert_dq(node.rhs, joins)
+        return node
+
     def filter(self, *args, **kwargs):
-        # normalize args and kwargs into a new expression
-        if args and kwargs:
-            dq_node = (reduce(operator.and_, [a.clone() for a in args]) &
-                       DQ(**kwargs))
-        elif args:
-            dq_node = (reduce(operator.and_, [a.clone() for a in args]) &
-                       ColumnBase())
-        elif kwargs:
-            dq_node = DQ(**kwargs) & ColumnBase()
-        else:
+        if kwargs:
+            args += (DQ(**kwargs),)
+        if not args:
             return self.clone()
 
-        # dq_node should now be an Expression, lhs = Node(), rhs = ...
-        q = collections.deque([dq_node])
-        dq_joins = []
-        seen_joins = set()
-        while q:
-            curr = q.popleft()
-            if not isinstance(curr, Expression):
-                continue
-            for side, piece in (('lhs', curr.lhs), ('rhs', curr.rhs)):
-                if isinstance(piece, DQ):
-                    query, joins = self.convert_dict_to_node(piece.query)
-                    for join in joins:
-                        if join not in seen_joins:
-                            dq_joins.append(join)
-                            seen_joins.add(join)
-                    expression = reduce(operator.and_, query)
-                    # Apply values from the DQ object.
-                    if piece._negated:
-                        expression = Negated(expression)
-                    setattr(curr, side, expression)
-                else:
-                    q.append(piece)
-
-        if not args or not kwargs:
-            dq_node = dq_node.lhs
-
+        joins = []
+        expressions = [self._convert_dq(node, joins) for node in args]
         query = self.clone()
-        for field in dq_joins:
-            if isinstance(field, ForeignKeyField):
-                lm, rm = field.model, field.rel_model
-                field_obj = field
-            elif isinstance(field, BackrefAccessor):
-                lm, rm = field.model, field.rel_model
-                field_obj = field.field
-            query = query.ensure_join(lm, rm, field_obj)
-        return query.where(dq_node)
+        for rel in joins:
+            on = rel.field if isinstance(rel, BackrefAccessor) else rel
+            query = query.ensure_join(rel.model, rel.rel_model, on)
+        return query.where(reduce(operator.and_, expressions))
 
     def create_table(self, name, safe=True, **meta):
         return self.model._schema.create_table_as(name, self, safe, **meta)
@@ -8964,23 +8876,18 @@ class ManyToManyQuery(ModelSelect):
         src_id = getattr(self._instance, self._src_attr)
         if isinstance(value, SelectQuery):
             column = getattr(value.model, self._dest_attr)
-            subquery = value.columns(column)
-            return (self._accessor.through_model
-                    .delete()
-                    .where(
-                        (self._accessor.dest_fk << subquery) &
-                        (self._accessor.src_fk == src_id))
-                    .execute())
+            dest_ids = value.columns(column)
         else:
             value = ensure_tuple(value)
             if not value:
                 return
-            return (self._accessor.through_model
-                    .delete()
-                    .where(
-                        (self._accessor.dest_fk << self._id_list(value)) &
-                        (self._accessor.src_fk == src_id))
-                    .execute())
+            dest_ids = self._id_list(value)
+        return (self._accessor.through_model
+                .delete()
+                .where(
+                    (self._accessor.dest_fk << dest_ids) &
+                    (self._accessor.src_fk == src_id))
+                .execute())
 
     def clear(self):
         src_id = getattr(self._instance, self._src_attr)
@@ -9389,8 +9296,7 @@ class PrefetchQuery(collections.namedtuple('_PrefetchQuery', (
             if self.is_backref:
                 id_map[key] = instance
             else:
-                id_map.setdefault(key, [])
-                id_map[key].append(instance)
+                id_map.setdefault(key, []).append(instance)
 
 
 def _parent_keys(parent_query, cols):
@@ -9500,11 +9406,9 @@ def prefetch(sq, *subqueries, **kwargs):
         query_model = pq.model
         if pq.fields:
             for rel_model in pq.rel_models:
-                rel_map.setdefault(rel_model, [])
-                rel_map[rel_model].append(pq)
+                rel_map.setdefault(rel_model, []).append(pq)
 
-        deps.setdefault(query_model, {})
-        id_map = deps[query_model]
+        id_map = deps.setdefault(query_model, {})
         has_relations = bool(rel_map.get(query_model))
 
         for instance in pq.query:

@@ -21,7 +21,7 @@ from collections.abc import Callable, Collection, Generator, Iterator, Mapping, 
 from contextlib import AbstractContextManager, contextmanager, nullcontext, redirect_stdout, suppress
 from functools import cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict, Unpack
 
 import hypothesis
 import pytest
@@ -50,6 +50,7 @@ from tests.conftest import (
     assert_generate_wrote_file,
     assert_inputs_not_mutated,
     assert_warnings_contain,
+    capture_warnings,
     freeze_time,
     validate_generated_code,
 )
@@ -75,6 +76,36 @@ InputFileTypeLiteral = Literal[
     "graphql",
 ]
 CopyFilesMapping = Sequence[tuple[Path, Path]]
+PYDANTIC_V2_ARGS = ("--output-model-type", "pydantic_v2.BaseModel")
+NO_TS_BUILTIN_ARGS = ("--disable-timestamp", "--formatters", "builtin")
+BUILTIN_NO_TS_ARGS = ("--formatters", "builtin", "--disable-timestamp")
+BUILTIN_ARGS = ("--formatters", "builtin")
+
+
+class RunMainOptions(TypedDict, total=False):
+    """Optional keyword arguments forwarded to ``run_main_and_assert``."""
+
+    expected_exit: Exit
+    file_should_not_exist: Path | Sequence[Path] | None
+    output_should_not_exist: bool
+    transform: Callable[[str], str] | None
+    capsys: pytest.CaptureFixture[str] | None
+    expected_stderr: str | None
+    expected_stderr_contains: str | None
+    assert_no_stderr: bool
+    derived_stdout: bool
+    stdout_suffix: str
+    name: str | None
+    varies_with: tuple[str, ...]
+    copy_files: CopyFilesMapping | None
+    skip_code_validation: bool
+    force_exec_validation: bool
+    importable_module_name: str | None
+    importable_module_file: str | Path | None
+    importable_module_attribute: str | None
+    runtime_validation_module: str | None
+    runtime_validation_model_name: str | None
+    runtime_validation_data: Mapping[str, object] | None
 
 
 def _pin_hypothesis_without_local_constants() -> None:
@@ -875,10 +906,10 @@ def run_watch_and_assert(config: Any, *, expected_exit: Exit = Exit.OK) -> None:
 
 
 def run_generate_file_and_assert(
-    *,
     input_path: Path,
     output_path: Path,
     input_file_type: InputFileType | None = None,
+    *,
     transform: Callable[[str], str] | None = None,
     expected_warnings: Sequence[str] | None = None,
     unchanged_inputs: Mapping[str, object] | None = None,
@@ -916,8 +947,7 @@ def run_generate_file_and_assert(
                 **generate_options,
             )
         else:
-            with warnings.catch_warnings(record=True) as warning_records:
-                warnings.simplefilter("always")
+            with capture_warnings() as warning_records:
                 generate(
                     input_=input_,
                     **generate_options,
@@ -935,8 +965,8 @@ def run_generate_file_and_assert(
 
 
 def run_generate_and_assert(
-    *,
     input_: Any,
+    *,
     expected_error: type[Exception] | None = None,
     expected_error_match: str | None = None,
     assert_input_unchanged: bool = False,
@@ -1256,6 +1286,24 @@ def run_main_and_assert(  # noqa: PLR0912
         )
 
 
+def run_main_case(
+    output_path: Path | None,
+    input_path: Path,
+    input_file_type: InputFileTypeLiteral | None = None,
+    extra_args: Sequence[str] | None = None,
+    **options: Unpack[RunMainOptions],
+) -> None:
+    """Run main() on one input/output pair with the standard derived-output assertions."""
+    __tracebackhide__ = True
+    run_main_and_assert(
+        input_path=input_path,
+        output_path=output_path,
+        input_file_type=input_file_type,
+        extra_args=extra_args,
+        **options,
+    )
+
+
 def _get_argument_value(arguments: Sequence[str] | None, argument_name: str) -> str | None:
     if arguments is None:
         return None
@@ -1565,9 +1613,9 @@ def _assert_model_json_invalid(validate: Callable[[Any], Any], invalid_data: Any
 
 def assert_generated_model_json_validation(
     output_path: Path,
-    *,
-    module_name: str,
     model_name: str,
+    *,
+    module_name: str = "_generated_test_model",
     valid_json: str,
     invalid_json: str,
     expected_error_type: str,
@@ -1627,9 +1675,9 @@ def assert_generated_model_json_validation(
 
 def assert_generated_model_json_invalid(
     output_path: Path,
-    *,
-    module_name: str,
     model_name: str,
+    *,
+    module_name: str = "_generated_test_model",
     invalid_json: str,
     expected_error_type: str,
 ) -> None:

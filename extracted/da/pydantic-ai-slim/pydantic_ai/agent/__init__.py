@@ -158,6 +158,7 @@ from ..capabilities.instrumentation import Instrumentation as InstrumentationCap
 from ..capabilities.wrapper import WrapperCapability
 from ..conversation import Conversation
 from ..in_flight import InFlightRegistry
+from ..messages import PendingMessagePlacement
 from ..models import _SettingsLayer  # pyright: ignore[reportPrivateUsage]
 from ..models.instrumented import InstrumentationSettings, InstrumentedModel
 from ..native_tools import AbstractNativeTool
@@ -195,7 +196,7 @@ from ..tools import (
 )
 from ..toolsets import AbstractToolset, AgentToolset
 from ..toolsets._deferred_capability_loader import capability_load_window, resolve_loaded_capability_instructions
-from ..toolsets._definition_gate import DefinitionGate, gate_catalogs, unloaded_gate_names
+from ..toolsets._definition_gate import DefinitionGate, gate_catalogs, reject_realtime_gates, unloaded_gate_names
 from ..toolsets._dynamic import (
     DynamicToolset,
     ToolsetFunc,
@@ -1370,7 +1371,7 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
             '_override_output_retries', default=None
         )
         self._override_tool_retries: ContextVar[_utils.Option[int]] = ContextVar('_override_tool_retries', default=None)
-        self._override_workspace: ContextVar[_utils.Option[WorkspaceBackend | WorkspaceRef | Literal['new']]] = (
+        self._override_workspace: ContextVar[_utils.Option[WorkspaceBackend | WorkspaceRef | Literal['new'] | None]] = (
             ContextVar('_override_workspace', default=None)
         )
         # The override's root, and the ids of the infrastructure capabilities it injected itself (see
@@ -3364,6 +3365,7 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
         description: str | None = None,
         render: Callable[[Any], _messages.StructuredContent] | None = None,
         on_change: Literal['append', 'rewrite'] = 'append',
+        placement: PendingMessagePlacement = 'before_prompt',
     ) -> StateDecorator[AgentDepsT]:
         """Decorator to register a function that generates the current value of a piece of state the model sees.
 
@@ -3415,6 +3417,8 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 rather than as a JSON Patch.
             on_change: How the history keeps a changed value: see
                 [`StatePart.on_change`][pydantic_ai.messages.StatePart.on_change].
+            placement: Where in its request a statement is recorded: right before the user's prompt by default, or
+                after it. See [`StatePart.placement`][pydantic_ai.messages.StatePart.placement].
 
         Raises:
             UserError: If the key isn't a valid [`StatePart.key`][pydantic_ai.messages.StatePart.key], or a state
@@ -3430,6 +3434,7 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 description=description,
                 render=render,
                 on_change=on_change,
+                placement=placement,
             )
             return func
 
@@ -4971,6 +4976,10 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
         """
         check_realtime_durability([self.root_capability])
 
+    def _has_workspace_override(self) -> bool:
+        """Whether `override(workspace=...)` names a workspace; `None` only drops the run's own `workspace=`."""
+        return (override := self._override_workspace.get()) is not None and override.value is not None
+
     @asynccontextmanager
     async def _resolve_realtime_session(
         self,
@@ -5091,7 +5100,7 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 base_is_override=base_is_override,
             )
         run_capability = resolved_caps.run_capability
-        if run_capability._has_get_workspace:  # pyright: ignore[reportPrivateUsage]
+        if run_capability._has_get_workspace or self._has_workspace_override():  # pyright: ignore[reportPrivateUsage]
             # Realtime does not select a workspace yet; don't suggest attaching a capability that is already here.
             run_context.workspace = Workspace(UnavailableWorkspace('Realtime sessions do not support workspaces yet.'))
         # Read back off the resolved tree, as `iter` does, so an `Instrumentation` only a `for_run`
@@ -5271,6 +5280,10 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 _tool_concurrency_limiter=_concurrency.normalize_to_limiter(self._max_tool_concurrency),
             ).for_run_step(run_context)
             await _reject_realtime_gated_tools(tool_manager.toolset, run_context)
+            # As the graph activates after a step's `for_run_step`, before it resolves the step's instructions: so an
+            # instruction function reads what `on_activate` set up. On the session's stack, so the capabilities are
+            # deactivated before the toolset exits.
+            await session_stack.enter_async_context(_activated(run_context, context_values, enabled=run_lifecycle))
             tool_defs = tool_manager.tool_defs
 
             # Resolve authored instructions, then fold in toolset-contributed
@@ -5315,9 +5328,9 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 model_request_parameters, model_profile, unsupported_settings=model.unsupported_native_tool_settings
             )
             _reject_realtime_withheld_tools(model_request_parameters, model, deferred_capability_ids)
-            # Realtime codecs read `function_tools` directly, so hidden tools are dropped from the
-            # connect-time advertisement entirely — the same physical removal this path applied
-            # before visibility became a resolved table.
+            # The session reads `function_tools` as the tools the connection opened with, so hidden
+            # tools are dropped from it entirely, as the connection leaves them out of what it
+            # advertises.
             model_request_parameters = dataclasses.replace(
                 model_request_parameters,
                 function_tools=model_request_parameters.declared_function_tools,
@@ -5354,13 +5367,12 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
                 },
                 context_values=context_values,
             )
-            async with _activated(run_context, context_values, enabled=run_lifecycle):
-                setup_user.close()
-                setup_run.close()
-                try:
-                    yield resolution
-                finally:
-                    yielded = True
+            setup_user.close()
+            setup_run.close()
+            try:
+                yield resolution
+            finally:
+                yielded = True
 
         if yielded:
             # Reached on the normal path, and when the run-lifecycle hooks suppressed a caller-side
@@ -6457,19 +6469,12 @@ async def _reject_realtime_gated_tools(
     without the catalog that says which tools it calls. Rejected up front rather than advertising a tool the model
     can't use. That includes the tools of a deferred capability not yet loaded, which a model that takes new tools
     mid-session (see `_realtime_deferred_capability_ids`) would otherwise be told it loaded without getting any of:
-    one the history loaded is listed here already.
+    one the history loaded is listed here already. One whose tools are only known to be gated once listed after the
+    load is refused by the session when `load_capability` loads it (see `RealtimeSession._unadvertised_tools`).
     """
-    # TODO(#14458): send the catalogs to a realtime session as framed data, and offer the gate tools.
     names = [group.name for group, _, _ in await gate_catalogs(toolset, run_context)]
     names += await unloaded_gate_names(toolset, run_context)
-    if names:
-        namespaces = ', '.join(repr(name) for name in names)
-        raise exceptions.UserError(
-            f'The tools of {namespaces} have definitions written below operator authority, which a realtime session '
-            "can't offer: a standard run states their catalog as framed data in the message history, which a session "
-            'has no channel for yet. Use an agent without them for realtime sessions. '
-            'See https://github.com/pydantic/pydantic-ai/issues/14458.'
-        )
+    reject_realtime_gates(names)
 
 
 def _warn_realtime_uncalled_hooks(run_capability: AbstractCapability[Any]) -> None:

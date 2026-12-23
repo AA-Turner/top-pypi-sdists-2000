@@ -95,6 +95,47 @@ class SpecificationTests(unittest.TestCase):
         set_pointer(doc, '/~01', 'updated')
         self.assertEqual(doc, {'~1': 'updated', '/': 'slash member'})
 
+    def test_unicode_members_are_matched_without_normalization(self):
+        # RFC 6901 section 4 requires exact matching without Unicode normalization.
+        composed = '\u00e9'
+        decomposed = 'e\u0301'
+        doc = {composed: 'composed', decomposed: 'decomposed'}
+
+        for member, value in doc.items():
+            with self.subTest(member=member):
+                pointer = JsonPointer.from_parts([member])
+                self.assertEqual(pointer.parts, [member])
+                self.assertEqual(JsonPointer(pointer.path).parts, [member])
+                self.assertEqual(pointer.resolve(doc), value)
+
+                updated = pointer.set(doc, 'changed', inplace=False)
+                self.assertEqual(updated[member], 'changed')
+                other = decomposed if member == composed else composed
+                self.assertEqual(updated[other], doc[other])
+                self.assertEqual(doc[member], value)
+
+    def test_unicode_normalization_does_not_make_a_missing_member_match(self):
+        doc = {'\u00e9': 'composed'}
+        pointer = JsonPointer('/e\u0301')
+        fallback = object()
+
+        self.assertIs(pointer.resolve(doc, default=fallback), fallback)
+        with self.assertRaises(JsonPointerException):
+            pointer.resolve(doc)
+        self.assertEqual(doc, {'\u00e9': 'composed'})
+
+    def test_percent_encoded_member_names_stay_literal(self):
+        for literal, decoded in [('a%2Fb', 'a/b'), ('%7E1', '~1'), ('%25', '%')]:
+            with self.subTest(member=literal):
+                doc = {literal: 'literal', decoded: 'decoded'}
+                pointer = JsonPointer.from_parts([literal])
+                self.assertEqual(pointer.path, '/' + literal)
+                self.assertEqual(JsonPointer(pointer.path).resolve(doc), 'literal')
+
+                updated = pointer.set(doc, 'changed', inplace=False)
+                self.assertEqual(updated, {literal: 'changed', decoded: 'decoded'})
+                self.assertEqual(doc, {literal: 'literal', decoded: 'decoded'})
+
     def test_str_and_repr(self):
         paths = [
             ("", "", "JsonPointer('')"),
@@ -775,7 +816,7 @@ class CommandLineTests(unittest.TestCase):
         cli = runpy.run_path(self.SCRIPT)
         args = [self.SCRIPT, '/a', os.path.join(self.dir, 'a.json')]
         with mock.patch.object(sys, 'argv', args), \
-                mock.patch('json.load', side_effect=KeyboardInterrupt):
+                mock.patch('json.loads', side_effect=KeyboardInterrupt):
             with self.assertRaises(SystemExit) as caught:
                 cli['main']()
         self.assertEqual(caught.exception.code, 130)
@@ -794,6 +835,20 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout), 'expected')
         self.assertEqual(proc.stderr, '')
+
+    def test_utf8_piped_input_with_legacy_stdio_encoding(self):
+        self._write('unicode.json', json.dumps({'ä': 'expected', 'Ã¤': 'wrong'}))
+        env = dict(os.environ, PYTHONPATH=self.ROOT, PYTHONUTF8='0',
+                   PYTHONIOENCODING='cp1252')
+        for args, stdin in ((['/ä', '-'], '{"ä": "expected"}'),
+                            (['-f', '-', 'unicode.json'], '/ä\n')):
+            with self.subTest(args=args):
+                proc = subprocess.run([sys.executable, self.SCRIPT] + args,
+                                      cwd=self.dir, env=env, capture_output=True,
+                                      input=stdin.encode('utf-8'))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), 'expected')
+                self.assertEqual(proc.stderr, b'')
 
     def test_positional_pointer(self):
         proc = self._run('/a', 'a.json', 'b.json')
@@ -820,6 +875,17 @@ class CommandLineTests(unittest.TestCase):
                 proc = self._run('-f', 'space.txt', 'space.json')
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(proc.stdout, '"expected"\n')
+
+    def test_pointer_file_preserves_embedded_line_breaks(self):
+        keys = {'a\rb': 1, 'a\r\nb': 2, 'a\nb': 3}
+        self._write('keys.json', json.dumps(keys))
+        for key, value in keys.items():
+            with self.subTest(key=key):
+                with open(os.path.join(self.dir, 'key.txt'), 'wb') as f:
+                    f.write(('/' + key + '\r\n').encode('utf-8'))
+                proc = self._run('-f', 'key.txt', 'keys.json')
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), value)
 
     def test_pointer_file_single_file(self):
         proc = self._run('-f', 'ptr.txt', 'a.json')

@@ -13,10 +13,13 @@ from jsonschema.validators import validator_for
 from datamodel_code_generator.model.base import TEMPLATE_DIR
 from tests.conftest import assert_output
 from tests.main.conftest import (
+    BUILTIN_NO_TS_ARGS,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
     _generated_model,
     _generated_package_module,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -115,19 +118,11 @@ def test_schema_validator_required_groups(output_file: Path, option: tuple[str, 
     reverse). A condition on ``true`` and one on ``1`` are two rules. A condition reads the value a patternProperties
     rule coerces (``coerced``: the lax model reads ``"2"`` as the integer 2 the schema rejects it for).
     """
-    run_main_and_assert(
-        input_path=INPUT_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            *option,
-        ],
+    run_main_case(
+        output_file,
+        INPUT_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *option],
     )
     with _generated_model(output_file, INPUT_PATH.stem, "Groups") as model:
         assert_output(_verdicts(INPUT_PATH, model, DOCUMENTS), name="payloads")
@@ -139,16 +134,13 @@ def test_schema_validator_required_groups_templates(output_file: Path, tmp_path:
         "builtin_jinja": TEMPLATE_DIR,
         "custom_directory": tmp_path,
     }
-    run_main_and_assert(
-        input_path=INPUT_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
+    run_main_case(
+        output_file,
+        INPUT_PATH,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
+            *BUILTIN_NO_TS_ARGS,
             "--generate-schema-validators",
             "--custom-template-dir",
             str(custom_dirs[template]),
@@ -208,12 +200,13 @@ def test_schema_validator_required_groups_custom_helper(
     (custom_dir / "pydantic_v2/schema_runtime_validation_helpers.jinja2").write_text(
         CASE_INSENSITIVE_HELPER, encoding="utf-8"
     )
-    run_main_and_assert(
-        input_path=CUSTOM_HELPER_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", "--disable-timestamp"),
+    run_main_case(
+        output_file,
+        CUSTOM_HELPER_PATH,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
+            *BUILTIN_NO_TS_ARGS,
             *("--generate-schema-validators", "--custom-template-dir", str(custom_dir)),
         ],
     )
@@ -247,14 +240,11 @@ def test_schema_validator_required_groups_modules(output_dir: Path) -> None:
     ``{"kind": "metric"}`` is rejected for the missing ``metric`` as ``Parent`` rejects it.
     """
     input_path = JSON_SCHEMA_DATA_PATH / "schema_validator_required_groups_modules"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", "--disable-timestamp"),
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators"],
     )
     with _generated_package_module(output_dir, "child") as module:
         assert_output(
@@ -273,16 +263,13 @@ def test_schema_validator_required_groups_modules(output_dir: Path) -> None:
 
 
 def test_schema_validator_required_groups_read_only(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=READ_ONLY_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
+    run_main_case(
+        output_file,
+        READ_ONLY_PATH,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
+            *BUILTIN_NO_TS_ARGS,
             "--generate-schema-validators",
             "--read-only-write-only-model-type",
             "request-response",
@@ -329,14 +316,11 @@ def test_schema_validator_conditional_boolean_and_number_conditions(output_file:
 
     0.106.0 merged them into one rule, since ``True == 1`` in Python, and accepted ``{"kind": 1}``.
     """
-    run_main_and_assert(
-        input_path=BOOLEAN_NUMBER_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", "--disable-timestamp"),
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_file,
+        BOOLEAN_NUMBER_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators"],
     )
     with _generated_model(output_file, BOOLEAN_NUMBER_PATH.stem, "Switch") as model:
         assert_output(
@@ -477,37 +461,22 @@ def test_schema_validator_required_groups_sites(output_file: Path, option: tuple
     without that option, and left unchecked with it, which warns of the site (``field_names``).
     """
     with _site_warnings(option):
-        run_main_and_assert(
-            input_path=SITES_PATH,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--output-model-type",
-                "pydantic_v2.BaseModel",
-                "--formatters",
-                "builtin",
-                "--disable-timestamp",
-                "--generate-schema-validators",
-                *option,
-            ],
+        run_main_case(
+            output_file,
+            SITES_PATH,
+            "jsonschema",
+            [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *option],
         )
     with _generated_model(output_file, SITES_PATH.stem, "Sites") as model:
         assert_output(_verdicts(SITES_PATH, model, SITE_DOCUMENTS), name="payloads")
 
 
 def test_schema_validator_required_groups_sites_draft_7(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=SITES_DRAFT_7_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_file,
+        SITES_DRAFT_7_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators"],
     )
     with _generated_model(output_file, SITES_DRAFT_7_PATH.stem, "Draft7Sites") as model:
         assert_output(
@@ -532,13 +501,12 @@ def test_schema_validator_required_groups_issue_7702(output_file: Path) -> None:
     A ``Ladder`` instance passed in Python is not checked (it is no mapping), so ``Probe(scheme=Ladder(start=1))``
     constructs as before.
     """
-    run_main_and_assert(
-        input_path=ISSUE_7702_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_file,
+        ISSUE_7702_PATH,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
             "--strict-types",
             "str",
             "bytes",
@@ -547,9 +515,7 @@ def test_schema_validator_required_groups_issue_7702(output_file: Path) -> None:
             "bool",
             "--use-title-as-name",
             "--generate-schema-validators",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
+            *NO_TS_BUILTIN_ARGS,
         ],
     )
     with _generated_model(output_file, ISSUE_7702_PATH.stem, "Probe") as model:
@@ -591,18 +557,11 @@ def test_schema_validator_required_groups_unbuilt_root(
     mapping that checks them on its input, as does one whose union has such an object branch (``root_union``: a
     string stays valid).
     """
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators"],
     )
     with _generated_model(output_file, input_path.stem, "Config") as model:
         assert_output(_verdicts(input_path, model, documents), name="payloads")
@@ -613,16 +572,13 @@ def test_schema_validator_required_groups_unbuilt_root(
 )
 def test_schema_validator_required_groups_mapped_site(output_file: Path, option: tuple[str, ...]) -> None:
     with _site_warnings(option):
-        run_main_and_assert(
-            input_path=MAPPED_SITE_PATH,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--output-model-type",
-                "pydantic_v2.BaseModel",
-                "--formatters",
-                "builtin",
-                "--disable-timestamp",
+        run_main_case(
+            output_file,
+            MAPPED_SITE_PATH,
+            "jsonschema",
+            [
+                *PYDANTIC_V2_ARGS,
+                *BUILTIN_NO_TS_ARGS,
                 "--strict-refs",
                 "--external-ref-mapping",
                 f"{MAPPED_SITE_PATH.parent / 'absent_shared.json'}=mycompany.shared",

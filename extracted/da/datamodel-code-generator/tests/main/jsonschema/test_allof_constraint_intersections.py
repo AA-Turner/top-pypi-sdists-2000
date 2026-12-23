@@ -19,7 +19,7 @@ from tests.main.conftest import (
     assert_generated_model_json_validation,
     run_generate_and_assert,
     run_generate_file_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -59,22 +59,15 @@ def test_allof_constraint_intersections(
             "disable_timestamp": True,
         }
         run_generate_and_assert(
-            input_=json.loads(input_path.read_text(encoding="utf-8")),
-            assert_input_unchanged=True,
-            **options,
+            json.loads(input_path.read_text(encoding="utf-8")), assert_input_unchanged=True, **options
         )
-        run_generate_file_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            name="file",
-            **options,
-        )
+        run_generate_file_and_assert(input_path, output_file, name="file", **options)
     else:
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
+        run_main_case(
+            output_file,
+            input_path,
+            "jsonschema",
+            [
                 "--disable-timestamp",
                 "--allof-merge-mode",
                 mode,
@@ -91,20 +84,14 @@ def test_allof_constraint_intersections(
     valid = {name: payload["valid"] for name, payload in payloads.items()}
     if mode == "none" or hierarchy == "always":
         assert_generated_model_json_validation(
-            output_file,
-            module_name="allof_constraint_intersections",
-            model_name="Root",
-            valid_json=json.dumps(valid),
-            invalid_json="[]",
-            expected_error_type="model_type",
+            output_file, "Root", valid_json=json.dumps(valid), invalid_json="[]", expected_error_type="model_type"
         )
     else:
         for name, payload in payloads.items():
             for invalid in payload["invalid"]:
                 assert_generated_model_json_validation(
                     output_file,
-                    module_name="allof_constraint_intersections",
-                    model_name="Root",
+                    "Root",
                     valid_json=json.dumps(valid),
                     invalid_json=json.dumps({**valid, name: invalid}),
                     expected_error_type=payload["error_type"],
@@ -131,25 +118,24 @@ def test_allof_empty_enum_intersection(
     ):
         if entry_point == "api":
             run_generate_file_and_assert(
-                input_path=input_path,
-                output_path=output_file,
-                input_file_type=InputFileType.JsonSchema,
+                input_path,
+                output_file,
+                InputFileType.JsonSchema,
                 disable_timestamp=True,
                 generate_schema_validators=schema_validators,
             )
         else:
-            run_main_and_assert(
-                input_path=input_path,
-                output_path=output_file,
-                input_file_type="jsonschema",
-                extra_args=["--disable-timestamp", *(["--generate-schema-validators"] if schema_validators else [])],
+            run_main_case(
+                output_file,
+                input_path,
+                "jsonschema",
+                ["--disable-timestamp", *(["--generate-schema-validators"] if schema_validators else [])],
             )
     payloads = json.loads((DATA_PATH / "payloads/allof_constraint_intersection_empty.json").read_text())
     Draft202012Validator(json.loads(input_path.read_text())).validate(payloads["valid"])
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"allof_empty_enum_{fixture}_{entry_point}",
-        model_name="Root",
+        "Root",
         valid_json=json.dumps(payloads["valid"]),
         invalid_json=json.dumps(payloads["invalid"]),
         expected_error_type="model_type",
@@ -177,7 +163,7 @@ def test_allof_enum_scalar_subclasses(output_file: Path, mode: str, scalar_kind:
             scalar = type("Scalar", (base,), attributes)
             field["enum"] = [scalar(value) for value in field["enum"]]
     run_generate_and_assert(
-        input_=schema,
+        schema,
         output=output_file,
         assert_input_unchanged=True,
         input_file_type=InputFileType.JsonSchema,
@@ -188,8 +174,7 @@ def test_allof_enum_scalar_subclasses(output_file: Path, mode: str, scalar_kind:
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="allof_enum_scalar_subclasses",
-        model_name="Root",
+        "Root",
         valid_json=json.dumps(payloads["valid"]),
         invalid_json=json.dumps(payloads["invalid"]),
         expected_error_type="enum",
@@ -200,11 +185,11 @@ def test_allof_enum_scalar_subclasses(output_file: Path, mode: str, scalar_kind:
 
 @pytest.mark.parametrize("mode", ["partial", "equal"])
 def test_allof_enum_scalar_cli_control(output_file: Path, mode: str) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "allof_constraint_intersections" / f"scalars_{mode}.json",
-        input_file_type="jsonschema",
-        output_path=output_file,
-        extra_args=["--disable-timestamp"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "allof_constraint_intersections" / f"scalars_{mode}.json",
+        "jsonschema",
+        ["--disable-timestamp"],
         force_exec_validation=True,
     )
 
@@ -215,18 +200,14 @@ def test_allof_enum_metadata(output_file: Path, fixture: str, entry_point: str) 
     input_path = JSON_SCHEMA_DATA_PATH / "allof_constraint_intersections" / f"{fixture}.json"
     if entry_point == "api":
         run_generate_file_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type=InputFileType.JsonSchema,
-            disable_timestamp=True,
-            use_field_description=True,
+            input_path, output_file, InputFileType.JsonSchema, disable_timestamp=True, use_field_description=True
         )
     else:
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--disable-timestamp", "--use-field-description"],
+        run_main_case(
+            output_file,
+            input_path,
+            "jsonschema",
+            ["--disable-timestamp", "--use-field-description"],
             force_exec_validation=True,
         )
     if fixture == "metadata_control":
@@ -252,8 +233,7 @@ def test_allof_enum_metadata(output_file: Path, fixture: str, entry_point: str) 
         for value in invalid:
             assert_generated_model_json_validation(
                 output_file,
-                module_name="allof_enum_metadata",
-                model_name="Root",
+                "Root",
                 valid_json=json.dumps(valid),
                 invalid_json=json.dumps(value),
                 expected_error_type="enum",
@@ -262,12 +242,7 @@ def test_allof_enum_metadata(output_file: Path, fixture: str, entry_point: str) 
 
 def test_allof_property_named_like_schema_keyword(output_file: Path) -> None:
     input_path = JSON_SCHEMA_DATA_PATH / "allof_constraint_intersections" / "property_named_bounds.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp"],
-    )
+    run_main_case(output_file, input_path, "jsonschema", ["--disable-timestamp"])
 
 
 @pytest.mark.parametrize("order", ["child_first", "parent_first"])
@@ -279,11 +254,11 @@ def test_allof_unsatisfiable_inherited_property_warning(
     Reading the inherited properties of the child checks the property with its warnings ignored; the parse of the
     schema that declares it still reports it.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / f"allof_unsatisfiable_inherited_{order}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / f"allof_unsatisfiable_inherited_{order}.json",
+        "jsonschema",
+        ["--disable-timestamp", "--formatters", "builtin", "--output-model-type", "pydantic_v2.BaseModel"],
     )
     assert_output(
         "".join(f"{warning.message}\n" for warning in recwarn if issubclass(warning.category, UserWarning)),

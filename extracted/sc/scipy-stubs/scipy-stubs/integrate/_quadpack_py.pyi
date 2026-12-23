@@ -20,32 +20,33 @@ _BT_co = TypeVar("_BT_co", bound=bool, covariant=True, default=bool)
 type _IntLike = int | npc.integer
 type _FloatLike = float | npc.floating
 type _ComplexLike = complex | npc.inexact
+type _FloatOrND = _FloatLike | onp.ArrayND[npc.floating]
 
 # NOTE: Technically allowing `x: float64` here is type-unsafe. But in practice that isn't likely to be a problem at all.
 type _QuadFunc10[_T] = Callable[[float], _T] | Callable[[np.float64], _T] | LowLevelCallable
 type _QuadFunc1N[_T] = Callable[Concatenate[float, ...], _T] | Callable[Concatenate[np.float64, ...], _T] | LowLevelCallable
 
-type _QuadFunc20 = Callable[[float, float], _FloatLike] | Callable[[np.float64, np.float64], _FloatLike] | LowLevelCallable
+type _QuadFunc20 = Callable[[float, float], _FloatOrND] | Callable[[np.float64, np.float64], _FloatOrND] | LowLevelCallable
 type _QuadFunc2N = (
-    Callable[Concatenate[float, float, ...], _FloatLike]
-    | Callable[Concatenate[np.float64, np.float64, ...], _FloatLike]
+    Callable[Concatenate[float, float, ...], _FloatOrND]
+    | Callable[Concatenate[np.float64, np.float64, ...], _FloatOrND]
     | LowLevelCallable
 )  # fmt: skip
 
 type _QuadFunc30 = (
-    Callable[[float, float, float], _FloatLike]
-    | Callable[[np.float64, np.float64, np.float64], _FloatLike]
+    Callable[[float, float, float], _FloatOrND]
+    | Callable[[np.float64, np.float64, np.float64], _FloatOrND]
     | LowLevelCallable
 )  # fmt: skip
 type _QuadFunc3N = (
-    Callable[Concatenate[float, float, float, ...], _FloatLike]
-    | Callable[Concatenate[np.float64, np.float64, np.float64, ...], _FloatLike]
+    Callable[Concatenate[float, float, float, ...], _FloatOrND]
+    | Callable[Concatenate[np.float64, np.float64, np.float64, ...], _FloatOrND]
     | LowLevelCallable
 )  # fmt: skip
 
 type _QuadFuncN = (
-    Callable[Concatenate[float, ...], _FloatLike]
-    | Callable[Concatenate[np.float64, ...], _FloatLike]
+    Callable[Concatenate[float, ...], _FloatOrND]
+    | Callable[Concatenate[np.float64, ...], _FloatOrND]
     | LowLevelCallable
 )  # fmt: skip
 
@@ -83,28 +84,19 @@ class _CanLenAndIter(Protocol[_T_co]):
 type _SizedIterable[_T] = _CanLenAndIter[_T] | op.CanSequence[int, _T]
 type _QuadRange = _SizedIterable[float]
 _RangeT = TypeVar("_RangeT", bound=_QuadRange, default=_QuadRange)
-_RangeT_co = TypeVar("_RangeT_co", bound=_QuadRange, covariant=True, default=_QuadRange)
-
-@type_check_only
-class _RangeCallable(Protocol[_T_f_contra, _RangeT_co]):
-    def __call__(self, /, *args: _T_f_contra) -> _RangeT_co: ...
-
 _OptT = TypeVar("_OptT", bound=QuadOpts, default=QuadOpts)
-_OptT_co = TypeVar("_OptT_co", bound=QuadOpts, covariant=True, default=QuadOpts)
-
-@type_check_only
-class _OptCallable(Protocol[_T_f_contra, _OptT_co]):
-    def __call__(self, /, *args: _T_f_contra) -> _OptT_co: ...
 
 ###
 
-class _RangeFunc(_RangeCallable[_T_f_contra, _RangeT], Generic[_T_f_contra, _RangeT]):
+class _RangeFunc(Generic[_T_f_contra, _RangeT]):
     range_: _RangeT
     def __init__(self, /, range_: _RangeT) -> None: ...
+    def __call__(self, /, *args: _T_f_contra) -> _RangeT: ...
 
-class _OptFunc(_OptCallable[_T_f_contra, _OptT], Generic[_T_f_contra, _OptT]):
+class _OptFunc(Generic[_T_f_contra, _OptT]):
     opt: _OptT
     def __init__(self, /, opt: _OptT) -> None: ...
+    def __call__(self, /, *args: _T_f_contra) -> _OptT: ...
 
 class _NQuad(Generic[_BT_co]):
     abserr: Final[float]
@@ -128,7 +120,7 @@ class IntegrationWarning(UserWarning): ...
 
 @overload
 def quad(
-    func: _QuadFunc10[_FloatLike],
+    func: _QuadFunc10[_FloatOrND],
     a: onp.ToFloat,
     b: onp.ToFloat,
     args: tuple[()] = (),
@@ -146,7 +138,7 @@ def quad(
 ) -> tuple[float, float]: ...
 @overload
 def quad(
-    func: _QuadFunc1N[_FloatLike],
+    func: _QuadFunc1N[_FloatOrND],
     a: onp.ToFloat,
     b: onp.ToFloat,
     args: tuple[object, ...],
@@ -164,7 +156,7 @@ def quad(
 ) -> tuple[float, float]: ...
 @overload
 def quad(
-    func: _QuadFunc10[_FloatLike],
+    func: _QuadFunc10[_FloatOrND],
     a: onp.ToFloat,
     b: onp.ToFloat,
     args: tuple[()],
@@ -186,7 +178,7 @@ def quad(
 ): ...
 @overload
 def quad(
-    func: _QuadFunc10[_FloatLike],
+    func: _QuadFunc10[_FloatOrND],
     a: onp.ToFloat,
     b: onp.ToFloat,
     args: tuple[()] = (),
@@ -209,7 +201,7 @@ def quad(
 ): ...
 @overload
 def quad(
-    func: _QuadFunc1N[_FloatLike],
+    func: _QuadFunc1N[_FloatOrND],
     a: onp.ToFloat,
     b: onp.ToFloat,
     args: tuple[object, ...],
@@ -456,7 +448,7 @@ def tplquad(
 @overload
 def nquad(
     func: _QuadFuncN,
-    ranges: _SizedIterable[_QuadRange | _RangeCallable[float]],
+    ranges: _SizedIterable[_QuadRange | Callable[..., _QuadRange]],
     args: Iterable[object] | None = None,
     opts: QuadOpts | Callable[..., QuadOpts] | Iterable[QuadOpts | Callable[..., QuadOpts]] | None = None,
     full_output: onp.ToFalse = False,
@@ -464,17 +456,17 @@ def nquad(
 @overload
 def nquad(
     func: _QuadFuncN,
-    ranges: _SizedIterable[_QuadRange | _RangeCallable[float]],
+    ranges: _SizedIterable[_QuadRange | Callable[..., _QuadRange]],
     args: Iterable[object] | None,
-    opts: QuadOpts | _OptCallable | Iterable[QuadOpts | _OptCallable] | None,
+    opts: QuadOpts | Callable[..., QuadOpts] | Iterable[QuadOpts | Callable[..., QuadOpts]] | None,
     full_output: onp.ToTrue,
 ) -> tuple[float, float, _QuadOutputNC]: ...
 @overload
 def nquad(
     func: _QuadFuncN,
-    ranges: _SizedIterable[_QuadRange | _RangeCallable[float]],
+    ranges: _SizedIterable[_QuadRange | Callable[..., _QuadRange]],
     args: Iterable[object] | None = None,
-    opts: QuadOpts | _OptCallable | Iterable[QuadOpts | _OptCallable] | None = None,
+    opts: QuadOpts | Callable[..., QuadOpts] | Iterable[QuadOpts | Callable[..., QuadOpts]] | None = None,
     *,
     full_output: onp.ToTrue,
 ) -> tuple[float, float, _QuadOutputNC]: ...

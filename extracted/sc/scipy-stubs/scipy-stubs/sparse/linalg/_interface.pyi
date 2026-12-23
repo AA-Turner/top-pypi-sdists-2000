@@ -1,5 +1,5 @@
 from _typeshed import Incomplete
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from types import GenericAlias, ModuleType
 from typing import Any, ClassVar, Final, Generic, Protocol, Self, SupportsIndex, final, overload, override, type_check_only
 from typing_extensions import TypeVar
@@ -40,10 +40,7 @@ class _HasShapeAndMatVec(Protocol[_SCT_co, _ShapeT_co]):
     def shape(self, /) -> _ShapeT_co: ...
 
     #
-    @overload
-    def matvec(self, /, x: onp.CanArrayND[np.float64]) -> onp.ArrayND[_SCT_co]: ...
-    @overload
-    def matvec(self, /, x: onp.CanArrayND[np.complex128]) -> onp.ToComplexND: ...
+    def matvec(self, x: onp.ArrayND[Any], /) -> onp.ArrayND[_SCT_co]: ...
 
 @type_check_only
 class _HasShapeAndDTypeAndMatVec(Protocol[_SCT_co, _ShapeT_co]):
@@ -53,14 +50,31 @@ class _HasShapeAndDTypeAndMatVec(Protocol[_SCT_co, _ShapeT_co]):
     def shape(self, /) -> _ShapeT_co: ...
 
     #
-    def matvec(self, /, x: onp.CanArrayND[np.float64] | onp.CanArrayND[np.complex128]) -> onp.ToComplexND: ...
+    def matvec(self, x: onp.ArrayND[Any], /) -> onp.ToComplexND: ...
+
+@type_check_only
+class _LinearOperatorInit:
+    @overload  # subclass
+    def __init__(self, /, dtype: Incomplete, shape: Iterable[SupportsIndex], xp: ModuleType | None = None) -> None: ...
+    @overload  # factory
+    def __init__(
+        self,
+        /,
+        shape: Incomplete,
+        matvec: _FunMatVec,
+        rmatvec: _FunMatVec | None = None,
+        matmat: _FunMatMat | None = None,
+        dtype: Incomplete = None,
+        rmatmat: _FunMatMat | None = None,
+        xp: Incomplete = None,
+    ) -> None: ...
 
 ###
 
 # ruff: file-ignore[commented-out-code]
 # ^^^ needed for the commented-out `LinearOperator.__init__`  code below (mypy workaround)
 
-class LinearOperator(Generic[_SCT_co, _ShapeT_co]):
+class LinearOperator(_LinearOperatorInit, Generic[_SCT_co, _ShapeT_co]):
     __array_ufunc__: ClassVar[None] = None
 
     @classmethod
@@ -599,7 +613,7 @@ class MatrixLinearOperator(LinearOperator[_SCT_co, _ShapeT_co], Generic[_SCT_co,
 @final
 class _AdjointMatrixOperator(MatrixLinearOperator[_SCT_co, _ShapeT_co], Generic[_SCT_co, _ShapeT_co]):
     # pyrefly: ignore [bad-override]
-    args: tuple[LinearOperator[_SCT_co, _ShapeT_co]]  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleVariableOverride]
+    args: tuple[LinearOperator[_SCT_co, _ShapeT_co]]  # type: ignore[assignment] # pyright: ignore[reportIncompatibleVariableOverride] # ty: ignore[incompatible-attribute-override]
 
     #
     def __new__(cls, A: LinearOperator[_SCT_co, _ShapeT_co], xp: ModuleType | None = None) -> Self: ...
@@ -607,7 +621,7 @@ class _AdjointMatrixOperator(MatrixLinearOperator[_SCT_co, _ShapeT_co], Generic[
 
     #
     @override
-    def _adjoint(self, /) -> MatrixLinearOperator[_SCT_co, _ShapeT_co]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def _adjoint(self, /) -> MatrixLinearOperator[_SCT_co, _ShapeT_co]: ...  # type: ignore[override] # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
 
 class IdentityOperator(LinearOperator[_SCT_co, _ShapeT_co], Generic[_SCT_co, _ShapeT_co]):
     @overload
@@ -651,6 +665,8 @@ class IdentityOperator(LinearOperator[_SCT_co, _ShapeT_co], Generic[_SCT_co, _Sh
 
 #
 @overload
+def aslinearoperator[LinearOperatorT: LinearOperator[Any, Any]](A: LinearOperatorT) -> LinearOperatorT: ...
+@overload
 def aslinearoperator[ScalarT: _Scalar, ShapeT: _Shape](
     A: nptc.CanArray[ShapeT, np.dtype[ScalarT]],
 ) -> MatrixLinearOperator[ScalarT, ShapeT]: ...
@@ -659,8 +675,8 @@ def aslinearoperator[ScalarT: _Scalar, ShapeT: _Shape](A: _spbase[ScalarT, Shape
 @overload
 def aslinearoperator[ScalarT: npc.inexact, ShapeT: _Shape](
     A: _HasShapeAndDTypeAndMatVec[ScalarT, ShapeT],
-) -> MatrixLinearOperator[ScalarT, ShapeT]: ...
+) -> _CustomLinearOperator[ScalarT, ShapeT]: ...
 @overload
 def aslinearoperator[ScalarT: npc.inexact, ShapeT: _Shape](
     A: _HasShapeAndMatVec[ScalarT, ShapeT],
-) -> MatrixLinearOperator[ScalarT, ShapeT]: ...
+) -> _CustomLinearOperator[ScalarT, ShapeT]: ...

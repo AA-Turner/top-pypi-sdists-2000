@@ -3103,7 +3103,7 @@ IpamNetworkInterfaceAttachmentStatusType = Literal["available", "in-use"]
 IpamOverlapStatusType = Literal["ignored", "nonoverlapping", "overlapping"]
 IpamPolicyManagedByType = Literal["account", "delegated-administrator-for-ipam"]
 IpamPolicyResourceTypeType = Literal[
-    "alb", "eip", "igw-firewall", "lambda-network-connector", "rds", "rnat"
+    "alb", "eip", "igw-firewall", "lambda-network-connector", "nlb", "rds", "rnat"
 ]
 IpamPolicyStateType = Literal[
     "create-complete",

@@ -65,6 +65,8 @@ type _LapackDriver = Literal["gelsd", "gelsy", "gelss"]
 type _LapackDriverDS = Literal["gelsd", "gelss"]
 type _LapackDriverY = Literal["gelsy"]
 
+type _AsF64 = np.float64 | npc.floating80 | npc.integer32 | npc.integer64
+
 # `lstsq` inputs, named after the scalar-type of the result they produce
 type _CoFloat64 = np.float64 | npc.floating80 | npc.integer | np.bool
 
@@ -96,6 +98,17 @@ type _JustAnyShape = tuple[Never, Never, Never, Never]
 
 ###
 
+@overload  # Nd ~float64, ?d +float64  (workaround)
+def solve(
+    a: _InputFloat,
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    lower: bool = False,
+    overwrite_a: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+    assume_a: _AssumeA | None = None,
+    transposed: bool = False,
+) -> onp.ArrayND[np.float64]: ...
 @overload  # 2d ~float64, 1d +float64
 def solve(
     a: _InputFloatStrict2D,
@@ -129,6 +142,17 @@ def solve(
     assume_a: _AssumeA | None = None,
     transposed: bool = False,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # Nd +complexfloating, ?d +complexfloating  (workaround)
+def solve(
+    a: onp.ToComplexND,
+    b: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
+    lower: bool = False,
+    overwrite_a: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+    assume_a: _AssumeA | None = None,
+    transposed: bool = False,
+) -> onp.ArrayND[Any]: ...
 @overload  # 2d +float64, 1d ~float64
 def solve(
     a: onp.ToFloatStrict2D,
@@ -285,8 +309,8 @@ def solve(
 ) -> onp.Array2D[np.float64 | Any]: ...
 @overload  # Nd +floating, Nd +floating
 def solve(
-    a: onp.ToFloatND,
-    b: onp.ToFloatND,
+    a: onp.ToFloat | onp.ToFloatND,
+    b: onp.ToFloat | onp.ToFloatND,
     lower: bool = False,
     overwrite_a: bool = False,
     overwrite_b: bool = False,
@@ -329,8 +353,8 @@ def solve(
 ) -> onp.ArrayND[np.complex128 | Any]: ...
 @overload  # Nd +complexfloating, Nd +complexfloating
 def solve(
-    a: onp.ToComplexND,
-    b: onp.ToComplexND,
+    a: onp.ToComplex | onp.ToComplexND,
+    b: onp.ToComplex | onp.ToComplexND,
     lower: bool = False,
     overwrite_a: bool = False,
     overwrite_b: bool = False,
@@ -340,9 +364,19 @@ def solve(
 ) -> onp.ArrayND[Any]: ...
 
 #
+@overload  # ?d ~float64, +float64  (workaround)
+def solve_triangular(
+    a: onp.ToArrayND[float, _AsF64],
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    trans: _TransSystem = 0,
+    lower: bool = False,
+    unit_diagonal: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[np.float64]: ...
 @overload  # 1D ~float64, +float64
 def solve_triangular(
-    a: _InputFloatStrict2D,
+    a: onp.ToArrayStrict2D[float, _AsF64],
     b: onp.ToFloatStrict1D,
     trans: _TransSystem = 0,
     lower: bool = False,
@@ -352,7 +386,7 @@ def solve_triangular(
 ) -> onp.Array1D[np.float64]: ...
 @overload  # 2D ~float64, +float64
 def solve_triangular(
-    a: _InputFloatStrict2D,
+    a: onp.ToArrayStrict2D[float, _AsF64],
     b: onp.ToFloatStrict2D,
     trans: _TransSystem = 0,
     lower: bool = False,
@@ -362,7 +396,7 @@ def solve_triangular(
 ) -> onp.Array2D[np.float64]: ...
 @overload  # Nd ~float64, +float64
 def solve_triangular(
-    a: _InputFloat,
+    a: onp.ToArrayND[float, _AsF64],
     b: onp.ToFloatND,
     trans: _TransSystem = 0,
     lower: bool = False,
@@ -370,10 +404,20 @@ def solve_triangular(
     overwrite_b: bool = False,
     check_finite: bool = True,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # ?d +complexfloating, +complexfloating  (workaround)
+def solve_triangular(
+    a: onp.ToComplexND,
+    b: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
+    trans: _TransSystem = 0,
+    lower: bool = False,
+    unit_diagonal: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[Any]: ...
 @overload  # 1d +float64, ~float64
 def solve_triangular(
     a: onp.ToFloatStrict2D,
-    b: _InputFloatStrict1D,
+    b: onp.ToArrayStrict1D[float, _AsF64],
     trans: _TransSystem = 0,
     lower: bool = False,
     unit_diagonal: bool = False,
@@ -383,7 +427,7 @@ def solve_triangular(
 @overload  # 2d +float64, ~float64
 def solve_triangular(
     a: onp.ToFloatStrict2D,
-    b: _InputFloatStrict2D,
+    b: onp.ToArrayStrict2D[float, _AsF64],
     trans: _TransSystem = 0,
     lower: bool = False,
     unit_diagonal: bool = False,
@@ -393,7 +437,7 @@ def solve_triangular(
 @overload  # Nd +float64, ~float64
 def solve_triangular(
     a: onp.ToFloatND,
-    b: _InputFloat,
+    b: onp.ToArrayND[float, _AsF64],
     trans: _TransSystem = 0,
     lower: bool = False,
     unit_diagonal: bool = False,
@@ -490,6 +534,16 @@ def solve_triangular[InexactT: np.float32 | np.complex64](
     overwrite_b: bool = False,
     check_finite: bool = True,
 ) -> onp.ArrayND[InexactT]: ...
+@overload  # Nd ~float32, ~float32
+def solve_triangular(
+    a: onp.ToFloat32_ND,
+    b: onp.ToFloat32_ND,
+    trans: _TransSystem = 0,
+    lower: bool = False,
+    unit_diagonal: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[np.float32]: ...
 @overload  # 1d +floating, +floating
 def solve_triangular(
     a: onp.ToFloatStrict2D,
@@ -562,6 +616,15 @@ def solve_triangular(
 ) -> onp.ArrayND[Any]: ...
 
 # NOTE: keep overload structure consistent with `solveh_banded` below
+@overload  # ?d ~float64, +float64  (workaround)
+def solve_banded(
+    l_and_u: tuple[int, int],
+    ab: _InputFloat,
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    overwrite_ab: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[np.float64]: ...
 @overload  # 1D ~float64, +float64
 def solve_banded(
     l_and_u: tuple[int, int],
@@ -589,6 +652,15 @@ def solve_banded(
     overwrite_b: bool = False,
     check_finite: bool = True,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # ?d +complexfloating, +complexfloating  (workaround)
+def solve_banded(
+    l_and_u: tuple[int, int],
+    ab: onp.ToComplexND,
+    b: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
+    overwrite_ab: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[Any]: ...
 @overload  # 1d +float64, ~float64
 def solve_banded(
     l_and_u: tuple[int, int],
@@ -762,9 +834,18 @@ def solve_banded(
 ) -> onp.ArrayND[Any]: ...
 
 # NOTE: keep overload structure consistent with `solve_banded` above
+@overload  # ?d ~float64, +float64  (workaround)
+def solveh_banded(
+    ab: onp.ToArrayND[float, _AsF64],
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    overwrite_ab: bool = False,
+    overwrite_b: bool = False,
+    lower: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[np.float64]: ...
 @overload  # 1D ~float64, +float64
 def solveh_banded(
-    ab: _InputFloatStrict2D,
+    ab: onp.ToArrayStrict2D[float, _AsF64],
     b: onp.ToFloatStrict1D,
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
@@ -773,7 +854,7 @@ def solveh_banded(
 ) -> onp.Array1D[np.float64]: ...
 @overload  # 2D ~float64, +float64
 def solveh_banded(
-    ab: _InputFloatStrict2D,
+    ab: onp.ToArrayStrict2D[float, _AsF64],
     b: onp.ToFloatStrict2D,
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
@@ -782,17 +863,26 @@ def solveh_banded(
 ) -> onp.Array2D[np.float64]: ...
 @overload  # Nd ~float64, +float64
 def solveh_banded(
-    ab: _InputFloat,
+    ab: onp.ToArrayND[float, _AsF64],
     b: onp.ToFloatND,
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
     lower: bool = False,
     check_finite: bool = True,
 ) -> onp.ArrayND[np.float64]: ...
+@overload  # ?d +complexfloating, +complexfloating  (workaround)
+def solveh_banded(
+    ab: onp.ToComplexND,
+    b: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
+    overwrite_ab: bool = False,
+    overwrite_b: bool = False,
+    lower: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[Any]: ...
 @overload  # 1d +float64, ~float64
 def solveh_banded(
     ab: onp.ToFloatStrict2D,
-    b: _InputFloatStrict1D,
+    b: onp.ToArrayStrict1D[float, _AsF64],
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
     lower: bool = False,
@@ -801,7 +891,7 @@ def solveh_banded(
 @overload  # 2d +float64, ~float64
 def solveh_banded(
     ab: onp.ToFloatStrict2D,
-    b: _InputFloatStrict2D,
+    b: onp.ToArrayStrict2D[float, _AsF64],
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
     lower: bool = False,
@@ -810,7 +900,7 @@ def solveh_banded(
 @overload  # Nd +float64, ~float64
 def solveh_banded(
     ab: onp.ToFloatND,
-    b: _InputFloat,
+    b: onp.ToArrayND[float, _AsF64],
     overwrite_ab: bool = False,
     overwrite_b: bool = False,
     lower: bool = False,
@@ -897,6 +987,15 @@ def solveh_banded[InexactT: np.float32 | np.complex64](
     lower: bool = False,
     check_finite: bool = True,
 ) -> onp.ArrayND[InexactT]: ...
+@overload  # Nd ~float32, ~float32
+def solveh_banded(
+    ab: onp.ToFloat32_ND,
+    b: onp.ToFloat32_ND,
+    overwrite_ab: bool = False,
+    overwrite_b: bool = False,
+    lower: bool = False,
+    check_finite: bool = True,
+) -> onp.ArrayND[np.float32]: ...
 @overload  # 1d +floating, +floating
 def solveh_banded(
     ab: onp.ToFloatStrict2D,
@@ -1286,15 +1385,6 @@ def inv(
     assume_a: _AssumeA | None = None,
     lower: bool = False,
 ) -> onp.ArrayND[np.complex128]: ...
-@overload  # generic shape, as float32
-def inv[ShapeT: tuple[int, ...]](
-    a: onp.CanArrayND[np.float32 | npc.number16 | npc.integer8 | np.bool, ShapeT],
-    overwrite_a: bool = False,
-    check_finite: bool = True,
-    *,
-    assume_a: _AssumeA | None = None,
-    lower: bool = False,
-) -> onp.ArrayND[np.float32, ShapeT]: ...
 @overload  # generic shape, as float64
 def inv[ShapeT: tuple[int, ...]](
     a: onp.CanArrayND[np.float64 | npc.floating80 | npc.integer64 | npc.integer32, ShapeT],
@@ -1304,6 +1394,15 @@ def inv[ShapeT: tuple[int, ...]](
     assume_a: _AssumeA | None = None,
     lower: bool = False,
 ) -> onp.ArrayND[np.float64, ShapeT]: ...
+@overload  # generic shape, as float32
+def inv[ShapeT: tuple[int, ...]](
+    a: onp.CanArrayND[np.float32 | npc.number16 | npc.integer8 | np.bool, ShapeT],
+    overwrite_a: bool = False,
+    check_finite: bool = True,
+    *,
+    assume_a: _AssumeA | None = None,
+    lower: bool = False,
+) -> onp.ArrayND[np.float32, ShapeT]: ...
 @overload  # generic shape, as complex64
 def inv[ShapeT: tuple[int, ...]](
     a: onp.CanArrayND[np.complex64, ShapeT],
@@ -1322,6 +1421,15 @@ def inv[ShapeT: tuple[int, ...]](
     assume_a: _AssumeA | None = None,
     lower: bool = False,
 ) -> onp.ArrayND[np.complex128, ShapeT]: ...
+@overload  # fallback
+def inv[ShapeT: tuple[int, ...]](
+    a: onp.CanArrayND[npc.number | np.bool, ShapeT],
+    overwrite_a: bool = False,
+    check_finite: bool = True,
+    *,
+    assume_a: _AssumeA | None = None,
+    lower: bool = False,
+) -> onp.ArrayND[np.float64 | Any, ShapeT]: ...
 
 # NOTE: The order of the overloads has been carefully chosen to avoid triggering a Pyright bug.
 @overload  # +float64 2d
@@ -1354,6 +1462,27 @@ def det(
 ) -> np.float64 | np.complex128 | onp.ArrayND[np.float64 | np.complex128]: ...
 
 #
+@overload  # ~f64, +f64 ?d  (workaround)
+def lstsq(
+    a: _AsFloat64_2D,
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    cond: float | None = None,
+    overwrite_a: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+    lapack_driver: _LapackDriverDS | None = None,
+) -> _LstSqResultND[np.float64, onp.ArrayND[np.float64]]: ...
+@overload  # ~f64, +f64 ?d, lapack_driver='gelsy' (keyword)  (workaround)
+def lstsq(
+    a: _AsFloat64_2D,
+    b: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+    cond: float | None = None,
+    overwrite_a: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+    *,
+    lapack_driver: _LapackDriverY,
+) -> _LstSqResultND[np.float64, None]: ...
 @overload  # ~f64, +f64 1d
 def lstsq(
     a: _AsFloat64Strict2D,
@@ -1417,6 +1546,16 @@ def lstsq(
     *,
     lapack_driver: _LapackDriverY,
 ) -> _LstSqResultND[np.float64, None]: ...
+@overload  # +fallback ?d  (workaround)
+def lstsq(
+    a: onp.ToComplex2D,
+    b: onp.ArrayND[npc.number | np.bool, _JustAnyShape],
+    cond: float | None = None,
+    overwrite_a: bool = False,
+    overwrite_b: bool = False,
+    check_finite: bool = True,
+    lapack_driver: _LapackDriver | None = None,
+) -> _LstSqResultND[Incomplete, onp.ArrayND[np.float64 | Any] | Any]: ...
 @overload  # +f64, ~f64 1d
 def lstsq(
     a: onp.ToFloatStrict2D,

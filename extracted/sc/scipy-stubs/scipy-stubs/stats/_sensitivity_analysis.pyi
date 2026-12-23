@@ -30,14 +30,14 @@ type _ToSobolMethod = _SobolMethod | Literal["saltelli_2010"]
 @type_check_only
 class _HasPPF(Protocol):
     @property
-    def ppf(self, /) -> Callable[..., np.float64]: ...
+    def ppf(self, /) -> Callable[[onp.ArrayND[np.float64]], onp.ToFloatND]: ...
 
 ###
 
 @dataclass
 class BootstrapSobolResult:
-    first_order: BootstrapResult
-    total_order: BootstrapResult
+    first_order: BootstrapResult[onp.ArrayND[np.float64]]
+    total_order: BootstrapResult[onp.ArrayND[np.float64]]
 
 @dataclass
 class SobolResult(Generic[_ShapeT_co]):

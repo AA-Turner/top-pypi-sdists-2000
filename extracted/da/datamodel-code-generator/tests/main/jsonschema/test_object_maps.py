@@ -22,14 +22,18 @@ from datamodel_code_generator.parser.jsonschema import JsonSchemaParser
 from tests.capabilities import needs
 from tests.conftest import assert_output
 from tests.main.conftest import (
+    BUILTIN_ARGS,
+    BUILTIN_NO_TS_ARGS,
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     OPEN_API_DATA_PATH,
+    PYDANTIC_V2_ARGS,
     _generated_model,
     _generated_package_module,
     assert_generated_model_json_invalid,
     assert_generated_model_json_validation,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -110,11 +114,11 @@ def test_object_maps(
     as in 0.86.0. msgspec, which cannot decode a union of several dicts, gets the one dict of the option there.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_ARGS, "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
     )
     assert_output(
         "".join(f"{warning.message}\n" for warning in recwarn if issubclass(warning.category, UserWarning)),
@@ -204,11 +208,11 @@ def test_pattern_maps_without_single_dict(output_file: Path, name: str) -> None:
     Their tests pin the output of --use-single-dict-for-object-maps; without it, each map of patternProperties is a
     union of dicts, one per value type, and the other types of a type array are left to the field.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / f"{name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--disable-timestamp", "--formatters", "builtin"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / f"{name}.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *NO_TS_BUILTIN_ARGS],
     )
 
 
@@ -237,18 +241,11 @@ def test_pattern_maps_schema_validators_without_single_dict(output_file: Path, n
     Their tests pin the output of --check-pattern-maps-strictly; without it, a pattern checks a declared key only
     where it rejects a value of a simple declared schema: a ``false`` pattern, an integer minimum, or required keys.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / f"{name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / f"{name}.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *NO_TS_BUILTIN_ARGS, "--generate-schema-validators"],
     )
 
 
@@ -260,14 +257,11 @@ def test_object_maps_msgspec_meta_keys(output_file: Path, extra_args: list[str])
     value is written as the alias that holds the constraints of its pattern; a map of several values keeps their
     types, as msgspec checks each member of a union against the constraints of every member of its type.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "pattern_value_constraints.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--formatters", "builtin", "--output-model-type", "msgspec.Struct"),
-            *("--use-msgspec-meta-for-map-keys", *extra_args),
-        ],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "pattern_value_constraints.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--output-model-type", "msgspec.Struct", *("--use-msgspec-meta-for-map-keys", *extra_args)],
     )
     payloads = json.loads((PAYLOADS / "pattern_value_constraints.json").read_text())
     assert_output(_payload_verdicts(output_file, "msgspec.Struct", payloads), name="payloads")
@@ -285,18 +279,11 @@ def test_nullable_object_maps_without_single_dict(output_file: Path, output_mode
 
 def _nullable_object_map_verdicts(output_file: Path, output_model_type: str, *extra_args: str) -> str:
     """Generate the nullable object maps under --strict-nullable and return the verdicts on their payloads."""
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "nullable_object_maps.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--output-model-type",
-            output_model_type,
-            "--strict-nullable",
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "nullable_object_maps.yaml",
+        "openapi",
+        [*BUILTIN_ARGS, "--output-model-type", output_model_type, "--strict-nullable", *extra_args],
     )
     return _payload_verdicts(
         output_file, output_model_type, json.loads((PAYLOADS / "nullable_object_maps.json").read_text())
@@ -311,11 +298,11 @@ def test_object_maps_schema_validators(output_file: Path, recwarn: pytest.Warnin
     keys of propertyNames, an object model of a type array keeps its other types, and a pattern checks every declared
     key whose schema does not imply the pattern's.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / f"{name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / f"{name}.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
     )
     assert_output(
         "".join(f"{warning.message}\n" for warning in recwarn if issubclass(warning.category, UserWarning)),
@@ -335,11 +322,11 @@ def test_object_maps_schema_validators_without_single_dict(
     type array leaves its other types out, and a pattern checks a declared key only where it rejects a value of a
     simple declared schema.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / f"{name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators"],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / f"{name}.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--generate-schema-validators"],
     )
     assert_output(
         "".join(f"{warning.message}\n" for warning in recwarn if issubclass(warning.category, UserWarning)),
@@ -360,13 +347,12 @@ def test_object_maps_schema_validators_target_pydantic_version(
     A type alias keeps a string pattern on a target before compiled patterns, so the adapter of its user selects the
     engine.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "pattern_checks.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "pattern_checks.json",
+        "jsonschema",
+        [
+            *BUILTIN_ARGS,
             "--generate-schema-validators",
             STRICT_PATTERN_MAPS,
             SINGLE_DICT,
@@ -385,11 +371,11 @@ def test_object_maps_schema_validators_target_pydantic_version(
 
 def test_object_maps_schema_validators_cross_document(output_file: Path) -> None:
     input_path = OBJECT_MAPS / "cross_document.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_ARGS, "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
     )
     payloads = json.loads((PAYLOADS / "cross_document.json").read_text())
     other = json.loads((OBJECT_MAPS / "cross_document_other.json").read_text())
@@ -406,11 +392,11 @@ def test_object_maps_schema_validators_cross_document(output_file: Path) -> None
 
 def test_object_maps_schema_validators_false_property(output_file: Path) -> None:
     input_path = OBJECT_MAPS / "false_property.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_ARGS, "--generate-schema-validators", STRICT_PATTERN_MAPS, SINGLE_DICT],
     )
     payloads = json.loads((PAYLOADS / "false_property.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -437,12 +423,7 @@ def test_object_maps_schema_validators_false_all_of(output_file: Path, extra_arg
     property splits no class that names ``m``.
     """
     input_path = OBJECT_MAPS / "false_all_of.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators", *extra_args],
-    )
+    run_main_case(output_file, input_path, "jsonschema", [*BUILTIN_ARGS, "--generate-schema-validators", *extra_args])
     payloads = json.loads((PAYLOADS / "false_all_of.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
     validator.validate(payloads["valid"])
@@ -458,11 +439,11 @@ def test_object_maps_nested_false_all_of_annotated_value(output_file: Path) -> N
     No level of the value reads as false, so under --use-annotated the constraint merge meets the nested false and
     gives up, and the value is typed as a model of its own.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "false_all_of_nested_annotated.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--use-annotated"],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "false_all_of_nested_annotated.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--use-annotated"],
     )
 
 
@@ -490,13 +471,12 @@ def test_object_maps_false_all_of_values(
     name an inexact map are those of false.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *BUILTIN_ARGS,
             "--output-model-type",
             output_model_type,
             "--custom-file-header",
@@ -524,17 +504,11 @@ def test_object_maps_false_all_of_unread_values(output_file: Path) -> None:
     a tuple of no items under --use-tuple-for-fixed-length-arrays type no value: their output is that of 0.86.0.
     """
     input_path = OBJECT_MAPS / "false_all_of_unread.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            SINGLE_DICT,
-            "--generate-schema-validators",
-            "--use-tuple-for-fixed-length-arrays",
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_ARGS, SINGLE_DICT, "--generate-schema-validators", "--use-tuple-for-fixed-length-arrays"],
     )
     payloads = json.loads((PAYLOADS / "false_all_of_unread.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -554,13 +528,12 @@ def test_object_maps_false_all_of_unevaluated_properties(output_file: Path, name
     whose root class accepts no key.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *BUILTIN_ARGS,
             "--output-model-type",
             output_model_type,
             "--custom-file-header",
@@ -603,13 +576,12 @@ def test_object_maps_false_all_of_keywords(
     none.
     """
     input_path = OBJECT_MAPS / f"{prefix}{kind}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *BUILTIN_ARGS,
             "--output-model-type",
             output_model_type,
             "--custom-file-header",
@@ -639,12 +611,7 @@ def test_object_maps_false_all_of_unread_keywords(output_file: Path, kind: str, 
     their output is that of 0.86.0.
     """
     input_path = OBJECT_MAPS / f"false_all_of_unread_{kind}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", *extra_args],
-    )
+    run_main_case(output_file, input_path, "jsonschema", [*BUILTIN_ARGS, *extra_args])
     payloads = json.loads((PAYLOADS / f"false_all_of_unread_{kind}.json").read_text())
     validator = (Draft202012Validator if kind == "keywords" else Draft7Validator)(json.loads(input_path.read_text()))
     validator.validate(payloads["valid"])
@@ -662,12 +629,7 @@ def test_object_maps_schema_validators_recursive_values(output_file: Path, name:
     helper resolves the names as it validates.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--generate-schema-validators"],
-    )
+    run_main_case(output_file, input_path, "jsonschema", [*BUILTIN_ARGS, "--generate-schema-validators"])
     payloads = json.loads((PAYLOADS / f"{name}.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
     validator.validate(payloads["valid"])
@@ -693,11 +655,11 @@ def test_object_maps_schema_validators_cross_module_rule_types(output_dir: Path,
     makes the two classes only once every module is processed.
     """
     input_path = OBJECT_MAPS / "cross_module_rule_types.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--disable-timestamp", "--generate-schema-validators", *extra_args],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "cross_module_rule_types.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -725,11 +687,11 @@ def test_object_maps_schema_validators_rule_type_module_cycle(
     ``Holder`` is an alias written as a class for its rules only once every module is processed.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--disable-timestamp", "--generate-schema-validators", *extra_args],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *extra_args],
     )
     payloads = json.loads((PAYLOADS / f"{name}.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -755,18 +717,11 @@ def test_object_maps_schema_validators_same_name_rule_types(output_dir: Path, ex
     until imports are final.
     """
     input_path = OBJECT_MAPS / "same_name_rule_types.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            "--reuse-model",
-            *extra_args,
-        ],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", "--reuse-model", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "same_name_rule_types.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -792,18 +747,11 @@ def test_object_maps_schema_validators_collapsed_rule_root(output_file: Path, ex
     the ``count`` field takes beside the inlined type.
     """
     input_path = OBJECT_MAPS / "collapsed_rule_root.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            "--collapse-root-models",
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", "--collapse-root-models", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "collapsed_rule_root.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -822,14 +770,12 @@ def test_object_maps_schema_validators_collapsed_rule_reference_root(output_file
     ``child`` ``Wrapper`` stays written for the rule.
     """
     input_path = OBJECT_MAPS / "collapsed_rule_reference_root.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *BUILTIN_NO_TS_ARGS,
             "--generate-schema-validators",
             "--collapse-root-models",
             "--collapse-root-models-name-strategy",
@@ -853,14 +799,12 @@ def test_object_maps_schema_validators_collapsed_rule_reference_root_modules(out
     ``m.Wrapper``.
     """
     input_path = OBJECT_MAPS / "collapsed_rule_reference_root_modules.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [
+            *BUILTIN_NO_TS_ARGS,
             "--generate-schema-validators",
             "--collapse-root-models",
             "--collapse-root-models-name-strategy",
@@ -895,18 +839,11 @@ def test_object_maps_schema_validators_moved_rule_alias(output_dir: Path, name: 
     and when it replaces the collapsed ``a.Wrapper`` under the ``parent`` strategy.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            "--use-type-alias",
-            *extra_args,
-        ],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", "--use-type-alias", *extra_args],
     )
     payloads = json.loads((PAYLOADS / f"{name}.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -936,19 +873,11 @@ def test_object_maps_collapsed_recursive_root(
     without it.
     """
     input_path = OBJECT_MAPS / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--collapse-root-models",
-            "--output-model-type",
-            output_model_type,
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--collapse-root-models", "--output-model-type", output_model_type, *extra_args],
     )
     payloads = json.loads((PAYLOADS / "collapsed_recursive_map.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -987,11 +916,11 @@ def test_check_pattern_maps_strictly(output_file: Path, extra_args: list[str]) -
     ``^x-`` pattern, and the closed ``labels`` map rejects every non-empty object.
     """
     input_path = OBJECT_MAPS / "strict_pattern_maps.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--disable-timestamp", "--generate-schema-validators", *extra_args],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "strict_pattern_maps.json").read_text())
     validator = Draft202012Validator(json.loads(input_path.read_text()))
@@ -1015,18 +944,11 @@ def test_check_pattern_maps_strictly_type_alias(output_file: Path, extra_args: l
 
     An alias has no class body that could hold the validator rules of the closed ``labels`` map.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "strict_pattern_maps.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            "--use-type-alias",
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "strict_pattern_maps.json",
+        "jsonschema",
+        [*BUILTIN_NO_TS_ARGS, "--generate-schema-validators", "--use-type-alias", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "strict_pattern_maps.json").read_text())
     assert_output(_payload_verdicts(output_file, "pydantic_v2.BaseModel", payloads), name="payloads")
@@ -1110,19 +1032,11 @@ def _object_map_body_outputs(
 ) -> tuple[str, str]:
     """Generate the object map bodies of the paths scope and return the warnings and the verdicts on the payloads."""
     input_path = OPEN_API_DATA_PATH / "object_map_bodies.yaml"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--output-model-type",
-            output_model_type,
-            "--openapi-scopes",
-            "paths",
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "openapi",
+        [*BUILTIN_ARGS, "--output-model-type", output_model_type, "--openapi-scopes", "paths", *extra_args],
     )
     payloads = json.loads((PAYLOADS / "object_map_bodies.json").read_text())
     return (
@@ -1191,13 +1105,12 @@ the value.""",
 @pytest.mark.parametrize("option_set", ["default", "typed_map_values"])
 def test_paths_bodies_as_definitions(output_file: Path, output_model_type: str, name: str, option_set: str) -> None:
     input_path = OPEN_API_DATA_PATH / f"{name}.yaml"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=[
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        input_path,
+        "openapi",
+        [
+            *BUILTIN_ARGS,
             "--output-model-type",
             output_model_type,
             "--openapi-scopes",
@@ -1213,11 +1126,11 @@ def test_paths_bodies_as_definitions(output_file: Path, output_model_type: str, 
 
 @pytest.mark.parametrize("name", PATHS_BODIES[:3])
 def test_paths_bodies_inline_hint(output_file: Path, capsys: pytest.CaptureFixture[str], name: str) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / f"{name}.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--formatters", "builtin", "--openapi-scopes", "paths"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / f"{name}.yaml",
+        "openapi",
+        [*BUILTIN_ARGS, "--openapi-scopes", "paths"],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains=(
@@ -1260,23 +1173,16 @@ def test_object_keywords_by_type(output_file: Path, option_set: str) -> None:
     the string or null of a type list and a ``$ref`` to a string stay themselves beside the map or model of the object
     branch, which keeps the keywords, as a union also with validators.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "string_branches_beside_object_keywords.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            *OBJECT_KEYWORDS_BY_TYPE_OPTION_SETS[option_set],
-        ],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "string_branches_beside_object_keywords.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_ARGS, *OBJECT_KEYWORDS_BY_TYPE_OPTION_SETS[option_set]],
     )
     if not option_set.endswith("on"):
         assert_generated_model_json_invalid(
             output_file,
-            module_name="object_keywords_by_type",
-            model_name="Manifest",
+            "Manifest",
             invalid_json='{"default_icon": "icons/star.png"}',
             expected_error_type="dict_type" if option_set == "off" else "model_type",
         )
@@ -1289,12 +1195,7 @@ def test_object_keywords_by_type(output_file: Path, option_set: str) -> None:
         ('{"theme": "dark", "sidebar_theme": {"light": "a"}}', '{"sidebar_theme": 4}', "string_type"),
     ):
         assert_generated_model_json_validation(
-            output_file,
-            module_name="object_keywords_by_type",
-            model_name="Manifest",
-            valid_json=valid_json,
-            invalid_json=invalid_json,
-            expected_error_type=error_type,
+            output_file, "Manifest", valid_json=valid_json, invalid_json=invalid_json, expected_error_type=error_type
         )
 
 
@@ -1317,19 +1218,15 @@ def test_object_keywords_by_type_referenced_branch_beside_value_keywords(
     rejected. With it, also through the 20261112 preset, the string branch takes the ``minLength`` only.
     """
     name, args = option_set
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "referenced_string_branch_beside_value_keywords.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", *args],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "referenced_string_branch_beside_value_keywords.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_ARGS, *args],
     )
     if name == "distribute-off":
         assert_generated_model_json_invalid(
-            output_file,
-            module_name="referenced_string_branch",
-            model_name="Labels",
-            invalid_json='{"label": "hello"}',
-            expected_error_type="dict_type",
+            output_file, "Labels", invalid_json='{"label": "hello"}', expected_error_type="dict_type"
         )
         return
     for valid_json, invalid_json, error_type in (
@@ -1337,12 +1234,7 @@ def test_object_keywords_by_type_referenced_branch_beside_value_keywords(
         ('{"label": {"x-a": 1}}', '{"label": {"x-a": "b"}}', "string_type"),
     ):
         assert_generated_model_json_validation(
-            output_file,
-            module_name="referenced_string_branch",
-            model_name="Labels",
-            valid_json=valid_json,
-            invalid_json=invalid_json,
-            expected_error_type=error_type,
+            output_file, "Labels", valid_json=valid_json, invalid_json=invalid_json, expected_error_type=error_type
         )
 
 
@@ -1354,25 +1246,15 @@ def test_object_keywords_by_type_const_enum_branches(output_file: Path, option_s
     none of the ``properties`` and ``required`` beside the anyOf and ``"none"`` and ``"system"`` validate beside the
     model of the object branch; without it they merge into that model and only objects validate.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "const_enum_branches_beside_object_keywords.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            *OBJECT_KEYWORDS_BY_TYPE_OPTION_SETS[option_set],
-        ],
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "const_enum_branches_beside_object_keywords.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_ARGS, *OBJECT_KEYWORDS_BY_TYPE_OPTION_SETS[option_set]],
     )
     if option_set == "off":
         assert_generated_model_json_invalid(
-            output_file,
-            module_name="const_enum_branches",
-            model_name="Account",
-            invalid_json='{"owner": "none"}',
-            expected_error_type="model_type",
+            output_file, "Account", invalid_json='{"owner": "none"}', expected_error_type="model_type"
         )
         return
     for valid_json, invalid_json in (
@@ -1382,8 +1264,7 @@ def test_object_keywords_by_type_const_enum_branches(output_file: Path, option_s
     ):
         assert_generated_model_json_validation(
             output_file,
-            module_name="const_enum_branches",
-            model_name="Account",
+            "Account",
             valid_json=valid_json,
             invalid_json=invalid_json,
             expected_error_type="literal_error",
@@ -1398,15 +1279,13 @@ def test_object_keywords_by_type_mapped_ref_branch(output_file: Path, option_set
     the type of a ``$ref`` branch to leave the object keywords out of it, and a mapped one is not read, so it keeps
     them as it does without the option.
     """
-    run_main_and_assert(
-        input_path=OBJECT_MAPS / "mapped_ref_branch_beside_object_keywords.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
+    run_main_case(
+        output_file,
+        OBJECT_MAPS / "mapped_ref_branch_beside_object_keywords.json",
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
+            *BUILTIN_ARGS,
             "--strict-refs",
             "--external-ref-mapping",
             f"{OBJECT_MAPS / 'absent_names.json'}=external.names",
@@ -1429,11 +1308,11 @@ def test_additional_properties_all_of_of_clashing_primitive_types(tmp_path: Path
         encoding="utf-8",
     )
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", "--field-constraints", "--use-annotated"],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*NO_TS_BUILTIN_ARGS, "--field-constraints", "--use-annotated"],
     )
 
 
@@ -1462,9 +1341,9 @@ def test_additional_properties_all_of_of_a_reference_into_a_cycle(tmp_path: Path
         encoding="utf-8",
     )
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", "--field-constraints", "--use-annotated"],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*NO_TS_BUILTIN_ARGS, "--field-constraints", "--use-annotated"],
     )

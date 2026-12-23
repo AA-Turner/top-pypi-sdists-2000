@@ -71,7 +71,11 @@ def warp_affine(
 
     if image.ndim == 2:
         result = map_coordinates(
-            image.astype(np.float64), [src_y, src_x], order=1, mode="constant", cval=0
+            image.astype(np.float64),
+            [src_y, src_x],
+            order=1,
+            mode="grid-constant",
+            cval=0,
         )
     else:
         result = np.zeros((h, w, image.shape[2]), dtype=np.float64)
@@ -80,7 +84,7 @@ def warp_affine(
                 image[:, :, c].astype(np.float64),
                 [src_y, src_x],
                 order=1,
-                mode="constant",
+                mode="grid-constant",
                 cval=0,
             )
 
@@ -445,11 +449,11 @@ class SamSession(BaseSession):
                 content.extend(open(fbin, "rb").read())
                 os.remove(fbin)
 
-            with open(
-                os.path.join(target, "sam_vit_h_4b8939.encoder_data.bin"),
-                "wb",
-            ) as fp:
+            # Write then rename: the check above only tests that the file exists.
+            blob = os.path.join(target, "sam_vit_h_4b8939.encoder_data.bin")
+            with open(f"{blob}.tmp", "wb") as fp:
                 fp.write(content)
+            os.replace(f"{blob}.tmp", blob)
 
         return (
             os.path.join(target, fname_encoder),

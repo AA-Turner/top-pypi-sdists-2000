@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         Code,
         ConnectionStatus,
         ContainerNetworkLogs,
+        ControlPlaneScalingSize,
         CreatedByType,
         DRANETMode,
         DeletePolicy,
@@ -249,7 +250,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -266,7 +267,7 @@ class ProxyResource(Resource):
     """
 
 
-class AgentPool(ProxyResource):
+class AgentPool(ProxyResource, total=False):
     """Concrete proxy resource types can be created by aliasing this type using a specific property
     type.
 
@@ -398,8 +399,8 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     :ivar osSKU: Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is
      Linux. The default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >=
      1.25 if OSType is Windows. Known values are: "Ubuntu", "AzureLinux", "AzureLinux3",
-     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404", and
-     "AzureContainerLinux".
+     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404",
+     "AzureContainerLinux", and "Ubuntu2604".
     :vartype osSKU: Union[str, "OSSKU"]
     :ivar maxCount: The maximum number of nodes for auto-scaling.
     :vartype maxCount: int
@@ -602,8 +603,8 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     """Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is Linux. The
      default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >= 1.25 if OSType
      is Windows. Known values are: \"Ubuntu\", \"AzureLinux\", \"AzureLinux3\", \"CBLMariner\",
-     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\", and
-     \"AzureContainerLinux\"."""
+     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\",
+     \"AzureContainerLinux\", and \"Ubuntu2604\"."""
     maxCount: int
     """The maximum number of nodes for auto-scaling."""
     minCount: int
@@ -1277,7 +1278,7 @@ class GPUProfile(TypedDict, total=False):
     """NVIDIA-specific GPU settings."""
 
 
-class IdentityBinding(ProxyResource):
+class IdentityBinding(ProxyResource, total=False):
     """The IdentityBinding resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1732,7 +1733,7 @@ class LocalDNSProfile(TypedDict, total=False):
      KubeDNS traffic)."""
 
 
-class MaintenanceConfiguration(ProxyResource):
+class MaintenanceConfiguration(ProxyResource, total=False):
     """Planned maintenance configuration, used to configure when updates can be deployed to a Managed
     Cluster. See `planned maintenance <https://docs.microsoft.com/azure/aks/planned-maintenance>`_
     for more information about planned maintenance.
@@ -1824,7 +1825,7 @@ class MaintenanceWindow(TypedDict, total=False):
      blocked from '2022-12-22 22:00' to '2023-01-03 22:00' in UTC time."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1850,7 +1851,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class ManagedCluster(TrackedResource):
+class ManagedCluster(TrackedResource, total=False):
     """Managed cluster.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1986,7 +1987,7 @@ class UserAssignedIdentity(TypedDict, total=False):
     """The object ID of the user assigned identity."""
 
 
-class ManagedClusterAddonProfileIdentity(UserAssignedIdentity):
+class ManagedClusterAddonProfileIdentity(UserAssignedIdentity, total=False):
     """Information of user assigned identity used by this add-on.
 
     :ivar resourceId: The resource ID of the user assigned identity.
@@ -2060,8 +2061,8 @@ class ManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     :ivar osSKU: Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is
      Linux. The default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >=
      1.25 if OSType is Windows. Known values are: "Ubuntu", "AzureLinux", "AzureLinux3",
-     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404", and
-     "AzureContainerLinux".
+     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404",
+     "AzureContainerLinux", and "Ubuntu2604".
     :vartype osSKU: Union[str, "OSSKU"]
     :ivar maxCount: The maximum number of nodes for auto-scaling.
     :vartype maxCount: int
@@ -2264,8 +2265,8 @@ class ManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     """Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is Linux. The
      default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >= 1.25 if OSType
      is Windows. Known values are: \"Ubuntu\", \"AzureLinux\", \"AzureLinux3\", \"CBLMariner\",
-     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\", and
-     \"AzureContainerLinux\"."""
+     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\",
+     \"AzureContainerLinux\", and \"Ubuntu2604\"."""
     maxCount: int
     """The maximum number of nodes for auto-scaling."""
     minCount: int
@@ -2407,7 +2408,7 @@ class ManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
      aka.ms/aks/localdns."""
 
 
-class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties):
+class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties, total=False):
     """Profile for the container service agent pool.
 
     :ivar eTag: Unique read-only string used to implement optimistic concurrency. The eTag value
@@ -2469,8 +2470,8 @@ class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties):
     :ivar osSKU: Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is
      Linux. The default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >=
      1.25 if OSType is Windows. Known values are: "Ubuntu", "AzureLinux", "AzureLinux3",
-     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404", and
-     "AzureContainerLinux".
+     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404",
+     "AzureContainerLinux", and "Ubuntu2604".
     :vartype osSKU: Union[str, "OSSKU"]
     :ivar maxCount: The maximum number of nodes for auto-scaling.
     :vartype maxCount: int
@@ -3028,6 +3029,26 @@ class ManagedClusterBootstrapProfile(TypedDict, total=False):
     containerRegistryId: str
     """The resource Id of Azure Container Registry. The registry must have private network access,
      premium SKU and zone redundancy."""
+
+
+class ManagedClusterControlPlaneScalingProfile(TypedDict, total=False):
+    """Profile for providing scaled and performance guaranteed control plane capacity to deliver
+    consistent performance under high workload. Requires Kubernetes version 1.33.0 or later.
+
+    :ivar scalingSize: The scaling size of the control plane. Scaling sizes offer guaranteed
+     capacity and predictable Kubernetes performance beyond standard tier defaults. Higher H sizes
+     provide increased performance guarantees. See `https://aka.ms/aks/hyperscale
+     <https://aka.ms/aks/hyperscale>`_ for performance metrics details for each size. Required.
+     Known values are: "H2", "H4", "H8", and "Disabled".
+    :vartype scalingSize: Union[str, "ControlPlaneScalingSize"]
+    """
+
+    scalingSize: Required[Union[str, "ControlPlaneScalingSize"]]
+    """The scaling size of the control plane. Scaling sizes offer guaranteed capacity and predictable
+     Kubernetes performance beyond standard tier defaults. Higher H sizes provide increased
+     performance guarantees. See `https://aka.ms/aks/hyperscale <https://aka.ms/aks/hyperscale>`_
+     for performance metrics details for each size. Required. Known values are: \"H2\", \"H4\",
+     \"H8\", and \"Disabled\"."""
 
 
 class ManagedClusterCostAnalysis(TypedDict, total=False):
@@ -3771,6 +3792,10 @@ class ManagedClusterProperties(TypedDict, total=False):
      `https://aka.ms/aks/automatic/systemcomponents
      <https://aka.ms/aks/automatic/systemcomponents>`_.
     :vartype hostedSystemProfile: "ManagedClusterHostedSystemProfile"
+    :ivar controlPlaneScalingProfile: Profile for providing scaled and performance guaranteed
+     control plane capacity to deliver consistent performance under high workload. Requires
+     Kubernetes version 1.33.0 or later.
+    :vartype controlPlaneScalingProfile: "ManagedClusterControlPlaneScalingProfile"
     :ivar status: Contains read-only information about the Managed Cluster.
     :vartype status: "ManagedClusterStatus"
     """
@@ -3910,6 +3935,9 @@ class ManagedClusterProperties(TypedDict, total=False):
     """Settings for hosted system addons. For more information, see
      `https://aka.ms/aks/automatic/systemcomponents
      <https://aka.ms/aks/automatic/systemcomponents>`_."""
+    controlPlaneScalingProfile: "ManagedClusterControlPlaneScalingProfile"
+    """Profile for providing scaled and performance guaranteed control plane capacity to deliver
+     consistent performance under high workload. Requires Kubernetes version 1.33.0 or later."""
     status: "ManagedClusterStatus"
     """Contains read-only information about the Managed Cluster."""
 
@@ -4442,7 +4470,7 @@ class ManagedClusterWorkloadAutoScalerProfileVerticalPodAutoscaler(
     """Whether to enable VPA. Default value is false. Required."""
 
 
-class ManagedNamespace(TrackedResource):
+class ManagedNamespace(TrackedResource, total=False):
     """Namespace managed by ARM.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4654,7 +4682,7 @@ class PrivateEndpoint(TypedDict, total=False):
     """The resource ID of the private endpoint."""
 
 
-class PrivateEndpointConnection(ProxyResource):
+class PrivateEndpointConnection(ProxyResource, total=False):
     """A private endpoint connection.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4940,7 +4968,7 @@ class ServiceMeshProfile(TypedDict, total=False):
     """Istio service mesh configuration."""
 
 
-class Snapshot(TrackedResource):
+class Snapshot(TrackedResource, total=False):
     """A node pool snapshot resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4984,8 +5012,8 @@ class SnapshotProperties(TypedDict, total=False):
     :ivar osSku: Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is
      Linux. The default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >=
      1.25 if OSType is Windows. Known values are: "Ubuntu", "AzureLinux", "AzureLinux3",
-     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404", and
-     "AzureContainerLinux".
+     "CBLMariner", "Windows2019", "Windows2022", "Ubuntu2204", "Windows2025", "Ubuntu2404",
+     "AzureContainerLinux", and "Ubuntu2604".
     :vartype osSku: Union[str, "OSSKU"]
     :ivar vmSize: The size of the VM.
     :vartype vmSize: str
@@ -5007,8 +5035,8 @@ class SnapshotProperties(TypedDict, total=False):
     """Specifies the OS SKU used by the agent pool. The default is Ubuntu if OSType is Linux. The
      default is Windows2019 when Kubernetes <= 1.24 or Windows2022 when Kubernetes >= 1.25 if OSType
      is Windows. Known values are: \"Ubuntu\", \"AzureLinux\", \"AzureLinux3\", \"CBLMariner\",
-     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\", and
-     \"AzureContainerLinux\"."""
+     \"Windows2019\", \"Windows2022\", \"Ubuntu2204\", \"Windows2025\", \"Ubuntu2404\",
+     \"AzureContainerLinux\", and \"Ubuntu2604\"."""
     vmSize: str
     """The size of the VM."""
     enableFIPS: bool
@@ -5218,7 +5246,7 @@ class TimeSpan(TypedDict, total=False):
     """The end of a time span."""
 
 
-class TrustedAccessRoleBinding(ProxyResource):
+class TrustedAccessRoleBinding(ProxyResource, total=False):
     """Defines binding between a resource and role.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

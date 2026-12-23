@@ -10,10 +10,12 @@ import pytest
 from datamodel_code_generator import DataModelType, Formatter, InputFileType, generate
 from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
     assert_generated_model_json_invalid,
     assert_generated_model_json_validation,
     run_generate_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -30,44 +32,36 @@ def test_main_jsonschema_unique_items_union_mapping_shapes(output_file: Path) ->
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_union_mapping_shapes",
-        model_name="UniqueItemsUnionMappingShapes",
+        "UniqueItemsUnionMappingShapes",
         valid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,2]},"arrayImpossibleBranch":[1,2],"mappingImpossibleBranch":{"x":[1,2]},"arrayConstScalar":[1,2],"mappingEnumScalar":{"x":[1,2]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         invalid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,1]},"arrayImpossibleBranch":[1,2],"mappingImpossibleBranch":{"x":[1,2]},"arrayConstScalar":[1,2],"mappingEnumScalar":{"x":[1,2]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="unique_items_union_mapping_shapes",
-        model_name="UniqueItemsUnionMappingShapes",
+        "UniqueItemsUnionMappingShapes",
         invalid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,2]},"arrayImpossibleBranch":[1,1],"mappingImpossibleBranch":{"x":[1,2]},"arrayConstScalar":[1,2],"mappingEnumScalar":{"x":[1,2]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="unique_items_union_mapping_shapes",
-        model_name="UniqueItemsUnionMappingShapes",
+        "UniqueItemsUnionMappingShapes",
         invalid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,2]},"arrayImpossibleBranch":[1,2],"mappingImpossibleBranch":{"x":[1,1]},"arrayConstScalar":[1,2],"mappingEnumScalar":{"x":[1,2]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="unique_items_union_mapping_shapes",
-        model_name="UniqueItemsUnionMappingShapes",
+        "UniqueItemsUnionMappingShapes",
         invalid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,2]},"arrayImpossibleBranch":[1,2],"mappingImpossibleBranch":{"x":[1,2]},"arrayConstScalar":[1,1],"mappingEnumScalar":{"x":[1,2]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="unique_items_union_mapping_shapes",
-        model_name="UniqueItemsUnionMappingShapes",
+        "UniqueItemsUnionMappingShapes",
         invalid_json='{"anyOfFallback":{"x":[1,1]},"oneOfFallback":{"kind":"plain","x":[1,1]},"anyOfMappingOnly":{"x":[1,2]},"arrayImpossibleBranch":[1,2],"mappingImpossibleBranch":{"x":[1,2]},"arrayConstScalar":[1,2],"mappingEnumScalar":{"x":[1,1]},"arrayConstLiteral":[1,1],"mappingEnumLiteral":{"x":[1,1]}}',
         expected_error_type="value_error",
     )
@@ -83,10 +77,7 @@ def test_main_jsonschema_unique_items_union_mapping_root() -> None:
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
 
 
 def test_main_jsonschema_unique_items_union_ref_mapping(output_file: Path) -> None:
@@ -99,23 +90,18 @@ def test_main_jsonschema_unique_items_union_ref_mapping(output_file: Path) -> No
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_union_ref_mapping",
-        model_name="UniqueItemsUnionRefMapping",
+        "UniqueItemsUnionRefMapping",
         valid_json='{"anyOfValues":{"kind":"referenced","x":[1,2]},"oneOfValues":{"kind":"inline","x":[1,2]}}',
         invalid_json='{"anyOfValues":{"kind":"referenced","x":[1,1]},"oneOfValues":{"kind":"inline","x":[1,2]}}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
         output_file,
-        module_name="unique_items_union_ref_mapping",
-        model_name="UniqueItemsUnionRefMapping",
+        "UniqueItemsUnionRefMapping",
         invalid_json='{"anyOfValues":{"kind":"referenced","x":[1,2]},"oneOfValues":{"kind":"inline","x":[1,1]}}',
         expected_error_type="value_error",
     )
@@ -131,15 +117,11 @@ def test_main_jsonschema_unique_items_union_ref_mapping_root(output_file: Path) 
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_union_ref_mapping_root",
-        model_name="UniqueItemsUnionRefMappingRoot",
+        "UniqueItemsUnionRefMappingRoot",
         valid_json='{"x":[1,2]}',
         invalid_json='{"x":[1,1]}',
         expected_error_type="value_error",
@@ -170,19 +152,11 @@ def test_main_jsonschema_unique_items_union_ref_mapping_root_type_alias(
 
     The alias holds the mapping's uniqueItems rule, which only a class can run; inlined, it leaves the rule to the root.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "unique_items_union_ref_mapping_root.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--generate-schema-validators",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-            *extra_args,
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "unique_items_union_ref_mapping_root.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--generate-schema-validators", *NO_TS_BUILTIN_ARGS, *extra_args],
     )
     assert_generated_model_json_validation(
         output_file,
@@ -204,15 +178,11 @@ def test_main_jsonschema_unique_items_union_const_root(output_file: Path) -> Non
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_union_const_root",
-        model_name="UniqueItemsUnionConstRoot",
+        "UniqueItemsUnionConstRoot",
         valid_json="[1,2]",
         invalid_json="[1,1]",
         expected_error_type="value_error",
@@ -231,15 +201,11 @@ def test_main_jsonschema_unique_items_union_enum_root(output_file: Path) -> None
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_union_enum_root",
-        model_name="UniqueItemsUnionEnumRoot",
+        "UniqueItemsUnionEnumRoot",
         valid_json='{"x":[1,2]}',
         invalid_json='{"x":[1,1]}',
         expected_error_type="value_error",
@@ -280,7 +246,7 @@ def test_main_jsonschema_unique_items_union_ref_sibling_dialects(
         "formatters": [Formatter.BUILTIN],
     }
     schema = json.loads((JSON_SCHEMA_DATA_PATH / filename).read_text())
-    run_generate_and_assert(input_=schema, input_filename=filename, **generate_kwargs)
+    run_generate_and_assert(schema, input_filename=filename, **generate_kwargs)
     generate(input_=schema, output=output_file, input_filename=filename, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,

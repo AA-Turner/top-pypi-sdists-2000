@@ -128,8 +128,7 @@ def test_parser_template_data_reuse(output_file: Path, entrypoint: str, *, custo
             output_file.write_text(cast("str", generated), encoding="utf-8")
     assert_generated_model_json_validation(
         output_file,
-        module_name="parser_template_data_reuse",
-        model_name="Person",
+        "Person",
         valid_json=json.dumps(case["valid"]),
         invalid_json=json.dumps(case["invalid"]),
         expected_error_type="extra_forbidden",
@@ -155,8 +154,7 @@ def test_parser_template_data_root_cycle(output_file: Path) -> None:
     output_file.write_text(generated, encoding="utf-8")
     assert_generated_model_json_validation(
         output_file,
-        module_name="parser_template_data_cycle",
-        model_name="Person",
+        "Person",
         valid_json=json.dumps(case["valid"]),
         invalid_json=json.dumps(case["invalid"]),
         expected_error_type="extra_forbidden",
@@ -210,8 +208,7 @@ def test_schema_validator_root_alias_uses_output_model_capability(
             output_file.write_text(generated, encoding="utf-8")
             assert_generated_model_json_validation(
                 output_file,
-                module_name="direct_parser_runtime_validation_root_alias",
-                model_name="UniqueItemsConstDraft6",
+                "UniqueItemsConstDraft6",
                 valid_json="[1,2]",
                 invalid_json="[1,1]",
                 expected_error_type="value_error",
@@ -248,8 +245,7 @@ def test_schema_validator_retains_unique_items_for_collapsed_referenced_root_mod
 
     assert_generated_model_json_validation(
         output_file,
-        module_name="collapsed_unique_items",
-        model_name="Payload",
+        "Payload",
         valid_json='{"unique-values":[1,2]}',
         invalid_json='{"unique-values":[1,1]}',
         expected_error_type="value_error",
@@ -287,7 +283,6 @@ def test_generated_formatter_mode_only_enabled_for_builtin() -> None:
 
     assert_output(
         "\n".join(formatted_cases),
-        suffix=".snapshot",
     )
 
 
@@ -319,7 +314,7 @@ def test_builtin_formatter_falls_back_for_custom_class_name_generator(monkeypatc
         lambda *_args, **_kwargs: pytest.fail("custom class-name hook reached generated formatter fast path"),
     )
     output = parser.parse()
-    assert_output(output, suffix=".snapshot")
+    assert_output(output)
 
 
 def test_builtin_formatter_falls_back_for_custom_resolve_reference_action(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -349,7 +344,7 @@ def test_builtin_formatter_falls_back_for_custom_resolve_reference_action(monkey
         lambda *_args, **_kwargs: pytest.fail("custom resolve hook reached generated formatter fast path"),
     )
     output = parser.parse()
-    assert_output(output, suffix=".snapshot")
+    assert_output(output)
 
 
 @pytest.fixture(autouse=True)
@@ -518,7 +513,6 @@ def test_schema_runtime_validation_copy_replans_unique_items_paths() -> None:
     runtime_validation = parser.extra_template_data[target_path]["schema_runtime_validation"]
     assert_output(
         "\n".join(repr(rule.path) for rule in runtime_validation.unique_items) + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -572,7 +566,6 @@ def test_schema_validator_adds_all_of_missing_required_field() -> None:
     model = next(result for result in parser.results if result.class_name == "MissingRequired")
     assert_output(
         "\n".join(f"{field.original_name}={field.required}" for field in model.fields) + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -626,7 +619,6 @@ def test_traverse_schema_objects_preserves_builtin_callback_order() -> None:
 
     assert_output(
         "\n".join(visited) + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -655,7 +647,6 @@ def test_traverse_schema_objects_handles_conditional_schemas_without_child_field
         + "\n[without-schema-validators]\n"
         + "\n".join(no_validators_visited)
         + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -680,7 +671,6 @@ def test_traverse_schema_objects_keeps_explicit_empty_child_fields_on_regular_pa
 
     assert_output(
         "\n".join(visited) + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -696,7 +686,6 @@ def test_traverse_schema_objects_skips_builtin_leaf_children() -> None:
 
     assert_output(
         "\n".join(visited) + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -737,7 +726,6 @@ def test_traverse_schema_objects_falls_back_for_parser_subclass_children() -> No
         + "\n[exact-parser-schema-subclass]\n"
         + "\n".join(builtin_parser_visited)
         + "\n",
-        suffix=".snapshot",
     )
 
 
@@ -1836,7 +1824,7 @@ def test_parse_nested_array(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         data_model_field_type=DataModelFieldBase,
     )
     parser.parse()
-    assert_output(dump_templates(list(parser.results)), suffix=".snapshot")
+    assert_output(dump_templates(list(parser.results)))
 
 
 @pytest.mark.parametrize(

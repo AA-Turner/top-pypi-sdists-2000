@@ -2307,10 +2307,11 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
     LegacyRow(
         "legacy-custom-type-root-keeps-subscript",
         (
-            "a Pydantic v2 root model whose value is a class that `customTypePath` names is written "
-            "`RootModel[<class>]` without `arbitrary_types_allowed`, as in 0.104.0, so a class Pydantic builds only "
-            "with the key fails to import; with the option the root takes `RootModel[Any]`, the key and the class on "
-            "`root` (`_counts_classes_named_by_text`, `JsonSchemaParser._custom_type`)"
+            "a Pydantic v2 root model whose value is a class that `customTypePath` or `x-python-import` names is "
+            "written `RootModel[<class>]` without `arbitrary_types_allowed`, as in 0.104.0, so a class Pydantic builds "
+            "only with the key fails to import; with the option the root takes `RootModel[Any]`, the key and the class "
+            "on `root` (`_counts_classes_named_by_text`, `JsonSchemaParser._custom_type`, "
+            "`JsonSchemaParser._python_import_type_maker`)"
         ),
         fix=7593,
         witness=(
@@ -2853,6 +2854,46 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "--output-model-type pydantic_v2.BaseModel --formatters builtin"
         ),
         option="--use-x-python-type-for-every-object",
+    ),
+    LegacyRow(
+        "legacy-all-of-member-annotations-dropped",
+        (
+            "without `--keep-allof-member-annotations`, an allOf member that writes only annotations is not read where "
+            "the allOf is read as its one member or as a reference: its description, default, examples, deprecated, "
+            "readOnly and writeOnly are dropped (`parser/_all_of_values.py:site_schema`)"
+        ),
+        witness=(
+            "--input tests/data/openapi/allof_member_annotations/api.yaml --input-file-type openapi --formatters "
+            "builtin"
+        ),
+        option="--keep-allof-member-annotations",
+    ),
+    LegacyRow(
+        "legacy-all-of-site-read-by-position",
+        (
+            "without `--read-allof-sites-by-their-schema`, an allOf site is typed by the gate of its position: an "
+            "allOf of values at a property takes the rules of the property and drops the annotations of its members, "
+            "an allOf of enum parts at a definition is a model without fields, and a `$ref` to a union at a definition "
+            "is distributed over its branches (`parser/_all_of_values.py:site_schema`)"
+        ),
+        witness=(
+            "--input tests/data/jsonschema/allof_site_forms/positions.json --input-file-type jsonschema "
+            "--keep-allof-member-annotations --formatters builtin"
+        ),
+        option="--read-allof-sites-by-their-schema",
+    ),
+    LegacyRow(
+        "legacy-one-member-extras-replaced",
+        (
+            "under `--read-one-member-combinators-as-their-member` and without `--read-allof-sites-by-their-schema`, "
+            "a keyword of the one member of a combinator without a field of its own (`const`, `deprecated`) is dropped "
+            "beside an annotation such as `description` (`parser/_all_of_values.py:OneMemberSite`)"
+        ),
+        witness=(
+            "--input tests/data/jsonschema/allof_site_forms/allof/values.json --input-file-type jsonschema "
+            "--read-one-member-combinators-as-their-member --formatters builtin"
+        ),
+        option="--read-allof-sites-by-their-schema",
     ),
 )
 """Every ``legacy-*`` row of ``src/``, in the order of the page table."""

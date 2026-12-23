@@ -47,18 +47,27 @@ MAX_INPUT_TOKENS = 8_192
 MAX_INPUTS = 2_048
 MAX_REQUEST_TOKENS = 300_000
 
-BILLING_SCOPES = {
+_CONFIRMABLE_SCOPES = {
     "billing_not_active": "payer",
     "credit_balance_exhausted": "payer",
     "organization_spend_limit_exceeded": "organization",
-    "organization_usage_limit_exceeded": "organization",
     "project_spend_limit_exceeded": "project",
     "api_key_spend_limit_exceeded": "key",
 }
-FUNDING_HELP = (
-    "Confirm which organization pays for this project before selecting it. "
-    "See https://developers.openai.com/api/docs/guides/rate-limits#handle-a-429-after-sdk-retries"
-)
+BILLING_SCOPES = {**_CONFIRMABLE_SCOPES, "organization_usage_limit_exceeded": "organization"}
+
+
+def _funding_help(code: str) -> str:
+    confirm = "Confirm which organization pays for this request and which funding source it uses. "
+    if code == "billing_not_active":
+        return (
+            confirm + "Select that organization and review payment details in Billing settings. "
+            "If billing stays inactive, contact support at https://help.openai.com/en/articles/6614161-how-can-i-contact-support"
+        )
+    return (
+        confirm + "If that balance is depleted, add credits in that organization's Billing settings. "
+        "See https://developers.openai.com/api/docs/guides/rate-limits#handle-a-429-after-sdk-retries"
+    )
 
 
 def show_billing_notice(code: str) -> None:
@@ -67,8 +76,14 @@ def show_billing_notice(code: str) -> None:
         print("Paused key jobs. Review the key limit at https://platform.openai.com/api-keys")
     elif code == "project_spend_limit_exceeded":
         print("Paused project jobs. Select the project and review its limits at https://platform.openai.com/settings/")
+    elif code == "organization_spend_limit_exceeded":
+        print(
+            "Paused organization jobs. Confirm which API organization this request used. "
+            "Ask an owner of that organization to review its enforced spend limit. "
+            "See https://developers.openai.com/api/docs/guides/spend-limits"
+        )
     elif BILLING_SCOPES.get(code) == "payer":
-        print("Paused jobs for this payer in the API organization.", FUNDING_HELP)
+        print("Paused jobs using this funding source in the API organization.", _funding_help(code))
     else:
         print(
             "Paused organization jobs. Select the API organization and review its limits at "
@@ -94,6 +109,8 @@ class Profile:
     # Share this alias only across projects with the same verified payer and funding source.
     # Omit if unsure. The API organization alone does not identify who pays.
     payer: str | None = field(default=None, repr=False)
+    # Optional, independently verified organization name returned by the API.
+    organization_name: str | None = field(default=None, repr=False)
 
     @property
     def scopes(self) -> tuple[Scope, ...]:
@@ -123,25 +140,61 @@ class Profile:
         ):
             raise _NoSend("Use trusted aliases, a fixed OpenAI API key and no redirects or routing overrides")
 
-    def _matches(self, response: httpx2.Response) -> bool:
+    def _matches(self, response: httpx2.Response, *, endpoint: str = "embeddings") -> bool:
         request = response.request
         if (
             request.method != "POST"
-            or str(request.url.copy_with(query=None)) != "https://api.openai.com/v1/embeddings"
+            or str(request.url.copy_with(query=None)) != f"https://api.openai.com/v1/{endpoint}"
             or response.history
         ):
             return False
         # The SDK removes credentials from errors. Check successful probes against the fixed key.
         if response.is_success and request.headers.get("authorization") != f"Bearer {self.client.api_key}":
             return False
+        return self._matches_scope(response, endpoint=endpoint)
+
+    def _matches_scope(
+        self, response: httpx2.Response, *, allow_defaults: bool = False, endpoint: str = "embeddings"
+    ) -> bool:
         for name, expected, alias in (
             ("openai-organization", self.client.organization, self.organization),
             ("openai-project", self.client.project, self.project),
         ):
+            sent = response.request.headers.get(name)
+            # Local default headers must match an independently configured ID.
+            if allow_defaults and expected is None and sent is not None and alias.strip():
+                expected = alias
             identity = expected or alias
-            if request.headers.get(name) != expected or response.headers.get(name, identity) != identity:
+            if sent != expected:
+                return False
+            if response.headers.get(name, identity) == identity:
+                continue
+            if name != "openai-organization" or not self._matches_organization_name(response, endpoint):
                 return False
         return True
+
+    def _matches_organization_name(self, response: httpx2.Response, endpoint: str) -> bool:
+        # The API can echo a name instead of the requested organization ID.
+        # A name is not unique. Require both configured IDs and the exact project echo.
+        org, project, name = self.client.organization, self.client.project, self.organization_name
+        if (
+            not org
+            or not project
+            or not name
+            or not all(v.isprintable() and v == v.strip() for v in (org, project, name))
+        ):
+            return False
+        request = response.request
+        return (
+            (response.is_success or response.status_code == 429)
+            and not response.history
+            and request.method == "POST"
+            and str(request.url.copy_with(query=None)) == f"https://api.openai.com/v1/{endpoint}"
+            and request.headers.get_list("openai-organization") == [org]
+            and request.headers.get_list("openai-project") == [project]
+            and response.headers.get_list("openai-organization") == [name]
+            and response.headers.get_list("openai-project") == [project]
+        )
 
 
 @dataclass(frozen=True)
@@ -152,6 +205,13 @@ class BillingState:
     generation: int = 0
     code: str | None = None
     probed: bool = False
+
+    @staticmethod
+    def for_profile(profile: Profile) -> Iterable[BillingState]:
+        aliases = (profile.organization, profile.project, profile.key)
+        for depth, scope in enumerate(profile.scopes, 1):
+            path = (profile.organization, scope.name) if scope.kind == "payer" else aliases[:depth]
+            yield BillingState(scope, path)
 
     @property
     def _id(self) -> str:
@@ -187,6 +247,9 @@ class Result:
     output: CreateEmbeddingResponse | None = None
     billing: BillingState | None = field(default=None, repr=False)
     _claim: object | None = field(default=None, init=False, repr=False, compare=False)
+    _billing_denial: tuple[SharedBilling, BillingState, str] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
 
 def has_all_embeddings(body: object, count: int) -> bool:
@@ -228,11 +291,53 @@ def batches(inputs: list[list[int]], token_limit: int) -> list[list[list[int]]]:
     return packed
 
 
+def prepare_jobs(drafts: list[Job], token_limit: int) -> tuple[dict[str, list[Job]], dict[str, str]]:
+    """Pack independent, unsent jobs. Return ordered parts and local errors by original name."""
+    names = {draft.name for draft in drafts}
+    if len(names) != len(drafts):
+        raise ValueError("Job names must be unique")
+    parts: dict[str, list[Job]] = {}
+    blocked: dict[str, str] = {}
+    for draft in drafts:
+        try:
+            packed = batches(draft.inputs, token_limit)
+        except ValueError as error:
+            blocked[draft.name] = str(error)
+            continue
+        if not packed:
+            blocked[draft.name] = "A job needs at least one input"
+            continue
+        group = [replace(draft, inputs=packed[0])]
+        number = 1
+        for batch in packed[1:]:
+            # Keep every original name available, including those of blocked jobs.
+            while f"{draft.name}/{number}" in names:
+                number += 1
+            group.append(replace(draft, name=f"{draft.name}/{number}", inputs=batch))
+            number += 1
+        parts[draft.name] = group
+    return parts, blocked
+
+
+def throttle_veto(headers: httpx2.Headers) -> bool:
+    """Don't replay a throttle with a stop or multiple retry directives."""
+    directive = headers.get("x-should-retry", "")
+    return directive.strip().lower() == "false" or "," in directive
+
+
+def _numeric_delay(value: str) -> float | None:
+    value = value.strip(" \t")
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]*)?|\.[0-9]+", value):
+        return None
+    delay = float(value)
+    # A digit-only wait that overflows to infinity exceeds every finite queue deadline.
+    return delay if math.isfinite(delay) or value.isdigit() else None
+
+
 def duration(value: str) -> float | None:
     """Parse Retry-After seconds/dates and compact reset hints such as 1m2s."""
-    try:
-        seconds = float(value)
-    except ValueError:
+    seconds = _numeric_delay(value)
+    if seconds is None:
         try:
             date = parsedate_to_datetime(value)
         except (ValueError, TypeError, OverflowError):
@@ -252,7 +357,16 @@ def duration(value: str) -> float | None:
         if not parts or not any(parts.groups()):
             return None
         seconds = sum(float(n or 0) * scale for n, scale in zip(parts.groups(), (3600, 60, 1, 0.001), strict=True))
-    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+        if not math.isfinite(seconds):
+            return None
+    return seconds
+
+
+def retry_after(headers: httpx2.Headers) -> float | None:
+    milliseconds = _numeric_delay(headers.get("retry-after-ms", ""))
+    if milliseconds is not None:
+        return milliseconds / 1000
+    return duration(headers.get("retry-after", ""))
 
 
 class _Requeue(Exception):
@@ -287,18 +401,28 @@ class SharedBilling:
     differ from account IDs, set organization and project on the client. Use
     a trusted transport without retries, redirects or HTTP hooks.
 
+    If the API returns an organization name, set Profile.organization_name only
+    after independently verifying it for the client's organization and project
+    IDs. Keep the name private. Reverify after a name, routing or funding change.
+    A returned name never establishes who pays or which jobs share a scope.
+
     Only share Profile.payer across projects if you verified that they use
     the same payer and funding source. Omit it if unsure or if either can change.
     A funding denial then fails the job without pausing other jobs.
-    For a payer pause, result.billing.path contains the API organization
-    and the verified payer. Keep these aliases private.
-    Use show_billing_notice(result.billing.code) to show the fixed link again.
+    For an automatic pause, use pause = result.billing. If a final funding
+    or spend cap denial has no retry directive, take a snapshot of its scope.
+    Independently verify the entire path and that the issue still affects
+    every job in that scope. Only then call confirm_billing_issue(result,
+    before=snapshot, code=...). It returns a pause or None.
+    For a payer pause, pause.path contains the API organization and the
+    verified payer. Keep these aliases private.
+    Use show_billing_notice(pause.code) to show the fixed link again.
     Read snapshot(profile)[scope] before you independently verify a balance
     or limit change for that exact scope.
     Then pass the snapshot to confirm_change(). If it returns False, check
     again. Local generations cannot tell you how current a remote balance is.
 
-    Without a verified change, run([job], probe=paused_result.billing) allows
+    Without a verified change, run([job], probe=pause) allows
     one attempt on a paused job. Only a complete result lifts that pause.
     A failed or uncertain probe requires a verified change.
 
@@ -340,16 +464,13 @@ class SharedBilling:
     @staticmethod
     def _read(db: sqlite3.Connection, profile: Profile) -> dict[Scope, BillingState]:
         states = {}
-        aliases = (profile.organization, profile.project, profile.key)
-        for depth, scope in enumerate(profile.scopes, 1):
-            path = (profile.organization, scope.name) if scope.kind == "payer" else aliases[:depth]
-            state = BillingState(scope, path)
+        for state in BillingState.for_profile(profile):
             row = db.execute("SELECT generation, code, probed FROM scopes WHERE path = ?", (state._id,)).fetchone()
-            states[scope] = BillingState(scope, path, *row) if row else state
+            states[state.scope] = BillingState(state.scope, state.path, *row) if row else state
         return states
 
     def snapshot(self, profile: Profile) -> dict[Scope, BillingState]:
-        """Take a snapshot before independently verifying a billing change."""
+        """Take a snapshot before independently verifying a billing issue or change."""
         profile._check_shared()
         with self._transaction() as db:
             return self._read(db, profile)
@@ -371,6 +492,19 @@ class SharedBilling:
     def confirm_change(self, before: BillingState) -> bool:
         """Call only after verifying a balance or cap change for this scope. False means verify again."""
         return self._change(before, None) is not None
+
+    def confirm_billing_issue(self, result: Result, *, before: BillingState, code: str) -> BillingState | None:
+        """Pause only after verifying that this issue still affects every job under before.path."""
+        if result.state != "failed" or result._billing_denial is None:
+            return None
+        store, dispatched, denied = result._billing_denial
+        if store is not self or before != dispatched or code != denied:
+            return None
+        # A change recorded since dispatch must win over a late confirmation.
+        pause = self._change(dispatched, code)
+        if pause:
+            show_billing_notice(code)
+        return pause
 
     def _deadline(self, job: Job, end: float, *, start: bool) -> float:
         with self._transaction(end, write=start) as db:
@@ -669,6 +803,41 @@ class QueueRunner:
             timer = loop.call_at(end, settle, waiter)
 
         def rejection(error: APIStatusError) -> Result:
+            billing = error.status_code == 429 and str(error.code) in _CONFIRMABLE_SCOPES
+            if billing:
+                # A nested billing error can hide evidence that the request was processed.
+                try:
+                    body = error.response.json()
+                except ValueError:
+                    body = None
+                expected = "billing_not_active" if error.code == "billing_not_active" else "insufficient_quota"
+                if (
+                    not isinstance(body, dict)
+                    or body.get("data") is not None
+                    or body.get("usage") is not None
+                    or error.type not in (None, expected)
+                ):
+                    pending.error = error
+                    return pending
+            if error.status_code == 429 and error.code == "rate_limit_exceeded":
+                # error.body can omit vectors or usage outside the nested error.
+                # Leave ambiguous sends claimed and don't delay other jobs.
+                try:
+                    body = error.response.json()
+                except ValueError:
+                    body = None
+                if (
+                    not isinstance(body, dict)
+                    or error.type == "insufficient_quota"
+                    or body.get("data") is not None
+                    or body.get("usage") is not None
+                ):
+                    pending.error = error
+                    return pending
+                if throttle_veto(error.response.headers):
+                    # Stop this job, but share any server wait with its peers.
+                    pace_pool(error, vetoed=True)
+                    return Result("failed", attempts, error)
             headers = error.response.headers
             stop = headers.get("x-should-retry") == "false"
             kind = BILLING_SCOPES.get(str(error.code))
@@ -676,10 +845,16 @@ class QueueRunner:
             # Trust this signal only from your configured OpenAI endpoint.
             # A code/type alone, especially insufficient_quota, is ambiguous.
             if error.status_code == 429 and stop and kind is not None:
-                if self.billing is not None and not job.profile._matches(error.response):
+                matches = (
+                    job.profile._matches(error.response)
+                    if self.billing is not None
+                    else job.profile._matches_scope(error.response, allow_defaults=True)
+                )
+                # The next send from a supplier can use a different key or project.
+                if not matches or (billing and job.profile.client._api_key_provider is not None):
                     return Result("failed", attempts, error)
                 if scope is None:
-                    print("Payer unverified. No jobs paused.", FUNDING_HELP)
+                    print("Payer unverified. No jobs paused.", _funding_help(str(error.code)))
                     return Result("failed", attempts, error)
                 if self.billing is not None:
                     progress[job.name] = Result("failed", attempts, error)
@@ -700,30 +875,35 @@ class QueueRunner:
             if stop or error.status_code not in (429, 503):
                 return Result("failed", attempts, error)
             retry_at = pace_pool(error)
-            if item.probe or retry_at >= end or attempts == self.max_attempts:
-                return Result("failed", attempts, error)
-            return Result("deferred", attempts, error)
+            terminal = item.probe is not None or retry_at >= end or attempts == self.max_attempts
+            result = Result("failed" if terminal else "deferred", attempts, error)
+            if (
+                self.billing is not None
+                and billing
+                and scope is not None
+                and (item.probe is None or item.probe.scope != scope)
+                and not any(h in headers for h in ("x-should-retry", "retry-after", "retry-after-ms"))
+                and job.profile._matches(error.response)
+            ):
+                result._billing_denial = (self.billing, item.dispatch[scope], str(error.code))
+            return result
 
-        def pace_pool(error: APIStatusError, *, require_retry_after: bool = False) -> float:
+        def pace_pool(error: APIStatusError, *, require_retry_after: bool = False, vetoed: bool = False) -> float:
             headers = error.response.headers
-            try:
-                milliseconds = float(headers.get("retry-after-ms", ""))
-            except ValueError:
-                milliseconds = None
-            if milliseconds is not None and (not math.isfinite(milliseconds) or milliseconds < 0):
-                milliseconds = None
-            delay = milliseconds / 1000 if milliseconds is not None else duration(headers.get("retry-after", ""))
+            delay = retry_after(headers)
             if require_retry_after and (delay is None or delay <= 0):
                 return loop.time()
             hinted = delay is not None
             if delay is None:
                 # A retry can fit before the entire pool refills. Use reset times only as a fallback.
-                delay = 0.05 * 2 ** (attempts - 1)
+                delay = 0 if vetoed else 0.05 * 2 ** (attempts - 1)
                 for limit in ("requests", "tokens", "project-requests", "project-tokens"):
                     reset = duration(headers.get(f"x-ratelimit-reset-{limit}", ""))
                     if reset is not None:
                         hinted = True
                         delay = max(delay, reset)
+            if vetoed and not delay:
+                return loop.time()
             delay += random.uniform(0, 0.01)
             now = loop.time()
             # Share the cooldown, even when another worker owns the next job.
@@ -830,8 +1010,16 @@ class QueueRunner:
                         await _retry.notify_async(observer, events[0])
             return progress[job.name]
 
+        def failed(error: Exception) -> Result:
+            result = Result("failed", attempts, last_error or error)
+            last = progress[job.name]
+            # Keep the original dispatch snapshot if the deadline prevented another send.
+            if isinstance(error, asyncio.TimeoutError) and last.state == "deferred" and last.error is result.error:
+                result._billing_denial = last._billing_denial
+            return result
+
         if loop.time() >= end:
-            return Result("failed", attempts, last_error or asyncio.TimeoutError("Queue deadline exceeded"))
+            return failed(asyncio.TimeoutError("Queue deadline exceeded"))
         claim = object()
         pending = Result("unknown", attempts + 1)
         try:
@@ -858,8 +1046,10 @@ class QueueRunner:
                 # A transport can still return a response during timeout cleanup.
                 if progress[job.name].state in ("completed", "paused", "failed"):
                     return progress[job.name]
-                return Result("failed", attempts, last_error or error)
-            pending.error = error
+                return failed(error)
+            # Keep a conflicting throttle received during deadline cleanup.
+            if not isinstance(pending.error, APIStatusError) or pending.error.status_code != 429:
+                pending.error = error
             return pending
         finally:
             if progress[job.name] is pending and self.billing is None:

@@ -10,11 +10,13 @@ import pytest
 from datamodel_code_generator import DataModelType, Formatter, InputFileType
 from tests.conftest import assert_output
 from tests.main.conftest import (
+    BUILTIN_ARGS,
     JSON_SCHEMA_DATA_PATH,
+    PYDANTIC_V2_ARGS,
     _generated_model,
     assert_generated_model_json_validation,
     run_generate_file_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -91,16 +93,14 @@ def test_use_double_quotes_writes_f_strings_alike_on_every_python(output_file: P
     Python 3.12 and later read an f-string as several tokens, so the quotes of ``f'Property {key!r}...'`` were kept
     there and changed on 3.11 and earlier.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "schema_validators_custom_base_class_name.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "schema_validators_custom_base_class_name.json",
+        "jsonschema",
+        [
             "--generate-schema-validators",
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
+            *PYDANTIC_V2_ARGS,
+            *BUILTIN_ARGS,
             "--use-double-quotes",
             "--disable-timestamp",
         ],
@@ -108,8 +108,7 @@ def test_use_double_quotes_writes_f_strings_alike_on_every_python(output_file: P
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="builtin_f_string_quotes",
-        model_name="CustomBaseClassName",
+        "CustomBaseClassName",
         valid_json='{"item_1":7}',
         invalid_json='{"bad":7}',
         expected_error_type="value_error",
@@ -143,8 +142,7 @@ def test_empty_literal_defaults_are_not_split(output_file: Path, line_length: in
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="builtin_empty_literal_defaults",
-        model_name="EmptyLiteralDefaults",
+        "EmptyLiteralDefaults",
         valid_json="{}",
         invalid_json='{"mapping":1}',
         expected_error_type="dict_type",
@@ -169,8 +167,7 @@ def test_dataclass_field_call_moves_to_parentheses_when_its_head_overflows(outpu
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="builtin_field_call_head",
-        model_name="CallHead",
+        "CallHead",
         valid_json="{}",
         invalid_json='{"aCollectionFieldNameThatKeepsGoingAndGoingxxxxxxxxxxxxxxxxxx":1}',
         expected_error_type="list_type",
@@ -196,8 +193,7 @@ def test_union_annotation_over_the_line_length_is_split_at_its_brackets(output_f
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="builtin_union_annotation_split",
-        model_name="UnionSplit",
+        "UnionSplit",
         valid_json='{"values":{"a1":"x"}}',
         invalid_json='{"values":{"c":1}}',
         expected_error_type="string_pattern_mismatch",
@@ -222,8 +218,7 @@ def test_empty_tuple_annotation_over_the_line_length_is_split_at_its_brackets(ou
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="builtin_empty_tuple_annotation_split",
-        model_name="EmptyTupleSplit",
+        "EmptyTupleSplit",
         valid_json='{"anEmptyTupleFieldWhoseAnnotationRunsOverTheLineLengthxxxxxxxxxxxxxxxxxxxxxx":[]}',
         invalid_json='{"anEmptyTupleFieldWhoseAnnotationRunsOverTheLineLengthxxxxxxxxxxxxxxxxxxxxxx":[1]}',
         expected_error_type="too_long",
@@ -242,11 +237,8 @@ def test_one_key_functional_typed_dict_keeps_its_trailing_comma(output_file: Pat
     (input_path := output_file.parent / "one_key_functional.json").write_text(
         json.dumps({"type": "object", "properties": {"a-b": {}}}), encoding="utf-8"
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "typing.TypedDict", "--formatters", *formatters],
+    run_main_case(
+        output_file, input_path, "jsonschema", ["--output-model-type", "typing.TypedDict", "--formatters", *formatters]
     )
 
 
@@ -257,11 +249,11 @@ def test_docstrings_keep_line_ends_black_keeps(output_file: Path, formatters: li
     A docstring with a backslash at a line end is left alone by black; the builtin formatter stripped its trailing
     spaces, and those of every attribute docstring, which black never changes.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "builtin_docstring_line_ends.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-schema-description", "--use-field-description", "--formatters", *formatters],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "builtin_docstring_line_ends.json",
+        "jsonschema",
+        ["--use-schema-description", "--use-field-description", "--formatters", *formatters],
     )
 
 
@@ -293,13 +285,12 @@ def test_custom_template_return_annotation_is_split_at_its_brackets(output_file:
         "    def other_names() -> frozenset[bytearray] | frozenset[memoryview] | frozenset[bytes] | None:\n"
         "        pass\n",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
             "--custom-template-dir",
             str(output_file.parent / "templates"),
             "--formatters",
@@ -324,13 +315,12 @@ def test_wrap_string_literal_joins_implicitly_concatenated_strings(output_file: 
         "        ' Done.'\n"
         "    )\n",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
             "--custom-template-dir",
             str(output_file.parent / "templates"),
             "--formatters",
@@ -357,11 +347,11 @@ def test_imported_names_with_digit_runs_sort_naturally(output_dir: Path, formatt
         }),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=["--all-exports-scope", "children", "--formatters", *formatters, "--disable-timestamp"],
+    run_main_case(
+        output_dir,
+        input_path,
+        "jsonschema",
+        ["--all-exports-scope", "children", "--formatters", *formatters, "--disable-timestamp"],
     )
 
 
@@ -382,11 +372,11 @@ def test_msgspec_convert_default_factory_has_one_space_before_its_type(
         }),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "msgspec.Struct", "--formatters", *formatters, "--disable-timestamp"],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        ["--output-model-type", "msgspec.Struct", "--formatters", *formatters, "--disable-timestamp"],
     )
 
 
@@ -404,11 +394,11 @@ def test_wide_characters_count_twice_toward_the_line_length(output_file: Path, f
         }),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--formatters", *formatters, "--disable-timestamp"],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--formatters", *formatters, "--disable-timestamp"],
     )
 
 
@@ -435,18 +425,11 @@ def test_use_double_quotes_chooses_the_quotes_black_chooses(output_file: Path, f
         }),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-double-quotes",
-            "--formatters",
-            *formatters,
-            "--disable-timestamp",
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--use-double-quotes", "--formatters", *formatters, "--disable-timestamp"],
     )
 
 
@@ -521,17 +504,9 @@ def test_wrap_string_literal_splits_strings_like_black(
         }),
         encoding="utf-8",
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--wrap-string-literal",
-            *quotes,
-            "--formatters",
-            *formatters,
-            "--disable-timestamp",
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--wrap-string-literal", *quotes, "--formatters", *formatters, "--disable-timestamp"],
     )

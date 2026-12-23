@@ -15,11 +15,12 @@ from pydantic import TypeAdapter, ValidationError
 
 from datamodel_code_generator import DataModelType
 from tests.capabilities import needs
-from tests.conftest import assert_output
+from tests.conftest import assert_output, capture_warnings
 from tests.main.conftest import (
     DATA_PATH,
     EXPERIMENTAL_MISSING_IMPORT_WARNING,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     OPEN_API_DATA_PATH,
     _generated_model,
     run_main_and_assert,
@@ -318,21 +319,12 @@ def _assert_shape_output(
     output_file: Path, stem: str, backend: DataModelType, options: tuple[str, ...], option_args: tuple[str, ...]
 ) -> None:
     input_path = OUTPUT_DOCUMENTS[stem]
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always", UserWarning)
+    with capture_warnings(UserWarning) as recorded:
         run_main_and_assert(
             input_path=input_path,
             output_path=output_file,
             input_file_type=_input_file_type(input_path),
-            extra_args=[
-                "--output-model-type",
-                backend.value,
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
-                *option_args,
-                *options,
-            ],
+            extra_args=["--output-model-type", backend.value, *NO_TS_BUILTIN_ARGS, *option_args, *options],
         )
     if messages := dict.fromkeys(str(record.message) for record in recorded if record.category is UserWarning):
         assert_output("".join(f"{message}\n" for message in messages), name="warnings")

@@ -1,8 +1,9 @@
-from typing import Any, Final, Generic, Literal, Self, SupportsIndex, overload, override
+from typing import Any, Final, Generic, Literal, Never, Self, SupportsIndex, overload, override
 from typing_extensions import TypeVar, deprecated
 
 import numpy as np
 import optype.numpy as onp
+import optype.numpy.compat as npc
 
 from ._ckdtree import cKDTree, cKDTreeNode
 
@@ -11,9 +12,9 @@ __all__ = ["KDTree", "Rectangle", "distance_matrix", "minkowski_distance", "mink
 ###
 
 type _Float1D = onp.Array1D[np.float64]
-type _Float2D = onp.Array2D[np.float64]
+type _JustAnyShape = tuple[Never, Never, Never, Never]
 
-_BoxSizeT_co = TypeVar("_BoxSizeT_co", bound=_Float2D | None, default=_Float2D | None, covariant=True)
+_BoxSizeT_co = TypeVar("_BoxSizeT_co", bound=_Float1D | None, default=_Float1D | None, covariant=True)
 _BoxSizeDataT_co = TypeVar("_BoxSizeDataT_co", bound=_Float1D | None, default=_Float1D | None, covariant=True)
 
 ###
@@ -61,6 +62,11 @@ class KDTree(cKDTree[_BoxSizeT_co, _BoxSizeDataT_co], Generic[_BoxSizeT_co, _Box
         @property
         def children(self, /) -> int: ...
 
+    @property
+    @override
+    def tree(self, /) -> KDTree.innernode | KDTree.leafnode: ...  # type:ignore[override] # pyright:ignore[reportIncompatibleMethodOverride] # pyrefly:ignore[bad-override] # ty:ignore[incompatible-property-override]
+
+    #
     @overload
     def __init__(
         self: KDTree[None, None],
@@ -74,18 +80,18 @@ class KDTree(cKDTree[_BoxSizeT_co, _BoxSizeDataT_co], Generic[_BoxSizeT_co, _Box
     ) -> None: ...
     @overload
     def __init__(
-        self: KDTree[_Float2D, _Float1D],
+        self: KDTree[_Float1D, _Float1D],
         /,
         data: onp.ToComplexND,
         leafsize: onp.ToInt,
         compact_nodes: bool,
         copy_data: bool,
         balanced_tree: bool,
-        boxsize: onp.ToFloat2D,
+        boxsize: onp.ToFloat | onp.ToFloat1D,
     ) -> None: ...
     @overload
     def __init__(
-        self: KDTree[_Float2D, _Float1D],
+        self: KDTree[_Float1D, _Float1D],
         /,
         data: onp.ToComplexND,
         leafsize: onp.ToInt = 10,
@@ -93,20 +99,42 @@ class KDTree(cKDTree[_BoxSizeT_co, _BoxSizeDataT_co], Generic[_BoxSizeT_co, _Box
         copy_data: bool = False,
         balanced_tree: bool = True,
         *,
-        boxsize: onp.ToFloat2D,
+        boxsize: onp.ToFloat | onp.ToFloat1D,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        /,
+        data: onp.ToComplexND,
+        leafsize: onp.ToInt = 10,
+        compact_nodes: bool = True,
+        copy_data: bool = False,
+        balanced_tree: bool = True,
+        boxsize: onp.ToFloat | onp.ToFloat1D | None = None,
     ) -> None: ...
 
     #
     @override  # type:ignore[override]
-    @overload  # 1d, k=1
+    @overload  # ?d  (workaround)
     def query(  # pyrefly:ignore[bad-override]
+        self,
+        /,
+        x: onp.ArrayND[npc.floating | npc.integer | np.bool, tuple[Never, Never, Never, Never]],
+        k: onp.ToInt | onp.ToInt1D = 1,
+        eps: onp.ToFloat = 0.0,
+        p: onp.ToFloat = 2.0,
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
+        workers: int | None = 1,
+    ) -> tuple[onp.ArrayND[np.float64] | Any, onp.ArrayND[np.intp] | Any]: ...
+    @overload  # 1d, k=1
+    def query(
         self,
         /,
         x: onp.ToFloatStrict1D,
         k: Literal[1] = 1,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = 1,
     ) -> tuple[float, np.intp]: ...
     @overload  # 1d
@@ -117,7 +145,7 @@ class KDTree(cKDTree[_BoxSizeT_co, _BoxSizeDataT_co], Generic[_BoxSizeT_co, _Box
         k: onp.ToInt | onp.ToInt1D,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = 1,
     ) -> tuple[onp.Array1D[np.float64], onp.Array1D[np.intp]] | Any: ...
     @overload  # 2d, k=1
@@ -128,27 +156,47 @@ class KDTree(cKDTree[_BoxSizeT_co, _BoxSizeDataT_co], Generic[_BoxSizeT_co, _Box
         k: Literal[1] = 1,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = 1,
     ) -> tuple[onp.Array1D[np.float64], onp.Array1D[np.intp]]: ...
     @overload  # 2d
-    def query(  # pyright:ignore[reportIncompatibleMethodOverride]  # ty:ignore[invalid-method-override]
+    def query(  # pyright:ignore[reportIncompatibleMethodOverride]  # ty:ignore[incompatible-method-override]
         self,
         /,
         x: onp.ToFloatStrict2D,
         k: onp.ToInt | onp.ToInt1D,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = 1,
     ) -> tuple[onp.Array2D[np.float64], onp.Array2D[np.intp]] | Any: ...
 
+@overload  # ?d, nd  (workaround)
 @deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
-def minkowski_distance_p(x: onp.ToComplexND, y: onp.ToComplexND, p: float = 2.0) -> onp.ArrayND[np.float64]: ...
+def minkowski_distance_p(x: onp.ArrayND[npc.number | np.bool, _JustAnyShape], y: onp.ToComplexND, p: float = 2.0) -> Any: ...
+@overload  # nd, ?d  (workaround)
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance_p(x: onp.ToComplexND, y: onp.ArrayND[npc.number | np.bool, _JustAnyShape], p: float = 2.0) -> Any: ...
+@overload  # 1d, 1d
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance_p(x: onp.ToComplexStrict1D, y: onp.ToComplexStrict1D, p: float = 2.0) -> np.float64: ...
+@overload  # fallback
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance_p(x: onp.ToComplexND, y: onp.ToComplexND, p: float = 2.0) -> onp.ArrayND[np.float64] | Any: ...
 
 #
+@overload  # ?d, nd  (workaround)
 @deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
-def minkowski_distance(x: onp.ToComplexND, y: onp.ToComplexND, p: float = 2.0) -> onp.ArrayND[np.float64]: ...
+def minkowski_distance(x: onp.ArrayND[npc.number | np.bool, _JustAnyShape], y: onp.ToComplexND, p: float = 2.0) -> Any: ...
+@overload  # nd, ?d  (workaround)
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance(x: onp.ToComplexND, y: onp.ArrayND[npc.number | np.bool, _JustAnyShape], p: float = 2.0) -> Any: ...
+@overload  # 1d, 1d
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance(x: onp.ToComplexStrict1D, y: onp.ToComplexStrict1D, p: float = 2.0) -> np.float64: ...
+@overload  # fallback
+@deprecated("This function is deprecated in favor of `scipy.spatial.distance.minkowski` and will be removed in SciPy 2.1.0.")
+def minkowski_distance(x: onp.ToComplexND, y: onp.ToComplexND, p: float = 2.0) -> onp.ArrayND[np.float64] | Any: ...
 
 #
 @deprecated("This function is deprecated in favor of `scipy.spatial.distance.cdist` and will be removed in SciPy 2.1.0.")

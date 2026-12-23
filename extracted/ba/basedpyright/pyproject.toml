@@ -20,7 +20,7 @@ requires-python = ">=3.10"
 dependencies = [
     "nodejs-wheel-binaries>=20.13.1",
 ]
-version = "1.40.2"
+version = "1.40.3"
 
 [project.urls]
 repository = "https://github.com/detachhead/basedpyright"
@@ -265,35 +265,35 @@ ignore = [
     "non-pep604-annotation-union",
     "EM",
     "FIX",
-    "too-many-arguments",
+    "too-many-parameters",
     "too-many-branches",
     "too-many-statements",
     "magic-value-comparison",
     "sys-exit-alias",
-    "redefined-loop-name",
+    "redefined-for-or-with-target",
     "too-many-return-statements",
     "global-statement",
     "type-name-incorrect-variance",
-    "raise-vanilla-class",
-    "raise-vanilla-args",
+    "raise-exception-or-base-exception",
+    "raise-exception-with-message",
     "D10",
-    "incorrect-blank-line-before-class",
-    "missing-blank-line-after-summary",
-    "multi-line-summary-first-line",
-    "missing-trailing-period",
-    "non-imperative-mood",
-    "first-word-uncapitalized",
+    "incorrect-blank-line-before-class-docstring",
+    "incorrect-blank-line-after-docstring-summary",
+    "multiline-docstring-summary-on-separate-line",
+    "docstring-summary-without-period",
+    "non-imperative-docstring-summary",
+    "docstring-starts-with-lowercase-letter",
     "docstring-starts-with-this",
-    "non-capitalized-section-name",
-    "missing-new-line-after-section-name",
-    "missing-terminal-punctuation",
+    "incorrectly-capitalized-docstring-section-name",
+    "missing-newline-after-docstring-section-name",
+    "docstring-summary-without-terminal-punctuation",
     "pytest-incorrect-pytest-import",
     "missing-todo-author",
     "missing-copyright-notice",
     "complex-structure",
-    "docstring-missing-yields",
-    "docstring-missing-returns",
-    "runtime-cast-value",
+    "missing-docstring-yields-section",
+    "missing-docstring-returns-section",
+    "cast-with-unquoted-type",
 ]
 
 [tool.ruff.lint.pycodestyle]
@@ -302,7 +302,7 @@ ignore-overlong-task-comments = true
 [tool.ruff.lint.per-file-ignores]
 "*.pyi" = [
     "builtin-variable-shadowing",
-    "builtin-argument-shadowing",
+    "builtin-parameter-shadowing",
     "N",
 ]
 "{tests,build}/**/*.py" = [

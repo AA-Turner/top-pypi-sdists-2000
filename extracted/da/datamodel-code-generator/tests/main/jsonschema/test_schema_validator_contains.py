@@ -12,7 +12,13 @@ import pytest
 from jsonschema.validators import validator_for
 
 from tests.conftest import assert_output
-from tests.main.conftest import JSON_SCHEMA_DATA_PATH, _generated_model, run_main_and_assert
+from tests.main.conftest import (
+    BUILTIN_NO_TS_ARGS,
+    JSON_SCHEMA_DATA_PATH,
+    PYDANTIC_V2_ARGS,
+    _generated_model,
+    run_main_case,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -138,18 +144,11 @@ def test_schema_validator_contains(output_file: Path, option: tuple[str, ...]) -
     keyword the matcher does not read, a pattern Python rejects, or an enum ``--ignore-enum-constraints`` drops gets
     no count, so it accepts what the schema rejects but never rejects what the schema accepts.
     """
-    run_main_and_assert(
-        input_path=INPUT_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            *option,
-        ],
+    run_main_case(
+        output_file,
+        INPUT_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, *option],
     )
     with _generated_model(output_file, INPUT_PATH.stem, "Probe") as model:
         assert_output(_verdicts(INPUT_PATH, model, DOCUMENTS), name="payloads")
@@ -210,19 +209,11 @@ def test_schema_validator_contains_rule_scope(
     one that reads property names gets no count under ``--allow-population-by-field-name``, where an item may be keyed
     by field names; nor does one whose ``$ref`` stands in a subschema with its own ``$id``, which names that resource.
     """
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--generate-schema-validators",
-            *option,
-        ],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--generate-schema-validators", *option],
     )
     with _generated_model(output_file, input_path.stem, "Probe") as model:
         assert_output(_verdicts(input_path, model, documents))
@@ -239,18 +230,11 @@ def test_schema_validator_contains_objects(output_file: Path, option: tuple[str,
     a keyword the matcher does not read anywhere inside, or a nested enum ``--ignore-enum-constraints`` drops, gets no
     count.
     """
-    run_main_and_assert(
-        input_path=OBJECTS_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            *option,
-        ],
+    run_main_case(
+        output_file,
+        OBJECTS_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, *option],
     )
     with _generated_model(output_file, OBJECTS_PATH.stem, "Probe") as model:
         assert_output(_verdicts(OBJECTS_PATH, model, OBJECT_DOCUMENTS), name="payloads")
@@ -262,19 +246,11 @@ def test_schema_validator_contains_instances(output_file: Path) -> None:
     An item that is no JSON value, such as a model instance, may match: it counts toward ``maxContains`` only where
     it certainly matches and toward ``minContains`` wherever it may, so the instances pass where their dicts do.
     """
-    run_main_and_assert(
-        input_path=INSTANCES_PATH,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--formatters",
-            "builtin",
-            "--disable-timestamp",
-            "--use-title-as-name",
-            "--generate-schema-validators",
-        ],
+    run_main_case(
+        output_file,
+        INSTANCES_PATH,
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_NO_TS_ARGS, "--use-title-as-name", "--generate-schema-validators"],
     )
     with _generated_model(output_file, INSTANCES_PATH.stem, "Probe") as model:
         target = sys.modules[model.__module__].Target

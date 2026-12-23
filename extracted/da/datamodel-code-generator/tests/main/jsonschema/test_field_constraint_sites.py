@@ -12,15 +12,17 @@ from jsonschema import Draft202012Validator
 from jsonschema import ValidationError as SchemaValidationError
 from pydantic import ValidationError
 
+from tests.conftest import assert_output, capture_warnings
 from tests.main.conftest import (
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
     _generated_model,
     _model_json_validator,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
+    import warnings
     from pathlib import Path
 
 SITES = JSON_SCHEMA_DATA_PATH / "field_constraint_sites"
@@ -118,12 +120,7 @@ def test_field_constraint_sites(output_file: Path, name: str, extra_args: list[s
     property and at the items of an array, as 0.88.0 wrote it (#6189).
     """
     input_path = SITES / f"{name}.json"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", *extra_args],
-    )
+    run_main_case(output_file, input_path, "jsonschema", ["--formatters", "builtin", *extra_args])
     payloads = json.loads((PAYLOADS / f"{name}.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(json.loads(input_path.read_text(encoding="utf-8")))
     for payload in payloads["valid"]:
@@ -145,12 +142,7 @@ def test_root_model_of_a_reference_takes_no_item_counts(output_file: Path) -> No
     ``min_length`` on a field whose type is a model raises ``Unable to apply constraint`` when the model validates any
     array, and 0.88.0 wrote none at a root.
     """
-    run_main_and_assert(
-        input_path=SITES / "array_counts_root_reference.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin"],
-    )
+    run_main_case(output_file, SITES / "array_counts_root_reference.json", "jsonschema", ["--formatters", "builtin"])
     with _generated_model(output_file, "field_constraint_sites_array_counts_root_reference", "Model") as model:
         _model_json_validator(model)(json.dumps(["a", "b"]))
 
@@ -172,12 +164,7 @@ def test_item_site_keyword_its_type_does_not_take(output_file: Path, extra_args:
     """
     input_path = SITES / "item_site_keywords.json"
     with pytest.warns(UserWarning, match=r"Pydantic does not take max_length on \w+; StampModel is generated without"):
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--formatters", "builtin", *extra_args],
-        )
+        run_main_case(output_file, input_path, "jsonschema", ["--formatters", "builtin", *extra_args])
     payloads = json.loads((PAYLOADS / "item_site_keywords.json").read_text(encoding="utf-8"))
     with _generated_model(output_file, "field_constraint_sites_item_site_keywords", "Model") as model:
         validate_json = _model_json_validator(model)
@@ -188,55 +175,33 @@ def test_item_site_keyword_its_type_does_not_take(output_file: Path, extra_args:
 
 
 AT_TARGET_2 = ["--use-type-alias", "--target-pydantic-version", "2"]
-STAMP_ALIAS = (
-    r"Pydantic does not take max_length on \w+; StampModel is generated without",
-    r"need pydantic>=2\.10, .* \(StampModel, CodeModel\)",
-)
-ALIASES_OF_ALIASES = (
-    "Pydantic does not take min_length on AwareDatetime; LongStamp is generated without",
-    "Pydantic does not take max_length on AwareDatetime; ShortStamp is generated without",
-    "Pydantic does not take min_length on LongStamp; SinceItem is generated without",
-    "Pydantic does not take pattern on ShortStamp; Start is generated without",
-    "Pydantic does not take max_length on MaybeStamp; MaybeStampModel is generated without",
-    "Pydantic does not take max_length on MaybeLink; MaybeLinkModel is generated without",
-    r"need pydantic>=2\.10, .* \(SinceItem, Start, MaybeStampModel and 1 more\)",
-)
 
 
 @pytest.mark.parametrize(
-    ("name", "extra_args", "warnings"),
+    ("name", "extra_args"),
     [
-        pytest.param("item_site_keywords", ["--field-constraints", *AT_TARGET_2], STAMP_ALIAS, id="stamp-fc"),
-        pytest.param("item_site_keywords", ["--use-annotated", *AT_TARGET_2], STAMP_ALIAS, id="stamp-ua"),
-        pytest.param(
-            "item_alias_of_alias_sites", ["--field-constraints", *AT_TARGET_2], ALIASES_OF_ALIASES, id="aliases-fc"
-        ),
-        pytest.param(
-            "item_alias_of_alias_sites", ["--use-annotated", *AT_TARGET_2], ALIASES_OF_ALIASES, id="aliases-ua"
-        ),
+        pytest.param("item_site_keywords", ["--field-constraints", *AT_TARGET_2], id="stamp-fc"),
+        pytest.param("item_site_keywords", ["--use-annotated", *AT_TARGET_2], id="stamp-ua"),
+        pytest.param("item_alias_of_alias_sites", ["--field-constraints", *AT_TARGET_2], id="aliases-fc"),
+        pytest.param("item_alias_of_alias_sites", ["--use-annotated", *AT_TARGET_2], id="aliases-ua"),
     ],
 )
 def test_item_site_keyword_at_target_2_keeps_the_released_form(
-    output_file: Path, name: str, extra_args: list[str], warnings: tuple[str, ...]
+    output_file: Path, name: str, extra_args: list[str]
 ) -> None:
     """Write the allOf site keyword of an array item beside another alias as 0.111.0 did, at target Pydantic 2.
 
     Pydantic before 2.10 builds a ``TypeAliasType`` that names another alias only through the validator a ``Field()``
     keyword wraps around it, so the item alias keeps ``Annotated[Stamp, Field(..., max_length=40)]`` and the module
     imports on Pydantic 2.8 again (#8059): beside a date-time, a date-time with its own length or pattern, a nullable
-    date-time and a nullable URL. The warnings are the ones 0.111.0 printed for these items. On Pydantic 2.8 and 2.9 an
-    empty list validates and a non-empty one raises ``TypeError``, as released.
+    date-time and a nullable URL. No false dropped-constraint warning is emitted when the parsed constraint is kept on
+    the alias body (#8070). On Pydantic 2.8 and 2.9 an empty list validates and a non-empty one raises ``TypeError``,
+    as released.
     """
     input_path = SITES / f"{name}.json"
-    with ExitStack() as stack:
-        for warning in warnings:
-            stack.enter_context(pytest.warns(UserWarning, match=warning))
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--formatters", "builtin", *extra_args],
-        )
+    with capture_warnings() as caught:
+        run_main_case(output_file, input_path, "jsonschema", ["--formatters", "builtin", *extra_args])
+    assert_output(_user_warnings(caught), name="warnings")
     required = json.loads(input_path.read_text(encoding="utf-8"))["required"]
     with _generated_model(output_file, f"field_constraint_sites_target_2_{name}", "Model") as model:
         _model_json_validator(model)(json.dumps({key: [] for key in required}))
@@ -313,11 +278,11 @@ def test_site_keyword_beside_a_url_property_keeps_its_output(output_file: Path) 
     ``--keep-string-keywords-beside-formats`` writes the keyword (``test_site_keyword_beside_a_url_alias_is_kept``).
     """
     with pytest.warns(UserWarning, match="Pydantic does not take max_length on Link; Model.link is generated without"):
-        run_main_and_assert(
-            input_path=SITES / "url_property_site.json",
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--formatters", "builtin", "--field-constraints", "--use-type-alias"],
+        run_main_case(
+            output_file,
+            SITES / "url_property_site.json",
+            "jsonschema",
+            ["--formatters", "builtin", "--field-constraints", "--use-type-alias"],
         )
     payloads = json.loads((PAYLOADS / "url_property_site.json").read_text(encoding="utf-8"))
     with _generated_model(output_file, "field_constraint_sites_url_property_site", "Model") as model:
@@ -326,18 +291,36 @@ def test_site_keyword_beside_a_url_property_keeps_its_output(output_file: Path) 
             validate_json(json.dumps(payload))
 
 
+@pytest.mark.parametrize("name", ["url_alias_sites", "url_property_site"])
+def test_collapsed_url_names_a_left_out_keyword_once(output_file: Path, name: str) -> None:
+    """Name each keyword that a field of a collapsed URL is generated without once, with one reason (#8354)."""
+    with capture_warnings() as caught:
+        run_main_case(
+            output_file,
+            SITES / f"{name}.json",
+            "jsonschema",
+            ["--formatters", "builtin", "--field-constraints", "--collapse-root-models"],
+        )
+    assert_output(_user_warnings(caught), name="warnings")
+
+
+def _user_warnings(records: list[warnings.WarningMessage]) -> str:
+    """Return the user warnings of a run, one per line."""
+    return "".join(
+        f"{record.message}\n"
+        for record in records
+        if issubclass(record.category, UserWarning)
+        and not issubclass(record.category, (DeprecationWarning, FutureWarning))
+    )
+
+
 def _assert_payloads_hold(output_file: Path, name: str, extra_args: list[str], warnings: tuple[str, ...]) -> None:
     """Generate ``name`` with ``extra_args`` and ``warnings``, then check its payloads on the schema and the model."""
     input_path = SITES / f"{name}.json"
     with ExitStack() as stack:
         for warning in warnings:
             stack.enter_context(pytest.warns(UserWarning, match=warning))
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--formatters", "builtin", *extra_args],
-        )
+        run_main_case(output_file, input_path, "jsonschema", ["--formatters", "builtin", *extra_args])
     payloads = json.loads((PAYLOADS / f"{name}.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(
         json.loads(input_path.read_text(encoding="utf-8")), format_checker=Draft202012Validator.FORMAT_CHECKER
@@ -363,11 +346,11 @@ def test_msgspec_keeps_its_output_beside_a_union(output_file: Path) -> None:
     a member cannot take (#6022) has nothing to leave out; the payloads decode as the schema says.
     """
     with pytest.warns(UserWarning, match="msgspec.Meta does not take"):
-        run_main_and_assert(
-            input_path=SITES / "union_root_keywords.json",
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--formatters", "builtin", "--output-model-type", "msgspec.Struct", "--field-constraints"],
+        run_main_case(
+            output_file,
+            SITES / "union_root_keywords.json",
+            "jsonschema",
+            ["--formatters", "builtin", "--output-model-type", "msgspec.Struct", "--field-constraints"],
         )
     payloads = json.loads((PAYLOADS / "union_root_keywords.json").read_text(encoding="utf-8"))
     with _generated_model(output_file, "field_constraint_sites_msgspec_union_root_keywords", "Model") as model:

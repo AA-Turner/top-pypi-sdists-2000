@@ -13,9 +13,10 @@ import optype.numpy.compat as npc
 
 from ._base import _spbase, sparray
 from ._coo import coo_array, coo_matrix
+from ._csr import csr_array, csr_matrix
 from ._index import IndexMixin
 from ._matrix import spmatrix
-from ._typing import _ToShape1D, _ToShape2D
+from ._typing import _ToShape1D, _ToShape2D, _ToShapeND
 
 __all__ = ["dok_array", "dok_matrix", "isspmatrix_dok"]
 
@@ -44,7 +45,7 @@ _ShapeT_co = TypeVar("_ShapeT_co", bound=_1D | _2D, default=_2D, covariant=True)
 
 ###
 
-class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:ignore[invalid-method-override]
+class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:ignore[incompatible-method-override]
     _spbase[_ScalarT_co, _ShapeT_co],
     IndexMixin[_ScalarT_co, _ShapeT_co],
     dict[tuple[Any, ...], _ScalarT_co | Any],  # pyrefly:ignore[invalid-variance] # ty:ignore[invalid-generic-class]
@@ -81,7 +82,7 @@ class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:igno
     @override
     def __len__(self, /) -> int: ...
     @override
-    def __delitem__[ShapeT: _1D | _2D](self: _dok_base[Any, ShapeT], key: ShapeT, /) -> None: ...  # pyrefly: ignore[bad-override]  # ty:ignore[invalid-method-override]
+    def __delitem__[ShapeT: _1D | _2D](self: _dok_base[Any, ShapeT], key: ShapeT, /) -> None: ...  # pyrefly: ignore[bad-override]
 
     #
     @override
@@ -92,7 +93,7 @@ class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:igno
     @overload
     def setdefault[ST: _Scalar, ShapeT: _1D | _2D](  # pyright: ignore[reportIncompatibleMethodOverride]
         self: _dok_base[ST, ShapeT], key: ShapeT, default: None = None, /
-    ) -> ST | None: ...  # ty:ignore[invalid-method-override]
+    ) -> ST | None: ...
 
     #
     @override
@@ -101,17 +102,17 @@ class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:igno
         self: _dok_base[ST, ShapeT], /, key: ShapeT, default: T
     ) -> ST | T: ...
     @overload
-    def get[ST: _Scalar, ShapeT: _1D | _2D](self: _dok_base[ST, ShapeT], /, key: ShapeT, default: float = 0.0) -> ST | float: ...  # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[invalid-method-override]
+    def get[ST: _Scalar, ShapeT: _1D | _2D](self: _dok_base[ST, ShapeT], /, key: ShapeT, default: float = 0.0) -> ST | float: ...  # pyright: ignore[reportIncompatibleMethodOverride] # ty: ignore[incompatible-method-override]
 
     #
     @override
-    def __or__(self, other: Never, /) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __or__(self, other: Never, /) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @override
-    def __ror__(self, other: Never, /) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __ror__(self, other: Never, /) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @override
-    def __ior__(self, other: Never, /) -> Self: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def __ior__(self, other: Never, /) -> Self: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
     @override
-    def update(self, /, val: Never) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[invalid-method-override]
+    def update(self, /, val: Never) -> Never: ...  # pyright: ignore[reportIncompatibleMethodOverride] # pyrefly: ignore[bad-override] # ty: ignore[incompatible-method-override]
 
     #
     @override
@@ -124,7 +125,7 @@ class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:igno
     @override
     @overload
     @classmethod
-    def fromkeys(cls: type[_dok_base[np.bool, _2D]], iterable: _ToKeys2, v: bool, /) -> _dok_base[np.bool, _2D]: ...
+    def fromkeys(cls: type[_dok_base[np.bool, _2D]], iterable: _ToKeys2, v: bool, /) -> _dok_base[np.bool, _2D]: ...  # pyrefly:ignore[bad-override]
     @overload
     @classmethod
     def fromkeys(cls: type[_dok_base[np.bool, _1D]], iterable: _ToKeys1, v: bool, /) -> _dok_base[np.bool, _1D]: ...
@@ -156,12 +157,12 @@ class _dok_base(  # pyright: ignore[reportIncompatibleMethodOverride]  # ty:igno
     def fromkeys[SelfT: _dok_base[np.float64, _2D]](cls: type[SelfT], iterable: _ToKeys2, v: op.JustComplex, /) -> SelfT: ...
     @overload
     @classmethod
-    def fromkeys(  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[invalid-method-override]q
+    def fromkeys(  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-method-override]
         cls: type[_dok_base[np.complex128, _1D]], iterable: _ToKeys1, v: op.JustComplex, /
     ) -> _dok_base[np.complex128, _1D]: ...
 
 #
-class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT_co], Generic[_ScalarT_co, _ShapeT_co]):  # ty:ignore[invalid-method-override]
+class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT_co], Generic[_ScalarT_co, _ShapeT_co]):  # ty:ignore[incompatible-method-override]
     # NOTE: These four methods do not exist at runtime.
     # See the relevant comment in `sparse._base._spbase` for more information.
     @override
@@ -170,10 +171,27 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
     @override
     @type_check_only
     def __assoc_stacked_as__[ST: _Scalar](self, sctype: ST, /) -> coo_array[ST, _2D]: ...
+    @override
+    @type_check_only
+    def __assoc_cs__(self, /) -> csr_array[_ScalarT_co]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_int64__(self, /) -> csr_array[np.int64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_float64__(self, /) -> csr_array[np.float64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_complex128__(self, /) -> csr_array[np.complex128]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_any__(self, /) -> csr_array[Any]: ...
     @type_check_only
     def __assoc_as_float32__(self, /) -> dok_array[np.float32, _ShapeT_co]: ...
     @type_check_only
     def __assoc_as_float64__(self, /) -> dok_array[np.float64, _ShapeT_co]: ...
+    @type_check_only
+    def __assoc_as_complex128__(self, /) -> dok_array[np.complex128, _ShapeT_co]: ...
     @override
     @type_check_only
     def __assoc_as_any__(self, /) -> dok_array[Any, _ShapeT_co]: ...
@@ -185,7 +203,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self,
         /,
         arg1: _spbase[_ScalarT_co, _ShapeT_co] | onp.CanArrayND[_ScalarT_co, _ShapeT_co],
-        shape: _ShapeT_co | None = None,
+        shape: _ShapeT_co | _ToShapeND | None = None,
         dtype: onp.ToDType[_ScalarT_co] | None = None,
         copy: bool = False,
         *,
@@ -207,7 +225,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[ST, _2D],
         /,
         arg1: Sequence[Sequence[ST] | onp.CanArrayND[ST]],  # assumes max. 2-d
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.ToDType[ST] | None = None,
         copy: bool = False,
         *,
@@ -218,7 +236,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[ST, _AnyD],
         /,
         arg1: _ToMatrix[ST],
-        shape: _ToShape1D | _ToShape2D | None = None,
+        shape: _ToShape1D | _ToShapeND | None = None,
         dtype: onp.ToDType[ST] | None = None,
         copy: bool = False,
         *,
@@ -240,7 +258,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.float64, _2D],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -262,7 +280,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.bool, _2D],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyBoolDType,
         copy: bool = False,
@@ -284,7 +302,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.int64, _2D],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyIntDType,
         copy: bool = False,
@@ -306,7 +324,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.complex128, _2D],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyComplex128DType,
         copy: bool = False,
@@ -328,7 +346,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[ST, _2D],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[ST],
         copy: bool = False,
@@ -350,7 +368,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.bool, _2D],
         /,
         arg1: onp.ToJustBoolStrict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyBoolDType | None = None,
         copy: bool = False,
         *,
@@ -372,7 +390,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.int64, _2D],
         /,
         arg1: onp.ToJustInt64Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyIntDType | None = None,
         copy: bool = False,
         *,
@@ -394,7 +412,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.float64, _2D],
         /,
         arg1: onp.ToJustFloat64Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -416,7 +434,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[np.complex128, _2D],
         /,
         arg1: onp.ToJustComplex128Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyComplex128DType | None = None,
         copy: bool = False,
         *,
@@ -449,7 +467,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[ST, _2D],
         /,
         arg1: onp.ToComplexStrict2D,
-        shape: _ToShape2D | None,
+        shape: _ToShapeND | None,
         dtype: onp.ToDType[ST],
         copy: bool = False,
         *,
@@ -460,7 +478,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[ST, _2D],
         /,
         arg1: onp.ToComplexStrict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[ST],
         copy: bool = False,
@@ -471,7 +489,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
         self: dok_array[Any, _AnyD],
         /,
         arg1: onp.ToComplex1D | onp.ToComplex2D,
-        shape: _ToShape1D | _ToShape2D | None = None,
+        shape: _ToShape1D | _ToShapeND | None = None,
         dtype: npt.DTypeLike | None = None,
         copy: bool = False,
         *,
@@ -494,7 +512,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
     @overload
     def __getitem__[ST: _Scalar](self: dok_array[ST, _1D], key: _ToKey1D, /) -> ST: ...
     @overload
-    def __getitem__[ST: _Scalar](self: dok_array[ST, _2D], key: _ToKey1D, /) -> coo_array[ST, _1D]: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[invalid-method-override]
+    def __getitem__[ST: _Scalar](self: dok_array[ST, _2D], key: _ToKey1D, /) -> coo_array[ST, _1D]: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-method-override]
 
     # NOTE: This horrible code duplication is required due to the lack of higher-kinded typing (HKT) support.
     # https://github.com/python/typing/issues/548
@@ -554,7 +572,7 @@ class dok_array(_dok_base[_ScalarT_co, _ShapeT_co], sparray[_ScalarT_co, _ShapeT
     ) -> dok_array[np.complex128, _1D]: ...
 
 #
-class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_ScalarT_co]):  # ty:ignore[invalid-method-override]
+class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_ScalarT_co]):  # ty:ignore[incompatible-method-override]
     # NOTE: These four methods do not exist at runtime.
     # See the relevant comment in `sparse._base._spbase` for more information.
     @override
@@ -563,10 +581,27 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
     @override
     @type_check_only
     def __assoc_stacked_as__[ST: _Scalar](self, sctype: ST, /) -> coo_matrix[ST]: ...
+    @override
+    @type_check_only
+    def __assoc_cs__(self, /) -> csr_matrix[_ScalarT_co]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_int64__(self, /) -> csr_matrix[np.int64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_float64__(self, /) -> csr_matrix[np.float64]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_complex128__(self, /) -> csr_matrix[np.complex128]: ...
+    @override
+    @type_check_only
+    def __assoc_cs_as_any__(self, /) -> csr_matrix[Any]: ...
     @type_check_only
     def __assoc_as_float32__(self, /) -> dok_matrix[np.float32]: ...
     @type_check_only
     def __assoc_as_float64__(self, /) -> dok_matrix[np.float64]: ...
+    @type_check_only
+    def __assoc_as_complex128__(self, /) -> dok_matrix[np.complex128]: ...
     @override
     @type_check_only
     def __assoc_as_any__(self, /) -> dok_matrix[Any]: ...
@@ -582,7 +617,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[ST],  # this self annotation works around a mypy bug
         /,
         arg1: _ToMatrix[ST],
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.ToDType[ST] | None = None,
         copy: bool = False,
         *,
@@ -593,7 +628,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.float64],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -604,7 +639,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.bool],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.AnyBoolDType,
         copy: bool = False,
@@ -615,7 +650,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[ST],
         /,
         arg1: _ToShape2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[ST],
         copy: bool = False,
@@ -626,7 +661,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.bool],
         /,
         arg1: onp.ToJustBoolStrict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyBoolDType | None = None,
         copy: bool = False,
         *,
@@ -637,7 +672,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.int64],
         /,
         arg1: onp.ToJustInt64Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyIntDType | None = None,
         copy: bool = False,
         *,
@@ -648,7 +683,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.float64],
         /,
         arg1: onp.ToJustFloat64Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyFloat64DType | None = None,
         copy: bool = False,
         *,
@@ -659,7 +694,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self: dok_matrix[np.complex128],
         /,
         arg1: onp.ToJustComplex128Strict2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         dtype: onp.AnyComplex128DType | None = None,
         copy: bool = False,
         *,
@@ -670,7 +705,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None,
+        shape: _ToShapeND | None,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
         *,
@@ -681,7 +716,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self,
         /,
         arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None = None,
+        shape: _ToShapeND | None = None,
         *,
         dtype: onp.ToDType[_ScalarT_co],
         copy: bool = False,
@@ -691,8 +726,8 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
     def __init__(
         self,
         /,
-        arg1: onp.ToComplex2D,
-        shape: _ToShape2D | None = None,
+        arg1: onp.ToComplex2D | _ToShape2D | _spbase,
+        shape: _ToShapeND | None = None,
         dtype: npt.DTypeLike | None = None,
         copy: bool = False,
         *,
@@ -706,7 +741,7 @@ class dok_matrix(_dok_base[_ScalarT_co, _2D], spmatrix[_ScalarT_co], Generic[_Sc
         self, key: _ToKey1D | onp.CanArrayND[np.bool | npc.integer] | _spbase[np.bool, _2D] | list[int] | slice, /
     ) -> Self: ...
     @overload
-    def __getitem__(self, key: _ToKey2D, /) -> _ScalarT_co: ...  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def __getitem__(self, key: _ToKey2D, /) -> _ScalarT_co: ...  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
 
     #
     @override

@@ -47,7 +47,15 @@ class SMBOSError(OSError, SMBException):
     smbprotocol raises into an error that is compatible with OSError.
     """
 
-    def __init__(self, ntstatus, filename, filename2=None):
+    def __init__(self, ntstatus, filename, filename2=None, *, error_code=None, error_msg=None):
+        """
+        :param ntstatus: The NtStatus returned by the server.
+        :param filename: The path the error relates to.
+        :param filename2: An optional second path the error relates to.
+        :param error_code: Set the errno instead of deriving it from ntstatus, for errors detected by the client.
+        :param error_msg: Set the error message instead of deriving it from the errno, for errors detected by the
+            client.
+        """
         self.ntstatus = ntstatus
         self.filename2 = os.fspath(filename2) if filename2 else None
 
@@ -73,9 +81,14 @@ class SMBOSError(OSError, SMBException):
             NtStatus.STATUS_DIRECTORY_NOT_EMPTY: errno.ENOTEMPTY,
             NtStatus.STATUS_END_OF_FILE: getattr(errno, "ENODATA", 120),  # Not present on py2 for Windows.
         }.get(ntstatus, (0, f"Unknown NtStatus error returned '{ntstatus_name}'"))
+        if error_code is not None:
+            error_details = error_code
 
         if not isinstance(error_details, tuple):
             error_details = (error_details, os.strerror(error_details))
+
+        if error_msg is not None:
+            error_details = (error_details[0], error_msg)
 
         super().__init__(error_details[0], error_details[1], os.fspath(filename))
 
@@ -107,6 +120,14 @@ class SMBLinkRedirectionError(SMBException):
 
     def __str__(self):
         return self.message
+
+
+class SMBSymlinkLoopError(SMBLinkRedirectionError):
+    """Raised when following symlinks loops back on itself or exceeds the maximum number of symlinks to follow."""
+
+    @property
+    def message(self):
+        return f"{self.args[0]}: '{self.path}' -> '{self.target}'"
 
 
 class SMBUnsupportedFeature(SMBException):
@@ -439,6 +460,11 @@ class EACorruptError(SMBResponseException):
 class DeletePending(SMBResponseException):
     _BASE_MESSAGE = "A non-close operation has been requested of a file object that has a delete pending."
     _STATUS_CODE = NtStatus.STATUS_DELETE_PENDING
+
+
+class NoLogonServers(SMBResponseException):
+    _BASE_MESSAGE = "There are currently no logon servers available to service the logon request."
+    _STATUS_CODE = NtStatus.STATUS_NO_LOGON_SERVERS
 
 
 class PrivilegeNotHeld(SMBResponseException):

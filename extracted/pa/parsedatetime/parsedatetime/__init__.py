@@ -2,7 +2,7 @@
 #
 # vim: sw=2 ts=2 sts=2
 #
-# Copyright 2004-2019 Mike Taylor
+# Copyright 2004-2021 Mike Taylor
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -32,6 +32,7 @@ import warnings
 import datetime
 import calendar
 import contextlib
+import threading
 import email.utils
 
 from .pdt_locales import (locales as _locales,
@@ -42,30 +43,15 @@ from .warns import pdt20DeprecationWarning
 
 __author__ = 'Mike Taylor'
 __email__ = 'bear@bear.im'
-__copyright__ = 'Copyright (c) 2020 Mike Taylor'
+__copyright__ = 'Copyright (c) 2017-2021 Mike Taylor'
 __license__ = 'Apache License 2.0'
-__version__ = '2.6'
+__version__ = '2.7'
 __url__ = 'https://github.com/bear/parsedatetime'
 __download_url__ = 'https://pypi.python.org/pypi/parsedatetime'
 __description__ = 'Parse human-readable date/time text.'
 
-# as a library, do *not* setup logging
-# see docs.python.org/2/howto/logging.html#configuring-logging-for-a-library
-# Set default logging handler to avoid "No handler found" warnings.
-
-try:  # Python 2.7+
-    from logging import NullHandler
-except ImportError:
-    class NullHandler(logging.Handler):
-
-        def emit(self, record):
-            pass
-
-log = logging.getLogger(__name__)
-log.addHandler(NullHandler())
 
 debug = False
-
 pdtLocales = dict([(x, load_locale(x)) for x in _locales])
 
 
@@ -249,9 +235,25 @@ class Calendar(object):
     """
     A collection of routines to input, parse and manipulate date and times.
     The text can either be 'normal' date values or it can be human readable.
+
+    Parsing time grows quadratically with input length, so to bound the cost
+    of untrusted input L{parse()} / L{parseDT()} reject text longer than
+    C{max_parse_length} characters and L{nlp()} rejects text longer than
+    C{max_nlp_length} characters, raising C{ValueError}. Both are plain class
+    attributes: set them on the class or on an instance to raise or lower the
+    limits, or to C{None} to disable the check.
     """
 
-    def __init__(self, constants=None, version=VERSION_FLAG_STYLE):
+    max_parse_length = 1000
+    max_nlp_length = 5000
+
+    def _check_length(self, text, limit, name):
+        if limit is not None and len(text) > limit:
+            raise ValueError(
+                '%s input is %d characters, exceeding the limit of %d; '
+                'see Calendar.max_%s_length' % (name, len(text), limit, name))
+
+    def __init__(self, constants=None, version=VERSION_CONTEXT_STYLE):
         """
         Default constructor for the L{Calendar} class.
 
@@ -279,13 +281,19 @@ class Calendar(object):
                 'with argument `version=parsedatetime.VERSION_CONTEXT_STYLE`.',
                 pdt20DeprecationWarning)
         self._ctxStack = pdtContextStack()
+        # results of the nested parse() calls made during one outer call,
+        # kept per thread like the context stack
+        self._nested = threading.local()
 
     @contextlib.contextmanager
     def context(self):
         ctx = pdtContext()
         self._ctxStack.push(ctx)
-        yield ctx
-        ctx = self._ctxStack.pop()
+        try:
+            yield ctx
+        finally:
+            # always pop, so an exception cannot leave the stack filled
+            ctx = self._ctxStack.pop()
         if not self._ctxStack.isEmpty():
             self.currentContext.update(ctx)
 
@@ -324,7 +332,7 @@ class Calendar(object):
     def _buildTime(self, source, quantity, modifier, units):
         """
         Take C{quantity}, C{modifier} and C{unit} strings and convert them
-        into values. After converting, calcuate the time and return the
+        into values. After converting, calculate the time and return the
         adjusted sourceTime.
 
         @type  source:   time
@@ -340,8 +348,8 @@ class Calendar(object):
         @return: C{struct_time} of the calculated time
         """
         ctx = self.currentContext
-        debug and log.debug('_buildTime: [%s][%s][%s]',
-                            quantity, modifier, units)
+        print('** ', debug)
+        debug and logging.debug(f'_buildTime: [{quantity}][{modifier}][{units}]')
 
         if source is None:
             source = time.localtime()
@@ -373,8 +381,7 @@ class Calendar(object):
                 realunit = key
                 break
 
-        debug and log.debug('units %s --> realunit %s (qty=%s)',
-                            units, realunit, qty)
+        debug and logging.debug(f'units {units} --> realunit {realunit} (qty={qty})')
 
         try:
             if realunit in ('years', 'months'):
@@ -465,8 +472,7 @@ class Calendar(object):
             yr += 1900
 
         daysInCurrentMonth = self.ptc.daysInMonth(mth, yr)
-        debug and log.debug('parseDate: %s %s %s %s',
-                            yr, mth, dy, daysInCurrentMonth)
+        debug and logging.debug(f'parseDate: {yr} {mth} {dy} {daysInCurrentMonth}')
 
         with self.context() as ctx:
             if mth > 0 and mth <= 12 and dy > 0 and \
@@ -504,8 +510,7 @@ class Calendar(object):
         currentDy = dy
         accuracy = []
 
-        debug and log.debug('parseDateText currentMth %s currentDy %s',
-                            mth, dy)
+        debug and logging.debug(f'parseDateText currentMth {mth} currentDy {dy}')
 
         s = dateString.lower()
         m = self.ptc.CRE_DATE3.search(s)
@@ -542,9 +547,7 @@ class Calendar(object):
                 # Return current time if date string is invalid
                 sourceTime = time.localtime()
 
-        debug and log.debug('parseDateText returned '
-                            'mth %d dy %d yr %d sourceTime %s',
-                            mth, dy, yr, sourceTime)
+        debug and logging.debug(f'parseDateText returned mth {mth} dy {dy} yr {yr} sourceTime {sourceTime}')
 
         return sourceTime
 
@@ -582,7 +585,7 @@ class Calendar(object):
                 rangeFlag = rflag
                 break
 
-        debug and log.debug('evalRanges: rangeFlag = %s [%s]', rangeFlag, s)
+        debug and logging.debug(f'evalRanges: rangeFlag = {rangeFlag} [{s}]')
 
         if m is not None:
             if (m.group() != s):
@@ -728,9 +731,7 @@ class Calendar(object):
         elif style == -1 and diff > 7:
             diff -= 7
 
-        debug and log.debug("wd %s, wkdy %s, offset %d, "
-                            "style %d, currentDayStyle %d",
-                            wd, wkdy, origOffset, style, currentDayStyle)
+        debug and logging.debug(f'wd {wd}, wkdy {wkdy}, offset {origOffset}, style {style}, currentDayStyle {currentDayStyle}')
 
         return diff
 
@@ -804,9 +805,7 @@ class Calendar(object):
             unit = chunk2
             chunk2 = ''
 
-        debug and log.debug("modifier [%s] chunk1 [%s] "
-                            "chunk2 [%s] unit [%s]",
-                            modifier, chunk1, chunk2, unit)
+        debug and logging.debug(f'modifier [{modifier}] chunk1 [{chunk1}] chunk2 [{chunk2}] unit [{unit}]')
 
         if unit in self.ptc.units['months']:
             currentDaysInMonth = self.ptc.daysInMonth(mth, yr)
@@ -897,7 +896,7 @@ class Calendar(object):
 
         elif self.ptc.CRE_WEEKDAY.match(unit):
             m = self.ptc.CRE_WEEKDAY.match(unit)
-            debug and log.debug('CRE_WEEKDAY matched')
+            debug and logging.debug('CRE_WEEKDAY matched')
             wkdy = m.group()
 
             if modifier == 'eod':
@@ -941,21 +940,76 @@ class Calendar(object):
 
         elif chunk1 == '' and chunk2 == '' and self.ptc.CRE_TIME.match(unit):
             m = self.ptc.CRE_TIME.match(unit)
-            debug and log.debug('CRE_TIME matched')
+            debug and logging.debug('CRE_TIME matched')
             (yr, mth, dy, hr, mn, sec, wd, yd, isdst), subctx = \
-                self.parse(unit, None, VERSION_CONTEXT_STYLE)
+                self.parse(unit, sourceTime, VERSION_CONTEXT_STYLE)
 
             start = datetime.datetime(yr, mth, dy, hr, mn, sec)
             target = start + datetime.timedelta(days=offset)
             sourceTime = target.timetuple()
+        elif unit.isdigit() and chunk2 in self.ptc.units['days']:
+            offsetByUnit = int(unit)
+            if offset == 0 and offsetByUnit == 0:
+                sourceTime = (yr, mth, dy, 17, 0, 0, wd, yd, isdst)
+                ctx.updateAccuracy(ctx.ACU_HALFDAY)
+            elif offset == 2:
+                start = datetime.datetime(yr, mth, dy, hr, mn, sec)
+                target = start + datetime.timedelta(days=offsetByUnit)
+                sourceTime = target.timetuple()
+            else:
+                start = datetime.datetime(yr, mth, dy, startHour,
+                                          startMinute, startSecond)
+                target = start + datetime.timedelta(days=offset * offsetByUnit)
+                sourceTime = target.timetuple()
+            ctx.updateAccuracy(ctx.ACU_DAY)
+
+        elif unit.isdigit() and chunk2 in self.ptc.units['weeks']:
+            offsetByUnit = int(unit)
+            if offset == 0:
+                start = datetime.datetime(yr, mth, dy, 17, 0, 0)
+                target = start + datetime.timedelta(days=(4 - wd))
+                sourceTime = target.timetuple()
+            elif offset == 2:
+                start = datetime.datetime(yr, mth, dy, startHour,
+                                          startMinute, startSecond)
+                target = start + datetime.timedelta(days=7 + offsetByUnit)
+                sourceTime = target.timetuple()
+            else:
+                start = datetime.datetime(yr, mth, dy, startHour,
+                                          startMinute, startSecond)
+                target = start + offset * datetime.timedelta(weeks=1 + offsetByUnit)
+                sourceTime = target.timetuple()
+            ctx.updateAccuracy(ctx.ACU_WEEK)
+
+        elif unit.isdigit() and chunk2 in self.ptc.units['months']:
+            offsetByUnit = int(unit)
+            currentDaysInMonth = self.ptc.daysInMonth(mth, yr)
+            if offset == 0:
+                dy = currentDaysInMonth
+                sourceTime = (yr, mth, dy, startHour, startMinute,
+                              startSecond, wd, yd, isdst)
+            elif offset == 2:
+                # if day is the last day of the month, calculate the last day
+                # of the next month
+                if dy == currentDaysInMonth:
+                    dy = self.ptc.daysInMonth(mth + 1, yr)
+
+                start = datetime.datetime(yr, mth, dy, startHour,
+                                          startMinute, startSecond)
+                target = self.inc(start, month=1)
+                sourceTime = target.timetuple()
+            else:
+                start = datetime.datetime(yr, mth, 1, startHour,
+                                          startMinute, startSecond)
+                target = self.inc(start, month=offset * offsetByUnit)
+                sourceTime = target.timetuple()
+            ctx.updateAccuracy(ctx.ACU_MONTH)
 
         else:
             # check if the remaining text is parsable and if so,
             # use it as the base time for the modifier source time
 
-            debug and log.debug('check for modifications '
-                                'to source time [%s] [%s]',
-                                chunk1, unit)
+            debug and logging.debug(f'check for modifications to source time [{chunk1}] [{unit}]')
 
             unit = unit.strip()
             if unit:
@@ -989,7 +1043,7 @@ class Calendar(object):
                     pass
                 else:
                     qty = None
-                    debug and log.debug('CRE_NUMBER matched')
+                    debug and logging.debug('CRE_NUMBER matched')
                     qty = self._quantityToReal(m.group()) * offset
                     chunk1 = '%s%s%s' % (chunk1[:m.start()],
                                          qty, chunk1[m.end():])
@@ -1001,15 +1055,14 @@ class Calendar(object):
                 if subctx.hasDateOrTime:
                     sourceTime = t
 
-            debug and log.debug('looking for modifier %s', modifier)
+            debug and logging.debug(f'looking for modifier {modifier}')
             sTime = self.ptc.getSource(modifier, sourceTime)
             if sTime is not None:
-                debug and log.debug('modifier found in sources')
+                debug and logging.debug('modifier found in sources')
                 sourceTime = sTime
                 ctx.updateAccuracy(ctx.ACU_HALFDAY)
 
-        debug and log.debug('returning chunk = "%s %s" and sourceTime = %s',
-                            chunk1, chunk2, sourceTime)
+        debug and logging.debug(f'returning chunk = "{chunk1} {chunk2}" and sourceTime = {sourceTime}')
 
         return '%s %s' % (chunk1, chunk2), sourceTime
 
@@ -1039,7 +1092,7 @@ class Calendar(object):
         # Given string date is a RFC822 date
         if sourceTime is None:
             sourceTime = _parse_date_rfc822(s)
-            debug and log.debug(
+            debug and logging.debug(
                 'attempt to parse as rfc822 - %s', str(sourceTime))
 
             if sourceTime is not None:
@@ -1108,7 +1161,7 @@ class Calendar(object):
         sourceTime = self._evalDT(datetimeString, sourceTime)
 
         # Given string is in the format  "May 23rd, 2005"
-        debug and log.debug('checking for MMM DD YYYY')
+        debug and logging.debug('checking for MMM DD YYYY')
         return self.parseDateText(s, sourceTime)
 
     def _evalDateStd(self, datetimeString, sourceTime):
@@ -1291,7 +1344,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1309,8 +1362,7 @@ class Calendar(object):
                 parseStr = s
 
         if parseStr:
-            debug and log.debug('found (modifier) [%s][%s][%s]',
-                                parseStr, chunk1, chunk2)
+            debug and logging.debug(f'found (modifier) [{parseStr}][{chunk1}][{chunk2}]')
             s, sourceTime = self._evalModifier(parseStr, chunk1,
                                                chunk2, sourceTime)
 
@@ -1327,7 +1379,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1336,9 +1388,9 @@ class Calendar(object):
         # Quantity + Units
         m = self.ptc.CRE_UNITS.search(s)
         if m is not None:
-            debug and log.debug('CRE_UNITS matched')
+            debug and logging.debug('CRE_UNITS matched')
             if self._UnitsTrapped(s, m, 'units'):
-                debug and log.debug('day suffix trapped by unit match')
+                debug and logging.debug('day suffix trapped by unit match')
             else:
                 if (m.group('qty') != s):
                     # capture remaining string
@@ -1356,8 +1408,7 @@ class Calendar(object):
                     s = ''
 
         if parseStr:
-            debug and log.debug('found (units) [%s][%s][%s]',
-                                parseStr, chunk1, chunk2)
+            debug and logging.debug(f'found (units) [{parseStr}][{chunk1}][{chunk2}]')
             sourceTime = self._evalUnits(parseStr, sourceTime)
 
         return s, sourceTime, bool(parseStr)
@@ -1373,7 +1424,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1382,10 +1433,9 @@ class Calendar(object):
         # Quantity + Units
         m = self.ptc.CRE_QUNITS.search(s)
         if m is not None:
-            debug and log.debug('CRE_QUNITS matched')
+            debug and logging.debug('CRE_QUNITS matched')
             if self._UnitsTrapped(s, m, 'qunits'):
-                debug and log.debug(
-                    'day suffix trapped by qunit match')
+                debug and logging.debug('day suffix trapped by qunit match')
             else:
                 if (m.group('qty') != s):
                     # capture remaining string
@@ -1403,8 +1453,7 @@ class Calendar(object):
                     s = ''
 
         if parseStr:
-            debug and log.debug('found (qunits) [%s][%s][%s]',
-                                parseStr, chunk1, chunk2)
+            debug and logging.debug(f'found (qunits) [{parseStr}][{chunk1}][{chunk2}]')
             sourceTime = self._evalQUnits(parseStr, sourceTime)
 
         return s, sourceTime, bool(parseStr)
@@ -1420,7 +1469,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1477,7 +1526,7 @@ class Calendar(object):
                 s = ''
 
         if parseStr:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (date3) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalDateStr(parseStr, sourceTime)
 
@@ -1494,7 +1543,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1515,7 +1564,7 @@ class Calendar(object):
                 s = ''
 
         if parseStr:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (date) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalDateStd(parseStr, sourceTime)
 
@@ -1532,7 +1581,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1553,7 +1602,7 @@ class Calendar(object):
                 s = ''
 
         if parseStr:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (day) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalDayStr(parseStr, sourceTime)
 
@@ -1570,14 +1619,14 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
         chunk1 = chunk2 = ''
 
         ctx = self.currentContext
-        log.debug('eval %s with context - %s, %s', s, ctx.hasDate, ctx.hasTime)
+        logging.debug(f'eval {s} with context - {ctx.hasDate}, {ctx.hasTime}')
 
         # Weekday
         m = self.ptc.CRE_WEEKDAY.search(s)
@@ -1596,7 +1645,7 @@ class Calendar(object):
                     s = ''
 
         if parseStr and not ctx.hasDate:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (weekday) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalWeekday(parseStr, sourceTime)
 
@@ -1613,7 +1662,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1634,7 +1683,7 @@ class Calendar(object):
                 s = ''
 
         if parseStr:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (time) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalTimeStr(parseStr, sourceTime)
 
@@ -1651,37 +1700,36 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
         chunk1 = chunk2 = ''
 
         # HH:MM(:SS) am/pm time strings
-        m = self.ptc.CRE_TIMEHMS2.search(s)
-        if m is not None:
-
-            if m.group('minutes') is not None:
-                if m.group('seconds') is not None:
-                    parseStr = '%s:%s:%s' % (m.group('hours'),
-                                             m.group('minutes'),
-                                             m.group('seconds'))
+        if self.ptc.locale.usesMeridian:
+            m = self.ptc.CRE_TIMEHMS2.search(s)
+            if m is not None:
+                if m.group('minutes') is not None:
+                    if m.group('seconds') is not None:
+                        parseStr = '%s:%s:%s' % (m.group('hours'),
+                                                 m.group('minutes'),
+                                                 m.group('seconds'))
+                    else:
+                        parseStr = '%s:%s' % (m.group('hours'),
+                                              m.group('minutes'))
                 else:
-                    parseStr = '%s:%s' % (m.group('hours'),
-                                          m.group('minutes'))
-            else:
-                parseStr = m.group('hours')
-            parseStr += ' ' + m.group('meridian')
+                    parseStr = m.group('hours')
+                parseStr += ' ' + m.group('meridian')
 
-            chunk1 = s[:m.start()]
-            chunk2 = s[m.end():]
+                chunk1 = s[:m.start()]
+                chunk2 = s[m.end():]
 
-            s = '%s %s' % (chunk1, chunk2)
+                s = '%s %s' % (chunk1, chunk2)
 
-        if parseStr:
-            debug and log.debug('found (meridian) [%s][%s][%s]',
-                                parseStr, chunk1, chunk2)
-            sourceTime = self._evalMeridian(parseStr, sourceTime)
+            if parseStr:
+                debug and logging.debug(f'found (meridian) [{parseStr}][{chunk1}][{chunk2}]')
+                sourceTime = self._evalMeridian(parseStr, sourceTime)
 
         return s, sourceTime, bool(parseStr)
 
@@ -1696,7 +1744,7 @@ class Calendar(object):
 
         @rtype:  tuple
         @return: tuple of remained date/time text, datetime object and
-                 an boolean value to describ if matched or not
+                 an boolean value to describe if matched or not
 
         """
         parseStr = None
@@ -1721,7 +1769,7 @@ class Calendar(object):
             s = '%s %s' % (chunk1, chunk2)
 
         if parseStr:
-            debug and log.debug(
+            debug and logging.debug(
                 'found (hms) [%s][%s][%s]', parseStr, chunk1, chunk2)
             sourceTime = self._evalTimeStd(parseStr, sourceTime)
 
@@ -1809,7 +1857,9 @@ class Calendar(object):
         @rtype:  tuple
         @return: tuple of: modified C{sourceTime} and the result flag/context
         """
-        debug and log.debug('parse()')
+        debug and logging.debug('parse()')
+
+        self._check_length(datetimeString, self.max_parse_length, 'parse')
 
         datetimeString = re.sub(r'(\w)\.(\s)', r'\1\2', datetimeString)
         datetimeString = re.sub(r'(\w)[\'"](\s|$)', r'\1 \2', datetimeString)
@@ -1817,7 +1867,7 @@ class Calendar(object):
 
         if sourceTime:
             if isinstance(sourceTime, datetime.datetime):
-                debug and log.debug('coercing datetime to timetuple')
+                debug and logging.debug('coercing datetime to timetuple')
                 sourceTime = sourceTime.timetuple()
             else:
                 if not isinstance(sourceTime, time.struct_time) and \
@@ -1826,9 +1876,26 @@ class Calendar(object):
         else:
             sourceTime = time.localtime()
 
+        # _evalModifier() parses the text after a modifier with a nested
+        # call and, if that finds no date, discards the result so that the
+        # loop below parses the same text again. Without reusing the nested
+        # results the work doubles for every modifier in the text. The result
+        # depends only on the text and the source time, so it is kept for the
+        # duration of one outer call.
+        nested = not self._ctxStack.isEmpty()
+        if not nested or not hasattr(self._nested, 'results'):
+            self._nested.results = {}
+        key = (datetimeString, tuple(sourceTime))
+        cached = self._nested.results.get(key) if nested else None
+        if cached is not None:
+            sourceTime, ctx = cached
+            ctx = pdtContext(ctx.accuracy)
+            self.currentContext.update(ctx)
+            return self._parseResult(sourceTime, ctx, version)
+
         with self.context() as ctx:
             s = datetimeString.lower().strip()
-            debug and log.debug('remainedString (before parsing): [%s]', s)
+            debug and logging.debug(f'remainedString (before parsing): [{s}]')
 
             while s:
                 for parseMeth in (self._partialParseModifier,
@@ -1849,18 +1916,23 @@ class Calendar(object):
                     # nothing matched
                     s = ''
 
-                debug and log.debug('hasDate: [%s], hasTime: [%s]',
-                                    ctx.hasDate, ctx.hasTime)
-                debug and log.debug('remainedString: [%s]', s)
+                debug and logging.debug(f'hasDate: [{ctx.hasDate}], hasTime: [{ctx.hasTime}]')
+                debug and logging.debug(f'remainedString: [{s}]')
 
             # String is not parsed at all
             if sourceTime is None:
-                debug and log.debug('not parsed [%s]', str(sourceTime))
+                debug and logging.debug(f'not parsed [{sourceTime}]')
                 sourceTime = time.localtime()
 
         if not isinstance(sourceTime, time.struct_time):
             sourceTime = time.struct_time(sourceTime)
 
+        if nested:
+            self._nested.results[key] = (sourceTime, pdtContext(ctx.accuracy))
+
+        return self._parseResult(sourceTime, ctx, version)
+
+    def _parseResult(self, sourceTime, ctx, version):
         version = self.version if version is None else version
         if version == VERSION_CONTEXT_STYLE:
             return sourceTime, ctx
@@ -1959,6 +2031,8 @@ class Calendar(object):
                  were no matches
         """
 
+        self._check_length(inputString, self.max_nlp_length, 'nlp')
+
         orig_inputstring = inputString
 
         # replace periods at the end of sentences w/ spaces
@@ -1994,9 +2068,9 @@ class Calendar(object):
             # Quantity + Units
             m = self.ptc.CRE_UNITS.search(inputString[startpos:])
             if m is not None:
-                debug and log.debug('CRE_UNITS matched')
+                debug and logging.debug('CRE_UNITS matched')
                 if self._UnitsTrapped(inputString[startpos:], m, 'units'):
-                    debug and log.debug('day suffix trapped by unit match')
+                    debug and logging.debug('day suffix trapped by unit match')
                 else:
 
                     if leftmost_match[1] == 0 or \
@@ -2015,9 +2089,9 @@ class Calendar(object):
             # Quantity + Units
             m = self.ptc.CRE_QUNITS.search(inputString[startpos:])
             if m is not None:
-                debug and log.debug('CRE_QUNITS matched')
+                debug and logging.debug('CRE_QUNITS matched')
                 if self._UnitsTrapped(inputString[startpos:], m, 'qunits'):
-                    debug and log.debug('day suffix trapped by qunit match')
+                    debug and logging.debug('day suffix trapped by qunit match')
                 else:
                     if leftmost_match[1] == 0 or \
                             leftmost_match[0] > m.start('qty') + startpos:
@@ -2129,13 +2203,12 @@ class Calendar(object):
             # Units only; must be preceded by a modifier
             if len(matches) > 0 and matches[-1][3] == 0:
                 m = self.ptc.CRE_UNITS_ONLY.search(inputString[startpos:])
-                # Ensure that any match is immediately proceded by the
+                # Ensure that any match is immediately preceded by the
                 # modifier. "Next is the word 'month'" should not parse as a
                 # date while "next month" should
                 if m is not None and \
                         inputString[startpos:startpos + m.start()].strip() == '':
-                    debug and log.debug('CRE_UNITS_ONLY matched [%s]',
-                                        m.group())
+                    debug and logging.debug(f'CRE_UNITS_ONLY matched [{m.group()}]')
                     if leftmost_match[1] == 0 or \
                             leftmost_match[0] > m.start() + startpos:
                         leftmost_match[0] = m.start() + startpos
@@ -2743,7 +2816,7 @@ class Constants(object):
         the number of days in the month adjusting for leap year as needed
         """
         result = None
-        debug and log.debug('daysInMonth(%s, %s)', month, year)
+        debug and logging.debug(f'daysInMonth({month}, {year})')
         if month > 0 and month <= 12:
             result = self._DaysInMonthList[month - 1]
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import json
 import sys
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -14,13 +13,13 @@ from jsonschema import ValidationError as SchemaValidationError
 from pydantic import ConfigDict, TypeAdapter, ValidationError
 
 from tests.capabilities import needs
-from tests.conftest import assert_output
+from tests.conftest import assert_output, capture_warnings
 from tests.main.conftest import (
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
     _generated_model,
     assert_generated_model_json_invalid,
-    run_main_and_assert,
+    run_main_case,
     target_pydantic_args,
 )
 
@@ -104,13 +103,12 @@ def test_type_alias_lookaround(
     as a dataclass whose first base does not carry the config, or as a ``RootModel``, which then names no
     alias in its generic. Each target validates the same payloads.
     """
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always")
-        run_main_and_assert(
-            input_path=LOOKAROUND_SCHEMAS / f"{fixture}.json",
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--disable-timestamp", *args, *target_pydantic_args(target_pydantic_version)],
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_file,
+            LOOKAROUND_SCHEMAS / f"{fixture}.json",
+            "jsonschema",
+            ["--disable-timestamp", *args, *target_pydantic_args(target_pydantic_version)],
             force_exec_validation=True,
         )
     assert_output(
@@ -128,13 +126,12 @@ def test_type_alias_lookaround(
 
 @pytest.mark.parametrize("target_pydantic_version", ALIAS_PATTERN_TARGETS)
 def test_type_alias_lookaround_reuse_scope_tree(output_dir: Path, target_pydantic_version: str | None) -> None:
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always")
-        run_main_and_assert(
-            input_path=LOOKAROUND_SCHEMAS / "tree",
-            output_path=output_dir,
-            input_file_type="jsonschema",
-            extra_args=[
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_dir,
+            LOOKAROUND_SCHEMAS / "tree",
+            "jsonschema",
+            [
                 "--use-type-alias",
                 "--reuse-model",
                 "--reuse-scope",
@@ -205,11 +202,11 @@ def test_type_alias_pattern_inherited_by_a_dataclass_with_its_own_config(
         },
     }
     (input_path := output_file.parent / "inherited_own_config.json").write_text(json.dumps(schema), encoding="utf-8")
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", *TYPE_ALIAS, *DATACLASS, *args],
+    run_main_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        ["--disable-timestamp", "--formatters", "builtin", *TYPE_ALIAS, *DATACLASS, *args],
         force_exec_validation=True,
     )
     validator = Draft7Validator(schema)
@@ -217,9 +214,5 @@ def test_type_alias_pattern_inherited_by_a_dataclass_with_its_own_config(
         with pytest.raises(SchemaValidationError):
             validator.validate(payload := {name: {"code": invalid}})
         assert_generated_model_json_invalid(
-            output_file,
-            module_name=f"inherited_own_config_{name}",
-            model_name=MODEL_NAME,
-            invalid_json=json.dumps(payload),
-            expected_error_type="string_pattern_mismatch",
+            output_file, MODEL_NAME, invalid_json=json.dumps(payload), expected_error_type="string_pattern_mismatch"
         )

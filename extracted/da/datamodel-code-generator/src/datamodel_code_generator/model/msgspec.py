@@ -1912,14 +1912,7 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
             )
         )
 
-    def _union_leaves(
-        self,
-        member: DataType,
-        spread: tuple[tuple[DataType, DataModelField], ...] = (),
-        constraints: tuple[tuple[str, Any], ...] = (),
-        seen: frozenset[int] = frozenset(),
-        schema_constraints: tuple[tuple[str, Any], ...] = (),
-    ) -> Iterator[_UnionLeaf]:
+    def _union_leaves(self, member: DataType) -> Iterator[_UnionLeaf]:
         """Yield the types msgspec decodes a union member as, with their types without aliases and Meta constraints.
 
         A member is an alias chain ending in a scalar or a Literal of one type; msgspec spreads an alias of a union,
@@ -1927,25 +1920,19 @@ class DataModelField(_FieldCallWriter, DataModelFieldBase):
         Other members yield nothing. The members of the aliases are walked with a stack of their own, in order, so
         a chain of aliases of any length is read.
         """
-        pending = [_LeafRead(member, spread, constraints, seen, schema_constraints)]
+        pending = [_LeafRead(member, (), (), frozenset(), ())]
         while pending:
-            inner_reads, leaves = self._union_leaf_step(*pending.pop())
+            inner_reads, leaves = self._union_leaf_step(pending.pop())
             yield from leaves
             pending.extend(reversed(inner_reads))
 
-    def _union_leaf_step(
-        self,
-        member: DataType,
-        spread: tuple[tuple[DataType, DataModelField], ...],
-        constraints: tuple[tuple[str, Any], ...],
-        seen: frozenset[int],
-        schema_constraints: tuple[tuple[str, Any], ...],
-    ) -> tuple[list[_LeafRead], tuple[_UnionLeaf, ...]]:
-        """Return the members of the alias of a union that ``member`` names, to read in its place, or its leaves.
+    def _union_leaf_step(self, read: _LeafRead) -> tuple[list[_LeafRead], tuple[_UnionLeaf, ...]]:
+        """Return the members of the alias of a union that a member names, to read in its place, or its leaves.
 
-        The alias chain of ``member`` ends in the alias that msgspec spreads, whose members are read with the
+        The alias chain of the member ends in the alias that msgspec spreads, whose members are read with the
         constraints of the chain where it has one member, or in the type the member decodes as (``_union_leaves``).
         """
+        member, spread, constraints, seen, schema_constraints = read
         data_type = member
         while (reference := data_type.reference) is not None:
             source = reference.source

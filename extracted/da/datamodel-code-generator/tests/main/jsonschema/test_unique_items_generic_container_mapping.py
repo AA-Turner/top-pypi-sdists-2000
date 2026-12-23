@@ -10,9 +10,11 @@ import pytest
 from datamodel_code_generator import DataModelType, Formatter, InputFileType
 from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
     assert_generated_model_json_validation,
     run_generate_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -31,15 +33,10 @@ def test_main_jsonschema_unique_items_generic_container_mapping(output_file: Pat
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        output=output_file,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_generic_container_mapping",
-        model_name="ContainerMapping",
+        "ContainerMapping",
         valid_json=(JSON_SCHEMA_DATA_PATH.parent / "payloads/mapping_alias_valid.json").read_text(),
         invalid_json=(JSON_SCHEMA_DATA_PATH.parent / "payloads/mapping_alias_invalid.json").read_text(),
         expected_error_type="value_error",
@@ -47,20 +44,17 @@ def test_main_jsonschema_unique_items_generic_container_mapping(output_file: Pat
 
 
 def test_main_jsonschema_generic_container_mapping_module_split(output_dir: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "mapping_alias_module_split.json",
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_dir,
+        JSON_SCHEMA_DATA_PATH / "mapping_alias_module_split.json",
+        "jsonschema",
+        [
+            *PYDANTIC_V2_ARGS,
             "--generate-schema-validators",
             "--use-generic-container-types",
             "--module-split-mode",
             "single",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
+            *NO_TS_BUILTIN_ARGS,
         ],
     )
     for module_name, model_name in (("first", "First"), ("second", "Second")):

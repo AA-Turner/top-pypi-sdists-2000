@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pipenv
-Version: 2026.14.4
+Version: 2026.14.5
 Summary: Python Development Workflow for Humans.
 Author-email: Pipenv maintainer team <matteius@gmail.com>
 License: MIT License (MIT)
@@ -24,7 +24,6 @@ License-File: NOTICES
 Requires-Dist: certifi
 Requires-Dist: filelock>=4.2.1
 Requires-Dist: packaging>=22
-Requires-Dist: setuptools>=84.1.0
 Requires-Dist: virtualenv>=21.14.9
 Provides-Extra: completion
 Requires-Dist: argcomplete>=3.1; extra == "completion"

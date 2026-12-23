@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: prefect
-Version: 3.9.8
+Version: 3.9.9
 Summary: Workflow orchestration and management.
 Project-URL: Changelog, https://github.com/PrefectHQ/prefect/releases
 Project-URL: Documentation, https://www.prefect.io/docs
@@ -83,7 +83,7 @@ Requires-Dist: prefect-aws>=0.5.8; extra == 'aws'
 Provides-Extra: azure
 Requires-Dist: prefect-azure>=0.4.0; extra == 'azure'
 Provides-Extra: bitbucket
-Requires-Dist: prefect-bitbucket>=0.3.0; extra == 'bitbucket'
+Requires-Dist: prefect-bitbucket>=0.4.0; (python_full_version >= '3.11.5') and extra == 'bitbucket'
 Provides-Extra: buildx
 Requires-Dist: python-on-whales>=0.81; extra == 'buildx'
 Provides-Extra: bundles

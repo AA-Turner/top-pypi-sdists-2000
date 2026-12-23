@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: dlt
-Version: 1.33.0
+Version: 1.34.0
 Summary: dlt is an open-source python-first scalable data loading library that does not require any backend to run.
 Project-URL: Homepage, https://github.com/dlt-hub
 Project-URL: Repository, https://github.com/dlt-hub/dlt
@@ -31,9 +31,7 @@ Requires-Dist: giturlparse>=0.10.0
 Requires-Dist: humanize>=4.4.0
 Requires-Dist: jsonpath-ng>=1.8.0
 Requires-Dist: markdown-it-py>=2.2.0
-Requires-Dist: orjson!=3.10.1,!=3.9.11,!=3.9.12,!=3.9.13,!=3.9.14,<4,>=3.6.7; platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'
-Requires-Dist: orjson>=3.10.1; platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'
-Requires-Dist: orjson>=3.11.0; python_version > '3.13' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'
+Requires-Dist: meteorjson<4,>=3.13; platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'
 Requires-Dist: packaging>=21.1
 Requires-Dist: pathvalidate>=2.5.2
 Requires-Dist: pendulum>=3.0.0
@@ -114,16 +112,16 @@ Requires-Dist: pyarrow>=21.0.0; extra == 'hf'
 Provides-Extra: http
 Requires-Dist: aiohttp>3.9.0; extra == 'http'
 Provides-Extra: hub
-Requires-Dist: dlthub-client<1,>=0.33.0a0; (python_version > '3.10') and extra == 'hub'
-Requires-Dist: dlthub<0.34,>=0.33.0a1; extra == 'hub'
+Requires-Dist: dlthub-client<1,>=0.33.0; (python_version > '3.10') and extra == 'hub'
+Requires-Dist: dlthub<0.35,>=0.33.0a1; extra == 'hub'
 Provides-Extra: lance
-Requires-Dist: duckdb<2,>=1.4.3; extra == 'lance'
+Requires-Dist: duckdb>=1.4.3; extra == 'lance'
 Requires-Dist: ibis-framework>=12.0.0; extra == 'lance'
 Requires-Dist: lancedb>=0.33.0; extra == 'lance'
 Requires-Dist: pyarrow>=16.0.0; extra == 'lance'
 Requires-Dist: pylance<15,>=6.0.1; extra == 'lance'
 Provides-Extra: lancedb
-Requires-Dist: duckdb<2,>=1.4.3; extra == 'lancedb'
+Requires-Dist: duckdb>=1.4.3; extra == 'lancedb'
 Requires-Dist: ibis-framework>=12.0.0; extra == 'lancedb'
 Requires-Dist: lancedb>=0.22.0; extra == 'lancedb'
 Requires-Dist: pyarrow>=16.0.0; extra == 'lancedb'
@@ -156,7 +154,7 @@ Provides-Extra: s3
 Requires-Dist: botocore>=1.28; extra == 's3'
 Requires-Dist: s3fs>=2022.4.0; extra == 's3'
 Provides-Extra: sftp
-Requires-Dist: paramiko<5,>=3.3.0; extra == 'sftp'
+Requires-Dist: paramiko>=3.3.0; extra == 'sftp'
 Provides-Extra: snowflake
 Requires-Dist: snowflake-connector-python>=3.7.0; extra == 'snowflake'
 Requires-Dist: snowflake-connector-python>=4.4.0; (python_version >= '3.14') and extra == 'snowflake'

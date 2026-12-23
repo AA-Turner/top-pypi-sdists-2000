@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.main.conftest import GRAPHQL_DATA_PATH, run_main_and_assert
+from tests.main.conftest import GRAPHQL_DATA_PATH, PYDANTIC_V2_ARGS, run_main_case
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,40 +36,29 @@ def test_annotated(output_file: Path) -> None:
     Use `--use-unique-items-as-set` when you need the generated type to enforce
     uniqueness for array schemas.
     """
-    run_main_and_assert(
-        input_path=GRAPHQL_DATA_PATH / "annotated.graphql",
-        output_path=output_file,
-        input_file_type="graphql",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--use-annotated"],
+    run_main_case(
+        output_file,
+        GRAPHQL_DATA_PATH / "annotated.graphql",
+        "graphql",
+        [*PYDANTIC_V2_ARGS, "--use-annotated"],
     )
 
 
 def test_annotated_use_standard_collections(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=GRAPHQL_DATA_PATH / "annotated.graphql",
-        output_path=output_file,
-        input_file_type="graphql",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-annotated",
-            "--use-standard-collections",
-        ],
+    run_main_case(
+        output_file,
+        GRAPHQL_DATA_PATH / "annotated.graphql",
+        "graphql",
+        [*PYDANTIC_V2_ARGS, "--use-annotated", "--use-standard-collections"],
     )
 
 
 def test_annotated_use_standard_collections_use_union_operator(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=GRAPHQL_DATA_PATH / "annotated.graphql",
-        output_path=output_file,
-        input_file_type="graphql",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-annotated",
-            "--use-standard-collections",
-            "--use-union-operator",
-        ],
+    run_main_case(
+        output_file,
+        GRAPHQL_DATA_PATH / "annotated.graphql",
+        "graphql",
+        [*PYDANTIC_V2_ARGS, "--use-annotated", "--use-standard-collections", "--use-union-operator"],
     )
 
 
@@ -92,29 +81,18 @@ def test_annotated_use_union_operator(output_file: Path) -> None:
     (e.g., `str | None`) instead of `Union[str, None]` or `Optional[str]`.
     This is the default behavior.
     """
-    run_main_and_assert(
-        input_path=GRAPHQL_DATA_PATH / "annotated.graphql",
-        output_path=output_file,
-        input_file_type="graphql",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-annotated",
-            "--use-union-operator",
-        ],
+    run_main_case(
+        output_file,
+        GRAPHQL_DATA_PATH / "annotated.graphql",
+        "graphql",
+        [*PYDANTIC_V2_ARGS, "--use-annotated", "--use-union-operator"],
     )
 
 
 def test_annotated_field_aliases(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=GRAPHQL_DATA_PATH / "field-aliases.graphql",
-        output_path=output_file,
-        input_file_type="graphql",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-annotated",
-            "--aliases",
-            str(GRAPHQL_DATA_PATH / "field-aliases.json"),
-        ],
+    run_main_case(
+        output_file,
+        GRAPHQL_DATA_PATH / "field-aliases.graphql",
+        "graphql",
+        [*PYDANTIC_V2_ARGS, "--use-annotated", "--aliases", str(GRAPHQL_DATA_PATH / "field-aliases.json")],
     )

@@ -422,6 +422,11 @@ def _app_validator_converter(
 
 @define
 class App:
+    """Cyclopts Application.
+
+    A short guide to idiomatic usage, ``cyclopts-idioms.md``, ships in the ``cyclopts`` package directory.
+    """
+
     # This can ONLY ever be Tuple[str, ...] due to converter.
     # The other types is to make mypy happy for Cyclopts users.
     _name: None | str | tuple[str, ...] = field(default=None, alias="name", converter=_app_optional_name_converter)
@@ -1959,7 +1964,7 @@ class App:
                         # level itself) but the meta-aware parse found subcommands
                         # that this level will forward tokens to.
                         parse_mode = self.app_stack.resolve("parse_mode", fallback="fallthrough")
-                        scoped: tuple[list[str], list[str], int | None] | None = None
+                        scoped: tuple[list[str], list[str], tuple[int, ...]] | None = None
                         if hier_child_app is not None:
                             if hier_child_app.default_command and child_argument_collection is None:
                                 # The child's signature couldn't be assembled
@@ -1993,7 +1998,7 @@ class App:
                         # as protected.
                         preserve_delimiter = command_app._meta_parent is not None
                         if scoped is not None:
-                            meta_kw_tokens, positional_tokens, positional_contiguous_count = scoped
+                            meta_kw_tokens, positional_tokens, scoped_gaps = scoped
                             bound, unused_tokens = create_bound_arguments(
                                 command_app.default_command,
                                 argument_collection,
@@ -2001,7 +2006,7 @@ class App:
                                 config,
                                 end_of_options_delimiter=end_of_options_delimiter,
                                 positional_tokens=positional_tokens,
-                                positional_contiguous_count=positional_contiguous_count,
+                                scoped_gaps=scoped_gaps,
                                 preserve_delimiter=preserve_delimiter,
                             )
                         else:
@@ -2594,6 +2599,8 @@ class App:
             configs: tuple[Callable, ...] = subapp.app_stack.resolve("_config") or ()
             env_configs = tuple(x for x in configs if isinstance(x, Env) and x.show)
             for argument in argument_collection:
+                if not argument.parameter.allow_config:
+                    continue
                 for env_config in env_configs:
                     env_var = env_config._convert_argument(config_chain, argument)
                     assert isinstance(argument.parameter.env_var, tuple)
@@ -3201,7 +3208,7 @@ class App:
 
         overrides = {}
         if result_action is not None:
-            overrides["result_action"] = result_action
+            overrides["result_action"] = _result_action_converter(result_action)
         if console is not None:
             overrides["_console"] = console
         if error_console is not None:

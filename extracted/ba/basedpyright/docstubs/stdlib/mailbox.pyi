@@ -300,8 +300,7 @@ class _ProxyFile:
         """
         Represent a PEP 585 generic type
 
-        For example, for t = list[int], t.__origin__ is list and t.__args__
-        is (int,).
+        E.g. for t = list[int], t.__origin__ is list and t.__args__ is (int,).
         """
         ...
 

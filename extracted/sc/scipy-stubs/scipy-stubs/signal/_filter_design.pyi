@@ -122,28 +122,70 @@ def freqz(
     b: onp.ToComplex | onp.ToComplexND,
     a: onp.ToComplex | onp.ToComplexND = 1,
     worN: _WorNReal = 512,
-    whole: bool = False,
+    whole: onp.ToBool = False,
     plot: Callable[[_FloatND, _ComplexND], object] | None = None,
     fs: float = 6.283185307179586,
     include_nyquist: bool = False,
 ) -> tuple[_FloatND, _ComplexND]: ...
-@overload  # worN: complex  (keyword)
+@overload  # b, a: real; worN: complex  (keyword)
 def freqz(
-    b: onp.ToComplex | onp.ToComplexND,
+    b: onp.ToFloat | onp.ToFloatND,
+    a: onp.ToFloat | onp.ToFloatND = 1,
+    *,
+    worN: onp.ToJustComplex1D,
+    whole: onp.ToBool = False,
+    plot: Callable[[_FloatND, _ComplexND], object] | None = None,
+    fs: float = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[_FloatND, _ComplexND]: ...
+@overload  # b, a: real; worN: complex  (positional)
+def freqz(
+    b: onp.ToFloat | onp.ToFloatND,
+    a: onp.ToFloat | onp.ToFloatND,
+    worN: onp.ToJustComplex1D,
+    whole: onp.ToBool = False,
+    plot: Callable[[_FloatND, _ComplexND], object] | None = None,
+    fs: float = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[_FloatND, _ComplexND]: ...
+@overload  # ~complex b; worN: complex  (keyword)
+def freqz(
+    b: onp.ToJustComplex | onp.ToJustComplexND,
     a: onp.ToComplex | onp.ToComplexND = 1,
     *,
     worN: onp.ToJustComplex1D,
-    whole: bool = False,
+    whole: onp.ToBool = False,
     plot: Callable[[_FloatND, _ComplexND], object] | None = None,
     fs: float = 6.283185307179586,
     include_nyquist: bool = False,
 ) -> tuple[_ComplexND, _ComplexND]: ...
-@overload  # worN: complex  (positional)
+@overload  # ~complex a; worN: complex  (keyword)
 def freqz(
     b: onp.ToComplex | onp.ToComplexND,
+    a: onp.ToJustComplex | onp.ToJustComplexND,
+    *,
+    worN: onp.ToJustComplex1D,
+    whole: onp.ToBool = False,
+    plot: Callable[[_FloatND, _ComplexND], object] | None = None,
+    fs: float = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[_ComplexND, _ComplexND]: ...
+@overload  # ~complex b; worN: complex  (positional)
+def freqz(
+    b: onp.ToJustComplex | onp.ToJustComplexND,
     a: onp.ToComplex | onp.ToComplexND,
     worN: onp.ToJustComplex1D,
-    whole: bool = False,
+    whole: onp.ToBool = False,
+    plot: Callable[[_FloatND, _ComplexND], object] | None = None,
+    fs: float = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[_ComplexND, _ComplexND]: ...
+@overload  # ~complex a; worN: complex  (positional)
+def freqz(
+    b: onp.ToComplex | onp.ToComplexND,
+    a: onp.ToJustComplex | onp.ToJustComplexND,
+    worN: onp.ToJustComplex1D,
+    whole: onp.ToBool = False,
     plot: Callable[[_FloatND, _ComplexND], object] | None = None,
     fs: float = 6.283185307179586,
     include_nyquist: bool = False,
@@ -156,7 +198,7 @@ def freqz_zpk(
     p: onp.ToComplex1D,
     k: onp.ToFloat,
     worN: _WorNReal = 512,
-    whole: bool = False,
+    whole: onp.ToBool = False,
     fs: float = 6.283185307179586,
 ) -> tuple[_FloatND, _ComplexND]: ...
 @overload  # worN: complex
@@ -165,28 +207,34 @@ def freqz_zpk(
     p: onp.ToComplex1D,
     k: onp.ToFloat,
     worN: onp.ToJustComplex1D,
-    whole: bool = False,
+    whole: onp.ToBool = False,
     fs: float = 6.283185307179586,
 ) -> tuple[_ComplexND, _ComplexND]: ...
 
 #
 @overload  # w: real
 def group_delay(
-    system: tuple[onp.ToComplex1D, onp.ToComplex1D], w: _WorNReal = 512, whole: bool = False, fs: float = 6.283185307179586
+    system: tuple[onp.ToComplex | onp.ToComplex1D, onp.ToComplex | onp.ToComplex1D],
+    w: _WorNReal = 512,
+    whole: onp.ToBool = False,
+    fs: float = 6.283185307179586,
 ) -> _Ba1D[np.float64]: ...
 @overload  # w: complex
 def group_delay(
-    system: tuple[onp.ToComplex1D, onp.ToComplex1D], w: onp.ToJustComplex1D, whole: bool = False, fs: float = 6.283185307179586
+    system: tuple[onp.ToComplex | onp.ToComplex1D, onp.ToComplex | onp.ToComplex1D],
+    w: onp.ToJustComplex1D,
+    whole: onp.ToBool = False,
+    fs: float = 6.283185307179586,
 ) -> tuple[_Complex1D, _Float1D]: ...
 
 #
 @overload  # worN: real
 def freqz_sos(
-    sos: onp.ToFloat2D, worN: _WorNReal = 512, whole: bool = False, fs: float = 6.283185307179586
+    sos: onp.ToFloat2D, worN: _WorNReal = 512, whole: onp.ToBool = False, fs: float = 6.283185307179586
 ) -> tuple[_Float1D, _Complex1D]: ...
 @overload  # worN: real
 def freqz_sos(
-    sos: onp.ToFloat2D, worN: onp.ToJustComplex1D, whole: bool = False, fs: float = 6.283185307179586
+    sos: onp.ToFloat2D, worN: onp.ToJustComplex1D, whole: onp.ToBool = False, fs: float = 6.283185307179586
 ) -> tuple[_Complex1D, _Complex1D]: ...
 
 sosfreqz = freqz_sos
@@ -198,55 +246,57 @@ sosfreqz = freqz_sos
 @overload  # ~f64, +f64
 def tf2zpk(
     b: onp.ToJustFloat64_1D | onp.ToInt1D, a: onp.ToFloat64_1D
-) -> _ZPK[np.float64 | np.complex128, np.complex128, np.float64]: ...
+) -> _ZPK[np.float64 | np.complex128, np.float64 | np.complex128, np.float64]: ...
 @overload  # +f64, ~f64
 def tf2zpk(
-    b: onp.ToFloat64_1D, a: onp.ToJustFloat64_1D | onp.ToInt1D
-) -> _ZPK[np.float64 | np.complex128, np.complex128, np.float64]: ...
+    b: onp.ToFloat64 | onp.ToFloat64_1D, a: onp.ToJustFloat64_1D | onp.ToInt1D
+) -> _ZPK[np.float64 | np.complex128, np.float64 | np.complex128, np.float64]: ...
 @overload  # ~c128, +c128
-def tf2zpk(b: onp.ToJustComplex128_1D, a: onp.ToComplex128_1D) -> _ZPK[np.complex128, np.complex128, np.float64]: ...
+def tf2zpk(b: onp.ToJustComplex128_1D, a: onp.ToComplex128_1D) -> _ZPK[np.complex128, np.complex128, np.complex128]: ...
 @overload  # +c128, ~c128
-def tf2zpk(b: onp.ToComplex128_1D, a: onp.ToJustComplex128_1D) -> _ZPK[np.complex128, np.complex128, np.float64]: ...
+def tf2zpk(b: onp.ToComplex128_1D, a: onp.ToJustComplex128_1D) -> _ZPK[np.complex128, np.complex128, np.complex128]: ...
 @overload  # ~f32, +f32
-def tf2zpk(b: onp.ToJustFloat32_1D, a: onp.ToFloat32_1D) -> _ZPK[np.float32 | np.complex64, np.complex64, np.float32]: ...
+def tf2zpk(
+    b: onp.ToJustFloat32_1D, a: onp.ToFloat32_1D
+) -> _ZPK[np.float32 | np.complex64, np.float32 | np.complex64, np.float32]: ...
 @overload  # +f32, ~f32
-def tf2zpk(b: onp.ToFloat32_1D, a: onp.ToJustFloat32_1D) -> _ZPK[np.float32 | np.complex64, np.complex64, np.float32]: ...
+def tf2zpk(
+    b: onp.ToFloat32_1D, a: onp.ToJustFloat32_1D
+) -> _ZPK[np.float32 | np.complex64, np.float32 | np.complex64, np.float32]: ...
 @overload  # ~c64, +c64
-def tf2zpk(b: onp.ToJustComplex64_1D, a: onp.ToComplex64_1D) -> _ZPK[np.complex64, np.complex64, np.float32]: ...
+def tf2zpk(b: onp.ToJustComplex64_1D, a: onp.ToComplex64_1D) -> _ZPK[np.complex64, np.complex64, np.complex64]: ...
 @overload  # +c64, ~c64
-def tf2zpk(b: onp.ToComplex64_1D, a: onp.ToJustComplex64_1D) -> _ZPK[np.complex64, np.complex64, np.float32]: ...
+def tf2zpk(b: onp.ToComplex64_1D, a: onp.ToJustComplex64_1D) -> _ZPK[np.complex64, np.complex64, np.complex64]: ...
 @overload  # fallback
-def tf2zpk(b: onp.ToComplex1D, a: onp.ToComplex1D) -> _ZPK[Any, Any, Any]: ...
+def tf2zpk(b: onp.ToComplex | onp.ToComplex1D, a: onp.ToComplex1D) -> _ZPK[Any, Any, Any]: ...
 
 #
-def tf2sos(b: _ToFloat1D, a: _ToFloat1D, pairing: _Pairing | None = None, *, analog: bool = False) -> _Float2D: ...
+def tf2sos(
+    b: _ToFloat | _ToFloat1D, a: _ToFloat1D, pairing: _Pairing | None = None, *, analog: onp.ToBool = False
+) -> _Float2D: ...
 
 #
 @overload  # +f64, +f64
 def zpk2tf(z: onp.ToFloat1D, p: onp.ToFloat1D, k: float) -> _Ba1D[np.float64]: ...
 @overload  # fallback
-def zpk2tf(z: onp.ToComplex1D, p: onp.ToComplex1D, k: float) -> _Ba1D[np.float64 | Any]: ...
+def zpk2tf(z: onp.ToComplex1D, p: onp.ToComplex1D, k: complex) -> _Ba1D[np.float64 | Any]: ...
 
 #
 def zpk2sos(
-    z: onp.ToComplex1D, p: onp.ToComplex1D, k: float, pairing: _Pairing | None = None, *, analog: bool = False
+    z: onp.ToComplex1D, p: onp.ToComplex1D, k: float, pairing: _Pairing | None = None, *, analog: onp.ToBool = False
 ) -> _Float2D: ...
 
 #
-@overload  # ~f64, +f64
-def normalize(b: onp.ToIntND | onp.ToJustFloat64_ND, a: onp.ToFloat64_ND) -> _BaND[np.float64]: ...
 @overload  # +f64, ~f64
-def normalize(b: onp.ToFloat64_ND, a: onp.ToIntND | onp.ToJustFloat64_ND) -> _BaND[np.float64]: ...
+def normalize(b: onp.ToFloat64 | onp.ToFloat64_ND, a: onp.ToIntND | onp.ToJustFloat64_ND) -> _BaND[np.float64]: ...
 @overload  # +c128, ~c128
 def normalize(b: onp.ToComplex128_ND, a: onp.ToJustComplex128_ND) -> _BaND[np.complex128]: ...
-@overload  # ~c128, +c128
-def normalize(b: onp.ToJustComplex128_ND, a: onp.ToComplex128_ND) -> _BaND[np.complex128]: ...
 @overload  # ~T, ~T
 def normalize[ST: (np.float16, np.float32, np.float64, npc.floating80, np.complex64, np.complex128, npc.complexfloating160)](
     b: onp.ArrayND[ST], a: onp.ArrayND[ST]
 ) -> _BaND[ST]: ...
 @overload  # fallback
-def normalize(b: onp.ToComplexND, a: onp.ToComplexND) -> _BaND[Any]: ...
+def normalize(b: onp.ToComplex | onp.ToComplexND, a: onp.ToComplexND) -> _BaND[Any]: ...
 
 #
 @overload  # f64
@@ -272,7 +322,7 @@ def sos2zpk(sos: onp.ToJustComplex2D) -> _ZPK[np.complex128, np.complex128, Any]
 
 # upcasts to at least 64-bit inexact
 @overload  # +f64, +f64
-def lp2lp(b: onp.ToFloat64_ND, a: onp.ToFloat64_1D, wo: float = 1.0) -> tuple[_FloatND, _Float1D]: ...
+def lp2lp(b: onp.ToFloat64 | onp.ToFloat64_ND, a: onp.ToFloat64_1D, wo: float = 1.0) -> tuple[_FloatND, _Float1D]: ...
 @overload  # +c128, ~c128
 def lp2lp(
     b: onp.ToComplex128_ND, a: onp.ToJustComplex64_1D | onp.ToJustComplex128_1D, wo: float = 1.0
@@ -298,11 +348,13 @@ def lp2lp(
     b: onp.ToJustCLongDoubleND, a: onp.ToComplex1D, wo: float = 1.0
 ) -> tuple[onp.ArrayND[np.clongdouble], onp.Array1D[np.clongdouble]]: ...
 @overload  # fallback
-def lp2lp(b: onp.ToComplexND, a: onp.ToComplex1D, wo: float = 1.0) -> tuple[onp.ArrayND[Any], onp.Array1D[Any]]: ...
+def lp2lp(
+    b: onp.ToComplex | onp.ToComplexND, a: onp.ToComplex1D, wo: float = 1.0
+) -> tuple[onp.ArrayND[Any], onp.Array1D[Any]]: ...
 
 # lp2hp
 @overload  # +f64, +f64
-def lp2hp(b: onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0) -> tuple[_Float1D, _Float1D]: ...
+def lp2hp(b: float | npc.floating64 | onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0) -> tuple[_Float1D, _Float1D]: ...
 @overload  # +c128, ~c128
 def lp2hp(
     b: onp.ToComplex128_1D, a: onp.ToJustComplex64_1D | onp.ToJustComplex128_1D, wo: float = 1.0
@@ -328,11 +380,15 @@ def lp2hp(
     b: onp.ToJustCLongDouble1D, a: onp.ToComplex1D, wo: float = 1.0
 ) -> tuple[onp.Array1D[np.clongdouble], onp.Array1D[np.clongdouble]]: ...
 @overload  # fallback
-def lp2hp(b: onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0) -> tuple[onp.Array1D[Any], onp.Array1D[Any]]: ...
+def lp2hp(
+    b: onp.ToComplex | onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0
+) -> tuple[onp.Array1D[Any], onp.Array1D[Any]]: ...
 
 # keep in sync with `lp2hp` (above)
 @overload  # +f64, +f64
-def lp2bp(b: onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0, bw: float = 1.0) -> tuple[_Float1D, _Float1D]: ...
+def lp2bp(
+    b: float | npc.floating64 | onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0, bw: float = 1.0
+) -> tuple[_Float1D, _Float1D]: ...
 @overload  # +c128, ~c128
 def lp2bp(
     b: onp.ToComplex128_1D, a: onp.ToJustComplex64_1D | onp.ToJustComplex128_1D, wo: float = 1.0, bw: float = 1.0
@@ -359,12 +415,14 @@ def lp2bp(
 ) -> tuple[onp.Array1D[np.clongdouble], onp.Array1D[np.clongdouble]]: ...
 @overload  # fallback
 def lp2bp(
-    b: onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0, bw: float = 1.0
+    b: onp.ToComplex | onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0, bw: float = 1.0
 ) -> tuple[onp.Array1D[Any], onp.Array1D[Any]]: ...
 
 # keep in sync with `lp2bp` (above)
 @overload  # +f64, +f64
-def lp2bs(b: onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0, bw: float = 1.0) -> tuple[_Float1D, _Float1D]: ...
+def lp2bs(
+    b: float | npc.floating64 | onp.ToFloat64_1D, a: onp.ToFloat64_1D, wo: float = 1.0, bw: float = 1.0
+) -> tuple[_Float1D, _Float1D]: ...
 @overload  # +c128, ~c128
 def lp2bs(
     b: onp.ToComplex128_1D, a: onp.ToJustComplex64_1D | onp.ToJustComplex128_1D, wo: float = 1.0, bw: float = 1.0
@@ -391,7 +449,7 @@ def lp2bs(
 ) -> tuple[onp.Array1D[np.clongdouble], onp.Array1D[np.clongdouble]]: ...
 @overload  # fallback
 def lp2bs(
-    b: onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0, bw: float = 1.0
+    b: onp.ToComplex | onp.ToComplex1D, a: onp.ToComplex1D, wo: float = 1.0, bw: float = 1.0
 ) -> tuple[onp.Array1D[Any], onp.Array1D[Any]]: ...
 
 # lp2lp_zpk
@@ -523,7 +581,7 @@ def lp2bs_zpk(
 ) -> _ZPK[np.complex128 | Any, np.complex128 | Any, np.float64 | Any]: ...
 
 #
-def bilinear(b: onp.ToFloat1D, a: onp.ToFloat1D, fs: float = 1.0) -> _Ba1D[np.float64]: ...
+def bilinear(b: onp.ToFloat64 | onp.ToFloat1D, a: onp.ToFloat1D, fs: float = 1.0) -> _Ba1D[np.float64]: ...
 @overload
 def bilinear_zpk(
     z: onp.ToInt1D | onp.ToJustFloat64_1D, p: onp.ToInt1D | onp.ToJustFloat64_1D, k: onp.ToFloat64, fs: float
@@ -572,7 +630,7 @@ def iirdesign(
     ws: float | onp.ToFloat1D,
     gpass: float,
     gstop: float,
-    analog: bool = False,
+    analog: onp.ToBool = False,
     ftype: _FType0 = "ellip",
     output: L["ba"] = "ba",
     fs: float | None = None,
@@ -583,7 +641,7 @@ def iirdesign(
     ws: float | onp.ToFloat1D,
     gpass: float,
     gstop: float,
-    analog: bool = False,
+    analog: onp.ToBool = False,
     ftype: L["cheby2", "ellip"] = "ellip",
     *,
     output: L["zpk"],
@@ -595,7 +653,7 @@ def iirdesign(
     ws: float,
     gpass: float,
     gstop: float,
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     ftype: L["butter", "cheby1"],
     output: L["zpk"],
@@ -607,7 +665,7 @@ def iirdesign(
     ws: onp.ToFloat1D,
     gpass: float,
     gstop: float,
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     ftype: L["butter", "cheby1"],
     output: L["zpk"],
@@ -619,7 +677,7 @@ def iirdesign(
     ws: float | onp.ToFloat1D,
     gpass: float,
     gstop: float,
-    analog: bool = False,
+    analog: onp.ToBool = False,
     ftype: _FType0 = "ellip",
     *,
     output: L["sos"],
@@ -634,7 +692,7 @@ def iirfilter(
     rp: float | None = None,
     rs: float | None = None,
     btype: _BType = "band",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     ftype: _FType = "butter",
     output: L["ba"] = "ba",
     fs: float | None = None,
@@ -724,7 +782,7 @@ def iirfilter(
     rp: float | None = None,
     rs: float | None = None,
     btype: _BType = "band",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     ftype: _FType = "butter",
     *,
     output: L["sos"],
@@ -737,7 +795,7 @@ def butter(
     N: int,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     output: L["ba"] = "ba",
     fs: float | None = None,
 ) -> _Ba1D[np.float64]: ...
@@ -759,7 +817,13 @@ def butter(
 ) -> _ZPK[np.complex128, np.complex128, np.float64]: ...
 @overload  # output="sos"
 def butter(
-    N: int, Wn: float | onp.ToFloat1D, btype: _BType = "low", analog: bool = False, *, output: L["sos"], fs: float | None = None
+    N: int,
+    Wn: float | onp.ToFloat1D,
+    btype: _BType = "low",
+    analog: onp.ToBool = False,
+    *,
+    output: L["sos"],
+    fs: float | None = None,
 ) -> _Float2D: ...
 
 #
@@ -769,17 +833,31 @@ def cheby1(
     rp: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     output: L["ba"] = "ba",
     fs: float | None = None,
 ) -> _Ba1D[np.float64]: ...
 @overload  # btype={"lowpass", "highpass"} (default), output="zpk"
 def cheby1(
-    N: int, rp: float, Wn: float, btype: _BTypeSingle = "low", analog: bool = False, *, output: L["zpk"], fs: float | None = None
+    N: int,
+    rp: float,
+    Wn: float,
+    btype: _BTypeSingle = "low",
+    analog: onp.ToBool = False,
+    *,
+    output: L["zpk"],
+    fs: float | None = None,
 ) -> _ZPK[np.float64, np.complex128, np.float64]: ...
 @overload  # btype={"bandpass", "bandstop"}, output="zpk"
 def cheby1(
-    N: int, rp: float, Wn: onp.ToFloat1D, btype: _BTypeDouble, analog: bool = False, *, output: L["zpk"], fs: float | None = None
+    N: int,
+    rp: float,
+    Wn: onp.ToFloat1D,
+    btype: _BTypeDouble,
+    analog: onp.ToBool = False,
+    *,
+    output: L["zpk"],
+    fs: float | None = None,
 ) -> _ZPK[np.complex128, np.complex128, np.float64]: ...
 @overload  # output="sos"
 def cheby1(
@@ -787,7 +865,7 @@ def cheby1(
     rp: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     output: L["sos"],
     fs: float | None = None,
@@ -800,7 +878,7 @@ def cheby2(
     rs: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     output: L["ba"] = "ba",
     fs: float | None = None,
 ) -> _Ba1D[np.float64]: ...
@@ -810,7 +888,7 @@ def cheby2(
     rs: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     output: L["zpk"],
     fs: float | None = None,
@@ -821,7 +899,7 @@ def cheby2(
     rs: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     output: L["sos"],
     fs: float | None = None,
@@ -835,7 +913,7 @@ def ellip(
     rs: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     output: L["ba"] = "ba",
     fs: float | None = None,
 ) -> _Ba1D[np.float64]: ...
@@ -870,7 +948,7 @@ def ellip(
     rs: float,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     output: L["sos"],
     fs: float | None = None,
@@ -882,7 +960,7 @@ def bessel(
     N: int,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     output: L["ba"] = "ba",
     norm: _Norm = "phase",
     fs: float | None = None,
@@ -936,7 +1014,7 @@ def bessel(
     N: int,
     Wn: float | onp.ToFloat1D,
     btype: _BType = "low",
-    analog: bool = False,
+    analog: onp.ToBool = False,
     *,
     output: L["sos"],
     norm: _Norm = "phase",
@@ -968,60 +1046,65 @@ def band_stop_obj(
 #
 @overload
 def buttord(
-    wp: float, ws: float | onp.ToFloat64_ND, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: float | onp.ToFloat64_ND, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.float64]: ...
 @overload
 def buttord(
-    wp: float, ws: onp.ToJustLongDoubleND, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: onp.ToJustLongDoubleND, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.longdouble]: ...
 @overload
 def buttord(  # N-d longdouble gets downcast to float64 for some reason
-    wp: onp.ToFloatND, ws: float | onp.ToFloatND, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: onp.ToFloatND, ws: float | onp.ToFloatND, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, onp.Array1D[np.float64]]: ...
 
 #
 @overload
 def cheb1ord(
-    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.float64]: ...
 @overload
 def cheb1ord(
-    wp: float, ws: onp.ToJustLongDouble1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: onp.ToJustLongDouble1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.longdouble]: ...
 @overload  # N-d longdouble gets downcast to float64 for some reason
 def cheb1ord(
-    wp: onp.ToFloatND, ws: float | onp.ToFloat1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: onp.ToFloatND, ws: float | onp.ToFloat1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, onp.Array1D[np.float64]]: ...
 
 #
 @overload
 def cheb2ord(
-    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.float64]: ...
 @overload
 def cheb2ord(
-    wp: float, ws: onp.ToJustLongDouble1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: onp.ToJustLongDouble1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.longdouble]: ...
 @overload  # N-d longdouble gets downcast to float64 for some reason
 def cheb2ord(
-    wp: onp.ToFloatND, ws: float | onp.ToFloat1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: onp.ToFloatND, ws: float | onp.ToFloat1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, onp.Array1D[np.float64]]: ...
 
 # unlike the order `*ord` functions, `ellipord` does not support `longdouble` input
 @overload
 def ellipord(
-    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: float, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: onp.ToBool = False, fs: float | None = None
 ) -> tuple[int, np.float64]: ...
 @overload
 def ellipord(
-    wp: onp.ToFloatND, ws: float | onp.ToFloat64_1D, gpass: float, gstop: float, analog: bool = False, fs: float | None = None
+    wp: onp.ToFloatND,
+    ws: float | onp.ToFloat64_1D,
+    gpass: float,
+    gstop: float,
+    analog: onp.ToBool = False,
+    fs: float | None = None,
 ) -> tuple[int, onp.Array1D[np.float64]]: ...
 
 #
 @overload
-def buttap(N: int, *, xp: None = None, device: None = None) -> tuple[_Float1D, _Complex1D, L[1]]: ...
+def buttap(N: int, *, xp: None = None, device: None = None) -> tuple[_Float1D, _Complex1D, float]: ...
 @overload
-def buttap(N: int, *, xp: ModuleType, device: object = None) -> tuple[Incomplete, Incomplete, L[1]]: ...
+def buttap(N: int, *, xp: ModuleType, device: object = None) -> tuple[Incomplete, Incomplete, float]: ...
 
 #
 @overload

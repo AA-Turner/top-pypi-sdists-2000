@@ -10,6 +10,7 @@ import pytest
 
 from smbprotocol import Dialects
 from smbprotocol.connection import (
+    MAX_SYMLINK_DEPTH,
     Ciphers,
     Connection,
     HashAlgorithms,
@@ -31,13 +32,24 @@ from smbprotocol.connection import (
 )
 from smbprotocol.exceptions import (
     NtStatus,
+    SMB2ErrorContextResponse,
     SMB2ErrorResponse,
+    SMB2SymbolicLinkErrorResponse,
     SMBConnectionClosed,
     SMBException,
+    SMBLinkRedirectionError,
+    SMBSymlinkLoopError,
     StoppedOnSymlink,
+    SymbolicLinkErrorFlags,
 )
-from smbprotocol.header import Smb2Flags, SMB2HeaderResponse
+from smbprotocol.header import (
+    Commands,
+    Smb2Flags,
+    SMB2HeaderRequest,
+    SMB2HeaderResponse,
+)
 from smbprotocol.ioctl import SMB2IOCTLRequest
+from smbprotocol.open import SMB2CloseRequest, SMB2CreateRequest
 from smbprotocol.session import Session
 from smbprotocol.tree import TreeConnect
 
@@ -1380,3 +1392,340 @@ class TestConnection:
             connection.receive(request)
 
         assert len(connection.outstanding_requests) == 0
+
+    @staticmethod
+    def _setup_symlink_chain(monkeypatch, links, start="link0", related=False):
+        """Sets up a connection where opening a path returns STATUS_STOPPED_ON_SYMLINK while links(path) returns a
+        target. Targets starting with \\??\\ are sent as absolute links, otherwise relative. When related is True
+        each create is compounded with a close request. Returns the connection, the initial requests, and a list of
+        the paths opened by the redirected requests."""
+        connection = Connection(uuid.uuid4(), "server", 445)
+        connection.dialect = Dialects.SMB_3_1_1
+        monkeypatch.setattr(connection, "_check_worker_running", lambda: None)
+
+        session = Session(connection, "user", "pass")
+        session.session_id = 1
+        connection.session_table[1] = session
+
+        tree = TreeConnect(session, r"\\server\share")
+        tree.tree_connect_id = 1
+        session.tree_connect_table[1] = tree
+
+        opened = []
+
+        def make_request(msg_id, path):
+            create = SMB2CreateRequest()
+            create["buffer_path"] = path.encode("utf-16-le")
+            hdr = SMB2HeaderRequest()
+            hdr["message_id"] = msg_id
+            hdr["command"] = Commands.SMB2_CREATE
+            hdr["tree_id"] = 1
+            hdr["data"] = create.pack()
+            req = Request(hdr, SMB2CreateRequest, connection, session_id=1)
+            connection.outstanding_requests[msg_id] = req
+
+            resp = SMB2HeaderResponse()
+            resp["message_id"] = msg_id
+            target = links(path)
+            if target is not None:
+                sym = SMB2SymbolicLinkErrorResponse()
+                if target.startswith("\\??\\"):
+                    sym["flags"] = SymbolicLinkErrorFlags.SYMLINK_FLAG_ABSOLUTE
+                else:
+                    sym["flags"] = SymbolicLinkErrorFlags.SYMLINK_FLAG_RELATIVE
+                sym.set_name(target, target)
+                ctx = SMB2ErrorContextResponse()
+                ctx["error_context_data"] = sym
+                err = SMB2ErrorResponse()
+                err["error_data"] = [ctx]
+                resp["status"] = NtStatus.STATUS_STOPPED_ON_SYMLINK
+                resp["data"] = err.pack()
+            else:
+                resp["status"] = NtStatus.STATUS_SUCCESS
+                resp["data"] = b""
+
+            req.response = resp
+            req.response_event.set()
+            requests = [req]
+
+            if related:
+                related_id = msg_id + 1000
+                close_hdr = SMB2HeaderRequest()
+                close_hdr["message_id"] = related_id
+                close_hdr["command"] = Commands.SMB2_CLOSE
+                close_hdr["tree_id"] = 1
+                close = SMB2CloseRequest()
+                close["file_id"] = b"\xff" * 16
+                close_hdr["data"] = close.pack()
+                close_req = Request(close_hdr, SMB2CloseRequest, connection, session_id=1)
+                connection.outstanding_requests[related_id] = close_req
+                req.related_ids = [related_id]
+
+                close_resp = SMB2HeaderResponse()
+                close_resp["message_id"] = related_id
+                # A related request fails with the same status and error data as the create it follows.
+                close_resp["status"] = resp["status"].get_value()
+                close_resp["data"] = resp["data"].get_value()
+                close_req.response = close_resp
+                close_req.response_event.set()
+                requests.append(close_req)
+
+            return requests
+
+        def fake_send_compound(msgs, sid, tid, related=False):
+            path = msgs[0]["buffer_path"].get_value().decode("utf-16-le")
+            opened.append(path)
+            return make_request(len(opened), path)
+
+        monkeypatch.setattr(connection, "send_compound", fake_send_compound)
+        return connection, make_request(0, start), opened
+
+    def test_stopped_on_symlink_within_max_depth(self, monkeypatch):
+        links = {"link0": "link1", "link1": "link2", "link2": "link3"}
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, links.get)
+
+        response = connection.receive(request)
+
+        assert response["status"].get_value() == NtStatus.STATUS_SUCCESS
+        assert opened == ["link1", "link2", "link3"]
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_exceeds_max_depth(self, monkeypatch):
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, lambda p: f"link{int(p[4:]) + 1}")
+
+        with pytest.raises(
+            SMBSymlinkLoopError,
+            match=f"Exceeded maximum symlink redirection depth of {MAX_SYMLINK_DEPTH}",
+        ):
+            connection.receive(request)
+
+        assert len(opened) == MAX_SYMLINK_DEPTH
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_self_loop(self, monkeypatch):
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, {"link0": "link0"}.get)
+
+        with pytest.raises(SMBSymlinkLoopError, match="Symlink loop detected") as exc:
+            connection.receive(request)
+
+        assert opened == []
+        assert isinstance(exc.value, SMBLinkRedirectionError)
+        assert str(exc.value) == "Symlink loop detected: '\\\\server\\share\\link0' -> '\\\\server\\share\\link0'"
+        assert exc.value.path == "\\\\server\\share\\link0"
+        assert exc.value.target == "\\\\server\\share\\link0"
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_loop(self, monkeypatch):
+        links = {"link0": "link1", "link1": "link2", "link2": "link1"}
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, links.get)
+
+        with pytest.raises(SMBSymlinkLoopError, match="Symlink loop detected") as exc:
+            connection.receive(request)
+
+        assert opened == ["link1", "link2"]
+        assert exc.value.path == "\\\\server\\share\\link2"
+        assert exc.value.target == "\\\\server\\share\\link1"
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_case_is_not_a_loop(self, monkeypatch):
+        # Paths are compared case sensitively so a different case is followed rather than treated as a loop.
+        links = {"link0": "LINK0"}
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, links.get)
+
+        response = connection.receive(request)
+
+        assert response["status"].get_value() == NtStatus.STATUS_SUCCESS
+        assert opened == ["LINK0"]
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_unresolvable_target_mid_chain(self, monkeypatch):
+        links = {"link0": "link1", "link1": "\\??\\C:\\local"}
+        connection, (request,), opened = self._setup_symlink_chain(monkeypatch, links.get)
+
+        with pytest.raises(SMBLinkRedirectionError, match="Cannot resolve link targets that point to a local path"):
+            connection.receive(request)
+
+        assert opened == ["link1"]
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_with_related_request(self, monkeypatch):
+        links = {"link0": "link1", "link1": "link2"}
+        connection, (request, close), opened = self._setup_symlink_chain(monkeypatch, links.get, related=True)
+
+        response = connection.receive(request)
+
+        assert response["status"].get_value() == NtStatus.STATUS_SUCCESS
+        assert opened == ["link1", "link2"]
+
+        # The caller's requests now point to the last compound sent, only the final close is still outstanding.
+        assert request.message["message_id"].get_value() == 2
+        assert close.message["message_id"].get_value() == 1002
+        assert list(connection.outstanding_requests) == [1002]
+
+        close_response = connection.receive(close)
+        assert close_response["status"].get_value() == NtStatus.STATUS_SUCCESS
+        assert len(connection.outstanding_requests) == 0
+
+    def test_stopped_on_symlink_loop_with_related_request(self, monkeypatch):
+        links = {"link0": "link1", "link1": "link0"}
+        connection, (request, close), opened = self._setup_symlink_chain(monkeypatch, links.get, related=True)
+
+        with pytest.raises(SMBSymlinkLoopError, match="Symlink loop detected"):
+            connection.receive(request)
+
+        assert opened == ["link1"]
+        assert request.message["message_id"].get_value() == 1
+        assert close.message["message_id"].get_value() == 1001
+        assert len(connection.outstanding_requests) == 0
+
+        # The close also failed with STATUS_STOPPED_ON_SYMLINK but only a create can be redirected.
+        with pytest.raises(StoppedOnSymlink):
+            connection.receive(close)
+
+        assert len(connection.outstanding_requests) == 0
+
+
+class TestResponseProtection:
+    """Responses must be protected as required by the session, regardless of what the response header claims."""
+
+    SESSION_ID = 1
+    MESSAGE_ID = 5
+    SIGNING_KEY = b"\x01" * 16
+
+    def _connection(self, mocker, signing_required=True):
+        connection = Connection(uuid.uuid4(), "server", 445, True)
+        connection.dialect = Dialects.SMB_2_1_0
+        connection.supports_multi_credit = True
+        connection.disconnect = mocker.MagicMock()
+
+        session = mocker.MagicMock()
+        session.session_id = self.SESSION_ID
+        session.signing_required = signing_required
+        session.signing_key = self.SIGNING_KEY
+        session.encrypt_data = False
+        connection.session_table[self.SESSION_ID] = session
+
+        return connection
+
+    def _request(self, connection, command=Commands.SMB2_READ, signed=False, encrypted=False):
+        header = SMB2HeaderRequest()
+        header["command"] = command
+        header["message_id"] = self.MESSAGE_ID
+        header["session_id"] = self.SESSION_ID
+        request = Request(header, SMB2Echo, connection, session_id=self.SESSION_ID)
+        request.signed = signed
+        request.encrypted = encrypted
+        connection.outstanding_requests[self.MESSAGE_ID] = request
+        return request
+
+    def _response(self, connection, command=Commands.SMB2_READ, status=0, sign=False, data=b"FORGED"):
+        header = SMB2HeaderResponse()
+        header["command"] = command
+        header["status"] = status
+        header["message_id"] = self.MESSAGE_ID
+        header["session_id"] = self.SESSION_ID
+        header["flags"].set_flag(Smb2Flags.SMB2_FLAGS_SERVER_TO_REDIR)
+        header["data"] = data
+        if sign:
+            header["flags"].set_flag(Smb2Flags.SMB2_FLAGS_SIGNED)
+
+        b_header = header.pack()
+        if sign:
+            signature = connection._generate_signature(b_header, self.SIGNING_KEY, self.MESSAGE_ID, True, command)
+            b_header = b_header[:48] + signature + b_header[64:]
+
+        return b_header
+
+    def _process(self, mocker, connection, b_msg):
+        connection.transport = mocker.MagicMock()
+        connection.transport.recv.side_effect = (b_msg, b"")
+        connection._process_message_thread()
+
+    def test_signed_response_accepted(self, mocker):
+        connection = self._connection(mocker)
+        request = self._request(connection)
+        self._process(mocker, connection, self._response(connection, sign=True))
+
+        assert connection._t_exc is None
+        assert request.response["data"].get_value() == b"FORGED"
+
+    def test_unsigned_response_rejected_when_signing_required(self, mocker):
+        connection = self._connection(mocker)
+        request = self._request(connection)
+        self._process(mocker, connection, self._response(connection))
+
+        assert isinstance(connection._t_exc, SMBException)
+        assert "signature could not be verified" in str(connection._t_exc)
+        assert request.response is None
+        assert connection.disconnect.call_count == 1
+
+    def test_unsigned_response_accepted_when_signing_not_required(self, mocker):
+        connection = self._connection(mocker, signing_required=False)
+        request = self._request(connection)
+        self._process(mocker, connection, self._response(connection))
+
+        assert connection._t_exc is None
+        assert request.response is not None
+
+    def test_unsigned_response_to_signed_request_rejected(self, mocker):
+        # Requests like FSCTL_VALIDATE_NEGOTIATE_INFO are signed even if the session does not require signing.
+        connection = self._connection(mocker, signing_required=False)
+        request = self._request(connection, command=Commands.SMB2_IOCTL, signed=True)
+        self._process(mocker, connection, self._response(connection, command=Commands.SMB2_IOCTL))
+
+        assert isinstance(connection._t_exc, SMBException)
+        assert "signature could not be verified" in str(connection._t_exc)
+        assert request.response is None
+
+    def test_signed_response_to_signed_request_accepted(self, mocker):
+        connection = self._connection(mocker, signing_required=False)
+        request = self._request(connection, command=Commands.SMB2_IOCTL, signed=True)
+        self._process(mocker, connection, self._response(connection, command=Commands.SMB2_IOCTL, sign=True))
+
+        assert connection._t_exc is None
+        assert request.response is not None
+
+    def test_verify_signature_direct_unsigned_rejected(self, mocker):
+        # The decision lives in verify_signature so it applies to direct callers, not just the receive thread.
+        connection = self._connection(mocker)
+        self._request(connection)
+        header = SMB2HeaderResponse()
+        header.unpack(self._response(connection))
+
+        with pytest.raises(SMBException, match="signature could not be verified"):
+            connection.verify_signature(header, self.SESSION_ID)
+
+    def test_unsigned_interim_response_accepted(self, mocker):
+        connection = self._connection(mocker)
+        request = self._request(connection)
+        self._process(mocker, connection, self._response(connection, status=NtStatus.STATUS_PENDING))
+
+        assert connection._t_exc is None
+        assert request.response["status"].get_value() == NtStatus.STATUS_PENDING
+
+    def test_response_command_mismatch_rejected(self, mocker):
+        # A tampered READ response relabelled as SESSION_SETUP to skip signature verification.
+        connection = self._connection(mocker)
+        request = self._request(connection)
+        self._process(mocker, connection, self._response(connection, command=Commands.SMB2_SESSION_SETUP))
+
+        assert isinstance(connection._t_exc, SMBException)
+        assert "Received response with command" in str(connection._t_exc)
+        assert request.response is None
+
+    def test_unencrypted_response_to_encrypted_request_rejected(self, mocker):
+        connection = self._connection(mocker, signing_required=False)
+        request = self._request(connection, encrypted=True)
+        self._process(mocker, connection, self._response(connection))
+
+        assert isinstance(connection._t_exc, SMBException)
+        assert "Received unencrypted response for encrypted request" in str(connection._t_exc)
+        assert request.response is None
+
+    def test_unencrypted_response_to_encrypted_request_rejected_even_if_signed(self, mocker):
+        connection = self._connection(mocker, signing_required=False)
+        request = self._request(connection, encrypted=True)
+        self._process(mocker, connection, self._response(connection, sign=True))
+
+        assert isinstance(connection._t_exc, SMBException)
+        assert request.response is None

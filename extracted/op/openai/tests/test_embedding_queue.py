@@ -17,7 +17,7 @@ from tests import respx2
 from openai import AsyncOpenAI, OpenAIError, APIStatusError, CallFinishedEvent
 from openai.auth import azure_managed_identity_token_provider
 from openai._exceptions import SubjectTokenProviderError
-from examples.embedding_queue import Job, Scope, Budget, Result, Profile, QueueRunner, batches, duration
+from examples.embedding_queue import Job, Scope, Budget, Result, Profile, QueueRunner, batches, duration, prepare_jobs
 
 ORG = Scope("organization", "org-a")
 PAYER = Scope("payer", "payer-a", ORG.name)
@@ -443,6 +443,80 @@ async def test_exact_billing_cause_and_trusted_stop(code: str, stop: str, attemp
         assert isinstance(result.error, APIStatusError) and result.error.status_code == 429
 
 
+@pytest.mark.usefixtures("advance_time")
+@pytest.mark.parametrize("veto,wait", [("false", True), (" FALSE ", False), ("true, false", True)])
+async def test_vetoed_throttle_shares_only_a_server_wait(
+    monkeypatch: pytest.MonkeyPatch, veto: str, wait: bool
+) -> None:
+    monkeypatch.setattr("examples.embedding_queue.random.uniform", lambda _a, _b: 0.009)
+    sends: list[tuple[int, float]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        number = json.loads(request.content)["input"][0][0]
+        sends.append((number, asyncio.get_running_loop().time()))
+        if number == 1:
+            headers = {"x-should-retry": veto}
+            if wait:
+                headers["x-ratelimit-reset-project-tokens"] = "300ms"
+            return response(429, **headers)
+        return response()
+
+    async with client(handler) as sdk:
+        runner = QueueRunner("synthetic")
+        results = await runner.run([job(sdk, "1"), job(sdk, "2")], workers=1)
+
+    first, peer = results["1"], results["2"]
+    assert [number for number, _ in sends] == [1, 2]
+    if wait:
+        assert sends[1][1] >= sends[0][1] + 0.309
+    else:
+        assert sends[1][1] == sends[0][1]
+    assert first.state == "failed" and first.attempts == 1 and isinstance(first.error, APIStatusError)
+    assert peer.state == "completed" and peer.output and peer.output.data[0].embedding == [0.5]
+    assert not runner.paused
+
+
+@pytest.mark.parametrize("conflict", ["data", "usage", "quota", "late"])
+async def test_conflicting_throttle_stays_unknown_and_a_peer_recovers(conflict: str) -> None:
+    kind = "insufficient_quota" if conflict == "quota" else "tokens"
+    body: dict[str, object] = {"error": {"code": "rate_limit_exceeded", "type": kind}}
+    if conflict in ("data", "late"):
+        body["data"] = [embedding(0)]
+    if conflict == "usage":
+        body["usage"] = {}
+    sends: Counter[int] = Counter()
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        number = json.loads(request.content)["input"][0][0]
+        sends[number] += 1
+        if number == 1 and sends[number] == 1:
+            if conflict == "late":
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.Event().wait()
+            hints = {"x-request-id": "req_demo", "x-should-retry": "true", "retry-after-ms": "1"}
+            if conflict == "usage":
+                hints["retry-after-ms"] = "90000"
+            return httpx2.Response(429, headers=hints, json=body)
+        if number == 2 and sends[number] == 1:
+            return httpx2.Response(
+                429,
+                headers={"retry-after-ms": "1"},
+                json={"error": {"code": "rate_limit_exceeded", "type": "requests"}, "data": None, "usage": None},
+            )
+        return response()
+
+    async with client(handler) as sdk:
+        runner = QueueRunner("synthetic", deadline=0.2 if conflict == "late" else 2)
+        results = await runner.run([job(sdk, "1"), job(sdk, "2")], workers=1)
+
+    first, peer = results["1"], results["2"]
+    assert sends == {1: 1, 2: 2}
+    assert first.state == "unknown" and first.attempts == 1 and isinstance(first.error, APIStatusError)
+    assert first.error.request_id == "req_demo" and first.error.response.json() == body
+    assert peer.state == "completed" and peer.output and peer.output.data[0].embedding == [0.5]
+    assert not runner.paused
+
+
 @pytest.mark.parametrize("status,code", [(429, "flex_unavailable"), (503, "server_is_overloaded")])
 async def test_capacity_recovers_without_duplicate_completed_jobs(status: int, code: str) -> None:
     sends: Counter[int] = Counter()
@@ -475,6 +549,35 @@ async def test_hint_longer_than_deadline_retains_original_error(headers: dict[st
         assert sends == result.attempts == 1
         assert result.state == "failed"
         assert isinstance(result.error, APIStatusError) and result.error.status_code == 429
+
+
+@pytest.mark.usefixtures("advance_time")
+@pytest.mark.parametrize("header", ["retry-after", "retry-after-ms", "x-ratelimit-reset-tokens"])
+@pytest.mark.parametrize("long_wait", [True, False], ids=["decimal", "exponent"])
+async def test_large_delay_hints_pace_the_pool(header: str, long_wait: bool) -> None:
+    sends: list[tuple[int, float]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        number = json.loads(request.content)["input"][0][0]
+        sends.append((number, asyncio.get_running_loop().time()))
+        if len(sends) == 2:
+            return response(429, **{header: "9" * 400 if long_wait else "1e300", "x-ratelimit-reset-requests": "200ms"})
+        return response()
+
+    async with client(handler) as sdk:
+        jobs = [job(sdk, name) for name in ("1", "2", "3")]
+        results = await QueueRunner("synthetic", deadline=2).run(jobs, workers=1)
+
+    assert sends[:2] == [(1, 0), (2, 0)]
+    if long_wait:
+        assert len(sends) == 2 and results["3"].attempts == 0
+        error = results["2"].error
+        assert isinstance(error, APIStatusError) and error.status_code == 429
+    else:
+        assert sorted(sends[2:]) == [(2, 0.2), (3, 0.2)]
+    for name in ["1"] if long_wait else ["1", "2", "3"]:
+        result = results[name]
+        assert result.state == "completed" and result.output and result.output.data[0].embedding == [0.5]
 
 
 @pytest.mark.parametrize("request_limit,token_limit", [(1, 100), (10, 2)])
@@ -658,6 +761,42 @@ def test_split_between_inputs_without_mutation() -> None:
         batches([[1, 2, 3, 4]], 3)
 
 
+async def test_independent_jobs_keep_all_vectors_when_one_input_cannot_fit() -> None:
+    sends: list[list[list[int]]] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        inputs = json.loads(request.content)["input"]
+        sends.append(inputs)
+        data = [{**embedding(i), "embedding": [float(tokens[0])]} for i, tokens in enumerate(inputs)]
+        return httpx2.Response(200, json={**response().json(), "data": data[::-1]})
+
+    async with client(reply) as sdk:
+        runner = QueueRunner("synthetic", token_limit=3, window=0.05)
+        profile = Profile(sdk, ORG.name, PROJECT.name, "key-a")
+        batch = Job("a", [[1, 1], [2], [3, 3], [8, 8]], profile, "pool-a")
+        peer = Job("a/1", [[4]], profile, "other")
+        # Even the inputs that fit must wait for correction of this draft.
+        too_large = Job("a/2", [[5, 5, 5], [6], [7] * 4], profile, "pool-a")
+        parts, blocked = prepare_jobs([batch, too_large, peer], runner.token_limit)
+        assert prepare_jobs([peer, too_large, batch], runner.token_limit) == (parts, blocked)
+        assert list(blocked) == ["a/2"] and "individual input" in blocked["a/2"]
+        assert too_large.inputs == [[5, 5, 5], [6], [7] * 4]
+
+        jobs = [part for group in parts.values() for part in group]
+        results = await runner.run(jobs)
+        assert "a/2" not in results
+        assert sorted(sends) == [[[1, 1], [2]], [[3, 3]], [[4]], [[8, 8]]]
+        received: dict[str, list[list[float]]] = {}
+        for name, group in parts.items():
+            received[name] = []
+            for part in group:
+                result = results[part.name]
+                assert result.state == "completed" and result.output is not None
+                rows = sorted(result.output.data, key=lambda row: row.index)
+                received[name].extend(row.embedding for row in rows)
+        assert received == {"a": [[1.0], [2.0], [3.0], [8.0]], "a/1": [[4.0]]}
+
+
 async def test_key_pause_leaves_other_keys_in_same_project_running() -> None:
     denied_key = Scope("key", "key-a")
     other_key = Scope("key", "key-b")
@@ -764,8 +903,9 @@ async def test_malformed_millisecond_hint_does_not_override_seconds(malformed: s
 @pytest.mark.parametrize(
     "code,path",
     [
+        ("billing_not_active", "https://help.openai.com/en/articles/6614161-how-can-i-contact-support"),
         (
-            "billing_not_active",
+            "credit_balance_exhausted",
             "https://developers.openai.com/api/docs/guides/rate-limits#handle-a-429-after-sdk-retries",
         ),
         ("organization_usage_limit_exceeded", "/organization/limits"),
@@ -799,7 +939,9 @@ async def test_concurrent_billing_denials_emit_one_actionable_notice(
         for result in results.values():
             assert result.scope is not None
             if result.scope.kind == "payer":
-                assert "Confirm which organization pays for this project before selecting it" in notice
+                assert "Confirm which organization pays for this request" in notice
+                assert "funding source" in notice
+                assert ("review payment details" if code == "billing_not_active" else "add credits") in notice
             else:
                 assert f"Paused {result.scope.kind}" in notice
             assert result.scope.name not in notice
@@ -946,7 +1088,7 @@ async def test_resume_waits_for_matching_sends_and_fresh_denials_still_pause(
         assert (await runner.run([job(sdk, "5")]))["5"].scope == ORG
         assert (await runner.run([job(sdk, "6")]))["6"].attempts == 0
         assert sorted(sends) == [1, 2, 3, 4, 5]
-        assert capsys.readouterr().out.rstrip().endswith("/organization/limits")
+        assert capsys.readouterr().out.rstrip().endswith("/guides/spend-limits")
 
 
 @pytest.mark.parametrize("cancel", [True, False], ids=["cancel", "disconnect"])

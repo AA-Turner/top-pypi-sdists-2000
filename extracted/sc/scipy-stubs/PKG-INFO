@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: scipy-stubs
-Version: 1.18.1.1
+Version: 1.18.1.2
 Summary: The official type stubs for SciPy
 Keywords: scipy,typing,stubs,type-stubs,type-hints,type-checking,static-typing,shape-typing,pep561
 Author: Joren Hammudoglu
@@ -18,7 +18,7 @@ Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
 Classifier: Typing :: Stubs Only
-Requires-Dist: optype[numpy]>=0.15.0,<0.20
+Requires-Dist: optype[numpy]>=0.19.0,<0.22
 Requires-Dist: scipy>=1.18.1,<1.19 ; extra == 'scipy'
 Maintainer: Joren Hammudoglu, SciPy Developers
 Maintainer-email: Joren Hammudoglu <jhammudoglu@gmail.com>, SciPy Developers <scipy-dev@python.org>
@@ -150,8 +150,9 @@ The speed gap exists mainly because `scipy-stubs` doesn’t require compilation 
 - [Mypy](https://github.com/python/mypy),
 - [Pyright](https://github.com/microsoft/pyright) (a.k.a. Pylance),
 - [BasedPyright](https://github.com/detachhead/basedpyright),
-- [Pyrefly](https://github.com/facebook/pyrefly), and
-- [ty](https://github.com/astral-sh/ty) (currently in beta, so it may not always work as expected).
+- [basedpython](https://github.com/kotlinisland/basedpython) (currently in beta),
+- [Pyrefly](https://github.com/facebook/pyrefly),
+- [ty](https://github.com/astral-sh/ty), and
 - [Zuban](https://github.com/zubanls/zuban) (currently in beta, so it may not always work as expected).
 
 ### Q: Do I need to change my existing code?
@@ -360,6 +361,7 @@ See the [CONTRIBUTING.md](https://github.com/scipy/scipy-stubs/blob/master/CONTR
 [Agents](https://github.com/livekit/agents) |
 [AkkudoktorEOS](https://github.com/Akkudoktor-EOS/EOS) |
 Apache Spark ([PySpark](https://github.com/apache/spark)) |
+[arch](https://github.com/bashtage/arch) |
 [Arkouda](https://github.com/Bears-R-Us/arkouda) |
 [Artisan](https://github.com/artisan-roaster-scope/artisan) |
 [Arviz](https://github.com/arviz-devs/arviz) |
@@ -403,6 +405,7 @@ Mozilla ([mozanalysis](https://github.com/mozilla/mozanalysis)) |
 [Namer](https://github.com/ThePornDatabase/namer) |
 [NeuroGym](https://github.com/neurogym/neurogym) |
 [Numba](https://github.com/numba/numba) |
+[nunif](https://github.com/nagadomi/nunif) |
 [Optuna](https://github.com/optuna/optuna) |
 [pandapower](https://github.com/e2nIEE/pandapower) |
 Pandas ([pandas](https://github.com/pandas-dev/pandas),

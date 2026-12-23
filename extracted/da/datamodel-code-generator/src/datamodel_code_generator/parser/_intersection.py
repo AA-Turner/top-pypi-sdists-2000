@@ -63,6 +63,7 @@ from warnings import warn
 from typing_extensions import Sentinel
 
 from datamodel_code_generator._json_schema import (
+    ANNOTATION_KEYWORDS,
     MODELED_SCHEMA_MAPS,
     SEQUENCE_SCHEMA_SHAPES,
     SINGLE_SCHEMA_SHAPES,
@@ -121,14 +122,7 @@ INTERSECTED_KEYWORDS: Final = _BOUNDS.union((
     "nullable",
 ))
 SCALAR_ITEM_KEYWORDS: Final = frozenset({
-    "title",
-    "description",
-    "examples",
-    "default",
-    "deprecated",
-    "readOnly",
-    "writeOnly",
-    "$comment",
+    *(ANNOTATION_KEYWORDS - {"example"}),
     "type",
     "enum",
     "const",
@@ -273,6 +267,24 @@ LEGACY_ROWS: Final[Mapping[str, Mapping[str, str]]] = {
         "legacy-all-of-base64-reference-layered": (
             "a length or `pattern` an allOf site adds to a `$ref` to base64 text is written beside the reference, "
             "checked on the decoded value"
+        ),
+    },
+    "keep_allof_member_annotations": {
+        "legacy-all-of-member-annotations-dropped": (
+            "an allOf member that writes only annotations is not read where the allOf is read as its one member or as "
+            "a reference: its `description`, `default`, `examples`, `example`, `deprecated`, `readOnly` and "
+            "`writeOnly` are dropped"
+        ),
+    },
+    "read_allof_sites_by_their_schema": {
+        "legacy-all-of-site-read-by-position": (
+            "an allOf site is typed by the gate of its position: an allOf of values at a property takes the rules of "
+            "the property and drops the annotations of its members, an allOf of enum parts at a definition is a model "
+            "without fields, and a `$ref` to a union at a definition is distributed over its branches"
+        ),
+        "legacy-one-member-extras-replaced": (
+            "where a combinator is read as its one member, a keyword of the member without a field of its own "
+            "(`const`, `deprecated`) is dropped beside an annotation such as `description`"
         ),
     },
 }

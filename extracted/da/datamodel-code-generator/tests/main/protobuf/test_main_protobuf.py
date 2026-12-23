@@ -28,7 +28,7 @@ from tests.main.conftest import (
     assert_input_file_type,
     run_generate_and_assert,
     run_generate_file_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -36,11 +36,11 @@ if TYPE_CHECKING:
 
 
 def test_main_protobuf_complex_proto3(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "complex_proto3.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--use-field-description"],
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "complex_proto3.proto",
+        "protobuf",
+        ["--use-field-description"],
         importable_module_name="generated_protobuf",
         importable_module_attribute="ExampleShopV1Order",
     )
@@ -58,11 +58,11 @@ def test_main_protobuf_output_model_types(
     msgspec takes no int bound beyond the 64-bit range, so its uint64 and fixed64 fields go without their upper bound
     and decode.
     """
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "complex_proto3.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=[
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "complex_proto3.proto",
+        "protobuf",
+        [
             *BACKEND_GOLDEN_TARGET_ARGS,
             "--output-model-type",
             output_model_type,
@@ -98,9 +98,9 @@ def test_main_protobuf_output_model_types(
 
 
 def test_main_protobuf_infer_input_file_type(capsys: pytest.CaptureFixture[str], output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto3_optional.proto",
-        output_path=output_file,
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "proto3_optional.proto",
         capsys=capsys,
         expected_stderr=(
             "The input file type was determined to be: protobuf\n"
@@ -111,29 +111,15 @@ def test_main_protobuf_infer_input_file_type(capsys: pytest.CaptureFixture[str],
 
 
 def test_main_protobuf_proto2_schema_version(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto2.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "proto2"],
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "proto2.proto", "protobuf", ["--schema-version", "proto2"])
 
 
 def test_main_protobuf_proto3_optional_schema_version(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto3_optional.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "proto3"],
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "proto3_optional.proto", "protobuf", ["--schema-version", "proto3"])
 
 
 def test_main_protobuf_well_known_wrappers(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "well_known_wrappers.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "well_known_wrappers.proto", "protobuf")
 
 
 def _mutate_first_any_of_schema(value: object) -> None:
@@ -190,29 +176,24 @@ def test_protobuf_parser_renders_non_finite_defaults() -> None:
 
 
 def test_main_protobuf_spec_proto3(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "spec_proto3.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "proto3", "--use-field-description"],
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "spec_proto3.proto",
+        "protobuf",
+        ["--schema-version", "proto3", "--use-field-description"],
     )
 
 
 def test_main_protobuf_spec_proto2(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "spec_proto2.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "proto2"],
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "spec_proto2.proto", "protobuf", ["--schema-version", "proto2"])
 
 
 def test_main_protobuf_custom_template_non_finite_raw(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "spec_proto2.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=[
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "spec_proto2.proto",
+        "protobuf",
+        [
             "--schema-version",
             "proto2",
             "--custom-template-dir",
@@ -223,19 +204,11 @@ def test_main_protobuf_custom_template_non_finite_raw(output_file: Path) -> None
 
 
 def test_main_protobuf_edition_2023_schema_version(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "edition_2023.proto",
-        output_path=output_file,
-        extra_args=["--schema-version", "2023"],
-    )
+    run_main_case(output_file, PROTOBUF_DATA_PATH / "edition_2023.proto", None, ["--schema-version", "2023"])
 
 
 def test_generate_api_protobuf(output_file: Path) -> None:
-    run_generate_file_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "complex_proto3.proto",
-        output_path=output_file,
-        input_file_type=InputFileType.Protobuf,
-    )
+    run_generate_file_and_assert(PROTOBUF_DATA_PATH / "complex_proto3.proto", output_file, InputFileType.Protobuf)
 
 
 def test_generate_api_protobuf_returns_code() -> None:
@@ -287,12 +260,12 @@ def test_infer_input_file_type_from_message_declaration() -> None:
 
 
 def test_main_protobuf_directory_output_importable(output_dir: Path) -> None:
-    run_main_and_assert(
+    run_main_case(
+        output_dir,
+        PROTOBUF_DATA_PATH,
+        "protobuf",
+        ["--module-split-mode", "single"],
         varies_with=("black-before-24",),
-        input_path=PROTOBUF_DATA_PATH,
-        output_path=output_dir,
-        input_file_type="protobuf",
-        extra_args=["--module-split-mode", "single"],
         force_exec_validation=True,
         importable_module_name="generated_protobuf",
         importable_module_file="__init__.py",
@@ -303,10 +276,10 @@ def test_main_protobuf_parse_error(capsys: pytest.CaptureFixture[str], tmp_path:
     input_path = tmp_path / "invalid.proto"
     input_path.write_text('syntax = "proto3";\nmessage Broken { string id = 1\n', encoding="utf-8")
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="protobuf",
+    run_main_case(
+        output_file,
+        input_path,
+        "protobuf",
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains="Invalid Protocol Buffers schema: invalid.proto:3:1: Expected",
@@ -335,11 +308,11 @@ def test_protobuf_weak_import_cannot_escape_temporary_directory(
 
 
 def test_main_protobuf_invalid_schema_version(capsys: pytest.CaptureFixture[str], output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto3_optional.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "draft-07"],
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "proto3_optional.proto",
+        "protobuf",
+        ["--schema-version", "draft-07"],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains="Invalid Protobuf version",
@@ -349,9 +322,9 @@ def test_main_protobuf_invalid_schema_version(capsys: pytest.CaptureFixture[str]
 
 def test_generate_api_protobuf_strict_schema_version_warning(output_file: Path) -> None:
     run_generate_file_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto3_optional.proto",
-        output_path=output_file,
-        input_file_type=InputFileType.Protobuf,
+        PROTOBUF_DATA_PATH / "proto3_optional.proto",
+        output_file,
+        InputFileType.Protobuf,
         schema_version="proto2",
         schema_version_mode="strict",
         expected_warnings=["declares proto3"],
@@ -364,10 +337,10 @@ def test_main_protobuf_empty_directory_error(
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
 
-    run_main_and_assert(
-        input_path=empty_dir,
-        output_path=output_file,
-        input_file_type="protobuf",
+    run_main_case(
+        output_file,
+        empty_dir,
+        "protobuf",
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains="No .proto files found in input",
@@ -421,17 +394,17 @@ def test_referenced_standard_definition_order(name: str) -> None:
 def test_referenced_standard_generation(name: str, strict: bool, entrypoint: str, output_file: Path) -> None:
     path = DATA_PATH / "protobuf_referenced_standard" / f"{name}.proto"
     if entrypoint == "cli":
-        run_main_and_assert(
-            input_path=path,
-            output_path=output_file,
-            input_file_type="protobuf",
-            extra_args=["--disable-timestamp", "--use-field-description", *(["--strict-refs"] if strict else [])],
+        run_main_case(
+            output_file,
+            path,
+            "protobuf",
+            ["--disable-timestamp", "--use-field-description", *(["--strict-refs"] if strict else [])],
         )
     else:
         run_generate_file_and_assert(
-            input_path=path,
-            output_path=output_file,
-            input_file_type=InputFileType.Protobuf,
+            path,
+            output_file,
+            InputFileType.Protobuf,
             strict_refs=strict,
             disable_timestamp=True,
             use_field_description=True,
@@ -451,11 +424,11 @@ def test_referenced_standard_generation(name: str, strict: bool, entrypoint: str
 def test_nullvalue_enum_backends(backend: DataModelType, strict: bool, entrypoint: str, output_file: Path) -> None:
     path = DATA_PATH / "protobuf_referenced_standard/nullvalue.proto"
     if entrypoint == "cli":
-        run_main_and_assert(
-            input_path=path,
-            output_path=output_file,
-            input_file_type="protobuf",
-            extra_args=[
+        run_main_case(
+            output_file,
+            path,
+            "protobuf",
+            [
                 "--disable-timestamp",
                 "--output-model-type",
                 backend.value,
@@ -464,9 +437,9 @@ def test_nullvalue_enum_backends(backend: DataModelType, strict: bool, entrypoin
         )
     else:
         run_generate_file_and_assert(
-            input_path=path,
-            output_path=output_file,
-            input_file_type=InputFileType.Protobuf,
+            path,
+            output_file,
+            InputFileType.Protobuf,
             strict_refs=strict,
             output_model_type=backend,
             disable_timestamp=True,
@@ -514,10 +487,10 @@ def test_main_protobuf_enum_field_defaults_beside_ref(output_file: Path, extra_a
     The converter writes it beside the ``$ref`` to the enum, as a part of the field, so the option, which ignores the
     keywords beside a draft 7 ``$ref``, keeps ``status = 'LEGACY_ACTIVE'`` as without it.
     """
-    run_main_and_assert(
-        input_path=PROTOBUF_DATA_PATH / "proto2.proto",
-        output_path=output_file,
-        input_file_type="protobuf",
-        extra_args=["--schema-version", "proto2", *extra_args],
+    run_main_case(
+        output_file,
+        PROTOBUF_DATA_PATH / "proto2.proto",
+        "protobuf",
+        ["--schema-version", "proto2", *extra_args],
         force_exec_validation=True,
     )

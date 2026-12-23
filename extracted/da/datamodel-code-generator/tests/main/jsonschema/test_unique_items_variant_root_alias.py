@@ -36,15 +36,11 @@ def test_main_jsonschema_unique_items_variant_root_alias(
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"unique_items_variant_root_alias_{use_type_alias}",
-        model_name="VariantRootItemRequest",
+        "VariantRootItemRequest",
         valid_json='{"requestValues":[1,2],"extra":[1,2]}',
         invalid_json='{"requestValues":[1,2],"extra":[1,1]}',
         expected_error_type="value_error",

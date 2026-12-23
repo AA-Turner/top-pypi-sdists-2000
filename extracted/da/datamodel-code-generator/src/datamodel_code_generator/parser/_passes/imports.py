@@ -1114,10 +1114,12 @@ _MSGSPEC_KIND_ASIDES: Final[Mapping[str, str]] = {
     "array": "",
     "str": " (str and Literal str values count as one)",
     "number": "",
+    "int": "",
     "custom": "",
 }
 """The kinds of which a msgspec union holds one member, besides the Enums of ``_msgspec_enum_clashes``, with what
-counts as one member of the kind; a class msgspec has no decoder for (``custom``) it holds only beside None."""
+counts as one member of the kind; a class msgspec has no decoder for (``custom``) it holds only beside None. An int
+``Literal`` (``number``) and an int Enum (``int``) count beside ``float`` (``_msgspec_number_slots``)."""
 
 
 _MSGSPEC_READ_REFUSED_KINDS: Final = frozenset({"custom", "dict", "array"})
@@ -1216,22 +1218,26 @@ def _msgspec_member_slots(
         slot = "array", leaf.type_hint
     elif (counted := msgspec_str_like_leaf(leaf)) is not None:
         slot = "str", counted
-    number = _msgspec_number_slot(leaf)
-    return (*(() if slot is None else (slot,)), *(() if number is None else (number,)))
+    return (*(() if slot is None else (slot,)), *_msgspec_number_slots(leaf))
 
 
-def _msgspec_number_slot(leaf: DataType) -> tuple[str, object] | None:
-    """Return the number kind of an int ``Literal``, of ``float`` and of ``int``, which msgspec reads in a union.
+def _msgspec_number_slots(leaf: DataType) -> tuple[tuple[str, object], ...]:
+    """Return the number kinds of an int ``Literal``, an Enum of int values, ``float`` and ``int`` in a union.
 
-    msgspec sends every JSON integer to the int ``Literal`` member of a union that also holds ``float``, so an integer
-    that is not one of the values is refused although ``float`` admits it; a union that also holds ``int`` sends them
-    to ``int`` instead (``_msgspec_kind_clashes``).
+    msgspec sends every JSON integer to the int ``Literal`` (``number``) or the int Enum (``int``) of a union that also
+    holds ``float``, which counts for both, so an integer that is not one of the values is refused although ``float``
+    admits it; a union that also holds ``int`` sends them to ``int`` instead (``_msgspec_kind_clashes``). The bounds of
+    the ``float`` are not read, so one that admits no integer, such as a number between 0 and 1, counts too.
     """
+    if leaf.reference is not None and isinstance(source := leaf.reference.source, Enum):
+        return (("int", "int Enum"),) if _msgspec_enum_kinds(source) == {"int"} else ()
     if leaf.data_types or leaf.enum_member_literals:
-        return None
+        return ()
     if leaf.literals:
-        return ("number", "int Literal") if any(literal_value_kind(item) == "int" for item in leaf.literals) else None
-    return ("number", leaf.type) if leaf.type in {"float", "int"} else None
+        return (("number", "int Literal"),) if any(literal_value_kind(item) == "int" for item in leaf.literals) else ()
+    if leaf.type == "float":
+        return ("number", "float"), ("int", "float")
+    return (("number", "int"),) if leaf.type == "int" else ()
 
 
 def _msgspec_held_values(leaf: DataType) -> Iterator[Hashable]:
@@ -1285,11 +1291,12 @@ def _msgspec_kind_clashes(
     msgspec decodes a union only if it holds at most one dict-like member (``dict`` or Struct types), one array-like
     member (``list``, ``tuple``, ``set``) and one str-like member (``str``, an Enum of str values, ``bytes``, the dates,
     times, ``UUID`` and ``Decimal``). A kind of the ``enum_clashes`` that ``_msgspec_enum_clashes`` reports for the
-    union is left to them. An int ``Literal`` beside ``float`` loses the integers it does not list only where no ``int``
-    member takes them. A class msgspec has no decoder for (``custom``) it holds only beside None, so such a member
-    clashes with every other value the union holds (``_msgspec_held_values``). Where msgspec reads ``typing.Any``
-    (``_msgspec_read_union``), only a second member of a kind it refuses as it reads (``_MSGSPEC_READ_REFUSED_KINDS``)
-    before Any clashes. A member a union annotation types is named by the items it writes.
+    union is left to them. An int ``Literal`` or an int Enum beside ``float`` loses the integers it does not list only
+    where no ``int`` member takes them; msgspec refuses the Enum beside ``int`` (``_msgspec_enum_clashes``). A class
+    msgspec has no decoder for (``custom``) it holds only beside None, so such a member clashes with every other value
+    the union holds (``_msgspec_held_values``). Where msgspec reads ``typing.Any`` (``_msgspec_read_union``), only a
+    second member of a kind it refuses as it reads (``_MSGSPEC_READ_REFUSED_KINDS``) before Any clashes. A member a
+    union annotation types is named by the items it writes.
     """
     slots: dict[str, dict[object, None]] = {kind: {} for kind in _MSGSPEC_KIND_ASIDES}
     names: dict[str, dict[str, None]] = {kind: {} for kind in _MSGSPEC_KIND_ASIDES}
@@ -1321,10 +1328,11 @@ def _msgspec_kind_union_message(name: str, clash: _MsgspecKindClash) -> str:
             f"{'member' if len(members) == 1 else 'members'} {', '.join(members)}, and a msgspec union holds such a "
             "class only beside None."
         )
-    if kind == "number":
+    if kind in {"number", "int"}:
+        taker = "Literal" if kind == "number" else "Enum"
         return (
             f"msgspec cannot decode every integer of the union {name}: its members {', '.join(members)} hold an int "
-            "Literal beside float, and msgspec sends every integer to the Literal, so an integer that is not one of "
+            f"{taker} beside float, and msgspec sends every integer to the {taker}, so an integer that is not one of "
             "its values is refused although float admits it."
         )
     return (
@@ -1458,19 +1466,28 @@ def _msgspec_enum_kinds(model: DataModel) -> frozenset[str]:
 
 
 def _msgspec_mixed_enum_message(model: Enum, *, literal_under_all: bool) -> str | None:
-    """Describe an enum whose values msgspec refuses: besides None, they are neither all str nor all int.
+    """Describe an enum whose values msgspec refuses: besides None, neither all str nor all int, or a list or object.
 
     The message recommends ``--enum-field-as-literal all`` only where that option writes the enum as a Literal
     (``literal_under_all``).
 
     The kinds are those of the members msgspec reads (``_msgspec_enum_kinds``); msgspec refuses an enum left without
-    values.
+    values. An enum whose other values are all str or all int decodes, but msgspec refuses the list and object values
+    it skips, so the message names the first one.
     """
-    if all(get_raw_enum_member_value(field.default) is None for field in model.fields):
+    values = [get_raw_enum_member_value(field.default) for field in model.fields]
+    if not (held := enum_member_kinds(values, value_base=model.value_base) - {"none"}):
         return None
-    if (kinds := _msgspec_enum_kinds(model) - {"none"}) in ({"str"}, {"int"}):
-        return None
-    message = f"msgspec cannot decode the enum {model.class_name}: its values are neither all str nor all int."
+    if (kinds := held - {"other"}) not in ({"str"}, {"int"}):
+        message = f"msgspec cannot decode the enum {model.class_name}: its values are neither all str nor all int."
+    else:
+        skipped = next((value for value in values if isinstance(value, (list, dict))), None) if kinds != held else None
+        if skipped is None:
+            return None
+        message = (
+            f"msgspec cannot decode the value {stable_repr(skipped)} of the enum {model.class_name}: it skips the list "
+            "and object values of an Enum, so the enum refuses them."
+        )
     if not literal_under_all:
         return message
     floats = " A float value, which a msgspec Literal does not hold, is written as float." if "float" in kinds else ""
@@ -2222,18 +2239,19 @@ def remove_unused_models(parser: ImportsHost[Any], state: _FinalizeState[Any]) -
     """Remove the unused models from their modules, and their imports from the module imports.
 
     A model leaves the output, and the store's emitted models, only when the list it leaves is the one its module
-    writes; the list the module structure recorded may be an earlier one.
+    writes; the list the module structure recorded may be an earlier one. A model that stays written keeps its imports;
+    ``remove_unused_imports`` takes those no written model names.
     """
     with cast("RenderReady", RENDER_READY.get()).import_view():
         for unused_model, module, models, written in unused_model_lists(parser, state):
             if unused_model in models:  # pragma: no branch
-                parser._import_ledger.remove(
-                    state.module_to_import[module],
-                    state.model_imports.get(unused_model, unused_model.imports),
-                    ImportProducer("unused-models", unused_model),
-                )
                 parser._graph_builder.set_module_models(models, [m for m in models if m is not unused_model])
                 if written:
+                    parser._import_ledger.remove(
+                        state.module_to_import[module],
+                        state.model_imports.get(unused_model, unused_model.imports),
+                        ImportProducer("unused-models", unused_model),
+                    )
                     parser._graph_builder.retire_model(unused_model)
 
 

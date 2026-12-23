@@ -1,4 +1,4 @@
-from typing import Literal, SupportsIndex, overload
+from typing import Any, Literal, Never, SupportsIndex, overload
 
 import numpy as np
 import optype as op
@@ -16,6 +16,9 @@ type _SVD_ND[ScalarT1: np.generic, ScalarT2: np.generic] = tuple[
 ]  # fmt: skip
 
 type _LapackDriver = Literal["gesdd", "gesvd"]
+
+# workaround for mypy & pyright's failure to conform to the overload typing specification
+type _JustAnyShape = tuple[Never, Never, Never, Never]
 
 ###
 
@@ -75,6 +78,25 @@ def svd(
     check_finite: bool = True,
     lapack_driver: _LapackDriver = "gesdd",
 ) -> onp.ArrayND[np.float32]: ...
+@overload  # fallback
+def svd(
+    a: onp.ToComplexND,
+    full_matrices: bool = True,
+    compute_uv: Literal[True] = True,
+    overwrite_a: bool = False,
+    check_finite: bool = True,
+    lapack_driver: _LapackDriver = "gesdd",
+) -> _SVD_ND[np.float64 | Any, np.float64 | Any]: ...
+@overload  # fallback, compute_uv=False (keyword)
+def svd(
+    a: onp.ToComplexND,
+    full_matrices: bool = True,
+    *,
+    compute_uv: Literal[False],
+    overwrite_a: bool = False,
+    check_finite: bool = True,
+    lapack_driver: _LapackDriver = "gesdd",
+) -> onp.ArrayND[np.float64 | Any]: ...
 
 #
 @overload
@@ -144,18 +166,43 @@ def null_space[InexactT: np.float32 | np.float64 | np.complex64 | np.complex128]
 ) -> onp.ArrayND[InexactT]: ...
 
 #
-@overload
-def subspace_angles(  # type: ignore[overload-overlap]
-    A: onp.ToArray2D[complex, npc.number64 | npc.inexact80 | npc.integer32], B: onp.ToComplex2D
-) -> onp.Array1D[np.float64]: ...
-@overload
-def subspace_angles(  # type: ignore[overload-overlap]
-    A: onp.ToComplex2D, B: onp.ToArray2D[complex, npc.number64 | npc.inexact80 | npc.integer32]
-) -> onp.Array1D[np.float64]: ...
-@overload
+@overload  # ?d +f64  (workaround)
+def subspace_angles(  # type: ignore[overload-overlap]  # mypy NBit false positive
+    A: onp.ArrayND[npc.number64 | npc.inexact80 | npc.integer32, _JustAnyShape], B: onp.ToComplexND
+) -> onp.ArrayND[np.float64]: ...
+@overload  # ?d +f64  (workaround)
+def subspace_angles(  # type: ignore[overload-overlap]  # mypy NBit false positive
+    A: onp.ToComplexND, B: onp.ArrayND[npc.number64 | npc.inexact80 | npc.integer32, _JustAnyShape]
+) -> onp.ArrayND[np.float64]: ...
+@overload  # ?d +f32  (workaround)
 def subspace_angles(
-    A: onp.ToArray2D[np.float32, npc.inexact32 | npc.number16 | npc.integer8 | np.bool],
-    B: onp.ToArray2D[np.float32, npc.inexact32 | npc.number16 | npc.integer8 | np.bool],
-) -> onp.Array1D[np.float32]: ...
+    A: onp.ArrayND[npc.inexact32 | npc.number16 | npc.integer8 | np.bool, _JustAnyShape], B: onp.ToComplex64_ND
+) -> onp.ArrayND[np.float32]: ...
+@overload  # ?d +f32  (workaround)
+def subspace_angles(
+    A: onp.ToComplex64_ND, B: onp.ArrayND[npc.inexact32 | npc.number16 | npc.integer8 | np.bool, _JustAnyShape]
+) -> onp.ArrayND[np.float32]: ...
 @overload
-def subspace_angles(A: onp.ToComplex2D, B: onp.ToComplex2D) -> onp.Array1D[np.float64 | np.float32]: ...
+def subspace_angles(  # type: ignore[overload-overlap]
+    A: onp.ToArrayStrict2D[complex, npc.number64 | npc.inexact80 | npc.integer32], B: onp.ToComplexStrict2D
+) -> onp.Array1D[np.float64]: ...
+@overload
+def subspace_angles(  # type: ignore[overload-overlap]
+    A: onp.ToComplexStrict2D, B: onp.ToArrayStrict2D[complex, npc.number64 | npc.inexact80 | npc.integer32]
+) -> onp.Array1D[np.float64]: ...
+@overload
+def subspace_angles(A: onp.ToComplex64Strict2D, B: onp.ToComplex64Strict2D) -> onp.Array1D[np.float32]: ...
+@overload
+def subspace_angles(  # type: ignore[overload-overlap]
+    A: onp.ToArrayND[complex, npc.number64 | npc.inexact80 | npc.integer32], B: onp.ToComplexND
+) -> onp.ArrayND[np.float64]: ...
+@overload
+def subspace_angles(  # type: ignore[overload-overlap]
+    A: onp.ToComplexND, B: onp.ToArrayND[complex, npc.number64 | npc.inexact80 | npc.integer32]
+) -> onp.ArrayND[np.float64]: ...
+@overload
+def subspace_angles(A: onp.ToComplex64_ND, B: onp.ToComplex64_ND) -> onp.ArrayND[np.float32]: ...
+@overload  # keep below the N-d overloads to avoid a pyright error on numpy<2.1
+def subspace_angles(A: onp.ToComplexStrict2D, B: onp.ToComplexStrict2D) -> onp.Array1D[np.float64 | np.float32]: ...
+@overload
+def subspace_angles(A: onp.ToComplexND, B: onp.ToComplexND) -> onp.ArrayND[np.float64 | np.float32]: ...

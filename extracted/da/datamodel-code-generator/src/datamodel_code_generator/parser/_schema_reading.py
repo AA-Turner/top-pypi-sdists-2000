@@ -19,6 +19,7 @@ from datamodel_code_generator._json_pointer import decode_token, fragment_pointe
 from datamodel_code_generator._json_schema import (
     INSTANCE_DATA_KEYWORDS,
     MODELED_SCHEMA_MAPS,
+    REFERENCE_KEYWORDS,
     SCHEMA_MAP_KEYS,
     SCHEMA_POSITIONS,
     admitted_types,
@@ -35,7 +36,7 @@ from datamodel_code_generator.parser._intersection import (
     kept_enum_entries,
 )
 from datamodel_code_generator.parser._intersection import json_values_equal as _json_literal_values_equal
-from datamodel_code_generator.parser._null_facts import dump_null_sources, resolve_null_facts
+from datamodel_code_generator.parser._null_facts import dump_parts_admit_null, enum_entries_skip_null
 from datamodel_code_generator.parser._schema_object import _ANNOTATION_KEYWORDS, JsonSchemaObject, _type_null_sources
 from datamodel_code_generator.types import DataType, UnionIntFloat
 
@@ -51,20 +52,42 @@ def _merges_ref_siblings(obj: JsonSchemaObject) -> bool:
     return obj.has_ref_with_schema_keywords and not obj.is_ref_with_nullable_only
 
 
-class _RefSiblingsMerger(Protocol):
+class _RefSiblingsMergerHost(Protocol):
     """What ``with_ref_siblings`` reads of the parser."""
 
     def _merge_ref_with_schema(self, obj: JsonSchemaObject, where: str | None = None) -> JsonSchemaObject:
         """Return the schema a ``$ref`` names merged with the sibling keywords of the reference."""
 
 
-def _with_ref_siblings(parser: _RefSiblingsMerger, schema: JsonSchemaObject) -> JsonSchemaObject:
+def _with_ref_siblings(parser: _RefSiblingsMergerHost, schema: JsonSchemaObject) -> JsonSchemaObject:
     """Return ``schema`` merged with the keywords beside its `$ref` where they are parts of it, else itself."""
     return parser._merge_ref_with_schema(schema) if _merges_ref_siblings(schema) else schema
 
 
 def _schema_dump(schema: JsonSchemaObject | bool) -> dict[str, Any] | bool:  # ruff: ignore[boolean-annotated-positional-parameter]
     return schema.model_dump(exclude_unset=True, by_alias=True) if isinstance(schema, JsonSchemaObject) else schema
+
+
+def is_same_site(known: JsonSchemaObject, obj: JsonSchemaObject, *, built: bool = False) -> bool:
+    """Return whether two schemas are copies of one site, which stand for one location and hold the same.
+
+    A merge of equal parts repeats their list entries, and the last one counts. In the parse of the site it repeats
+    instance data and tuple items at every level; a copy met when the site is ``built`` is another if it holds others.
+    """
+    exact = {*INSTANCE_DATA_KEYWORDS, "prefixItems"} if built else set()
+    return known.schema_location == obj.schema_location and (
+        _without_repeated_entries(_schema_dump(known), exact) == _without_repeated_entries(_schema_dump(obj), exact)
+    )
+
+
+def _without_repeated_entries(value: object, exact: AbstractSet[str]) -> object:
+    match value:
+        case dict():
+            kept = exact | {"items"} if exact and isinstance(value.get("items"), list) else exact
+            return {key: v if key in kept else _without_repeated_entries(v, exact) for key, v in value.items()}
+        case list():
+            return [item for index, item in enumerate(value, start=1) if item not in value[index:]]
+    return value
 
 
 def _get_json_value_type(value: object) -> str:
@@ -91,25 +114,6 @@ def _constraint_values(obj: JsonSchemaObject, keys: Iterable[str], *, as_numbers
     }
 
 
-def _dump_parts_admit_null(parts: Sequence[Mapping[str, Any]], *, own_last: bool = True) -> bool:
-    """Return whether the dumped parts of an intersection admit null (site ``all-of-parts``); the last is its own.
-
-    Without ``own_last`` none of them is the site's own: each part with a ``type`` must declare null.
-    """
-    return bool(
-        resolve_null_facts(
-            dump_null_sources(parts[-1] if own_last else {}),
-            "all-of-parts",
-            parts=[dump_null_sources(part) for part in parts if "type" in part],
-        ).admits_null
-    )
-
-
-def _dump_enum_entries_skip_null(dump: Mapping[str, Any]) -> bool:
-    """Return whether the ``x-enum-*`` entries of a dumped schema leave out the null of its enum (site ``enum``)."""
-    return resolve_null_facts(dump_null_sources(dump), "enum").rule == "enum-null-as-nullable"
-
-
 def _intersect_dumps(
     parts: Sequence[Mapping[str, Any]],
     row: dict[str, Any],
@@ -128,8 +132,8 @@ def _intersect_dumps(
         parts,
         row,
         extras_key=JsonSchemaObject.__extra_key__,
-        parts_admit_null=_dump_parts_admit_null if own_last else partial(_dump_parts_admit_null, own_last=False),
-        enum_entries_skip_null=_dump_enum_entries_skip_null,
+        parts_admit_null=dump_parts_admit_null if own_last else partial(dump_parts_admit_null, own_last=False),
+        enum_entries_skip_null=enum_entries_skip_null,
         ref_siblings_are_parts=ref_siblings_are_parts,
         legacy_rows=legacy_rows,
         admits_value=_json_value_admitted if removes_enum_outside_type else None,
@@ -150,7 +154,7 @@ def _schema_keywords(schema: object) -> dict[str, Any] | None:
 
 
 def _writes_reference(keywords: dict[str, Any]) -> bool:
-    return any(keyword in keywords for keyword in ("$ref", "$dynamicRef", "$recursiveRef"))
+    return any(keyword in keywords for keyword in REFERENCE_KEYWORDS)
 
 
 def _schema_implies(declared: object, other: object, *, same_document: bool) -> bool:
@@ -214,7 +218,7 @@ def _keyword_implies(keyword: str, declared: dict[str, Any], other: dict[str, An
     return _json_literal_values_equal(declared_value, other_value)
 
 
-class _IntersectionReader(Protocol):
+class _IntersectionReaderHost(Protocol):
     """What ``_intersect_parts`` reads of the parser."""
 
     @property
@@ -226,7 +230,7 @@ class _IntersectionReader(Protocol):
 
 
 def _intersect_parts(
-    parser: _IntersectionReader,
+    parser: _IntersectionReaderHost,
     dumps: Sequence[Mapping[str, Any]],
     row: dict[str, Any],
     *,
@@ -304,7 +308,7 @@ def _enum_entries_skip_null(obj: JsonSchemaObject) -> bool:
 
     The class of a string or nullable enum leaves out the null the enum lists, and its entries skip it too.
     """
-    return resolve_null_facts(_type_null_sources(obj), "enum").rule == "enum-null-as-nullable"
+    return enum_entries_skip_null(_type_null_sources(obj))
 
 
 _LIGHTWEIGHT_MAX_DEPTH: Final = 3

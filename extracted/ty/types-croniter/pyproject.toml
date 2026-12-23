@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-croniter"
-version = "8.0.1.20261222"
+version = "8.0.1.20261223"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for croniter"
@@ -31,7 +31,7 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 1.4.0
 
 It was generated from typeshed commit
-[`1f6ab26bf42cc8976bd9bcc7d79ddc0a851a36b9`](https://github.com/python/typeshed/commit/1f6ab26bf42cc8976bd9bcc7d79ddc0a851a36b9).
+[`c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb`](https://github.com/python/typeshed/commit/c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",

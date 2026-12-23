@@ -17,7 +17,7 @@ __all__ = ["bootstrap", "monte_carlo_test", "permutation_test"]
 type _BootstrapMethod = Literal["percentile", "basic", "bca", "BCa"]
 type _PermutationType = Literal["independent", "samples", "pairings"]
 
-type _Statistic = Callable[..., onp.ToFloat] | Callable[..., onp.ToFloatND]
+type _Statistic = Callable[..., onp.ToFloat | onp.ToFloatND]
 
 type _JustAnyShape = tuple[Never, Never, Never, Never]
 
@@ -26,7 +26,12 @@ _DistT = TypeVar("_DistT", bound=onp.ArrayND[npc.floating], default=onp.ArrayND[
 
 @type_check_only
 class _RVSCallable(Protocol):
-    def __call__(self, /, *, size: tuple[int, ...]) -> onp.ArrayND[npc.floating]: ...
+    def __call__(self, /, *, size: tuple[int, ...]) -> onp.ArrayND[npc.floating | npc.integer]: ...
+
+@type_check_only
+class _HasPValue(Protocol):
+    @property
+    def pvalue(self, /) -> onp.ToFloat | onp.ToFloatND: ...
 
 ###
 
@@ -76,7 +81,7 @@ class MonteCarloMethod(ResamplingMethod):
 @dataclass
 class PermutationMethod(ResamplingMethod):
     # this is a workaround for the horrible way in which `rng` is declared at runtime
-    __match_args__: ClassVar[tuple[str, ...]] = "n_resamples", "batch", "rng"  # pyright:ignore[reportIncompatibleVariableOverride] # pyrefly:ignore[bad-override] # ty:ignore[invalid-attribute-override]
+    __match_args__: ClassVar[tuple[str, ...]] = "n_resamples", "batch", "rng"  # pyright:ignore[reportIncompatibleVariableOverride] # pyrefly:ignore[bad-override] # ty:ignore[incompatible-attribute-override]
 
     @property
     def rng(self, /) -> onp.random.ToRNG | None: ...
@@ -90,7 +95,7 @@ class PermutationMethod(ResamplingMethod):
     def __init__(
         self,
         /,
-        n_resamples: int = 9_999,
+        n_resamples: float = 9_999,
         batch: int | None = None,
         random_state: None = None,
         *,
@@ -101,7 +106,7 @@ class PermutationMethod(ResamplingMethod):
     def __init__(
         self,
         /,
-        n_resamples: int,
+        n_resamples: float,
         batch: int | None,
         random_state: onp.random.ToRNG | None,
         *,
@@ -112,7 +117,7 @@ class PermutationMethod(ResamplingMethod):
     def __init__(
         self,
         /,
-        n_resamples: int = 9_999,
+        n_resamples: float = 9_999,
         batch: int | None = None,
         *,
         random_state: onp.random.ToRNG | None,
@@ -122,7 +127,7 @@ class PermutationMethod(ResamplingMethod):
 @dataclass(match_args=False)
 class BootstrapMethod(ResamplingMethod):
     # this is a workaround for the horrible way in which `rng` is declared at runtime
-    __match_args__: ClassVar[tuple[str, ...]] = "n_resamples", "batch", "rng", "method"  # pyright:ignore[reportIncompatibleVariableOverride] # pyrefly:ignore[bad-override] # ty:ignore[invalid-attribute-override]
+    __match_args__: ClassVar[tuple[str, ...]] = "n_resamples", "batch", "rng", "method"  # pyright:ignore[reportIncompatibleVariableOverride] # pyrefly:ignore[bad-override] # ty:ignore[incompatible-attribute-override]
 
     method: _BootstrapMethod = "BCa"
 
@@ -172,16 +177,16 @@ class BootstrapMethod(ResamplingMethod):
 
 #
 def power(
-    test: _Statistic,
-    rvs: _RVSCallable,
-    n_observations: onp.ToJustInt1D | onp.ToJustInt2D,
+    test: Callable[..., onp.ToFloat | onp.ToFloatND | _HasPValue],
+    rvs: _RVSCallable | Sequence[_RVSCallable],
+    n_observations: onp.ToJustInt | onp.ToJustInt1D | onp.ToJustInt2D,
     *,
     significance: onp.ToFloat | onp.ToFloatND = 0.01,
     kwargs: Mapping[str, object] | None = None,
     vectorized: bool | None = None,
     n_resamples: int = 10_000,
     batch: int | None = None,
-) -> PowerResult: ...  # undocumented
+) -> PowerResult[onp.ArrayND[np.float64] | Any]: ...  # undocumented
 
 ###
 
@@ -382,7 +387,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: int = 0,
@@ -396,7 +401,7 @@ def permutation_test[FloatT: (np.float64, np.float32, np.float16)](
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: int = 0,
@@ -410,7 +415,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, -1] = 0,
@@ -424,7 +429,7 @@ def permutation_test[FloatT: (np.float64, np.float32, np.float16)](
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, -1] = 0,
@@ -438,7 +443,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, 1, -1, -2] = 0,
@@ -452,7 +457,7 @@ def permutation_test[FloatT: (np.float64, np.float32, np.float16)](
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, 1, -1, -2] = 0,
@@ -466,7 +471,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, 1, 2, -1, -2, -3] = 0,
@@ -480,7 +485,7 @@ def permutation_test[FloatT: (np.float64, np.float32, np.float16)](
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: Literal[0, 1, 2, -1, -2, -3] = 0,
@@ -494,7 +499,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: int = 0,
@@ -508,7 +513,7 @@ def permutation_test[FloatT: (np.float64, np.float32, np.float16)](
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: int = 0,
@@ -522,7 +527,7 @@ def permutation_test(
     *,
     permutation_type: _PermutationType = "independent",
     vectorized: bool | None = None,
-    n_resamples: int = 9_999,
+    n_resamples: float = 9_999,
     batch: int | None = None,
     alternative: Alternative = "two-sided",
     axis: int = 0,
@@ -643,6 +648,18 @@ def monte_carlo_test[FloatT: npc.floating](
 def monte_carlo_test(
     data: onp.ToArrayND[float, npc.integer],
     rvs: _RVSCallable,
+    statistic: _Statistic,
+    *,
+    vectorized: bool | None = None,
+    n_resamples: int = 9_999,
+    batch: int | None = None,
+    alternative: Alternative = "two-sided",
+    axis: int = 0,
+) -> MonteCarloTestResult[onp.ArrayND[np.float64] | Any, onp.ArrayND[np.float64]]: ...
+@overload  # k samples  (separate for mypy)
+def monte_carlo_test(
+    data: onp.ToFloatND,
+    rvs: Sequence[_RVSCallable],
     statistic: _Statistic,
     *,
     vectorized: bool | None = None,

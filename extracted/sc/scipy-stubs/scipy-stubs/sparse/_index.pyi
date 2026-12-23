@@ -15,21 +15,22 @@ from ._matrix import spmatrix
 
 type _Scalar = npc.number | np.bool
 type _ToNumber = SupportsIndex | SupportsInt | SupportsFloat | SupportsComplex | str | Buffer
+type _AsInt = int | npc.integer
 
 type _1D = tuple[int]  # ruff: ignore[snake-case-type-alias]
 type _2D = tuple[int, int]  # ruff: ignore[snake-case-type-alias]
 
 # 1d simple index
-type _ToIndex1 = int | tuple[int]
+type _ToIndex1 = _AsInt | tuple[_AsInt]
 # 2d simple index
-type _ToIndex2 = tuple[int, int]
+type _ToIndex2 = tuple[_AsInt, _AsInt]
 # 1d multi-index of a 2d array
-type _ToIndex1Of2 = _ToIndex1 | tuple[int, _ToSlice | onp.ToInt1D] | tuple[_ToSlice | onp.ToInt1D, int]
+type _ToIndex1Of2 = _ToIndex1 | tuple[_AsInt, _ToSlice | onp.ToInt1D] | tuple[_ToSlice | onp.ToInt1D, _AsInt]
 # 2d multi-index of a 2d array
 type _ToIndex2Of2 = tuple[onp.ToInt1D, onp.ToInt1D]
 
 # single slice-like index (maintains axis)
-type _ToSlice = slice[int | None, int | None, int | None] | EllipsisType
+type _ToSlice = slice[_AsInt | None, _AsInt | None, _AsInt | None] | EllipsisType
 # axis-wise slice (maintains 1d or 2d shape)
 type _ToSlice1 = (
     _ToSlice | onp.ToInt1D | tuple[int, None] | tuple[None, int] | tuple[_ToSlice, onp.ToInt1D] | tuple[onp.ToInt1D, _ToSlice]
@@ -46,7 +47,7 @@ INT_TYPES: tuple[type[int], type[npc.integer]] = ...
 
 class IndexMixin(Generic[_ScalarT_co, _ShapeT_co]):
     @overload
-    def __getitem__[ST: _Scalar](self: IndexMixin[ST, _1D], ix: int, /) -> ST: ...
+    def __getitem__[ST: _Scalar](self: IndexMixin[ST, _1D], ix: _AsInt, /) -> ST: ...
     @overload
     def __getitem__[ST: _Scalar](self: IndexMixin[ST, _1D], ix: None, /) -> coo_array[ST, tuple[int, int]]: ...
     @overload
@@ -63,11 +64,16 @@ class IndexMixin(Generic[_ScalarT_co, _ShapeT_co]):
     def __getitem__[ST: _Scalar](self: spmatrix[ST], ixs: _ToIndex2Of2, /) -> onp.Matrix[ST]: ...  # type: ignore[misc]
     @overload
     def __getitem__[ST: _Scalar](self: sparray[ST, _2D], ixs: _ToIndex2Of2, /) -> onp.Array1D[ST]: ...  # type: ignore[misc]
+    @overload
+    def __getitem__(self, ixs: tuple[int | _ToSlice | onp.ToInt1D, ...], /) -> Any: ...
 
     #
     @overload
     def __setitem__(self: IndexMixin[Any, _1D], ix: _ToIndex1, x: _ToNumber, /) -> None: ...
     @overload
     def __setitem__(
-        self: IndexMixin[Any, _2D], ix: _ToIndex1Of2 | _ToIndex2Of2 | _ToSlice1 | _ToSlice2, x: _ToNumber, /
+        self: IndexMixin[Any, _2D],
+        ix: _ToIndex1Of2 | _ToIndex2Of2 | _ToSlice1 | _ToSlice2,
+        x: onp.ToComplex | onp.ToComplexND | _spbase,
+        /,
     ) -> None: ...

@@ -114,7 +114,6 @@ Adding or dropping table constraints:
     # Add a UNIQUE constraint on the first and last names.
     migrate(migrator.add_unique('person', 'first_name', 'last_name'))
 """
-from collections import namedtuple
 from contextlib import contextmanager
 import functools
 import re
@@ -128,7 +127,6 @@ from peewee import Node
 from peewee import NodeList
 from peewee import OP
 from peewee import ValueLiterals
-from peewee import callable_
 from peewee import sqlite3
 from peewee import _truncate_constraint_name
 try:
@@ -177,6 +175,37 @@ def _check_table_name(name):
 
 def make_index_name(table_name, columns):
     return _truncate_constraint_name('_'.join((table_name,) + tuple(columns)))
+
+
+def _split(sql, separators):
+    """
+    Split sql at the separator characters, ignoring any that fall inside a
+    quoted string or parentheses. Stop where an enclosing list closes.
+    """
+    parts, start, depth, quote = [], 0, 0, None
+    for i, char in enumerate(sql):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in '\'"`':
+            quote = char
+        elif char == '(':
+            depth += 1
+        elif char == ')' and depth:
+            depth -= 1
+        elif char == ')':
+            sql = sql[:i]
+            break
+        elif depth == 0 and char in separators:
+            parts.append(sql[start:i])
+            start = i + 1
+    parts.append(sql[start:])
+    return parts
+
+
+def _words(sql):
+    # A quoted string or a parenthesized group is one word.
+    return [word for word in _split(sql, ' \t\r\n') if word]
 
 
 class SchemaMigrator(object):
@@ -232,7 +261,7 @@ class SchemaMigrator(object):
     @operation
     def apply_default(self, table, column_name, field):
         default = field.default
-        if callable_(default):
+        if callable(default):
             default = default()
 
         return (self.make_context()
@@ -440,12 +469,15 @@ class SchemaMigrator(object):
     def add_column_default(self, table, column, default):
         if default is None:
             raise ValueError('`default` must be not None/NULL.')
-        if callable_(default):
+        if callable(default):
             default = default()
         # Try to handle SQL functions and string literals, otherwise pass as a
         # bound value.
         if isinstance(default, str) and default.endswith((')', "'")):
             default = SQL(default)
+        elif self.database.index_value_literals:
+            # psycopg3 binds server-side, which DDL does not accept.
+            default = ValueLiterals(default)
 
         return (self
                 ._alter_table(self.make_context(), table)
@@ -591,39 +623,27 @@ class CockroachDBMigrator(PostgresqlMigrator):
                 .literal(' CASCADE'))
 
 
-class MySQLColumn(namedtuple('_Column', ('name', 'definition', 'null', 'pk',
-                                         'default', 'extra'))):
-    @property
-    def is_pk(self):
-        return self.pk == 'PRI'
-
-    @property
-    def is_unique(self):
-        return self.pk == 'UNI'
-
-    @property
-    def is_null(self):
-        return self.null == 'YES'
-
-    def sql(self, column_name=None, is_null=None):
-        if is_null is None:
-            is_null = self.is_null
-        if column_name is None:
-            column_name = self.name
-        parts = [
-            Entity(column_name),
-            SQL(self.definition)]
-        if self.is_unique:
-            parts.append(SQL('UNIQUE'))
-        if is_null:
-            parts.append(SQL('NULL'))
-        else:
-            parts.append(SQL('NOT NULL'))
-        if self.is_pk:
-            parts.append(SQL('PRIMARY KEY'))
-        if self.extra:
-            parts.append(SQL(self.extra))
-        return NodeList(parts)
+def _set_null(definition, is_null):
+    """
+    Replace the NULL / NOT NULL clause of a MySQL column definition.
+    """
+    words, position = [], None
+    for word in _words(definition):
+        if word.upper() != 'NULL':
+            words.append(word)
+            continue
+        # NOT NULL, DEFAULT NULL or a bare NULL. Drop it, noting where it was.
+        if words[-1].upper() in ('NOT', 'DEFAULT'):
+            words.pop()
+        if position is None:
+            position = len(words)
+    if position is None:
+        # No clause to replace. It belongs before DEFAULT: MariaDB rejects
+        # it after an inline CHECK.
+        upper = [word.upper() for word in words]
+        position = upper.index('DEFAULT') if 'DEFAULT' in upper else len(words)
+    words.insert(position, 'NULL' if is_null else 'NOT NULL')
+    return ' '.join(words)
 
 
 class MySQLMigrator(SchemaMigrator):
@@ -647,15 +667,28 @@ class MySQLMigrator(SchemaMigrator):
                 .literal(' TO ')
                 .sql(self._table(new_name)))
 
+    def _escape_percent(self, sql):
+        # pymysql and MySQLdb format every query, so a literal % has to be
+        # doubled. The connector drivers send the query as written.
+        if '%' in sql:
+            formatted, = self.database.execute_sql("SELECT '%%'").fetchone()
+            if formatted == '%':
+                return sql.replace('%', '%%')
+        return sql
+
     def _get_column_definition(self, table, column_name):
+        # Since MODIFY & CHANGE replace the entire column definition, we have
+        # to capture everything and only change the parts we're interested in.
         name, _ = self.make_context().sql(self._table(table)).query()
-        cursor = self.database.execute_sql('DESCRIBE %s;' % name)
-        rows = cursor.fetchall()
-        for row in rows:
-            column = MySQLColumn(*row)
-            if column.name == column_name:
-                return column
-        return False
+        cursor = self.database.execute_sql('SHOW CREATE TABLE %s' % name)
+        _, columns = cursor.fetchone()[1].split('(', 1)
+        quoted = '`%s`' % column_name.replace('`', '``')
+        for column_def in _split(columns, ','):
+            words = _words(column_def)
+            if words[0].lower() == quoted.lower():
+                return self._escape_percent(' '.join(words[1:]))
+        raise ValueError('Column "%s" does not exist on "%s"' %
+                         (column_name, table))
 
     @operation
     def drop_foreign_key_constraint(self, table, column_name):
@@ -672,9 +705,9 @@ class MySQLMigrator(SchemaMigrator):
     def add_not_null(self, table, column):
         column_def = self._get_column_definition(table, column)
         add_not_null = (self
-                        ._alter_table(self.make_context(), table)
-                        .literal(' MODIFY ')
-                        .sql(column_def.sql(is_null=False)))
+                        ._alter_column(self.make_context(), table, column)
+                        .literal(' ')
+                        .literal(_set_null(column_def, False)))
 
         fk_objects = dict(
             (fk.column, fk)
@@ -695,13 +728,13 @@ class MySQLMigrator(SchemaMigrator):
 
     @operation
     def drop_not_null(self, table, column):
-        column_def = self._get_column_definition(table, column)
-        if column_def.is_pk:
+        if column in self.database.get_primary_keys(table, self.schema):
             raise ValueError('Primary keys can not be null')
+        column_def = self._get_column_definition(table, column)
         return (self
-                ._alter_table(self.make_context(), table)
-                .literal(' MODIFY ')
-                .sql(column_def.sql(is_null=True)))
+                ._alter_column(self.make_context(), table, column)
+                .literal(' ')
+                .literal(_set_null(column_def, True)))
 
     @operation
     def rename_column(self, table, old_name, new_name):
@@ -710,13 +743,15 @@ class MySQLMigrator(SchemaMigrator):
             for fk in self.database.get_foreign_keys(table, self.schema))
         is_foreign_key = old_name in fk_objects
 
-        column = self._get_column_definition(table, old_name)
+        column_def = self._get_column_definition(table, old_name)
         rename_ctx = (self
                       ._alter_table(self.make_context(), table)
                       .literal(' CHANGE ')
                       .sql(Entity(old_name))
                       .literal(' ')
-                      .sql(column.sql(column_name=new_name)))
+                      .sql(Entity(new_name))
+                      .literal(' ')
+                      .literal(column_def))
         if is_foreign_key:
             fk_metadata = fk_objects[old_name]
             return [
@@ -763,8 +798,7 @@ class SqliteMigrator(SchemaMigrator):
     """
     # Table rebuilds rewrite unqualified DDL read out of sqlite_master.
     supports_schema = False
-    column_re = re.compile(r'(.+?)\((.+)\)')
-    column_split_re = re.compile(r'(?:[^,(]|\([^)]*\))+')
+    column_re = re.compile(r'(.+?)\((.+)\)(.*)', re.S)
     column_name_re = re.compile(r'''["`']?([\w]+)''')
     fk_re = re.compile(r'FOREIGN KEY\s+\("?([\w]+)"?\)\s+', re.I)
 
@@ -795,9 +829,8 @@ class SqliteMigrator(SchemaMigrator):
 
     @operation
     def _update_column(self, table, column_to_update, fn):
-        columns = set(column.name.lower()
-                      for column in self.database.get_columns(table))
-        if column_to_update.lower() not in columns:
+        columns = [column.name for column in self.database.get_columns(table)]
+        if column_to_update.lower() not in [c.lower() for c in columns]:
             raise ValueError('Column "%s" does not exist on "%s"' %
                              (column_to_update, table))
 
@@ -807,44 +840,39 @@ class SqliteMigrator(SchemaMigrator):
         # Get the indexes and SQL to re-create indexes.
         indexes = self.database.get_indexes(table)
 
-        # Make sure the create_table does not contain any newlines or tabs,
-        # allowing the regex to work correctly.
-        create_table = re.sub(r'\s+', ' ', create_table)
+        # Triggers are dropped along with the table.
+        triggers = self.database.execute_sql(
+            'select sql from sqlite_master where type=? and LOWER(tbl_name)=?',
+            ['trigger', table.lower()]).fetchall()
 
-        # Parse out the `CREATE TABLE` and column list portions of the query.
-        raw_create, raw_columns = self.column_re.search(create_table).groups()
+        # Parse out the `CREATE TABLE`, column list and table options.
+        raw_create, raw_columns, options = self.column_re.search(
+            create_table).groups()
 
-        # Clean up the individual column definitions.
-        split_columns = self.column_split_re.findall(raw_columns)
-        column_defs = [col.strip() for col in split_columns]
+        # One space between words. String literals are left as written.
+        column_defs = [' '.join(_words(col))
+                       for col in _split(raw_columns, ',')]
+
+        # Original column name -> name in the rebuilt table. Generated columns
+        # are not listed by get_columns(), so they are kept but never copied.
+        original_to_new = dict(zip(columns, columns))
+        column_names = [self.column_name_re.match(column_def).group(1)
+                        for column_def in column_defs]
+        if column_to_update not in column_names:
+            raise ValueError('Unable to find definition of column "%s" on '
+                             '"%s"' % (column_to_update, table))
 
         new_column_defs = []
-        new_column_names = []
-        original_column_names = []
-        constraint_terms = ('foreign ', 'primary ', 'constraint ', 'check ',
-                            'unique ')
-
-        for column_def in column_defs:
-            column_name, = self.column_name_re.match(column_def).groups()
-
+        for column_name, column_def in zip(column_names, column_defs):
             if column_name == column_to_update:
-                new_column_def = fn(column_name, column_def)
-                if new_column_def:
-                    new_column_defs.append(new_column_def)
-                    original_column_names.append(column_name)
-                    column_name, = self.column_name_re.match(
-                        new_column_def).groups()
-                    new_column_names.append(column_name)
-            else:
-                new_column_defs.append(column_def)
+                column_def = fn(column_name, column_def)
+                if not column_def:
+                    del original_to_new[column_name]
+                    continue
+                original_to_new[column_name], = self.column_name_re.match(
+                    column_def).groups()
+            new_column_defs.append(column_def)
 
-                # Avoid treating constraints as columns.
-                if not column_def.lower().startswith(constraint_terms):
-                    new_column_names.append(column_name)
-                    original_column_names.append(column_name)
-
-        # Create a mapping of original columns to new columns.
-        original_to_new = dict(zip(original_column_names, new_column_names))
         new_column = original_to_new.get(column_to_update)
 
         fk_filter_fn = lambda column_def: column_def
@@ -876,15 +904,15 @@ class SqliteMigrator(SchemaMigrator):
         columns = ', '.join(cleaned_columns)
         queries = [
             NodeList([SQL('DROP TABLE IF EXISTS'), Entity(temp_table)]),
-            SQL('%s (%s)' % (create.strip(), columns))]
+            SQL('%s (%s)%s' % (create.strip(), columns, options))]
 
         # Populate new table.
         populate_table = NodeList((
             SQL('INSERT INTO'),
             Entity(temp_table),
-            EnclosedNodeList([Entity(col) for col in new_column_names]),
+            EnclosedNodeList([Entity(c) for c in original_to_new.values()]),
             SQL('SELECT'),
-            CommaNodeList([Entity(col) for col in original_column_names]),
+            CommaNodeList([Entity(c) for c in original_to_new]),
             SQL('FROM'),
             Entity(table)))
         drop_original = NodeList([SQL('DROP TABLE'), Entity(table)])
@@ -906,6 +934,7 @@ class SqliteMigrator(SchemaMigrator):
                 if sql is not None:
                     queries.append(SQL(sql))
 
+        queries.extend(SQL(sql) for sql, in triggers)
         return queries
 
     def _fix_index(self, sql, column_to_update, new_column):
@@ -953,12 +982,9 @@ class SqliteMigrator(SchemaMigrator):
     @operation
     def rename_column(self, table, old_name, new_name, legacy=False):
         if self.sqlite_version >= (3, 25, 0) and not legacy:
-            return (self
-                    ._alter_table(self.make_context(), table)
-                    .literal(' RENAME COLUMN ')
-                    .sql(Entity(old_name))
-                    .literal(' TO ')
-                    .sql(Entity(new_name)))
+            return super(SqliteMigrator, self).rename_column(
+                table, old_name, new_name)
+
         def _rename(column_name, column_def):
             # Only replace the leading column name identifier to avoid
             # corrupting type names, defaults, or constraints that happen
@@ -992,7 +1018,7 @@ class SqliteMigrator(SchemaMigrator):
     def add_column_default(self, table, column, default):
         if default is None:
             raise ValueError('`default` must be not None/NULL.')
-        if callable_(default):
+        if callable(default):
             default = default()
         if (isinstance(default, str) and not default.endswith((')', "'"))
             and not default.isdigit()):
@@ -1005,9 +1031,14 @@ class SqliteMigrator(SchemaMigrator):
     @operation
     def drop_column_default(self, table, column):
         def _drop_default(column_name, column_def):
-            col = re.sub(r'DEFAULT\s+[\w"\'\(\)]+(\s|$)', '', column_def,
-                         flags=re.I)
-            return col.strip()
+            # The value is the word after DEFAULT. A quoted string or a
+            # parenthesized expression is one word.
+            words = _words(column_def)
+            for i, word in enumerate(words):
+                if word.upper() == 'DEFAULT':
+                    del words[i:i + 2]
+                    break
+            return ' '.join(words)
         return self._update_column(table, column, _drop_default)
 
     @operation

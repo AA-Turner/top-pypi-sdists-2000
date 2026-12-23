@@ -72,7 +72,7 @@ class CoroInfo(structseq[object], tuple[list[_Frame], int | str]):
 
 @final
 class TaskInfo(structseq[object], tuple[int, str, list[CoroInfo], list[CoroInfo]]):
-    """Information about an asyncio task"""
+    """Information about an asyncio task or future"""
     __match_args__: Final = ("task_id", "task_name", "coroutine_stack", "awaited_by")
     @property
     def task_id(self) -> int:
@@ -260,23 +260,28 @@ class RemoteUnwinder:
         ...
     def get_all_awaited_by(self) -> list[AwaitedInfo]:
         """
-        Get all tasks and their awaited_by relationships from the remote process.
+        Get awaited_by relationships for tasks in the remote process.
 
-        This provides a tree structure showing which tasks are waiting for
-        other tasks.
+        Returns:
+            A list of AwaitedInfo objects, where each object contains:
 
-        For each task, returns:
-        1. The call stack frames leading to where the task is currently
-           executing
-        2. The name of the task
-        3. A list of tasks that this task is waiting for, with their own
-           frames/names/etc
+            - thread_id (int): Identifier of the thread, or 0 for tasks in the
+              interpreter's fallback task list.
+            - awaited_by (list[TaskInfo]): Tasks registered with this thread and
+              intermediate futures in their awaited_by chains.
 
-        Returns a list of [frames, task_name, subtasks] where:
-        - frames: List of (func_name, filename, lineno) showing the call
-          stack
-        - task_name: String identifier for the task
-        - subtasks: List of tasks being awaited by this task, in same format
+        Each TaskInfo contains:
+            - task_id (int): Identifier of the task.
+            - task_name (str): Name of the task, or a generated name for
+              a future.
+            - coroutine_stack (list[CoroInfo]): Stack of coroutine frames.
+            - awaited_by (list[CoroInfo]): Coroutine information for tasks or futures
+              awaiting this task.
+            - is_future (bool, named-only): True for a plain Future.
+
+        Each CoroInfo contains:
+            - call_stack (list[FrameInfo]): Call stack frames for the coroutine.
+            - task_name (int): Identifier of the task or future.
 
         Raises:
             RuntimeError: If AsyncioDebug section is not available in the
@@ -285,20 +290,20 @@ class RemoteUnwinder:
             OSError: If reading from the remote process fails
 
         Example output:
-        [
+
             [
-                [("c5", "script.py", 10), ("c4", "script.py", 14)],
-                "c2_root",
-                [
-                    [
-                        [("c1", "script.py", 23)],
-                        "sub_main_2",
-                        [...]
-                    ],
-                    [...]
-                ]
+                AwaitedInfo(
+                    thread_id=12345,
+                    awaited_by=[
+                        TaskInfo(
+                            task_id=1,
+                            task_name="Task-1",
+                            coroutine_stack=[...],
+                            awaited_by=[]
+                        )
+                    ]
+                )
             ]
-        ]
         """
         ...
     def get_async_stack_trace(self) -> list[AwaitedInfo]:
@@ -316,13 +321,16 @@ class RemoteUnwinder:
         Returns a list of per-thread results, where each thread result
         contains:
         - Thread ID
-        - List of task information for the running task and all its waiters
+        - List of task or Future information for the running task and all
+          its waiters
 
         Each task info contains:
         - Task ID (memory address)
-        - Task name
+        - Task name, or a generated name for a Future
         - Call stack frames: List of (func_name, filename, lineno)
-        - List of tasks waiting for this task (recursive structure)
+        - List of tasks or Futures waiting for this node
+          (recursive structure)
+        - is_future (bool, named-only): True for a plain Future
 
         Raises:
             RuntimeError: If AsyncioDebug section is not available in the

@@ -1,4 +1,5 @@
 # -*- encoding: utf-8 -*-
+from __future__ import absolute_import
 
 """
 pdt_locales
@@ -8,17 +9,9 @@ All of the included locale classes shipped with pdt.
 import datetime
 
 try:
-    range = xrange
-except NameError:
-    pass
-
-try:
-    import icu as pyicu
+    import pyicu  # type: ignore
 except ImportError:
-    try:
-        import PyICU as pyicu
-    except ImportError:
-        pyicu = None
+    pyicu = None
 
 
 def icu_object(mapping):

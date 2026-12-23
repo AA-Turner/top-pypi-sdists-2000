@@ -9,6 +9,7 @@ import optype.numpy as onp
 import optype.numpy.compat as npc
 
 from ._interpolate import PPoly
+from scipy._typing import ShapeND
 
 __all__ = ["Akima1DInterpolator", "CubicHermiteSpline", "CubicSpline", "PchipInterpolator", "pchip_interpolate"]
 
@@ -21,7 +22,9 @@ type _Akima1DMethod = Literal["akima", "makima"]
 type _Extrapolate = Literal["periodic"] | bool
 type _CubicBCName = Literal["not-a-knot", "clamped", "natural"]
 type _CubicBCOrder = Literal[1, 2]
-type _CubicBCType = Literal[_CubicBCName, "periodic"] | _Tuple2[_CubicBCName | tuple[_CubicBCOrder, onp.ToComplexND]]
+type _CubicBCType = (
+    Literal[_CubicBCName, "periodic"] | _Tuple2[_CubicBCName | tuple[_CubicBCOrder, onp.ToComplex | onp.ToComplexND]]
+)
 
 type _PreparedInput[CT: np.float64 | np.complex128, AxisT: _ToAxis] = tuple[
     onp.Array1D[np.float64],  # x
@@ -35,7 +38,7 @@ type _PreparedInput[CT: np.float64 | np.complex128, AxisT: _ToAxis] = tuple[
 type _JustAnyShape = tuple[Never, Never, Never]
 
 _CT_co = TypeVar("_CT_co", bound=np.float64 | np.complex128, default=np.float64, covariant=True)
-_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=tuple[Any, ...], covariant=True)
+_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=ShapeND, covariant=True)
 
 ###
 
@@ -218,15 +221,15 @@ class Akima1DInterpolator(CubicHermiteSpline[np.float64, _ShapeT_co], Generic[_S
     # the following (class)methods will raise `NotImplementedError` when called
     @override
     # pyrefly: ignore [bad-override]
-    def extend(self, /, c: Never, x: Never, right: bool = True) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def extend(self, /, c: Never, x: Never, right: bool = True) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
     @classmethod
     @override
     # pyrefly: ignore [bad-override]
-    def from_spline(cls, tck: Never, extrapolate: None = None) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def from_spline(cls, tck: Never, extrapolate: None = None) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
     @classmethod
     @override
     # pyrefly: ignore [bad-override]
-    def from_bernstein_basis(cls, bp: Never, extrapolate: None = None) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def from_bernstein_basis(cls, bp: Never, extrapolate: None = None) -> Never: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
 
 class CubicSpline(CubicHermiteSpline[_CT_co, _ShapeT_co], Generic[_CT_co, _ShapeT_co]):
     @overload  # ?d real

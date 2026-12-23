@@ -82,7 +82,7 @@ class ClusterNode:
     # NOTE: These raise a `ValueError` if passed anything other than `ClusterNode`
     @override
     # pyrefly: ignore [bad-override]
-    def __eq__(self, node: ClusterNode, /) -> bool: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[invalid-method-override]
+    def __eq__(self, node: ClusterNode, /) -> bool: ...  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # ty: ignore[incompatible-method-override]
     def __lt__(self, node: ClusterNode, /) -> bool: ...
     def __gt__(self, node: ClusterNode, /) -> bool: ...
 
@@ -175,11 +175,13 @@ def to_tree(Z: onp.ToFloat2D, rd: onp.ToTrue) -> tuple[ClusterNode, list[Cluster
 
 #
 def cut_tree(
-    Z: onp.ToFloat2D, n_clusters: onp.ToInt1D | None = None, height: onp.ToFloat1D | None = None
+    Z: onp.ToFloat2D, n_clusters: onp.ToInt | onp.ToInt1D | None = None, height: onp.ToFloat | onp.ToFloat1D | None = None
 ) -> onp.Array2D[np.int64]: ...
 
 #
-def optimal_leaf_ordering(Z: onp.ToFloat2D, y: onp.ToFloat1D, metric: _Metric = "euclidean") -> onp.Array2D[np.float64]: ...
+def optimal_leaf_ordering(
+    Z: onp.ToFloat2D, y: onp.ToFloat1D | onp.ToFloat2D, metric: _Metric = "euclidean"
+) -> onp.Array2D[np.float64]: ...
 
 # keep in sync with `is_valid_linkage`
 @overload
@@ -196,8 +198,8 @@ def is_valid_linkage(
 ) -> bool: ...
 
 #
-def is_isomorphic(T1: onp.ToArray1D, T2: onp.ToArray1D) -> bool: ...
-def is_monotonic(Z: onp.ToJustFloat64_2D) -> bool: ...
+def is_isomorphic(T1: onp.ToArray1D, T2: onp.ToArray1D) -> np.bool: ...
+def is_monotonic(Z: onp.ToJustFloat64_2D) -> np.bool: ...
 def correspond(Z: onp.ToJustFloat64_2D, Y: onp.ToFloat1D) -> bool: ...
 def num_obs_linkage(Z: onp.ToJustFloat64_2D) -> int: ...
 
@@ -240,7 +242,7 @@ def fclusterdata(
     metric: _Metric = "euclidean",
     depth: int = 2,
     method: _LinkageMethod = "single",
-    R: onp.ToFloat1D | None = None,
+    R: onp.ToFloat2D | None = None,
 ) -> onp.Array1D[np.int32]: ...
 
 #

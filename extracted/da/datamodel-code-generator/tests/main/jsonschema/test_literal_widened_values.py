@@ -12,7 +12,12 @@ import pytest
 
 from datamodel_code_generator.__main__ import main
 from tests.conftest import assert_output
-from tests.main.conftest import JSON_SCHEMA_DATA_PATH, assert_generated_model_json_validation, run_main_and_assert
+from tests.main.conftest import (
+    BUILTIN_ARGS,
+    JSON_SCHEMA_DATA_PATH,
+    assert_generated_model_json_validation,
+    run_main_case,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,11 +44,11 @@ def test_literal_widened_values(
     const that Pydantic or msgspec fixes by its bounds under --use-bounds-for-float-const is no such value
     (``test_float_const_bounds``).
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "literal_widened_values.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "builtin", "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "literal_widened_values.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--output-model-type", output_model_type, *OPTION_SETS[option_set]],
     )
     assert_output(
         "".join(
@@ -102,17 +107,11 @@ def test_float_const_bounds(
     msgspec tags a Struct only by a str or an int, so ``variant``, whose members differ by float consts, stays a plain
     union that msgspec refuses, with the warning.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "float_const_bounds.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--output-model-type",
-            output_model_type,
-            *FLOAT_CONST_OPTION_SETS[option_set],
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "float_const_bounds.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--output-model-type", output_model_type, *FLOAT_CONST_OPTION_SETS[option_set]],
     )
     assert_output(
         "".join(
@@ -128,8 +127,7 @@ def test_float_const_bounds(
     if output_model_type == "pydantic_v2.BaseModel" and option_set != "off":
         assert_generated_model_json_validation(
             output_file,
-            module_name="float_const_bounds",
-            model_name="Model",
+            "Model",
             valid_json='{"exact": 1.5, "typed": 2.5, "bounded": 3.5, "ratio": 0.5, "variant": {"k": 2.5}}',
             invalid_json='{"exact": 99.0, "variant": {"k": 2.5}}',
             expected_error_type="less_than_equal",
@@ -147,17 +145,11 @@ def test_float_const_bounds_keep_the_float_type_of_decimal_multiple_of(
     The bounds with that multipleOf would make the type a decimal and the valid value 0.3 a ``Decimal``; the option
     never changes the type of a field or a parsed value, so the const stays ``float`` with the warning.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "float_const_decimal_multiple_of.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--formatters",
-            "builtin",
-            "--use-decimal-for-multiple-of",
-            "--use-bounds-for-float-const",
-            *option_set,
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "float_const_decimal_multiple_of.json",
+        "jsonschema",
+        [*BUILTIN_ARGS, "--use-decimal-for-multiple-of", "--use-bounds-for-float-const", *option_set],
     )
     assert_output(
         "".join(
@@ -172,8 +164,7 @@ def test_float_const_bounds_keep_the_float_type_of_decimal_multiple_of(
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="float_const_decimal_multiple_of",
-        model_name="Model",
+        "Model",
         valid_json='{"c": 0.3}',
         invalid_json='{"c": "x"}',
         expected_error_type="float_parsing",
@@ -218,11 +209,11 @@ def test_float_const_bounds_keep_the_constructor_of_pydantic_dataclass_fields(
     ]
     off_file = tmp_path / "off.py"
     main([*args, "--output", str(off_file)])
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / f"{input_name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[*args[4:], "--use-bounds-for-float-const"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / f"{input_name}.json",
+        "jsonschema",
+        [*args[4:], "--use-bounds-for-float-const"],
     )
     assert_output(
         "".join(

@@ -658,11 +658,8 @@ def _prepare_python_patterns(
     """Prepare selected Python patterns using the existing runtime-expression import machinery."""
     _prepare_field_python_pattern(field, prefix, prepared)
     for data_type in field.data_type.all_data_types:
-        if data_type.kwargs and (
-            pattern := _compiled_python_pattern(data_type.kwargs.get("pattern"), data_type, prefix, prepared, field)
-        ):
-            data_type.kwargs["pattern"] = pattern
-            data_type._set_runtime_expression_imports((*data_type.runtime_expression_imports, pattern.import_))  # noqa: SLF001
+        if data_type.kwargs:
+            _compiled_python_pattern(data_type.kwargs.get("pattern"), data_type, prefix, prepared, field)
 
 
 def _copy_alias_data_type(
@@ -1275,12 +1272,15 @@ class DataModelField(_PydanticBaseDataModelField):
         """Move the arguments ``Field()`` does not take into ``json_schema_extra``, and the taken ``checks`` by key.
 
         A key the schema already gives ``json_schema_extra`` keeps its value, as Pydantic applies that after the check.
+        The ``deprecated=True`` of a root model is one of them on every target: Pydantic puts a descriptor without a
+        setter on a deprecated field, so a deprecated ``root`` refuses every value.
         """
+        parent = self.parent
+        takes_deprecated = model_target_meets(parent, "pydantic.field_deprecated") and not (
+            args.get("deprecated") and parent is not None and parent.IS_ROOT_MODEL
+        )
         extra_field_keys = tuple(
-            k
-            for k in args.names()
-            if k not in self._DEFAULT_FIELD_KEYS
-            and (k != "deprecated" or not model_target_meets(self.parent, "pydantic.field_deprecated"))
+            k for k in args.names() if k not in self._DEFAULT_FIELD_KEYS and (k != "deprecated" or not takes_deprecated)
         )
         existing = args.entry("json_schema_extra")
         explicit = existing.value if existing is not None and isinstance(existing.value, dict) else {}
@@ -1981,8 +1981,9 @@ def _holds_arbitrary_type(fields: Iterable[DataModelFieldBase], *, text: bool = 
     """Return whether a type of the fields is one a model builds only with ``arbitrary_types_allowed``.
 
     A type is one where the parser marked it (``needs_arbitrary_types``: a class of an input model, or a class named
-    by ``customTypePath`` under ``--use-root-model-any-for-custom-type-path``) or, with ``text``, where it is a class
-    named by text (``names_class_by_text``). Both are assumed to need the key, as the class is unknown.
+    by ``customTypePath`` or ``x-python-import`` under ``--use-root-model-any-for-custom-type-path``) or, with
+    ``text``, where it is a class named by text (``names_class_by_text``). Both are assumed to need the key, as the
+    class is unknown.
     """
     for field in fields:
         for data_type in (root,) if _is_plain_leaf(root := field.data_type) else root.all_data_types:

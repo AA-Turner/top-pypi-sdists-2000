@@ -1,8 +1,9 @@
-from typing import Any, Generic, Literal as L, Protocol, overload, override, type_check_only
+from typing import Any, Generic, Literal as L, Never, Protocol, overload, override, type_check_only
 from typing_extensions import TypeVar, disjoint_base
 
 import numpy as np
 import optype.numpy as onp
+import optype.numpy.compat as npc
 
 from scipy.sparse import coo_array, coo_matrix, dok_array, dok_matrix
 
@@ -10,13 +11,15 @@ __all__ = ["cKDTree"]
 
 ###
 
-type _Weights = onp.ToFloatND | tuple[onp.ToFloatND, onp.ToFloatND]
+type _Weights = onp.ToFloatND | tuple[onp.ToFloatND, onp.ToFloatND | None] | tuple[onp.ToFloatND | None, onp.ToFloatND]
 type _Indices = onp.Array1D[np.intp]
 type _Float1D = onp.Array1D[np.float64]
 type _Float2D = onp.Array2D[np.float64]
 
+type _JustAnyShape = tuple[Never, Never, Never, Never]  # workaround for https://github.com/microsoft/pyright/issues/10232
+
 _NodeT_co = TypeVar("_NodeT_co", bound=_KDTreeNode | None, default=_KDTreeNode | None, covariant=True)
-_BoxSizeT_co = TypeVar("_BoxSizeT_co", bound=_Float2D | None, default=_Float2D | None, covariant=True)
+_BoxSizeT_co = TypeVar("_BoxSizeT_co", bound=_Float1D | None, default=_Float1D | None, covariant=True)
 _BoxSizeDataT_co = TypeVar("_BoxSizeDataT_co", bound=_Float1D | None, default=_Float1D | None, covariant=True)
 
 @type_check_only
@@ -97,18 +100,18 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
     ) -> None: ...
     @overload
     def __init__(
-        self: cKDTree[_Float2D, _Float1D],
+        self: cKDTree[_Float1D, _Float1D],
         /,
         data: onp.ToFloat2D,
         leafsize: int,
         compact_nodes: bool,
         copy_data: bool,
         balanced_tree: bool,
-        boxsize: onp.ToFloat2D,
+        boxsize: onp.ToFloat | onp.ToFloat1D,
     ) -> None: ...
     @overload
     def __init__(
-        self: cKDTree[_Float2D, _Float1D],
+        self: cKDTree[_Float1D, _Float1D],
         /,
         data: onp.ToFloat2D,
         leafsize: int = 16,
@@ -116,10 +119,32 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         copy_data: bool = False,
         balanced_tree: bool = True,
         *,
-        boxsize: onp.ToFloat2D,
+        boxsize: onp.ToFloat | onp.ToFloat1D,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        /,
+        data: onp.ToFloat2D,
+        leafsize: int = 16,
+        compact_nodes: bool = True,
+        copy_data: bool = False,
+        balanced_tree: bool = True,
+        boxsize: onp.ToFloat | onp.ToFloat1D | None = None,
     ) -> None: ...
 
     #
+    @overload  # ?d  (workaround)
+    def query(
+        self,
+        /,
+        x: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+        k: onp.ToInt | onp.ToInt1D = 1,
+        eps: onp.ToFloat = 0.0,
+        p: onp.ToFloat = 2.0,
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
+        workers: int | None = None,
+    ) -> tuple[onp.ArrayND[np.float64] | Any, onp.ArrayND[np.intp] | Any]: ...
     @overload  # 1d, k=1
     def query(
         self,
@@ -128,7 +153,7 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         k: L[1] = 1,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = None,
     ) -> tuple[float, int]: ...
     @overload  # 1d
@@ -139,7 +164,7 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         k: onp.ToInt | onp.ToInt1D,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = None,
     ) -> tuple[onp.Array1D[np.float64], onp.Array1D[np.intp]] | Any: ...
     @overload  # 2d, k=1
@@ -150,7 +175,7 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         k: L[1] = 1,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = None,
     ) -> tuple[onp.Array1D[np.float64], onp.Array1D[np.intp]]: ...
     @overload  # 2d
@@ -161,16 +186,36 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         k: onp.ToInt | onp.ToInt1D,
         eps: onp.ToFloat = 0.0,
         p: onp.ToFloat = 2.0,
-        distance_upper_bound: float = float("inf"),  # ruff: ignore[typed-argument-default-in-stub]
+        distance_upper_bound: float = float("inf"),  # ruff: ignore[complex-default-for-annotated-parameter-in-stub]
         workers: int | None = None,
     ) -> tuple[onp.Array2D[np.float64], onp.Array2D[np.intp]] | Any: ...
 
-    # NOTE: The parameters `eps` and `p` default to `0.0` and `2.0` in `cKDTree`, but are overridden in KDTree to default to
-    # `0` and `2` (or `2.0`) respectively. Filling in these defaults would therefore require us to override these methods in
-    # `KDTree`, which otherwise wouldn't be necessary. Hence, we leave these parameters without defaults here, so that we avoid a
-    # lot of duplicated code.
-    # In scipy 1.17.0 this will no longer be necessary (scipy/scipy#23727).
-
+    #
+    @overload
+    def query_ball_point(
+        self,
+        /,
+        x: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+        r: onp.ToFloat | onp.ToFloatND,
+        p: onp.ToFloat = 2.0,
+        eps: onp.ToFloat = 0.0,
+        workers: int | None = None,
+        return_sorted: bool | None = None,
+        return_length: L[False] = False,
+    ) -> onp.ArrayND[np.object_] | Any: ...
+    @overload
+    def query_ball_point(
+        self,
+        /,
+        x: onp.ArrayND[npc.floating | npc.integer | np.bool, _JustAnyShape],
+        r: onp.ToFloat | onp.ToFloatND,
+        p: onp.ToFloat = 2.0,
+        eps: onp.ToFloat = 0.0,
+        workers: int | None = None,
+        return_sorted: bool | None = None,
+        *,
+        return_length: L[True],
+    ) -> onp.ArrayND[np.intp] | Any: ...
     @overload
     def query_ball_point(
         self,
@@ -189,18 +234,6 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         /,
         x: onp.ToFloatStrict1D,
         r: onp.ToFloat,
-        p: onp.ToFloat,
-        eps: onp.ToFloat,
-        workers: int | None,
-        return_sorted: bool | None,
-        return_length: L[True],
-    ) -> np.intp: ...
-    @overload
-    def query_ball_point(
-        self,
-        /,
-        x: onp.ToFloatStrict1D,
-        r: onp.ToFloat,
         p: onp.ToFloat = 2.0,
         eps: onp.ToFloat = 0.0,
         workers: int | None = None,
@@ -208,6 +241,31 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         *,
         return_length: L[True],
     ) -> np.intp: ...
+    @overload
+    def query_ball_point(
+        self,
+        /,
+        x: onp.ToFloatStrict2D,
+        r: onp.ToFloat,
+        p: onp.ToFloat = 2.0,
+        eps: onp.ToFloat = 0.0,
+        workers: int | None = None,
+        return_sorted: bool | None = None,
+        return_length: L[False] = False,
+    ) -> onp.Array1D[np.object_]: ...
+    @overload
+    def query_ball_point(
+        self,
+        /,
+        x: onp.ToFloatStrict2D,
+        r: onp.ToFloat,
+        p: onp.ToFloat = 2.0,
+        eps: onp.ToFloat = 0.0,
+        workers: int | None = None,
+        return_sorted: bool | None = None,
+        *,
+        return_length: L[True],
+    ) -> onp.Array1D[np.intp]: ...
     @overload
     def query_ball_point(
         self,
@@ -220,18 +278,6 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         return_sorted: bool | None = None,
         return_length: L[False] = False,
     ) -> onp.ArrayND[np.object_]: ...
-    @overload
-    def query_ball_point(
-        self,
-        /,
-        x: onp.ToFloatND,
-        r: onp.ToFloatND,
-        p: onp.ToFloat,
-        eps: onp.ToFloat,
-        workers: int | None,
-        return_sorted: bool | None,
-        return_length: L[True],
-    ) -> onp.ArrayND[np.intp]: ...
     @overload
     def query_ball_point(
         self,
@@ -263,18 +309,6 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         /,
         x: onp.ToFloatND,
         r: onp.ToFloat | onp.ToFloatND,
-        p: onp.ToFloat,
-        eps: onp.ToFloat,
-        workers: int | None,
-        return_sorted: bool | None,
-        return_length: L[True],
-    ) -> np.intp | onp.ArrayND[np.intp]: ...
-    @overload
-    def query_ball_point(
-        self,
-        /,
-        x: onp.ToFloatND,
-        r: onp.ToFloat | onp.ToFloatND,
         p: onp.ToFloat = 2.0,
         eps: onp.ToFloat = ...,  # # stubdefaulter: ignore[missing-default]
         workers: int | None = None,
@@ -296,11 +330,11 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
     @overload
     def query_pairs(
         self, /, r: onp.ToFloat, p: onp.ToFloat, eps: onp.ToFloat, output_type: L["ndarray"]
-    ) -> onp.ArrayND[np.intp]: ...
+    ) -> onp.Array2D[np.intp]: ...
     @overload
     def query_pairs(
         self, /, r: onp.ToFloat, p: onp.ToFloat = 2.0, eps: onp.ToFloat = 0.0, *, output_type: L["ndarray"]
-    ) -> onp.ArrayND[np.intp]: ...
+    ) -> onp.Array2D[np.intp]: ...
 
     #
     @overload
@@ -330,11 +364,11 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         p: onp.ToFloat = 2.0,
         weights: tuple[None, None] | None = None,
         cumulative: bool = True,
-    ) -> int | onp.Array1D[np.intp]: ...
+    ) -> onp.Array1D[np.intp] | Any: ...
     @overload
     def count_neighbors(
         self, /, other: cKDTree, r: onp.ToFloat | onp.ToFloat1D, p: onp.ToFloat, weights: _Weights, cumulative: bool = True
-    ) -> np.float64 | onp.Array1D[np.float64]: ...
+    ) -> onp.Array1D[np.float64] | Any: ...
     @overload
     def count_neighbors(
         self,
@@ -345,7 +379,7 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
         *,
         weights: _Weights,
         cumulative: bool = True,
-    ) -> np.float64 | onp.Array1D[np.float64]: ...
+    ) -> onp.Array1D[np.float64] | Any: ...
 
     #
     @overload
@@ -371,4 +405,4 @@ class cKDTree(_CythonMixin, Generic[_BoxSizeT_co, _BoxSizeDataT_co]):
     @overload
     def sparse_distance_matrix(
         self, /, other: cKDTree, max_distance: onp.ToFloat, p: onp.ToFloat = 2.0, *, output_type: L["ndarray"]
-    ) -> onp.ArrayND[np.void]: ...
+    ) -> onp.Array1D[np.void]: ...

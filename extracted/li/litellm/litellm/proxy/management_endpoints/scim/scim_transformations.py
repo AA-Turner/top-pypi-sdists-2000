@@ -16,16 +16,6 @@ from litellm.types.proxy.management_endpoints.scim_v2 import *
 T = TypeVar("T")
 
 
-def uses_user_id_as_username() -> bool:
-    from litellm.proxy.proxy_server import proxy_config
-
-    match proxy_config.config:
-        case {"scim_settings": {"attribute_mapping": {"userName": "user_id"}}}:
-            return True
-        case _:
-            return False
-
-
 class ScimTransformations:
     DEFAULT_SCIM_NAME = "Unknown User"
     DEFAULT_SCIM_FAMILY_NAME = "Unknown Family Name"
@@ -80,7 +70,7 @@ class ScimTransformations:
         return SCIMUser(
             schemas=schemas,
             id=user.user_id,
-            userName=user.user_id if uses_user_id_as_username() else ScimTransformations._get_scim_user_name(user),
+            userName=ScimTransformations._get_scim_user_name(user),
             displayName=ScimTransformations._get_scim_user_name(user),
             name=SCIMUserName(
                 familyName=ScimTransformations._get_scim_family_name(user),
@@ -129,7 +119,7 @@ class ScimTransformations:
         """
         SCIM requires a display name with length > 0
 
-        This also supplies userName unless the deployment maps it to user_id.
+        We use the same userName and displayName for SCIM users
         """
         if user.user_email and len(user.user_email) > 0:
             return user.user_email

@@ -2,18 +2,13 @@
 """
 Test Calendar.Inc() routine
 """
-from __future__ import unicode_literals
-
 import sys
 import time
 import datetime
+import unittest
 import parsedatetime as pdt
+from parsedatetime.context import pdtContext
 from . import utils
-
-if sys.version_info < (2, 7):
-    import unittest2 as unittest
-else:
-    import unittest
 
 
 class test(unittest.TestCase):
@@ -56,7 +51,7 @@ class test(unittest.TestCase):
         self.assertExpectedResult(
             self.cal.inc(s, month=-1).timetuple(), t.timetuple())
 
-        # End of month Jan 31 to Feb - Febuary only has 28 days
+        # End of month Jan 31 to Feb - February only has 28 days
         s = datetime.datetime(2006, 1, 31, 12, 0, 0)
         t = datetime.datetime(2006, 2, 28, 12, 0, 0)
         self.assertExpectedResult(

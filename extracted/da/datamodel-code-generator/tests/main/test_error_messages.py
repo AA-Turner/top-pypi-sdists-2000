@@ -44,23 +44,31 @@ from tests.conftest import (
     assert_output,
     assert_warnings_contain,
     assert_warnings_do_not_contain,
+    capture_warnings,
     stored_expected,
 )
 from tests.main.conftest import (
+    BUILTIN_ARGS,
+    BUILTIN_NO_TS_ARGS,
     DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     OPEN_API_DATA_PATH,
+    PYDANTIC_V2_ARGS,
     InputFileTypeLiteral,
     assert_generated_model_json_validation,
     run_generate_file_and_assert,
     run_main_and_assert,
+    run_main_case,
     run_main_with_args,
 )
 from tests.test_http import _SchemaHandler, local_http_server  # ruff: ignore[unused-import] - Register the existing fixture.
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from types import ModuleType
     from typing import Literal
+
+    from tests.main.conftest import CopyFilesMapping
 
 
 MALFORMED_DATA_PATH = DATA_PATH / "malformed"
@@ -115,6 +123,33 @@ MISSING_INPUT_CASES: tuple[tuple[InputFileTypeLiteral | None, str], ...] = (
 )
 
 
+def _run_error_case(
+    output_path: Path | None,
+    input_path: Path,
+    input_file_type: InputFileTypeLiteral | None,
+    capsys: pytest.CaptureFixture[str],
+    expected_stderr_contains: str,
+    extra_args: Sequence[str] | None = None,
+    *,
+    output_should_not_exist: bool = True,
+    copy_files: CopyFilesMapping | None = None,
+    skip_code_validation: bool = False,
+) -> None:
+    __tracebackhide__ = True
+    run_main_case(
+        output_path,
+        input_path,
+        input_file_type,
+        extra_args,
+        expected_exit=Exit.ERROR,
+        capsys=capsys,
+        expected_stderr_contains=expected_stderr_contains,
+        output_should_not_exist=output_should_not_exist,
+        copy_files=copy_files,
+        skip_code_validation=skip_code_validation,
+    )
+
+
 def test_output_path_does_not_overwrite_input(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -123,14 +158,14 @@ def test_output_path_does_not_overwrite_input(
     input_path = tmp_path / source.name
     shutil.copyfile(source, input_path)
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=input_path,
-        input_file_type="jsonschema",
-        extra_args=["--output-format", "json"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Output path must not overwrite an input path",
+    _run_error_case(
+        input_path,
+        input_path,
+        "jsonschema",
+        capsys,
+        "Output path must not overwrite an input path",
+        ["--output-format", "json"],
+        output_should_not_exist=False,
         skip_code_validation=True,
     )
     assert_output(
@@ -147,15 +182,13 @@ def test_model_metadata_path_does_not_overwrite_input(
     input_path = tmp_path / source.name
     shutil.copyfile(source, input_path)
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--emit-model-metadata", str(input_path)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Model metadata path must not overwrite an input path",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        capsys,
+        "Model metadata path must not overwrite an input path",
+        ["--emit-model-metadata", str(input_path)],
     )
     assert_output(
         f"{input_path.read_text(encoding='utf-8')}\n",
@@ -173,13 +206,13 @@ def test_symlinked_output_path_does_not_overwrite_input(
     output_path = tmp_path / "schema-link.json"
     output_path.symlink_to(input_path)
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_path,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Output path must not overwrite an input path",
+    _run_error_case(
+        output_path,
+        input_path,
+        "jsonschema",
+        capsys,
+        "Output path must not overwrite an input path",
+        output_should_not_exist=False,
         skip_code_validation=True,
     )
     assert_output(
@@ -246,15 +279,7 @@ def test_json_input_directory_is_a_clean_cli_error(tmp_path: Path, capsys: pytes
     source_path.mkdir()
     (source_path / "sample.json").write_text('{"name": "dcg"}\n', encoding="utf-8")
 
-    run_main_and_assert(
-        input_path=source_path,
-        output_path=tmp_path / "output.py",
-        input_file_type="json",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Input must be a file for InputFileType.Json",
-        output_should_not_exist=True,
-    )
+    _run_error_case(tmp_path / "output.py", source_path, "json", capsys, "Input must be a file for InputFileType.Json")
 
 
 @pytest.mark.parametrize(("entrypoint", "update_lock"), [("api", False), ("cli", False), ("api", True), ("cli", True)])
@@ -382,12 +407,7 @@ def test_pyproject_http_pairs_may_be_written_as_arrays(tmp_path: Path, monkeypat
         '{"title": "Pet", "type": "object", "properties": {"name": {"type": "string"}}}\n', encoding="utf-8"
     )
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=tmp_path / "o.py",
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin"],
-    )
+    run_main_case(tmp_path / "o.py", input_path, "jsonschema", [*NO_TS_BUILTIN_ARGS])
 
 
 @pytest.mark.allow_direct_assert("states the facts of the public Config class, which writes no output")
@@ -479,9 +499,7 @@ def test_directory_input_custom_header_trailing_newlines(
             output_path=output_path,
             input_file_type="jsonschema",
             extra_args=[
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
+                *NO_TS_BUILTIN_ARGS,
                 "--custom-file-header",
                 header + trailing,
                 "--custom-file-header-mode",
@@ -512,7 +530,7 @@ def test_directory_input_excludes_metadata_symlink_spellings(tmp_path: Path, tar
             input_path=input_path,
             output_path=output_path,
             input_file_type="jsonschema",
-            extra_args=["--disable-timestamp", "--formatters", "builtin", "--emit-model-metadata", str(metadata)],
+            extra_args=[*NO_TS_BUILTIN_ARGS, "--emit-model-metadata", str(metadata)],
             name="tree",
         )
 
@@ -524,14 +542,14 @@ def test_directory_input_does_not_ignore_unrelated_bytecode(tmp_path: Path, caps
     schema_path = output_path / "schema.py"
     shutil.copyfile(DATA_PATH / "jsonschema" / "simple_string.json", schema_path)
     py_compile.compile(str(schema_path), doraise=True)
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_path,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="codec can't decode",
-        extra_args=["--formatters", "builtin"],
+    _run_error_case(
+        output_path,
+        input_path,
+        "jsonschema",
+        capsys,
+        "codec can't decode",
+        ["--formatters", "builtin"],
+        output_should_not_exist=False,
     )
 
 
@@ -545,9 +563,7 @@ def test_directory_input_retains_type_aliases_without_future_imports(tmp_path: P
             output_path=source_path,
             input_file_type="jsonschema",
             extra_args=[
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
+                *NO_TS_BUILTIN_ARGS,
                 "--use-type-alias",
                 "--target-python-version",
                 "3.12",
@@ -569,26 +585,28 @@ def test_directory_auto_input_does_not_infer_from_generated_files(
     source_path = tmp_path / "schemas"
     source_path.mkdir()
     shutil.copyfile(stored_expected(DATA_PATH / "expected" / "main" / "person.py"), source_path / "person.py")
-    run_main_and_assert(
-        input_path=source_path,
-        output_path=source_path,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=f"No file found in: {source_path}",
-        extra_args=["--formatters", "builtin"],
+    _run_error_case(
+        source_path,
+        source_path,
+        None,
+        capsys,
+        f"No file found in: {source_path}",
+        ["--formatters", "builtin"],
+        output_should_not_exist=False,
     )
 
 
 def test_directory_auto_input_without_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source_path = tmp_path / "schemas"
     (source_path / "empty").mkdir(parents=True)
-    run_main_and_assert(
-        input_path=source_path,
-        output_path=tmp_path / "models",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=f"No file found in: {source_path}",
-        extra_args=["--formatters", "builtin"],
+    _run_error_case(
+        tmp_path / "models",
+        source_path,
+        None,
+        capsys,
+        f"No file found in: {source_path}",
+        ["--formatters", "builtin"],
+        output_should_not_exist=False,
     )
 
 
@@ -598,28 +616,26 @@ def test_empty_directory_auto_input_is_not_reported_as_missing(
     """A directory that exists without a file is reported as one without a file, not as not found (#7798)."""
     source_path = tmp_path / "emptydir"
     source_path.mkdir()
-    run_main_and_assert(
-        input_path=source_path,
-        output_path=tmp_path / "models.py",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=f"No file found in: {source_path}",
-        extra_args=["--formatters", "builtin"],
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "models.py",
+        source_path,
+        None,
+        capsys,
+        f"No file found in: {source_path}",
+        ["--formatters", "builtin"],
     )
 
 
 def test_missing_auto_input_is_reported_as_not_found(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A path that does not exist keeps the not found message when the input type is detected (#7798)."""
     missing_path = tmp_path / "missing.json"
-    run_main_and_assert(
-        input_path=missing_path,
-        output_path=tmp_path / "models.py",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=f"File not found: {missing_path}",
-        extra_args=["--formatters", "builtin"],
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "models.py",
+        missing_path,
+        None,
+        capsys,
+        f"File not found: {missing_path}",
+        ["--formatters", "builtin"],
     )
 
 
@@ -657,14 +673,14 @@ def test_single_module_output_directory_is_a_clean_cli_error(
     output_path = tmp_path / directory_name
     output_path.mkdir()
 
-    run_main_and_assert(
-        input_path=DATA_PATH / "jsonschema" / "person.json",
-        output_path=output_path,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Single-module output requires a file path, not a directory",
+    _run_error_case(
+        output_path,
+        DATA_PATH / "jsonschema" / "person.json",
+        "jsonschema",
+        capsys,
+        "Single-module output requires a file path, not a directory",
+        extra_args,
+        output_should_not_exist=False,
     )
 
 
@@ -691,7 +707,7 @@ def test_modular_output_below_a_file_names_the_file(tmp_path: Path, capsys: pyte
         input_path=DATA_PATH / "openapi" / "modular.yaml",
         output_path=occupied_path / "output",
         input_file_type="openapi",
-        extra_args=["--formatters", "builtin"],
+        extra_args=[*BUILTIN_ARGS],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=f"Output path cannot be created: Not a directory: {occupied_path}\n",
@@ -766,7 +782,7 @@ def test_output_layout_mismatch_is_refused_by_every_run(
         options = ["--input", str(source), "--input-file-type", input_file_type, "--output", "out", *options]
     monkeypatch.chdir(tmp_path)
     run_main_with_args(
-        [*options, "--formatters", "builtin", "--disable-timestamp"],
+        [*options, *BUILTIN_NO_TS_ARGS],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=f"{message}\n",
@@ -803,15 +819,13 @@ def test_model_metadata_directory_is_a_clean_cli_error(
     metadata_path = tmp_path / "metadata.json"
     metadata_path.mkdir()
 
-    run_main_and_assert(
-        input_path=DATA_PATH / "jsonschema" / "person.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--emit-model-metadata", str(metadata_path)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Model metadata output requires a file path, not a directory",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        DATA_PATH / "jsonschema" / "person.json",
+        "jsonschema",
+        capsys,
+        "Model metadata output requires a file path, not a directory",
+        ["--emit-model-metadata", str(metadata_path)],
     )
 
 
@@ -847,15 +861,13 @@ def test_openapi_components_that_is_no_object_is_a_clean_cli_error(
     for name, document in documents.items():
         (tmp_path / name).write_text(json.dumps({**head, **document}), encoding="utf-8")
 
-    run_main_and_assert(
-        input_path=tmp_path / "input.json",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=scopes,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=f"Error at schema path '{location}': API_INVALID_OBJECT: expected an object",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        tmp_path / "input.json",
+        "openapi",
+        capsys,
+        f"Error at schema path '{location}': API_INVALID_OBJECT: expected an object",
+        scopes,
     )
 
 
@@ -883,16 +895,7 @@ def test_cli_input_errors_are_clean(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, input_path, "jsonschema", capsys, expected_stderr_contains, extra_args)
 
 
 _OPENAPI_HEAD = 'openapi: "3.0.3"\ninfo: {title: T, version: "1"}\n'
@@ -980,15 +983,8 @@ def test_openapi_section_of_the_wrong_type_names_its_location(
 ) -> None:
     input_path = tmp_path / "api.yaml"
     input_path.write_text(document, encoding="utf-8")
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=tmp_path / "model.py",
-        input_file_type="openapi",
-        extra_args=["--openapi-scopes", *scopes],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "model.py", input_path, "openapi", capsys, expected_stderr_contains, ["--openapi-scopes", *scopes]
     )
 
 
@@ -1007,15 +1003,13 @@ def test_missing_custom_file_header_is_a_clean_cli_error(
         shutil.copyfile(DATA_PATH / "jsonschema" / "person.json", input_path / "person.json")
         output_file = input_path / "generated"
 
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--custom-file-header-path", str(header_path)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Unable to read custom file header",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        capsys,
+        "Unable to read custom file header",
+        ["--custom-file-header-path", str(header_path)],
     )
 
 
@@ -1029,30 +1023,20 @@ def test_missing_input_conflict_preserves_missing_file_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     missing_path = tmp_path / "missing.json"
-    run_main_and_assert(
-        input_path=missing_path,
-        output_path=missing_path,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="File not found",
-        output_should_not_exist=True,
-    )
+    _run_error_case(missing_path, missing_path, "jsonschema", capsys, "File not found")
 
 
 def test_output_and_model_metadata_paths_must_differ(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "jsonschema" / "person.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--emit-model-metadata", str(output_file)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Output and model metadata paths must be different",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        DATA_PATH / "jsonschema" / "person.json",
+        "jsonschema",
+        capsys,
+        "Output and model metadata paths must be different",
+        ["--emit-model-metadata", str(output_file)],
     )
 
 
@@ -1071,15 +1055,8 @@ def test_lockfile_path_conflicts_are_rejected_before_writing(
     if target == "metadata":
         extra_args.extend(["--emit-model-metadata", str(lockfile)])
 
-    run_main_and_assert(
-        input_path=source,
-        output_path=output,
-        input_file_type="jsonschema",
-        extra_args=extra_args,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Remote lock",
-        output_should_not_exist=target != "input",
+    _run_error_case(
+        output, source, "jsonschema", capsys, "Remote lock", extra_args, output_should_not_exist=target != "input"
     )
     assert source.read_text(encoding="utf-8") == '{"title":"Schema","type":"object"}'
     assert not (tmp_path / "remote.lock").exists()
@@ -1113,15 +1090,13 @@ def test_cli_rejects_lockfile_inside_directory_input(
     (input_directory / "schema.json").write_text('{"title":"Schema","type":"object"}', encoding="utf-8")
     lockfile = input_directory / "remote.lock"
 
-    run_main_and_assert(
-        input_path=input_directory,
-        output_path=tmp_path / "output",
-        input_file_type="jsonschema",
-        extra_args=["--update-lock", "--lockfile", str(lockfile)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Remote lock path must not be inside an input directory",
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "output",
+        input_directory,
+        "jsonschema",
+        capsys,
+        "Remote lock path must not be inside an input directory",
+        ["--update-lock", "--lockfile", str(lockfile)],
     )
     assert not lockfile.exists()
 
@@ -1138,15 +1113,13 @@ def test_cli_rejects_default_project_lock_inside_root_directory_input(
     (project / "schema.json").write_text('{"title":"Schema","type":"object"}', encoding="utf-8")
     monkeypatch.chdir(project)
 
-    run_main_and_assert(
-        input_path=project,
-        output_path=tmp_path / "output",
-        input_file_type="jsonschema",
-        extra_args=["--update-lock"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Remote lock path must not be inside an input directory",
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "output",
+        project,
+        "jsonschema",
+        capsys,
+        "Remote lock path must not be inside an input directory",
+        ["--update-lock"],
     )
     assert not (project / "datamodel-codegen.lock").exists()
 
@@ -1164,15 +1137,13 @@ def test_cli_rejects_resolved_lockfile_alias_inside_directory_input(
     alias_directory.symlink_to(input_directory, target_is_directory=True)
     lockfile = alias_directory / "remote.lock"
 
-    run_main_and_assert(
-        input_path=input_directory,
-        output_path=tmp_path / "output",
-        input_file_type="jsonschema",
-        extra_args=["--update-lock", "--lockfile", str(lockfile)],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Remote lock path must not be inside an input directory",
-        output_should_not_exist=True,
+    _run_error_case(
+        tmp_path / "output",
+        input_directory,
+        "jsonschema",
+        capsys,
+        "Remote lock path must not be inside an input directory",
+        ["--update-lock", "--lockfile", str(lockfile)],
     )
     assert not lockfile.exists()
 
@@ -1299,15 +1270,7 @@ def test_malformed_input_error_messages(
     input_path = MALFORMED_DATA_PATH / fixture_name
     if fixture_name == "empty_jsonschema.json":
         (input_path := output_file.parent / fixture_name).write_text("", encoding="utf-8")
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, input_path, input_file_type, capsys, expected_stderr_contains)
 
 
 @pytest.mark.parametrize(
@@ -1759,15 +1722,8 @@ def test_schema_location_error_messages(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / fixture_name,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        extra_args=extra_args,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file, MALFORMED_DATA_PATH / fixture_name, input_file_type, capsys, expected_stderr_contains, extra_args
     )
 
 
@@ -1810,15 +1766,13 @@ def test_request_response_legacy_error_names_dedupe_option(
     and a recursive discriminated union left classes that cannot be ordered (#5570, #5613), whose references the
     message lists in sorted order.
     """
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        extra_args=["--read-only-write-only-model-type", "request-response", "--disable-timestamp"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        input_path,
+        input_file_type,
+        capsys,
+        expected_stderr_contains,
+        ["--read-only-write-only-model-type", "request-response", "--disable-timestamp"],
     )
 
 
@@ -1841,19 +1795,16 @@ def test_request_response_legacy_error_names_dedupe_option(
 def test_request_response_dedupe_generates_legacy_stops(
     input_path: Path, input_file_type: InputFileTypeLiteral, output_file: Path
 ) -> None:
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        extra_args=[
+    run_main_case(
+        output_file,
+        input_path,
+        input_file_type,
+        [
             "--read-only-write-only-model-type",
             "request-response",
             "--dedupe-request-response-variants",
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
+            *PYDANTIC_V2_ARGS,
+            *NO_TS_BUILTIN_ARGS,
         ],
     )
 
@@ -1865,19 +1816,11 @@ def test_request_response_dynamic_ref_to_its_resource_anchor(output_file: Path) 
     --dedupe-request-response-variants too, so the run gives the models the option gives; up to 0.89.0 the walk
     stopped with "Unresolved $id reference" (#5556).
     """
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "request_response_dynamic_ref_in_id_defs.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--read-only-write-only-model-type",
-            "request-response",
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-        ],
+    run_main_case(
+        output_file,
+        MALFORMED_DATA_PATH / "request_response_dynamic_ref_in_id_defs.json",
+        "jsonschema",
+        ["--read-only-write-only-model-type", "request-response", *PYDANTIC_V2_ARGS, *NO_TS_BUILTIN_ARGS],
     )
     assert_generated_model_json_validation(
         output_file,
@@ -1980,17 +1923,13 @@ def test_unsatisfiable_schema_error_names_location(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (input_path := output_file.parent / "schema.json").write_text(json.dumps(schema), encoding="utf-8")
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=(
-            f"Error at schema path 'schema.json{expected_location}': "
-            f"{keyword} contains a boolean false schema that makes the schema unsatisfiable"
-        ),
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        input_path,
+        "jsonschema",
+        capsys,
+        f"Error at schema path 'schema.json{expected_location}': "
+        f"{keyword} contains a boolean false schema that makes the schema unsatisfiable",
     )
 
 
@@ -1998,15 +1937,7 @@ def test_schema_validation_error_details_name_the_model(output_file: Path, capsy
     (input_path := output_file.parent / "schema.json").write_text(
         json.dumps({"type": "object", "properties": {"x": {"type": "integer", "minimum": "low"}}}), encoding="utf-8"
     )
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="\nproperties.x.JsonSchemaObject.minimum.",
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, input_path, "jsonschema", capsys, "\nproperties.x.JsonSchemaObject.minimum.")
 
 
 NESTED_STRICT_FIXTURES = (
@@ -2055,20 +1986,12 @@ def test_schema_version_warnings_name_location(
     reads the exclusive bounds as OpenAPI 3.0 does (#4980). A boolean subschema warns where its version has no boolean
     schemas, except where Draft 4 accepts a boolean (``additionalProperties``, ``additionalItems``).
     """
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always")
-        run_main_and_assert(
-            input_path=MALFORMED_DATA_PATH / fixture_name,
-            output_path=output_file,
-            input_file_type=input_file_type,
-            extra_args=[
-                "--schema-version-mode",
-                "strict",
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
-                *extra_args,
-            ],
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_file,
+            MALFORMED_DATA_PATH / fixture_name,
+            input_file_type,
+            ["--schema-version-mode", "strict", *NO_TS_BUILTIN_ARGS, *extra_args],
         )
     messages = [str(record.message) for record in recorded if "Schema path:" in str(record.message)]
     assert_output("".join(f"{message}\n" for message in messages), name="warnings")
@@ -2082,13 +2005,12 @@ def test_schema_version_lenient_mode_names_no_nested_location(
     output_file: Path,
 ) -> None:
     """Lenient mode warns about no version-specific feature of a subschema (#4980)."""
-    with warnings.catch_warnings(record=True) as recorded:
-        warnings.simplefilter("always")
-        run_main_and_assert(
-            input_path=MALFORMED_DATA_PATH / fixture_name,
-            output_path=output_file,
-            input_file_type=input_file_type,
-            extra_args=["--disable-timestamp", "--formatters", "builtin", *extra_args],
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_file,
+            MALFORMED_DATA_PATH / fixture_name,
+            input_file_type,
+            [*NO_TS_BUILTIN_ARGS, *extra_args],
         )
     assert_warnings_do_not_contain(recorded, "Schema path:")
 
@@ -2120,14 +2042,8 @@ def test_missing_input_error_messages(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "missing.json",
-        output_path=output_file,
-        input_file_type=input_file_type,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file, MALFORMED_DATA_PATH / "missing.json", input_file_type, capsys, expected_stderr_contains
     )
 
 
@@ -2144,13 +2060,13 @@ def test_missing_input_error_messages_over_an_existing_output(
 ) -> None:
     """A missing input is reported as missing when the output exists too (#5803)."""
     output_file.write_text("kept = 1\n", encoding="utf-8")
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "missing.json",
-        output_path=output_file,
-        input_file_type=input_file_type,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=expected_stderr_contains,
+    _run_error_case(
+        output_file,
+        MALFORMED_DATA_PATH / "missing.json",
+        input_file_type,
+        capsys,
+        expected_stderr_contains,
+        output_should_not_exist=False,
     )
 
 
@@ -2306,8 +2222,7 @@ def test_pass_warnings_name_the_package_once_traced(
     monkeypatch.setattr(debug_tracing.tracer, "DISABLED", True)
 
     def warned(*filters: str) -> list[warnings.WarningMessage]:
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
+        with capture_warnings() as records:
             for module in filters:
                 warnings.filterwarnings("ignore", module=module)
             generate(
@@ -2375,15 +2290,13 @@ def test_dangling_local_ref_strict_cli_error(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "dangling_local_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--strict-refs", "--disable-timestamp"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Unresolved local $ref",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        MALFORMED_DATA_PATH / "dangling_local_ref.json",
+        "jsonschema",
+        capsys,
+        "Unresolved local $ref",
+        ["--strict-refs", "--disable-timestamp"],
     )
 
 
@@ -2408,15 +2321,13 @@ def test_out_of_range_array_ref_strict_cli_error(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "out_of_range_array_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--strict-refs", "--disable-timestamp"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="out_of_range_array_ref.json: #/items/9",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        MALFORMED_DATA_PATH / "out_of_range_array_ref.json",
+        "jsonschema",
+        capsys,
+        "out_of_range_array_ref.json: #/items/9",
+        ["--strict-refs", "--disable-timestamp"],
     )
 
 
@@ -2466,8 +2377,7 @@ def test_dangling_ref_warning_is_not_duplicated_by_stdout_repair() -> None:
         formatters=[Formatter.BUILTIN],
     ).model_copy(update={"repair_invalid_dotted_stdout": True})
 
-    with warnings.catch_warnings(record=True) as warning_records:
-        warnings.simplefilter("always", DanglingRefWarning)
+    with capture_warnings(DanglingRefWarning) as warning_records:
         generate(schema, config=config)
 
     dangling_warnings = [warning for warning in warning_records if warning.category is DanglingRefWarning]
@@ -2575,15 +2485,13 @@ def test_external_dangling_pointer_strict_cli_error(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "external_dangling_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--strict-refs", "--disable-timestamp"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="empty_local_ref.json: #/$defs/Missing",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        MALFORMED_DATA_PATH / "external_dangling_ref.json",
+        "jsonschema",
+        capsys,
+        "empty_local_ref.json: #/$defs/Missing",
+        ["--strict-refs", "--disable-timestamp"],
     )
 
 
@@ -2645,14 +2553,12 @@ def test_dangling_local_ref_strict_pyproject(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "dangling_local_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="Unresolved local $ref",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file,
+        MALFORMED_DATA_PATH / "dangling_local_ref.json",
+        "jsonschema",
+        capsys,
+        "Unresolved local $ref",
         copy_files=[
             (
                 DATA_PATH / "config" / "pyproject_strict_refs.toml",
@@ -2672,14 +2578,8 @@ def test_dangling_ref_warning_is_not_emitted_before_parsing_finishes(
         raise RuntimeError(message)
 
     monkeypatch.setattr(JsonSchemaParser, "_generate_forced_base_models", raise_late_parser_error)
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "dangling_local_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains="late parser failure",
-        output_should_not_exist=True,
+    _run_error_case(
+        output_file, MALFORMED_DATA_PATH / "dangling_local_ref.json", "jsonschema", capsys, "late parser failure"
     )
 
 
@@ -2732,15 +2632,7 @@ def test_input_parse_exception_during_render_keeps_traceback(
         raise_error()
 
     monkeypatch.setattr(parser_type, "_generate_module_output", raise_during_render)
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=TRACEBACK_HEADER,
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, input_path, input_file_type, capsys, TRACEBACK_HEADER)
 
 
 def test_external_ref_parse_error_has_format_and_source_context() -> None:
@@ -2823,14 +2715,14 @@ def test_malformed_remote_ref_body_has_format_and_url_context(
     origin = local_http_server.removeprefix("http://")
     _SchemaHandler.routes[f"/{filename}"] = (200, {"content-type": "application/json"}, body)
     try:
-        run_main_and_assert(
-            input_path=_write_ref_root(tmp_path, f"http://{userinfo}{origin}/{filename}{query}#/x"),
-            output_path=tmp_path / "model.py",
-            input_file_type="jsonschema",
-            extra_args=["--allow-remote-refs", "--allow-private-network"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains=f"Invalid file format for jsonschema at {local_http_server}/{filename}: ",
+        _run_error_case(
+            tmp_path / "model.py",
+            _write_ref_root(tmp_path, f"http://{userinfo}{origin}/{filename}{query}#/x"),
+            "jsonschema",
+            capsys,
+            f"Invalid file format for jsonschema at {local_http_server}/{filename}: ",
+            ["--allow-remote-refs", "--allow-private-network"],
+            output_should_not_exist=False,
         )
     finally:
         del _SchemaHandler.routes[f"/{filename}"]
@@ -3014,12 +2906,7 @@ def test_remote_resource_ref_warning_omits_credentials_and_query(
             r"compatibility, but JSON Schema resolves it to the schema with that \$id at '#/components/schemas/Pet'\. "
         ),
     ):
-        run_main_and_assert(
-            input_path=api,
-            output_path=tmp_path / "model.py",
-            input_file_type="openapi",
-            extra_args=["--allow-remote-refs", "--allow-private-network"],
-        )
+        run_main_case(tmp_path / "model.py", api, "openapi", ["--allow-remote-refs", "--allow-private-network"])
 
 
 @pytest.mark.parametrize("strict_refs", [False, True], ids=("warning", "strict"))
@@ -3041,16 +2928,14 @@ def test_remote_dangling_ref_omits_credentials_and_query(
     )
     try:
         if strict_refs:
-            run_main_and_assert(
-                input_path=root,
-                output_path=tmp_path / "model.py",
-                input_file_type="jsonschema",
-                extra_args=["--allow-remote-refs", "--allow-private-network", "--strict-refs"],
-                expected_exit=Exit.ERROR,
-                capsys=capsys,
-                expected_stderr_contains=(
-                    f"Unresolved local $ref targets:\n- {local_http_server}/remote.json: #/definitions/Missing\n"
-                ),
+            _run_error_case(
+                tmp_path / "model.py",
+                root,
+                "jsonschema",
+                capsys,
+                f"Unresolved local $ref targets:\n- {local_http_server}/remote.json: #/definitions/Missing\n",
+                ["--allow-remote-refs", "--allow-private-network", "--strict-refs"],
+                output_should_not_exist=False,
             )
         else:
             with pytest.warns(
@@ -3059,11 +2944,8 @@ def test_remote_dangling_ref_omits_credentials_and_query(
                     rf"^Unresolved local \$ref '#/definitions/Missing' in {re.escape(local_http_server)}/remote\.json: "
                 ),
             ):
-                run_main_and_assert(
-                    input_path=root,
-                    input_file_type="jsonschema",
-                    extra_args=["--allow-remote-refs", "--allow-private-network"],
-                    output_path=tmp_path / "model.py",
+                run_main_case(
+                    tmp_path / "model.py", root, "jsonschema", ["--allow-remote-refs", "--allow-private-network"]
                 )
     finally:
         del _SchemaHandler.routes["/remote.json"]
@@ -3090,15 +2972,7 @@ def test_unexpected_parser_error_keeps_traceback(
         raise RuntimeError(message)
 
     monkeypatch.setattr(parser_type, "parse_raw", raise_unexpected_error)
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / fixture_name,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=TRACEBACK_HEADER,
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, MALFORMED_DATA_PATH / fixture_name, input_file_type, capsys, TRACEBACK_HEADER)
 
 
 def test_parser_base_exception_is_not_translated(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -3124,25 +2998,17 @@ def test_parser_internal_missing_file_keeps_traceback(
         raise FileNotFoundError(message)
 
     monkeypatch.setattr(JsonSchemaParser, "parse_raw", raise_internal_file_error)
-    run_main_and_assert(
-        input_path=MALFORMED_DATA_PATH / "empty_local_ref.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=TRACEBACK_HEADER,
-        output_should_not_exist=True,
-    )
+    _run_error_case(output_file, MALFORMED_DATA_PATH / "empty_local_ref.json", "jsonschema", capsys, TRACEBACK_HEADER)
 
 
 @pytest.mark.allow_direct_assert("checks the latin-1 module starts with the encodable header")
 def test_cli_latin1_custom_header_writes_module(output_file: Path) -> None:
     header = "# Cafe"
-    run_main_and_assert(
-        input_path=DATA_PATH / "jsonschema" / "person.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--encoding", "latin-1", "--custom-file-header", header],
+    run_main_case(
+        output_file,
+        DATA_PATH / "jsonschema" / "person.json",
+        "jsonschema",
+        ["--encoding", "latin-1", "--custom-file-header", header],
     )
     written = output_file.read_text(encoding="latin-1")
     assert written.startswith(f"{header}\n")
@@ -3164,7 +3030,7 @@ def test_cli_unencodable_custom_header_is_one_error_line(
         input_path=schema,
         output_path=missing,
         input_file_type="jsonschema",
-        extra_args=["--encoding", "latin-1", "--custom-file-header", UNENCODABLE_HEADER, "--formatters", "builtin"],
+        extra_args=["--encoding", "latin-1", "--custom-file-header", UNENCODABLE_HEADER, *BUILTIN_ARGS],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=expected_stderr,
@@ -3206,16 +3072,14 @@ def test_cli_unencodable_later_module_leaves_every_module(
     modules = [output / "__init__.py", output / "a.py", output / "b.py"]
     for module in modules:
         module.write_bytes(original)
-    run_main_and_assert(
-        input_path=DATA_PATH / "openapi" / "modular_unencodable_last_module.yaml",
-        output_path=output,
-        input_file_type="openapi",
-        extra_args=["--encoding", "latin-1"],
-        expected_exit=Exit.ERROR,
-        capsys=capsys,
-        expected_stderr_contains=(
-            "Unable to encode output using encoding 'latin-1': 'latin-1' codec can't encode character '\\u6f22'"
-        ),
+    _run_error_case(
+        output,
+        DATA_PATH / "openapi" / "modular_unencodable_last_module.yaml",
+        "openapi",
+        capsys,
+        "Unable to encode output using encoding 'latin-1': 'latin-1' codec can't encode character '\\u6f22'",
+        ["--encoding", "latin-1"],
+        output_should_not_exist=False,
     )
     assert [module.read_bytes() for module in modules] == [original] * len(modules)
 
@@ -3236,7 +3100,7 @@ def test_cli_unknown_encoding_is_one_error_line(
         input_path=schema,
         output_path=missing,
         input_file_type="jsonschema",
-        extra_args=["--encoding", encoding, "--formatters", "builtin"],
+        extra_args=["--encoding", encoding, *BUILTIN_ARGS],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr=expected_stderr,

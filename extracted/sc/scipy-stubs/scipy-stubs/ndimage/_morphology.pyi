@@ -36,7 +36,8 @@ type _Metric1 = Literal["euclidean"]
 type _Metric2 = Literal["taxicab", "cityblock", "manhattan"]
 type _Metric3 = Literal["chessboard"]
 
-type _Origin = int | tuple[int, ...]
+type _Ints = onp.ToInt | onp.ToInt1D
+type _Origin = onp.ToInt | onp.ToInt1D
 
 _ShapeT = TypeVar("_ShapeT", bound=tuple[int, ...], default=tuple[Any, ...])
 _OriginScalarT = TypeVar("_OriginScalarT", bound=int | npc.integer, default=int)
@@ -46,19 +47,30 @@ _OriginScalarT = TypeVar("_OriginScalarT", bound=int | npc.integer, default=int)
 # NOTE: On numpy<2.1, pyright reports 2 false positive incompatible overload errors here.
 # pyright: reportOverlappingOverload=false
 
+# `iterations` 0 or 1 returns a copy of `structure` (dtype kept); a plain `int` is assumed to be > 1.
+@overload  # known shape, iterations=0|1
+def iterate_structure[ScalarT: np.bool | npc.integer | npc.floating, ShapeT: tuple[int, ...]](  # type: ignore[overload-overlap]
+    structure: onp.ArrayND[ScalarT, ShapeT], iterations: Literal[0, 1], origin: _Origin | None = None
+) -> onp.ArrayND[ScalarT, ShapeT]: ...
+@overload  # unknown shape, iterations=0|1
+def iterate_structure(  # type: ignore[overload-overlap]
+    structure: onp.ToFloatND, iterations: Literal[0, 1], origin: _Origin | None = None
+) -> onp.ArrayND[Any]: ...
 @overload  # known shape
 def iterate_structure(
-    structure: onp.ArrayND[np.bool | npc.integer, _ShapeT], iterations: int, origin: None = None
+    structure: onp.ArrayND[np.bool | npc.integer | npc.floating, _ShapeT], iterations: int, origin: None = None
 ) -> onp.ArrayND[np.bool, _ShapeT]: ...
 @overload  # known shape, origin=<given>
 def iterate_structure(
-    structure: onp.ArrayND[np.bool | npc.integer, _ShapeT], iterations: int, origin: _OriginScalarT | Iterable[_OriginScalarT]
+    structure: onp.ArrayND[np.bool | npc.integer | npc.floating, _ShapeT],
+    iterations: int,
+    origin: _OriginScalarT | Iterable[_OriginScalarT],
 ) -> tuple[onp.ArrayND[np.bool, _ShapeT], list[_OriginScalarT]]: ...
 @overload  # unknown shape
-def iterate_structure(structure: onp.ToIntND, iterations: int, origin: None = None) -> onp.ArrayND[np.bool]: ...
+def iterate_structure(structure: onp.ToFloatND, iterations: int, origin: None = None) -> onp.ArrayND[np.bool]: ...
 @overload  # unknown shape, origin=<given>
 def iterate_structure(
-    structure: onp.ToIntND, iterations: int, origin: _OriginScalarT | Iterable[_OriginScalarT]
+    structure: onp.ToFloatND, iterations: int, origin: _OriginScalarT | Iterable[_OriginScalarT]
 ) -> tuple[onp.ArrayND[np.bool], list[_OriginScalarT]]: ...
 
 #
@@ -77,9 +89,9 @@ def generate_binary_structure(rank: int, connectivity: int) -> onp.ArrayND[np.bo
 @overload
 def binary_erosion(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     output: None = None,
     border_value: int = 0,
     origin: _Origin = 0,
@@ -90,9 +102,9 @@ def binary_erosion(
 @overload
 def binary_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     border_value: int = 0,
@@ -105,9 +117,9 @@ def binary_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floatin
 @overload
 def binary_dilation(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     output: None = None,
     border_value: int = 0,
     origin: _Origin = 0,
@@ -118,9 +130,9 @@ def binary_dilation(
 @overload
 def binary_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     border_value: int = 0,
@@ -133,11 +145,11 @@ def binary_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floati
 @overload
 def binary_opening(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
     output: None = None,
     origin: _Origin = 0,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     border_value: int = 0,
     brute_force: bool = False,
     *,
@@ -146,12 +158,12 @@ def binary_opening(
 @overload
 def binary_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
     *,
     output: OutputArrayT,
     origin: _Origin = 0,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     border_value: int = 0,
     brute_force: bool = False,
     axes: tuple[int, ...] | None = None,
@@ -161,11 +173,11 @@ def binary_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floatin
 @overload
 def binary_closing(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
     output: None = None,
     origin: _Origin = 0,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     border_value: int = 0,
     brute_force: bool = False,
     *,
@@ -174,12 +186,12 @@ def binary_closing(
 @overload
 def binary_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     iterations: SupportsIndex = 1,
     *,
     output: OutputArrayT,
     origin: _Origin = 0,
-    mask: onp.ToIntND | None = None,
+    mask: onp.ToFloatND | None = None,
     border_value: int = 0,
     brute_force: bool = False,
     axes: tuple[int, ...] | None = None,
@@ -189,8 +201,8 @@ def binary_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floatin
 @overload
 def binary_hit_or_miss(
     input: onp.ToFloatND,
-    structure1: onp.ToIntND | None = None,
-    structure2: onp.ToIntND | None = None,
+    structure1: onp.ToFloatND | None = None,
+    structure2: onp.ToFloatND | None = None,
     output: None = None,
     origin1: _Origin = 0,
     origin2: _Origin | None = None,
@@ -198,23 +210,23 @@ def binary_hit_or_miss(
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.bool]: ...
 @overload
-def binary_hit_or_miss[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
+def binary_hit_or_miss(
     input: onp.ToFloatND,
-    structure1: onp.ToIntND | None = None,
-    structure2: onp.ToIntND | None = None,
+    structure1: onp.ToFloatND | None = None,
+    structure2: onp.ToFloatND | None = None,
     *,
-    output: OutputArrayT,
+    output: onp.ArrayND[np.bool | npc.integer | npc.floating],
     origin1: _Origin = 0,
     origin2: _Origin | None = None,
     axes: tuple[int, ...] | None = None,
-) -> OutputArrayT: ...
+) -> None: ...
 
 # keep roughly in sync with `binary_erosion`
 @overload
 def binary_propagation(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
-    mask: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
+    mask: onp.ToFloatND | None = None,
     output: None = None,
     border_value: int = 0,
     origin: _Origin = 0,
@@ -224,8 +236,8 @@ def binary_propagation(
 @overload
 def binary_propagation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
-    mask: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
+    mask: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     border_value: int = 0,
@@ -237,29 +249,29 @@ def binary_propagation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.flo
 @overload
 def binary_fill_holes(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     origin: _Origin = 0,
     *,
     axes: tuple[int, ...] | None = None,
 ) -> onp.ArrayND[np.bool]: ...
 @overload
-def binary_fill_holes[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
+def binary_fill_holes(
     input: onp.ToFloatND,
-    structure: onp.ToIntND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
-    output: OutputArrayT,
+    output: onp.ArrayND[np.bool | npc.integer | npc.floating],
     origin: _Origin = 0,
     axes: tuple[int, ...] | None = None,
-) -> OutputArrayT: ...
+) -> None: ...
 
 #
 @overload
 def grey_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -270,9 +282,9 @@ def grey_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -283,9 +295,9 @@ def grey_erosion[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_erosion(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -296,9 +308,9 @@ def grey_erosion(
 @overload
 def grey_erosion(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -309,9 +321,9 @@ def grey_erosion(
 @overload
 def grey_erosion(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -324,9 +336,9 @@ def grey_erosion(
 @overload
 def grey_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -337,9 +349,9 @@ def grey_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating
 @overload
 def grey_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -350,9 +362,9 @@ def grey_dilation[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating
 @overload
 def grey_dilation(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -363,9 +375,9 @@ def grey_dilation(
 @overload
 def grey_dilation(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -376,9 +388,9 @@ def grey_dilation(
 @overload
 def grey_dilation(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -391,9 +403,9 @@ def grey_dilation(
 @overload
 def grey_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -404,9 +416,9 @@ def grey_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -417,9 +429,9 @@ def grey_opening[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_opening(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -430,9 +442,9 @@ def grey_opening(
 @overload
 def grey_opening(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -443,9 +455,9 @@ def grey_opening(
 @overload
 def grey_opening(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -458,9 +470,9 @@ def grey_opening(
 @overload
 def grey_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -471,9 +483,9 @@ def grey_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -484,9 +496,9 @@ def grey_closing[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def grey_closing(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -497,9 +509,9 @@ def grey_closing(
 @overload
 def grey_closing(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -510,9 +522,9 @@ def grey_closing(
 @overload
 def grey_closing(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -525,9 +537,9 @@ def grey_closing(
 @overload
 def morphological_gradient[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -538,9 +550,9 @@ def morphological_gradient[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc
 @overload
 def morphological_gradient[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -551,9 +563,9 @@ def morphological_gradient[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc
 @overload
 def morphological_gradient(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -564,9 +576,9 @@ def morphological_gradient(
 @overload
 def morphological_gradient(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -577,9 +589,9 @@ def morphological_gradient(
 @overload
 def morphological_gradient(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -592,9 +604,9 @@ def morphological_gradient(
 @overload
 def morphological_laplace[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -605,9 +617,9 @@ def morphological_laplace[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.
 @overload
 def morphological_laplace[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -618,9 +630,9 @@ def morphological_laplace[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.
 @overload
 def morphological_laplace(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -631,9 +643,9 @@ def morphological_laplace(
 @overload
 def morphological_laplace(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -644,9 +656,9 @@ def morphological_laplace(
 @overload
 def morphological_laplace(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -659,9 +671,9 @@ def morphological_laplace(
 @overload
 def white_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -672,9 +684,9 @@ def white_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def white_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -685,9 +697,9 @@ def white_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def white_tophat(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -698,9 +710,9 @@ def white_tophat(
 @overload
 def white_tophat(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -711,9 +723,9 @@ def white_tophat(
 @overload
 def white_tophat(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -726,9 +738,9 @@ def white_tophat(
 @overload
 def black_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: OutputArrayT,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -739,9 +751,9 @@ def black_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def black_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]](
     input: onp.ToFloatND,
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     *,
     output: OutputArrayT,
     mode: _Mode = "reflect",
@@ -752,9 +764,9 @@ def black_tophat[OutputArrayT: onp.ArrayND[np.bool | npc.integer | npc.floating]
 @overload
 def black_tophat(
     input: onp.SequenceND[bool],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -765,9 +777,9 @@ def black_tophat(
 @overload
 def black_tophat(
     input: onp.SequenceND[list[int]] | list[int],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -778,9 +790,9 @@ def black_tophat(
 @overload
 def black_tophat(
     input: onp.SequenceND[list[float]] | list[float],
-    size: tuple[int, ...] | None = None,
-    footprint: onp.ToIntND | None = None,
-    structure: onp.ToIntND | None = None,
+    size: _Ints | None = None,
+    footprint: onp.ToFloatND | None = None,
+    structure: onp.ToFloatND | None = None,
     output: None = None,
     mode: _Mode = "reflect",
     cval: float = 0.0,
@@ -831,9 +843,9 @@ def distance_transform_bf(
     return_distances: bool = True,
     *,
     return_indices: Literal[True],
-    distances: onp.ArrayND[np.float64, _ShapeT],
+    distances: onp.ArrayND[np.float64],
     indices: None = None,
-) -> onp.ArrayND[np.int32, _ShapeT]: ...
+) -> onp.ArrayND[np.int32]: ...
 @overload  # metric == "euclidean" (default), return_distances=True (default), return_indices=False (default)
 def distance_transform_bf(
     input: onp.ToFloatND,
@@ -874,9 +886,9 @@ def distance_transform_bf(
     return_distances: bool = True,
     *,
     return_indices: Literal[True],
-    distances: onp.ArrayND[np.uint32, _ShapeT],
+    distances: onp.ArrayND[np.uint32],
     indices: None = None,
-) -> onp.ArrayND[np.int32, _ShapeT]: ...
+) -> onp.ArrayND[np.int32]: ...
 @overload  # metric != "euclidean", return_distances=True (default), return_indices=False (default)
 def distance_transform_bf(
     input: onp.ToComplex | onp.ToComplexND,
@@ -981,9 +993,9 @@ def distance_transform_cdt(
     return_distances: bool = True,
     *,
     return_indices: Literal[True],
-    distances: onp.ArrayND[np.int32, _ShapeT],
+    distances: onp.ArrayND[np.int32],
     indices: None = None,
-) -> onp.ArrayND[np.int32, _ShapeT]: ...
+) -> onp.ArrayND[np.int32]: ...
 @overload  # return_distances=True (default), return_indices=False (default)
 def distance_transform_cdt(
     input: onp.ToFloatND,
@@ -1072,9 +1084,9 @@ def distance_transform_edt(
     return_distances: bool = True,
     *,
     return_indices: Literal[True],
-    distances: onp.ArrayND[np.float64, _ShapeT],
+    distances: onp.ArrayND[np.float64],
     indices: None = None,
-) -> onp.ArrayND[np.int32, _ShapeT]: ...
+) -> onp.ArrayND[np.int32]: ...
 @overload  # return_distances=True (default), return_indices=False (default)
 def distance_transform_edt(
     input: onp.ToFloatND,

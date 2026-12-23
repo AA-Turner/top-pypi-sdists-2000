@@ -71,6 +71,8 @@ RERUN_MODULES = frozenset({"flaky", "pytest_rerunfailures", "rerunfailures"})
 TEST_DATA = "tests/data/"
 CAPABILITY_HOME = "tests/capabilities.py"
 STORED_OUTPUT_HELPERS = frozenset({
+    "_run_jsonschema",
+    "_run_openapi",
     "assert_directory_content",
     "assert_exact_directory_content",
     "assert_generated_modules_output",
@@ -81,6 +83,7 @@ STORED_OUTPUT_HELPERS = frozenset({
     "run_generate_and_assert",
     "run_generate_file_and_assert",
     "run_main_and_assert",
+    "run_main_case",
     "run_main_url_and_assert",
 })
 """The helpers of the test harness that store an output under the running test's derived label, by name."""

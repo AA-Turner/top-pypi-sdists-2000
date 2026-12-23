@@ -215,8 +215,11 @@ def _strip_extra_marker_clauses(marker: Marker) -> Optional[Marker]:
 
     Extra gates are resolved by the time a dependency is locked or converted
     to an install line, but the remaining platform and Python constraints are
-    still meaningful.  Removing textually would also remove values such as
-    ``"5.15-extra"``, so filter the parsed marker tree instead.
+    still meaningful.  Which extras were asked for is not known here, so a gate
+    counts as true: an ``or`` that holds one no longer limits the install, as
+    one package too many is better than a missing one.  Removing textually would
+    also remove values such as ``"5.15-extra"``, so filter the parsed marker
+    tree instead.
     """
     from pipenv.patched.pip._vendor.packaging.markers import _format_marker
 
@@ -224,35 +227,29 @@ def _strip_extra_marker_clauses(marker: Marker) -> Optional[Marker]:
         if not isinstance(node, tuple) or len(node) != 3:
             return False
         lhs, _op, rhs = node
-        return getattr(lhs, "value", None) == "extra" or getattr(rhs, "value", None) == "extra"
+        return any(isinstance(n, Variable) and n.value == "extra" for n in (lhs, rhs))
 
     def walk(markers):
-        nodes = []
+        # Each "or" alternative is a list of nodes joined by "and".
+        alternatives = [[]]
         for node in markers:
-            if isinstance(node, list):
-                subnodes = walk(node)
-                if subnodes:
-                    nodes.append(subnodes)
-            elif isinstance(node, tuple):
-                if not is_extra_clause(node):
-                    nodes.append(node)
-            else:
-                nodes.append(node)
-
-        while nodes and isinstance(nodes[0], str):
-            nodes.pop(0)
-        while nodes and isinstance(nodes[-1], str):
-            nodes.pop()
-
-        cleaned = []
-        previous_was_joiner = False
-        for node in nodes:
-            is_joiner = isinstance(node, str)
-            if is_joiner and previous_was_joiner:
+            if node == "or":
+                alternatives.append([])
                 continue
-            cleaned.append(node)
-            previous_was_joiner = is_joiner
-        return cleaned
+            if isinstance(node, list):
+                node = walk(node)
+            if node and node != "and" and not is_extra_clause(node):
+                alternatives[-1].append(node)
+
+        # An alternative that only asked for an extra is met, and so is the "or".
+        if not all(alternatives):
+            return []
+        cleaned = []
+        for alternative in alternatives:
+            for node in alternative:
+                cleaned += [node, "and"]
+            cleaned[-1] = "or"
+        return cleaned[:-1]
 
     stripped = walk(list(marker._markers))
     if not stripped:
@@ -280,8 +277,7 @@ def translate_markers(pipfile_entry: Mapping[str, Any]) -> Dict[str, Any]:
     for m in pipfile_markers:
         entry = f"{pipfile_entry[m]}"
         if m != "markers":
-            if m != "os_name":
-                marker_set.add(str(Marker(f"{m} {entry}")))
+            marker_set.add(str(Marker(f"{m} {entry}")))
             new_pipfile.pop(m)
     if marker_set:
         # "and" binds tighter than "or", so group alternatives before joining.
@@ -292,15 +288,51 @@ def translate_markers(pipfile_entry: Mapping[str, Any]) -> Dict[str, Any]:
     return new_pipfile
 
 
-def _sys_platform_constraints(entry):
-    """Collect ``sys_platform`` equality constraints from an AND-only marker.
+# Single-valued platform identity markers: equality clauses on the same
+# field with disjoint values can never hold at the same time, exactly like
+# ``sys_platform``. ``extra`` is deliberately absent (several extras can be
+# active at once) and the Python version fields keep their specifier logic
+# in ``pipenv.routines.requirements``.
+_EQUALITY_MARKER_FIELDS = frozenset(
+    {
+        "sys_platform",
+        "os_name",
+        "platform_system",
+        "platform_machine",
+        "implementation_name",
+        "platform_python_implementation",
+    }
+)
 
-    Returns an ``(allowed, excluded)`` pair of value sets, or ``None`` when
-    the marker cannot be reasoned about safely (an ``or`` branch anywhere, an
-    unsupported operator on ``sys_platform``, or an unparseable marker). In
-    an AND-only marker every clause must hold, so ``sys_platform`` bounds
-    stay decisive regardless of the other clauses.
+
+def _equality_marker_constraints(entry):
+    """Collect platform equality constraints from an AND-only marker.
+
+    Returns a ``{field: (allowed, excluded)}`` mapping of value sets, or
+    ``None`` when the marker cannot be reasoned about safely (an ``or``
+    branch anywhere or an unparseable marker). In an AND-only marker every
+    clause must hold, so an equality clause stays decisive regardless of
+    the other clauses: a clause this collector cannot fold into value sets
+    (``in``, ``===``, relational, ``.*`` prefix) is skipped, never allowed
+    to discard the decisive clauses beside it.
     """
+    # Check the original marker for ``or`` before translate_markers strips
+    # ``extra`` clauses: stripping ``platform_machine == 'arm64' or
+    # extra != 'fast'`` would leave a bare equality that also holds on
+    # x86_64, and the OR branch must stay unanalyzable instead.
+    original = entry.get("markers")
+    if original:
+        try:
+            tree = Marker(original)._markers
+        except (InvalidMarker, TypeError):
+            return None
+        stack = [tree]
+        while stack:
+            for node in stack.pop():
+                if node == "or":
+                    return None
+                if isinstance(node, list):
+                    stack.append(node)
     try:
         markers = translate_markers(entry).get("markers", "")
     except (InvalidMarker, TypeError):
@@ -312,7 +344,7 @@ def _sys_platform_constraints(entry):
     except InvalidMarker:
         return None
 
-    allowed, excluded = set(), set()
+    constraints = {}
 
     def walk(nodes):
         for node in nodes:
@@ -325,51 +357,53 @@ def _sys_platform_constraints(entry):
                     return False
                 continue
             lhs, op, rhs = node
-            if isinstance(lhs, Variable) and lhs.value == "sys_platform":
-                value = rhs.value if isinstance(rhs, Value) else None
-            elif isinstance(rhs, Variable) and rhs.value == "sys_platform":
-                value = lhs.value if isinstance(lhs, Value) else None
-            elif any(
-                isinstance(term, Variable) and term.value == "sys_platform"
-                for term in (lhs, rhs)
-            ):
-                return False
-            else:
+            field = None
+            value = None
+            for variable, other in ((lhs, rhs), (rhs, lhs)):
+                if (
+                    isinstance(variable, Variable)
+                    and variable.value in _EQUALITY_MARKER_FIELDS
+                ):
+                    field = variable.value
+                    value = other.value if isinstance(other, Value) else None
+                    break
+            if field is None or value is None or not isinstance(op, Op):
                 continue
-            if value is None or not isinstance(op, Op):
-                return False
             if op.value == "==" and not value.endswith(".*"):
-                allowed.add(value)
+                constraints.setdefault(field, (set(), set()))[0].add(value)
             elif op.value == "!=" and not value.endswith(".*"):
-                excluded.add(value)
-            else:
-                # ``in``/``not in``/``===``/relational and prefix clauses
-                # cannot be folded into value sets; stay conservative.
-                return False
+                constraints.setdefault(field, (set(), set()))[1].add(value)
+            # Any other operator on a tracked field is skipped: in an
+            # AND-only marker it can only narrow where the entry applies,
+            # so the equality clauses beside it remain decisive.
         return True
 
     # Marker._markers is a private attribute of the vendored packaging;
     # re-check this walk on vendor bumps.
-    if not walk(parsed._markers) or not (allowed or excluded):
+    if not walk(parsed._markers) or not constraints:
         return None
-    return allowed, excluded
+    return constraints
 
 
 def disjoint_platforms(default, other):
-    """Check whether two entries' ``sys_platform`` markers cannot both hold."""
+    """Check whether two entries' platform markers cannot both hold."""
     if not isinstance(default, Mapping) or not isinstance(other, Mapping):
         return False
 
-    left = _sys_platform_constraints(default)
-    right = _sys_platform_constraints(other)
+    left = _equality_marker_constraints(default)
+    right = _equality_marker_constraints(other)
     if left is None or right is None:
         return False
-    (left_allowed, left_excluded), (right_allowed, right_excluded) = left, right
-    if left_allowed and right_allowed and left_allowed.isdisjoint(right_allowed):
-        return True
-    if left_allowed and left_allowed <= right_excluded:
-        return True
-    return bool(right_allowed and right_allowed <= left_excluded)
+    for field in left.keys() & right.keys():
+        left_allowed, left_excluded = left[field]
+        right_allowed, right_excluded = right[field]
+        if left_allowed and right_allowed and left_allowed.isdisjoint(right_allowed):
+            return True
+        if left_allowed and left_allowed <= right_excluded:
+            return True
+        if right_allowed and right_allowed <= left_excluded:
+            return True
+    return False
 
 
 def filter_disjoint_platform_constraints(default_deps, category_deps):
@@ -548,8 +582,7 @@ def clean_resolved_dep(  # noqa: PLR0912
 
     # Top-level Pipfile entries carrying the ``os_name`` shorthand get
     # their marker AND-merged into whatever markers the resolver produced
-    # (or none, when the resolver didn't emit any).  Dropping the raw
-    # os_name here mirrors translate_markers' behaviour on the pip path.
+    # (or none, when the resolver didn't emit any).
     if is_top_level:
         os_name = dep.pop("os_name", None)
         if os_name:

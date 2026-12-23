@@ -80,6 +80,7 @@ from datamodel_code_generator.parser._schema_reading import (
     _is_plain_name_fragment,
     _ref_edge_child_entries,
     _without_contains_keywords,
+    is_same_site,
 )
 from datamodel_code_generator.parser.base import get_special_path
 from datamodel_code_generator.reference import Reference, SchemaLocation, context_variable, is_url
@@ -147,6 +148,20 @@ class _RefSite(NamedTuple):
     dynamic: tuple[str | None, tuple[str, ...], str, dict[str, str]]
     """The document, path, pointer and bindings of the dynamic scope (``_dynamic_scope_context``)."""
     raw_obj: dict[str, YamlValue]
+
+
+@final
+@mutable_record(slots=True)
+class AllOfSite:
+    """An allOf field site that is being built or led to a copy of a site, and its model (``all_of_site``)."""
+
+    obj: JsonSchemaObject
+    state: tuple[object, ...]
+    """The document and the dynamic scope the site is read in, and the keys whose temporary parse is in progress."""
+    unowned: bool
+    model: Reference | None = None
+    recursive: bool = False
+    built: bool = False
 
 
 class _DynamicSpecialization(NamedTuple):
@@ -1014,6 +1029,35 @@ def ref_site_reference(parser: SchemaRefsHost, site: SchemaSite[JsonSchemaObject
     return known[0] if known[1] == dump else None
 
 
+@contextmanager
+def all_of_site(
+    parser: SchemaRefsHost, sites: list[AllOfSite], obj: JsonSchemaObject, in_progress: set[str], *, unowned: bool
+) -> Generator[AllOfSite, None, None]:
+    """Give the site an allOf field is a copy of, with its ``model``, or a new one for the ``with`` block to build.
+
+    Where a ``$ref`` member leads back to the site, the merged schema holds a copy of it (``is_same_site``), which would
+    lead to the next one without end: every copy met in the same state names the model of the site. The parse of one
+    more key ``in_progress`` ends by itself (``get_parsed_ref_schema_rw_model_field_facts``). A site that leads to no
+    copy, or whose parse an exception ends, leaves ``sites``. No other parse names a model that the parse of inherited
+    fields builds at no owner's path (``unowned``).
+    """
+    state = tuple(parser.model_resolver.current_root), current_dynamic_scope(parser), frozenset(in_progress)
+    for old in sites:
+        if old.model and old.state == state and old.unowned <= unowned and is_same_site(old.obj, obj, built=old.built):
+            for holder in sites:
+                holder.recursive = True
+            yield old
+            return
+    index = len(sites)
+    sites.append(site := AllOfSite(obj, state, unowned))
+    try:
+        yield site
+        if site.recursive:
+            index, site.built = len(sites), True
+    finally:
+        del sites[index:]
+
+
 def parse_ref_sites(parser: SchemaRefsHost) -> None:
     """Parse the models of the `$ref` sites met so far, from the worklist, in the context each was met in."""
     resolver = parser.model_resolver
@@ -1241,6 +1285,11 @@ def mark_reported_value_conflict(
     """Mark a merged schema whose ``enum`` or ``const`` conflict the intersection warning already reports."""
     if _VALUE_CONFLICT_KEYWORDS.intersection(keywords):
         schema.__dict__[_REPORTED_VALUE_CONFLICT_KEY] = True
+
+
+def has_reported_value_conflict(schema: JsonSchemaObject) -> bool:
+    """Return whether ``mark_reported_value_conflict`` marked ``schema``."""
+    return _REPORTED_VALUE_CONFLICT_KEY in schema.__dict__
 
 
 def merge_ref_with_schema(parser: SchemaRefsHost, obj: JsonSchemaObject, where: str | None = None) -> JsonSchemaObject:

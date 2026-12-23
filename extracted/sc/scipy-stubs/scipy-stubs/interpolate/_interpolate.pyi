@@ -6,7 +6,9 @@ import numpy as np
 import optype.numpy as onp
 import optype.numpy.compat as npc
 
+from ._bsplines import BSpline
 from ._polyint import _Interpolator1D
+from scipy._typing import ShapeND
 
 __all__ = ["BPoly", "NdPPoly", "PPoly", "interp1d", "interp2d", "lagrange"]
 
@@ -14,14 +16,16 @@ __all__ = ["BPoly", "NdPPoly", "PPoly", "interp1d", "interp2d", "lagrange"]
 
 _CT_co = TypeVar("_CT_co", bound=np.float64 | np.complex128, default=np.float64, covariant=True)
 _YT_co = TypeVar("_YT_co", bound=npc.inexact, default=Any, covariant=True)
-_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=tuple[Any, ...], covariant=True)
+_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=ShapeND, covariant=True)
 
 type _ToAxis = int | npc.integer
 type _Extrapolate = Literal["periodic"] | bool
 
 type _Interp1dKind = Literal["linear", "nearest", "nearest-up", "zero", "slinear", "quadratic", "cubic", "previous", "next"]
 type _Interp1dKindPoly = Literal["linear", "zero", "slinear", "quadratic", "cubic"]
-type _Interp1dFillValue = onp.ToFloat | onp.ToFloatND | tuple[onp.ToFloat | onp.ToFloatND, onp.ToFloat | onp.ToFloatND]
+type _Interp1dFillValue = (
+    onp.ToComplex | onp.ToComplexND | tuple[onp.ToComplex | onp.ToComplexND, onp.ToComplex | onp.ToComplexND]
+)
 
 type _Array2ND[NumberT: npc.number] = onp.Array[tuple[int, int, *tuple[Any, ...]], NumberT]
 
@@ -43,7 +47,7 @@ For scattered data, prefer `LinearNDInterpolator` or
 
 For more details see
 https://scipy.github.io/devdocs/tutorial/interpolate/interp_transition_guide.html
-"""  # ruff: ignore[string-or-bytes-too-long]  # undocumented
+"""  # ruff: ignore[string-or-bytes-too-long-in-stub]  # undocumented
 
 @deprecated(err_mesg)
 class interp2d:
@@ -329,7 +333,7 @@ class PPoly(_PPolyBase[_CT_co, _ShapeT_co], Generic[_CT_co, _ShapeT_co]):
     #
     @classmethod
     def from_spline(
-        cls, tck: tuple[onp.ArrayND[np.float64], onp.ArrayND[np.float64], int], extrapolate: _Extrapolate | None = None
+        cls, tck: BSpline[np.float64] | tuple[onp.ToFloat1D, onp.ToFloat1D, int], extrapolate: _Extrapolate | None = None
     ) -> Self: ...
     @classmethod
     def from_bernstein_basis(cls, bp: BPoly[_CT_co, _ShapeT_co], extrapolate: _Extrapolate | None = None) -> Self: ...  # ty: ignore[invalid-generic-class]

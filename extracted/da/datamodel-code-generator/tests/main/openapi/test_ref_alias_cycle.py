@@ -24,7 +24,7 @@ from tests.main.conftest import (
     OPEN_API_DATA_PATH,
     _generated_model,
     assert_generated_model_json_validation,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -48,16 +48,10 @@ def test_ref_alias_cycle_no_class_uses(output_file: Path, extra_args: list[str])
 
     ``--use-plain-alias-for-recursive-models`` follows no chain of aliases round the cycle and keeps them too.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "ref_alias_cycle_unused.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=extra_args,
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "ref_alias_cycle_unused.yaml", "openapi", extra_args)
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"ref_alias_cycle_unused_{extra_args[1].replace('.', '_')}",
-        model_name="Holder",
+        "Holder",
         valid_json='{"first": "a", "second": "b", "label": "c", "size": {"value": 1}, "count": 2}',
         invalid_json='{"size": {"value": "x"}}',
         expected_error_type="int_parsing",
@@ -72,12 +66,7 @@ def test_ref_alias_cycle_no_class_uses_msgspec(output_file: Path) -> None:
     The schema accepts and rejects the payloads as the generated Struct does.
     """
     input_path = OPEN_API_DATA_PATH / "ref_alias_cycle_unused.yaml"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "msgspec.Struct"],
-    )
+    run_main_case(output_file, input_path, "openapi", ["--output-model-type", "msgspec.Struct"])
     valid = {"first": "a", "second": "b", "label": "c", "size": {"value": 1}, "count": 2}
     invalid = {"size": {"value": "x"}}
     validator = Draft202012Validator({**yaml.safe_load(input_path.read_text()), "$ref": "#/components/schemas/Holder"})
@@ -92,16 +81,15 @@ def test_ref_alias_cycle_no_class_uses_msgspec(output_file: Path) -> None:
 
 
 def test_ref_alias_cycle_base_model(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "malformed" / "ref_alias_cycle.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        DATA_PATH / "malformed" / "ref_alias_cycle.yaml",
+        "openapi",
+        ["--output-model-type", "pydantic_v2.BaseModel"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="ref_alias_cycle_base_model",
-        model_name="Holder",
+        "Holder",
         valid_json='{"a": null}',
         invalid_json="[]",
         expected_error_type="model_type",
@@ -145,20 +133,15 @@ def test_ref_alias_cycle_any(
     values, map keys and additional properties that use them take ``Any``, what a schema without a type gives; the
     aliases keep naming each other, as no class reaches them.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "malformed" / input_name,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type],
+    run_main_case(
+        output_file,
+        DATA_PATH / "malformed" / input_name,
+        "openapi",
+        ["--output-model-type", output_model_type],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name=f"{input_name.partition('.')[0]}_{output_model_type.replace('.', '_')}",
-        model_name="Holder",
-        valid_json=valid_json,
-        invalid_json="[]",
-        expected_error_type=expected_error_type,
+        output_file, "Holder", valid_json=valid_json, invalid_json="[]", expected_error_type=expected_error_type
     )
 
 
@@ -172,21 +155,18 @@ def test_ref_sibling_cycle_description_collapse_root_models(output_file: Path, o
     The classes that name the cycle take the type their field writes without ``Annotated``: msgspec writes it inside
     ``Annotated`` too, instead of leaving it empty, which is not Python.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "ref_sibling_cycle_description.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type, "--collapse-root-models"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "ref_sibling_cycle_description.yaml",
+        "openapi",
+        ["--output-model-type", output_model_type, "--collapse-root-models"],
     )
 
 
 def test_ref_sibling_cycle_description_collapse_root_models_msgspec_decode(output_file: Path) -> None:
     input_path = OPEN_API_DATA_PATH / "ref_sibling_cycle_description.yaml"
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "msgspec.Struct", "--collapse-root-models"],
+    run_main_case(
+        output_file, input_path, "openapi", ["--output-model-type", "msgspec.Struct", "--collapse-root-models"]
     )
     valid = {"count": 1}
     invalid = {"count": "x"}
@@ -212,26 +192,25 @@ def test_ref_sibling_cycle_maps_collapse_root_models(output_file: Path, output_m
     The map values, map keys and additional properties that name the cycle take None, as a field whose whole type it
     is writes, instead of nothing: an empty key type, which is not Python, and a map that took any value.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "ref_sibling_cycle_maps.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type, "--collapse-root-models"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "ref_sibling_cycle_maps.yaml",
+        "openapi",
+        ["--output-model-type", output_model_type, "--collapse-root-models"],
         force_exec_validation=True,
     )
 
 
 def test_ref_sibling_cycle_maps_collapse_root_models_validation(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "ref_sibling_cycle_maps.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--collapse-root-models"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "ref_sibling_cycle_maps.yaml",
+        "openapi",
+        ["--output-model-type", "pydantic_v2.BaseModel", "--collapse-root-models"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="ref_sibling_cycle_maps_collapse_root_models",
-        model_name="Holder",
+        "Holder",
         valid_json='{"scores": {}, "tags": {}, "count": 1}',
         invalid_json='{"tags": {"x": 1}}',
         expected_error_type="none_required",
@@ -246,11 +225,11 @@ def test_ref_sibling_cycle_description_error(output_file: Path, capsys: pytest.C
     ``B`` took the users of ``A``, a ``$ref`` to ``B`` beside ``minProperties``, so its root names ``B``: the chain
     runs through ``A``, which no model stands for.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "ref_sibling_cycle_description.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "ref_sibling_cycle_description.yaml",
+        "openapi",
+        ["--output-model-type", "pydantic_v2.BaseModel"],
         expected_exit=Exit.ERROR,
         capsys=capsys,
         expected_stderr_contains="Holder uses a $ref chain that loops back without reaching a schema, which Pydantic "
@@ -288,20 +267,15 @@ def test_ref_sibling_cycle_any(output_file: Path, input_name: str, valid_json: s
     additional properties that used it named a class no module writes, so no type hint of ``Holder`` resolved; they
     take ``Any``, what a schema without a type gives.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / input_name,
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / input_name,
+        "openapi",
+        ["--output-model-type", output_model_type],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name=f"{input_name.partition('.')[0]}_{output_model_type.replace('.', '_')}",
-        model_name="Holder",
-        valid_json=valid_json,
-        invalid_json='{"count": "x"}',
-        expected_error_type="int_parsing",
+        output_file, "Holder", valid_json=valid_json, invalid_json='{"count": "x"}', expected_error_type="int_parsing"
     )
 
 
@@ -354,22 +328,22 @@ def test_ref_self_reference_any(
     stopped generation with an error that Python cannot evaluate it (#5261); the alias and the fields take ``Any``, and
     the module imports.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "malformed" / input_name,
-        output_path=output_file,
-        input_file_type=input_file_type,
-        extra_args=["--output-model-type", output_model_type, *extra_args, "--formatters", "builtin"],
+    run_main_case(
+        output_file,
+        DATA_PATH / "malformed" / input_name,
+        input_file_type,
+        ["--output-model-type", output_model_type, *extra_args, "--formatters", "builtin"],
         force_exec_validation=True,
     )
 
 
 @pytest.mark.parametrize("output_model_type", ["dataclasses.dataclass", "typing.TypedDict"])
 def test_ref_self_reference_unnamed_imports(output_file: Path, output_model_type: str) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "malformed" / "ref_self_reference_unnamed.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type],
+    run_main_case(
+        output_file,
+        DATA_PATH / "malformed" / "ref_self_reference_unnamed.yaml",
+        "openapi",
+        ["--output-model-type", output_model_type],
     )
     with _generated_model(output_file, "ref_self_reference_unnamed", "Holder") as model:
         assert_output(f"{model(labels=['x'], tree=[[]])!r}\n", name="instance")
@@ -377,9 +351,9 @@ def test_ref_self_reference_unnamed_imports(output_file: Path, output_model_type
 
 @pytest.mark.parametrize("output_model_type", ["dataclasses.dataclass", "typing.TypedDict"])
 def test_ref_self_reference_unnamed_type_statement(output_file: Path, output_model_type: str) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "malformed" / "ref_self_reference_unnamed.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--output-model-type", output_model_type, "--target-python-version", "3.12"],
+    run_main_case(
+        output_file,
+        DATA_PATH / "malformed" / "ref_self_reference_unnamed.yaml",
+        "openapi",
+        ["--output-model-type", output_model_type, "--target-python-version", "3.12"],
     )

@@ -153,6 +153,24 @@ class ContainerNetworkLogs(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Azure monitor ingestion of container network logs is enabled."""
 
 
+class ControlPlaneScalingSize(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The scaling size of the control plane. Scaling sizes offer guaranteed capacity and predictable
+    Kubernetes performance beyond standard tier defaults. Higher H sizes provide increased
+    performance guarantees. See `https://aka.ms/aks/hyperscale <https://aka.ms/aks/hyperscale>`_
+    for performance metrics details for each size.
+    """
+
+    H2 = "H2"
+    """H2 is the smallest scaling size with guaranteed capacity and predictable performance beyond
+    standard tier defaults."""
+    H4 = "H4"
+    """H4 scaling size provides increased guaranteed performance over H2."""
+    H8 = "H8"
+    """H8 scaling size provides increased guaranteed performance over H4."""
+    DISABLED = "Disabled"
+    """Disables control plane scaling profile on a cluster where it is enabled."""
+
+
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The kind of entity that created the resource."""
 
@@ -756,6 +774,10 @@ class OSSKU(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     proven container-first, immutable design, while adding Azure Linux packages, servicing, and
     deep integration with the Azure and AKS lifecycle. For more information, see
     `https://aka.ms/azurecontainerlinux <https://aka.ms/azurecontainerlinux>`_."""
+    UBUNTU2604 = "Ubuntu2604"
+    """Use Ubuntu2604 as the OS for node images. For limitations and supported Kubernetes versions,
+    see `https://aka.ms/aks/supported-ubuntu-versions
+    <https://aka.ms/aks/supported-ubuntu-versions>`_."""
 
 
 class OSType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

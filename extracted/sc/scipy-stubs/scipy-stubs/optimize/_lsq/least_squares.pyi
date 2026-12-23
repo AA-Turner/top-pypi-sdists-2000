@@ -1,5 +1,5 @@
 from _typeshed import Unused
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Concatenate, Final, Generic, Literal, Protocol, SupportsIndex, overload, type_check_only
 from typing_extensions import TypeVar
 
@@ -9,7 +9,6 @@ import optype.numpy.compat as npc
 
 from scipy.optimize import Bounds, OptimizeResult as _OptimizeResult
 from scipy.optimize._differentiable_functions import _Workers
-from scipy.sparse import csr_array
 from scipy.sparse._base import _spbase
 from scipy.sparse.linalg import LinearOperator
 
@@ -25,13 +24,13 @@ type _ToJac2D = onp.ToFloat2D | _spbase
 type _JacFunction = Callable[Concatenate[_Float1D, ...], _ToJac2D | LinearOperator]
 type _ToJac = _JacFunction | _JacMethod
 
-type _ToBounds = tuple[onp.ToFloat | onp.ToFloat1D, onp.ToFloat | onp.ToFloat1D] | Bounds
+type _ToBounds = Sequence[onp.ToFloat | onp.ToFloat1D] | onp.ToFloat1D | onp.ToFloat2D | Bounds
 
 type _XScaleMethod = Literal["jac"]
 type _XScale = onp.ToFloat | onp.ToFloatND | _XScaleMethod
 
 type _LossMethod = Literal["linear", "soft_l1", "huber", "cauchy", "arctan"]
-type _Loss = _UserLossFunction | _LossMethod
+type _Loss = Callable[[_Float1D], onp.ToFloat2D] | _LossMethod
 
 type _ResidFunction = Callable[Concatenate[_Float1D, ...], onp.ToFloat1D | onp.ToFloat]
 
@@ -56,11 +55,11 @@ _MaskT_co = TypeVar("_MaskT_co", bound=npc.number, default=np.int_ | np.float64,
 @type_check_only
 class _BaseOptimizeResult(_OptimizeResult, Generic[_MaskT_co]):
     x: _Float1D
-    cost: float
+    cost: np.float64
     fun: _Float1D
-    jac: onp.Array2D[np.float64] | csr_array[np.float64] | LinearOperator[np.float64]
+    jac: onp.Array2D[np.float64] | Any
     grad: _Float1D
-    optimality: float
+    optimality: np.float64
     active_mask: onp.Array1D[_MaskT_co]
     nfev: int
     njev: int | None
@@ -120,7 +119,7 @@ def least_squares(
     x_scale: _XScale | None = None,
     loss: _Loss = "linear",
     f_scale: onp.ToFloat = 1.0,
-    diff_step: onp.ToFloat1D | None = None,
+    diff_step: onp.ToFloat | onp.ToFloat1D | None = None,
     tr_solver: Literal["exact", "lsmr"] | None = None,
     tr_options: Mapping[str, object] | None = None,
     jac_sparsity: _ToJac2D | None = None,
@@ -145,7 +144,7 @@ def least_squares(
     x_scale: _XScale | None = None,
     loss: _Loss = "linear",
     f_scale: onp.ToFloat = 1.0,
-    diff_step: onp.ToFloat1D | None = None,
+    diff_step: onp.ToFloat | onp.ToFloat1D | None = None,
     tr_solver: Literal["exact", "lsmr"] | None = None,
     tr_options: Mapping[str, object] | None = None,
     jac_sparsity: _ToJac2D | None = None,
@@ -169,7 +168,7 @@ def least_squares(
     x_scale: _XScale | None = None,
     loss: _Loss = "linear",
     f_scale: onp.ToFloat = 1.0,
-    diff_step: onp.ToFloat1D | None = None,
+    diff_step: onp.ToFloat | onp.ToFloat1D | None = None,
     tr_solver: Literal["exact", "lsmr"] | None = None,
     tr_options: Mapping[str, object] | None = None,
     jac_sparsity: _ToJac2D | None = None,

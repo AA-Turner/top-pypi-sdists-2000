@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 from datamodel_code_generator import DataModelType, Formatter, InputFileType, generate
 from tests.main.conftest import (
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
     assert_generated_model_json_invalid,
     assert_generated_model_json_validation,
     run_generate_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -28,55 +30,34 @@ def test_main_jsonschema_unique_items_allof_mapping(output_file: Path) -> None:
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_allof_mapping",
-        model_name="AllOfMapping",
+        "AllOfMapping",
         valid_json='{"patternValues":[1,2],"extraValues":[1,2]}',
         invalid_json='{"patternValues":[1,1]}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
-        output_file,
-        module_name="unique_items_allof_mapping",
-        model_name="AllOfMapping",
-        invalid_json='{"extraValues":[1,1]}',
-        expected_error_type="value_error",
+        output_file, "AllOfMapping", invalid_json='{"extraValues":[1,1]}', expected_error_type="value_error"
     )
 
 
 def test_main_jsonschema_unique_items_allof_mapping_type_alias(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "unique_items_allof_mapping.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--generate-schema-validators",
-            "--use-type-alias",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "unique_items_allof_mapping.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--generate-schema-validators", "--use-type-alias", *NO_TS_BUILTIN_ARGS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_allof_mapping_type_alias",
-        model_name="AllOfMapping",
+        "AllOfMapping",
         valid_json='{"patternValues":[1,2],"extraValues":[1,2]}',
         invalid_json='{"patternValues":[1,1]}',
         expected_error_type="value_error",
     )
     assert_generated_model_json_invalid(
-        output_file,
-        module_name="unique_items_allof_mapping_type_alias",
-        model_name="AllOfMapping",
-        invalid_json='{"extraValues":[1,1]}',
-        expected_error_type="value_error",
+        output_file, "AllOfMapping", invalid_json='{"extraValues":[1,1]}', expected_error_type="value_error"
     )

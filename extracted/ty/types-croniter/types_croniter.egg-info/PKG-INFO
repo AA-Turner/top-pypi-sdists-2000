@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-croniter
-Version: 8.0.1.20261222
+Version: 8.0.1.20261223
 Summary: Typing stubs for croniter
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -37,4 +37,4 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 1.4.0
 
 It was generated from typeshed commit
-[`1f6ab26bf42cc8976bd9bcc7d79ddc0a851a36b9`](https://github.com/python/typeshed/commit/1f6ab26bf42cc8976bd9bcc7d79ddc0a851a36b9).
+[`c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb`](https://github.com/python/typeshed/commit/c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb).

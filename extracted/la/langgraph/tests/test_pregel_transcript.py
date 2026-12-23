@@ -27,9 +27,15 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.types import _TranscriptRef, _TranscriptWrite
 from typing_extensions import TypedDict
 
+from langgraph.channels.delta import DeltaChannel
 from langgraph.channels.transcript import TranscriptChannel
 from langgraph.graph import START, StateGraph
-from langgraph.graph.message import REMOVE_ALL_MESSAGES, add_messages, input_message_id
+from langgraph.graph.message import (
+    REMOVE_ALL_MESSAGES,
+    _messages_delta_reducer,
+    add_messages,
+    input_message_id,
+)
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import (
     Command,
@@ -58,6 +64,7 @@ class RecordingSaver(InMemorySaver):
     def __init__(self) -> None:
         super().__init__()
         self.puts: list[list[tuple[str, int]]] = []
+        self.search_texts: list[str | None] = []
 
     def put(
         self,
@@ -66,14 +73,13 @@ class RecordingSaver(InMemorySaver):
         metadata: CheckpointMetadata,
         new_versions: dict[str, Any],
     ) -> RunnableConfig:
-        self.puts.append(
-            [
-                (v.transcript_id, e.seq)
-                for v in checkpoint["channel_values"].values()
-                if isinstance(v, _TranscriptWrite)
-                for e in v.entries
-            ]
-        )
+        writes = [
+            v
+            for v in checkpoint["channel_values"].values()
+            if isinstance(v, _TranscriptWrite)
+        ]
+        self.puts.append([(v.transcript_id, e.seq) for v in writes for e in v.entries])
+        self.search_texts += [e.search_text for v in writes for e in v.entries]
         return super().put(config, checkpoint, metadata, new_versions)
 
     def sent(self) -> list[tuple[str, int]]:
@@ -87,6 +93,51 @@ class RecordingSaver(InMemorySaver):
         saved = self.get_tuple(config)
         assert saved is not None
         return saved.checkpoint["channel_values"]["messages"]
+
+
+def test_saver_receives_the_search_text_the_channel_chose() -> None:
+    needle = f"needle-{uuid.uuid4().hex}"
+
+    def sent(channel: TranscriptChannel) -> list[str | None]:
+        class Searched(TypedDict):
+            messages: Annotated[list[AnyMessage], channel]
+
+        saver = RecordingSaver()
+        graph = (
+            StateGraph(Searched)
+            .add_node("reply", lambda s: {"messages": [AIMessage("hi", id="a")]})
+            .add_edge(START, "reply")
+            .compile(checkpointer=saver)
+        )
+        graph.invoke(
+            {"messages": [HumanMessage("hello", id="h")]},
+            {"configurable": {"thread_id": "t"}},
+        )
+        return saver.search_texts
+
+    custom = TranscriptChannel(list, search_text=lambda m: f"{needle} {m.id}")
+    assert sent(custom) == [f"{needle} h", f"{needle} a"]
+    assert sent(TranscriptChannel(list, search_text=None)) == [None, None]
+
+
+def test_schemas_must_agree_on_search_text() -> None:
+    class Custom(TypedDict):
+        messages: Annotated[list[AnyMessage], TranscriptChannel(list, search_text=str)]
+
+    class Inline(TypedDict):
+        messages: Annotated[
+            list[AnyMessage], TranscriptChannel(list, search_text=lambda m: "x")
+        ]
+
+    class InlineInput(Inline):
+        pass
+
+    with pytest.raises(ValueError, match="different type"):
+        StateGraph(State, input_schema=Custom)
+    with pytest.raises(ValueError, match="different type"):
+        StateGraph(State, input_schema=Inline)
+    StateGraph(State, input_schema=State)
+    StateGraph(Inline, input_schema=InlineInput)
 
 
 def two_replies(schema: type, saver: InMemorySaver) -> CompiledStateGraph:
@@ -1518,3 +1569,127 @@ async def test_async_an_update_saved_after_a_run_appended_keeps_both_as_with_add
 
     assert saver.conflicts == 1, "the update's save never conflicted"
     assert await ahistory(graph) == await ahistory(plain)
+
+
+class DeltaState(TypedDict):
+    messages: Annotated[list[AnyMessage], DeltaChannel(_messages_delta_reducer)]
+
+
+def echo(schema: type, saver: InMemorySaver) -> CompiledStateGraph:
+    def reply(state: dict) -> dict:
+        return {"messages": [AIMessage(f"echo {state['messages'][-1].content}")]}
+
+    return (
+        StateGraph(schema)
+        .add_node("reply", reply)
+        .add_edge(START, "reply")
+        .compile(checkpointer=saver)
+    )
+
+
+def contents(graph: CompiledStateGraph, config: RunnableConfig) -> list[str]:
+    return [m.content for m in graph.get_state(config).values["messages"]]
+
+
+SWITCHES = pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (DeltaState, State),
+        (PlainState, State),
+        (State, DeltaState),
+        (State, PlainState),
+    ],
+    ids=[
+        "delta-to-transcript",
+        "plain-to-transcript",
+        "transcript-to-delta",
+        "transcript-to-plain",
+    ],
+)
+
+
+@SWITCHES
+def test_a_thread_keeps_its_messages_when_the_channel_changes(
+    before: type, after: type
+) -> None:
+    saver = InMemorySaver()
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}}
+    for content in ("one", "two"):
+        echo(before, saver).invoke({"messages": [("human", content)]}, config)
+
+    echo(after, saver).invoke({"messages": [("human", "three")]}, config)
+
+    assert contents(echo(after, saver), config) == [
+        "one",
+        "echo one",
+        "two",
+        "echo two",
+        "three",
+        "echo three",
+    ]
+    if after is State:
+        # The old messages stay where they are: the thread writes no transcript.
+        stored = saver.get_tuple(config).checkpoint["channel_values"]["messages"]
+        assert isinstance(stored, list)
+
+
+@SWITCHES
+async def test_async_a_thread_keeps_its_messages_when_the_channel_changes(
+    before: type, after: type
+) -> None:
+    saver = InMemorySaver()
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}}
+    for content in ("one", "two"):
+        await echo(before, saver).ainvoke({"messages": [("human", content)]}, config)
+
+    await echo(after, saver).ainvoke({"messages": [("human", "three")]}, config)
+
+    state = await echo(after, saver).aget_state(config)
+    assert [m.content for m in state.values["messages"]] == [
+        "one",
+        "echo one",
+        "two",
+        "echo two",
+        "three",
+        "echo three",
+    ]
+
+
+def test_a_thread_whose_writes_are_all_empty_loads_without_its_history() -> None:
+    walked: list[Sequence[str]] = []
+
+    class Saver(InMemorySaver):
+        def get_delta_channel_history(self, *, config, channels):
+            walked.append(channels)
+            return super().get_delta_channel_history(config=config, channels=channels)
+
+    saver = Saver()
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}}
+    graph = (
+        StateGraph(State)
+        .add_node("noop", lambda state: {"messages": []})
+        .add_edge(START, "noop")
+        .compile(checkpointer=saver)
+    )
+    for _ in range(3):
+        graph.invoke({"messages": []}, config)
+    graph.get_state(config)
+
+    assert not any("messages" in channels for channels in walked)
+
+
+def test_a_new_thread_whose_first_write_is_empty_writes_a_transcript() -> None:
+    saver = InMemorySaver()
+    config: RunnableConfig = {"configurable": {"thread_id": "t"}}
+    graph = (
+        StateGraph(State)
+        .add_node("noop", lambda state: {"messages": []})
+        .add_edge(START, "noop")
+        .compile(checkpointer=saver)
+    )
+    graph.invoke({"messages": []}, config)
+
+    echo(State, saver).invoke({"messages": [("human", "hi")]}, config)
+
+    stored = saver.get_tuple(config).checkpoint["channel_values"]["messages"]
+    assert isinstance(stored, _TranscriptRef)

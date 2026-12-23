@@ -8,7 +8,7 @@ details.
 
 import copy
 import re
-from collections import deque
+from collections import defaultdict, deque
 from urllib.parse import urlsplit, unquote_plus
 import warnings
 
@@ -50,7 +50,7 @@ _replace_css_import = re.compile(
     r'@\s*import', re.I).sub
 
 _looks_like_tag_content = re.compile(
-    r'</?[a-zA-Z]+|\son[a-zA-Z]+\s*=',
+    r'</?[a-zA-Z]+|\son[a-zA-Z]+\s*=|<[!?]|--!?>',
     (re.ASCII)).search
 
 # All kinds of schemes besides just javascript: that can cause
@@ -101,6 +101,37 @@ _breakout_raw_text_elements = frozenset((
 ))
 
 _find_end_tag_names = re.compile(r'</([a-zA-Z][a-zA-Z0-9:_-]*)').findall
+
+
+def _comment_has_unsafe_delimiter(text):
+    """Return True if comment ``text`` contains a delimiter that causes an
+    HTML5 browser to terminate a comment differently from libxml2.
+
+    When serialized as ``<!--{text}-->``, WHATWG HTML5 prematurely closes the
+    comment in several cases that libxml2 accepts as ordinary comment text:
+
+    * Abrupt closing of an empty comment: ``<!-->...-->`` or ``<!---...>``
+      (e.g. from XML/XHTML parsing or programmatic construction), where
+      ``text`` starts with ``>`` or ``->``.
+    * Bang-terminated or repeated-dash closing: ``--!>`` (or ``-->``) inside
+      ``text``, or a leading ``!>`` / ``-!>`` / ``---!>`` (where the opening
+      ``<!--`` combined with the leading characters forms ``--!>`` inside an
+      unclosed outer comment context, or ``<!--...--!>``).
+    * A trailing ``--!`` (which serializes as ``--!-->`` / adjacent ``--!>``).
+
+    A leading ``!>`` or ``-!>`` is inert in a standalone comment (HTML5 only
+    closes on ``--!>`` once the comment has seen ``--``), but it is kept in the
+    unsafe set because such a comment only ever matters when an outer ``<!--``
+    opener (e.g. smuggled into ``<svg><style>``) has already put the tokenizer
+    into the comment state, where ``<!--!>`` does close. Dropping it is defense
+    in depth.
+    """
+    if not text:
+        return False
+    if '--!>' in text or '-->' in text or text.endswith('--!'):
+        return True
+    stripped = text.lstrip('-')
+    return stripped.startswith('>') or stripped.startswith('!>')
 
 
 def _comment_breaks_out_of_raw_text_ancestor(el):
@@ -919,13 +950,16 @@ class Cleaner:
 
         We also kill comments that would "break out" of a raw-text
         ancestor element (e.g. a ``</noscript>`` smuggled inside a comment
-        nested in ``<noscript>``), because browsers reinterpret those as
+        nested in ``<noscript>``) or that contain HTML5 comment-closing
+        delimiters (``>`` / ``->`` / ``!>`` / ``-!>`` at the start, or
+        ``--!>`` / ``-->`` inside), because browsers reinterpret those as
         live markup even though libxml2 treats them as inert comments.
         """
         self._kill_elements(
             doc,
             lambda el: (_has_conditional_comment(el.text)
-                        or _comment_breaks_out_of_raw_text_ancestor(el)),
+                        or _comment_breaks_out_of_raw_text_ancestor(el)
+                        or _comment_has_unsafe_delimiter(el.text)),
             etree.Comment)
 
     def _kill_elements(self, doc, condition, iterate=None):
@@ -1119,37 +1153,63 @@ def autolink(el, link_regexes=_link_regexes,
             el[:0] = pre_children
 
 def _link_text(text, link_regexes, avoid_hosts, factory):
-    leading_text = ''
+    # Work with offsets into the original text, and keep each regex's
+    # upcoming candidates (the skipped avoid_hosts matches and the next
+    # accepted match) between iterations. Whenever a link is consumed,
+    # every cached candidate starts before the new position, so the
+    # queue is fully drained and the next call searches fresh text --
+    # each part of the text is therefore searched at most once per
+    # regex. A position landing inside a cached candidate (a link from
+    # another regex consumed its start) invalidates the rest of the
+    # queue: the search must restart from the position because a match
+    # starting there may differ from any earlier one.
+    leading_text = None
     links = []
-    last_pos = 0
-    while 1:
-        best_match, best_pos = None, None
-        for regex in link_regexes:
-            regex_pos = last_pos
+    pos = 0
+    pending = defaultdict(deque)
+
+    def is_avoided(match):
+        host = match.group('host')
+        for host_regex in avoid_hosts:
+            if host_regex.search(host):
+                return True
+        return False
+
+    def next_match(regex):
+        # Returns the first match at or after pos whose host is not avoided.
+        queue = pending[regex]
+        while queue and queue[0] is not None and queue[0].start() < pos:
+            if queue.popleft().end() > pos:
+                # pos is inside a cached candidate: search again from pos.
+                queue.clear()
+        if not queue:
+            search_pos = pos
             while 1:
-                match = regex.search(text, pos=regex_pos)
-                if match is None:
+                match = regex.search(text, search_pos)
+                queue.append(match)
+                if match is None or not is_avoided(match):
                     break
-                host = match.group('host')
-                for host_regex in avoid_hosts:
-                    if host_regex.search(host):
-                        regex_pos = match.end()
-                        break
-                else:
-                    break
+                search_pos = match.end()
+
+        # Search invariant: the queue always ends with the first
+        # non-avoided match found (queue[-1]) or with None once the
+        # regex is exhausted, so queue[-1] is this regex's next
+        # candidate regardless of how many entries were popped.
+        return queue[-1]
+
+    while 1:
+        best_match = None
+        for regex in link_regexes:
+            match = next_match(regex)
             if match is None:
                 continue
-            if best_pos is None or match.start() < best_pos:
+            if best_match is None or match.start() < best_match.start():
                 best_match = match
-                best_pos = match.start()
         if best_match is None:
-            # No more matches
             if links:
-                assert not links[-1].tail
-                links[-1].tail = text
+                links[-1].tail = text[pos:]
             else:
-                assert not leading_text
-                leading_text = text
+                leading_text = text[pos:]
             break
         link = best_match.group(0)
         end = best_match.end()
@@ -1157,12 +1217,10 @@ def _link_text(text, link_regexes, avoid_hosts, factory):
             # These punctuation marks shouldn't end a link
             end -= 1
             link = link[:-1]
-        prev_text = text[:best_match.start()]
+        prev_text = text[pos:best_match.start()]
         if links:
-            assert not links[-1].tail
             links[-1].tail = prev_text
         else:
-            assert not leading_text
             leading_text = prev_text
         anchor = factory('a')
         anchor.set('href', link)
@@ -1173,9 +1231,9 @@ def _link_text(text, link_regexes, avoid_hosts, factory):
             body = body[:-1]
         anchor.text = body
         links.append(anchor)
-        text = text[end:]
+        pos = end
     return leading_text, links
-                
+
 def autolink_html(html, *args, **kw):
     result_type = type(html)
     if isinstance(html, (str, bytes)):

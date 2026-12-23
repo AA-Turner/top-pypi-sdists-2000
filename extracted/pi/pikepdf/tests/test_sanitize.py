@@ -176,6 +176,155 @@ def test_javascript_visible_content_intact(pdf_with_js):
     assert len(pdf_with_js.pages[0].obj.Annots) == 1
 
 
+def _rendition_js(pdf, **extra):
+    return pdf.make_indirect(
+        Dictionary(S=Name.Rendition, JS=String('app.alert(1)'), **extra)
+    )
+
+
+def _screen_annot(pdf, **slots):
+    return pdf.make_indirect(
+        Dictionary(
+            Type=Name.Annot, Subtype=Name.Screen, Rect=Array([0, 0, 10, 10]), **slots
+        )
+    )
+
+
+def test_removes_rendition_js_openaction(pal):
+    pal.Root.OpenAction = _rendition_js(pal)
+    remove_javascript(pal)
+    assert Name.OpenAction not in pal.Root
+
+
+def test_removes_rendition_js_screen_annotation(pal):
+    annot = _screen_annot(
+        pal, A=_rendition_js(pal), AA=Dictionary(PO=_rendition_js(pal))
+    )
+    pal.pages[0].obj.Annots = Array([annot])
+    pal.pages[0].obj.AA = Dictionary(O=_rendition_js(pal))
+    remove_javascript(pal)
+    assert Name.A not in annot
+    assert Name.AA not in annot
+    assert Name.AA not in pal.pages[0].obj
+
+
+def test_removes_rendition_js_in_next_chain(pal):
+    goto = Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.GoTo,
+            D=Array([pal.pages[0].obj, Name.Fit]),
+            Next=Dictionary(S=Name.Rendition, JS=String('app.alert(1)'), Next=goto),
+        )
+    )
+    remove_javascript(pal)
+    assert pal.Root.OpenAction.Next.S == Name.GoTo
+    assert Name.Next not in pal.Root.OpenAction.Next
+
+
+def test_rendition_with_operation_keeps_media_loses_script(pal):
+    rendition = pal.make_indirect(Dictionary(Type=Name.Rendition, S=Name.MR))
+    annot = _screen_annot(pal)
+    annot.A = _rendition_js(pal, OP=0, R=rendition, AN=annot)
+    pal.pages[0].obj.Annots = Array([annot])
+    remove_javascript(pal)
+    assert annot.A.S == Name.Rendition
+    assert annot.A.OP == 0
+    assert Name.R in annot.A
+    assert Name.JS not in annot.A
+
+
+def test_sanitizer_removes_rendition_js(pal):
+    pal.Root.OpenAction = _rendition_js(pal)
+    Sanitizer().remove_javascript().apply(pal)
+    assert Name.OpenAction not in pal.Root
+
+
+def test_removes_rendition_js_shared_by_two_slots(pal):
+    # The first slot strips the shared action; the second must not keep the rest.
+    shared = _rendition_js(pal)
+    pal.Root.OpenAction = shared
+    pal.pages[0].obj.AA = Dictionary(O=shared)
+    remove_javascript(pal)
+    assert Name.OpenAction not in pal.Root
+    assert Name.AA not in pal.pages[0].obj
+
+
+def test_external_access_leaves_rendition_js(pal):
+    # Only remove_javascript() targets scripts; other removals leave them alone.
+    pal.Root.OpenAction = _rendition_js(pal)
+    remove_external_access(pal)
+    assert Name.JS in pal.Root.OpenAction
+
+
+def _nav_nodes(pdf, first, second):
+    """Install two linked navigation nodes on page 1; return them."""
+    node1 = pdf.make_indirect(Dictionary(Type=Name.NavNode, **first))
+    node2 = pdf.make_indirect(Dictionary(Type=Name.NavNode, Prev=node1, **second))
+    node1.Next = node2
+    pdf.pages[0].obj.PresSteps = node1
+    return node1, node2
+
+
+def test_removes_js_from_navigation_nodes(pal):
+    node1, node2 = _nav_nodes(
+        pal,
+        dict(NA=_js_action(pal), PA=_js_action(pal)),
+        dict(NA=_rendition_js(pal), PA=_js_action(pal)),
+    )
+    remove_javascript(pal)
+    for node in (node1, node2):
+        assert Name.NA not in node
+        assert Name.PA not in node
+    assert pal.pages[0].obj.PresSteps.Next.is_same_object_as(node2)
+
+
+def test_navigation_nodes_preserve_benign_action(pal):
+    goto = Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    uri = Dictionary(S=Name.URI, URI=String('http://example.com'))
+    node1, node2 = _nav_nodes(pal, dict(NA=goto), dict(NA=uri))
+    remove_javascript(pal)
+    assert node1.NA.S == Name.GoTo
+    assert node2.NA.S == Name.URI
+    remove_external_access(pal)
+    assert node1.NA.S == Name.GoTo
+    assert Name.NA not in node2
+
+
+def test_removes_multimedia_from_navigation_nodes(pal):
+    node1, node2 = _nav_nodes(
+        pal,
+        dict(NA=Dictionary(S=Name.Rendition, OP=1)),
+        dict(PA=Dictionary(S=Name.Sound)),
+    )
+    remove_multimedia(pal)
+    assert Name.NA not in node1
+    assert Name.PA not in node2
+
+
+def test_navigation_nodes_cyclic_guard(pal):
+    node1, node2 = _nav_nodes(pal, dict(NA=_js_action(pal)), dict(PA=_js_action(pal)))
+    node2.Next = node1
+    remove_javascript(pal)  # must terminate
+    assert Name.NA not in node1
+    assert Name.PA not in node2
+
+
+def test_malformed_navigation_nodes_tolerated(pal):
+    pal.pages[0].obj.PresSteps = 42
+    remove_javascript(pal)  # must not raise
+    pal.pages[0].obj.PresSteps = Dictionary(NA=42, Next=Name.Junk)
+    remove_javascript(pal)  # must not raise
+
+
+def test_rendition_js_roundtrip(pal, outpdf):
+    pal.Root.OpenAction = _rendition_js(pal)
+    remove_javascript(pal)
+    pal.save(outpdf)
+    with Pdf.open(outpdf) as out:
+        assert Name.OpenAction not in out.Root
+
+
 # The pdf_with_js fixture injects a bare /Widget annotation with no /AcroForm,
 # so saving it legitimately raises PageCopyWarning about the orphaned widget.
 @pytest.mark.filterwarnings("ignore::pikepdf.PageCopyWarning")
@@ -332,6 +481,342 @@ def test_next_non_action_members_dropped(pal, junk):
     annot = _link_with_next(pal, junk(pal))
     remove_javascript(pal)
     assert Name.Next not in annot.A
+
+
+def test_hoists_successor_of_a_removed_slot_action(pal):
+    # The action filling the slot is removed, but what it chained to is not
+    # targeted and must survive, as it does one level further down the chain.
+    goto = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(S=Name.JavaScript, JS=String('app.alert(1)'), Next=goto)
+    )
+
+    remove_javascript(pal)
+
+    assert pal.Root.OpenAction.S == Name.GoTo
+    assert Name.Next not in pal.Root.OpenAction
+
+
+def test_hoists_successor_of_a_removed_annotation_action(pal):
+    goto = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    annot = pal.make_indirect(
+        Dictionary(
+            Type=Name.Annot,
+            Subtype=Name.Link,
+            Rect=Array([0, 0, 10, 10]),
+            A=pal.make_indirect(
+                Dictionary(S=Name.URI, URI=String('http://example.com'), Next=goto)
+            ),
+        )
+    )
+    pal.pages[0].obj.Annots = Array([annot])
+
+    remove_external_access(pal)
+
+    assert annot.A.S == Name.GoTo
+
+
+def test_hoists_first_successor_and_chains_the_remaining_ones(pal):
+    # A slot holds one action, so the siblings move onto the first survivor's
+    # own /Next, keeping the order a viewer would have performed them in.
+    first = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage))
+    first.Next = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array(
+                [first, pal.make_indirect(Dictionary(S=Name.Named, N=Name.PrevPage))]
+            ),
+        )
+    )
+
+    remove_javascript(pal)
+
+    hoisted = pal.Root.OpenAction
+    assert hoisted.N == Name.NextPage
+    assert [child.S for child in hoisted.Next] == [Name.GoTo, Name.Named]
+
+
+def test_hoisted_successor_is_cleaned_before_it_takes_the_slot(pal):
+    # A targeted action hiding behind the survivor must not ride up with it.
+    buried = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    buried.Next = _js_action(pal)
+    survivor = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage, Next=buried))
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(S=Name.JavaScript, JS=String('app.alert(1)'), Next=survivor)
+    )
+
+    remove_javascript(pal)
+
+    assert pal.Root.OpenAction.N == Name.NextPage
+    assert pal.Root.OpenAction.Next.S == Name.GoTo
+    assert Name.Next not in pal.Root.OpenAction.Next
+
+
+def test_slot_removed_when_every_successor_is_targeted(pal):
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array([_js_action(pal), _js_action(pal, 'app.alert(2)')]),
+        )
+    )
+
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_slot_removed_when_a_removed_action_has_a_junk_successor(pal):
+    # /Next holding a nested array cannot be examined, so there is nothing
+    # left to hoist and the slot goes.
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array([Array([_js_action(pal)])]),
+        )
+    )
+
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_self_referential_removed_action_leaves_nothing_behind(pal):
+    action = _js_action(pal)
+    action.Next = action  # cycle through the slot's own action
+
+    pal.Root.OpenAction = action
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_hoisting_an_additional_action_keeps_the_aa_dictionary(pal):
+    opened = _js_action(pal)
+    opened.Next = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage))
+    pal.pages[0].obj.AA = Dictionary(O=opened, C=_js_action(pal, 'app.alert(2)'))
+
+    remove_javascript(pal)
+
+    aa = pal.pages[0].obj.AA
+    assert aa.O.N == Name.NextPage
+    assert Name.C not in aa
+
+
+def _named(pdf, name, **extra):
+    return pdf.make_indirect(Dictionary(S=Name.Named, N=Name('/' + name), **extra))
+
+
+def _links(pdf, *actions):
+    """Install one link annotation on page 1 per action; return them."""
+    annots = [
+        pdf.make_indirect(
+            Dictionary(
+                Type=Name.Annot, Subtype=Name.Link, Rect=Array([0, 0, 9, 9]), A=action
+            )
+        )
+        for action in actions
+    ]
+    pdf.pages[0].obj.Annots = Array(annots)
+    return annots
+
+
+@pytest.mark.parametrize('extra', [{}, {'OP': 1}])
+def test_hoisted_rendition_loses_its_script(pal, extra):
+    # A script must not survive by moving into the slot of the one before it.
+    pal.Root.OpenAction = Dictionary(
+        S=Name.JavaScript,
+        JS=String('app.alert(1)'),
+        Next=Dictionary(S=Name.Rendition, JS=String('app.alert(2)'), **extra),
+    )
+    remove_javascript(pal)
+    if extra:
+        assert pal.Root.OpenAction.S == Name.Rendition
+        assert Name.JS not in pal.Root.OpenAction
+    else:
+        assert Name.OpenAction not in pal.Root
+
+
+def test_hoisting_from_navigation_node(pal):
+    action = _js_action(pal)
+    action.Next = Array(
+        [Dictionary(S=Name.Trans), Dictionary(S=Name.Rendition, JS=String('x'))]
+    )
+    pal.pages[0].obj.PresSteps = Dictionary(NA=action)
+    remove_javascript(pal)
+    assert pal.pages[0].obj.PresSteps.NA.S == Name.Trans
+    assert Name.Next not in pal.pages[0].obj.PresSteps.NA
+
+
+def test_hoisting_does_not_change_shared_survivor(pal):
+    # The first survivor is also the action of an unrelated link.
+    a, b, c = (_named(pal, n) for n in 'ABC')
+    js1, js2 = _js_action(pal), _js_action(pal)
+    js1.Next = Array([a, b])
+    js2.Next = Array([a, c])
+    link1, link2, link3 = _links(pal, a, js1, js2)
+
+    remove_javascript(pal)
+
+    assert link1.A.N == Name.A
+    assert Name.Next not in link1.A
+    assert (link2.A.N, link2.A.Next.N) == (Name.A, Name.B)
+    assert (link3.A.N, link3.A.Next.N) == (Name.A, Name.C)
+
+
+@pytest.mark.parametrize('js_first', [False, True])
+def test_repeated_benign_action_stays_in_shared_survivor(pal, js_first):
+    b = _named(pal, 'B')
+    a = _named(pal, 'A', Next=b)
+    js = _js_action(pal)
+    js.Next = Array([b, a])
+    links = _links(pal, *((js, a) if js_first else (a, js)))
+
+    remove_javascript(pal)
+
+    script_link, plain_link = links if js_first else reversed(links)
+    assert plain_link.A.Next.N == Name.B
+    assert script_link.A.N == Name.B
+    assert script_link.A.Next.N == Name.A
+    assert script_link.A.Next.Next.N == Name.B
+
+
+def test_shared_next_chain_is_not_walked_repeatedly(pal):
+    # Each level names the next one twice, so there are 2**40 paths.
+    node = _js_action(pal)
+    for _ in range(40):
+        node = pal.make_indirect(Dictionary(S=Name.GoTo, Next=Array([node, node])))
+    pal.Root.OpenAction = node
+    remove_javascript(pal)  # must finish promptly
+    for _ in range(39):
+        node = node.Next[0]
+    assert Name.Next not in node
+
+
+@pytest.mark.parametrize('event', ['K', 'F', 'V', 'C'])
+def test_field_script_event_is_not_given_another_action(pal, event):
+    # ISO 32000-2 Table 199: these events hold ECMAScript actions only.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    field = pal.make_indirect(Dictionary(T=String('f'), AA=Dictionary()))
+    field.AA[Name('/' + event)] = js
+    pal.Root.AcroForm = Dictionary(Fields=Array([field]))
+    remove_javascript(pal)
+    assert Name.AA not in field
+
+
+@pytest.mark.parametrize('event', ['WC', 'WS', 'DS', 'WP', 'DP'])
+def test_catalog_script_event_is_not_given_another_action(pal, event):
+    # ISO 32000-2 Table 200: these events hold ECMAScript actions only.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    pal.Root.AA = Dictionary()
+    pal.Root.AA[Name('/' + event)] = js
+    remove_javascript(pal)
+    assert Name.AA not in pal.Root
+
+
+def test_page_close_event_keeps_benign_successor(pal):
+    # /C is a script event on a form field, but any action on a page.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    pal.pages[0].obj.AA = Dictionary(C=js)
+    remove_javascript(pal)
+    assert pal.pages[0].obj.AA.C.S == Name.Named
+
+
+def _install_named_page(pdf, tree, page, *, nested=False):
+    """Put *page* in the /Templates or /Pages name tree, not the page tree."""
+    leaf = pdf.make_indirect(Dictionary(Names=Array([String('t'), page])))
+    if nested:
+        leaf.Limits = Array([String('t'), String('t')])
+        leaf = pdf.make_indirect(Dictionary(Kids=Array([leaf])))
+    pdf.Root.Names = Dictionary({'/' + tree: leaf})
+    return page
+
+
+@pytest.mark.parametrize('nested', [False, True])
+@pytest.mark.parametrize('tree', ['Templates', 'Pages'])
+def test_removes_js_from_named_page(pal, tree, nested):
+    # ISO 32000-2 12.7.7: a template page is not in the page tree.
+    annot = pal.make_indirect(
+        Dictionary(
+            Subtype=Name.Widget, A=_js_action(pal), AA=Dictionary(E=_js_action(pal))
+        )
+    )
+    page = _install_named_page(
+        pal,
+        tree,
+        pal.make_indirect(
+            Dictionary(
+                Type=Name.Template,
+                AA=Dictionary(O=_js_action(pal)),
+                PresSteps=Dictionary(NA=_js_action(pal)),
+                Annots=Array([annot]),
+            )
+        ),
+        nested=nested,
+    )
+    remove_javascript(pal)
+    assert Name.AA not in page
+    assert Name.NA not in page.PresSteps
+    assert Name.A not in annot
+    assert Name.AA not in annot
+
+
+def test_named_page_in_cyclic_name_tree(pal):
+    page = pal.make_indirect(
+        Dictionary(Type=Name.Template, AA=Dictionary(O=_js_action(pal)))
+    )
+    node = pal.make_indirect(Dictionary(Names=Array([String('t'), page])))
+    node.Kids = Array([node])
+    pal.Root.Names = Dictionary(Templates=node)
+    remove_javascript(pal)  # must terminate
+    assert Name.AA not in page
+
+
+def test_other_removals_cover_template_pages(pal):
+    link = pal.make_indirect(
+        Dictionary(Subtype=Name.Link, A=Dictionary(S=Name.URI, URI=String('http://x')))
+    )
+    attached = pal.make_indirect(
+        Dictionary(Subtype=Name.FileAttachment, FS=Dictionary(F=String('x')))
+    )
+    movie = pal.make_indirect(Dictionary(Subtype=Name.Movie, Movie=Dictionary()))
+    page = _install_named_page(
+        pal,
+        'Templates',
+        pal.make_indirect(
+            Dictionary(
+                Type=Name.Template,
+                Annots=Array([link, attached, movie]),
+                Thumb=pal.make_stream(b''),
+                PieceInfo=Dictionary(),
+            )
+        ),
+    )
+    remove_external_access(pal)
+    remove_attachments(pal)
+    remove_multimedia(pal)
+    remove_thumbnails(pal)
+    remove_private_app_data(pal)
+    assert Name.A not in link
+    assert Name.FS not in attached
+    assert Name.Movie not in movie
+    assert Name.Thumb not in page
+    assert Name.PieceInfo not in page
+    assert len(page.Annots) == 3
 
 
 def test_removes_gotoe_embedded_action(pal):
@@ -990,6 +1475,16 @@ _MALFORMED = {
     ),
     'names-int': _set_root(Name.Names, 42),
     'names-js-int': _set_root(Name.Names, Dictionary(JavaScript=42)),
+    'names-templates-int': _set_root(Name.Names, Dictionary(Templates=42, Pages=42)),
+    'names-templates-members-int': _set_root(
+        Name.Names,
+        lambda pdf: Dictionary(
+            Templates=Dictionary(
+                Names=Array([42, 42, String('odd')]),
+                Kids=Array([42, Dictionary(Names=42, Kids=42)]),
+            )
+        ),
+    ),
     'pieceinfo-int': _set_root(Name.PieceInfo, 42),
     'page-pieceinfo-int': _set_page(Name.PieceInfo, 42),
     'af-int': _set_root(Name.AF, 42),

@@ -13,13 +13,14 @@ import pytest
 
 from tests.conftest import assert_output
 from tests.main.conftest import (
+    BUILTIN_NO_TS_ARGS,
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
     OPEN_API_DATA_PATH,
     _forget_generated_package,
     _generated_model,
     _generated_package_module,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -119,14 +120,14 @@ def test_generic_base_class_bases(
     unknown field although each class it keeps accepts them (the ``unknown_fields`` record of each class the output
     binds).
     """
-    run_main_and_assert(
-        input_path=INPUT,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
+    run_main_case(
+        output_file,
+        INPUT,
+        "jsonschema",
+        [
             *("--output-model-type", output_model_type, "--use-generic-base-class", "--extra-fields", "forbid"),
             *(("--use-msgspec-forbid-unknown-fields",) if output_model_type == "msgspec.Struct" else ()),
-            *("--formatters", "builtin", "--disable-timestamp"),
+            *BUILTIN_NO_TS_ARGS,
             *shape,
             *option_set,
         ],
@@ -185,13 +186,17 @@ def test_generic_base_class_bases_in_modules(output_dir: Path, option_set: tuple
     its model is configured to inherit. Beside ``mypkg.base.BaseModel``, the global base class, the generic one is
     named ``BaseModelModelModel``, as ``models.BaseModelModel`` binds ``BaseModelModel`` in the module that imports it.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "generic_base_class_bases_modules.yaml",
-        output_path=output_dir,
-        input_file_type="openapi",
-        extra_args=[
-            *("--use-generic-base-class", "--extra-fields", "forbid", "--formatters", "builtin", "--disable-timestamp"),
-            *("--base-class", "mypkg.base.BaseModel"),
+    run_main_case(
+        output_dir,
+        OPEN_API_DATA_PATH / "generic_base_class_bases_modules.yaml",
+        "openapi",
+        [
+            "--use-generic-base-class",
+            "--extra-fields",
+            "forbid",
+            *BUILTIN_NO_TS_ARGS,
+            "--base-class",
+            "mypkg.base.BaseModel",
             *(
                 "--base-class-map",
                 json.dumps({"models.Pet": "mypkg.base.PetBase", "things.Thing": ["mypkg.base.ThingBase"]}),
@@ -284,14 +289,11 @@ def test_generic_base_class_beside_its_library_base(
     ``_BaseModel_aliased`` while the class statement kept ``_BaseModel``, which nothing bound, and the module failed to
     import. Beside a kept class named ``_BaseModel``, the library base takes the other alias in all three places.
     """
-    run_main_and_assert(
-        input_path=LIBRARY_BASE_INPUTS / f"{input_name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--use-generic-base-class", "--formatters", "builtin", "--disable-timestamp"),
-            *options,
-        ],
+    run_main_case(
+        output_file,
+        LIBRARY_BASE_INPUTS / f"{input_name}.json",
+        "jsonschema",
+        ["--use-generic-base-class", *BUILTIN_NO_TS_ARGS, *options],
     )
     with _configured_classes(tmp_path, monkeypatch, options[1]):
         verdict = _import_verdict(output_file)
@@ -305,15 +307,11 @@ def test_generic_base_class_beside_its_library_base_in_modules(output_dir: Path)
     takes the alias ``_BaseModel`` of the module that holds the generic base class; ``root.py`` is as without the
     field.
     """
-    run_main_and_assert(
-        input_path=LIBRARY_BASE_INPUTS / "modules",
-        output_path=output_dir,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--use-generic-base-class", "--formatters", "builtin", "--disable-timestamp"),
-            *PYDANTIC,
-            *FORBID,
-        ],
+    run_main_case(
+        output_dir,
+        LIBRARY_BASE_INPUTS / "modules",
+        "jsonschema",
+        ["--use-generic-base-class", *BUILTIN_NO_TS_ARGS, *PYDANTIC, *FORBID],
     )
     with _generated_package_module(output_dir, "sub.other") as module:
         verdict = _inheritance(module)
@@ -326,12 +324,13 @@ def test_generic_base_class_path_in_custom_template(output_file: Path) -> None:
     The template writes ``{{ path }}``; the generic base class still tells the template its path is ``#/BaseModel``
     although the module imports the library base it inherits under an alias.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "schema_id.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--use-generic-base-class", "--formatters", "builtin", "--disable-timestamp"),
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "schema_id.json",
+        "jsonschema",
+        [
+            "--use-generic-base-class",
+            *BUILTIN_NO_TS_ARGS,
             *("--custom-template-dir", str(DATA_PATH / "templates_schema_id")),
             *PYDANTIC,
             *FORBID,
@@ -423,14 +422,11 @@ def test_generic_base_class_alias_beside_other_imports(
     field, the class conflicts with the library base in the bases of ``Item`` (#7436). A generic base class renamed
     beside a kept ``mypkg.base.BaseModel`` (``BaseModelModel``) leaves the helpers inheriting the kept class.
     """
-    run_main_and_assert(
-        input_path=LIBRARY_BASE_INPUTS / f"{input_name}.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            *("--use-generic-base-class", "--formatters", "builtin", "--disable-timestamp"),
-            *options,
-        ],
+    run_main_case(
+        output_file,
+        LIBRARY_BASE_INPUTS / f"{input_name}.json",
+        "jsonschema",
+        ["--use-generic-base-class", *BUILTIN_NO_TS_ARGS, *options],
     )
     with _configured_classes(tmp_path, monkeypatch, options[1]):
         verdict = _import_verdict(output_file)

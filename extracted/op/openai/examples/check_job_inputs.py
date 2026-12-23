@@ -354,8 +354,10 @@ def check_image_content(content: object) -> list[dict[str, Any]]:
         url = part.get("image_url")
         path = f"/content/{index}/image_url"
         if part.get("type") == "image_url":
-            url = url.get("url") if isinstance(url, dict) else None
-            path += "/url"
+            # Check a legacy Chat URL string at its original path.
+            if not isinstance(url, str):
+                url = url.get("url") if isinstance(url, dict) else None
+                path += "/url"
         elif part.get("type") == "input_image":
             has_url = url is not None
             has_file = part.get("file_id") is not None
@@ -464,7 +466,11 @@ def lint_schema(schema: object) -> list[dict[str, Any]]:
         maps = ["properties"] if is_object else []
         if root:
             # Both reference spellings use $defs when the root provides it.
-            maps.append("$defs" if "$defs" in node else "definitions")
+            keyword = "$defs" if "$defs" in node else "definitions"
+            if keyword in node:
+                maps.append(keyword)
+            else:
+                definitions = {}
         for keyword in maps:
             values = node.get(keyword)
             if isinstance(values, dict):
@@ -486,7 +492,11 @@ def lint_schema(schema: object) -> list[dict[str, Any]]:
                 and any(key in node for key in _SCHEMA_FIELDS | {"type", "anyOf", "oneOf", "allOf"})
             ):
                 issue("schema_ref_siblings", "$ref", ["use a standalone $ref or inline the schema"])
-            elif definitions is not None and isinstance(ref, str) and not in_any_of:
+            elif (
+                definitions is not None
+                and isinstance(ref, str)
+                and (not in_any_of or (direct_branch and len(node) == 1))
+            ):
                 target = re.fullmatch(r"#/(?:\$defs|definitions)/([A-Za-z0-9_.-]{1,256})", ref)
                 if target and target[1] not in definitions:
                     issue("schema_missing_definition", "$ref", ["define the target in the active root map"])
@@ -515,6 +525,19 @@ def lint_schema(schema: object) -> list[dict[str, Any]]:
             continue
         if not root and kind is None and node.keys() <= _SCHEMA_FIELDS | _SCHEMA_ANNOTATIONS:
             issue("schema_missing_type", "type", ["set the intended schema type"])
+        if plain and not root and (not in_any_of or direct_branch):
+            if "string" in types and node.get("format") == "uri":
+                issue(
+                    "schema_uri_format",
+                    "format",
+                    ["omit format and check the returned string against your URI rules before use"],
+                )
+            if is_array and node.get("uniqueItems") is True:
+                issue(
+                    "schema_unique_items",
+                    "uniqueItems",
+                    ["omit uniqueItems and check for duplicates before using the array or converting it to a set"],
+                )
         if is_array and not isinstance(node.get("items"), dict):
             issue("schema_items", "items", ["object schema"])
         for keyword, enabled in (("items", is_array), ("additionalProperties", is_object)):

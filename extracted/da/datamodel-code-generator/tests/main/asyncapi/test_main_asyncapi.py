@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import warnings
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,16 +13,26 @@ import yaml
 from datamodel_code_generator import DataModelType, InputFileType, inferred_message
 from datamodel_code_generator.__main__ import Exit
 from datamodel_code_generator.parser.asyncapi import AsyncAPIParser
-from tests.conftest import MockHttpxResponse, assert_httpx_get_kwargs, assert_output, assert_warnings_contain
+from tests.conftest import (
+    MockHttpxResponse,
+    assert_httpx_get_kwargs,
+    assert_output,
+    assert_warnings_contain,
+    capture_warnings,
+)
 from tests.main.conftest import (
     ASYNC_API_DATA_PATH,
     BACKEND_GOLDEN_CASES,
     BACKEND_GOLDEN_TARGET_ARGS,
+    BUILTIN_ARGS,
     DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
+    PYDANTIC_V2_ARGS,
     _generated_model,
     assert_generated_model_json_validation,
     run_generate_file_and_assert,
     run_main_and_assert,
+    run_main_case,
 )
 
 PY310_TARGET_ARGS = ["--target-python-version", "3.10"]
@@ -79,11 +88,7 @@ def test_asyncapi_converter_compatibility_attributes_are_lazy() -> None:
 
 
 def test_main_asyncapi_2_yaml(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "user-events.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "user-events.yaml", "asyncapi")
 
 
 @pytest.mark.parametrize("version", ["v2", "v3"])
@@ -97,30 +102,26 @@ def test_main_asyncapi_2_yaml(output_file: Path) -> None:
 def test_main_asyncapi_single_value_enum_as_const(
     directory: str, extra_args: list[str], version: str, output_file: Path
 ) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / directory / f"{version}.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / directory / f"{version}.yaml",
+        "asyncapi",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_ARGS, *extra_args],
     )
 
 
 @pytest.mark.parametrize("extra_args", [["--use-single-value-enum-as-const"], []], ids=["option", "without-option"])
 def test_main_asyncapi_single_value_enum_as_const_keeps_xml_schema(extra_args: list[str], output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "single_value_enum_as_const" / "xml_schema.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--output-model-type", "pydantic_v2.BaseModel", "--formatters", "builtin", *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "single_value_enum_as_const" / "xml_schema.yaml",
+        "asyncapi",
+        [*PYDANTIC_V2_ARGS, *BUILTIN_ARGS, *extra_args],
     )
 
 
 def test_main_asyncapi_3_json(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "order-events.json",
-        output_path=output_file,
-        input_file_type="asyncapi",
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "order-events.json", "asyncapi")
 
 
 @pytest.mark.parametrize("option", ["default", "option"])
@@ -132,28 +133,25 @@ def test_held_root_ids_late_asyncapi(option: str, output_dir: Path) -> None:
     0.111.0 the run failed on the refused read, as `zbase.yaml` was parsed later, also under
     --read-refs-in-their-resources.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "held_root_ids_late",
-        output_path=output_dir,
-        input_file_type="asyncapi",
-        extra_args=[
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "held_root_ids_late",
+        "asyncapi",
+        [
             "--no-allow-remote-refs",
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--formatters",
-            "builtin",
+            *PYDANTIC_V2_ARGS,
+            *NO_TS_BUILTIN_ARGS,
             *(["--read-refs-in-their-resources"] if option == "option" else []),
         ],
     )
 
 
 def test_main_asyncapi_discriminator_state_isolated_per_document(output_dir: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "discriminator_state_isolation",
-        output_path=output_dir,
-        input_file_type="asyncapi",
-        extra_args=["--disable-timestamp"],
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "discriminator_state_isolation",
+        "asyncapi",
+        ["--disable-timestamp"],
         runtime_validation_module="b",
         runtime_validation_model_name="Holder",
         runtime_validation_data={"pet": {"name": "Milo"}},
@@ -166,11 +164,11 @@ def test_main_asyncapi_output_model_types(
     output_model_type: str,
     expected_name: str,
 ) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "order-events.json",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*BACKEND_GOLDEN_TARGET_ARGS, "--output-model-type", output_model_type],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "order-events.json",
+        "asyncapi",
+        [*BACKEND_GOLDEN_TARGET_ARGS, "--output-model-type", output_model_type],
         force_exec_validation=True,
         importable_module_name=f"generated_asyncapi_{expected_name}",
         importable_module_attribute="Order",
@@ -187,16 +185,12 @@ def test_main_asyncapi_string_discriminator(version: str, model_name: str, outpu
 
     A reference to its schema is the union of the schemas whose ``allOf`` references it, tagged by their names.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "string_discriminator" / f"{version}.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "string_discriminator" / f"{version}.yaml", "asyncapi", PY310_TARGET_ARGS
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"asyncapi_string_discriminator_{version}",
-        model_name=model_name,
+        model_name,
         valid_json=json.dumps({"pet": {"petType": "Cat", "meows": True}}),
         invalid_json=json.dumps({"pet": {"petType": "Bird"}}),
         expected_error_type="union_tag_invalid",
@@ -205,58 +199,43 @@ def test_main_asyncapi_string_discriminator(version: str, model_name: str, outpu
 
 
 def test_main_asyncapi_auto_inference(output_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "user-events.yaml",
-        output_path=output_file,
-        input_file_type=None,
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "user-events.yaml",
         capsys=capsys,
         expected_stderr=inferred_message.format("asyncapi") + "\n",
     )
 
 
 def test_generate_asyncapi(output_file: Path) -> None:
-    run_generate_file_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "user-events.yaml",
-        output_path=output_file,
-        input_file_type=InputFileType.AsyncAPI,
-    )
+    run_generate_file_and_assert(ASYNC_API_DATA_PATH / "user-events.yaml", output_file, InputFileType.AsyncAPI)
 
 
 def test_main_asyncapi_schema_version(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "order-events.json",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--schema-version", "3.0"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "order-events.json",
+        "asyncapi",
+        ["--schema-version", "3.0"],
         expected_exit=Exit.OK,
     )
 
 
 def test_main_asyncapi_unknown_version_falls_back_to_v3(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "unknown-version.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--schema-version-mode", "strict"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "unknown-version.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, "--schema-version-mode", "strict"],
     )
 
 
 def test_main_asyncapi_edge_cases(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "edge-cases.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "edge-cases.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_non_object_components(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "non-object-components.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "non-object-components.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 @pytest.mark.parametrize(
@@ -266,70 +245,117 @@ def test_main_asyncapi_components_that_are_not_an_object(tmp_path: Path, output_
     document = (ASYNC_API_DATA_PATH / "non-object-components.yaml").read_text(encoding="utf-8")
     input_path = tmp_path / "non-object-components.yaml"
     input_path.write_text(document[: document.index("components:")] + components, encoding="utf-8")
-    run_main_and_assert(
-        input_path=input_path,
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, input_path, "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_external_message_ref(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "external-message-ref.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "external-message-ref.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_root_message_ref(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "root-message-ref.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "root-message-ref.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_dynamic_ref(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "dynamic_ref" / "events.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "dynamic_ref" / "events.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_stable_surface(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "stable-surface.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "stable-surface.yaml", "asyncapi", PY310_TARGET_ARGS)
+
+
+@pytest.mark.parametrize(
+    "input_name",
+    ["orders", "references", "no_message", "payload_references", "publish_and_subscribe", "taken_names"],
+)
+def test_main_asyncapi_v2_operation_bindings_and_traits(output_file: Path, input_name: str) -> None:
+    """Generate the schemas in the bindings and traits of AsyncAPI 2 `publish` and `subscribe` operations (#8295).
+
+    They are named as those of an AsyncAPI 3 operation are, after every other class: a component two channels refer to
+    is one class, an operation needs no message, and a name that a channel parameter or a payload's nested class has
+    stays with it (`taken_names`), as does the name of a binding's schema that a payload refers to
+    (`payload_references`).
+    """
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "operation_bindings_v2" / f"{input_name}.yaml", "asyncapi", PY310_TARGET_ARGS
+    )
+
+
+def test_main_asyncapi_v2_operation_bindings_of_two_documents(output_dir: Path) -> None:
+    """Keep the class names of two AsyncAPI 2 documents whose operation bindings would take them (#8295).
+
+    The payload of the second document refers to a binding of the first, whose other binding has the name of a component
+    of the second.
+    """
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "operation_bindings_v2" / "two_documents",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, "--disable-timestamp"],
+    )
+
+
+def test_main_asyncapi_v2_operation_bindings_of_subtypes_in_another_document(output_dir: Path) -> None:
+    """Read a discriminated base in an operation binding as its subtypes of every document (#8295)."""
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "operation_bindings_v2" / "subtypes_in_another_document",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, "--disable-timestamp"],
+    )
+
+
+def test_main_asyncapi_v2_operation_bindings_that_are_no_schema(output_file: Path) -> None:
+    """Leave out the bindings of an AsyncAPI 2 operation whose Kafka `groupId` is a string, with a warning (#8295)."""
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_file,
+            ASYNC_API_DATA_PATH / "operation_bindings_v2" / "string_group_id.yaml",
+            "asyncapi",
+            PY310_TARGET_ARGS,
+        )
+    assert_warnings_contain(
+        recorded,
+        "The traits and bindings of an AsyncAPI operation are left out: AsyncAPI schemaFormat 'default AsyncAPI "
+        "schema' requires a schema object at string_group_id.yaml/#/channels/payments/subscribe/bindings/kafka/groupId",
+    )
+
+
+def test_main_asyncapi_v2_operation_traits_in_a_document_with_a_subtype(output_dir: Path) -> None:
+    """Keep the union of a payload when the trait document of its operation holds a subtype of its base (#8295)."""
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "operation_bindings_v2" / "subtype_in_a_trait_document",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, "--disable-timestamp"],
+    )
+
+
+def test_main_asyncapi_v2_operation_bindings_with_a_missing_file(output_file: Path) -> None:
+    """Leave out a binding schema that refers to a missing file, with a warning, and write the rest (#8295)."""
+    with capture_warnings() as recorded:
+        run_main_case(
+            output_file,
+            ASYNC_API_DATA_PATH / "operation_bindings_v2" / "missing_file_in_a_binding.yaml",
+            "asyncapi",
+            PY310_TARGET_ARGS,
+        )
+    assert_warnings_contain(
+        recorded,
+        "A schema of the traits and bindings of an AsyncAPI operation is left out: $ref file not found: ",
+        "order-event.yaml",
     )
 
 
 def test_main_asyncapi_multi_format_schema_objects(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "multi-format-schemas.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "multi-format-schemas.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_avro_named_types(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "avro-named-types.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "avro-named-types.yaml", "asyncapi", PY310_TARGET_ARGS)
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_avro_named_types",
-        model_name="OrdersOrderPayload",
+        "OrdersOrderPayload",
         valid_json='{"address": {"street": "a"}, "billing": {"street": "b"}, "color": "RED", "favorite": "GREEN"}',
         invalid_json='{"address": {"street": 1}, "billing": {"street": "b"}, "color": "RED", "favorite": "GREEN"}',
         expected_error_type="string_type",
@@ -343,11 +369,11 @@ def test_main_asyncapi_avro_named_types(output_file: Path) -> None:
 def test_main_asyncapi_avro_union_default_matching_branch(
     output_file: Path, output_model_type: DataModelType, backend: str
 ) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "avro-union-defaults.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", output_model_type.value],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "avro-union-defaults.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, "--output-model-type", output_model_type.value],
         force_exec_validation=True,
     )
     with _generated_model(output_file, f"asyncapi_avro_union_defaults_{backend}", "EventsEventPayload") as model:
@@ -385,7 +411,7 @@ def test_main_asyncapi_avro_temporal_defaults(
             monkeypatch=monkeypatch,
             output_path=output_file,
             input_file_type=input_file_type,
-            extra_args=[*PY310_TARGET_ARGS, "--output-model-type", output_model_type.value, "--formatters", "builtin"],
+            extra_args=[*PY310_TARGET_ARGS, "--output-model-type", output_model_type.value, *BUILTIN_ARGS],
             force_exec_validation=True,
             name="model",
         )
@@ -403,14 +429,13 @@ def test_main_asyncapi_avro_date_default_with_type_override_on_the_record_name(
     """
     overrides = ["--type-overrides", json.dumps({"Root.d": "builtins.int"})]
     for extra_args in ([], overrides):
-        with warnings.catch_warnings(record=True) as recorded:
-            warnings.simplefilter("always")
+        with capture_warnings() as recorded:
             run_main_and_assert(
                 stdin_path=ASYNC_API_DATA_PATH / "avro-date-default.yaml",
                 monkeypatch=monkeypatch,
                 output_path=output_file,
                 input_file_type="asyncapi",
-                extra_args=[*PY310_TARGET_ARGS, "--formatters", "builtin", *extra_args],
+                extra_args=[*PY310_TARGET_ARGS, *BUILTIN_ARGS, *extra_args],
                 force_exec_validation=True,
                 name="model",
             )
@@ -446,8 +471,7 @@ def test_main_asyncapi_avro_date_default_takes_the_overridden_type(
             *PY310_TARGET_ARGS,
             "--output-model-type",
             output_model_type.value,
-            "--formatters",
-            "builtin",
+            *BUILTIN_ARGS,
             "--type-overrides",
             json.dumps({"CmPayloadPayload.d": override}),
         ],
@@ -480,8 +504,7 @@ def test_main_asyncapi_avro_date_default_in_a_strict_mapped_type(
             *PY310_TARGET_ARGS,
             "--output-model-type",
             output_model_type.value,
-            "--formatters",
-            "builtin",
+            *BUILTIN_ARGS,
             "--type-mappings",
             "date=integer",
             "--strict-types",
@@ -510,18 +533,18 @@ def test_main_asyncapi_avro_temporal_defaults_with_type_mappings(
             monkeypatch=monkeypatch,
             output_path=output_file,
             input_file_type=input_file_type,
-            extra_args=[*PY310_TARGET_ARGS, "--type-mappings", "date=integer", "--formatters", "builtin"],
+            extra_args=[*PY310_TARGET_ARGS, "--type-mappings", "date=integer", *BUILTIN_ARGS],
             force_exec_validation=True,
             name="model",
         )
 
 
 def test_main_asyncapi_xml_schema_temporal_defaults(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "xml-schema-temporal-defaults.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--formatters", "builtin"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "xml-schema-temporal-defaults.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *BUILTIN_ARGS],
         force_exec_validation=True,
     )
     with _generated_model(output_file, "asyncapi_xml_schema_temporal_defaults", "TripsTripPayload") as model:
@@ -531,11 +554,11 @@ def test_main_asyncapi_xml_schema_temporal_defaults(output_file: Path) -> None:
 
 def test_main_asyncapi_xml_schema_temporal_defaults_as_text(output_file: Path) -> None:
     """Write the date and time defaults of an embedded XML Schema as their text where the fields are ``str`` (#7809)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "xml-schema-temporal-defaults.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--formatters", "builtin", "--output-model-type", "dataclasses.dataclass"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "xml-schema-temporal-defaults.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *BUILTIN_ARGS, "--output-model-type", "dataclasses.dataclass"],
         force_exec_validation=True,
     )
     with _generated_model(output_file, "asyncapi_xml_schema_temporal_defaults_as_text", "TripsTripPayload") as model:
@@ -545,49 +568,29 @@ def test_main_asyncapi_xml_schema_temporal_defaults_as_text(output_file: Path) -
 
 def test_main_asyncapi_xml_schema_union_member_default(output_file: Path) -> None:
     """Give the root model of a union member of an embedded XML Schema the date default of its element (#7925)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "xml-schema-union-member-default.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--formatters", "builtin", "--field-constraints"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "xml-schema-union-member-default.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *BUILTIN_ARGS, "--field-constraints"],
         force_exec_validation=True,
     )
 
 
 def test_main_asyncapi_v2_message_schema_format(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "schema-format-v2.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "schema-format-v2.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_protobuf_schema_format(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "protobuf-schema-format.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "protobuf-schema-format.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_protobuf_schema_format_local_import(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "protobuf-local-import.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "protobuf-local-import.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_xml_schema_format(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "xml-schema-format.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "xml-schema-format.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 @pytest.mark.parametrize(
@@ -603,30 +606,22 @@ def test_main_asyncapi_converted_schemas_with_escaped_ref_pointers(
 ) -> None:
     """Resolve the references of a converted schema to its named types in either reading of pointers."""
     for path, option in ((output_file, []), (tmp_path / "read_escaped.py", ["--read-escaped-ref-pointers"])):
-        run_main_and_assert(
-            input_path=ASYNC_API_DATA_PATH / input_name,
-            output_path=path,
-            input_file_type="asyncapi",
-            extra_args=[*PY310_TARGET_ARGS, *option],
-        )
+        run_main_case(path, ASYNC_API_DATA_PATH / input_name, "asyncapi", [*PY310_TARGET_ARGS, *option])
 
 
 def test_main_asyncapi_similar_channel_names(output_file: Path) -> None:
     """Write the converted payload of every channel, also where two names differ only in an escaped character."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / "similar_channel_names.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "wrapper_references" / "similar_channel_names.yaml",
+        "asyncapi",
+        PY310_TARGET_ARGS,
     )
 
 
 def test_main_asyncapi_non_finite_embedded_schemas(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "non_finite_embedded_schemas.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        force_exec_validation=True,
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "non_finite_embedded_schemas.yaml", "asyncapi", force_exec_validation=True
     )
 
 
@@ -683,10 +678,10 @@ def test_main_asyncapi_invalid_schema_format_documents(
     output_file: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_and_assert(
-        input_path=DATA_PATH / "asyncapi_invalid" / fixture_name,
-        output_path=output_file,
-        input_file_type="asyncapi",
+    run_main_case(
+        output_file,
+        DATA_PATH / "asyncapi_invalid" / fixture_name,
+        "asyncapi",
         expected_exit=Exit.ERROR,
         expected_stderr_contains=expected_stderr_contains,
         capsys=capsys,
@@ -694,20 +689,15 @@ def test_main_asyncapi_invalid_schema_format_documents(
 
 
 def test_main_asyncapi_validation_flag(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "user-events.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--validation"],
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "user-events.yaml", "asyncapi", ["--validation"])
 
 
 def test_main_asyncapi_invalid_schema_version(output_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "user-events.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--schema-version", "invalid-version"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "user-events.yaml",
+        "asyncapi",
+        ["--schema-version", "invalid-version"],
         expected_exit=Exit.ERROR,
         expected_stderr_contains="Invalid AsyncAPI version: invalid-version",
         capsys=capsys,
@@ -731,17 +721,16 @@ def test_main_asyncapi_v2_converted_payload_ref_siblings(output_file: Path, extr
     ``default`` beside ``Tone`` in the JSON Schema payload; the converted payloads write theirs as parts of a field
     typed by a named type, so ``suit`` and ``color`` keep them.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "converted_payload_ref_siblings_v2.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "converted_payload_ref_siblings_v2.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *extra_args],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_v2_converted_payload_ref_siblings",
-        model_name="PaintsPublishPayload",
+        "PaintsPublishPayload",
         valid_json="{}",
         invalid_json='{"color": "green"}',
         expected_error_type="enum",
@@ -768,20 +757,15 @@ def test_main_asyncapi_read_schema_version_per_document_external_ref_siblings(
     ``--read-schema-version-per-document`` the referenced document takes the version of the AsyncAPI 2 document whose
     reference loads it, as without it, where the document parsed decides.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "ref_siblings_external_v2" / "api.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "ref_siblings_external_v2" / "api.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *extra_args],
         force_exec_validation=True,
     )
     assert_generated_model_json_validation(
-        output_file,
-        module_name="asyncapi_read_schema_version_per_document_external_ref_siblings",
-        model_name="Note",
-        valid_json='"abcd"',
-        invalid_json="1",
-        expected_error_type="string_type",
+        output_file, "Note", valid_json='"abcd"', invalid_json="1", expected_error_type="string_type"
     )
 
 
@@ -819,20 +803,12 @@ def test_main_asyncapi_name_converted_payloads_by_message(output_file: Path, ext
     ``--use-title-as-name`` names the string, array, map and XML Schema payloads ``Model``, ``Model1``, ...; with it
     they take no title and the names of their messages (#5677). The record named ``Model`` keeps its name.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "converted_payload_names.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, *extra_args],
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "converted_payload_names.yaml", "asyncapi", [*PY310_TARGET_ARGS, *extra_args]
     )
     if "--name-converted-payloads-by-message" in extra_args:
         assert_generated_model_json_validation(
-            output_file,
-            module_name="asyncapi_name_converted_payloads_by_message",
-            model_name="TextPublishPayload",
-            valid_json='"a"',
-            invalid_json="1",
-            expected_error_type="string_type",
+            output_file, "TextPublishPayload", valid_json='"a"', invalid_json="1", expected_error_type="string_type"
         )
 
 
@@ -841,12 +817,7 @@ def test_main_asyncapi_trait_headers_inline_and_ref_in_either_order(output_file:
 
     The referenced trait keeps its component model; the inline trait's headers are the message's headers.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "trait_headers_inline_and_ref.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "trait_headers_inline_and_ref.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 @pytest.mark.cli_doc(
@@ -883,17 +854,16 @@ def test_main_asyncapi_merge_message_trait_headers(output_file: Path, input_name
     later string ``b`` replacing an earlier integer one, a referenced ``Trace`` read as its properties, a ``$ref`` of
     another file keeping its model and a null property or headers removed.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / input_name,
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel", *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / input_name,
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, *extra_args],
     )
     if input_name == "merged_trait_headers/v3.yaml" and extra_args:
         assert_generated_model_json_validation(
             output_file,
-            module_name="asyncapi_merge_message_trait_headers",
-            model_name="COwnHeadersHeaders",
+            "COwnHeadersHeaders",
             valid_json='{"id": 1, "b": true, "traceId": "123e4567-e89b-12d3-a456-426614174000"}',
             invalid_json='{"b": true}',
             expected_error_type="missing",
@@ -902,16 +872,11 @@ def test_main_asyncapi_merge_message_trait_headers(output_file: Path, input_name
 
 def test_main_asyncapi_merge_message_trait_headers_of_two_inline_traits(output_file: Path) -> None:
     """Merge the headers of two inline traits under ``--merge-message-trait-headers``, an error without it (#5884)."""
-    run_main_and_assert(
-        input_path=DATA_PATH / "asyncapi_invalid" / "multiple-trait-headers.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            *PY310_TARGET_ARGS,
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-        ],
+    run_main_case(
+        output_file,
+        DATA_PATH / "asyncapi_invalid" / "multiple-trait-headers.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--merge-message-trait-headers"],
     )
 
 
@@ -921,21 +886,15 @@ def test_main_asyncapi_merge_message_trait_headers_in_schema_format_wrappers(out
     A trait's headers in a ``schemaFormat`` wrapper, inline or through a ``$ref`` to a component wrapper, and a
     message's own headers in a ``schema`` wrapper keep the other side's properties instead of replacing them.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "wrapped.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            *PY310_TARGET_ARGS,
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-        ],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / "wrapped.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--merge-message-trait-headers"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_merge_message_trait_headers_in_schema_format_wrappers",
-        model_name="CRefWrapperHeaders",
+        "CRefWrapperHeaders",
         valid_json='{"id": 1, "traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         invalid_json='{"traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         expected_error_type="missing",
@@ -949,21 +908,15 @@ def test_main_asyncapi_merge_message_trait_headers_in_schema_format_wrapper_of_a
 
     The reference is read in the wrapper's own document, and that document's other components are not written.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "external" / "api.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            *PY310_TARGET_ARGS,
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-        ],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / "external" / "api.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--merge-message-trait-headers"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_merge_message_trait_headers_in_schema_format_wrapper_of_another_document",
-        model_name="NotesNoteHeaders",
+        "NotesNoteHeaders",
         valid_json='{"id": 1, "traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         invalid_json='{"traceId": "123e4567-e89b-12d3-a456-426614174000"}',
         expected_error_type="missing",
@@ -986,16 +939,15 @@ def test_main_asyncapi_schema_format_wrapper_components_of_another_document(
     class with the fields of its schema and its `$ref` to a sibling component; a wrapper the input names nowhere is
     written the same way when the shared file is loaded for another component.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "shared_wrapper" / input_name,
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel", *extra_args],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / "shared_wrapper" / input_name,
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, *extra_args],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"asyncapi_schema_format_wrapper_components_of_another_document_{input_name[:-5]}",
-        model_name="Trace",
+        "Trace",
         valid_json='{"span": {"spanId": "a1"}}',
         invalid_json='{"span": {}}',
         expected_error_type="missing",
@@ -1009,21 +961,15 @@ def test_main_asyncapi_merge_message_trait_headers_in_avro(output_file: Path) ->
     under a JSON Schema trait, and a shared Avro trait of two messages keep the other side's fields; the nested record
     and the enum are written once, as when the Avro headers are read alone.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "avro.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            *PY310_TARGET_ARGS,
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-        ],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / "avro.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--merge-message-trait-headers"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_merge_message_trait_headers_in_avro",
-        model_name="OrdersOrderCreatedHeaders",
+        "OrdersOrderCreatedHeaders",
         valid_json='{"tenant": "acme", "traceId": "t1", "span": {"id": 1}, "kind": "PRODUCER"}',
         invalid_json='{"tenant": "acme", "span": {}}',
         expected_error_type="missing",
@@ -1043,21 +989,15 @@ def test_main_asyncapi_merge_message_trait_headers_of_recursive_schemas(output_f
     The records of the two layers name each other's `children` again where they recurse, so the merge keeps that
     reference instead of merging the same two schemas once more; a nested `children` value validates.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / input_name,
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            *PY310_TARGET_ARGS,
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-        ],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / input_name,
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--merge-message-trait-headers"],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name=f"asyncapi_merge_message_trait_headers_of_recursive_schemas_{input_name[:-5]}",
-        model_name="TreeNodeAddedHeaders",
+        "TreeNodeAddedHeaders",
         valid_json='{"label": "root", "children": [{"label": "leaf", "children": [{"label": "deep", "children": []}]}]}'
         if input_name == "recursive_avro.yaml"
         else '{"label": "root", "children": [{"children": [{"children": []}]}]}',
@@ -1099,11 +1039,11 @@ def test_main_asyncapi_merge_message_trait_headers_refuses_converted_layers(
     They convert to a schema per message or element, not to one schema of the headers. Headers in a format dcg does
     not read merge as written and are refused where the merged headers are read, as they were before.
     """
-    run_main_and_assert(
-        input_path=DATA_PATH / "asyncapi_invalid" / fixture_name,
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=["--merge-message-trait-headers"],
+    run_main_case(
+        output_file,
+        DATA_PATH / "asyncapi_invalid" / fixture_name,
+        "asyncapi",
+        ["--merge-message-trait-headers"],
         expected_exit=Exit.ERROR,
         expected_stderr_contains=expected_stderr_contains,
         capsys=capsys,
@@ -1118,62 +1058,42 @@ def test_main_asyncapi_merge_message_trait_headers_of_one_mapped_reference(outpu
     typed by the import as it is without the option, and the document, which does not exist, is not read (#7395).
     """
     # pkg, which --external-ref-mapping names for missing.yaml, is a module this test names but does not ship.
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "merged_trait_headers" / "mapped_single_layer.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--merge-message-trait-headers",
-            "--external-ref-mapping",
-            "missing.yaml=pkg",
-        ],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "merged_trait_headers" / "mapped_single_layer.yaml",
+        "asyncapi",
+        [*PYDANTIC_V2_ARGS, "--merge-message-trait-headers", "--external-ref-mapping", "missing.yaml=pkg"],
     )
 
 
 def test_main_asyncapi_component_schema_plain_name_anchors(output_file: Path) -> None:
     """Resolve a reference to the plain-name `$id` or `$anchor` of a component schema, as OpenAPI input does (#6841)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "plain-name-anchors.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "plain-name-anchors.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_message_payload_plain_name_anchor(output_file: Path) -> None:
     """Resolve a message payload that is a reference to the plain-name `$anchor` of a component schema (#6841)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "plain-name-anchor-payload.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
-    )
+    run_main_case(output_file, ASYNC_API_DATA_PATH / "plain-name-anchor-payload.yaml", "asyncapi", PY310_TARGET_ARGS)
 
 
 def test_main_asyncapi_schema_format_bare_json_schema_media_type(output_file: Path) -> None:
     """Read `application/schema;version=draft-07` as a JSON Schema schemaFormat, as the AsyncAPI parser does (#6937)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "schema-format-bare-json-schema.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "schema-format-bare-json-schema.yaml", "asyncapi", PY310_TARGET_ARGS
     )
 
 
 def test_main_asyncapi_reference_to_multi_format_schema_object(output_file: Path) -> None:
     """Unwrap a Multi Format Schema Object a payload or headers `$ref` names, through a chain of references (#6936)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "multi-format-schema-refs.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "multi-format-schema-refs.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_multi_format_schema_refs",
-        model_name="NotesNotePayload",
+        "NotesNotePayload",
         valid_json='{"text": "a"}',
         invalid_json='{"text": 5}',
         expected_error_type="string_type",
@@ -1182,11 +1102,11 @@ def test_main_asyncapi_reference_to_multi_format_schema_object(output_file: Path
 
 def test_main_asyncapi_reference_to_multi_format_schema_object_of_another_document(output_file: Path) -> None:
     """Unwrap a Multi Format Schema Object a payload `$ref` names in another document (#6936)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "multi-format-schema-ref-external.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "multi-format-schema-ref-external.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
 
 
@@ -1200,11 +1120,11 @@ def test_main_asyncapi_schema_references_to_multi_format_schema_objects(output_f
     In the other document, a `$ref` to the schema a component holds names the same class, before or after one to the
     component, and an Avro component that cannot be converted keeps any value, whether something refers to it or not.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / f"{input_name}.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "wrapper_references" / f"{input_name}.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
     for model_name, valid_json, invalid_json, expected_error_type, expected_repr in (
         (
@@ -1234,8 +1154,7 @@ def test_main_asyncapi_schema_references_to_multi_format_schema_objects(output_f
     ):
         assert_generated_model_json_validation(
             output_file,
-            module_name=f"asyncapi_schema_references_to_multi_format_schema_objects_{input_name}",
-            model_name=model_name,
+            model_name,
             valid_json=valid_json,
             invalid_json=invalid_json,
             expected_error_type=expected_error_type,
@@ -1252,21 +1171,21 @@ def test_main_asyncapi_schema_references_to_multi_format_schema_objects_in_modul
     That is the module of its own input, when an input read before it refers to it, and for the dotted names of the
     versions of one event, in Avro in a file that a `$ref` loads, the module before the last dot.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / input_name,
-        output_path=output_dir,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_dir,
+        ASYNC_API_DATA_PATH / "wrapper_references" / input_name,
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
 
 
 def test_main_asyncapi_schema_references_into_multi_format_schema_objects(output_file: Path) -> None:
     """Name one class by a `$ref` to a wrapper and by one to the schema it holds, and keep pointers below it."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / "held_schema_pointer.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "wrapper_references" / "held_schema_pointer.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
 
 
@@ -1277,22 +1196,22 @@ def test_main_asyncapi_reference_reads_only_the_documents_it_names(output_file: 
     The other components of the file of a lone `$ref` to an Avro component are written beside the converted one. A
     discriminator mapping can name a file that does not exist, and selects a variant by the schema its wrapper holds.
     """
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / f"{input_name}.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "wrapper_references" / f"{input_name}.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
 
 
 def test_main_asyncapi_references_to_wrapper_components_with_escaped_names(output_file: Path, tmp_path: Path) -> None:
     """Name one class after the key of a component that a JSON pointer escapes, in either reading of pointers."""
     for path, option in ((output_file, []), (tmp_path / "read_escaped.py", ["--read-escaped-ref-pointers"])):
-        run_main_and_assert(
-            input_path=ASYNC_API_DATA_PATH / "wrapper_references" / "escaped_names.yaml",
-            output_path=path,
-            input_file_type="asyncapi",
-            extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel", *option],
+        run_main_case(
+            path,
+            ASYNC_API_DATA_PATH / "wrapper_references" / "escaped_names.yaml",
+            "asyncapi",
+            [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, *option],
         )
 
 
@@ -1307,37 +1226,33 @@ def test_main_asyncapi_references_to_wrapper_components_at_a_url(
     urls = [f"https://example.com/schemas/{name}.yaml" for name in ("site", "readings")]
     remote = ASYNC_API_DATA_PATH / "wrapper_references" / "remote"
     httpx_get_mock = mock_httpx_get(*(MockHttpxResponse(url, remote / url.rpartition("/")[2]) for url in urls))
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "wrapper_references" / "remote_documents.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel", "--allow-remote-refs"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "wrapper_references" / "remote_documents.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS, "--allow-remote-refs"],
     )
     assert_httpx_get_kwargs(httpx_get_mock, call_count=2, expected_urls=urls)
 
 
 def test_main_asyncapi_plain_name_anchor_in_multi_format_schema_object(output_file: Path) -> None:
     """Resolve a plain-name `$anchor` inside the schema a component Multi Format Schema Object holds (#6841)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "plain-name-anchor-wrapped-schema.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=PY310_TARGET_ARGS,
+    run_main_case(
+        output_file, ASYNC_API_DATA_PATH / "plain-name-anchor-wrapped-schema.yaml", "asyncapi", PY310_TARGET_ARGS
     )
 
 
 def test_main_asyncapi_component_aliases_of_multi_format_schema_object(output_file: Path) -> None:
     """Keep each component alias of a Multi Format Schema Object as its own class over the schema it holds (#6936)."""
-    run_main_and_assert(
-        input_path=ASYNC_API_DATA_PATH / "multi-format-schema-component-aliases.yaml",
-        output_path=output_file,
-        input_file_type="asyncapi",
-        extra_args=[*PY310_TARGET_ARGS, "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        ASYNC_API_DATA_PATH / "multi-format-schema-component-aliases.yaml",
+        "asyncapi",
+        [*PY310_TARGET_ARGS, *PYDANTIC_V2_ARGS],
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="asyncapi_multi_format_schema_component_aliases",
-        model_name="LegacyLabel",
+        "LegacyLabel",
         valid_json='{"name": "a"}',
         invalid_json='{"name": 5}',
         expected_error_type="string_type",

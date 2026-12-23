@@ -406,6 +406,14 @@ handler's, tool call's or next model request's. Engines with a patch primitive (
 only where it is set.
 """
 
+REFUSE_CALLS_TO_WITHDRAWN_TOOLS_PATCH = 'pydantic_ai:refuse_calls_to_withdrawn_tools'
+"""Patch ID marking durable histories in which a call to a still-defined tool that history records as withdrawn is refused.
+
+A history recorded before ran that call, like one to a tool a `before_model_request` hook left out of the request,
+so its next recorded unit is the tool's. Engines with a patch primitive (Temporal, DBOS) refuse only where it is
+set. Probed only when the refusal would apply to a tool that's still defined.
+"""
+
 COMPACTED_SIZE_PATCH = 'pydantic_ai:compacted_size'
 """Patch ID marking durable histories in which a compaction records the size of the history it left.
 
@@ -427,6 +435,15 @@ REFUSE_OUTPUT_WHILE_PENDING_PATCH = 'pydantic_ai:refuse_output_while_pending'
 A history recorded before ended the run on that output, and its end-of-run drain sent the queued content in another
 model request. The same units follow, but the request carries a refusal in place of the accepted output, so engines
 with a patch primitive (Temporal, DBOS) refuse only where it is set. Probed only when the refusal would apply.
+"""
+
+RUN_STREAM_TEXT_WAITS_FOR_QUEUED_PATCH = 'pydantic_ai:run_stream_text_waits_for_queued'
+"""Patch ID marking durable histories in which `run_stream()` doesn't commit a text output while content is queued.
+
+A history recorded before committed it and ended the run there, so its next recorded unit is the caller's, not the
+next model request's. Asked through `replay_patched`, only when content is queued as a text output streams in.
+That's mid-run, so on an engine that takes a patch only when first asked in a task's first attempt, such as pgtask,
+a task that suspended or was retried before that keeps committing the text.
 """
 
 _CONVERSATION_ID_NAMESPACE = uuid.UUID('b4a5470b-7dc5-4744-b6d4-27f7c81a3775')
@@ -512,11 +529,17 @@ class _ResolvedRequestModel(NamedTuple):
 
 class _ModelRequestCacheIdentity(CacheIdentity[ModelRequestParams]):
     def project(self, params: ModelRequestParams) -> tuple[object, ...]:
+        # A same-model retry changes none of the other projected values: the rejected response never enters
+        # the history. Key a later attempt on its attempt number too, ahead of the run context, so a
+        # hash-keyed engine doesn't replay the rejected response and the run context stays last, as the
+        # compaction projection keeps it. The first attempt keeps its key, so a recorded first attempt
+        # still replays.
         return (
             params.model_id,
             params.messages,
             params.model_settings,
             params.model_request_parameters,
+            *((params.attempt,) if params.attempt > 1 else ()),
             params.run_context,
         )
 
@@ -2014,12 +2037,11 @@ class BaseDurabilityCapability(AbstractCapability[AgentDepsT]):
         if not self.in_durable_context:
             return await handler()
         agent = self._agent
-        # Without a durable timer, the waits stay as they are outside the durable context, including a sleep
-        # registered with `Agent.using_sleep`.
+        # Register the container sleep when the engine has a durable timer, and also when it has none but no
+        # sleeper is registered yet: an engine whose loop records plain sleeps (the default `durable_sleep` is a
+        # plain sleep) must still record the wait, and a sleeper registered with `Agent.using_sleep` wins.
         has_timer = type(self).durable_sleep is not BaseDurabilityCapability.durable_sleep
-        sleep_scope = (
-            set_agent_graph_sleep(partial(self._sleep_in_container, ctx.run_id)) if has_timer else nullcontext()
-        )
+        sleep_scope = set_agent_graph_sleep(partial(self._sleep_in_container, ctx.run_id), replace=has_timer)
         waiter = self.external_event_waiter()
         waiter_scope = (
             external_event_scope(waiter)

@@ -1,6 +1,7 @@
-from typing import Any, Literal, overload
+from typing import Any, Literal, Never, overload
 
 import numpy as np
+import optype as op
 import optype.numpy as onp
 import optype.numpy.compat as npc
 
@@ -12,8 +13,11 @@ __all__ = ["differential_entropy", "entropy"]
 
 type _AsF32 = np.float16 | np.float32
 type _AsF64 = np.float64 | npc.integer | np.bool
+type _ToPyFloat = op.JustFloat | int
 
 type _DifferentialMethod = Literal["vasicek", "van es", "ebrahimi", "correa", "auto"]
+
+type _JustAnyShape = tuple[Never, Never, Never, Never]  # workaround for https://github.com/microsoft/pyright/issues/10232
 
 type _ToArrayMaxND[ScalarT: npc.number | np.bool, PyScalarT] = onp.ToArrayND[PyScalarT, ScalarT] | PyScalarT | ScalarT
 type _ToArrayMax1D[ScalarT: npc.number | np.bool, PyScalarT] = onp.ToArrayStrict1D[PyScalarT, ScalarT] | PyScalarT | ScalarT
@@ -24,11 +28,36 @@ type _ToArrayMax3D[ScalarT: npc.number | np.bool, PyScalarT] = (
     onp.ToArrayStrict3D[PyScalarT, ScalarT] | _ToArrayMax2D[ScalarT, PyScalarT]
 )
 
+type _ToF64MaxND = onp.ToArrayND[float, _AsF64] | _AsF64
+type _ToF64Max1D = onp.ToArrayStrict1D[float, _AsF64] | _AsF64
+type _ToF64Max2D = onp.ToArrayStrict2D[float, _AsF64] | _ToF64Max1D
+type _ToF64Max3D = onp.ToArrayStrict3D[float, _AsF64] | _ToF64Max2D
+
 ###
 
 # NOTE: The (many) [overload-overlap] mypy errors in `entropy` are false positives, so we instead rely on pyright for this.
 # mypy: disable-error-code=overload-overlap
 
+@overload  # ?d float64 | int  (workaround)
+def entropy(
+    pk: onp.ArrayND[_AsF64, _JustAnyShape],
+    qk: onp.ToFloat64_ND | onp.ToFloat64 | None = None,
+    base: float | None = None,
+    axis: int = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: Literal[False] = False,
+) -> np.float64 | Any: ...
+@overload  # ?d float32 | float16  (workaround)
+def entropy(
+    pk: onp.ArrayND[_AsF32, _JustAnyShape],
+    qk: _ToArrayMaxND[_AsF32, np.float32] | None = None,
+    base: float | None = None,
+    axis: int = 0,
+    *,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: Literal[False] = False,
+) -> np.float32 | Any: ...
 @overload  # nd float64 | int, axis=None (positional) -> 0d float64
 def entropy(
     pk: _ToArrayMaxND[_AsF64, float],
@@ -42,7 +71,7 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64_ND | onp.ToFloat64,
-    qk: _ToArrayMaxND[_AsF64, float],
+    qk: _ToF64MaxND,
     base: float | None,
     axis: None,
     *,
@@ -62,7 +91,7 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64_ND | onp.ToFloat64,
-    qk: _ToArrayMaxND[_AsF64, float],
+    qk: _ToF64MaxND,
     base: float | None = None,
     *,
     axis: None,
@@ -82,7 +111,7 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64 | onp.ToFloat64Strict1D,
-    qk: _ToArrayMax1D[_AsF64, float],
+    qk: _ToF64Max1D,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -122,7 +151,7 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64Strict2D,
-    qk: _ToArrayMax2D[_AsF64, float],
+    qk: _ToF64Max2D,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -162,7 +191,7 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64Strict3D,
-    qk: _ToArrayMax3D[_AsF64, float],
+    qk: _ToF64Max3D,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -174,7 +203,7 @@ def entropy(
     pk: _ToArrayMaxND[_AsF64, float],
     qk: onp.ToFloat64_ND | onp.ToFloat64 | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -182,9 +211,9 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64_ND | onp.ToFloat64,
-    qk: _ToArrayMaxND[_AsF64, float],
+    qk: _ToF64MaxND,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -194,7 +223,7 @@ def entropy(
     pk: _ToArrayMaxND[_AsF64, float],
     qk: onp.ToFloat64_ND | onp.ToFloat64 | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -202,9 +231,9 @@ def entropy(
 @overload
 def entropy(
     pk: onp.ToFloat64_ND | onp.ToFloat64,
-    qk: _ToArrayMaxND[_AsF64, float],
+    qk: _ToF64MaxND,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -212,7 +241,7 @@ def entropy(
 @overload  # Nd float32 | float16, axis=None (positional) -> 0d float32
 def entropy(
     pk: _ToArrayMaxND[_AsF32, np.float32],
-    qk: _ToArrayMaxND[_AsF32, np.float32] | None,
+    qk: _ToArrayMaxND[_AsF32, np.float32] | _ToPyFloat | None,
     base: float | None,
     axis: None,
     *,
@@ -222,7 +251,7 @@ def entropy(
 @overload  # Nd float32 | float16, axis=None (keyword) -> 0d float32
 def entropy(
     pk: _ToArrayMaxND[_AsF32, np.float32],
-    qk: _ToArrayMaxND[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMaxND[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
     *,
     axis: None,
@@ -232,7 +261,7 @@ def entropy(
 @overload  # 1d float32 | float16 -> 0d float32
 def entropy(
     pk: _ToArrayMax1D[_AsF32, np.float32],
-    qk: _ToArrayMax1D[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMax1D[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -242,7 +271,7 @@ def entropy(
 @overload  # 2d float32 | float16 -> 1d float32
 def entropy(
     pk: onp.ToArrayStrict2D[np.float32, _AsF32],
-    qk: _ToArrayMax2D[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMax2D[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -262,7 +291,7 @@ def entropy(
 @overload  # 3d float32 | float16 -> 2d float32
 def entropy(
     pk: onp.ToArrayStrict3D[np.float32, _AsF32],
-    qk: _ToArrayMax3D[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMax3D[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
     axis: int = 0,
     *,
@@ -282,9 +311,9 @@ def entropy(
 @overload  # Nd float32 | float16, keepdims=True -> Nd float32
 def entropy(
     pk: _ToArrayMaxND[_AsF32, np.float32],
-    qk: _ToArrayMaxND[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMaxND[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -292,9 +321,9 @@ def entropy(
 @overload  # Nd float32 | float16 -> 0d float32 | Nd float32
 def entropy(
     pk: _ToArrayMaxND[_AsF32, np.float32],
-    qk: _ToArrayMaxND[_AsF32, np.float32] | None = None,
+    qk: _ToArrayMaxND[_AsF32, np.float32] | _ToPyFloat | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -304,13 +333,35 @@ def entropy(
     pk: onp.ToFloat64 | onp.ToFloat64_ND,
     qk: onp.ToFloat64 | onp.ToFloat64_ND | None = None,
     base: float | None = None,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     *,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
 ) -> np.float64 | Any | onp.ArrayND[np.float64 | Any]: ...
 
 #
+@overload  # ?d known inexact dtype  (workaround)
+def differential_entropy[InexactT: npc.inexact](
+    values: onp.ArrayND[InexactT, _JustAnyShape],
+    *,
+    window_length: int | None = None,
+    base: float | None = None,
+    axis: int = 0,
+    method: _DifferentialMethod = "auto",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: Literal[False] = False,
+) -> InexactT | Any: ...
+@overload  # ?d +integer  (workaround)
+def differential_entropy(
+    values: onp.ArrayND[npc.integer | np.bool, _JustAnyShape],
+    *,
+    window_length: int | None = None,
+    base: float | None = None,
+    axis: int = 0,
+    method: _DifferentialMethod = "auto",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: Literal[False] = False,
+) -> np.float64 | Any: ...
 @overload  # Nd known inexact dtype, axis=None
 def differential_entropy[InexactT: npc.inexact](
     values: _ToArrayMaxND[InexactT, InexactT],
@@ -361,7 +412,7 @@ def differential_entropy[InexactT: npc.inexact](
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -372,7 +423,7 @@ def differential_entropy[InexactT: npc.inexact](
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -427,7 +478,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -438,7 +489,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -493,7 +544,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -504,7 +555,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -515,7 +566,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -526,7 +577,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
@@ -537,7 +588,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: Literal[True],
@@ -548,7 +599,7 @@ def differential_entropy(
     *,
     window_length: int | None = None,
     base: float | None = None,
-    axis: int | None = 0,
+    axis: int | tuple[int, ...] | None = 0,
     method: _DifferentialMethod = "auto",
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,

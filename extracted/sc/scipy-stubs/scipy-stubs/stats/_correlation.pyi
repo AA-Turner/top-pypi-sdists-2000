@@ -30,6 +30,50 @@ type _AsF32StrictND = onp.ArrayND[np.float32, _JustAnyShape]
 
 ###
 
+@overload  # ?d +f64, Nd +f64  (workaround)
+def chatterjeexi(
+    x: _AsF64StrictND,
+    y: _AsF64_ND,
+    *,
+    axis: SupportsIndex = 0,
+    y_continuous: bool = False,
+    method: _PermutationMethod = "asymptotic",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float64 | Any]: ...
+@overload  # Nd +f64, ?d +f64  (workaround)
+def chatterjeexi(
+    x: _AsF64_ND,
+    y: _AsF64StrictND,
+    *,
+    axis: SupportsIndex = 0,
+    y_continuous: bool = False,
+    method: _PermutationMethod = "asymptotic",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float64 | Any]: ...
+@overload  # ?d ~f32, Nd ~f32  (workaround)
+def chatterjeexi(
+    x: _AsF32StrictND,
+    y: onp.ToJustFloat32_ND,
+    *,
+    axis: SupportsIndex = 0,
+    y_continuous: bool = False,
+    method: _PermutationMethod = "asymptotic",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float32 | Any]: ...
+@overload  # Nd ~f32, ?d ~f32  (workaround)
+def chatterjeexi(
+    x: onp.ToJustFloat32_ND,
+    y: _AsF32StrictND,
+    *,
+    axis: SupportsIndex = 0,
+    y_continuous: bool = False,
+    method: _PermutationMethod = "asymptotic",
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float32 | Any]: ...
 @overload  # 1d +f64, 1d +f64
 def chatterjeexi(
     x: _AsF64_1D,
@@ -85,45 +129,12 @@ def chatterjeexi(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> SignificanceResult[onp.Array1D[np.float32]]: ...
-@overload  # ?d +f64, ?d|1d +f64
-def chatterjeexi(
-    x: _AsF64StrictND,
-    y: _AsF64StrictND | _AsF64_1D,
-    *,
-    axis: SupportsIndex = 0,
-    y_continuous: bool = False,
-    method: _PermutationMethod = "asymptotic",
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float64 | onp.ArrayND[np.float64]]: ...
-@overload  # ?d|1d +f64, ?d +f64
-def chatterjeexi(
-    x: _AsF64StrictND | _AsF64_1D,
-    y: _AsF64StrictND,
-    *,
-    axis: SupportsIndex = 0,
-    y_continuous: bool = False,
-    method: _PermutationMethod = "asymptotic",
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float64 | onp.ArrayND[np.float64]]: ...
-@overload  # ?d ~f32, ?d ~f32
-def chatterjeexi(
-    x: _AsF32StrictND,
-    y: _AsF32StrictND,
-    *,
-    axis: SupportsIndex = 0,
-    y_continuous: bool = False,
-    method: _PermutationMethod = "asymptotic",
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float32 | onp.ArrayND[np.float32]]: ...
 @overload  # ?d +f64, keepdims
 def chatterjeexi(
     x: _AsF64_ND,
     y: _AsF64_ND,
     *,
-    axis: SupportsIndex = 0,
+    axis: SupportsIndex | tuple[int, ...] = 0,
     y_continuous: bool = False,
     method: _PermutationMethod = "asymptotic",
     nan_policy: NanPolicy = "propagate",
@@ -134,7 +145,7 @@ def chatterjeexi(
     x: onp.ToJustFloat32_ND,
     y: onp.ToJustFloat32_ND,
     *,
-    axis: SupportsIndex = 0,
+    axis: SupportsIndex | tuple[int, ...] = 0,
     y_continuous: bool = False,
     method: _PermutationMethod = "asymptotic",
     nan_policy: NanPolicy = "propagate",
@@ -145,7 +156,7 @@ def chatterjeexi(
     x: onp.ToComplexND,
     y: onp.ToComplexND,
     *,
-    axis: SupportsIndex = 0,
+    axis: SupportsIndex | tuple[int, ...] = 0,
     y_continuous: bool = False,
     method: _PermutationMethod = "asymptotic",
     nan_policy: NanPolicy = "propagate",
@@ -153,6 +164,54 @@ def chatterjeexi(
 ) -> SignificanceResult[np.float64 | Any]: ...
 
 # keep in sync with `chatterjeexi` above
+@overload  # ?d +f64, Nd +f64  (workaround)
+def spearmanrho(
+    x: _AsF64StrictND,
+    y: _AsF64_ND,
+    /,
+    *,
+    alternative: _Alternative = "two-sided",
+    method: _resampling.ResamplingMethod | None = None,
+    axis: int = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float64 | Any]: ...
+@overload  # Nd +f64, ?d +f64  (workaround)
+def spearmanrho(
+    x: _AsF64_ND,
+    y: _AsF64StrictND,
+    /,
+    *,
+    alternative: _Alternative = "two-sided",
+    method: _resampling.ResamplingMethod | None = None,
+    axis: int = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float64 | Any]: ...
+@overload  # ?d ~f32, Nd ~f32  (workaround)
+def spearmanrho(
+    x: _AsF32StrictND,
+    y: onp.ToJustFloat32_ND,
+    /,
+    *,
+    alternative: _Alternative = "two-sided",
+    method: _resampling.ResamplingMethod | None = None,
+    axis: int = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float32 | Any]: ...
+@overload  # Nd ~f32, ?d ~f32  (workaround)
+def spearmanrho(
+    x: onp.ToJustFloat32_ND,
+    y: _AsF32StrictND,
+    /,
+    *,
+    alternative: _Alternative = "two-sided",
+    method: _resampling.ResamplingMethod | None = None,
+    axis: int = 0,
+    nan_policy: NanPolicy = "propagate",
+    keepdims: L[False] = False,
+) -> SignificanceResult[np.float32 | Any]: ...
 @overload  # 1d +f64, 1d +f64
 def spearmanrho(
     x: _AsF64_1D,
@@ -213,42 +272,6 @@ def spearmanrho(
     nan_policy: NanPolicy = "propagate",
     keepdims: L[False] = False,
 ) -> SignificanceResult[onp.Array1D[np.float32]]: ...
-@overload  # ?d +f64, ?d|1d +f64
-def spearmanrho(
-    x: _AsF64StrictND,
-    y: _AsF64StrictND | _AsF64_1D,
-    /,
-    *,
-    alternative: _Alternative = "two-sided",
-    method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float64 | onp.ArrayND[np.float64]]: ...
-@overload  # ?d|1d +f64, ?d +f64
-def spearmanrho(
-    x: _AsF64StrictND | _AsF64_1D,
-    y: _AsF64StrictND,
-    /,
-    *,
-    alternative: _Alternative = "two-sided",
-    method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float64 | onp.ArrayND[np.float64]]: ...
-@overload  # ?d ~f32, ?d ~f32
-def spearmanrho(
-    x: _AsF32StrictND,
-    y: _AsF32StrictND,
-    /,
-    *,
-    alternative: _Alternative = "two-sided",
-    method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
-    nan_policy: NanPolicy = "propagate",
-    keepdims: L[False] = False,
-) -> SignificanceResult[np.float32 | onp.ArrayND[np.float32]]: ...
 @overload  # ?d +f64, keepdims
 def spearmanrho(
     x: _AsF64_ND,
@@ -257,7 +280,7 @@ def spearmanrho(
     *,
     alternative: _Alternative = "two-sided",
     method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float64]]: ...
@@ -269,7 +292,7 @@ def spearmanrho(
     *,
     alternative: _Alternative = "two-sided",
     method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: L[True],
 ) -> SignificanceResult[onp.ArrayND[np.float32]]: ...
@@ -281,7 +304,7 @@ def spearmanrho(
     *,
     alternative: _Alternative = "two-sided",
     method: _resampling.ResamplingMethod | None = None,
-    axis: int = 0,
+    axis: int | tuple[int, ...] = 0,
     nan_policy: NanPolicy = "propagate",
     keepdims: bool = False,
 ) -> SignificanceResult[np.float64 | Any]: ...
@@ -373,7 +396,7 @@ def siegelslopes(
     x: _AsF64_ND | None = None,
     method: _SlopesMethod = "hierarchical",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> SiegelslopesResult[onp.ArrayND[np.float64]]: ...
@@ -383,7 +406,7 @@ def siegelslopes(
     x: onp.ToJustFloat32_ND | None = None,
     method: _SlopesMethod = "hierarchical",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> SiegelslopesResult[onp.ArrayND[np.float32]]: ...
@@ -393,7 +416,7 @@ def siegelslopes(
     x: onp.ToFloatND | None = None,
     method: _SlopesMethod = "hierarchical",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: bool = False,
     nan_policy: NanPolicy = "propagate",
 ) -> SiegelslopesResult[np.float64 | Any]: ...
@@ -494,7 +517,7 @@ def theilslopes(
     alpha: float | npc.floating = 0.95,
     method: _SlopesMethod = "separate",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> TheilslopesResult[onp.ArrayND[np.float64]]: ...
@@ -505,7 +528,7 @@ def theilslopes(
     alpha: float | npc.floating = 0.95,
     method: _SlopesMethod = "separate",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: L[True],
     nan_policy: NanPolicy = "propagate",
 ) -> TheilslopesResult[onp.ArrayND[np.float32]]: ...
@@ -516,7 +539,7 @@ def theilslopes(
     alpha: float | npc.floating = 0.95,
     method: _SlopesMethod = "separate",
     *,
-    axis: int | None = None,
+    axis: int | tuple[int, ...] | None = None,
     keepdims: bool = False,
     nan_policy: NanPolicy = "propagate",
 ) -> TheilslopesResult[np.float64 | Any]: ...

@@ -1,5 +1,7 @@
 # MIT License (see LICENSE or https://opensource.org/licenses/MIT)
 
+import errno
+import os
 import re
 
 import pytest
@@ -11,6 +13,7 @@ from smbprotocol.exceptions import (
     ErrorContextId,
     IpAddrType,
     NetworkNameDelegated,
+    NoLogonServers,
     SMB2ErrorContextResponse,
     SMB2ErrorResponse,
     SMB2MoveDstIpAddrStructure,
@@ -40,6 +43,19 @@ class TestSMBAuthenticationError:
             raise SMBAuthenticationError("auth error")
         assert str(exc.value) == "auth error"
 
+    def test_error_with_error_msg(self):
+        with pytest.raises(SMBOSError) as err:
+            raise SMBOSError(NtStatus.STATUS_OBJECT_NAME_INVALID, "filéname", error_code=errno.EINVAL, error_msg="msg")
+        assert err.value.errno == errno.EINVAL
+        assert err.value.strerror == "msg"
+        assert str(err.value) == f"[Error {errno.EINVAL}] [NtStatus 0xc0000033] msg: 'filéname'"
+
+    def test_error_with_error_msg_and_known_status(self):
+        with pytest.raises(SMBOSError) as err:
+            raise SMBOSError(NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, "filéname", error_msg="msg")
+        assert err.value.errno == errno.ENOENT
+        assert str(err.value) == "[Error 2] [NtStatus 0xc0000034] msg: 'filéname'"
+
     def test_caught_with_smbexception(self):
         with pytest.raises(SMBException) as exc:
             raise SMBAuthenticationError("auth error")
@@ -56,6 +72,13 @@ class TestSMBOSError:
         with pytest.raises(SMBOSError) as err:
             raise SMBOSError(NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, "filéname", "filéname2")
         assert str(err.value) == "[Error 2] [NtStatus 0xc0000034] No such file or directory: 'filéname' -> 'filéname2'"
+
+    def test_error_with_error_code(self):
+        with pytest.raises(SMBOSError) as err:
+            raise SMBOSError(NtStatus.STATUS_STOPPED_ON_SYMLINK, "filéname", error_code=errno.ELOOP)
+        assert err.value.errno == errno.ELOOP
+        assert err.value.ntstatus == NtStatus.STATUS_STOPPED_ON_SYMLINK
+        assert str(err.value) == f"[Error {errno.ELOOP}] [NtStatus 0x8000002d] {os.strerror(errno.ELOOP)}: 'filéname'"
 
     def test_caught_with_smbexception(self):
         with pytest.raises(SMBException) as err:
@@ -140,6 +163,27 @@ class TestSMBResponseException:
             assert exc.message == exp_resp
             assert str(exc) == exp_resp
             assert exc.status == NtStatus.STATUS_DISK_FULL
+
+    def test_throw_no_logon_servers(self):
+        error_resp = SMB2ErrorResponse()
+        header = self._get_header(error_resp, NtStatus.STATUS_NO_LOGON_SERVERS)
+        with pytest.raises(NoLogonServers) as exc_info:
+            raise SMBResponseException(header)
+
+        exc = exc_info.value
+        assert exc.error_details == []
+        exp_resp = (
+            "Received unexpected status from the server: There are currently no logon servers available to "
+            "service the logon request. (3221225566) STATUS_NO_LOGON_SERVERS: 0xc000005e"
+        )
+        assert exc.message == exp_resp
+        assert str(exc) == exp_resp
+        assert exc.status == NtStatus.STATUS_NO_LOGON_SERVERS
+
+        direct = NoLogonServers()
+        assert isinstance(direct, NoLogonServers)
+        assert direct.status == NtStatus.STATUS_NO_LOGON_SERVERS
+        assert str(direct) == exp_resp
 
     def test_throw_exception_without_header(self):
         actual = NetworkNameDelegated()

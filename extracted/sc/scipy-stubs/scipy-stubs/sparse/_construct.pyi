@@ -52,8 +52,19 @@ type _SpArray2D[ScalarT: _Numeric] = sparray[ScalarT, tuple[int, int]]
 type _COOArray2D[ScalarT: _Numeric] = coo_array[ScalarT, tuple[int, int]]
 type _CSRArray2D[ScalarT: _Numeric] = csr_array[ScalarT, tuple[int, int]]
 type _DOKArray2D[ScalarT: _Numeric] = dok_array[ScalarT, tuple[int, int]]
+type _SpMatrix[ScalarT: _Numeric] = (
+    bsr_matrix[ScalarT]
+    | coo_matrix[ScalarT]
+    | csc_matrix[ScalarT]
+    | csr_matrix[ScalarT]
+    | dia_matrix[ScalarT]
+    | dok_matrix[ScalarT]
+    | lil_matrix[ScalarT]
+)
 
-type _ToArray1D2D[ScalarT: _Numeric] = onp.CanArray[tuple[int] | tuple[int, int], np.dtype[ScalarT]] | Seq[ScalarT | Seq[ScalarT]]
+type _ToArray1D2D[ScalarT: _Numeric] = (
+    onp.CanArray[tuple[int] | tuple[int, int], np.dtype[ScalarT]] | Seq[ScalarT | Seq[ScalarT] | onp.CanArrayND[ScalarT]]
+)
 type _ToSpMatrix[ScalarT: _Numeric] = spmatrix[ScalarT] | onp.ToArray2D[Never, ScalarT]
 type _ToSparse1D[ScalarT: _Numeric] = _spbase[ScalarT, tuple[int]] | onp.ToArray1D[Never, ScalarT]
 type _ToSparse2D[ScalarT: _Numeric] = _spbase[ScalarT, tuple[int, int]] | onp.ToArray2D[Never, ScalarT]
@@ -68,7 +79,7 @@ type _FmtLIL = Literal["lil"]
 
 # TODO(julvandenbroeck): find a way to separate float and complex
 type _ComplexSeq1D2D = Seq[Seq[complex] | complex]
-type _ToComplex1D2D = onp.CanArray[tuple[int] | tuple[int, int], np.dtype[_Numeric]] | _ComplexSeq1D2D
+type _ToComplex1D2D = onp.CanArray[tuple[int] | tuple[int, int], np.dtype[_Numeric]] | _ComplexSeq1D2D | Seq[onp.ToComplex1D]
 type _Offsets = int | Seq[int] | onp.Array1D[npc.integer]
 
 type _DataRVS = Callable[[int], onp.ArrayND[_Numeric]]
@@ -76,6 +87,7 @@ type _DataRVS = Callable[[int], onp.ArrayND[_Numeric]]
 type _ToBlocks[T] = Seq[Seq[T | None]]
 type _ToBlocksSpArray[ScalarT: _Numeric] = _ToBlocks[_SpArray2D[ScalarT]]
 type _ToBlocksCanStackAs[ScalarT: _Numeric, T] = _ToBlocks[_CanStackAs[ScalarT, T]]
+type _ToBlocksSparse[ScalarT: _Numeric] = _ToBlocks[_spbase[ScalarT] | sparray[ScalarT] | spmatrix[ScalarT]]
 type _ToBlocksUnkown = _ToBlocksSpArray[_Numeric] | onp.ArrayND[np.object_]
 
 type _ToMatsDiag[ScalarT: _Numeric] = Iterable[_spbase[ScalarT] | onp.ToArrayND[ScalarT]]
@@ -93,7 +105,7 @@ class _HasMT[MT](Protocol):
 ###
 
 @overload  # nasty workaround for https://github.com/microsoft/pyright/issues/10232
-def expand_dims[ScalarT: _Numeric](  # type: ignore[overload-overlap]
+def expand_dims[ScalarT: _Numeric](
     A: sparray[ScalarT, tuple[Never] | tuple[Never, Never]], /, *, axis: int = 0
 ) -> coo_array[ScalarT, tuple[int, int, *tuple[Any, ...]]]: ...
 @overload
@@ -126,6 +138,9 @@ def permute_dims[ScalarT: _Numeric, ShapeT: tuple[int, *tuple[int, ...]]](
 def permute_dims[ScalarT: _Numeric](
     A: spmatrix[ScalarT], axes: Seq[int] | None = None, copy: bool = False
 ) -> coo_matrix[ScalarT]: ...
+
+# Since mypy 2.5.0, `overload-overlap` checks are skipped for many overloads and a `performance-limit` error is reported
+# mypy: disable-error-code=performance-limit
 
 ###
 @overload  # diagonals: <complex>, format: "dia" | None, dtype: None
@@ -845,31 +860,31 @@ def diags(
 # NOTE: `diags_array` should be prefered over `spdiags`
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtDIA | None = None
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtDIA | None = None
 ) -> dia_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtBSR
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtBSR
 ) -> bsr_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtCOO
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtCOO
 ) -> coo_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtCSC
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtCSC
 ) -> csc_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtCSR
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtCSR
 ) -> csr_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtDOK
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtDOK
 ) -> dok_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
-    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: int, n: int, format: _FmtLIL
+    data: _ToArray1D2D[ScalarT], diags: _Offsets, m: onp.ToJustInt, n: onp.ToJustInt, format: _FmtLIL
 ) -> lil_matrix[ScalarT]: ...
 @overload
 def spdiags[ScalarT: _Numeric](
@@ -902,357 +917,480 @@ def spdiags[ScalarT: _Numeric](
 
 ###
 @overload  # dtype: float64-like (default), format: "dia" | None
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", format: _FmtDIA | None = None) -> dia_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", format: _FmtDIA | None = None) -> dia_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "bsr"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtBSR) -> bsr_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtBSR) -> bsr_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "coo"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCOO) -> coo_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCOO) -> coo_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csc"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCSC) -> csc_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCSC) -> csc_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csr"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCSR) -> csr_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtCSR) -> csr_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "dok"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtDOK) -> dok_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtDOK) -> dok_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "lil"
-def identity(n: int, dtype: onp.AnyFloat64DType = "d", *, format: _FmtLIL) -> lil_matrix[np.float64]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyFloat64DType = "d", *, format: _FmtLIL) -> lil_matrix[np.float64]: ...
 @overload  # dtype: bool-like, format: "dia" | None
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtDIA | None = None) -> dia_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtDIA | None = None) -> dia_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "bsr"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtBSR) -> bsr_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtBSR) -> bsr_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "coo"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtCOO) -> coo_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtCOO) -> coo_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "csc"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtCSC) -> csc_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtCSC) -> csc_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "csr"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtCSR) -> csr_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtCSR) -> csr_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "dok"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtDOK) -> dok_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtDOK) -> dok_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "lil"
-def identity(n: int, dtype: onp.AnyBoolDType, format: _FmtLIL) -> lil_matrix[np.bool]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyBoolDType, format: _FmtLIL) -> lil_matrix[np.bool]: ...
 @overload  # dtype: int-like, format: "dia" | None
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtDIA | None = None) -> dia_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtDIA | None = None) -> dia_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "bsr"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtBSR) -> bsr_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtBSR) -> bsr_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "coo"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtCOO) -> coo_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtCOO) -> coo_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "csc"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtCSC) -> csc_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtCSC) -> csc_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "csr"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtCSR) -> csr_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtCSR) -> csr_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "dok"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtDOK) -> dok_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtDOK) -> dok_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "lil"
-def identity(n: int, dtype: onp.AnyIntDType, format: _FmtLIL) -> lil_matrix[np.int_]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyIntDType, format: _FmtLIL) -> lil_matrix[np.int_]: ...
 @overload  # dtype: complex128-like, format: "dia" | None
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtDIA | None = None) -> dia_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtDIA | None = None) -> dia_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "bsr"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtBSR) -> bsr_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtBSR) -> bsr_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "coo"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtCOO) -> coo_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtCOO) -> coo_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csc"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtCSC) -> csc_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtCSC) -> csc_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csr"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtCSR) -> csr_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtCSR) -> csr_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "dok"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtDOK) -> dok_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtDOK) -> dok_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "lil"
-def identity(n: int, dtype: onp.AnyComplex128DType, format: _FmtLIL) -> lil_matrix[np.complex128]: ...
+def identity(n: onp.ToJustInt, dtype: onp.AnyComplex128DType, format: _FmtLIL) -> lil_matrix[np.complex128]: ...
 @overload  # dtype: <known>, format: "dia" | None
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtDIA | None = None) -> dia_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](
+    n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtDIA | None = None
+) -> dia_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "bsr"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtBSR) -> bsr_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtBSR) -> bsr_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "coo"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtCOO) -> coo_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtCOO) -> coo_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "csc"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtCSC) -> csc_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtCSC) -> csc_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "csr"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtCSR) -> csr_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtCSR) -> csr_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "dok"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtDOK) -> dok_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtDOK) -> dok_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "lil"
-def identity[ScalarT: _Numeric](n: int, dtype: onp.ToDType[ScalarT], format: _FmtLIL) -> lil_matrix[ScalarT]: ...
+def identity[ScalarT: _Numeric](n: onp.ToJustInt, dtype: onp.ToDType[ScalarT], format: _FmtLIL) -> lil_matrix[ScalarT]: ...
 @overload  # dtype: <unknown>, format: "dia" | None
-def identity(n: int, dtype: _ToDType, format: _FmtDIA | None = None) -> dia_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtDIA | None = None) -> dia_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "bsr"
-def identity(n: int, dtype: _ToDType, format: _FmtBSR) -> bsr_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtBSR) -> bsr_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "coo"
-def identity(n: int, dtype: _ToDType, format: _FmtCOO) -> coo_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtCOO) -> coo_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csc"
-def identity(n: int, dtype: _ToDType, format: _FmtCSC) -> csc_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtCSC) -> csc_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csr"
-def identity(n: int, dtype: _ToDType, format: _FmtCSR) -> csr_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtCSR) -> csr_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "dok"
-def identity(n: int, dtype: _ToDType, format: _FmtDOK) -> dok_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtDOK) -> dok_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "lil"
-def identity(n: int, dtype: _ToDType, format: _FmtLIL) -> lil_matrix[Incomplete]: ...
+def identity(n: onp.ToJustInt, dtype: _ToDType, format: _FmtLIL) -> lil_matrix[Incomplete]: ...
 
 #
 @overload  # dtype: float64-like (default), format: "dia" | None
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    *,
+    k: onp.ToJustInt = 0,
+    dtype: onp.AnyFloat64DType = ...,
+    format: _FmtDIA | None = None,
 ) -> dia_array[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "bsr"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtBSR
 ) -> bsr_array[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "coo"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCOO
 ) -> _COOArray2D[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csc"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCSC
 ) -> csc_array[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csr"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtCSR
 ) -> _CSRArray2D[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "dok"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtDOK
 ) -> _DOKArray2D[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "lil"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtLIL
 ) -> lil_array[np.float64]: ...
 @overload  # dtype: bool-like, format: "dia" | None
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    *,
+    k: onp.ToJustInt = 0,
+    dtype: onp.AnyBoolDType,
+    format: _FmtDIA | None = None,
 ) -> dia_array[np.bool]: ...
 @overload  # dtype: bool-like, format: "bsr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtBSR) -> bsr_array[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtBSR
+) -> bsr_array[np.bool]: ...
 @overload  # dtype: bool-like, format: "coo"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtCOO) -> _COOArray2D[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtCOO
+) -> _COOArray2D[np.bool]: ...
 @overload  # dtype: bool-like, format: "csc"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtCSC) -> csc_array[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtCSC
+) -> csc_array[np.bool]: ...
 @overload  # dtype: bool-like, format: "csr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtCSR) -> _CSRArray2D[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtCSR
+) -> _CSRArray2D[np.bool]: ...
 @overload  # dtype: bool-like, format: "dok"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtDOK) -> _DOKArray2D[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtDOK
+) -> _DOKArray2D[np.bool]: ...
 @overload  # dtype: bool-like, format: "lil"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyBoolDType, format: _FmtLIL) -> lil_array[np.bool]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyBoolDType, format: _FmtLIL
+) -> lil_array[np.bool]: ...
 @overload  # dtype: int-like, format: "dia" | None
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    *,
+    k: onp.ToJustInt = 0,
+    dtype: onp.AnyIntDType,
+    format: _FmtDIA | None = None,
 ) -> dia_array[np.int_]: ...
 @overload  # dtype: int-like, format: "bsr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtBSR) -> bsr_array[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtBSR
+) -> bsr_array[np.int_]: ...
 @overload  # dtype: int-like, format: "coo"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtCOO) -> _COOArray2D[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtCOO
+) -> _COOArray2D[np.int_]: ...
 @overload  # dtype: int-like, format: "csc"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtCSC) -> csc_array[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtCSC
+) -> csc_array[np.int_]: ...
 @overload  # dtype: int-like, format: "csr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtCSR) -> _CSRArray2D[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtCSR
+) -> _CSRArray2D[np.int_]: ...
 @overload  # dtype: int-like, format: "dok"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtDOK) -> _DOKArray2D[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtDOK
+) -> _DOKArray2D[np.int_]: ...
 @overload  # dtype: int-like, format: "lil"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyIntDType, format: _FmtLIL) -> lil_array[np.int_]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyIntDType, format: _FmtLIL
+) -> lil_array[np.int_]: ...
 @overload  # dtype: complex128-like, format: "dia" | None
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    *,
+    k: onp.ToJustInt = 0,
+    dtype: onp.AnyComplex128DType,
+    format: _FmtDIA | None = None,
 ) -> dia_array[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "bsr"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtBSR
 ) -> bsr_array[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "coo"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtCOO
 ) -> _COOArray2D[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csc"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtCSC
 ) -> csc_array[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csr"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtCSR
 ) -> _CSRArray2D[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "dok"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtDOK
 ) -> _DOKArray2D[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "lil"
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.AnyComplex128DType, format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.AnyComplex128DType, format: _FmtLIL
 ) -> lil_array[np.complex128]: ...
 @overload  # dtype: <known>, format: "dia" | None
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    *,
+    k: onp.ToJustInt = 0,
+    dtype: onp.ToDType[ScalarT],
+    format: _FmtDIA | None = None,
 ) -> dia_array[ScalarT]: ...
 @overload  # dtype: <known>, format: "bsr"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtBSR
 ) -> bsr_array[ScalarT]: ...
 @overload  # dtype: <known>, format: "coo"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtCOO
 ) -> _COOArray2D[ScalarT]: ...
 @overload  # dtype: <known>, format: "csc"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtCSC
 ) -> csc_array[ScalarT]: ...
 @overload  # dtype: <known>, format: "csr"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtCSR
 ) -> _CSRArray2D[ScalarT]: ...
 @overload  # dtype: <known>, format: "dok"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtDOK
 ) -> _DOKArray2D[ScalarT]: ...
 @overload  # dtype: <known>, format: "lil"
 def eye_array[ScalarT: _Numeric](
-    m: int, n: int | None = None, *, k: int = 0, dtype: onp.ToDType[ScalarT], format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: onp.ToDType[ScalarT], format: _FmtLIL
 ) -> lil_array[ScalarT]: ...
 @overload  # dtype: <unknown>, format: "dia" | None
 def eye_array(
-    m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtDIA | None = None
 ) -> dia_array[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "bsr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtBSR) -> bsr_array[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtBSR
+) -> bsr_array[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "coo"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtCOO) -> _COOArray2D[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtCOO
+) -> _COOArray2D[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csc"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtCSC) -> csc_array[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtCSC
+) -> csc_array[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csr"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtCSR) -> _CSRArray2D[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtCSR
+) -> _CSRArray2D[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "dok"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtDOK) -> _DOKArray2D[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtDOK
+) -> _DOKArray2D[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "lil"
-def eye_array(m: int, n: int | None = None, *, k: int = 0, dtype: _ToDType, format: _FmtLIL) -> lil_array[Incomplete]: ...
+def eye_array(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, *, k: onp.ToJustInt = 0, dtype: _ToDType, format: _FmtLIL
+) -> lil_array[Incomplete]: ...
 
 # NOTE: `eye_array` should be prefered over `eye`
 @overload  # dtype: float64-like (default), format: "dia" | None
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    k: onp.ToJustInt = 0,
+    dtype: onp.AnyFloat64DType = ...,
+    format: _FmtDIA | None = None,
 ) -> dia_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "bsr"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtBSR
 ) -> bsr_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "coo"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCOO
 ) -> coo_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csc"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCSC
 ) -> csc_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "csr"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtCSR
 ) -> csr_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "dok"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtDOK
 ) -> dok_matrix[np.float64]: ...
 @overload  # dtype: float64-like (default), format: "lil"
 def eye(
-    m: int, n: int | None = None, k: int = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, dtype: onp.AnyFloat64DType = ..., *, format: _FmtLIL
 ) -> lil_matrix[np.float64]: ...
 @overload  # dtype: bool-like, format: "dia" | None
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    k: onp.ToJustInt = 0,
+    *,
+    dtype: onp.AnyBoolDType,
+    format: _FmtDIA | None = None,
 ) -> dia_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "bsr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtBSR) -> bsr_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtBSR
+) -> bsr_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "coo"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtCOO) -> coo_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtCOO
+) -> coo_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "csc"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtCSC) -> csc_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtCSC
+) -> csc_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "csr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtCSR) -> csr_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtCSR
+) -> csr_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "dok"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtDOK) -> dok_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtDOK
+) -> dok_matrix[np.bool]: ...
 @overload  # dtype: bool-like, format: "lil"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyBoolDType, format: _FmtLIL) -> lil_matrix[np.bool]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyBoolDType, format: _FmtLIL
+) -> lil_matrix[np.bool]: ...
 @overload  # dtype: int-like, format: "dia" | None
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    k: onp.ToJustInt = 0,
+    *,
+    dtype: onp.AnyIntDType,
+    format: _FmtDIA | None = None,
 ) -> dia_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "bsr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtBSR) -> bsr_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtBSR
+) -> bsr_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "coo"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtCOO) -> coo_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtCOO
+) -> coo_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "csc"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtCSC) -> csc_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtCSC
+) -> csc_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "csr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtCSR) -> csr_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtCSR
+) -> csr_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "dok"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtDOK) -> dok_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtDOK
+) -> dok_matrix[np.int_]: ...
 @overload  # dtype: int-like, format: "lil"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyIntDType, format: _FmtLIL) -> lil_matrix[np.int_]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyIntDType, format: _FmtLIL
+) -> lil_matrix[np.int_]: ...
 @overload  # dtype: complex128-like, format: "dia" | None
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    k: onp.ToJustInt = 0,
+    *,
+    dtype: onp.AnyComplex128DType,
+    format: _FmtDIA | None = None,
 ) -> dia_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "bsr"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtBSR
 ) -> bsr_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "coo"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCOO
 ) -> coo_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csc"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCSC
 ) -> csc_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "csr"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtCSR
 ) -> csr_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "dok"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtDOK
 ) -> dok_matrix[np.complex128]: ...
 @overload  # dtype: complex128-like, format: "lil"
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.AnyComplex128DType, format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.AnyComplex128DType, format: _FmtLIL
 ) -> lil_matrix[np.complex128]: ...
 @overload  # dtype: <known>, format: "dia" | None
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtDIA | None = None
+    m: onp.ToJustInt,
+    n: onp.ToJustInt | None = None,
+    k: onp.ToJustInt = 0,
+    *,
+    dtype: onp.ToDType[ScalarT],
+    format: _FmtDIA | None = None,
 ) -> dia_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "bsr"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtBSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtBSR
 ) -> bsr_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "coo"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCOO
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCOO
 ) -> coo_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "csc"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCSC
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCSC
 ) -> csc_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "csr"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCSR
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtCSR
 ) -> csr_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "dok"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtDOK
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtDOK
 ) -> dok_matrix[ScalarT]: ...
 @overload  # dtype: <known>, format: "lil"
 def eye[ScalarT: _Numeric](
-    m: int, n: int | None = None, k: int = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtLIL
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: onp.ToDType[ScalarT], format: _FmtLIL
 ) -> lil_matrix[ScalarT]: ...
 @overload  # dtype: <unknown>, format: "dia" | None
 def eye(
-    m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtDIA | None = None
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtDIA | None = None
 ) -> dia_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "bsr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtBSR) -> bsr_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtBSR
+) -> bsr_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "coo"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtCOO) -> coo_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtCOO
+) -> coo_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csc"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtCSC) -> csc_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtCSC
+) -> csc_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "csr"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtCSR) -> csr_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtCSR
+) -> csr_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "dok"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtDOK) -> dok_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtDOK
+) -> dok_matrix[Incomplete]: ...
 @overload  # dtype: <unknown>, format: "lil"
-def eye(m: int, n: int | None = None, k: int = 0, *, dtype: _ToDType, format: _FmtLIL) -> lil_matrix[Incomplete]: ...
+def eye(
+    m: onp.ToJustInt, n: onp.ToJustInt | None = None, k: onp.ToJustInt = 0, *, dtype: _ToDType, format: _FmtLIL
+) -> lil_matrix[Incomplete]: ...
 
 #
 @overload  # A: spmatrix or 2d array-like, B: spmatrix, format: None (default)
@@ -1484,7 +1622,11 @@ def hstack(blocks: Seq[sparray], format: _FmtDOK, dtype: _ToDType) -> _DOKArray2
 @overload  # sparray, format: "lil", dtype: <unknown>
 def hstack(blocks: Seq[sparray], format: _FmtLIL, dtype: _ToDType) -> lil_array: ...
 @overload
-def hstack(blocks: Seq[_spbase], format: _Format, dtype: _ToDType | None = None) -> Incomplete: ...
+def hstack(
+    blocks: Seq[_spbase | spmatrix | onp.ToComplex1D | onp.ToComplex2D],
+    format: _Format | None = None,
+    dtype: _ToDType | None = None,
+) -> Incomplete: ...
 
 # NOTE: keep in sync with `hstack`
 @overload  # sparray, format: <default>, dtype: <default>
@@ -1602,9 +1744,21 @@ def vstack(blocks: Seq[sparray], format: _FmtDOK, dtype: _ToDType) -> _DOKArray2
 @overload  # sparray, format: "lil", dtype: <unknown>
 def vstack(blocks: Seq[sparray], format: _FmtLIL, dtype: _ToDType) -> lil_array: ...
 @overload
-def vstack(blocks: Seq[_spbase], format: _Format, dtype: _ToDType | None = None) -> Incomplete: ...
+def vstack(
+    blocks: Seq[_spbase | spmatrix | onp.ToComplex1D | onp.ToComplex2D],
+    format: _Format | None = None,
+    dtype: _ToDType | None = None,
+) -> Incomplete: ...
 
 #
+@overload  # blocks: <matrix | None, known>, format: <default>, dtype: <default>
+def block_array[ScalarT: _Numeric](
+    blocks: _ToBlocks[spmatrix[ScalarT]], *, format: None = None, dtype: None = None
+) -> _COOArray2D[ScalarT] | Any: ...
+@overload  # blocks: <matrix | None, unknown>, format: <default>, dtype: <unknown>
+def block_array(
+    blocks: _ToBlocks[spmatrix], *, format: None = None, dtype: _ToDType | onp.ToDType[_Numeric] | None
+) -> _COOArray2D[Any] | Any: ...
 @overload  # blocks: <known, known>, format: <default>, dtype: <default>
 def block_array[T](blocks: _ToBlocks[_CanStack[T]], *, format: None = None, dtype: None = None) -> T: ...
 @overload  # blocks: <array, known>, format: "bsr", dtype: <default>
@@ -1748,29 +1902,50 @@ def block_array(blocks: _ToBlocksUnkown, *, format: _FmtDOK, dtype: _ToDType | N
 @overload  # blocks: <unknown, unknown>, format: "lil", dtype: <unknown>
 def block_array(blocks: _ToBlocksUnkown, *, format: _FmtLIL, dtype: _ToDType | None = None) -> lil_array: ...
 
-#
+# NOTE: the overloads with `None` blocks return `... | Any`, because if there's no actual `None` at runtime,
+# the result will be csr or csc instead of coo. Also, all-`None` blocks match both matrix and array overloads.
 @overload  # blocks: <known, known>, format: <default>, dtype: <default>
-def bmat[T](blocks: _ToBlocks[_CanStack[T]], format: None = None, dtype: None = None) -> T: ...
+def bmat[T](blocks: Seq[Seq[_CanStack[T]]], format: None = None, dtype: None = None) -> T: ...
+@overload  # blocks: <matrix | None, known>, format: <default>, dtype: <default>
+def bmat[ScalarT: _Numeric](
+    blocks: _ToBlocks[spmatrix[ScalarT]], format: None = None, dtype: None = None
+) -> coo_matrix[ScalarT] | Any: ...
+@overload  # blocks: <sparse | None, known>, format: <default>, dtype: <default>
+def bmat[ScalarT: _Numeric](
+    blocks: _ToBlocksSparse[ScalarT], format: None = None, dtype: None = None
+) -> _COOArray2D[ScalarT] | Any: ...
 @overload  # blocks: <matrix, known>, format: <otherwise>, dtype: <default>
-def bmat[ScalarT: _Numeric](blocks: _ToBlocks[spmatrix[ScalarT]], format: _Format, dtype: None = None) -> spmatrix[ScalarT]: ...
+def bmat[ScalarT: _Numeric](blocks: _ToBlocks[spmatrix[ScalarT]], format: _Format, dtype: None = None) -> _SpMatrix[ScalarT]: ...
 @overload  # blocks: <known, known>, format: <default>, dtype: <known>
 def bmat[ScalarT: _Numeric, T](
-    blocks: _ToBlocksCanStackAs[ScalarT, T], format: None = None, *, dtype: onp.ToDType[ScalarT]
+    blocks: Seq[Seq[_CanStackAs[ScalarT, T]]], format: None = None, *, dtype: onp.ToDType[ScalarT]
 ) -> T: ...
+@overload  # blocks: <matrix | None, unknown>, format: <default>, dtype: <known>
+def bmat[ScalarT: _Numeric](
+    blocks: _ToBlocks[spmatrix], format: None = None, *, dtype: onp.ToDType[ScalarT]
+) -> coo_matrix[ScalarT] | Any: ...
+@overload  # blocks: <sparse | None, unknown>, format: <default>, dtype: <known>
+def bmat[ScalarT: _Numeric](
+    blocks: _ToBlocksSparse[Any], format: None = None, *, dtype: onp.ToDType[ScalarT]
+) -> _COOArray2D[ScalarT] | Any: ...
 @overload  # blocks: <matrix, known>, format: <otherwise>, dtype: <known>
 def bmat[ScalarT: _Numeric](
     blocks: _ToBlocks[spmatrix[ScalarT]], format: _Format, dtype: onp.ToDType[ScalarT]
-) -> spmatrix[ScalarT]: ...
+) -> _SpMatrix[ScalarT]: ...
 @overload  # blocks: <unknown, unknown>, format: <otherwise>, dtype: <known>
 def bmat[ScalarT: _Numeric](
     blocks: _ToBlocksUnkown, format: _Format, dtype: onp.ToDType[ScalarT]
-) -> spmatrix[ScalarT] | _SpArray2D[ScalarT]: ...
+) -> _SpMatrix[ScalarT] | _SpArray2D[ScalarT]: ...
 @overload  # blocks: <known, unknown>, format: <default>, dtype: <unknown>
-def bmat[T](blocks: _ToBlocksCanStackAs[Any, T], format: None = None, *, dtype: _ToDType) -> T: ...
+def bmat[T](blocks: Seq[Seq[_CanStackAs[Any, T]]], format: None = None, *, dtype: _ToDType) -> T: ...
+@overload  # blocks: <matrix | None, unknown>, format: <default>, dtype: <unknown>
+def bmat(blocks: _ToBlocks[spmatrix], format: None = None, *, dtype: _ToDType) -> coo_matrix[Any] | Any: ...
+@overload  # blocks: <sparse | None, unknown>, format: <default>, dtype: <unknown>
+def bmat(blocks: _ToBlocksSparse[Any], format: None = None, *, dtype: _ToDType) -> _COOArray2D[Any] | Any: ...
 @overload  # blocks: <matrix, unknown>, format: <otherwise>, dtype: <unknown>
-def bmat(blocks: _ToBlocks[spmatrix[_Numeric]], format: _Format, *, dtype: _ToDType) -> spmatrix: ...
+def bmat(blocks: _ToBlocks[spmatrix[_Numeric]], format: _Format, *, dtype: _ToDType) -> _SpMatrix[Any]: ...
 @overload  # blocks: <unknown, unknown>, format: <otherwise>, dtype: <unknown>
-def bmat(blocks: _ToBlocksUnkown, format: _Format, *, dtype: _ToDType) -> spmatrix | _SpArray2D[Any]: ...
+def bmat(blocks: _ToBlocksUnkown, format: _Format, *, dtype: _ToDType) -> _SpMatrix[Any] | _SpArray2D[Any]: ...
 
 #
 @overload  # mats: <array, known>, format: <default>, dtype: None
@@ -2275,8 +2450,8 @@ def random_array(
 # NOTE: `random_array` should be prefered over `random`
 @overload  # format: <default>, dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     dtype: onp.AnyFloat64DType | None = None,
@@ -2287,8 +2462,8 @@ def random(
 ) -> coo_matrix[np.float64]: ...
 @overload  # format: "bsr", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2299,8 +2474,8 @@ def random(
 ) -> bsr_matrix[np.float64]: ...
 @overload  # format: "csc", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2311,8 +2486,8 @@ def random(
 ) -> csc_matrix[np.float64]: ...
 @overload  # format: "csr", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2323,8 +2498,8 @@ def random(
 ) -> csr_matrix[np.float64]: ...
 @overload  # format: "dia", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2335,8 +2510,8 @@ def random(
 ) -> dia_matrix[np.float64]: ...
 @overload  # format: "dok", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2347,8 +2522,8 @@ def random(
 ) -> dok_matrix[np.float64]: ...
 @overload  # format: "lil", dtype: <default>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2359,8 +2534,8 @@ def random(
 ) -> lil_matrix[np.float64]: ...
 @overload  # format: <default>, dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     *,
@@ -2371,8 +2546,8 @@ def random[ScalarT: _Numeric](
 ) -> coo_matrix[ScalarT]: ...
 @overload  # format: "bsr", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2383,8 +2558,8 @@ def random[ScalarT: _Numeric](
 ) -> bsr_matrix[ScalarT]: ...
 @overload  # format: "csc", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2395,8 +2570,8 @@ def random[ScalarT: _Numeric](
 ) -> csc_matrix[ScalarT]: ...
 @overload  # format: "csr", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2407,8 +2582,8 @@ def random[ScalarT: _Numeric](
 ) -> csr_matrix[ScalarT]: ...
 @overload  # format: "dia", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2419,8 +2594,8 @@ def random[ScalarT: _Numeric](
 ) -> dia_matrix[ScalarT]: ...
 @overload  # format: "dok", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2431,8 +2606,8 @@ def random[ScalarT: _Numeric](
 ) -> dok_matrix[ScalarT]: ...
 @overload  # format: "lil", dtype: <known>
 def random[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2443,8 +2618,8 @@ def random[ScalarT: _Numeric](
 ) -> lil_matrix[ScalarT]: ...
 @overload  # format: <default>, dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     *,
@@ -2455,8 +2630,8 @@ def random(
 ) -> coo_matrix[np.complex128]: ...
 @overload  # format: "bsr", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2467,8 +2642,8 @@ def random(
 ) -> bsr_matrix[np.complex128]: ...
 @overload  # format: "csc", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2479,8 +2654,8 @@ def random(
 ) -> csc_matrix[np.complex128]: ...
 @overload  # format: "csr", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2491,8 +2666,8 @@ def random(
 ) -> csr_matrix[np.complex128]: ...
 @overload  # format: "dia", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2503,8 +2678,8 @@ def random(
 ) -> dia_matrix[np.complex128]: ...
 @overload  # format: "dok", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2515,8 +2690,8 @@ def random(
 ) -> dok_matrix[np.complex128]: ...
 @overload  # format: "lil", dtype: complex
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2527,11 +2702,11 @@ def random(
 ) -> lil_matrix[np.complex128]: ...
 @overload  # format: <default>, dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2539,83 +2714,83 @@ def random(
 ) -> coo_matrix: ...
 @overload  # format: "bsr", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> bsr_matrix: ...
 @overload  # format: "csc", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> csc_matrix: ...
 @overload  # format: "csr", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> csr_matrix: ...
 @overload  # format: "dia", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> dia_matrix: ...
 @overload  # format: "dok", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> dok_matrix: ...
 @overload  # format: "lil", dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     random_state: onp.random.ToRNG | None = None,
 ) -> lil_matrix: ...
 @overload  # format: "bsr" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtBSR,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2623,11 +2798,11 @@ def random(
 ) -> bsr_matrix: ...
 @overload  # format: "csc" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtCSC,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2635,11 +2810,11 @@ def random(
 ) -> csc_matrix: ...
 @overload  # format: "csr" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtCSR,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2647,11 +2822,11 @@ def random(
 ) -> csr_matrix: ...
 @overload  # format: "dia" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtDIA,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2659,11 +2834,11 @@ def random(
 ) -> dia_matrix: ...
 @overload  # format: "dok" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtDOK,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2671,11 +2846,11 @@ def random(
 ) -> dok_matrix: ...
 @overload  # format: "lil" (positional), dtype: <unknown>
 def random(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtLIL,
-    dtype: _ToDType | None = None,
+    dtype: onp.AnyDType | None = None,
     rng: onp.random.ToRNG | None = None,
     data_rvs: _DataRVS | None = None,
     *,
@@ -2685,8 +2860,8 @@ def random(
 # NOTE: `random_array` should be prefered over `rand`
 @overload  # format: <default>, dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     dtype: onp.AnyFloat64DType | None = None,
@@ -2696,8 +2871,8 @@ def rand(
 ) -> coo_matrix[np.float64]: ...
 @overload  # format: "bsr", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2707,8 +2882,8 @@ def rand(
 ) -> bsr_matrix[np.float64]: ...
 @overload  # format: "csc", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2718,8 +2893,8 @@ def rand(
 ) -> csc_matrix[np.float64]: ...
 @overload  # format: "csr", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2729,8 +2904,8 @@ def rand(
 ) -> csr_matrix[np.float64]: ...
 @overload  # format: "dia", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2740,8 +2915,8 @@ def rand(
 ) -> dia_matrix[np.float64]: ...
 @overload  # format: "dok", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2751,8 +2926,8 @@ def rand(
 ) -> dok_matrix[np.float64]: ...
 @overload  # format: "lil", dtype: <default>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2762,8 +2937,8 @@ def rand(
 ) -> lil_matrix[np.float64]: ...
 @overload  # format: <default>, dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     *,
@@ -2773,8 +2948,8 @@ def rand[ScalarT: _Numeric](
 ) -> coo_matrix[ScalarT]: ...
 @overload  # format: "bsr", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2784,8 +2959,8 @@ def rand[ScalarT: _Numeric](
 ) -> bsr_matrix[ScalarT]: ...
 @overload  # format: "csc", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2795,8 +2970,8 @@ def rand[ScalarT: _Numeric](
 ) -> csc_matrix[ScalarT]: ...
 @overload  # format: "csr", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2806,8 +2981,8 @@ def rand[ScalarT: _Numeric](
 ) -> csr_matrix[ScalarT]: ...
 @overload  # format: "dia", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2817,8 +2992,8 @@ def rand[ScalarT: _Numeric](
 ) -> dia_matrix[ScalarT]: ...
 @overload  # format: "dok", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2828,8 +3003,8 @@ def rand[ScalarT: _Numeric](
 ) -> dok_matrix[ScalarT]: ...
 @overload  # format: "lil", dtype: <known>
 def rand[ScalarT: _Numeric](
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2839,8 +3014,8 @@ def rand[ScalarT: _Numeric](
 ) -> lil_matrix[ScalarT]: ...
 @overload  # format: <default>, dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     *,
@@ -2850,8 +3025,8 @@ def rand(
 ) -> coo_matrix[np.complex128]: ...
 @overload  # format: "bsr", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2861,8 +3036,8 @@ def rand(
 ) -> bsr_matrix[np.complex128]: ...
 @overload  # format: "csc", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2872,8 +3047,8 @@ def rand(
 ) -> csc_matrix[np.complex128]: ...
 @overload  # format: "csr", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2883,8 +3058,8 @@ def rand(
 ) -> csr_matrix[np.complex128]: ...
 @overload  # format: "dia", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2894,8 +3069,8 @@ def rand(
 ) -> dia_matrix[np.complex128]: ...
 @overload  # format: "dok", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2905,8 +3080,8 @@ def rand(
 ) -> dok_matrix[np.complex128]: ...
 @overload  # format: "lil", dtype: complex
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2916,8 +3091,8 @@ def rand(
 ) -> lil_matrix[np.complex128]: ...
 @overload  # format: <default>, dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     format: _FmtCOO = "coo",
     dtype: _ToDType | None = None,
@@ -2927,8 +3102,8 @@ def rand(
 ) -> coo_matrix: ...
 @overload  # format: "bsr", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtBSR,
@@ -2938,8 +3113,8 @@ def rand(
 ) -> bsr_matrix: ...
 @overload  # format: "csc", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSC,
@@ -2949,8 +3124,8 @@ def rand(
 ) -> csc_matrix: ...
 @overload  # format: "csr", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtCSR,
@@ -2960,8 +3135,8 @@ def rand(
 ) -> csr_matrix: ...
 @overload  # format: "dia", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDIA,
@@ -2971,8 +3146,8 @@ def rand(
 ) -> dia_matrix: ...
 @overload  # format: "dok", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtDOK,
@@ -2982,8 +3157,8 @@ def rand(
 ) -> dok_matrix: ...
 @overload  # format: "lil", dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating = 0.01,
     *,
     format: _FmtLIL,
@@ -2993,8 +3168,8 @@ def rand(
 ) -> lil_matrix: ...
 @overload  # format: "bsr" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtBSR,
     dtype: _ToDType | None = None,
@@ -3004,8 +3179,8 @@ def rand(
 ) -> bsr_matrix: ...
 @overload  # format: "csc" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtCSC,
     dtype: _ToDType | None = None,
@@ -3015,8 +3190,8 @@ def rand(
 ) -> csc_matrix: ...
 @overload  # format: "csr" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtCSR,
     dtype: _ToDType | None = None,
@@ -3026,8 +3201,8 @@ def rand(
 ) -> csr_matrix: ...
 @overload  # format: "dia" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtDIA,
     dtype: _ToDType | None = None,
@@ -3037,8 +3212,8 @@ def rand(
 ) -> dia_matrix: ...
 @overload  # format: "dok" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtDOK,
     dtype: _ToDType | None = None,
@@ -3048,8 +3223,8 @@ def rand(
 ) -> dok_matrix: ...
 @overload  # format: "lil" (positional), dtype: <unknown>
 def rand(
-    m: int,
-    n: int,
+    m: onp.ToJustInt,
+    n: onp.ToJustInt,
     density: float | npc.floating,
     format: _FmtLIL,
     dtype: _ToDType | None = None,

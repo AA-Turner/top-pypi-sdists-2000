@@ -236,6 +236,97 @@ class CleanerTest(unittest.TestCase):
             '<div></div>',
             Cleaner(comments=False).clean_html(html))
 
+    def test_foreign_style_comment_opener_and_bang_comment_xss(self):
+        # In foreign content (<svg>/<math>), HTML5 parses <style> in Data state,
+        # so an HTML comment opener (<!--), markup declaration (<!, <![CDATA[),
+        # or bogus comment (<?) inside <style> switches the tokenizer out of
+        # normal state and lets a subsequent bang-terminated comment (<!--!>...)
+        # or SSI-shaped attribute break out into live markup.
+        cleaner = Cleaner(comments=False)
+        for tag in ('svg', 'math'):
+            for style_body in (
+                '/*<!--*/',
+                '<!--',
+                '/*<!*/',
+                '<!',
+                '/*<?*/',
+                '<?',
+                '/*<![CDATA[*/',
+                '<![CDATA[',
+                'a{content:"<!--"}',
+            ):
+                html = (f'<{tag}><style>{style_body}</style></{tag}>'
+                        '<!--!><img src=x onerror=alert(1)>-->')
+                out = cleaner.clean_html(html)
+                self.assertNotIn('onerror', out, (tag, style_body))
+                self.assertNotIn('<img', out, (tag, style_body))
+                self.assertNotIn('<!--', out, (tag, style_body))
+                self.assertNotIn('<!', out, (tag, style_body))
+                self.assertNotIn('<?', out, (tag, style_body))
+
+        # Benign CSS rules around a flagged CSS comment must be preserved while
+        # only the dangerous CSS comment is replaced with /* deleted */.
+        out = cleaner.clean_html(
+            '<svg><style>p {color: red;}/*<!--*/h2 {color: blue;}</style></svg>')
+        self.assertEqual(
+            '<svg><style>p {color: red;}/* deleted */h2 {color: blue;}</style></svg>',
+            out)
+
+    def test_foreign_style_markup_opener_with_ssi_attribute_default_cleaner(self):
+        # Even with the default Cleaner() (comments=True), an unclosed HTML5
+        # comment/CDATA/bogus-comment opener in <svg><style> paired with a
+        # libxml2 SSI-serialized attribute must not survive.
+        for style_body, attr_val in (
+            ('/*<!--*/', '<!--x--!><img src=x onerror=alert(1)-->'),
+            ('<!--', '<!--x--!><img src=x onerror=alert(1)-->'),
+            ('/*<![CDATA[*/', '<!--]]><img src=x onerror=alert(1)-->'),
+            ('<![CDATA[', '<!--]]><img src=x onerror=alert(1)-->'),
+            ('/*<!*/', '<!--a><img src=x onerror=alert(1)-->'),
+            ('/*<?*/', '<!--a><img src=x onerror=alert(1)-->'),
+        ):
+            html = f'<svg><style>{style_body}</style></svg><p title="{attr_val}">x</p>'
+            out = clean_html(html)
+            # The style must no longer contain any opener that could swallow
+            # into the attribute value when parsed by an HTML5 browser.
+            style_part = out.split('</style>')[0]
+            self.assertNotIn('<!', style_part, style_body)
+            self.assertNotIn('<?', style_part, style_body)
+
+    def test_unsafe_comment_delimiters_dropped_when_comments_kept(self):
+        # Comments whose body causes premature termination in HTML5 (leading
+        # >, ->, !>, -!>, ---!>, internal --!> or -->, or trailing --!) must
+        # be dropped when comments=False, in both HTML and XHTML trees.
+        cleaner = Cleaner(comments=False)
+        for html in (
+            '<div><!--!><img src=x onerror=alert(1)>--></div>',
+            '<div><!---!><img src=x onerror=alert(1)>--></div>',
+            '<div><!--a--!--></div>',
+        ):
+            out = cleaner.clean_html(html)
+            self.assertNotIn('onerror', out, html)
+            self.assertNotIn('<!--', out, html)
+
+        # In XML-parsed XHTML, <!-->...--> and <!--->...--> are valid XML
+        # comments that HTML5 immediately terminates as abrupt empty comments.
+        for body in (
+            '><img src=x onerror=alert(1)>',
+            '-><img src=x onerror=alert(1)>',
+            '!><img src=x onerror=alert(1)>',
+            '-!><img src=x onerror=alert(1)>',
+        ):
+            xml = f'<div {self.XHTML_NS}><!--{body}--></div>'
+            out = self._clean_xhtml(xml, comments=False)
+            self.assertNotIn('onerror', out, body)
+            self.assertNotIn('<!--', out, body)
+
+        # Programmatic/older-libxml2 comments containing --!> or --> are also
+        # dropped by the helper check.
+        from lxml_html_clean.clean import _comment_has_unsafe_delimiter
+        for text in ('a --!> b', 'a --> b', 'a--!', '---!>x', '--->x'):
+            self.assertTrue(_comment_has_unsafe_delimiter(text), text)
+        for text in ('', ' normal ', '--- header ---', '----', ' a -> b ', ' ! notice '):
+            self.assertFalse(_comment_has_unsafe_delimiter(text), text)
+
     def test_srcdoc_removed_with_safe_attrs_only_false(self):
         # srcdoc is a whole HTML document rendered in the frame and wins
         # over src, so a whitelisted src does not make it safe.
@@ -1201,3 +1292,36 @@ class CleanerTest(unittest.TestCase):
         from lxml_html_clean.clean import _has_javascript_scheme
         self.assertTrue(_has_javascript_scheme('data:image/svg+xml;base64,PHN2Zz4='))
         self.assertFalse(_has_javascript_scheme('data:image/png;base64,AAAA'))
+
+    def test_autolink_many_links_not_quadratic(self):
+        # _link_text() re-searched and re-sliced the remaining text for every
+        # link, so autolinking a text with many links was quadratic
+        # (GHSA-v93c-8m8x-93pv).
+        from lxml_html_clean import autolink_html
+        html = '<p>%s</p>' % ' '.join('http://a%d.test/' % i for i in range(20000))
+        start = time.time()
+        result = autolink_html(html)
+        self.assertLess(time.time() - start, 2.0, 'autolink is quadratic')
+        self.assertEqual(result.count('<a href='), 20000)
+
+    def test_autolink_avoided_hosts_not_rescanned(self):
+        # Matches skipped because of avoid_hosts must not be searched again
+        # each time a link from another regex is found before them.
+        from lxml_html_clean import autolink_html
+        html = '<p>%s http://real.test/</p>' % ' '.join(
+            'http://localhost/ mailto:a@b.cd' for _ in range(5000))
+        start = time.time()
+        result = autolink_html(html)
+        self.assertLess(time.time() - start, 2.0, 'autolink rescans avoided hosts')
+        self.assertEqual(result.count('<a href="mailto:a@b.cd">'), 5000)
+        self.assertIn('<a href="http://real.test/">', result)
+        self.assertNotIn('<a href="http://localhost/">', result)
+
+    def test_autolink_output(self):
+        from lxml_html_clean import autolink_html
+        self.assertEqual(
+            autolink_html('<p>see http://localhost/ and mailto:a@b.cd, then http://x.test/p. '
+                          'and http://example.com/ or http://y.test/</p>'),
+            '<p>see http://localhost/ and <a href="mailto:a@b.cd">a@b.cd</a>, then '
+            '<a href="http://x.test/p">http://x.test/p</a>. and http://example.com/ or '
+            '<a href="http://y.test/">http://y.test/</a></p>')

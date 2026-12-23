@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pydantic-ai-slim
-Version: 2.83.0
+Version: 2.84.0
 Summary: AI Agent Framework, the Pydantic way, slim package
 Project-URL: Homepage, https://github.com/pydantic/pydantic-ai/tree/main/pydantic_ai_slim
 Project-URL: Source, https://github.com/pydantic/pydantic-ai/tree/main/pydantic_ai_slim
@@ -35,7 +35,7 @@ Requires-Dist: griffelib>=2.0
 Requires-Dist: httpx2>=2.7
 Requires-Dist: idna>=3.0
 Requires-Dist: opentelemetry-api>=1.28.0
-Requires-Dist: pydantic-graph==2.83.0
+Requires-Dist: pydantic-graph==2.84.0
 Requires-Dist: pydantic>=2.12
 Requires-Dist: truststore>=0.10.5; sys_platform != 'emscripten'
 Requires-Dist: typing-inspection>=0.4.0
@@ -76,9 +76,11 @@ Requires-Dist: openai<4,>=3.70.0; extra == 'elevenlabs-realtime'
 Requires-Dist: tiktoken>=0.12.0; extra == 'elevenlabs-realtime'
 Requires-Dist: websockets>=14.0; extra == 'elevenlabs-realtime'
 Provides-Extra: evals
-Requires-Dist: pydantic-evals==2.83.0; extra == 'evals'
+Requires-Dist: pydantic-evals==2.84.0; extra == 'evals'
 Provides-Extra: exa
 Requires-Dist: exa-py>=2.0.0; extra == 'exa'
+Provides-Extra: fishaudio-agents-realtime
+Requires-Dist: livekit<2,>=1.2.0; extra == 'fishaudio-agents-realtime'
 Provides-Extra: google
 Requires-Dist: google-genai<4,>=2.34.0; extra == 'google'
 Provides-Extra: google-realtime
@@ -97,10 +99,10 @@ Provides-Extra: logfire
 Requires-Dist: logfire[httpx]>=4.39.0; extra == 'logfire'
 Requires-Dist: opentelemetry-instrumentation-httpx>=0.65b0; extra == 'logfire'
 Provides-Extra: mcp
-Requires-Dist: fastmcp-slim[client]<4.2.6,>=3.3.0; extra == 'mcp'
+Requires-Dist: fastmcp-slim[client]!=4.2.6,!=4.2.7,!=4.2.8,!=4.2.9,<5,>=3.3.0; extra == 'mcp'
 Provides-Extra: mcp-tasks
-Requires-Dist: fastmcp-slim[client]<4.2.6,>=4.0.0; extra == 'mcp-tasks'
-Requires-Dist: fastmcp-tasks<4.2.6,>=4.0.0; extra == 'mcp-tasks'
+Requires-Dist: fastmcp-slim[client]!=4.2.6,!=4.2.7,!=4.2.8,!=4.2.9,<5,>=4.0.0; extra == 'mcp-tasks'
+Requires-Dist: fastmcp-tasks!=4.2.6,!=4.2.7,!=4.2.8,!=4.2.9,<5,>=4.0.0; extra == 'mcp-tasks'
 Provides-Extra: mistral
 Requires-Dist: mistralai<4,>=3.1.0; extra == 'mistral'
 Provides-Extra: openai

@@ -17,12 +17,13 @@ from tests.conftest import assert_output
 from tests.main.conftest import (
     JSON_DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     _generated_model,
     _model_json_validator,
     assert_generated_model_json_validation,
     run_generate_and_assert,
     run_generate_file_and_assert,
-    run_main_and_assert,
+    run_main_case,
 )
 
 if TYPE_CHECKING:
@@ -64,25 +65,16 @@ def test_numeric_constraint_precision(
             "formatters": [Formatter.BUILTIN],
         }
         run_generate_and_assert(
-            input_=json.loads(input_path.read_text(encoding="utf-8")),
-            assert_input_unchanged=True,
-            **options,
+            json.loads(input_path.read_text(encoding="utf-8")), assert_input_unchanged=True, **options
         )
-        run_generate_file_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            name="file",
-            **options,
-        )
+        run_generate_file_and_assert(input_path, output_file, name="file", **options)
     else:
-        run_main_and_assert(
-            input_path=input_path,
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=[
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
+        run_main_case(
+            output_file,
+            input_path,
+            "jsonschema",
+            [
+                *NO_TS_BUILTIN_ARGS,
                 *(["--field-constraints"] if field_constraints else []),
                 *(["--strict-types", "int"] if strict else []),
             ],
@@ -96,8 +88,7 @@ def test_numeric_constraint_precision(
     for name, payload in payloads.items():
         assert_generated_model_json_validation(
             output_file,
-            module_name="numeric_constraint_precision",
-            model_name="NumericConstraints",
+            "NumericConstraints",
             valid_json=json.dumps(valid_payload),
             invalid_json=json.dumps({**valid_payload, name: payload["invalid"]}),
             expected_error_type=payload["error_type"],
@@ -124,7 +115,7 @@ def test_numeric_constraint_serialization(fixture: str, serialization: str, cons
             serialized = json.loads(parsed.model_dump_json(exclude_unset=True, by_alias=True))
         schema["properties"][name] = serialized if constraint_model == "schema" else {**value, **serialized}
     run_generate_and_assert(
-        input_=schema,
+        schema,
         assert_input_unchanged=True,
         input_file_type=InputFileType.JsonSchema,
         field_constraints=True,
@@ -143,12 +134,7 @@ def test_numeric_constraint_serialization(fixture: str, serialization: str, cons
     ],
 )
 def test_number_bounds_beyond_float_range(output_file: Path, extra_args: tuple[str, ...]) -> None:
-    run_main_and_assert(
-        input_path=BEYOND_FLOAT_RANGE,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", *extra_args],
-    )
+    run_main_case(output_file, BEYOND_FLOAT_RANGE, "jsonschema", [*NO_TS_BUILTIN_ARGS, *extra_args])
     payloads = json.loads(BEYOND_FLOAT_RANGE_PAYLOADS.read_text(encoding="utf-8"))
     documents = [
         *payloads["valid"],
@@ -184,11 +170,11 @@ def test_non_finite_multiple_of_left_out_accepts_non_multiples(
     without it and accepts numbers that are no multiples, such as 1.5, which the schema rejects. A ``Decimal`` from
     ``--use-decimal-for-multiple-of`` keeps 10**400 and rejects 1.5.
     """
-    run_main_and_assert(
-        input_path=NON_FINITE_MULTIPLE_OF,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", *extra_args],
+    run_main_case(
+        output_file,
+        NON_FINITE_MULTIPLE_OF,
+        "jsonschema",
+        [*NO_TS_BUILTIN_ARGS, *extra_args],
     )
     assert_output(
         "".join(
@@ -226,11 +212,11 @@ def test_integer_constraints_past_float_precision_stay_exact(output_file: Path, 
     documents are validated as Python values, since the JSON parser of the oldest supported Pydantic refuses integers
     beyond 64 bits.
     """
-    run_main_and_assert(
-        input_path=EXACT_INTEGER_CONSTRAINTS,
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--disable-timestamp", "--formatters", "builtin", "--filter-literal-values", *extra_args],
+    run_main_case(
+        output_file,
+        EXACT_INTEGER_CONSTRAINTS,
+        "jsonschema",
+        [*NO_TS_BUILTIN_ARGS, "--filter-literal-values", *extra_args],
     )
     payloads = json.loads(EXACT_INTEGER_CONSTRAINTS_PAYLOADS.read_text(encoding="utf-8"))
     documents = [

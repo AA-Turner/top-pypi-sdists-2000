@@ -50,16 +50,20 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     import tempfile
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 from tests.capabilities import needs
 from tests.main.conftest import (
+    BUILTIN_ARGS,
     DATA_PATH,
     JSON_SCHEMA_DATA_PATH,
+    NO_TS_BUILTIN_ARGS,
     OPEN_API_DATA_PATH,
+    PYDANTIC_V2_ARGS,
     TIMESTAMP,
     _assert_captured_output,
     _assert_file_does_not_exist,
     run_main_and_assert,
+    run_main_case,
     run_main_url_and_assert,
     run_main_with_args,
 )
@@ -87,6 +91,44 @@ GENERATE_PROMPT_JSON_SCHEMA_ARGS = ["--output-format-json-schema", "generate-pro
 
 OUTPUT_FILE_PLACEHOLDER = "<OUTPUT_FILE>"
 OUTPUT_DIR_PLACEHOLDER = "<OUTPUT_DIR>"
+
+
+def _run_stdout(
+    args: Sequence[str],
+    capsys: pytest.CaptureFixture[str],
+    *,
+    assert_no_stderr: bool = False,
+    stdout_suffix: str = ".txt",
+    use_builtin_default_formatter: bool = True,
+) -> Exit:
+    __tracebackhide__ = True
+    return run_main_with_args(
+        args,
+        capsys=capsys,
+        derived_stdout=True,
+        assert_no_stderr=assert_no_stderr,
+        stdout_suffix=stdout_suffix,
+        use_builtin_default_formatter=use_builtin_default_formatter,
+    )
+
+
+def _run_error(
+    args: Sequence[str],
+    capsys: pytest.CaptureFixture[str],
+    expected_stderr_contains: str,
+    *,
+    derived_stdout: bool = False,
+    stdout_suffix: str = ".txt",
+) -> Exit:
+    __tracebackhide__ = True
+    return run_main_with_args(
+        args,
+        expected_exit=Exit.ERROR,
+        capsys=capsys,
+        expected_stderr_contains=expected_stderr_contains,
+        derived_stdout=derived_stdout,
+        stdout_suffix=stdout_suffix,
+    )
 
 
 def _normalize_generation_json_output_path(output: str, output_path: Path, placeholder: str) -> str:
@@ -150,11 +192,7 @@ def jobs_project(tmp_path: Path) -> dict[str, Path]:
 
 @freeze_time("2019-07-26")
 def test_main(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "api.yaml",
-        output_path=output_file,
-        input_file_type=None,
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "api.yaml", None)
 
 
 @freeze_time("2019-07-26")
@@ -170,33 +208,18 @@ def test_main_base_class(output_file: Path, tmp_path: Path) -> None:
 
 @freeze_time("2019-07-26")
 def test_target_python_version(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "api.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--target-python-version", f"3.{MIN_VERSION}"],
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "api.yaml", None, ["--target-python-version", f"3.{MIN_VERSION}"])
 
 
 def test_main_modular(output_dir: Path) -> None:
     with freeze_time(TIMESTAMP):
-        run_main_and_assert(
-            input_path=OPEN_API_DATA_PATH / "modular.yaml",
-            output_path=output_dir,
-            extra_args=["--fail-on-multi-module-stdout"],
-        )
+        run_main_case(output_dir, OPEN_API_DATA_PATH / "modular.yaml", None, ["--fail-on-multi-module-stdout"])
 
 
 @pytest.mark.isolate_builtin_formatter_config
 @freeze_time(TIMESTAMP)
 def test_main_modular_no_file(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
-        ["--input", str(OPEN_API_DATA_PATH / "modular.yaml")],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
-        stdout_suffix=".py",
-    )
+    _run_stdout(["--input", str(OPEN_API_DATA_PATH / "modular.yaml")], capsys, stdout_suffix=".py")
 
 
 @pytest.mark.parametrize(
@@ -241,7 +264,7 @@ def test_fail_on_multi_module_stdout_single_file(capsys: pytest.CaptureFixture[s
     The `--fail-on-multi-module-stdout` flag detects modular results while preserving
     the legacy default, single-module output, JSON output, and file output.
     """
-    run_main_with_args(
+    _run_stdout(
         [
             "--input",
             str(JSON_SCHEMA_DATA_PATH / "person.json"),
@@ -250,9 +273,7 @@ def test_fail_on_multi_module_stdout_single_file(capsys: pytest.CaptureFixture[s
             "--fail-on-multi-module-stdout",
             "--disable-timestamp",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         stdout_suffix=".py",
         assert_no_stderr=True,
     )
@@ -261,7 +282,7 @@ def test_fail_on_multi_module_stdout_single_file(capsys: pytest.CaptureFixture[s
 @pytest.mark.isolate_builtin_formatter_config
 @freeze_time(TIMESTAMP)
 def test_main_modular_json_no_file(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--input",
             str(OPEN_API_DATA_PATH / "modular.yaml"),
@@ -272,9 +293,7 @@ def test_main_modular_json_no_file(capsys: pytest.CaptureFixture[str]) -> None:
             "--disable-timestamp",
             "--fail-on-multi-module-stdout",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
@@ -288,11 +307,7 @@ def test_single_module_mapping_text_stdout(capsys: pytest.CaptureFixture[str]) -
 
 
 def test_main_modular_filename(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "modular.yaml",
-        output_path=output_file,
-        expected_exit=Exit.ERROR,
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "modular.yaml", expected_exit=Exit.ERROR)
 
 
 @pytest.mark.isolate_builtin_formatter_config
@@ -374,11 +389,7 @@ input-file-type = "jsonschema"
         f.write(input_data)
 
     output_file: Path = tmp_path / "output.py"
-    run_main_and_assert(
-        input_path=input_file,
-        output_path=output_file,
-        extra_args=["--disable-timestamp"],
-    )
+    run_main_case(output_file, input_file, None, ["--disable-timestamp"])
 
 
 @freeze_time("2019-07-26")
@@ -391,11 +402,7 @@ strict-types = ["str"]
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=(OPEN_API_DATA_PATH / "api.yaml").resolve(),
-            output_path=output_file.resolve(),
-            input_file_type=None,
-        )
+        run_main_case(output_file.resolve(), (OPEN_API_DATA_PATH / "api.yaml").resolve(), None)
 
 
 @pytest.mark.cli_doc(
@@ -430,12 +437,7 @@ def test_main_use_schema_description(output_file: Path) -> None:
     response, `default` only when no other success response is declared. With `--client-tools`, the JSON schema of each
     tool argument takes its parameter's description too, which `--untrusted-input` leaves out.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-schema-description"],
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml", None, ["--use-schema-description"])
 
 
 @freeze_time("2019-07-26")
@@ -446,11 +448,11 @@ def test_main_docstring_special_chars(output_file: Path) -> None:
     to prevent Python syntax errors and type checker warnings. See GitHub
     issue #1808.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "docstring_special_chars.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-schema-description", "--use-field-description"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "docstring_special_chars.yaml",
+        None,
+        ["--use-schema-description", "--use-field-description"],
     )
 
 
@@ -474,12 +476,7 @@ def test_main_use_field_description(output_file: Path) -> None:
     schema fields as the `description` parameter in Pydantic Field(). This
     provides documentation that is accessible via model schema and OpenAPI docs.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-field-description"],
-    )
+    run_main_case(output_file, OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml", None, ["--use-field-description"])
 
 
 @pytest.mark.cli_doc(
@@ -502,11 +499,8 @@ def test_main_use_inline_field_description(output_file: Path) -> None:
     schema fields as inline comments after each field definition. This provides
     documentation without using Field() wrappers.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-inline-field-description"],
+    run_main_case(
+        output_file, OPEN_API_DATA_PATH / "api_multiline_docstrings.yaml", None, ["--use-inline-field-description"]
     )
 
 
@@ -530,21 +524,16 @@ def test_main_use_field_description_example(output_file: Path) -> None:
     property from schema fields as docstrings. This provides documentation that
     is visible in IDE intellisense.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "extras.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-field-description-example"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "extras.json", None, ["--use-field-description-example"])
 
 
 @freeze_time("2022-11-11")
 def test_main_use_field_description_example_dataclass(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "single_line_description_with_example.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-field-description-example", "--output-model-type", "dataclasses.dataclass"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "single_line_description_with_example.json",
+        None,
+        ["--use-field-description-example", "--output-model-type", "dataclasses.dataclass"],
     )
 
 
@@ -566,11 +555,11 @@ def test_main_use_field_description_with_example(output_file: Path) -> None:
     When both `--use-field-description` and `--use-field-description-example` are used,
     the docstring includes both the description and example(s).
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "extras.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-field-description", "--use-field-description-example"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "extras.json",
+        None,
+        ["--use-field-description", "--use-field-description-example"],
     )
 
 
@@ -592,11 +581,11 @@ def test_main_use_inline_field_description_with_example(output_file: Path) -> No
     When both `--use-inline-field-description` and `--use-field-description-example` are used,
     multi-line descriptions and examples are included in the docstring.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "multiline_description_with_example.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-inline-field-description", "--use-field-description-example"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "multiline_description_with_example.json",
+        None,
+        ["--use-inline-field-description", "--use-field-description-example"],
     )
 
 
@@ -607,11 +596,11 @@ def test_main_use_inline_field_description_example_only(output_file: Path) -> No
     When both flags are used with a single-line description, only the example
     appears in the docstring (the single-line description stays in Field()).
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "single_line_description_with_example.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-inline-field-description", "--use-field-description-example"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "single_line_description_with_example.json",
+        None,
+        ["--use-inline-field-description", "--use-field-description-example"],
     )
 
 
@@ -621,11 +610,8 @@ def test_main_use_field_description_example_multiple(output_file: Path) -> None:
 
     When a field has multiple examples, they are formatted as a bulleted list.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "multiple_examples.json",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=["--use-field-description-example"],
+    run_main_case(
+        output_file, JSON_SCHEMA_DATA_PATH / "multiple_examples.json", None, ["--use-field-description-example"]
     )
 
 
@@ -652,16 +638,11 @@ components:
     input_file.write_text(input_data, encoding="utf_8")
 
     output_file: Path = tmp_path / "output.py"
-    run_main_and_assert(
-        input_path=input_file,
-        output_path=output_file,
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--capitalise-enum-members",
-            "--snake-case-field",
-        ],
+    run_main_case(
+        output_file,
+        input_file,
+        None,
+        [*PYDANTIC_V2_ARGS, "--disable-timestamp", "--capitalise-enum-members", "--snake-case-field"],
     )
 
 
@@ -688,12 +669,12 @@ components:
     input_file.write_text(input_data, encoding="utf_8")
 
     output_file: Path = tmp_path / "output.py"
-    run_main_and_assert(
-        input_path=input_file,
-        output_path=output_file,
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
+    run_main_case(
+        output_file,
+        input_file,
+        None,
+        [
+            *PYDANTIC_V2_ARGS,
             "--disable-timestamp",
             "--capitalise-enum-members",
             "--snake-case-field",
@@ -704,59 +685,39 @@ components:
 
 def test_capitalise_enum_members_builtin_conflict(output_file: Path) -> None:
     """Test capitalise-enum-members does not add underscore to builtin names (#2970)."""
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--capitalise-enum-members",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--disable-timestamp", "--capitalise-enum-members"],
     )
 
 
 def test_capitalise_enum_members_and_use_subclass_enum_builtin_conflict(output_file: Path) -> None:
     """Test capitalise-enum-members + use-subclass-enum with builtin names (#2970)."""
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--capitalise-enum-members",
-            "--use-subclass-enum",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--disable-timestamp", "--capitalise-enum-members", "--use-subclass-enum"],
     )
 
 
 def test_use_subclass_enum_builtin_conflict_no_capitalise(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-            "--use-subclass-enum",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--disable-timestamp", "--use-subclass-enum"],
     )
 
 
 def test_no_subclass_enum_no_capitalise_builtin_names(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--disable-timestamp",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "enum_builtin_conflict_two.json",
+        "jsonschema",
+        [*PYDANTIC_V2_ARGS, "--disable-timestamp"],
     )
 
 
@@ -777,7 +738,7 @@ def test_generate_pyproject_config_basic(capsys: pytest.CaptureFixture[str]) -> 
     snippet based on the provided CLI arguments. This is useful for converting
     a working CLI command into a reusable configuration file.
     """
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
@@ -785,44 +746,36 @@ def test_generate_pyproject_config_basic(capsys: pytest.CaptureFixture[str]) -> 
             "--output",
             "model.py",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_pyproject_config_with_boolean_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--snake-case-field",
             "--use-annotated",
             "--collapse-root-models",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_pyproject_config_with_list_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--strict-types",
             "str",
             "int",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_pyproject_config_with_float_option(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
-        ["--generate-pyproject-config", "--http-timeout", "1.5"],
-        capsys=capsys,
-        derived_stdout=True,
-        assert_no_stderr=True,
-    )
+    _run_stdout(["--generate-pyproject-config", "--http-timeout", "1.5"], capsys, assert_no_stderr=True)
 
 
 def test_generate_pyproject_config_float_round_trip(tmp_path: Path, output_file: Path) -> None:
@@ -862,17 +815,17 @@ def test_pyproject_delimited_list_options_accept_toml_lists(tmp_path: Path, outp
         encoding="utf-8",
     )
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=JSON_SCHEMA_DATA_PATH / "person.json",
-            output_path=output_file,
-            input_file_type="jsonschema",
-            extra_args=["--disable-timestamp"],
+        run_main_case(
+            output_file,
+            JSON_SCHEMA_DATA_PATH / "person.json",
+            "jsonschema",
+            ["--disable-timestamp"],
             skip_code_validation=True,
         )
 
 
 def test_generate_pyproject_config_with_multiple_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
@@ -888,20 +841,18 @@ def test_generate_pyproject_config_with_multiple_options(capsys: pytest.CaptureF
             "str",
             "bytes",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_pyproject_config_excludes_meta_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
             "schema.yaml",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
@@ -921,11 +872,11 @@ def test_generated_config_leaves_out_the_option_only_the_command_line_reads(
         '[tool.datamodel-codegen]\ninput = "m.json"\nfail-on-multi-module-stdout = true\n', encoding="utf-8"
     )
     with chdir(tmp_path):
-        run_main_with_args(command_args, capsys=capsys, derived_stdout=True)
+        _run_stdout(command_args, capsys)
 
 
 def test_generate_pyproject_config_with_enum_option(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
@@ -933,13 +884,12 @@ def test_generate_pyproject_config_with_enum_option(capsys: pytest.CaptureFixtur
             "--read-only-write-only-model-type",
             "all",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_pyproject_config_escapes_toml_strings(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
@@ -950,8 +900,7 @@ def test_generate_pyproject_config_escapes_toml_strings(capsys: pytest.CaptureFi
             'Authorization: Bearer "abc"',
             "X-Path: C:\\tmp",
         ],
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
@@ -984,7 +933,7 @@ output = "model.py"
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_with_boolean_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -997,7 +946,7 @@ collapse-root-models = true
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_with_list_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1008,7 +957,7 @@ strict-types = ["str", "int"]
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_writes_an_empty_list_as_the_option_off(
@@ -1023,7 +972,7 @@ strict-types = []
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_writes_an_empty_formatters_list_as_no_formatters(
@@ -1044,13 +993,13 @@ formatters = []
         run_main_with_args(["--generate-cli-command"])
         assert_output(command := capsys.readouterr().out)
         pyproject_toml.unlink()
-        run_main_with_args(shlex.split(command)[1:], capsys=capsys, derived_stdout=True)
+        _run_stdout(shlex.split(command)[1:], capsys)
 
 
 def test_generate_pyproject_config_writes_no_formatters_as_an_empty_formatters_list(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_main_with_args(["--generate-pyproject-config", "--no-formatters"], capsys=capsys, derived_stdout=True)
+    _run_stdout(["--generate-pyproject-config", "--no-formatters"], capsys)
 
 
 def test_generate_cli_command_with_multiple_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1066,7 +1015,7 @@ strict-types = ["str", "bytes"]
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_no_config(tmp_path: Path) -> None:
@@ -1086,7 +1035,7 @@ use-specialized-enum = false
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_with_spaces_in_values(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1099,7 +1048,7 @@ http-headers = ["Authorization: Bearer token", "X-Custom: value"]
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_with_false_boolean(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1111,7 +1060,7 @@ snake-case-field = false
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_with_false_boolean_optional_actions(
@@ -1120,7 +1069,7 @@ def test_generate_cli_command_with_false_boolean_optional_actions(
     shutil.copy(FALSE_BOOLEAN_OPTIONAL_ACTIONS_PYPROJECT, tmp_path / "pyproject.toml")
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_json_with_false_boolean_optional_actions(
@@ -1129,12 +1078,7 @@ def test_generate_cli_command_json_with_false_boolean_optional_actions(
     shutil.copy(FALSE_BOOLEAN_OPTIONAL_ACTIONS_PYPROJECT, tmp_path / "pyproject.toml")
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--generate-cli-command", "--output-format", "json"],
-            capsys=capsys,
-            derived_stdout=True,
-            assert_no_stderr=True,
-        )
+        _run_stdout(["--generate-cli-command", "--output-format", "json"], capsys, assert_no_stderr=True)
 
 
 @pytest.mark.parametrize(
@@ -1189,7 +1133,7 @@ external-ref-mapping = {"../common/a b.yaml" = "pkg.models", "$HOME/other.yaml" 
     (tmp_path / "pyproject.toml").write_text(pyproject_toml, encoding="utf-8")
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_skips_empty_external_ref_mapping(
@@ -1203,7 +1147,7 @@ external-ref-mapping = {}
     (tmp_path / "pyproject.toml").write_text(pyproject_toml, encoding="utf-8")
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 def test_generate_cli_command_reconstructs_mapping_options(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1324,7 +1268,7 @@ disable-warnings = true
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--generate-cli-command"], capsys)
 
 
 @freeze_time("2019-07-26")
@@ -1354,11 +1298,7 @@ snake-case-field = true
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 def test_pyproject_profile_not_found(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1407,12 +1347,7 @@ def test_invalid_pyproject_toml_is_a_configuration_error(
     )
 
     with chdir(tmp_path / project_dir):
-        run_main_with_args(
-            args,
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="pyproject.toml: Illegal character '\\n' (at line 2, column 21)",
-        )
+        _run_error(args, capsys, "pyproject.toml: Illegal character '\\n' (at line 2, column 21)")
 
     _assert_file_does_not_exist(tmp_path / "model.py")
 
@@ -1440,11 +1375,7 @@ enable-version-header = true
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--ignore-pyproject", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--ignore-pyproject", "--disable-timestamp"])
 
 
 def test_pyproject_profile_rejects_non_table_profiles(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1456,11 +1387,10 @@ def test_pyproject_profile_rejects_non_table_profiles(tmp_path: Path, capsys: py
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             ["--input", str(input_file), "--output", str(output_file), "--profile", "api"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="profiles] must be a table",
+            capsys,
+            "profiles] must be a table",
         )
 
     _assert_file_does_not_exist(output_file)
@@ -1577,11 +1507,7 @@ strict-types = ["bytes"]
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 def test_generate_cli_command_with_profile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1597,12 +1523,12 @@ target-python-version = "3.11"
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(["--profile", "api", "--generate-cli-command"], capsys=capsys, derived_stdout=True)
+        _run_stdout(["--profile", "api", "--generate-cli-command"], capsys)
 
 
 def test_pyproject_job_runs_selected_profile(jobs_project: dict[str, Path], tmp_path: Path) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--job", "strict", "--formatters", "builtin"])
+        run_main_with_args(["--job", "strict", *BUILTIN_ARGS])
 
     _assert_file_does_not_exist(jobs_project["plain"])
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), suffix=".py")
@@ -1610,7 +1536,7 @@ def test_pyproject_job_runs_selected_profile(jobs_project: dict[str, Path], tmp_
 
 def test_pyproject_jobs_run_in_toml_declaration_order(jobs_project: dict[str, Path], tmp_path: Path) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--job", "strict", "--job", "plain", "--output-format", "json", "--formatters", "builtin"])
+        run_main_with_args(["--job", "strict", "--job", "plain", "--output-format", "json", *BUILTIN_ARGS])
 
     assert_output(jobs_project["plain"].read_text(encoding="utf-8"), name="plain", suffix=".py")
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), name="strict", suffix=".py")
@@ -1618,7 +1544,7 @@ def test_pyproject_jobs_run_in_toml_declaration_order(jobs_project: dict[str, Pa
 
 def test_pyproject_all_jobs_runs_every_job(jobs_project: dict[str, Path], tmp_path: Path) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert_output(jobs_project["plain"].read_text(encoding="utf-8"), name="plain", suffix=".py")
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), name="strict", suffix=".py")
@@ -1641,17 +1567,17 @@ def test_pyproject_job_command_header_uses_batch_invocation(jobs_project: dict[s
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--job", "strict", "--formatters", "builtin"])
+        run_main_with_args(["--job", "strict", *BUILTIN_ARGS])
 
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), suffix=".py")
 
 
 def test_pyproject_jobs_check_does_not_write_output(jobs_project: dict[str, Path], tmp_path: Path) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
-        run_main_with_args(["--all-jobs", "--check", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
+        run_main_with_args(["--all-jobs", "--check", *BUILTIN_ARGS])
         jobs_project["strict"].write_text("stale\n", encoding="utf-8")
-        run_main_with_args(["--all-jobs", "--check", "--formatters", "builtin"], expected_exit=Exit.DIFF)
+        run_main_with_args(["--all-jobs", "--check", *BUILTIN_ARGS], expected_exit=Exit.DIFF)
 
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), suffix=".py")
 
@@ -1659,7 +1585,7 @@ def test_pyproject_jobs_check_does_not_write_output(jobs_project: dict[str, Path
 @pytest.mark.usefixtures("jobs_project")
 def test_pyproject_jobs_json_is_one_ordered_payload(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--job", "strict", "--job", "plain", "--output-format", "json", "--formatters", "builtin"])
+        run_main_with_args(["--job", "strict", "--job", "plain", "--output-format", "json", *BUILTIN_ARGS])
 
     output = capsys.readouterr().out
     payload = json.loads(output)
@@ -1695,11 +1621,9 @@ def test_pyproject_jobs_json_reports_check_results(
     jobs_project: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
         jobs_project["strict"].write_text("stale\n", encoding="utf-8")
-        run_main_with_args(
-            ["--all-jobs", "--check", "--output-format", "json", "--formatters", "builtin"], expected_exit=Exit.DIFF
-        )
+        run_main_with_args(["--all-jobs", "--check", "--output-format", "json", *BUILTIN_ARGS], expected_exit=Exit.DIFF)
 
     assert_output(_batch_json_summary(capsys.readouterr().out))
 
@@ -1723,13 +1647,12 @@ def test_pyproject_jobs_json_rejects_invalid_inner_payload_without_stdout(
     monkeypatch.setattr(main_module, "_generation_output_json", lambda *_args, **_kwargs: payload)
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             ["--all-jobs", "--output-format", "json", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
+            capsys,
+            error,
             derived_stdout=True,
             stdout_suffix=".py",
-            expected_stderr_contains=error,
         )
 
     _assert_file_does_not_exist(jobs_project["plain"])
@@ -1746,13 +1669,12 @@ def test_pyproject_jobs_json_publish_failure_has_no_batch_payload(
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             ["--all-jobs", "--output-format", "json", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
+            capsys,
+            "could not publish batch output",
             derived_stdout=True,
             stdout_suffix=".py",
-            expected_stderr_contains="could not publish batch output",
         )
 
     _assert_file_does_not_exist(jobs_project["plain"])
@@ -1769,13 +1691,12 @@ def test_pyproject_jobs_json_spool_failure_has_no_batch_payload(
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             ["--all-jobs", "--output-format", "json", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
+            capsys,
+            "could not spool batch JSON output",
             derived_stdout=True,
             stdout_suffix=".py",
-            expected_stderr_contains="could not spool batch JSON output",
         )
 
     _assert_file_does_not_exist(jobs_project["plain"])
@@ -1794,7 +1715,7 @@ def test_pyproject_jobs_reject_cli_command_only_modes(
     jobs_project: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str], args: list[str], message: str
 ) -> None:
     with chdir(tmp_path):
-        run_main_with_args(args, expected_exit=Exit.ERROR, capsys=capsys, expected_stderr_contains=message)
+        _run_error(args, capsys, message)
 
     _assert_file_does_not_exist(jobs_project["plain"])
     _assert_file_does_not_exist(jobs_project["strict"])
@@ -1843,13 +1764,12 @@ emit-model-metadata = "{metadata_paths[1].as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             [*selection, *cli_diff, "--output-format", "json", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
+            capsys,
+            "--diff-against cannot be used with --job or --all-jobs",
             derived_stdout=True,
             stdout_suffix=".py",
-            expected_stderr_contains="--diff-against cannot be used with --job or --all-jobs",
         )
 
     for path in (*output_paths, *metadata_paths):
@@ -1882,8 +1802,7 @@ output = "{output_path.as_posix()}"
         run_main_with_args([
             "--job",
             "api",
-            "--formatters",
-            "builtin",
+            *BUILTIN_ARGS,
             "--custom-formatters",
             "tests.data.python.custom_formatters.add_license",
             "--custom-formatters-kwargs",
@@ -1965,9 +1884,11 @@ def test_custom_formatter_check_of_an_output_in_a_missing_directory(
             [
                 *("--input", str(JSON_SCHEMA_DATA_PATH / "person.json"), "--input-file-type", "jsonschema"),
                 *("--output", str(tmp_path / "generated" / "missing" / "models.py")),
-                *("--disable-timestamp", "--formatters", "builtin"),
-                *("--custom-formatters", "tests.data.python.custom_formatters.add_license"),
-                *("--custom-formatters-kwargs", '{"license_file": "license.txt"}'),
+                *NO_TS_BUILTIN_ARGS,
+                "--custom-formatters",
+                "tests.data.python.custom_formatters.add_license",
+                "--custom-formatters-kwargs",
+                '{"license_file": "license.txt"}',
                 *mode,
             ],
             expected_exit=expected_exit,
@@ -1993,7 +1914,7 @@ def test_pyproject_jobs_reject_incompatible_watch_modes(
     message: str,
 ) -> None:
     with chdir(tmp_path):
-        run_main_with_args(args, expected_exit=Exit.ERROR, capsys=capsys, expected_stderr_contains=message)
+        _run_error(args, capsys, message)
 
     _assert_file_does_not_exist(jobs_project["plain"])
     _assert_file_does_not_exist(jobs_project["strict"])
@@ -2013,12 +1934,7 @@ def test_pyproject_jobs_report_batch_watch_startup_error(
 
     monkeypatch.setattr(watch, "watch_and_regenerate", fail_watch)
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--watch", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="batch watcher startup failed",
-        )
+        _run_error(["--all-jobs", "--watch", "--formatters", "builtin"], capsys, "batch watcher startup failed")
 
     assert_output(jobs_project["plain"].read_text(encoding="utf-8"), name="plain", suffix=".py")
     assert_output(jobs_project["strict"].read_text(encoding="utf-8"), name="strict", suffix=".py")
@@ -2187,12 +2103,7 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--job", "api"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="jobs must generate code",
-        )
+        _run_error(["--job", "api"], capsys, "jobs must generate code")
 
     _assert_file_does_not_exist(output_path)
 
@@ -2228,7 +2139,7 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--job", "api", "--formatters", "builtin"])
+        run_main_with_args(["--job", "api", *BUILTIN_ARGS])
 
     assert_output(output_path.read_text(encoding="utf-8"), suffix=".py")
 
@@ -2250,12 +2161,7 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--job", "api"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="only supports an 'input' file",
-        )
+        _run_error(["--job", "api"], capsys, "only supports an 'input' file")
 
     _assert_file_does_not_exist(output_path)
 
@@ -2327,12 +2233,7 @@ def test_pyproject_jobs_json_handles_unsupported_inner_payload(
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--job", "plain", "--output-format", "json", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains=context,
-        )
+        _run_error(["--job", "plain", "--output-format", "json", "--formatters", "builtin"], capsys, context)
 
 
 @pytest.mark.parametrize(
@@ -2348,7 +2249,7 @@ def test_pyproject_jobs_reject_job_specific_cli_options(
     jobs_project: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str], args: list[str], message: str
 ) -> None:
     with chdir(tmp_path):
-        run_main_with_args(args, expected_exit=Exit.ERROR, capsys=capsys, expected_stderr_contains=message)
+        _run_error(args, capsys, message)
 
     _assert_file_does_not_exist(jobs_project["plain"])
     _assert_file_does_not_exist(jobs_project["strict"])
@@ -2376,12 +2277,7 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="overlapping output paths",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "overlapping output paths")
 
     _assert_file_does_not_exist(output_path)
 
@@ -2422,12 +2318,7 @@ output = "{reader_output.as_posix()}"
     (tmp_path / "pyproject.toml").write_text(pyproject, encoding="utf-8")
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="overlaps input for job",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "overlaps input for job")
 
     assert_output(protected_input.read_text(encoding="utf-8") + "\n")
     _assert_file_does_not_exist(reader_output)
@@ -2446,12 +2337,7 @@ invalid = "not a table"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="must be a table",
-        )
+        _run_error(["--all-jobs"], capsys, "must be a table")
 
 
 @pytest.mark.parametrize(
@@ -2492,11 +2378,8 @@ output = "{(tmp_path / "invalid.py").as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin", *output_format],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="Invalid file format for jsonschema",
+        _run_error(
+            ["--all-jobs", "--formatters", "builtin", *output_format], capsys, "Invalid file format for jsonschema"
         )
 
     if existing_content is None:
@@ -2525,7 +2408,7 @@ emit-model-metadata = "{metadata_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert_output(output_path.read_text(encoding="utf-8"), suffix=".py")
     metadata_version = json.loads(metadata_path.read_text(encoding="utf-8"))["version"]
@@ -2551,7 +2434,7 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert_output(extra_file.read_text(encoding="utf-8"), name="extra", suffix=".py")
     assert_output((output_path / "__init__.py").read_text(encoding="utf-8"), name="init", suffix=".py")
@@ -2583,12 +2466,7 @@ output = "{(tmp_path / "reader.py").as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="overlaps input for job 'reader'",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "overlaps input for job 'reader'")
 
     assert_output(hardlinked_output.read_text(encoding="utf-8") + "\n", name="schema")
     assert_output(external_input.read_text(encoding="utf-8") + "\n", name="schema")
@@ -2623,12 +2501,7 @@ input-file-type = "jsonschema"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="generated file escapes its output path",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "generated file escapes its output path")
 
     assert_output(protected_input.read_text(encoding="utf-8") + "\n")
     _assert_file_does_not_exist(reader_output)
@@ -2667,12 +2540,7 @@ output = "{output_path.as_posix()}"
     monkeypatch.setattr(main_module, "_stage_job_plan", stage_after_output_root_swap)
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--job", "api", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="could not prepare batch output staging",
-        )
+        _run_error(["--job", "api", "--formatters", "builtin"], capsys, "could not prepare batch output staging")
 
     _assert_file_does_not_exist(attacker_root / "generated.py")
     _assert_file_does_not_exist(original_root / "generated.py")
@@ -2715,12 +2583,7 @@ output = "{output_root.as_posix()}"
     monkeypatch.setattr(main_module, "_publish_staged_job_plans", publish_after_output_swap)
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="destination anchor changed before publication",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "destination anchor changed before publication")
 
     assert input_path.read_text(encoding="utf-8") == (OPEN_API_DATA_PATH / "modular.yaml").read_text(encoding="utf-8")
     assert_output((original_root / "keep.py").read_text(encoding="utf-8"), name="stale", suffix=".py")
@@ -3350,13 +3213,13 @@ output = "{output_path.as_posix()}"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert_output(output_path.read_text(encoding="utf-8"), suffix=".py")
     output_path.chmod(0o640)
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert stat.S_IMODE(output_path.stat().st_mode) == 0o640
 
@@ -3401,12 +3264,7 @@ emit-model-metadata = "{metadata_output.as_posix()}"
     monkeypatch.setattr(publication_module, "staging_directory_for", fail_metadata_staging)
 
     with chdir(tmp_path):
-        run_main_with_args(
-            ["--all-jobs", "--formatters", "builtin"],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="could not prepare batch output staging",
-        )
+        _run_error(["--all-jobs", "--formatters", "builtin"], capsys, "could not prepare batch output staging")
 
     _assert_file_does_not_exist(first_output)
     _assert_file_does_not_exist(second_output)
@@ -3472,7 +3330,7 @@ emit-model-metadata = "{metadata_output.as_posix()}"
     monkeypatch.setattr(main_module.os, "close", fail_anchor_cleanup)
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"], expected_exit=Exit.ERROR)
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS], expected_exit=Exit.ERROR)
 
     assert_output(
         capsys.readouterr().err,
@@ -3515,7 +3373,7 @@ output = "{output.as_posix()}"
     monkeypatch.setattr(publication_module, "staging_directory_for", staging_with_failed_cleanup)
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"], expected_exit=Exit.ERROR)
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS], expected_exit=Exit.ERROR)
 
     assert_output(capsys.readouterr().err)
     assert_output(output.read_text(encoding="utf-8"), name="model", suffix=".py")
@@ -3560,7 +3418,7 @@ output = "{output.as_posix()}"
     monkeypatch.setattr(main_module, "_run_jobs_text", fail_runner)
 
     with chdir(tmp_path), pytest.raises(RuntimeError, match="simulated runner failure"):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
 
     assert_output(capsys.readouterr().err)
     _assert_file_does_not_exist(output)
@@ -3722,7 +3580,7 @@ def test_pyproject_jobs_reject_invalid_definitions_before_writing(
     (tmp_path / "pyproject.toml").write_text(pyproject, encoding="utf-8")
 
     with chdir(tmp_path):
-        run_main_with_args(args, expected_exit=Exit.ERROR, capsys=capsys, expected_stderr_contains=message)
+        _run_error(args, capsys, message)
 
     _assert_file_does_not_exist(output_path)
 
@@ -3766,12 +3624,7 @@ output = "output.py"
             _assert_file_does_not_exist(output_path)
             pytest.skip("the current user can read files with mode 000")  # ruff: ignore[banned-api]
         with chdir(tmp_path):
-            run_main_with_args(
-                ["--job", "api"],
-                expected_exit=Exit.ERROR,
-                capsys=capsys,
-                expected_stderr_contains="Invalid batch job configuration",
-            )
+            _run_error(["--job", "api"], capsys, "Invalid batch job configuration")
     finally:
         pyproject_path.chmod(0o600)
 
@@ -3789,16 +3642,15 @@ original-field-name-delimiter = "_"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_error(
             [
                 "--input",
                 str(JSON_SCHEMA_DATA_PATH / "person.json"),
                 "--output",
                 str(output_path),
             ],
-            expected_exit=Exit.ERROR,
-            capsys=capsys,
-            expected_stderr_contains="original-field-name-delimiter",
+            capsys,
+            "original-field-name-delimiter",
         )
 
     _assert_file_does_not_exist(output_path)
@@ -3832,11 +3684,7 @@ target-python-version = "3.11"
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 @freeze_time("2019-07-26")
@@ -3864,10 +3712,11 @@ target-python-version = "3.11"
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=[
+        run_main_case(
+            output_file.resolve(),
+            input_file,
+            None,
+            [
                 "--profile",
                 "api",
                 "--disable-timestamp",
@@ -3933,15 +3782,11 @@ def test_profile_without_pyproject_errors(tmp_path: Path, capsys: pytest.Capture
 
 @freeze_time("2019-07-26")
 def test_allof_with_description_generates_class_not_alias(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "allof_with_description_only.yaml",
-        output_path=output_file,
-        input_file_type=None,
-        extra_args=[
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-            "--use-schema-description",
-        ],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "allof_with_description_only.yaml",
+        None,
+        [*PYDANTIC_V2_ARGS, "--use-schema-description"],
     )
 
 
@@ -3964,11 +3809,11 @@ def test_use_decimal_for_multiple_of(output_file: Path) -> None:
     types for numeric fields that have a `multipleOf` constraint. This ensures
     precise decimal arithmetic when validating values against the constraint.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "use_decimal_for_multiple_of.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-decimal-for-multiple-of"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "use_decimal_for_multiple_of.json",
+        "jsonschema",
+        ["--use-decimal-for-multiple-of"],
     )
 
 
@@ -3998,12 +3843,7 @@ def test_use_pendulum(output_file: Path) -> None:
     If you need a different datetime class for `date-time` fields, use
     `--output-datetime-class`.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "use_pendulum.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-pendulum"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "use_pendulum.json", "jsonschema", ["--use-pendulum"])
 
 
 @pytest.mark.cli_doc(
@@ -4020,21 +3860,21 @@ conint/confloat with ge/le parameters.""",
 )
 @freeze_time("2019-07-26")
 def test_use_non_positive_negative_number_constrained_types(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "use_non_positive_negative.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-non-positive-negative-number-constrained-types"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "use_non_positive_negative.json",
+        "jsonschema",
+        ["--use-non-positive-negative-number-constrained-types"],
     )
 
 
 @freeze_time("2019-07-26")
 def test_use_non_positive_negative_number_constrained_types_with_use_annotated(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "use_non_positive_negative.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-non-positive-negative-number-constrained-types", "--use-annotated"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "use_non_positive_negative.json",
+        "jsonschema",
+        ["--use-non-positive-negative-number-constrained-types", "--use-annotated"],
     )
 
 
@@ -4059,11 +3899,11 @@ def test_include_path_parameters(output_file: Path) -> None:
     are included. Use this with `--openapi-scopes parameters` to generate parameter
     models that include both path and query parameters.
     """
-    run_main_and_assert(
-        input_path=OPEN_API_DATA_PATH / "include_path_parameters.yaml",
-        output_path=output_file,
-        input_file_type="openapi",
-        extra_args=["--include-path-parameters", "--openapi-scopes", "schemas", "paths", "parameters"],
+    run_main_case(
+        output_file,
+        OPEN_API_DATA_PATH / "include_path_parameters.yaml",
+        "openapi",
+        ["--include-path-parameters", "--openapi-scopes", "schemas", "paths", "parameters"],
     )
 
 
@@ -4089,12 +3929,7 @@ def test_no_alias(output_file: Path) -> None:
     fields are renamed to Python-safe names with `Field(alias='original-name')`.
     With this flag, only Python-safe names are used without aliases.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "no_alias.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--no-alias"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "no_alias.json", "jsonschema", ["--no-alias"])
 
 
 @pytest.mark.cli_doc(
@@ -4117,11 +3952,11 @@ def test_use_serialization_alias(output_file: Path) -> None:
     instead of `alias`. This allows setting values using the Pythonic field name while
     serializing to the original JSON property name.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "no_alias.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-serialization-alias", "--output-model-type", "pydantic_v2.BaseModel"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "no_alias.json",
+        "jsonschema",
+        ["--use-serialization-alias", *PYDANTIC_V2_ARGS],
     )
 
 
@@ -4155,11 +3990,7 @@ def test_custom_file_header(output_file: Path) -> None:
 
 @freeze_time("2019-07-26")
 def test_no_alias_without_option(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "no_alias.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "no_alias.json", "jsonschema")
 
 
 @pytest.mark.cli_doc(
@@ -4292,11 +4123,7 @@ def test_input_option(output_file: Path) -> None:
     OpenAPI, GraphQL, etc.). Multiple input files can be specified to merge
     schemas. Required unless using `--url` to fetch schema from a URL.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema")
 
 
 @pytest.mark.cli_doc(
@@ -4320,11 +4147,7 @@ def test_output_option(output_file: Path) -> None:
     (multi-file output for modular schemas). If omitted, the generated code
     is written to stdout.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema")
 
 
 @pytest.mark.cli_doc(
@@ -4348,12 +4171,7 @@ def test_encoding_option(output_file: Path) -> None:
     for schemas containing non-ASCII characters (e.g., Japanese, Chinese).
     Default is UTF-8, which is the standard encoding for JSON and most modern text files.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "encoding_test.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--encoding", "utf-8"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "encoding_test.json", "jsonschema", ["--encoding", "utf-8"])
 
 
 @pytest.mark.cli_doc(
@@ -4381,12 +4199,7 @@ def test_formatters_option(output_file: Path) -> None:
     isort, ruff-check, ruff-format. Default is [black, isort].
     Use this to customize formatting or disable formatters entirely.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--formatters", "isort"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema", ["--formatters", "isort"])
 
 
 @pytest.mark.cli_doc(
@@ -4409,12 +4222,7 @@ def test_no_formatters_option(output_file: Path) -> None:
     preset selects run, while `--custom-formatters` still do. It is the command-line form of `formatters = []` in
     pyproject.toml, and `--generate-cli-command` writes that setting as `--no-formatters`.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--no-formatters"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema", ["--no-formatters"])
 
 
 @pytest.mark.cli_doc(
@@ -4444,21 +4252,18 @@ def test_custom_formatters_kwargs_option(output_file: Path) -> None:
     """
     # Simple test - the option is accepted. Full usage requires custom formatter module.
     (kwargs := output_file.parent / "formatter_kwargs.json").write_text("{}", encoding="utf-8")
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--custom-formatters-kwargs", str(kwargs)],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "pet_simple.json",
+        "jsonschema",
+        ["--custom-formatters-kwargs", str(kwargs)],
     )
 
 
 @freeze_time("2019-07-26")
 def test_custom_formatters_kwargs_inline_json_option(output_file: Path) -> None:
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--custom-formatters-kwargs", "{}"],
+    run_main_case(
+        output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema", ["--custom-formatters-kwargs", "{}"]
     )
 
 
@@ -4758,11 +4563,7 @@ snake-case-field = true
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--ignore-pyproject", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--ignore-pyproject", "--disable-timestamp"])
 
 
 @pytest.mark.cli_doc(
@@ -4791,11 +4592,8 @@ def test_shared_module_name(output_file: Path) -> None:
     Note: This option only affects modular output with tree-level model reuse.
     """
     # Simple test - the option is accepted but only affects modular output with reuse
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--shared-module-name", "my_shared"],
+    run_main_case(
+        output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema", ["--shared-module-name", "my_shared"]
     )
 
 
@@ -4827,12 +4625,7 @@ def test_use_exact_imports(output_file: Path) -> None:
     modules are generated. For single-file output, the difference is minimal.
     """
     # Simple test - the option is accepted and works for single file output
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "pet_simple.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=["--use-exact-imports"],
-    )
+    run_main_case(output_file, JSON_SCHEMA_DATA_PATH / "pet_simple.json", "jsonschema", ["--use-exact-imports"])
 
 
 @pytest.mark.cli_doc(
@@ -4870,10 +4663,11 @@ def test_target_python_version_outputs(output_file: Path) -> None:
     This affects import statements and type annotation syntax in generated code.
     """
     # Test with Python 3.10 style
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "person.json",
-        output_path=output_file,
-        extra_args=["--target-python-version", "3.10", "--use-standard-collections"],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "person.json",
+        None,
+        ["--target-python-version", "3.10", "--use-standard-collections"],
     )
 
 
@@ -4919,16 +4713,11 @@ def test_target_pydantic_version(output_file: Path) -> None:
     The `--target-pydantic-version` flag chooses the oldest Pydantic the generated code must run on.
     Output never depends on the Pydantic installed with datamodel-code-generator; unset uses the newest feature forms.
     """
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "person.json",
-        output_path=output_file,
-        extra_args=[
-            "--target-pydantic-version",
-            "2.11",
-            "--allow-population-by-field-name",
-            "--output-model-type",
-            "pydantic_v2.BaseModel",
-        ],
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "person.json",
+        None,
+        ["--target-pydantic-version", "2.11", "--allow-population-by-field-name", *PYDANTIC_V2_ARGS],
     )
 
 
@@ -4943,26 +4732,16 @@ def test_generate_prompt_basic(capsys: pytest.CaptureFixture[str]) -> None:
     This prompt can be copied to ChatGPT, Claude, or other LLMs to get
     recommendations for appropriate CLI options.
     """
-    run_main_with_args(
-        ["--generate-prompt"],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
-    )
+    _run_stdout(["--generate-prompt"], capsys)
 
 
 def test_generate_prompt_with_question(capsys: pytest.CaptureFixture[str]) -> None:
     question = "How do I convert enums to Literal types?"
-    run_main_with_args(
-        ["--generate-prompt", question],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
-    )
+    _run_stdout(["--generate-prompt", question], capsys)
 
 
 def test_generate_prompt_with_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--input",
             "schema.json",
@@ -4972,14 +4751,12 @@ def test_generate_prompt_with_options(capsys: pytest.CaptureFixture[str]) -> Non
             "--generate-prompt",
             "What other options should I use?",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_prompt_with_list_options(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--strict-types",
             "str",
@@ -4989,30 +4766,16 @@ def test_generate_prompt_with_list_options(capsys: pytest.CaptureFixture[str]) -
             '{"A": "B"}',
             "--generate-prompt",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
     )
 
 
 def test_generate_prompt_json(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
-        GENERATE_PROMPT_JSON_ARGS,
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
-        assert_no_stderr=True,
-    )
+    _run_stdout(GENERATE_PROMPT_JSON_ARGS, capsys, assert_no_stderr=True)
 
 
 def test_output_format_json_schema_generate_prompt(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
-        GENERATE_PROMPT_JSON_SCHEMA_ARGS,
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
-        assert_no_stderr=True,
-    )
+    _run_stdout(GENERATE_PROMPT_JSON_SCHEMA_ARGS, capsys, assert_no_stderr=True)
 
 
 def test_output_format_json_schema_validates_generate_prompt_json(capsys: pytest.CaptureFixture[str]) -> None:
@@ -5024,53 +4787,45 @@ def test_output_format_json_schema_validates_generate_prompt_json(capsys: pytest
 
 
 def test_output_format_json_schema_generation(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--output-format-json-schema",
             "generation",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_schema_model_metadata(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--output-format-json-schema",
             "model-metadata",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_schema_structured_output(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--output-format-json-schema",
             "structured-output",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_schema_config(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--output-format-json-schema",
             "config",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
@@ -5090,11 +4845,11 @@ def test_output_format_json_schema_validates_model_metadata_json(
     output_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     metadata_path = output_file.parent / "metadata" / "model-map.json"
-    run_main_and_assert(
-        input_path=JSON_SCHEMA_DATA_PATH / "model_metadata_base_model_name.json",
-        output_path=output_file,
-        input_file_type="jsonschema",
-        extra_args=[
+    run_main_case(
+        output_file,
+        JSON_SCHEMA_DATA_PATH / "model_metadata_base_model_name.json",
+        "jsonschema",
+        [
             "--emit-model-metadata",
             str(metadata_path),
             "--disable-timestamp",
@@ -5105,7 +4860,6 @@ def test_output_format_json_schema_validates_model_metadata_json(
             "--output-format-json-schema",
             "model-metadata",
         ],
-        expected_exit=Exit.OK,
         capsys=capsys,
     )
     schema = json.loads(capsys.readouterr().out)
@@ -5199,7 +4953,7 @@ def test_output_format_json_schema_validates_prompt_json_as_structured_output() 
 
 
 def test_output_format_json_generation_stdout(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--input",
             str(OPEN_API_DATA_PATH / "api.yaml"),
@@ -5209,15 +4963,13 @@ def test_output_format_json_generation_stdout(capsys: pytest.CaptureFixture[str]
             "json",
             "--disable-timestamp",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_generate_pyproject_config(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--generate-pyproject-config",
             "--input",
@@ -5227,19 +4979,15 @@ def test_output_format_json_generate_pyproject_config(capsys: pytest.CaptureFixt
             "--output-format",
             "json",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_generate_pyproject_config_with_float_option(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         ["--generate-pyproject-config", "--http-timeout", "1.5", "--output-format", "json"],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
@@ -5267,63 +5015,54 @@ output = "model.py"
     (tmp_path / "pyproject.toml").write_text(pyproject_toml)
 
     with chdir(tmp_path):
-        run_main_with_args(
+        _run_stdout(
             [
                 "--generate-cli-command",
                 "--output-format",
                 "json",
             ],
-            expected_exit=Exit.OK,
-            capsys=capsys,
-            derived_stdout=True,
+            capsys,
             assert_no_stderr=True,
         )
 
 
 def test_output_format_json_list_deprecations(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--list-deprecations",
             "--output-format",
             "json",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 def test_output_format_json_list_experimental(capsys: pytest.CaptureFixture[str]) -> None:
-    run_main_with_args(
+    _run_stdout(
         [
             "--list-experimental",
             "json",
             "--output-format",
             "json",
         ],
-        expected_exit=Exit.OK,
-        capsys=capsys,
-        derived_stdout=True,
+        capsys,
         assert_no_stderr=True,
     )
 
 
 @freeze_time(TIMESTAMP)
 def test_output_format_json_generation_output_file(capsys: pytest.CaptureFixture[str], output_file: Path) -> None:
-    run_main_with_args(
-        [
-            "--input",
-            str(OPEN_API_DATA_PATH / "api.yaml"),
-            "--input-file-type",
-            "openapi",
-            "--output",
-            str(output_file),
-            "--output-format",
-            "json",
-        ],
-        expected_exit=Exit.OK,
-    )
+    run_main_with_args([
+        "--input",
+        str(OPEN_API_DATA_PATH / "api.yaml"),
+        "--input-file-type",
+        "openapi",
+        "--output",
+        str(output_file),
+        "--output-format",
+        "json",
+    ])
     captured = capsys.readouterr()
     assert_output(captured.err, name="stderr", suffix=".py")
     assert_output(
@@ -5334,19 +5073,16 @@ def test_output_format_json_generation_output_file(capsys: pytest.CaptureFixture
 
 @freeze_time(TIMESTAMP)
 def test_output_format_json_generation_output_directory(capsys: pytest.CaptureFixture[str], output_dir: Path) -> None:
-    run_main_with_args(
-        [
-            "--input",
-            str(OPEN_API_DATA_PATH / "modular.yaml"),
-            "--input-file-type",
-            "openapi",
-            "--output",
-            str(output_dir),
-            "--output-format",
-            "json",
-        ],
-        expected_exit=Exit.OK,
-    )
+    run_main_with_args([
+        "--input",
+        str(OPEN_API_DATA_PATH / "modular.yaml"),
+        "--input-file-type",
+        "openapi",
+        "--output",
+        str(output_dir),
+        "--output-format",
+        "json",
+    ])
     captured = capsys.readouterr()
     assert_output(captured.err, name="stderr", suffix=".py")
     assert_output(
@@ -5357,21 +5093,18 @@ def test_output_format_json_generation_output_directory(capsys: pytest.CaptureFi
 
 def test_output_format_json_check_success(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with chdir(tmp_path):
-        run_main_with_args(
-            [
-                "--input",
-                str(OPEN_API_DATA_PATH / "api.yaml"),
-                "--input-file-type",
-                "openapi",
-                "--output",
-                "output.py",
-                "--disable-timestamp",
-            ],
-            expected_exit=Exit.OK,
-        )
+        run_main_with_args([
+            "--input",
+            str(OPEN_API_DATA_PATH / "api.yaml"),
+            "--input-file-type",
+            "openapi",
+            "--output",
+            "output.py",
+            "--disable-timestamp",
+        ])
         capsys.readouterr()
 
-        run_main_with_args(
+        _run_stdout(
             [
                 "--input",
                 str(OPEN_API_DATA_PATH / "api.yaml"),
@@ -5384,9 +5117,7 @@ def test_output_format_json_check_success(tmp_path: Path, capsys: pytest.Capture
                 "json",
                 "--disable-timestamp",
             ],
-            expected_exit=Exit.OK,
-            capsys=capsys,
-            derived_stdout=True,
+            capsys,
             assert_no_stderr=True,
         )
 
@@ -5427,9 +5158,7 @@ def test_output_format_json_check_missing_output_file(tmp_path: Path, capsys: py
                 "--check",
                 "--output-format",
                 "json",
-                "--disable-timestamp",
-                "--formatters",
-                "builtin",
+                *NO_TS_BUILTIN_ARGS,
             ],
             expected_exit=Exit.DIFF,
         )
@@ -5592,11 +5321,7 @@ extends = "_base"
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 @freeze_time("2019-07-26")
@@ -5622,11 +5347,7 @@ extends = ["_snake", "_constraints"]
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 @freeze_time("2019-07-26")
@@ -5653,11 +5374,7 @@ extends = "_middle"
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 def test_profile_extends_circular_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -5750,11 +5467,7 @@ snake-case-field = false
     input_file.write_text(input_data)
 
     with chdir(tmp_path):
-        run_main_and_assert(
-            input_path=input_file,
-            output_path=output_file.resolve(),
-            extra_args=["--profile", "api", "--disable-timestamp"],
-        )
+        run_main_case(output_file.resolve(), input_file, None, ["--profile", "api", "--disable-timestamp"])
 
 
 def test_empty_profile_name_selects_no_profile(tmp_path: Path) -> None:
@@ -5796,7 +5509,7 @@ profile = "list"
     )
 
     with chdir(tmp_path):
-        run_main_with_args(["--all-jobs", "--formatters", "builtin"])
+        run_main_with_args(["--all-jobs", *BUILTIN_ARGS])
         for profile in ("", "string", "list"):
             run_main_with_args(["--profile", profile, "--output", f"profiles/{profile or 'empty'}.py"])
 

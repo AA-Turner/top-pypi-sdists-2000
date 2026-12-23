@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build>=0.12.17,<0.13"]
+requires = ["uv_build>=0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -24,6 +24,7 @@ extend-ignore-identifiers-re = ["ND|Nd|Theis|ttest|TtestResult|SeQUeNCe|whos"]
 strict = true
 strict_equality_for_none = true
 allow_redefinition = true
+num_workers = "auto"
 enable_error_code = [
     "ignore-without-code",
     "redundant-expr",
@@ -171,7 +172,32 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
+
+[tool.basedpython.analysis]
+return-type-inference = "never"
+
+[tool.basedpython.rules]
+invalid-generic-class = "ignore"
+invalid-operator-override = "ignore"
+
+[[tool.basedpython.overrides]]
+include = [
+    "scipy-stubs/cluster/hierarchy/_hierarchy_impl.pyi",
+    "scipy-stubs/interpolate/_bsplines.pyi",
+    "scipy-stubs/interpolate/_interpolate.pyi",
+    "scipy-stubs/sparse/_dok.pyi",
+]
+
+[tool.basedpython.overrides.rules]
+unused-ignore-comment = "ignore"
+
+[[tool.basedpython.overrides]]
+include = ["scripts"]
+
+[tool.basedpython.overrides.rules]
+refutable-unpacking = "ignore"
+truthiness-test-of-none-union = "ignore"
 
 [tool.repo-review]
 ignore = [
@@ -225,7 +251,7 @@ ignore = [
     "PLR",
     "FURB",
     "ambiguous-variable-name",
-    "numeric-literal-too-long",
+    "numeric-literal-too-long-in-stub",
     "import-private-name",
     "bad-dunder-method-name",
 ]
@@ -265,6 +291,7 @@ requires = ["tox-uv>=1"]
 env_list = [
     "lint",
     "ty",
+    "basedpython",
     "zuban",
     "pyrefly",
     "pyright",
@@ -338,6 +365,20 @@ commands = [[
 ], extend = true },
 ]]
 
+[tool.tox.env.basedpython]
+description = "basedpython"
+runner = "uv-venv-lock-runner"
+dependency_groups = ["type"]
+commands = [[
+    "by",
+    "check",
+    "--error-on-warning",
+    { replace = "posargs", default = [
+    "scipy-stubs",
+    "scripts",
+], extend = true },
+]]
+
 [tool.tox.env.zuban]
 description = "zuban"
 runner = "uv-venv-lock-runner"
@@ -382,7 +423,7 @@ commands = [[
 
 [project]
 name = "scipy-stubs"
-version = "1.18.1.1"
+version = "1.18.1.2"
 description = "The official type stubs for SciPy"
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -412,7 +453,7 @@ classifiers = [
     "Typing :: Stubs Only",
 ]
 requires-python = ">=3.12"
-dependencies = ["optype[numpy]>=0.15.0,<0.20"]
+dependencies = ["optype[numpy]>=0.19.0,<0.22"]
 
 [[project.authors]]
 name = "Joren Hammudoglu"
@@ -437,25 +478,26 @@ Changelog = "https://github.com/scipy/scipy-stubs/releases"
 
 [dependency-groups]
 extras = ["scipy-stubs[scipy]"]
-ci = ["packaging>=26.3"]
+ci = ["packaging>=26.4"]
 lint = [
     { include-group = "extras" },
-    "dprint-py==0.57.4.0",
-    "ruff==0.16.8",
+    "dprint-py==0.67.1.0",
+    "ruff==0.17.8",
     "sp-repo-review[cli]==2026.8.14",
 ]
 type = [
     { include-group = "extras" },
     { include-group = "ci" },
-    "array-api-compat==1.14.0, !=1.15.0",
-    "pytest==9.1.1",
+    "array-api-compat==1.16.0",
+    "pytest==9.2.0",
     "matplotlib==3.11.2",
-    "basedpyright==1.40.1",
-    "mypy[faster-cache]==2.3.1",
-    "pyrefly==1.3.1",
+    "basedpyright==1.40.2",
+    "basedpython==0.0.8",
+    "mypy[faster-cache]==2.5.0",
+    "pyrefly==1.5.3",
     "stubdefaulter>=0.1.0",
-    "ty==0.0.82",
-    "zuban==0.9.3",
+    "ty==1.5.0",
+    "zuban==0.11.2",
 ]
 
 [[dependency-groups.dev]]

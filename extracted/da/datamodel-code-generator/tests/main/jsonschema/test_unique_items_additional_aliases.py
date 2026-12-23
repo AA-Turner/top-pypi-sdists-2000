@@ -23,15 +23,11 @@ def test_main_jsonschema_unique_items_additional_aliases(output_file: Path) -> N
         "disable_timestamp": True,
         "formatters": [Formatter.BUILTIN],
     }
-    run_generate_and_assert(
-        input_=schema,
-        **generate_kwargs,
-    )
+    run_generate_and_assert(schema, **generate_kwargs)
     generate(input_=schema, output=output_file, **generate_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_additional_aliases",
-        model_name="AdditionalAliases",
+        "AdditionalAliases",
         valid_json='{"known-value":[1,2],"extra":[1,2]}',
         invalid_json='{"known-value":[1,2],"known_value":[1,1]}',
         expected_error_type="value_error",
@@ -44,8 +40,7 @@ def test_main_jsonschema_unique_items_additional_aliases(output_file: Path) -> N
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_additional_aliases_population_by_name",
-        model_name="AdditionalAliases",
+        "AdditionalAliases",
         valid_json='{"known_value":[1,1],"extra":[1,2]}',
         invalid_json='{"known_value":[1,1],"extra":[1,1]}',
         expected_error_type="value_error",
@@ -54,8 +49,7 @@ def test_main_jsonschema_unique_items_additional_aliases(output_file: Path) -> N
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_additional_aliases_population_alias_priority",
-        model_name="AdditionalAliases",
+        "AdditionalAliases",
         valid_json='{"known-value":[1,2]}',
         invalid_json='{"known-value":[1,2],"known_value":[1,1]}',
         expected_error_type="value_error",
@@ -65,16 +59,11 @@ def test_main_jsonschema_unique_items_additional_aliases(output_file: Path) -> N
         "alias_generator": AliasGenerator.ToCamel,
         "use_serialization_alias": True,
     }
-    run_generate_and_assert(
-        input_=schema,
-        name="serialization",
-        **serialization_kwargs,
-    )
+    run_generate_and_assert(schema, name="serialization", **serialization_kwargs)
     generate(input_=schema, output=output_file, **serialization_kwargs)
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_additional_aliases_serialization",
-        model_name="AdditionalAliases",
+        "AdditionalAliases",
         valid_json='{"knownValue":[1,1],"extra":[1,2]}',
         invalid_json='{"knownValue":[1,2],"known-value":[1,1]}',
         expected_error_type="value_error",
@@ -83,8 +72,7 @@ def test_main_jsonschema_unique_items_additional_aliases(output_file: Path) -> N
     )
     assert_generated_model_json_validation(
         output_file,
-        module_name="unique_items_additional_aliases_serialization_alias_priority",
-        model_name="AdditionalAliases",
+        "AdditionalAliases",
         valid_json='{"knownValue":[1,2]}',
         invalid_json='{"knownValue":[1,2],"known_value":[1,1]}',
         expected_error_type="value_error",

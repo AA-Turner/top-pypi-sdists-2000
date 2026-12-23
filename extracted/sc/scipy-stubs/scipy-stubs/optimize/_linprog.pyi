@@ -1,6 +1,6 @@
 from _typeshed import Unused
 from collections.abc import Callable, Sequence
-from typing import Final, Literal, TypedDict, overload, type_check_only
+from typing import Any, Final, Literal, TypedDict, overload, type_check_only
 from typing_extensions import deprecated
 
 import numpy as np
@@ -9,6 +9,7 @@ import optype.numpy.compat as npc
 
 from ._optimize import OptimizeResult as _OptimizeResult
 from ._typing import Bound, MethodLinprog, MethodLinprogLegacy
+from scipy.sparse._base import _spbase
 
 __all__ = ["linprog", "linprog_terse_callback", "linprog_verbose_callback"]
 
@@ -18,6 +19,7 @@ type _Max3 = Literal[0, 1, 2, 3]
 
 type _Int = int | np.int32 | np.int64
 type _Float = float | np.float64
+type _ToBounds = Bound | Sequence[Bound] | onp.ToFloat1D | onp.ToFloat2D
 
 @type_check_only
 class _OptionsCommon(TypedDict, total=False):
@@ -41,7 +43,7 @@ class _OptionsHighsIPM(_OptionsHighsDS, TypedDict, total=False):
 # highs
 @type_check_only
 class _OptionsHighs(_OptionsHighsIPM, TypedDict, total=False):
-    min_rel_gap: _Float | None  # default: None
+    mip_rel_gap: _Float | None  # default: None
 
 @type_check_only
 class _OptionsCommonLegacy(_OptionsCommon, TypedDict, total=False):
@@ -115,11 +117,11 @@ def linprog_terse_callback(res: OptimizeResult) -> None: ...
 @overload  # highs (default)
 def linprog(
     c: onp.ToFloat1D,
-    A_ub: onp.ToFloat2D | None = None,
+    A_ub: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_ub: onp.ToFloat1D | None = None,
-    A_eq: onp.ToFloat2D | None = None,
+    A_eq: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     method: Literal["highs"] = "highs",
     callback: Callable[[OptimizeResult], Unused] | None = None,
     options: _OptionsHighs | None = None,
@@ -129,11 +131,11 @@ def linprog(
 @overload  # highs-ds
 def linprog(
     c: onp.ToFloat1D,
-    A_ub: onp.ToFloat2D | None = None,
+    A_ub: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_ub: onp.ToFloat1D | None = None,
-    A_eq: onp.ToFloat2D | None = None,
+    A_eq: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     *,
     method: Literal["highs-ds"],
     callback: Callable[[OptimizeResult], Unused] | None = None,
@@ -144,11 +146,11 @@ def linprog(
 @overload  # highs-ipm
 def linprog(
     c: onp.ToFloat1D,
-    A_ub: onp.ToFloat2D | None = None,
+    A_ub: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_ub: onp.ToFloat1D | None = None,
-    A_eq: onp.ToFloat2D | None = None,
+    A_eq: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     *,
     method: Literal["highs-ipm"],
     callback: Callable[[OptimizeResult], Unused] | None = None,
@@ -160,11 +162,11 @@ def linprog(
 @deprecated("`method='interior-point'` is deprecated. Please use one of the HIGHS solvers.")
 def linprog(
     c: onp.ToFloat1D,
-    A_ub: onp.ToFloat2D | None = None,
+    A_ub: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_ub: onp.ToFloat1D | None = None,
-    A_eq: onp.ToFloat2D | None = None,
+    A_eq: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     *,
     method: Literal["interior-point"],
     callback: Callable[[OptimizeResult], Unused] | None = None,
@@ -180,7 +182,7 @@ def linprog(
     b_ub: onp.ToFloat1D | None = None,
     A_eq: onp.ToFloat2D | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     *,
     method: Literal["revised simplex"],
     callback: Callable[[OptimizeResult], Unused] | None = None,
@@ -196,7 +198,7 @@ def linprog(
     b_ub: onp.ToFloat1D | None = None,
     A_eq: onp.ToFloat2D | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     *,
     method: Literal["simplex"],
     callback: Callable[[OptimizeResult], Unused] | None = None,
@@ -207,11 +209,11 @@ def linprog(
 @overload  # any "highs"
 def linprog(
     c: onp.ToFloat1D,
-    A_ub: onp.ToFloat2D | None = None,
+    A_ub: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_ub: onp.ToFloat1D | None = None,
-    A_eq: onp.ToFloat2D | None = None,
+    A_eq: onp.ToFloat2D | _spbase[Any, tuple[int, int]] | None = None,
     b_eq: onp.ToFloat1D | None = None,
-    bounds: Bound | Sequence[Bound] = (0, None),
+    bounds: _ToBounds = (0, None),
     method: MethodLinprog = "highs",
     callback: Callable[[OptimizeResult], Unused] | None = None,
     options: _OptionsHighs | None = None,

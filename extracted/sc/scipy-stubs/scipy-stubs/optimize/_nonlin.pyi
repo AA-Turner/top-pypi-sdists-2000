@@ -35,14 +35,15 @@ type _JacobianMethod = Literal["anderson", "krylov", "broyden1", "broyden2", "di
 type _KrylovMethod = Literal["lgmres", "gmres", "bicgstab", "cgs", "minres", "tfqmr"]
 type _ReductionMethod = Literal["restart", "simple", "svd"]
 type _LineSearch = Literal["armijo", "wolfe"]
+type _TolNorm = Callable[[onp.Array1D[np.float64]], onp.ToFloat] | Callable[[onp.Array1D[np.complex128]], onp.ToFloat]
 
 type _Callback = (
     Callable[[onp.ArrayND[np.float64, Any], np.float64], Unused]
     | Callable[[onp.ArrayND[np.complex128, Any], np.float64], Unused]
 )  # fmt: skip
 type _ResidFunc = (
-    Callable[[onp.ArrayND[np.float64, Any]], onp.ToFloat]
-    | Callable[[onp.ArrayND[np.complex128, Any]], onp.ToFloat]
+    Callable[[onp.ArrayND[np.float64, Any]], onp.ToComplex | onp.ToComplexND]
+    | Callable[[onp.ArrayND[np.complex128, Any]], onp.ToComplex | onp.ToComplexND]
 )  # fmt: skip
 
 _InexactT_co = TypeVar("_InexactT_co", bound=_Inexact, default=_Inexact, covariant=True)
@@ -293,7 +294,7 @@ def nonlin_solve(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch = "armijo",
     callback: _Callback | None = None,
     full_output: Literal[False] = False,
@@ -311,7 +312,7 @@ def nonlin_solve(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch = "armijo",
     callback: _Callback | None = None,
     *,
@@ -333,10 +334,10 @@ def broyden1(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def broyden2(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -350,10 +351,10 @@ def broyden2(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def anderson(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -367,10 +368,10 @@ def anderson(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def linearmixing(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -378,14 +379,14 @@ def linearmixing(
     alpha: onp.ToFloat | None = None,
     verbose: bool = False,
     maxiter: int | None = None,
-    f_tol: onp.ToInt | None = None,
+    f_tol: onp.ToFloat | None = None,
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def diagbroyden(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -397,10 +398,10 @@ def diagbroyden(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def excitingmixing(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -413,10 +414,10 @@ def excitingmixing(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...
 def newton_krylov(
     F: _ResidFunc,
     xin: onp.ToComplexND,
@@ -432,7 +433,7 @@ def newton_krylov(
     f_rtol: onp.ToFloat | None = None,
     x_tol: onp.ToFloat | None = None,
     x_rtol: onp.ToFloat | None = None,
-    tol_norm: onp.ToFloat | None = None,
+    tol_norm: _TolNorm | None = None,
     line_search: _LineSearch | None = "armijo",
     callback: _Callback | None = None,
-) -> _InexactND: ...
+) -> onp.ArrayND[np.float64 | Any]: ...

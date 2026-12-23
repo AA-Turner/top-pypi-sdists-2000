@@ -24,9 +24,7 @@ from smbclient._os import (
     scandir,
 )
 from smbclient._os import stat as smbclient_stat
-from smbclient._os import (
-    symlink,
-)
+from smbclient._os import symlink
 from smbclient.path import isdir, islink, samefile
 from smbprotocol import MAX_PAYLOAD_SIZE
 from smbprotocol.exceptions import SMBOSError
@@ -340,7 +338,7 @@ def copytree(
                 link_target = readlink(src_path, **kwargs)
                 if symlinks:
                     symlink(link_target, dst_path, **kwargs)
-                    copystat(src_path, dst_path, follow_symlinks=False)
+                    copystat(src_path, dst_path, follow_symlinks=False, **dir_entry._smb_raw._kwargs)
                     continue
                 else:
                     # Manually override the dir_entry with a new one that is the link target and copy that below.
@@ -375,7 +373,10 @@ def copytree(
             errors.append((src_path, dst_path, str(err)))
 
     try:
-        copystat(src, dst)
+        if is_remote_path(src) or is_remote_path(dst):
+            # There may be no dir_entry to read these from, src can be empty or a local path.
+            kwargs = SMBRawIO(src if is_remote_path(src) else dst, **kwargs)._kwargs
+        copystat(src, dst, **kwargs)
     except OSError as err:
         errors.append((src, dst, str(err)))
 
@@ -441,13 +442,20 @@ def rmtree(path, ignore_errors=False, onerror=None, **kwargs):
                     rmdir(dir_entry.path, **kwargs)
                 except OSError:
                     onerror(rmdir, dir_entry.path, sys.exc_info())
-            elif dir_entry.is_dir():
-                rmtree(dir_entry.path, ignore_errors, onerror, **kwargs)
             else:
                 try:
-                    remove(dir_entry.path, **kwargs)
+                    is_dir = dir_entry.is_dir()
                 except OSError:
-                    onerror(remove, dir_entry.path, sys.exc_info())
+                    # Like shutil.rmtree, an entry that cannot be checked, like a symlink loop, is not a directory.
+                    is_dir = False
+
+                if is_dir:
+                    rmtree(dir_entry.path, ignore_errors, onerror, **kwargs)
+                else:
+                    try:
+                        remove(dir_entry.path, **kwargs)
+                    except OSError:
+                        onerror(remove, dir_entry.path, sys.exc_info())
 
     try:
         rmdir(path, **kwargs)

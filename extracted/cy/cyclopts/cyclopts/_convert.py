@@ -163,7 +163,8 @@ def _date(type_: type[date], s: str) -> date:
     -------
     datetime.date
     """
-    return type_.fromisoformat(s)
+    # fromisoformat() rejects surrounding whitespace, e.g. from an env var or config value.
+    return type_.fromisoformat(s.strip())
 
 
 def _datetime(type_: type[datetime], s: str) -> datetime:
@@ -188,7 +189,7 @@ def _time(type_: type[time], s: str) -> time:
     -------
     datetime.time
     """
-    return type_.fromisoformat(s)
+    return type_.fromisoformat(s.strip())
 
 
 # Separators must be consistent ("+HH:MM:SS" or "+HHMMSS"); the fraction is capped at microsecond precision.
@@ -926,6 +927,8 @@ def _convert(
 
         if converter is None:
             out = get_enum_member(type_, token, name_transform)
+        elif converter_needs_token:
+            out = converter(type_, token)  # pyright: ignore[reportArgumentType]
         else:
             out = converter(type_, token.value)
     else:

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: cyclopts
-Version: 5.8.1
+Version: 5.9.0
 Summary: Intuitive, easy CLIs based on type hints.
 Project-URL: Homepage, https://github.com/BrianPugh/cyclopts
 Project-URL: Repository, https://github.com/BrianPugh/cyclopts
@@ -41,6 +41,7 @@ Requires-Dist: gitpython>=3.1.31; extra == 'docs'
 Requires-Dist: myst-parser[linkify]<6.0.0,>=3.0.1; extra == 'docs'
 Requires-Dist: sphinx-autodoc-typehints<4.0.0,>=1.25.2; extra == 'docs'
 Requires-Dist: sphinx-copybutton<1.0,>=0.5; extra == 'docs'
+Requires-Dist: sphinx-llms-txt<1.0,>=0.7.1; extra == 'docs'
 Requires-Dist: sphinx-rtd-dark-mode<2.0.0,>=1.3.0; extra == 'docs'
 Requires-Dist: sphinx-rtd-theme<4.0.0,>=3.0.0; extra == 'docs'
 Requires-Dist: sphinx<10.0.0,>=7.4.7; extra == 'docs'
@@ -71,6 +72,8 @@ Description-Content-Type: text/markdown
 ---
 
 **Documentation:** https://cyclopts.readthedocs.io
+
+**AI coding assistants:** read the [idioms guide](https://cyclopts.readthedocs.io/en/latest/cyclopts-idioms.md) before writing Cyclopts code. The docs also publish [llms.txt](https://cyclopts.readthedocs.io/en/latest/llms.txt) and [llms-full.txt](https://cyclopts.readthedocs.io/en/latest/llms-full.txt).
 
 **Source Code:** https://github.com/BrianPugh/cyclopts
 

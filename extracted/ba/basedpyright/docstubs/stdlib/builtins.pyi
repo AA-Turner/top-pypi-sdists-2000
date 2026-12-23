@@ -1841,14 +1841,13 @@ class str(Sequence[str]):
             """
             Return a translation table usable for str.translate().
 
-            If there is only one argument, it must be a dictionary mapping
-            Unicode ordinals (integers) or characters to Unicode ordinals,
-            strings or None.  Character keys will be then converted to ordinals.
-            If there are two arguments, they must be strings of equal length,
-            and in the resulting dictionary, each character in x will be mapped
-            to the character at the same position in y.  If there is a third
-            argument, it must be a string, whose characters will be mapped to
-            None in the result.
+            If there is only one argument, it must be a dictionary mapping Unicode
+            ordinals (integers) or characters to Unicode ordinals, strings or None.
+            Character keys will be then converted to ordinals.
+            If there are two arguments, they must be strings of equal length, and
+            in the resulting dictionary, each character in x will be mapped to the
+            character at the same position in y. If there is a third argument, it
+            must be a string, whose characters will be mapped to None in the result.
             """
             ...
 
@@ -4661,17 +4660,16 @@ else:
         """
         Compile source into a code object that can be executed by exec() or eval().
 
-        The source code may represent a Python module, statement or
-        expression.
+        The source code may represent a Python module, statement or expression.
         The filename will be used for run-time error messages.
         The mode must be 'exec' to compile a module, 'single' to compile a
         single (interactive) statement, or 'eval' to compile an expression.
-        The flags argument, if present, controls which future statements
-        influence the compilation of the code.
+        The flags argument, if present, controls which future statements influence
+        the compilation of the code.
         The dont_inherit argument, if true, stops the compilation inheriting
         the effects of any future statements in effect in the code calling
-        compile; if absent or false these statements do influence the
-        compilation, in addition to any features explicitly specified.
+        compile; if absent or false these statements do influence the compilation,
+        in addition to any features explicitly specified.
         """
         ...
     @overload
@@ -4687,17 +4685,16 @@ else:
         """
         Compile source into a code object that can be executed by exec() or eval().
 
-        The source code may represent a Python module, statement or
-        expression.
+        The source code may represent a Python module, statement or expression.
         The filename will be used for run-time error messages.
         The mode must be 'exec' to compile a module, 'single' to compile a
         single (interactive) statement, or 'eval' to compile an expression.
-        The flags argument, if present, controls which future statements
-        influence the compilation of the code.
+        The flags argument, if present, controls which future statements influence
+        the compilation of the code.
         The dont_inherit argument, if true, stops the compilation inheriting
         the effects of any future statements in effect in the code calling
-        compile; if absent or false these statements do influence the
-        compilation, in addition to any features explicitly specified.
+        compile; if absent or false these statements do influence the compilation,
+        in addition to any features explicitly specified.
         """
         ...
     @overload
@@ -4714,17 +4711,16 @@ else:
         """
         Compile source into a code object that can be executed by exec() or eval().
 
-        The source code may represent a Python module, statement or
-        expression.
+        The source code may represent a Python module, statement or expression.
         The filename will be used for run-time error messages.
         The mode must be 'exec' to compile a module, 'single' to compile a
         single (interactive) statement, or 'eval' to compile an expression.
-        The flags argument, if present, controls which future statements
-        influence the compilation of the code.
+        The flags argument, if present, controls which future statements influence
+        the compilation of the code.
         The dont_inherit argument, if true, stops the compilation inheriting
         the effects of any future statements in effect in the code calling
-        compile; if absent or false these statements do influence the
-        compilation, in addition to any features explicitly specified.
+        compile; if absent or false these statements do influence the compilation,
+        in addition to any features explicitly specified.
         """
         ...
     @overload
@@ -4741,17 +4737,16 @@ else:
         """
         Compile source into a code object that can be executed by exec() or eval().
 
-        The source code may represent a Python module, statement or
-        expression.
+        The source code may represent a Python module, statement or expression.
         The filename will be used for run-time error messages.
         The mode must be 'exec' to compile a module, 'single' to compile a
         single (interactive) statement, or 'eval' to compile an expression.
-        The flags argument, if present, controls which future statements
-        influence the compilation of the code.
+        The flags argument, if present, controls which future statements influence
+        the compilation of the code.
         The dont_inherit argument, if true, stops the compilation inheriting
         the effects of any future statements in effect in the code calling
-        compile; if absent or false these statements do influence the
-        compilation, in addition to any features explicitly specified.
+        compile; if absent or false these statements do influence the compilation,
+        in addition to any features explicitly specified.
         """
         ...
 
@@ -5542,10 +5537,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -5570,8 +5562,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -5588,10 +5579,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -5672,10 +5664,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -5700,8 +5689,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -5718,10 +5706,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -5802,10 +5791,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -5830,8 +5816,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -5848,10 +5833,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -5930,10 +5916,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -5958,8 +5941,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -5976,10 +5958,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -6058,10 +6041,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -6086,8 +6066,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -6104,10 +6083,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -6188,10 +6168,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -6216,8 +6193,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -6234,10 +6210,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass
@@ -6318,10 +6295,7 @@ def open(
     it already exists), 'x' for creating and writing to a new file, and
     'a' for appending (which on some Unix systems, means that all writes
     append to the end of the file regardless of the current seek position).
-    In text mode, if encoding is not specified the encoding used is platform
-    dependent: locale.getencoding() is called to get the current locale
-    encoding.  (For reading and writing raw bytes use binary mode and leave
-    encoding unspecified.)  The available modes are:
+    The available modes are:
 
     ========= ==========================================================
     Character Meaning
@@ -6346,8 +6320,7 @@ def open(
     binary mode (appending 'b' to the mode argument) return contents as
     bytes objects without any decoding.  In text mode (the default, or when
     't' is appended to the mode argument), the contents of the file are
-    returned as strings, the bytes having been first decoded using a
-    platform-dependent encoding or using the specified encoding if given.
+    decoded using the encoding described below and returned as strings.
 
     buffering is an optional integer used to set the buffering policy.
     Pass 0 to switch buffering off (only allowed in binary mode), 1 to
@@ -6364,10 +6337,11 @@ def open(
       use line buffering.  Other text files use the policy described above
       for binary files.
 
-    encoding is the name of the encoding used to decode or encode the
-    file.  This should only be used in text mode.  The default encoding is
-    platform dependent, but any encoding supported by Python can be
-    passed.  See the codecs module for the list of supported encodings.
+    encoding is the name of the encoding used to decode or encode the file.
+    This should only be used in text mode.  The default encoding is UTF-8;
+    if UTF-8 Mode is disabled, the encoding returned by
+    locale.getencoding() is used instead.  See the codecs module for the
+    list of supported encodings.
 
     errors is an optional string that specifies how encoding errors are to
     be handled---this argument should not be used in binary mode.  Pass

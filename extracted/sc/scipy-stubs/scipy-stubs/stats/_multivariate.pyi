@@ -10,6 +10,7 @@ import optype.numpy as onp
 import optype.numpy.compat as npc
 
 from ._covariance import _PSD, Covariance
+from scipy._typing import ShapeND
 
 __all__ = [
     "dirichlet",
@@ -42,7 +43,8 @@ type _Array2ND[ScalarT: np.generic] = onp.Array[tuple[int, int, *tuple[Any, ...]
 type _Array3ND[ScalarT: np.generic] = onp.Array[tuple[int, int, int, *tuple[Any, ...]], ScalarT]
 
 type _ScalarOrArray_f8 = np.float64 | _Array1ND[np.float64]
-type _ToCov = Covariance | onp.ToFloat2D | onp.ToFloat
+type _AsCov = Covariance[npc.floating | npc.integer] | onp.ToFloat2D
+type _ToCov = _AsCov | onp.ToFloat
 
 type _ToIntStrict1D = onp.ToArrayStrict1D[int, npc.integer]
 type _ToIntStrict2D = onp.ToArrayStrict2D[int, npc.integer]
@@ -85,7 +87,7 @@ _ScalarT_co = TypeVar("_ScalarT_co", bound=np.generic, default=np.float64, covar
 _RVG_co = TypeVar("_RVG_co", bound=multi_rv_generic, default=multi_rv_generic, covariant=True)
 _RVF_co = TypeVar("_RVF_co", bound=multi_rv_frozen, covariant=True)
 
-_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=tuple[Any, ...], covariant=True)
+_ShapeT_co = TypeVar("_ShapeT_co", bound=tuple[int, ...], default=ShapeND, covariant=True)
 
 @type_check_only
 class rng_mixin:
@@ -115,19 +117,36 @@ class multivariate_normal_gen(multi_rv_generic):
         cov: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
+        *,
+        maxpts: int | None = None,
+        abseps: float = 1e-5,
+        releps: float = 1e-5,
     ) -> multivariate_normal_frozen[tuple[()]]: ...
     @overload  # 1d, 0d|2d
     def __call__(
-        self, /, mean: onp.ToFloat1D, cov: _ToCov = 1, allow_singular: bool = False, seed: onp.random.ToRNG | None = None
+        self,
+        /,
+        mean: onp.ToFloat1D,
+        cov: _ToCov = 1,
+        allow_singular: bool = False,
+        seed: onp.random.ToRNG | None = None,
+        *,
+        maxpts: int | None = None,
+        abseps: float = 1e-5,
+        releps: float = 1e-5,
     ) -> multivariate_normal_frozen[tuple[int]]: ...
     @overload  # None, 2d (positional)
     def __call__(
         self,
         /,
         mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
+        *,
+        maxpts: int | None = None,
+        abseps: float = 1e-5,
+        releps: float = 1e-5,
     ) -> multivariate_normal_frozen[tuple[int]]: ...
     @overload  # None, 2d (keyword)
     def __call__(
@@ -135,9 +154,12 @@ class multivariate_normal_gen(multi_rv_generic):
         /,
         mean: None = None,
         *,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
+        maxpts: int | None = None,
+        abseps: float = 1e-5,
+        releps: float = 1e-5,
     ) -> multivariate_normal_frozen[tuple[int]]: ...
 
     #
@@ -159,22 +181,11 @@ class multivariate_normal_gen(multi_rv_generic):
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 1d, cov: 2d  (positional)
     def logpdf(
-        self,
-        /,
-        x: onp.ToFloatStrict1D,
-        mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, /, x: onp.ToFloatStrict1D, mean: onp.ToFloat | onp.ToFloat1D | None, cov: _AsCov, allow_singular: bool = False
     ) -> np.float64: ...
     @overload  # 1d, cov: 2d  (keyword)
     def logpdf(
-        self,
-        /,
-        x: onp.ToFloatStrict1D,
-        mean: onp.ToFloat1D | None = None,
-        *,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, /, x: onp.ToFloatStrict1D, mean: onp.ToFloat1D | None = None, *, cov: _AsCov, allow_singular: bool = False
     ) -> np.float64: ...
     @overload  # 1d, mean: 1d
     def logpdf(
@@ -222,22 +233,11 @@ class multivariate_normal_gen(multi_rv_generic):
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 1d, cov: 2d  (positional)
     def pdf(
-        self,
-        /,
-        x: onp.ToFloatStrict1D,
-        mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, /, x: onp.ToFloatStrict1D, mean: onp.ToFloat | onp.ToFloat1D | None, cov: _AsCov, allow_singular: bool = False
     ) -> np.float64: ...
     @overload  # 1d, cov: 2d  (keyword)
     def pdf(
-        self,
-        /,
-        x: onp.ToFloatStrict1D,
-        mean: onp.ToFloat1D | None = None,
-        *,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, /, x: onp.ToFloatStrict1D, mean: onp.ToFloat1D | None = None, *, cov: _AsCov, allow_singular: bool = False
     ) -> np.float64: ...
     @overload  # 1d, mean: 1d
     def pdf(
@@ -333,7 +333,7 @@ class multivariate_normal_gen(multi_rv_generic):
         /,
         x: onp.ToFloatStrict1D,
         mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         maxpts: int | None = None,
         abseps: float = 1e-5,
@@ -349,7 +349,7 @@ class multivariate_normal_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         mean: onp.ToFloat1D | None = None,
         *,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         maxpts: int | None = None,
         abseps: float = 1e-5,
@@ -485,7 +485,7 @@ class multivariate_normal_gen(multi_rv_generic):
         /,
         x: onp.ToFloatStrict1D,
         mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         maxpts: int | None = None,
         abseps: float = 1e-5,
@@ -501,7 +501,7 @@ class multivariate_normal_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         mean: onp.ToFloat1D | None = None,
         *,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         maxpts: int | None = None,
         abseps: float = 1e-5,
@@ -584,7 +584,7 @@ class multivariate_normal_gen(multi_rv_generic):
         self,
         /,
         mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         size: int | tuple[int, ...] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> onp.ArrayND[np.float64]: ...
@@ -594,7 +594,7 @@ class multivariate_normal_gen(multi_rv_generic):
         /,
         mean: onp.ToFloat1D | None = None,
         *,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         size: int | tuple[int, ...] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> onp.ArrayND[np.float64]: ...
@@ -645,20 +645,11 @@ class multivariate_normal_gen(multi_rv_generic):
     ) -> multivariate_normal_frozen[tuple[()]]: ...
     @overload  # 1d, cov: 2d  (positional)
     def marginal(
-        self,
-        dimensions: onp.ToInt1D,
-        mean: onp.ToFloat | onp.ToFloat1D | None,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, dimensions: onp.ToInt1D, mean: onp.ToFloat | onp.ToFloat1D | None, cov: _AsCov, allow_singular: bool = False
     ) -> multivariate_normal_frozen[tuple[int]]: ...
     @overload  # 1d, cov: 2d  (keyword)
     def marginal(
-        self,
-        dimensions: onp.ToInt1D,
-        mean: onp.ToFloat1D | None = None,
-        *,
-        cov: Covariance | onp.ToFloat2D,
-        allow_singular: bool = False,
+        self, dimensions: onp.ToInt1D, mean: onp.ToFloat1D | None = None, *, cov: _AsCov, allow_singular: bool = False
     ) -> multivariate_normal_frozen[tuple[int]]: ...
     @overload  # 1d, mean: 1d
     def marginal(
@@ -668,7 +659,7 @@ class multivariate_normal_gen(multi_rv_generic):
 #
 class multivariate_normal_frozen(multi_rv_frozen[multivariate_normal_gen], Generic[_ShapeT_co]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment] # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-attribute-override]
 
     dim: Final[int]
     allow_singular: Final[bool]
@@ -711,7 +702,7 @@ class multivariate_normal_frozen(multi_rv_frozen[multivariate_normal_gen], Gener
         self: multivariate_normal_frozen[tuple[int]],
         /,
         mean: onp.ToFloat | None,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
         maxpts: int | None = None,
@@ -724,7 +715,7 @@ class multivariate_normal_frozen(multi_rv_frozen[multivariate_normal_gen], Gener
         /,
         mean: None = None,
         *,
-        cov: Covariance | onp.ToFloat2D,
+        cov: _AsCov,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
         maxpts: int | None = None,
@@ -1055,8 +1046,12 @@ class matrix_normal_gen(multi_rv_generic):
 
 class matrix_normal_frozen(multi_rv_frozen[matrix_normal_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-attribute-override]
 
+    dims: Final[tuple[int, int]]
+    mean: Final[onp.Array2D[np.float64]]
+    rowcov: Final[onp.Array2D[np.float64]]
+    colcov: Final[onp.Array2D[np.float64]]
     rowpsd: Final[_PSD]
     colpsd: Final[_PSD]
 
@@ -1140,7 +1135,10 @@ class matrix_t_frozen(multi_rv_frozen[matrix_t_gen]):
     rowpsd: Final[_PSD]
     colpsd: Final[_PSD]
 
+    dims: Final[tuple[int, int]]
     mean: Final[onp.Array2D[np.float64]]
+    row_spread: Final[onp.Array2D[np.float64]]
+    col_spread: Final[onp.Array2D[np.float64]]
     df: Final[float]
 
     def __init__(
@@ -1194,7 +1192,7 @@ class dirichlet_gen(multi_rv_generic):
 
 class dirichlet_frozen(multi_rv_frozen[dirichlet_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-attribute-override]
 
     alpha: Final[onp.Array1D[npc.integer | npc.floating]]
 
@@ -1267,10 +1265,10 @@ class wishart_gen(multi_rv_generic):
 
 class wishart_frozen(multi_rv_frozen[wishart_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-attribute-override]
 
     dim: Final[int]
-    df: Final[onp.ToFloat]
+    df: Final[float]
     scale: Final[onp.Array2D[np.float64]]
     C: Final[onp.Array2D[np.float64]]
     log_det_scale: Final[float]
@@ -1297,7 +1295,7 @@ class invwishart_gen(wishart_gen):
     @override
     def __call__(  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]  # pyrefly: ignore[bad-override]
         self, /, df: onp.ToFloat | None = None, scale: _ToFloatMax2D | None = None, seed: onp.random.ToRNG | None = None
-    ) -> invwishart_frozen: ...  # ty: ignore[invalid-method-override]
+    ) -> invwishart_frozen: ...  # ty: ignore[incompatible-method-override]
 
     #
     @override
@@ -1311,18 +1309,24 @@ class invwishart_gen(wishart_gen):
     @overload
     def mean(self, /, df: onp.ToFloat, scale: onp.ToFloat) -> np.float64 | None: ...  # pyrefly:ignore[bad-override]
     @overload
-    def mean(self, /, df: onp.ToFloat, scale: onp.ToFloat1D | onp.ToFloat2D) -> onp.Array2D[np.float64] | None: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[invalid-method-override]
+    def mean(self, /, df: onp.ToFloat, scale: onp.ToFloat1D | onp.ToFloat2D) -> onp.Array2D[np.float64] | None: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-method-override]
 
     #
     @override  # type:ignore[override]
     @overload
     def var(self, /, df: onp.ToFloat, scale: onp.ToFloat) -> np.float64 | None: ...  # pyrefly:ignore[bad-override]
     @overload
-    def var(self, /, df: onp.ToFloat, scale: onp.ToFloat1D | onp.ToFloat2D) -> onp.Array2D[np.float64] | None: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[invalid-method-override]
+    def var(self, /, df: onp.ToFloat, scale: onp.ToFloat1D | onp.ToFloat2D) -> onp.Array2D[np.float64] | None: ...  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-method-override]
 
 class invwishart_frozen(multi_rv_frozen[invwishart_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride] # ty:ignore[incompatible-attribute-override]
+
+    dim: Final[int]
+    df: Final[float]
+    scale: Final[onp.Array2D[np.float64]]
+    C: Final[onp.Array2D[np.float64]]
+    log_det_scale: Final[np.float64]
 
     def __init__(self, /, df: onp.ToFloat, scale: _ToFloatMax2D, seed: onp.random.ToRNG | None = None) -> None: ...
 
@@ -1504,7 +1508,7 @@ class multinomial_gen(multi_rv_generic):
     @overload  # n: 0d, p: 2d -> 3d
     def cov(self, /, n: int, p: _ToFloatStrict2D) -> onp.Array3D[np.float64]: ...
     @overload  # n: 0d, p: 3d -> 4d
-    def cov(self, /, n: int, p: _ToFloatStrict3D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, n: int, p: _ToFloatStrict3D) -> onp.Array4D[np.float64]: ...
     @overload  # n: ?d, p: Nd -> ?d  (pyright workaround)
     def cov(self, /, n: onp.ArrayND[npc.integer, _JustAnyShape], p: _ToFloatND) -> onp.ArrayND[np.float64]: ...
     @overload  # n: Nd, p: ?d -> ?d  (pyright workaround)
@@ -1512,9 +1516,9 @@ class multinomial_gen(multi_rv_generic):
     @overload  # n: 1d, p: {1,2}d -> 3d
     def cov(self, /, n: _ToIntStrict1D, p: _ToFloatStrict12D) -> onp.Array3D[np.float64]: ...
     @overload  # n: 1d, p: 3d -> 3d
-    def cov(self, /, n: _ToIntStrict1D, p: _ToFloatStrict3D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, n: _ToIntStrict1D, p: _ToFloatStrict3D) -> onp.Array4D[np.float64]: ...
     @overload  # n: 2d, p: {1,2,3}d -> 4d
-    def cov(self, /, n: _ToIntStrict2D, p: _ToFloatStrict123D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, n: _ToIntStrict2D, p: _ToFloatStrict123D) -> onp.Array4D[np.float64]: ...
     @overload  # ?d, ?d -> ?d  (fallback)
     def cov(self, /, n: int | _ToIntND, p: _ToFloatND) -> onp.ArrayND[np.float64]: ...
 
@@ -1561,6 +1565,9 @@ class multinomial_gen(multi_rv_generic):
 
 # `_ShapeT_co` corresponds to the shape of the mean
 class multinomial_frozen(multi_rv_frozen[multinomial_gen], Generic[_ShapeT_co]):
+    n: Final[onp.ArrayND[np.int_]]
+    p: Final[onp.ArrayND[np.float64]]
+
     def __init__(self, /, n: int | _ToIntND, p: _ToFloatND, seed: onp.random.ToRNG | None = None) -> None: ...
 
     # unlike `pmf`, `logpmf` returns 0d arrays instead of scalars
@@ -1642,7 +1649,7 @@ class multinomial_frozen(multi_rv_frozen[multinomial_gen], Generic[_ShapeT_co]):
     @overload  # 2d -> 3d
     def cov(self: multinomial_frozen[tuple[int, int]], /) -> onp.Array3D[np.float64]: ...
     @overload  # 3d -> 4d  (`optype.numpy` has no `Array4D` at the moment)
-    def cov(self: multinomial_frozen[tuple[int, int, int]], /) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self: multinomial_frozen[tuple[int, int, int]], /) -> onp.Array4D[np.float64]: ...
     @overload  # fallback
     def cov(self, /) -> onp.ArrayND[np.float64]: ...
 
@@ -1706,15 +1713,15 @@ class _group_rv_frozen_mixin(Generic[_ScalarT_co]):
 
 #
 class special_ortho_group_gen(_group_rv_gen_mixin[special_ortho_group_frozen], multi_rv_generic): ...
-class special_ortho_group_frozen(_group_rv_frozen_mixin, multi_rv_frozen[special_ortho_group_gen]): ...  # type: ignore[misc] # pyrefly: ignore[inconsistent-inheritance]
+class special_ortho_group_frozen(_group_rv_frozen_mixin, multi_rv_frozen[special_ortho_group_gen]): ...  # type:ignore[misc] # pyrefly:ignore[inconsistent-inheritance] # ty:ignore[incompatible-attribute-override]
 
 #
 class ortho_group_gen(_group_rv_gen_mixin[ortho_group_frozen], multi_rv_generic): ...
-class ortho_group_frozen(_group_rv_frozen_mixin, multi_rv_frozen[ortho_group_gen]): ...  # type: ignore[misc] # pyrefly: ignore[inconsistent-inheritance]
+class ortho_group_frozen(_group_rv_frozen_mixin, multi_rv_frozen[ortho_group_gen]): ...  # type:ignore[misc] # pyrefly:ignore[inconsistent-inheritance] # ty:ignore[incompatible-attribute-override]
 
 #
 class unitary_group_gen(_group_rv_gen_mixin[unitary_group_frozen, np.complex128], multi_rv_generic): ...
-class unitary_group_frozen(_group_rv_frozen_mixin[np.complex128], multi_rv_frozen[unitary_group_gen]): ...  # type: ignore[misc] # pyrefly: ignore[inconsistent-inheritance]
+class unitary_group_frozen(_group_rv_frozen_mixin[np.complex128], multi_rv_frozen[unitary_group_gen]): ...  # type:ignore[misc] # pyrefly:ignore[inconsistent-inheritance] # ty:ignore[incompatible-attribute-override]
 
 class uniform_direction_gen(multi_rv_generic):
     def __call__(self, /, dim: int | None = None, seed: onp.random.ToRNG | None = None) -> uniform_direction_frozen: ...
@@ -1772,7 +1779,7 @@ class random_correlation_gen(multi_rv_generic):
 
 class random_correlation_frozen(multi_rv_frozen[random_correlation_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]  # ty:ignore[incompatible-attribute-override]
 
     eigs: Final[onp.Array1D[np.float64]]
     tol: Final[float]
@@ -1797,7 +1804,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: onp.ToJustInt = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> multivariate_t_frozen[tuple[()]]: ...
@@ -1807,7 +1814,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat1D,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: onp.ToJustInt = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> multivariate_t_frozen[tuple[int]]: ...
@@ -1817,7 +1824,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat1D | None,
         shape: onp.ToFloat2D,
-        df: onp.ToJustInt = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> multivariate_t_frozen[tuple[int]]: ...
@@ -1828,7 +1835,7 @@ class multivariate_t_gen(multi_rv_generic):
         loc: None = None,
         *,
         shape: onp.ToFloat2D,
-        df: onp.ToJustInt = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> multivariate_t_frozen[tuple[int]]: ...
@@ -1841,11 +1848,11 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloat,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
     ) -> np.float64: ...
     @overload  # ?d, loc: 0d, shape: 0d  (workaround)
     def logpdf(
-        self, /, x: _ToFloatJustND, loc: onp.ToFloat | None = None, shape: onp.ToFloat = 1, df: int = 1
+        self, /, x: _ToFloatJustND, loc: onp.ToFloat | None = None, shape: onp.ToFloat = 1, df: onp.ToFloat = 1
     ) -> onp.ArrayND[np.float64]: ...
     @overload  # ?d  (workaround)
     def logpdf(
@@ -1854,21 +1861,23 @@ class multivariate_t_gen(multi_rv_generic):
         x: _ToFloatJustND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
     ) -> np.float64 | onp.ArrayND[np.float64]: ...
     @overload  # 1d, loc: 0d, shape: 0d
     def logpdf(
-        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat | None = None, shape: onp.ToFloat = 1, df: int = 1
+        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat | None = None, shape: onp.ToFloat = 1, df: onp.ToFloat = 1
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 1d, shape: 2d  (positional)
-    def logpdf(self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D | None, shape: onp.ToFloat2D, df: int = 1) -> np.float64: ...
+    def logpdf(
+        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D | None, shape: onp.ToFloat2D, df: onp.ToFloat = 1
+    ) -> np.float64: ...
     @overload  # 1d, shape: 2d  (keyword)
     def logpdf(
-        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D | None = None, *, shape: onp.ToFloat2D, df: int = 1
+        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D | None = None, *, shape: onp.ToFloat2D, df: onp.ToFloat = 1
     ) -> np.float64: ...
     @overload  # 1d, loc: 1d
     def logpdf(
-        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D, shape: onp.ToFloat | onp.ToFloat2D = 1, df: int = 1
+        self, /, x: onp.ToFloatStrict1D, loc: onp.ToFloat1D, shape: onp.ToFloat | onp.ToFloat2D = 1, df: onp.ToFloat = 1
     ) -> np.float64: ...
     @overload  # 2d
     def logpdf(
@@ -1877,7 +1886,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict2D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 3d
     def logpdf(
@@ -1886,7 +1895,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict3D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
     ) -> onp.Array2D[np.float64]: ...
     @overload  # fallback
     def logpdf(
@@ -1895,7 +1904,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
     ) -> np.float64 | onp.ArrayND[np.float64]: ...
 
     # keep in sync with `logpdf`
@@ -1906,7 +1915,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloat,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64: ...
     @overload  # ?d, loc: 0d, shape: 0d  (workaround)
@@ -1916,7 +1925,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: _ToFloatJustND,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> onp.ArrayND[np.float64]: ...
     @overload  # ?d  (workaround)
@@ -1926,7 +1935,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: _ToFloatJustND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64 | onp.ArrayND[np.float64]: ...
     @overload  # 1d, loc: 0d, shape: 0d
@@ -1936,7 +1945,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 1d, shape: 2d  (positional)
@@ -1946,7 +1955,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat1D | None,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64: ...
     @overload  # 1d, shape: 2d  (keyword)
@@ -1957,7 +1966,7 @@ class multivariate_t_gen(multi_rv_generic):
         loc: onp.ToFloat1D | None = None,
         *,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64: ...
     @overload  # 1d, loc: 1d
@@ -1967,7 +1976,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat1D,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64: ...
     @overload  # 2d
@@ -1977,7 +1986,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict2D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> onp.Array1D[np.float64]: ...
     @overload  # 3d
@@ -1987,7 +1996,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict3D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> onp.Array2D[np.float64]: ...
     @overload  # fallback
@@ -1997,7 +2006,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> np.float64 | onp.ArrayND[np.float64]: ...
 
@@ -2009,7 +2018,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloat,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2023,7 +2032,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: _ToFloatJustND,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2037,7 +2046,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: _ToFloatJustND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2051,7 +2060,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2065,7 +2074,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat1D | None,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2080,7 +2089,7 @@ class multivariate_t_gen(multi_rv_generic):
         loc: onp.ToFloat1D | None = None,
         *,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         maxpts: int | None = None,
         lower_limit: onp.ToFloat | onp.ToFloat1D | None = None,
@@ -2093,7 +2102,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict1D,
         loc: onp.ToFloat1D,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2107,7 +2116,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict2D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2121,7 +2130,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatStrict3D,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2135,7 +2144,7 @@ class multivariate_t_gen(multi_rv_generic):
         x: onp.ToFloatND,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         *,
         maxpts: int | None = None,
@@ -2145,7 +2154,7 @@ class multivariate_t_gen(multi_rv_generic):
 
     #
     def entropy(
-        self, /, loc: onp.ToFloat1D | None = None, shape: onp.ToFloat | onp.ToFloat2D = 1, df: int = 1
+        self, /, loc: onp.ToFloat1D | None = None, shape: onp.ToFloat | onp.ToFloat2D = 1, df: onp.ToFloat = 1
     ) -> onp.Array0D[np.float64]: ...
 
     #
@@ -2155,7 +2164,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         size: Literal[1] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> np.float64: ...
@@ -2165,7 +2174,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat1D | None,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         size: int | tuple[int, ...] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> onp.ArrayND[np.float64]: ...
@@ -2176,7 +2185,7 @@ class multivariate_t_gen(multi_rv_generic):
         loc: onp.ToFloat1D | None = None,
         *,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         size: int | tuple[int, ...] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> onp.ArrayND[np.float64]: ...
@@ -2186,7 +2195,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         *,
         size: tuple[int, ...],
         random_state: onp.random.ToRNG | None = None,
@@ -2197,7 +2206,7 @@ class multivariate_t_gen(multi_rv_generic):
         /,
         loc: onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         size: int | tuple[int, ...] = 1,
         random_state: onp.random.ToRNG | None = None,
     ) -> np.float64 | onp.ArrayND[np.float64]: ...
@@ -2209,7 +2218,7 @@ class multivariate_t_gen(multi_rv_generic):
         dimensions: int,
         loc: onp.ToFloat | onp.ToFloat1D | None = None,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> multivariate_t_frozen[tuple[()]]: ...
     @overload  # 1d, loc: 0d, shape: 0d
@@ -2218,12 +2227,17 @@ class multivariate_t_gen(multi_rv_generic):
         dimensions: onp.ToInt1D,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> multivariate_t_frozen[tuple[()]]: ...
     @overload  # 1d, shape: 2d  (positional)
     def marginal(
-        self, dimensions: onp.ToInt1D, loc: onp.ToFloat1D | None, shape: onp.ToFloat2D, df: int = 1, allow_singular: bool = False
+        self,
+        dimensions: onp.ToInt1D,
+        loc: onp.ToFloat1D | None,
+        shape: onp.ToFloat2D,
+        df: onp.ToFloat = 1,
+        allow_singular: bool = False,
     ) -> multivariate_t_frozen[tuple[int]]: ...
     @overload  # 1d, shape: 2d  (keyword)
     def marginal(
@@ -2232,7 +2246,7 @@ class multivariate_t_gen(multi_rv_generic):
         loc: onp.ToFloat1D | None = None,
         *,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> multivariate_t_frozen[tuple[int]]: ...
     @overload  # 1d, loc: 1d
@@ -2241,17 +2255,17 @@ class multivariate_t_gen(multi_rv_generic):
         dimensions: onp.ToInt1D,
         loc: onp.ToFloat1D,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
     ) -> multivariate_t_frozen[tuple[int]]: ...
 
 #
 class multivariate_t_frozen(multi_rv_frozen[multivariate_t_gen], Generic[_ShapeT_co]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]  # ty:ignore[incompatible-attribute-override]
 
     dim: Final[int]
-    df: Final[int]
+    df: Final[float | Any]
     loc: Final[onp.Array1D[np.float64]]
     shape: Final[onp.Array2D[np.float64]]
     shape_info: Final[_PSD]
@@ -2263,7 +2277,7 @@ class multivariate_t_frozen(multi_rv_frozen[multivariate_t_gen], Generic[_ShapeT
         /,
         loc: onp.ToFloat | None = None,
         shape: onp.ToFloat = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> None: ...
@@ -2273,7 +2287,7 @@ class multivariate_t_frozen(multi_rv_frozen[multivariate_t_gen], Generic[_ShapeT
         /,
         loc: onp.ToFloat1D,
         shape: onp.ToFloat | onp.ToFloat2D = 1,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> None: ...
@@ -2283,7 +2297,7 @@ class multivariate_t_frozen(multi_rv_frozen[multivariate_t_gen], Generic[_ShapeT
         /,
         loc: None,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> None: ...
@@ -2294,7 +2308,7 @@ class multivariate_t_frozen(multi_rv_frozen[multivariate_t_gen], Generic[_ShapeT
         loc: None = None,
         *,
         shape: onp.ToFloat2D,
-        df: int = 1,
+        df: onp.ToFloat = 1,
         allow_singular: bool = False,
         seed: onp.random.ToRNG | None = None,
     ) -> None: ...
@@ -2514,11 +2528,11 @@ class multivariate_hypergeom_gen(multi_rv_generic):
     @overload  # ?d, Nd  (workaround)
     def __call__(
         self, /, m: _ToIntJustND, n: _ToIntND, seed: onp.random.ToRNG | None = None
-    ) -> multivariate_hypergeom_frozen[tuple[Any, ...]]: ...
+    ) -> multivariate_hypergeom_frozen: ...
     @overload  # Nd, ?d  (workaround)
     def __call__(
         self, /, m: _ToIntND, n: _ToIntJustND, seed: onp.random.ToRNG | None = None
-    ) -> multivariate_hypergeom_frozen[tuple[Any, ...]]: ...
+    ) -> multivariate_hypergeom_frozen: ...
     @overload  # 1d|2d, 1d
     def __call__(
         self, /, m: _ToIntStrict12D, n: _ToIntStrict1D, seed: onp.random.ToRNG | None = None
@@ -2532,9 +2546,7 @@ class multivariate_hypergeom_gen(multi_rv_generic):
         self, /, m: _ToIntStrict123D, n: _ToIntStrict2D, seed: onp.random.ToRNG | None = None
     ) -> multivariate_hypergeom_frozen[tuple[int, int, int]]: ...
     @overload  # fallback
-    def __call__(
-        self, /, m: _ToIntND, n: _ToIntMaxND, seed: onp.random.ToRNG | None = None
-    ) -> multivariate_hypergeom_frozen[tuple[Any, ...]]: ...
+    def __call__(self, /, m: _ToIntND, n: _ToIntMaxND, seed: onp.random.ToRNG | None = None) -> multivariate_hypergeom_frozen: ...
 
     #
     @overload  # ?d, Nd, 0d|Nd  (workaround)
@@ -2642,13 +2654,13 @@ class multivariate_hypergeom_gen(multi_rv_generic):
     @overload  # 2d, 0d
     def cov(self, /, m: _ToIntStrict2D, n: onp.ToJustInt) -> onp.Array3D[np.float64]: ...
     @overload  # 3d, 0d
-    def cov(self, /, m: _ToIntStrict3D, n: onp.ToJustInt) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, m: _ToIntStrict3D, n: onp.ToJustInt) -> onp.Array4D[np.float64]: ...
     @overload  # 1d|2d, 1d
     def cov(self, /, m: _ToIntStrict12D, n: _ToIntStrict1D) -> onp.Array3D[np.float64]: ...
     @overload  # 3d, 1d
-    def cov(self, /, m: _ToIntStrict3D, n: _ToIntStrict1D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, m: _ToIntStrict3D, n: _ToIntStrict1D) -> onp.Array4D[np.float64]: ...
     @overload  # 1d|2d|3d, 2d
-    def cov(self, /, m: _ToIntStrict123D, n: _ToIntStrict2D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, m: _ToIntStrict123D, n: _ToIntStrict2D) -> onp.Array4D[np.float64]: ...
     @overload  # fallback
     def cov(self, /, m: _ToIntND, n: _ToIntMaxND) -> _Array2ND[np.float64]: ...
 
@@ -2708,6 +2720,10 @@ class multivariate_hypergeom_gen(multi_rv_generic):
 
 # `_ShapeT_co` represents the shape of the mean
 class multivariate_hypergeom_frozen(multi_rv_frozen[multivariate_hypergeom_gen], Generic[_ShapeT_co]):
+    M: Final[np.int_ | Any]
+    m: Final[onp.ArrayND[np.int_ | Any]]
+    n: Final[onp.ArrayND[np.int_ | Any]]
+
     @overload  # Nd, 0d
     def __init__[ShapeT: tuple[int, ...]](
         self: multivariate_hypergeom_frozen[ShapeT],
@@ -2857,9 +2873,7 @@ class multivariate_hypergeom_frozen(multi_rv_frozen[multivariate_hypergeom_gen],
     @overload  # 2d
     def cov(self: multivariate_hypergeom_frozen[tuple[int, int]], /) -> onp.Array3D[np.float64]: ...
     @overload  # 3d
-    def cov(
-        self: multivariate_hypergeom_frozen[tuple[int, int, int]], /
-    ) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self: multivariate_hypergeom_frozen[tuple[int, int, int]], /) -> onp.Array4D[np.float64]: ...
     @overload  # fallback
     def cov(self, /) -> _Array2ND[np.float64]: ...
 
@@ -2926,7 +2940,7 @@ class random_table_gen(multi_rv_generic):
 
 class random_table_frozen(multi_rv_frozen[random_table_gen]):
     # pyrefly: ignore [bad-override]
-    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]
+    __class_getitem__: ClassVar[None] = None  # type:ignore[assignment]  # pyright:ignore[reportIncompatibleMethodOverride]  # ty:ignore[incompatible-attribute-override]
 
     def __init__(self, /, row: onp.ToJustIntND, col: onp.ToJustIntND, *, seed: onp.random.ToRNG | None = None) -> None: ...
 
@@ -2963,11 +2977,11 @@ class dirichlet_multinomial_gen(multi_rv_generic):
     @overload  # ?d, Nd  (workaround)
     def __call__(
         self, /, alpha: _ToFloatJustND, n: _ToIntND, seed: onp.random.ToRNG | None = None
-    ) -> dirichlet_multinomial_frozen[tuple[Any, ...]]: ...
+    ) -> dirichlet_multinomial_frozen: ...
     @overload  # Nd, ?d  (workaround)
     def __call__(
         self, /, alpha: onp.ToFloatND, n: _ToIntJustND, seed: onp.random.ToRNG | None = None
-    ) -> dirichlet_multinomial_frozen[tuple[Any, ...]]: ...
+    ) -> dirichlet_multinomial_frozen: ...
     @overload  # 2d, <=1d
     def __call__(
         self, /, alpha: _ToFloatStrict2D, n: _ToIntStrictMax1D, seed: onp.random.ToRNG | None = None
@@ -3093,9 +3107,9 @@ class dirichlet_multinomial_gen(multi_rv_generic):
     @overload  # 1d|2d, 1d
     def cov(self, /, alpha: _ToFloatStrict12D, n: _ToIntStrict1D) -> onp.Array3D[np.float64]: ...
     @overload  # 3d, <=2d
-    def cov(self, /, alpha: _ToFloatStrict3D, n: _ToIntStrictMax2D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, alpha: _ToFloatStrict3D, n: _ToIntStrictMax2D) -> onp.Array4D[np.float64]: ...
     @overload  # 1d|2d|3d, 2d
-    def cov(self, /, alpha: _ToFloatStrict123D, n: _ToIntStrict2D) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self, /, alpha: _ToFloatStrict123D, n: _ToIntStrict2D) -> onp.Array4D[np.float64]: ...
     @overload  # fallback
     def cov(self, /, alpha: onp.ToFloatND, n: _ToJustIntMaxND) -> onp.ArrayND[np.float64]: ...
 
@@ -3243,9 +3257,7 @@ class dirichlet_multinomial_frozen(multi_rv_frozen[dirichlet_multinomial_gen], G
     @overload  # 2d
     def cov(self: dirichlet_multinomial_frozen[tuple[int, int]], /) -> onp.Array3D[np.float64]: ...
     @overload  # 3d
-    def cov(
-        self: dirichlet_multinomial_frozen[tuple[int, int, int]], /
-    ) -> onp.ArrayND[np.float64, tuple[int, int, int, int]]: ...
+    def cov(self: dirichlet_multinomial_frozen[tuple[int, int, int]], /) -> onp.Array4D[np.float64]: ...
     @overload  # fallback
     def cov(self, /) -> onp.ArrayND[np.float64]: ...
 
@@ -3351,6 +3363,10 @@ class vonmises_fisher_gen(multi_rv_generic):
     def fit(self, /, x: onp.ToFloatND) -> tuple[onp.Array1D[np.float64], float]: ...
 
 class vonmises_fisher_frozen(multi_rv_frozen[vonmises_fisher_gen]):
+    dim: Final[int]
+    mu: Final[onp.Array1D[np.float64 | Any]]
+    kappa: Final[float]
+
     def __init__(
         self, /, mu: onp.ToFloat1D | None = None, kappa: onp.ToFloat = 1, seed: onp.random.ToRNG | None = None
     ) -> None: ...
@@ -3414,7 +3430,7 @@ class normal_inverse_gamma_gen(multi_rv_generic):
         a: _ToFloatMaxND = 1,
         b: _ToFloatMaxND = 1,
         seed: onp.random.ToRNG | None = None,
-    ) -> normal_inverse_gamma_frozen[tuple[Any, ...]]: ...
+    ) -> normal_inverse_gamma_frozen: ...
     @overload  # 0d|Nd, ?d, 0d|Nd, 0d|Nd  (workaround)
     def __call__(
         self,
@@ -3425,7 +3441,7 @@ class normal_inverse_gamma_gen(multi_rv_generic):
         a: _ToFloatMaxND = 1,
         b: _ToFloatMaxND = 1,
         seed: onp.random.ToRNG | None = None,
-    ) -> normal_inverse_gamma_frozen[tuple[Any, ...]]: ...
+    ) -> normal_inverse_gamma_frozen: ...
     @overload  # 0d|Nd, 0d|Nd, ?d, 0d|Nd  (workaround)
     def __call__(
         self,
@@ -3436,7 +3452,7 @@ class normal_inverse_gamma_gen(multi_rv_generic):
         a: _ToFloatJustND,
         b: _ToFloatMaxND = 1,
         seed: onp.random.ToRNG | None = None,
-    ) -> normal_inverse_gamma_frozen[tuple[Any, ...]]: ...
+    ) -> normal_inverse_gamma_frozen: ...
     @overload  # 0d|Nd, 0d|Nd, 0d|Nd, ?d  (workaround)
     def __call__(
         self,
@@ -3447,7 +3463,7 @@ class normal_inverse_gamma_gen(multi_rv_generic):
         *,
         b: _ToFloatJustND,
         seed: onp.random.ToRNG | None = None,
-    ) -> normal_inverse_gamma_frozen[tuple[Any, ...]]: ...
+    ) -> normal_inverse_gamma_frozen: ...
     @overload  # 1d, <=1d, <=1d, <=1d
     def __call__(
         self,
@@ -3487,7 +3503,7 @@ class normal_inverse_gamma_gen(multi_rv_generic):
         a: _ToFloatMaxND = 1,
         b: _ToFloatMaxND = 1,
         seed: onp.random.ToRNG | None = None,
-    ) -> normal_inverse_gamma_frozen[tuple[Any, ...]]: ...
+    ) -> normal_inverse_gamma_frozen: ...
 
     #
     @overload  # 0d, 0d, 0d, 0d, 0d, 0d

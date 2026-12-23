@@ -313,10 +313,7 @@ class Table(object):
         return self._query(**query).dicts()
 
     def find_one(self, **query):
-        try:
-            return self.find(**query).get()
-        except self.model_class.DoesNotExist:
-            return None
+        return self.find(**query).get_or_none()
 
     def all(self):
         return self.find()
@@ -378,7 +375,7 @@ class CSVExporter(Exporter):
         tuples = self.query.tuples().execute()
         tuples.initialize()
         if header and getattr(tuples, 'columns', None):
-            writer.writerow([column for column in tuples.columns])
+            writer.writerow(tuples.columns)
         for row in tuples:
             writer.writerow([self._export_value(value) for value in row])
 
@@ -443,7 +440,7 @@ class JSONImporter(Importer):
 class CSVImporter(Importer):
     def load(self, file_obj, header=True, **kwargs):
         count = 0
-        reader = csv.reader(file_obj, **kwargs)
+        reader = (row for row in csv.reader(file_obj, **kwargs) if row)
 
         header_fields = []
         if header:
@@ -474,6 +471,8 @@ class CSVImporter(Importer):
                 # CSV has no null, treat empty as NULL for non-text fields.
                 if value == '' and not isinstance(field, _StringField):
                     value = None
+                elif isinstance(field, BooleanField):
+                    value = value.lower() in ('1', 't', 'true', 'y', 'yes')
                 obj[field.name] = self._import_value(field, value)
 
             self.table.insert(**obj)
