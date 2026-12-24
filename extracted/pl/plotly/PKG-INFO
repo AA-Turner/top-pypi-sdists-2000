@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: plotly
-Version: 7.2.0
+Version: 7.3.0
 Summary: An open-source interactive data visualization library for Python
 Project-URL: Homepage, https://plotly.com/python/
 Project-URL: Documentation, https://plotly.com/python/
@@ -53,6 +53,7 @@ Requires-Dist: pytest; extra == 'dev-build'
 Requires-Dist: requests; extra == 'dev-build'
 Requires-Dist: ruff==0.11.12; extra == 'dev-build'
 Provides-Extra: dev-codegen
+Requires-Dist: colorcet; extra == 'dev-codegen'
 Requires-Dist: inflect; extra == 'dev-codegen'
 Requires-Dist: pytest; extra == 'dev-codegen'
 Requires-Dist: requests; extra == 'dev-codegen'

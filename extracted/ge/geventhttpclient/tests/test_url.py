@@ -1,3 +1,5 @@
+import urllib.parse as urlparse
+
 import pytest
 
 from geventhttpclient.url import URL
@@ -60,7 +62,7 @@ def test_quote_non_ascii():
 def test_tuple_unpack():
     url = URL("http://gevent.org/somepath?foo=bar#frag")
     assert len(tuple(url)) == 6
-    scheme, netloc, path, params, query, fragment = url
+    scheme, netloc, path, _params, query, fragment = url
     assert scheme == "http"
     assert netloc == "gevent.org"
     assert path == "/somepath"
@@ -359,3 +361,40 @@ def test_unknown_part_raises_attribute_error():
     assert url.geturl() == url_full
     with pytest.raises(AttributeError):
         _ = url.nonexistent_part
+
+
+@pytest.mark.parametrize("params", [{}, [], "", b"", {"unset": None}])
+def test_empty_params_leave_the_query_alone(params):
+    assert str(URL("http://gevent.org/?a=1", params=params)) == "http://gevent.org/?a=1"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://gevent.org/", "http://gevent.org/?b=2"),
+        ("http://gevent.org/?a=1", "http://gevent.org/?a=1&b=2"),
+    ],
+)
+def test_bytes_params(url, expected):
+    assert str(URL(url, params=b"b=2")) == expected
+
+
+@pytest.mark.parametrize(
+    ("other", "expected"),
+    [
+        (URL("http://gevent.org/path?a=1"), True),
+        ("http://gevent.org/path?a=1", True),
+        (urlparse.urlparse("http://gevent.org/path?a=1"), True),
+        ("http://gevent.org/other", False),
+        (None, False),
+        (123, False),
+        (["http://gevent.org/path?a=1"], False),
+        ({"url": "http://gevent.org/path?a=1"}, False),
+        (object(), False),
+    ],
+    ids=["url", "str", "parse-result", "other-str", "none", "int", "list", "dict", "object"],
+)
+def test_eq(other, expected):
+    url = URL("http://gevent.org/path?a=1")
+    assert (url == other) is expected
+    assert (url != other) is (not expected)

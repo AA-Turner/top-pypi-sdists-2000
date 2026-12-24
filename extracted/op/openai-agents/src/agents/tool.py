@@ -83,6 +83,7 @@ from .exceptions import (
     ModelBehaviorError,
     ToolTimeoutError,
     UserError,
+    _AgentToolCheckpointError,
     _detach_data_redacted_error_traceback,
     _HandoffGuardrailConfigError,
     _mark_error_data_redacted,
@@ -122,6 +123,7 @@ if TYPE_CHECKING:
 
     from .agent import Agent, AgentBase
     from .items import RunItem, ToolApprovalItem
+    from .result import RunResultStreaming
     from .run_config import RunConfig
 
 
@@ -736,8 +738,8 @@ class _FailureHandlingFunctionToolInvoker:
         _raise_if_stopped()
         try:
             return await self._invoke_tool_impl(ctx, input)
-        except _HandoffGuardrailConfigError:
-            # Only the application can correct a nested resume's configuration.
+        except (_HandoffGuardrailConfigError, _AgentToolCheckpointError):
+            # Only the application can resolve a nested run that cannot continue.
             raise
         except Exception as e:
             assert self._function_tool is not None
@@ -1022,11 +1024,15 @@ _standalone_computers: weakref.WeakKeyDictionary[RunContextWrapper[Any], _Comput
 
 
 @contextlib.asynccontextmanager
-async def _computer_run_scope(run_context: RunContextWrapper[Any]) -> AsyncIterator[None]:
+async def _computer_run_scope(
+    run_context: RunContextWrapper[Any], *, stream: RunResultStreaming | None = None
+) -> AsyncIterator[None]:
     """Share computer initialization across tasks in one run, even when runs reuse a wrapper."""
     run = _ComputerRun(weakref.ref(run_context))
     token = _computer_run.set(run)
     manual_token = _manual_computers.set(None)
+    if stream is not None:
+        stream._computer_run = run
     try:
         yield
     except BaseException:
@@ -1040,6 +1046,8 @@ async def _computer_run_scope(run_context: RunContextWrapper[Any]) -> AsyncItera
         raise
     finally:
         run.closed = True
+        if stream is not None:
+            stream._computer_run = None
         _manual_computers.reset(manual_token)
         _computer_run.reset(token)
 
@@ -1433,8 +1441,8 @@ class ImageGenerationTool:
         Accepts `ImageGenerationToolConfig`, the OpenAI SDK's typed config, or an inline
         dictionary with known image options. Use `ImageGenerationToolConfig` to annotate
         reusable configurations. Reads and indexed mutations use this widened type.
-        For example, set `model="gpt-image-2.5-sunburst"` or
-        `model="gpt-image-2.5-flare"` with `quality="xhigh"` or `quality="max"`.
+        Set `model="gpt-image-2.6-flare"` for fast drafts or `model="gpt-image-2.6-sunburst"`
+        for fine detail. Both support `quality="xhigh"` and `quality="max"`.
         Settings are forwarded unchanged; the API validates model-specific support.
         """
     else:

@@ -11,7 +11,7 @@ import pytest
 from tests.conftest import Expect, ExpectFail
 from tests.test_metadata.conftest import minimal_metadata_dict_v3
 from zarr.core.buffer import default_buffer_prototype
-from zarr.core.chunk_grids import ChunkGrid, is_regular_1d, is_regular_nd
+from zarr.core.chunk_grids import ChunkGrid
 from zarr.core.config import config
 from zarr.core.dtype import Float64, UInt8
 from zarr.core.group import GroupMetadata, parse_node_type
@@ -106,47 +106,6 @@ def test_parse_codecs_unknown_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(zarr.registry, "_codec_registries", defaultdict(Registry))
     with pytest.raises(UnknownCodecError):
         parse_codecs([{"name": "unknown"}])
-
-
-# ---------------------------------------------------------------------------
-# Chunk-grid regularity helpers
-# ---------------------------------------------------------------------------
-
-_REGULAR_1D_CASES: list[Expect[list[int], bool]] = [
-    Expect(input=[], output=True, id="empty"),
-    Expect(input=[10], output=True, id="single-chunk"),
-    Expect(input=[10, 10, 10], output=True, id="all-equal"),
-    Expect(input=[10, 10, 10, 7], output=True, id="smaller-boundary"),
-    Expect(input=[10, 10, 10, 10], output=True, id="exact-multiple"),
-    Expect(input=[10, 5, 10], output=False, id="middle-mismatch"),
-    Expect(input=[10, 10, 10, 12], output=False, id="last-larger"),
-    # The first chunk anchors the size; later mismatches in the middle fail
-    # before the boundary check.
-    Expect(input=[5, 10, 5], output=False, id="middle-larger"),
-]
-
-
-@pytest.mark.parametrize("case", _REGULAR_1D_CASES, ids=lambda c: c.id)
-def test_is_regular_1d_sequence(case: Expect[list[int], bool]) -> None:
-    """`is_regular_1d` accepts plain Python sequences."""
-    assert is_regular_1d(case.input) is case.output
-    assert is_regular_1d(tuple(case.input)) is case.output
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        Expect(input=[[10, 10, 10], [5, 5]], output=True, id="all-regular"),
-        Expect(input=[[10, 10, 7], [5, 5, 5, 3]], output=True, id="all-regular-with-boundary"),
-        Expect(input=[[10, 10, 10], [5, 8, 5]], output=False, id="second-dim-irregular"),
-        Expect(input=[[10, 5, 10], [5, 5]], output=False, id="first-dim-irregular"),
-        Expect(input=[], output=True, id="zero-dims"),
-    ],
-    ids=lambda c: c.id,
-)
-def test_is_regular_nd_sequence(case: Expect[list[list[int]], bool]) -> None:
-    """`is_regular_nd` returns True iff every per-dim spec is regular."""
-    assert is_regular_nd(case.input) is case.output
 
 
 def test_create_chunk_grid_metadata_unknown_dimension_type() -> None:
@@ -260,6 +219,61 @@ _FLOAT64_CODECS = ({"name": "bytes", "configuration": {"endian": "little"}},)
             ),
             id="extra_fields",
         ),
+        # Zarr V3.1 short-hand names: a bare string is read as `{"name": <string>}`, and
+        # written back in the object form that Zarr V3.0 readers require.
+        Expect(
+            input={"codecs": ["bytes"]},
+            output=minimal_metadata_dict_v3(codecs=_UINT8_CODECS),
+            id="short_hand_codec",
+        ),
+        Expect(
+            input={"codecs": [{"name": "bytes"}, "crc32c"]},
+            output=minimal_metadata_dict_v3(codecs=(*_UINT8_CODECS, {"name": "crc32c"})),
+            id="short_hand_codec_mixed_with_object",
+        ),
+        Expect(
+            input={
+                "codecs": [
+                    {
+                        "name": "sharding_indexed",
+                        "configuration": {
+                            "chunk_shape": [2, 2],
+                            "codecs": ["bytes"],
+                            "index_codecs": [*_FLOAT64_CODECS, "crc32c"],
+                        },
+                    }
+                ]
+            },
+            output=minimal_metadata_dict_v3(
+                codecs=(
+                    {
+                        "name": "sharding_indexed",
+                        "configuration": {
+                            "chunk_shape": (2, 2),
+                            "codecs": _UINT8_CODECS,
+                            "index_codecs": (*_FLOAT64_CODECS, {"name": "crc32c"}),
+                            "index_location": "end",
+                        },
+                    },
+                )
+            ),
+            id="short_hand_codecs_nested_in_sharding",
+        ),
+        Expect(
+            input={"chunk_key_encoding": "v2"},
+            output=minimal_metadata_dict_v3(
+                chunk_key_encoding={"name": "v2", "configuration": {"separator": "."}},
+                codecs=_UINT8_CODECS,
+            ),
+            id="short_hand_chunk_key_encoding",
+        ),
+        Expect(
+            input={"storage_transformers": ["foo"]},
+            output=minimal_metadata_dict_v3(
+                storage_transformers=({"name": "foo"},), codecs=_UINT8_CODECS
+            ),
+            id="short_hand_storage_transformer",
+        ),
     ],
     ids=lambda case: case.id,
 )
@@ -297,6 +311,33 @@ def test_array_metadata_from_dict_fails(case: ExpectFail[dict[str, Any]]) -> Non
     d = minimal_metadata_dict_v3(**case.input)
     with case.raises():
         ArrayV3Metadata.from_dict(d)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"chunk_grid": "regular"},
+        {"codecs": ["bytes", "gzip"]},
+        {"codecs": ["sharding_indexed"]},
+    ],
+    ids=["chunk_grid", "codec", "sharding_codec"],
+)
+def test_short_hand_name_requiring_configuration_rejected(overrides: dict[str, Any]) -> None:
+    """A short-hand name is only valid for an extension that needs no configuration."""
+    with pytest.raises(ValueError, match="does not have a 'configuration' key"):
+        ArrayV3Metadata.from_dict(minimal_metadata_dict_v3(**overrides))  # type: ignore[arg-type]
+
+
+def test_short_hand_codec_name_unknown_rejected() -> None:
+    """A short-hand codec name with no registered implementation is rejected by name."""
+    with pytest.raises(UnknownCodecError, match="'not-a-codec'"):
+        ArrayV3Metadata.from_dict(minimal_metadata_dict_v3(codecs=["bytes", "not-a-codec"]))  # type: ignore[arg-type]
+
+
+def test_short_hand_chunk_key_encoding_name_unknown_rejected() -> None:
+    """A short-hand chunk key encoding name with no registered implementation is rejected."""
+    with pytest.raises(ValueError, match="'not-an-encoding' not found"):
+        ArrayV3Metadata.from_dict(minimal_metadata_dict_v3(chunk_key_encoding="not-an-encoding"))  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

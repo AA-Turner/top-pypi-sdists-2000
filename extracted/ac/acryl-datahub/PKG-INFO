@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: acryl-datahub
-Version: 1.9.0.7
+Version: 1.9.0.8
 Summary: DataHub ingestion framework and CLI — connect, extract, and push metadata from 50+ data sources into your DataHub catalog
 Home-page: https://datahub.com/
 License-Expression: Apache-2.0
@@ -369,6 +369,8 @@ Requires-Dist: azure-identity<2.0.0,>=1.21.0; extra == "fabric-data-factory"
 Requires-Dist: requests<3.0,>=2.28.0; extra == "fabric-data-factory"
 Provides-Extra: fabric-onelake
 Requires-Dist: azure-identity<2.0,>=1.21.0; extra == "fabric-onelake"
+Requires-Dist: cachetools<6.0.0; extra == "fabric-onelake"
+Requires-Dist: greenlet<4.0.0; extra == "fabric-onelake"
 Requires-Dist: pyodbc<6.0.0,>=4.0; extra == "fabric-onelake"
 Requires-Dist: requests<3.0,>=2.28.0; extra == "fabric-onelake"
 Requires-Dist: sqlalchemy<3.0,>=1.4; extra == "fabric-onelake"
@@ -729,6 +731,7 @@ Requires-Dist: sqlalchemy-redshift<2.0.0,>=1.0.0; extra == "redshift"
 Requires-Dist: sqlalchemy<2.1,>=2.0.0; extra == "redshift"
 Requires-Dist: sqlglot[c]==30.22.0; extra == "redshift"
 Requires-Dist: sqlparse<1.0.0,>=0.6.1; extra == "redshift"
+Requires-Dist: tenacity<9.0.0,>=8.0.1; extra == "redshift"
 Requires-Dist: wcmatch<13.0.0,>=10.1; extra == "redshift"
 Provides-Extra: redshift-slim
 Requires-Dist: cachetools<6.0.0; extra == "redshift-slim"
@@ -739,6 +742,7 @@ Requires-Dist: redshift-connector<3.0.0,>=2.1.14; extra == "redshift-slim"
 Requires-Dist: sqlalchemy-redshift<2.0.0,>=1.0.0; extra == "redshift-slim"
 Requires-Dist: sqlglot[c]==30.22.0; extra == "redshift-slim"
 Requires-Dist: sqlparse<1.0.0,>=0.6.1; extra == "redshift-slim"
+Requires-Dist: tenacity<9.0.0,>=8.0.1; extra == "redshift-slim"
 Requires-Dist: wcmatch<13.0.0,>=10.1; extra == "redshift-slim"
 Provides-Extra: s3
 Requires-Dist: boto3<2.0.0,>=1.35.0; extra == "s3"

@@ -958,6 +958,12 @@ def test_save_errors() -> None:
         zarr.save("data/example.zarr", a, mode="w")
 
 
+def test_save_array_rejects_scalar() -> None:
+    # numpy scalars lack __len__ and __setitem__, so they fail the NDArrayLike check
+    with pytest.raises(TypeError, match="arr argument must be numpy or other NDArrayLike array"):
+        save_array("data/example.zarr", np.float64(1.0))  # type: ignore[arg-type]
+
+
 def test_save_storage_options_is_not_an_array(tmp_path: Path) -> None:
     # `storage_options` is an option of `save`, not one of the arrays to save, so a
     # single array still lands as an array and not as a group holding `arr_0`.
@@ -996,7 +1002,7 @@ def test_open_with_mode_r(tmp_path: Path) -> None:
     result = z2[:]
     assert isinstance(result, NDArrayLike)
     assert (result == 1).all()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="read-only mode"):
         z2[:] = 3
 
 
@@ -1180,18 +1186,6 @@ def test_load_local(tmp_path: Path, path: str | None, load_read_only: bool) -> N
         result = zarr.load(store=zs, path=path)
         assert isinstance(result, np.ndarray)
         assert np.array_equal(result, data)
-
-
-def test_tree() -> None:
-    g1 = zarr.group()
-    g1.create_group("foo")
-    g3 = g1.create_group("bar")
-    g3.create_group("baz")
-    g5 = g3.create_group("qux")
-    g5.create_array("baz", shape=(100,), chunks=(10,), dtype="float64")
-    with pytest.warns(ZarrDeprecationWarning, match=r"Group\.tree instead\."):  # noqa: PT031
-        assert repr(zarr.tree(g1)) == repr(g1.tree())
-        assert str(zarr.tree(g1)) == str(g1.tree())
 
 
 # @pytest.mark.parametrize("stores_from_path", [False, True])
@@ -2127,8 +2121,26 @@ def test_auto_chunks(f: Callable[..., AnyArray]) -> None:
     assert a.chunks == (500, 500)
 
 
-@pytest.mark.parametrize("kwarg_name", ["synchronizer", "chunk_store", "cache_attrs", "meta_array"])
-def test_unimplemented_kwarg_warnings(kwarg_name: str) -> None:
+@pytest.mark.parametrize(
+    "kwarg_name",
+    [
+        "synchronizer",
+        "chunk_store",
+        "cache_metadata",
+        "cache_attrs",
+        "object_codec",
+        "read_only",
+        "meta_array",
+    ],
+)
+def test_ignored_kwarg_warnings(kwarg_name: str) -> None:
     kwargs = {kwarg_name: 1}
-    with pytest.warns(RuntimeWarning, match=".* is not yet implemented"):
+    with pytest.warns(ZarrDeprecationWarning, match=f"{kwarg_name} is ignored"):
         zarr.create(shape=(1,), **kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("kwarg_name", ["synchronizer", "chunk_store", "cache_attrs", "meta_array"])
+def test_ignored_kwarg_warnings_open_group(kwarg_name: str) -> None:
+    kwargs = {kwarg_name: 1}
+    with pytest.warns(ZarrDeprecationWarning, match=f"{kwarg_name} is ignored"):
+        zarr.open_group(store=MemoryStore(), **kwargs)  # type: ignore[arg-type]

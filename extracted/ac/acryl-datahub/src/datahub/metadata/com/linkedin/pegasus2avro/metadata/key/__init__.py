@@ -71,6 +71,7 @@ from ......schema_classes import TagKeyClass
 from ......schema_classes import TelemetryKeyClass
 from ......schema_classes import TestKeyClass
 from ......schema_classes import VersionSetKeyClass
+from ......schema_classes import VersionSnapshotPolicyKeyClass
 
 
 AIAgentKey = AIAgentKeyClass
@@ -137,5 +138,6 @@ TagKey = TagKeyClass
 TelemetryKey = TelemetryKeyClass
 TestKey = TestKeyClass
 VersionSetKey = VersionSetKeyClass
+VersionSnapshotPolicyKey = VersionSnapshotPolicyKeyClass
 
 # fmt: on

@@ -19,7 +19,14 @@ from .._tool_identity import MCPOmissions, MCPToolBinding, normalize_mcp_argumen
 from ..agent import Agent, ToolsToFinalOutputResult
 from ..guardrail import OutputGuardrailResult
 from ..handoffs import Handoff
-from ..items import HandoffOutputItem, ModelResponse, RunItem, ToolApprovalItem, TResponseInputItem
+from ..items import (
+    HandoffOutputItem,
+    ModelResponse,
+    RunItem,
+    ToolApprovalItem,
+    ToolCallOutputItem,
+    TResponseInputItem,
+)
 from ..tool import (
     ApplyPatchTool,
     ComputerTool,
@@ -221,6 +228,20 @@ class ProcessedResponse:
         default=None, init=False, repr=False, compare=False
     )
 
+    def _queued_calls(self) -> list[object]:
+        """Return the invocation payloads the runner checks on resume, including duplicates."""
+        return [
+            *(run.tool_call for run in self.functions),
+            *(run.tool_call for run in self.handoffs),
+            *(run.tool_call for run in self.computer_actions),
+            *(run.tool_call for run in self.custom_tool_calls),
+            *(run.tool_call for run in self.local_shell_calls),
+            *(run.tool_call for run in self.shell_calls),
+            *(run.tool_call for run in self.apply_patch_calls),
+            *(run.request_item for run in self.mcp_approval_requests),
+            *(run.tool_call for run in self.function_tools_not_found),
+        ]
+
     def _published(self) -> ProcessedResponse:
         """A newly offered approval owns an ordinary, published continuation."""
         # Retire init=False retry fields on the new checkpoint only.
@@ -256,11 +277,14 @@ class NextStepHandoff:
 @dataclass
 class NextStepFinalOutput:
     output: Any
+    accepts_followup: bool = False
+    """A valid model answer can be followed by live input. Explicit stops cannot."""
 
 
 @dataclass
 class NextStepRunAgain:
-    pass
+    checkpoint_reason: str | None = None
+    """Why the provider paused before the next model call, if it did."""
 
 
 @dataclass
@@ -275,6 +299,9 @@ class NextStepInterruption:
 
     llm_end_hooks_started: bool = True
     """Whether response-end hooks started before the interruption was persisted."""
+
+    awaiting_session_write: bool = False
+    """Whether these new approvals still await their first Session save."""
 
 
 @dataclass
@@ -325,6 +352,33 @@ class SingleStepResult:
 
     has_recovered_items: bool = False
     """Whether this step delivers items checkpointed before a failed callback."""
+
+    def continuation_step(
+        self, *, resuming: bool, with_session: bool
+    ) -> NextStepRunAgain | NextStepInterruption | None:
+        """Keep the step a caller must resume if saving this turn fails."""
+        if (
+            resuming
+            and with_session
+            and isinstance(self.next_step, NextStepInterruption)
+            and any(isinstance(item, ToolCallOutputItem) for item in self.new_step_items)
+        ):
+            # Keep the original pause for publication only after the save succeeds.
+            return dataclasses.replace(self.next_step, awaiting_session_write=True)
+        if isinstance(self.next_step, NextStepRunAgain):
+            return self.next_step if resuming or self.next_step.checkpoint_reason else None
+        if resuming and isinstance(self.next_step, NextStepHandoff):
+            return NextStepRunAgain()
+        return None
+
+    @property
+    def pause_step(self) -> NextStepInterruption | NextStepRunAgain | None:
+        """Both kinds of pause return control to the caller. Only approvals need a decision."""
+        if isinstance(self.next_step, NextStepInterruption):
+            return self.next_step
+        if isinstance(self.next_step, NextStepRunAgain) and self.next_step.checkpoint_reason:
+            return self.next_step
+        return None
 
     @property
     def generated_items(self) -> list[RunItem]:

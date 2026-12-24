@@ -7,11 +7,19 @@
 # pylint: skip-file
 # fmt: off
 # isort: skip_file
+from .....schema_classes import EntitySnapshotPolicyClass
+from .....schema_classes import GlobalSnapshotPolicyClass
 from .....schema_classes import VersionSetPropertiesClass
+from .....schema_classes import VersionSnapshotColumnPolicyClass
+from .....schema_classes import VersionSnapshotPolicyInfoClass
 from .....schema_classes import VersioningSchemeClass
 
 
+EntitySnapshotPolicy = EntitySnapshotPolicyClass
+GlobalSnapshotPolicy = GlobalSnapshotPolicyClass
 VersionSetProperties = VersionSetPropertiesClass
+VersionSnapshotColumnPolicy = VersionSnapshotColumnPolicyClass
+VersionSnapshotPolicyInfo = VersionSnapshotPolicyInfoClass
 VersioningScheme = VersioningSchemeClass
 
 # fmt: on

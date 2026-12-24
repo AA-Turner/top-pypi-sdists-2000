@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: numcodecs
-Version: 0.17.1
+Version: 0.18.0
 Summary: A Python package providing buffer compression and transformation codecs for use in data storage and communication applications.
 Maintainer-Email: Alistair Miles <alimanfoo@googlemail.com>
 License-Expression: MIT
@@ -13,6 +13,8 @@ License-File: c-blosc/LICENSES/SNAPPY.txt
 License-File: c-blosc/LICENSES/STDINT.txt
 License-File: c-blosc/LICENSES/ZLIB-NG.txt
 License-File: c-blosc/LICENSES/ZLIB.txt
+License-File: third_party/zstd-1.6.0/COPYING
+License-File: third_party/zstd-1.6.0/LICENSE
 Classifier: Development Status :: 4 - Beta
 Classifier: Intended Audience :: Developers
 Classifier: Intended Audience :: Information Technology
@@ -28,11 +30,12 @@ Project-URL: Documentation, https://numcodecs.readthedocs.io/
 Project-URL: Homepage, https://github.com/zarr-developers/numcodecs
 Requires-Python: >=3.12
 Requires-Dist: numpy>=2.0
+Requires-Dist: packaging
 Requires-Dist: typing_extensions
 Provides-Extra: msgpack
 Requires-Dist: msgpack; extra == "msgpack"
 Provides-Extra: zfpy
-Requires-Dist: zfpy>=1.0.0; extra == "zfpy"
+Requires-Dist: zfpy>=1.0.1; extra == "zfpy"
 Provides-Extra: pcodec
 Requires-Dist: pcodec<2,>=1; extra == "pcodec"
 Provides-Extra: crc32c

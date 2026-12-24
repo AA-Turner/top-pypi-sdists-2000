@@ -1,11 +1,12 @@
 Metadata-Version: 2.4
 Name: resvg_py
-Version: 0.5.0
+Version: 0.6.0
 Classifier: Programming Language :: Rust
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 License-File: LICENSE
 Author-email: baseplate-admin <61817579+baseplate-admin@users.noreply.github.com>
+License-Expression: MIT
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
 Project-URL: Documentation, https://resvg-py.readthedocs.io/

@@ -36,6 +36,7 @@ from ......schema_classes import SearchTemplateNormalizationClass
 from ......schema_classes import SearchTemplateProfilesClass
 from ......schema_classes import SearchTemplatePropertiesClass
 from ......schema_classes import SearchTemplateRankingClass
+from ......schema_classes import SearchTemplateRankingRescoreClass
 from ......schema_classes import SearchTemplateRetrievalClass
 from ......schema_classes import SearchTemplateRetrievalAnchorClass
 from ......schema_classes import SearchTemplateRetrievalBridgeClass
@@ -45,6 +46,7 @@ from ......schema_classes import SearchTemplateScopeClass
 from ......schema_classes import SearchTemplateScoreModeClass
 from ......schema_classes import SearchTemplateSearchTypeClass
 from ......schema_classes import SearchTemplateTypeClass
+from ......schema_classes import SearchTemplateWordListClass
 from ......schema_classes import StructuredPropertyClauseClass
 from ......schema_classes import StructuredPropertyOperatorClass
 from ......schema_classes import StructuredPropertyQueryClass
@@ -80,6 +82,7 @@ SearchTemplateNormalization = SearchTemplateNormalizationClass
 SearchTemplateProfiles = SearchTemplateProfilesClass
 SearchTemplateProperties = SearchTemplatePropertiesClass
 SearchTemplateRanking = SearchTemplateRankingClass
+SearchTemplateRankingRescore = SearchTemplateRankingRescoreClass
 SearchTemplateRetrieval = SearchTemplateRetrievalClass
 SearchTemplateRetrievalAnchor = SearchTemplateRetrievalAnchorClass
 SearchTemplateRetrievalBridge = SearchTemplateRetrievalBridgeClass
@@ -89,6 +92,7 @@ SearchTemplateScope = SearchTemplateScopeClass
 SearchTemplateScoreMode = SearchTemplateScoreModeClass
 SearchTemplateSearchType = SearchTemplateSearchTypeClass
 SearchTemplateType = SearchTemplateTypeClass
+SearchTemplateWordList = SearchTemplateWordListClass
 StructuredPropertyClause = StructuredPropertyClauseClass
 StructuredPropertyOperator = StructuredPropertyOperatorClass
 StructuredPropertyQuery = StructuredPropertyQueryClass

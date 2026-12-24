@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import operator
+from typing import TYPE_CHECKING
+
 import pytest
 
 from python_discovery._specifier import SimpleSpecifier, SimpleSpecifierSet, SimpleVersion
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.mark.parametrize(
@@ -11,6 +17,7 @@ from python_discovery._specifier import SimpleSpecifier, SimpleSpecifierSet, Sim
         pytest.param("3.11.2", (3, 11, 2), None, None, id="basic"),
         pytest.param("3.14.0a1", (3, 14, 0), "a", 1, id="alpha"),
         pytest.param("3.14.0b2", (3, 14, 0), "b", 2, id="beta"),
+        pytest.param("3.14.0RC1", (3, 14, 0), "rc", 1, id="uppercase-rc"),
         pytest.param("3.14.0rc1", (3, 14, 0), "rc", 1, id="rc"),
         pytest.param("3", (3, 0, 0), None, None, id="major-only"),
         pytest.param("3.12", (3, 12, 0), None, None, id="major-minor"),
@@ -39,9 +46,28 @@ def test_version_eq_different() -> None:
     assert SimpleVersion.from_string("3.11") != SimpleVersion.from_string("3.12")
 
 
-def test_version_eq_not_implemented() -> None:
-    result = SimpleVersion.from_string("3.11").__eq__("3.11")  # ruff:ignore[unnecessary-dunder-call] test dunder
-    assert result is NotImplemented
+@pytest.mark.parametrize("method", ["__eq__", "__lt__", "__le__", "__gt__", "__ge__"])
+def test_version_comparison_not_implemented(method: str) -> None:
+    assert getattr(SimpleVersion.from_string("3.12"), method)("3.12") is NotImplemented
+
+
+@pytest.mark.parametrize("compare", [pytest.param(operator.le, id="le"), pytest.param(operator.ge, id="ge")])
+def test_version_comparison_type_error(compare: Callable[[SimpleVersion, str], bool]) -> None:
+    with pytest.raises(TypeError, match="not supported"):
+        compare(SimpleVersion.from_string("3.12"), "3.12")
+
+
+def test_version_reflected_comparison() -> None:
+    class Python313:
+        def __ge__(self, other: SimpleVersion) -> bool:
+            return other.release <= (3, 13, 0)
+
+        def __le__(self, other: SimpleVersion) -> bool:
+            return other.release >= (3, 13, 0)
+
+    version = SimpleVersion.from_string("3.12")
+    other = Python313()
+    assert (version <= other, version >= other) == (True, False)
 
 
 def test_version_hash() -> None:
@@ -64,11 +90,6 @@ def test_version_lt(left: str, right: str, expected: bool) -> None:
     assert (SimpleVersion.from_string(left) < SimpleVersion.from_string(right)) is expected
 
 
-def test_version_lt_not_implemented() -> None:
-    result = SimpleVersion.from_string("3.11").__lt__("3.12")  # ruff:ignore[unnecessary-dunder-call] test dunder
-    assert result is NotImplemented
-
-
 def test_version_le() -> None:
     assert SimpleVersion.from_string("3.11") <= SimpleVersion.from_string("3.12")
     assert SimpleVersion.from_string("3.11") <= SimpleVersion.from_string("3.11")
@@ -76,11 +97,6 @@ def test_version_le() -> None:
 
 def test_version_gt() -> None:
     assert SimpleVersion.from_string("3.12") > SimpleVersion.from_string("3.11")
-
-
-def test_version_gt_not_implemented() -> None:
-    result = SimpleVersion.from_string("3.11").__gt__("3.11")  # ruff:ignore[unnecessary-dunder-call] test dunder
-    assert result is NotImplemented
 
 
 def test_version_ge() -> None:
@@ -140,6 +156,8 @@ def test_specifier_parse_wildcard() -> None:
         pytest.param("==3.12.0", "3.12.1", False, id="eq-no-match"),
         pytest.param("!=3.12.0", "3.12.0", False, id="ne-match"),
         pytest.param("!=3.12.0", "3.12.1", True, id="ne-no-match"),
+        pytest.param(">=3.14.0RC1", "3.14.0rc2", True, id="uppercase-bound"),
+        pytest.param("===3.14.0RC1", "3.14.0rc1", False, id="exact-case-mismatch"),
         pytest.param("===3.12", "3.12", True, id="exact-match"),
         pytest.param("===3.12", "3.12.0", False, id="exact-no-match"),
         pytest.param("~=3.12.0", "3.12.5", True, id="compatible-above"),

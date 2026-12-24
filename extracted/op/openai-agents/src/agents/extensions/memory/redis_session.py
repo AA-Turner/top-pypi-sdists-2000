@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -54,6 +55,18 @@ from ...memory.session_settings import (
 from ...memory.sqlite_session import _await_mutation
 
 _redis_connection_api: Any = redis_connection
+
+# EVAL reads from the primary even when a cluster routes ordinary reads to replicas.
+# Send Lua as bytes so the client encoding cannot add a byte order mark.
+_POP_IF_UNCHANGED = b"""
+local tail = redis.call('LINDEX', KEYS[1], -1)
+if #ARGV == 0 then return tail end
+if tail == ARGV[1] then
+    redis.call('RPOP', KEYS[1])
+    return 1
+end
+return 0
+"""
 
 
 @dataclass
@@ -446,6 +459,12 @@ class RedisSession(SessionABC):
         """Serialize an item to JSON string. Can be overridden by subclasses."""
         return json.dumps(item, separators=(",", ":"))
 
+    def _decode_message(self, message: bytes | str) -> str:
+        # Redis encodes writes with the client codec even when reads return bytes.
+        if isinstance(message, bytes):
+            return cast(str, self._redis.get_encoder().decode(message, force=True))
+        return message
+
     async def _deserialize_item(self, item: str) -> TResponseInputItem:
         """Deserialize a JSON string to an item. Can be overridden by subclasses."""
         return json.loads(item)  # type: ignore[no-any-return]  # json.loads returns Any but we know the structure
@@ -471,15 +490,13 @@ class RedisSession(SessionABC):
             return key_type.decode("utf-8")
         return str(key_type)
 
-    async def _mutate_items_attempt(
+    async def _transaction_attempt(
         self,
         pipe: Any,
-        keys: tuple[str, str, str],
-        serialized_items: list[str] | None,
+        prepare: Callable[[Any], Awaitable[int | None]],
         completion_owned: asyncio.Event,
-        replace: bool = False,
     ) -> _PipelineAttemptOutcome:
-        """Run one watched append, replacement, or clear and finish its pipeline."""
+        """Execute a watched batch when preparation returns its mutation index."""
         committed = False
         retryable_watch_conflict = False
         operation_error: BaseException | None = None
@@ -519,58 +536,14 @@ class RedisSession(SessionABC):
 
         try:
             try:
-                await pipe.watch(*keys)
-                session_key_type = self._key_type_name(await pipe.type(self._session_key))
-                messages_key_type = self._key_type_name(await pipe.type(self._messages_key))
-                if session_key_type not in ("none", "hash"):
-                    raise ResponseError("WRONGTYPE session metadata key must contain a hash")
-                if messages_key_type not in ("none", "list"):
-                    raise ResponseError("WRONGTYPE session messages key must contain a list")
-                # Legacy key names can overlap across session IDs. Check every
-                # key we will delete or expire under WATCH, before side effects.
-                if serialized_items is None or replace or self._ttl is not None:
-                    counter_key_type = self._key_type_name(await pipe.type(self._counter_key))
-                    if counter_key_type not in ("none", "string"):
-                        raise ResponseError("WRONGTYPE session counter key must contain a string")
-
-                if serialized_items is None or self._ttl is None:
-                    now = str(int(time.time()))
-                    expiration_time_ms = None
-                else:
-                    server_seconds, server_microseconds = await pipe.time()
-                    now = str(int(server_seconds))
-                    expiration_time_ms = (
-                        int(server_seconds) * 1000
-                        + int(server_microseconds) // 1000
-                        + self._ttl * 1000
-                    )
-                    min_int64 = -(2**63)
-                    max_int64 = 2**63 - 1
-                    if not min_int64 <= expiration_time_ms <= max_int64:
-                        raise ValueError("ttl is outside Redis's supported expiration range")
-
-                pipe.multi()
-                if serialized_items is None or (replace and not serialized_items):
-                    batch_response_index = len(pipe.command_stack)
-                    pipe.delete(*keys)
-                else:
-                    if replace:
-                        pipe.delete(*keys)
-                    pipe.hset(self._session_key, "session_id", self.session_id)
-                    pipe.hsetnx(self._session_key, "created_at", now)
-                    batch_response_index = len(pipe.command_stack)
-                    pipe.rpush(self._messages_key, *serialized_items)
-                    pipe.hset(self._session_key, "updated_at", now)
-                    if expiration_time_ms is not None:
-                        for key in keys:
-                            pipe.pexpireat(key, expiration_time_ms)
-
-                pipe.raise_first_error = raise_first_error_and_mark
-                exec_response_position = len(pipe.command_stack) + 1
-                pipe.parse_response = parse_response_and_classify
-                completion_owned.set()
-                await pipe.execute()
-                committed = True
+                batch_response_index = await prepare(pipe)
+                if batch_response_index is not None:
+                    pipe.raise_first_error = raise_first_error_and_mark
+                    exec_response_position = len(pipe.command_stack) + 1
+                    pipe.parse_response = parse_response_and_classify
+                    completion_owned.set()
+                    await pipe.execute()
+                    committed = True
             except WatchError as exc:
                 operation_error = exc
             except BaseException as exc:
@@ -608,20 +581,70 @@ class RedisSession(SessionABC):
         replace: bool = False,
     ) -> None:
         """Atomically append, replace, or clear after validating key types."""
+        keys = (self._session_key, self._messages_key, self._counter_key)
+
+        async def prepare(pipe: Any) -> int:
+            await pipe.watch(*keys)
+            session_key_type = self._key_type_name(await pipe.type(self._session_key))
+            messages_key_type = self._key_type_name(await pipe.type(self._messages_key))
+            if session_key_type not in ("none", "hash"):
+                raise ResponseError("WRONGTYPE session metadata key must contain a hash")
+            if messages_key_type not in ("none", "list"):
+                raise ResponseError("WRONGTYPE session messages key must contain a list")
+            # Legacy key names can overlap across session IDs. Check every
+            # key we will delete or expire under WATCH, before side effects.
+            if serialized_items is None or replace or self._ttl is not None:
+                counter_key_type = self._key_type_name(await pipe.type(self._counter_key))
+                if counter_key_type not in ("none", "string"):
+                    raise ResponseError("WRONGTYPE session counter key must contain a string")
+
+            if serialized_items is None or self._ttl is None:
+                now = str(int(time.time()))
+                expiration_time_ms = None
+            else:
+                server_seconds, server_microseconds = await pipe.time()
+                now = str(int(server_seconds))
+                expiration_time_ms = (
+                    int(server_seconds) * 1000 + int(server_microseconds) // 1000 + self._ttl * 1000
+                )
+                min_int64 = -(2**63)
+                max_int64 = 2**63 - 1
+                if not min_int64 <= expiration_time_ms <= max_int64:
+                    raise ValueError("ttl is outside Redis's supported expiration range")
+
+            pipe.multi()
+            if serialized_items is None or (replace and not serialized_items):
+                batch_response_index = len(pipe.command_stack)
+                pipe.delete(*keys)
+            else:
+                if replace:
+                    pipe.delete(*keys)
+                pipe.hset(self._session_key, "session_id", self.session_id)
+                pipe.hsetnx(self._session_key, "created_at", now)
+                batch_response_index = len(pipe.command_stack)
+                pipe.rpush(self._messages_key, *serialized_items)
+                pipe.hset(self._session_key, "updated_at", now)
+                if expiration_time_ms is not None:
+                    for key in keys:
+                        pipe.pexpireat(key, expiration_time_ms)
+
+            return batch_response_index
+
+        await self._run_transaction(prepare)
+
+    async def _run_transaction(self, prepare: Callable[[Any], Awaitable[int | None]]) -> bool:
+        """Retry only a confirmed WATCH conflict, after releasing the previous pipeline."""
         if isinstance(self._redis, RedisCluster):
             raise TypeError(
                 "RedisSession does not support transactions with RedisCluster clients. "
                 "Use redis.asyncio.Redis connected to a standalone Redis server, "
                 "or implement a custom Session backend for Redis Cluster."
             )
-        keys = (self._session_key, self._messages_key, self._counter_key)
         while True:
             pipe = self._redis.pipeline()
             completion_owned = asyncio.Event()
             attempt = asyncio.create_task(
-                self._mutate_items_attempt(
-                    pipe, keys, serialized_items, completion_owned, replace=replace
-                )
+                self._transaction_attempt(pipe, prepare, completion_owned)
             )
             outcome, cancellation = await _await_pipeline_attempt(attempt, completion_owned)
 
@@ -632,7 +655,7 @@ class RedisSession(SessionABC):
             if outcome.committed:
                 if cancellation is not None:
                     raise cancellation
-                return
+                return True
             if cancellation is not None:
                 raise cancellation
             if outcome.cleanup_error is not None:
@@ -641,7 +664,7 @@ class RedisSession(SessionABC):
                 continue
             if outcome.operation_error is not None:
                 raise outcome.operation_error
-            return
+            return False
 
     async def get_items(self, limit: int | None = None) -> list[TResponseInputItem]:
         """Retrieve the conversation history for this session.
@@ -662,12 +685,7 @@ class RedisSession(SessionABC):
             items: list[TResponseInputItem] = []
             for raw_msg in raw_messages:
                 try:
-                    # Handle both bytes (default) and str (decode_responses=True) Redis clients
-                    if isinstance(raw_msg, bytes):
-                        msg_str = raw_msg.decode("utf-8")
-                    else:
-                        msg_str = raw_msg  # Already a string
-                    item = await self._deserialize_item(msg_str)
+                    item = await self._deserialize_item(self._decode_message(raw_msg))
                     if item is not None:
                         items.append(item)
                 except (json.JSONDecodeError, UnicodeDecodeError):
@@ -746,25 +764,76 @@ class RedisSession(SessionABC):
             self._check_not_closed()
             return await _await_mutation(self._pop_item_locked())
 
-    async def _pop_item_locked(self) -> TResponseInputItem | None:
+    _validatable_pop = pop_item
+
+    async def _pop_item_with_validation(
+        self, validate: Callable[[TResponseInputItem], None]
+    ) -> TResponseInputItem | None:
+        async with self._lock:
+            self._check_not_closed()
+            return await self._pop_item_locked(validate)
+
+    def _pop_requires_script(self) -> bool:
+        # Cluster clients cannot use our standalone transactions. A dedicated
+        # client can hold the only connection that a pipeline would need.
+        return isinstance(self._redis, RedisCluster) or self._redis.single_connection_client
+
+    async def _pop_if_unchanged(self, expected: bytes) -> bool:
+        """Remove only the exact tail that was decoded outside the connection lease."""
+        if self._pop_requires_script():
+            removed = await _await_mutation(
+                self._redis.execute_command(
+                    "EVAL", _POP_IF_UNCHANGED, 1, self._messages_key, expected
+                )
+            )
+            return bool(removed)
+
+        async def prepare(pipe: Any) -> int | None:
+            await pipe.watch(self._messages_key)
+            tail = await pipe.execute_command("LINDEX", self._messages_key, -1, NEVER_DECODE=True)
+            if tail != expected:
+                return None
+            pipe.multi()
+            # Do not decode a potentially corrupt payload in the EXEC response.
+            pipe.ltrim(self._messages_key, 0, -2)
+            return 0
+
+        return await self._run_transaction(prepare)
+
+    async def _pop_item_locked(
+        self, validate: Callable[[TResponseInputItem], None] | None = None
+    ) -> TResponseInputItem | None:
         """Claim one item while the caller retains the session lock."""
         while True:
-            # Without a count, RPOP returns one item rather than a list of items.
-            raw_msg = cast("bytes | str | None", await self._redis.rpop(self._messages_key))
-
+            if validate is None:
+                raw_msg = cast("bytes | str | None", await self._redis.rpop(self._messages_key))
+            else:
+                # Settle the read and connection release before propagating cancellation.
+                if self._pop_requires_script():
+                    read = self._redis.execute_command(
+                        "EVAL", _POP_IF_UNCHANGED, 1, self._messages_key, NEVER_DECODE=True
+                    )
+                else:
+                    read = self._redis.execute_command(
+                        "LINDEX", self._messages_key, -1, NEVER_DECODE=True
+                    )
+                raw_msg = await _await_mutation(read)
             if raw_msg is None:
                 return None
 
             try:
-                # Handle both bytes (default) and str (decode_responses=True) Redis clients
-                if isinstance(raw_msg, bytes):
-                    msg_str = raw_msg.decode("utf-8")
-                else:
-                    msg_str = raw_msg  # Already a string
-                return await self._deserialize_item(msg_str)
+                item = await self._deserialize_item(self._decode_message(raw_msg))
             except (json.JSONDecodeError, UnicodeDecodeError):
-                # Drop corrupted messages and keep looking for a valid item.
+                # Discard a corrupt record only if it still occupies the tail.
+                if validate is not None:
+                    await self._pop_if_unchanged(cast(bytes, raw_msg))
                 continue
+
+            if validate is not None:
+                validate(item)
+                if not await self._pop_if_unchanged(cast(bytes, raw_msg)):
+                    continue
+            return item
 
     async def clear_session(self) -> None:
         """Clear this session, rejecting keys occupied by another Redis data type.

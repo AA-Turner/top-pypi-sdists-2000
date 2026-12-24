@@ -1,7 +1,9 @@
 import base64
 import errno
+import io
 import os
 import re
+import stat
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import IO, Any
 
@@ -9,22 +11,28 @@ import gevent.socket
 
 from geventhttpclient import __version__
 from geventhttpclient.connectionpool import ConnectionPool, SSLConnectionPool
-from geventhttpclient.header import Headers, HeadersDataType, check_header_values
-from geventhttpclient.response import (
+from geventhttpclient.errors import (
     HTTPConnectionClosed,
     HTTPParseError,
-    HTTPResponse,
-    HTTPSocketPoolResponse,
+    InvalidURL,
+    MissingSchemeError,
+    UnsupportedSchemeError,
+    WriteTimeoutError,
 )
-from geventhttpclient.url import URL
+from geventhttpclient.header import (
+    Headers,
+    HeadersDataType,
+    check_header_values,
+    filter_invalid_fields,
+    format_header_value,
+)
+from geventhttpclient.response import HTTPResponse, HTTPSocketPoolResponse
+from geventhttpclient.url import DEFAULT_PORTS, URL
 
 # RFC 9110 section 9.1 and section 5.1: a method and a header field name
-# are tokens. Section 5.5: a field value carries no CR and no LF - request
-# smuggling builds on exactly those bytes (RFC 9112 section 5.2 deprecates
-# folding). Section 3: a request target carries no whitespace and no
+# are tokens. Section 3: a request target carries no whitespace and no
 # control characters.
 _TOKEN_RE = re.compile(r"\A[!#$%&'*+\-.^_`|~0-9A-Za-z]+\Z")
-_FIELD_VALUE_RE = re.compile(r"\A[\t\x20-\x7e\x80-\xff]*\Z")
 _REQUEST_TARGET_RE = re.compile(r"\A[^\x00-\x20\x7f]*\Z")
 
 # RFC 9110 section 9.2.1: GET, HEAD, OPTIONS, TRACE, PUT and DELETE are the
@@ -37,11 +45,12 @@ IDEMPOTENT_METHODS = frozenset(("GET", "HEAD", "OPTIONS", "TRACE", "PUT", "DELET
 _BODY_CARRYING_METHODS = frozenset(("POST", "PUT", "PATCH"))
 
 
-def _may_retry_after_send_error(method: str) -> bool:
-    """RFC 9110 section 9.2.2: a client SHOULD NOT automatically retry a
-    request with a non-idempotent method once it may have been processed.
-    After a send error part or all of the body may have reached the server,
-    so the retry is limited to idempotent methods."""
+def is_idempotent(method: str) -> bool:
+    """Return whether a request with this method may be retried automatically.
+
+    RFC 9110 section 9.2.2: a client SHOULD NOT automatically retry a request
+    with a non-idempotent method once it may have been processed.
+    """
     return method.upper() in IDEMPOTENT_METHODS
 
 
@@ -56,6 +65,7 @@ HEADER_HOST = "Host"
 HEADER_CONTENT_LENGTH = "Content-Length"
 HEADER_TRANSFER_ENCODING = "Transfer-Encoding"
 TRANSFER_ENCODING_CHUNKED = "chunked"
+TRANSFER_ENCODING_IDENTITY = "identity"
 HEADER_PROXY_AUTHORIZATION = "Proxy-Authorization"
 HEADER_EXPECT = "Expect"
 EXPECT_100_CONTINUE = "100-continue"
@@ -71,48 +81,141 @@ METHOD_TRACE = "TRACE"
 
 
 def _get_body_length(body: Any) -> int | None:
-    """
-    Get len of string or file
+    """Return the number of bytes the body sends, None if that is unknown.
 
-    :param body:
-    :return:
-    :rtype: int
+    Only bytes-like data and a regular file opened in binary mode have a
+    length: the len() of an iterable counts its items, and the `st_size` of
+    a pipe, a socket or a device is not the number of bytes they deliver, so
+    such a body is sent with chunked transfer coding (RFC 9112 section 6.3).
+
+    A file is sent byte for byte only when it is opened in binary mode. A
+    text stream yields str, which is sent as UTF-8 like a str body; a file
+    opened in text mode is decoded by the caller's choice and its size on
+    disk is not the length of that UTF-8.
     """
+    if isinstance(body, (bytes, bytearray, memoryview)):
+        return memoryview(body).nbytes
+    if isinstance(body, io.TextIOBase):
+        return None
     try:
-        return len(body)
-    except TypeError:
+        file_stat = os.fstat(body.fileno())
+    except (AttributeError, OSError):
+        return None
+    if not stat.S_ISREG(file_stat.st_mode):
+        return None
+    # a file is sent from its current position on
+    return max(file_stat.st_size - (_get_body_position(body) or 0), 0)
+
+
+def _get_body_position(body: Any) -> int | None:
+    """The position a file is sent from, None if it is not seekable"""
+    try:
+        return body.tell()
+    except (AttributeError, OSError):
+        return None
+
+
+def _rewind_body(body: Any, position: int | None) -> bool:
+    """Prepare the body for being sent once more, from the position it was
+    sent from before, or from the start if that is unknown. Returns False if
+    that is not possible, like for a pipe or a generator.
+
+    Used for retries as well as for 307/308 redirects. An iterable counts as
+    resendable if iterating over it again starts over.
+    """
+    if not body or isinstance(body, (str, bytes, bytearray, memoryview, Mapping)):
+        return True
+    seek = getattr(body, "seek", None)
+    if seek is not None:
         try:
-            return os.fstat(body.fileno()).st_size
-        except (AttributeError, OSError):
-            return None
+            seek(position or 0)
+        except (OSError, ValueError):
+            # e.g. a pipe (ESPIPE) or a closed file
+            return False
+        return True
+    if hasattr(body, "read"):
+        # a stream which cannot seek
+        return False
+    return iter(body) is not body
+
+
+def _note_body_started(error: BaseException, started: bool) -> None:
+    """Tell UserAgent if a body which can only be read once is still complete."""
+    error.body_started = started  # type: ignore[attr-defined]
+
+
+def _is_chunked_transfer_requested(header_fields: Headers) -> bool:
+    """Check whether the Transfer-Encoding of the caller ends in chunked.
+
+    RFC 9112 section 6.1: a client that applies a transfer coding to a request
+    applies chunked as the final one, and section 7: only once; any other
+    final coding and a repeated chunked raise a ValueError. `identity` is not
+    a registered transfer coding since RFC 7230: as the whole value it is
+    treated as none, which lets a request switch off a default chunked; in a
+    list of codings it raises a ValueError.
+    """
+    codings = [
+        coding.strip().lower()
+        for value in header_fields.getlist(HEADER_TRANSFER_ENCODING)
+        for coding in format_header_value(HEADER_TRANSFER_ENCODING, value).split(",")
+    ]
+    if not codings or codings == [TRANSFER_ENCODING_IDENTITY]:
+        return False
+    if TRANSFER_ENCODING_IDENTITY in codings:
+        raise ValueError(f"identity is not a transfer coding to apply, in {', '.join(codings)!r}")
+    if codings[-1] != TRANSFER_ENCODING_CHUNKED:
+        raise ValueError(
+            f"the transfer coding of a request must end in chunked, not {', '.join(codings)!r}"
+        )
+    if codings.count(TRANSFER_ENCODING_CHUNKED) > 1:
+        raise ValueError(f"chunked must be applied only once, not in {', '.join(codings)!r}")
+    return True
+
+
+def _check_content_length(header_fields: Headers, body_length: int | None) -> None:
+    """Raise a ValueError if the Content-Length of the caller is not one
+    decimal number (RFC 9110 section 8.6: 1*DIGIT) equal to the length of the
+    body. RFC 9112 section 6.3: the server would read the rest of the body as
+    the next request, or wait for bytes that never come."""
+    values = [
+        format_header_value(HEADER_CONTENT_LENGTH, value).strip(" \t")
+        for value in header_fields.getlist(HEADER_CONTENT_LENGTH)
+    ]
+    if (
+        len(values) != 1
+        or not (values[0].isascii() and values[0].isdigit())
+        or int(values[0]) != body_length
+    ):
+        raise ValueError(
+            f"Content-Length {', '.join(values)!r} does not match the body length {body_length}"
+        )
 
 
 def _uses_chunked_transfer(
-    header_fields: HeadersDataType,
+    header_fields: Headers,
     body: str | bytes | bytearray | memoryview | IO[bytes] | Iterable[bytes] | None,
 ) -> bool:
     """Check whether the body must be sent with chunked transfer coding.
 
-    That is the case when the user requested `Transfer-Encoding: chunked`, or
-    when the body is a stream of unknown length (iterable or file-like object
-    without usable fileno) that cannot be announced with a Content-Length.
+    That is the case when the caller requested `Transfer-Encoding: chunked`,
+    or when the length of the body is unknown (see `_get_body_length`) and
+    cannot be announced with a Content-Length.
     """
-    for field, value in header_fields.items():
-        if (
-            field.lower() == HEADER_TRANSFER_ENCODING.lower()
-            and TRANSFER_ENCODING_CHUNKED in str(value).lower()
-        ):
-            return True
+    if _is_chunked_transfer_requested(header_fields):
+        return True
     if body is None:
         # No body at all; unknown-length streams are chunked, None is not.
         return False
-    return not isinstance(body, (bytes, bytearray, memoryview)) and _get_body_length(body) is None
+    return _get_body_length(body) is None
 
 
 def _requests_100_continue(header_fields: HeadersDataType) -> bool:
     """Check whether the merged headers request `Expect: 100-continue`."""
     for field, value in header_fields.items():
-        if field.lower() == HEADER_EXPECT.lower() and EXPECT_100_CONTINUE in str(value).lower():
+        if (
+            field.lower() == HEADER_EXPECT.lower()
+            and EXPECT_100_CONTINUE in format_header_value(field, value).lower()
+        ):
             return True
     return False
 
@@ -164,6 +267,14 @@ class _ExpectContinueProbe(HTTPResponse):
 
 
 class HTTPClient:
+    """A client for one host and port, with a pool of connections to it.
+
+    The ``headers`` given to the constructor are sent with every request, on
+    top of ``DEFAULT_HEADERS``; a header whose value is ``None`` there leaves
+    the default header of that name out. In the headers of a single request a
+    ``None`` value raises a TypeError.
+    """
+
     HTTP_11 = "HTTP/1.1"
     HTTP_10 = "HTTP/1.0"
 
@@ -173,8 +284,23 @@ class HTTPClient:
 
     @classmethod
     def from_url(cls, url: str | URL, **kw: Any) -> "HTTPClient":
+        """Return a client for the scheme, host and port of url.
+
+        Every request of UserAgent, its redirects included, gets its client
+        here. A URL without an http or https scheme or without a host is
+        refused before anything is sent: MissingSchemeError,
+        UnsupportedSchemeError or InvalidURL.
+        """
         if not isinstance(url, URL):
             url = URL(url)
+        if not url.scheme:
+            raise MissingSchemeError(f"Invalid URL {str(url)!r}: no scheme, use http or https")
+        if url.scheme not in (PROTO_HTTP, PROTO_HTTPS):
+            raise UnsupportedSchemeError(
+                f"Invalid URL {str(url)!r}: unsupported scheme {url.scheme!r}, use http or https"
+            )
+        if not url.host:
+            raise InvalidURL(f"Invalid URL {str(url)!r}: no host")
         enable_ssl = url.scheme == PROTO_HTTPS
         if not enable_ssl:
             kw.pop("ssl_options", None)
@@ -218,11 +344,28 @@ class HTTPClient:
         else:
             self.use_proxy = False
             self._proxy_credentials = None
+        self.version = version
+        self.headers_type = headers_type
+        default_headers = headers_type()
+        default_headers.update(self.DEFAULT_HEADERS)
+        default_headers.update(headers)
+        # a None value leaves the default header of that name out
+        self.default_headers = filter_invalid_fields(default_headers)
         if ssl:
             ssl_options = ssl_options.copy() if ssl_options else {}
         if ssl_options is not None:
+            # With an ssl_context_factory, the host of the Host header is sent
+            # as SNI and checked against the certificate; without one, the host
+            # of the client is. 5e5da16 took the Host header wherever SNI could
+            # be sent, which was only with a factory, as the connection without
+            # one went through ssl.wrap_socket. Since c030842 that connection
+            # gets a default context too, with the host of the client, and
+            # 8d280c3 removed the ssl.wrap_socket path. The difference stays so
+            # that what is verified does not change.
             if ssl_context_factory is not None:
-                requested_hostname = headers.get("host", self.host)
+                host_header = self.default_headers.get("host")
+                # without the port, and an IPv6 literal without its brackets
+                requested_hostname = URL(f"//{host_header}").host if host_header else self.host
                 ssl_options.setdefault("server_hostname", requested_hostname)
             self.ssl = True
             if not self.port:
@@ -264,20 +407,21 @@ class HTTPClient:
                 proxy_user=proxy_user,
                 proxy_password=proxy_password,
             )
-        self.version = version
-        self.headers_type = headers_type
-        self.default_headers = headers_type()
-        self.default_headers.update(self.DEFAULT_HEADERS)
-        if headers:
-            # only the headers of a request are checked, not the ones of a
-            # response
-            check_header_values(headers)
-        self.default_headers.update(headers)
         self.block_size = block_size
 
         scheme = PROTO_HTTPS if self.ssl else PROTO_HTTP
-        port_str = f":{port}" if port else ""
-        self._base_url_string = f"{scheme}://{self.host}{port_str}/"
+        origin = f"{scheme}://{self.host}"
+        if self.port == DEFAULT_PORTS[scheme]:
+            # RFC 3986 section 6.2.3: the default port of the scheme is left
+            # out, an absolute request URI names this origin with or without it
+            self._base_url_string = origin + SLASH
+            self._accepted_base_urls: tuple[str, ...] = (
+                self._base_url_string,
+                f"{origin}:{self.port}/",
+            )
+        else:
+            self._base_url_string = f"{origin}:{self.port}/"
+            self._accepted_base_urls = (self._base_url_string,)
 
     def close(self) -> None:
         self._connection_pool.close()
@@ -348,21 +492,28 @@ class HTTPClient:
             header_fields[HEADER_PROXY_AUTHORIZATION] = f"Basic {token}"
         if chunked is None:
             chunked = _uses_chunked_transfer(header_fields, body)
-        if chunked and HEADER_TRANSFER_ENCODING not in header_fields:
-            header_fields[HEADER_TRANSFER_ENCODING] = TRANSFER_ENCODING_CHUNKED
+        if not _is_chunked_transfer_requested(header_fields):
+            # no Transfer-Encoding, or identity: that is not a registered
+            # transfer coding since RFC 7230 and is treated as none
+            if HEADER_TRANSFER_ENCODING in header_fields:
+                del header_fields[HEADER_TRANSFER_ENCODING]
+            if chunked:
+                header_fields[HEADER_TRANSFER_ENCODING] = TRANSFER_ENCODING_CHUNKED
         if chunked and HEADER_CONTENT_LENGTH in header_fields:
             # Content-Length must not be sent alongside Transfer-Encoding: chunked
             del header_fields[HEADER_CONTENT_LENGTH]
-        method_carries_body = method.upper() in _BODY_CARRYING_METHODS
-        if body and not chunked and HEADER_CONTENT_LENGTH not in header_fields:
-            body_length = _get_body_length(body)
-            if body_length:
+        if not chunked:
+            body_length = _get_body_length(body) if body else 0
+            if HEADER_CONTENT_LENGTH in header_fields:
+                _check_content_length(header_fields, body_length)
+                # the wire carries one canonical number, "05" goes out as "5"
                 header_fields[HEADER_CONTENT_LENGTH] = str(body_length)
-        elif not chunked and method_carries_body and HEADER_CONTENT_LENGTH not in header_fields:
-            # RFC 9112 section 6.3: methods that define a meaning for
-            # enclosed content SHOULD carry Content-Length. An empty or
-            # absent body is a zero, like curl and http.client send it.
-            header_fields[HEADER_CONTENT_LENGTH] = "0"
+            elif body_length or (body_length == 0 and method.upper() in _BODY_CARRYING_METHODS):
+                # RFC 9112 section 6.3: methods that define a meaning for
+                # enclosed content SHOULD carry Content-Length. An empty or
+                # absent body, also an empty file, is a zero, like curl and
+                # http.client send it.
+                header_fields[HEADER_CONTENT_LENGTH] = str(body_length)
         request_url = request_uri
         if self.use_proxy and not self.ssl:
             # A plain HTTP proxy is the recipient of the request and requires
@@ -372,26 +523,24 @@ class HTTPClient:
             if request_uri.startswith(SLASH):
                 base_url = base_url[:-1]
             request_url = base_url + request_url
-        elif not request_url.startswith((SLASH, PROTO_HTTP)):
-            request_url = SLASH + request_url
-        elif request_url.startswith(PROTO_HTTP):
-            if request_url.startswith(self._base_url_string):
-                request_url = request_url[len(self._base_url_string) - 1 :]
+        elif request_url.startswith((PROTO_HTTP + "://", PROTO_HTTPS + "://")):
+            for base_url in self._accepted_base_urls:
+                if request_url.startswith(base_url):
+                    request_url = request_url[len(base_url) - 1 :]
+                    break
             else:
                 raise ValueError("Invalid host in URL")
+        elif not request_url.startswith(SLASH):
+            request_url = SLASH + request_url
 
         request = method + WHITESPACE + request_url + WHITESPACE + self.version + CRLF
 
         for field, value in header_fields.items():
             if not isinstance(field, str) or not _TOKEN_RE.fullmatch(field):
                 raise ValueError(f"invalid header field name {field!r}")
-            if value is None:
-                # the last guard before the wire: a None value would end up
-                # as the literal string "None" on the wire
-                raise TypeError(f"Header value must be str or bytes, not NoneType: {field!r}")
-            if isinstance(value, str) and not _FIELD_VALUE_RE.fullmatch(value):
-                raise ValueError(f"invalid value for header field {field!r}: {value!r}")
-            request += field + FIELD_VALUE_SEP + str(value) + CRLF
+            # the last guard before the wire, also for the values that
+            # entered the headers without check_header_values
+            request += field + FIELD_VALUE_SEP + format_header_value(field, value) + CRLF
         request += CRLF
         return request
 
@@ -416,6 +565,15 @@ class HTTPClient:
             body = b""
         elif isinstance(body, str):
             body = body.encode("utf-8")
+        elif isinstance(body, (bytearray, memoryview)):
+            # sending takes bytes or a file
+            body = bytes(body)
+        elif isinstance(body, Mapping):
+            # iterating would send the keys only
+            raise TypeError(
+                "request body must be bytes, str, a file or an iterable of bytes, not "
+                + type(body).__name__
+            )
 
         # the same case-insensitive merge `_build_request` performs before
         # deciding on the Content-Length header
@@ -439,9 +597,34 @@ class HTTPClient:
         )
 
         attempts_left = self._connection_pool.size + 1
+        body_position = _get_body_position(body)
+        # a file body is sent up to the length announced in the request head,
+        # also when the file grows meanwhile
+        body_length = None if chunked else _get_body_length(body)
+        body_started = False
+
+        def prepare_resend() -> bool:
+            """Rewind the body for one more attempt. False if the request must
+            not or cannot be sent again."""
+            return (
+                attempts_left > 0
+                and is_idempotent(method)
+                and (not body_started or _rewind_body(body, body_position))
+            )
 
         while True:
-            sock = self._connection_pool.get_socket()
+            try:
+                sock = self._connection_pool.get_socket()
+            except BaseException as e:
+                _note_body_started(e, body_started)
+                raise
+            # bytes of the final response received while waiting for a
+            # 100 Continue
+            pre_buffered = b""
+            request_body_unsent = False
+            send_broken = False
+            # a timeout while waiting for the 100 Continue is no write timeout
+            awaiting_continue = False
             try:
                 # the request head speaks latin-1, like the response header
                 # decoding and http.client; characters outside latin-1 fail
@@ -449,101 +632,83 @@ class HTTPClient:
                 _request = request.encode("latin-1")
                 if expect_continue:
                     sock.sendall(_request)
+                    awaiting_continue = True
                     try:
                         remainder, final_data = self._wait_for_continue_response(sock, method)
                     except HTTPConnectionClosed:
-                        # no response object was created, release the socket
-                        self._connection_pool.release_socket(sock)
                         if attempts_left > 0:
+                            # no response object was created, release the
+                            # socket; without a retry, the handler for any
+                            # other error below releases it
+                            self._connection_pool.release_socket(sock)
                             attempts_left -= 1
                             continue
                         raise
+                    awaiting_continue = False
                     if final_data is not None:
                         # the server rejected the request without an interim
                         # response, return it and do not send the body
-                        try:
-                            response = HTTPSocketPoolResponse(
-                                sock,
-                                self._connection_pool,
-                                block_size=self.block_size,
-                                method=method.upper(),
-                                headers_type=self.headers_type,
-                                pre_buffered=final_data,
-                            )
-                        except HTTPConnectionClosed:
-                            # connection is released by the response itself
-                            if attempts_left > 0 and _may_retry_after_send_error(method):
-                                attempts_left -= 1
-                                continue
-                            raise
-                        response._sent_request = request
-                        return response
-                    self._send_body_after_continue(sock, body, chunked)
-                    assert remainder is not None
-                    try:
-                        response = HTTPSocketPoolResponse(
-                            sock,
-                            self._connection_pool,
-                            block_size=self.block_size,
-                            method=method.upper(),
-                            headers_type=self.headers_type,
-                            pre_buffered=remainder,
-                        )
-                    except HTTPConnectionClosed:
-                        # connection is released by the response itself
-                        if attempts_left > 0 and _may_retry_after_send_error(method):
-                            attempts_left -= 1
-                            continue
-                        raise
-                    response._sent_request = request
-                    return response
-                if chunked:
-                    # Note: on retry, file-like/iterable bodies continue
-                    # from their current position or are exhausted, same
-                    # as with `sendfile` before.
+                        pre_buffered = final_data
+                        # the server may still read the announced body, the
+                        # connection must not carry another request
+                        # (RFC 9110 section 10.1.1)
+                        request_body_unsent = chunked or bool(body)
+                    else:
+                        assert remainder is not None
+                        # set before sending: a server which breaks the
+                        # connection during the body may have answered already
+                        pre_buffered = remainder
+                        body_started = True
+                        self._send_body_after_continue(sock, body, body_length, chunked)
+                elif chunked:
                     if body:
                         sock.sendall(_request)
+                        body_started = True
                         for block in _iter_chunked(body, self.block_size):
                             sock.sendall(block)
                     else:
                         # Single write: a separate small write stalls on Nagle.
                         sock.sendall(_request + b"0\r\n\r\n")
                 elif body:
+                    body_started = True
                     if isinstance(body, bytes):
                         sock.sendall(_request + body)
                     else:
                         sock.sendall(_request)
-                        sock.sendfile(body)
+                        if body_length:
+                            sock.sendfile(body, count=body_length)
                 else:
                     sock.sendall(_request)
             except gevent.socket.error as e:
-                if e.errno not in (errno.ECONNRESET, errno.EPIPE):
+                _note_body_started(e, body_started)
+                # Windows reports a connection the server closed during the
+                # sending as ECONNABORTED (WSAECONNABORTED)
+                if e.errno not in (errno.ECONNRESET, errno.EPIPE, errno.ECONNABORTED):
                     self._connection_pool.release_socket(sock)
+                    if isinstance(e, TimeoutError) and not awaiting_continue:
+                        write_timeout = WriteTimeoutError("sending the request timed out")
+                        _note_body_started(write_timeout, body_started)
+                        raise write_timeout from e
                     raise
                 # The connection broke while the request was being sent. The
                 # server may have rejected the request early (e.g. 401/403 on
                 # a huge body) and already sent its response before closing
-                # the connection. Try to retrieve that response instead of
-                # hiding it behind the socket error. The response releases the
-                # socket itself in both the success and the error case.
-                try:
-                    response = HTTPSocketPoolResponse(
-                        sock,
-                        self._connection_pool,
-                        block_size=self.block_size,
-                        method=method.upper(),
-                        headers_type=self.headers_type,
-                    )
-                except (gevent.socket.error, HTTPParseError):
-                    # no pending (valid) response, socket is released already
-                    if attempts_left > 0 and _may_retry_after_send_error(method):
-                        attempts_left -= 1
-                        continue
-                    raise
-                else:
-                    response._sent_request = request
-                    return response
+                # the connection. Try to retrieve that response below instead
+                # of hiding it behind the socket error.
+                send_broken = True
+            except BaseException:
+                # Anything else that interrupts the sending, like an error in
+                # the body iterable, a gevent.Timeout or a killed greenlet.
+                # Without a response object nobody else gives the socket back.
+                self._connection_pool.release_socket(sock)
+                raise
 
+            # After a broken send, any socket or parse error means there is no
+            # (valid) response pending. After a complete send, only a closed
+            # connection is worth another attempt.
+            retryable_errors: tuple[type[BaseException], ...] = (
+                (gevent.socket.error, HTTPParseError) if send_broken else (HTTPConnectionClosed,)
+            )
             try:
                 response = HTTPSocketPoolResponse(
                     sock,
@@ -551,23 +716,27 @@ class HTTPClient:
                     block_size=self.block_size,
                     method=method.upper(),
                     headers_type=self.headers_type,
+                    pre_buffered=pre_buffered,
+                    request_body_unsent=request_body_unsent,
                 )
-            except HTTPConnectionClosed:
-                # connection is released by the response itself; the request
-                # was sent in full, so the server may have processed it and
-                # the same RFC 9112 section 9.2.2 limit applies
-                if attempts_left > 0 and _may_retry_after_send_error(method):
+            except retryable_errors:
+                # the response releases the socket itself also on errors; the
+                # server may have processed the request already, so the RFC
+                # 9112 section 9.2.2 limit applies
+                if prepare_resend():
                     attempts_left -= 1
                     continue
                 raise
             else:
                 response._sent_request = request
+                response._body_started = body_started
                 return response
 
     def _send_body_after_continue(
         self,
         sock: gevent.socket.socket,
         body: str | bytes | bytearray | memoryview | IO[bytes] | Iterable[bytes],
+        body_length: int | None,
         chunked: bool,
     ) -> None:
         """Send the request body after an interim 100 Continue response."""
@@ -579,8 +748,8 @@ class HTTPClient:
                 sock.sendall(b"0\r\n\r\n")
         elif isinstance(body, bytes):
             sock.sendall(body)
-        elif body:
-            sock.sendfile(body)
+        elif body_length:
+            sock.sendfile(body, count=body_length)
 
     def _wait_for_continue_response(
         self, sock: gevent.socket.socket, method: str
@@ -670,7 +839,7 @@ class HTTPClient:
 
 
 class HTTPClientPool:
-    """Factory for maintaining a bunch of clients, one per host:port.
+    """Factory for maintaining a bunch of clients, one per scheme, host and port.
 
     A client is created on first use and stays until :meth:`close`, which is the
     only way to hand clients back; nothing expires on its own, so the pool grows
@@ -678,13 +847,13 @@ class HTTPClientPool:
     """
 
     def __init__(self, **kw: Any) -> None:
-        self.clients: dict[tuple[str, int | None], HTTPClient] = {}
+        self.clients: dict[tuple[str, str, int | None], HTTPClient] = {}
         self.client_args = kw
 
     def get_client(self, url: str | URL) -> HTTPClient:
         if not isinstance(url, URL):
             url = URL(url)
-        client_key = url.host, url.port
+        client_key = url.scheme, url.host, url.port
         try:
             return self.clients[client_key]
         except KeyError:

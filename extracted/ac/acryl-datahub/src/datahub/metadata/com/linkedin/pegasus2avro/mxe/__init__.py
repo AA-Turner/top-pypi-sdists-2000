@@ -19,11 +19,12 @@ from .....schema_classes import SystemMetadataClass
 
 GenericAspect = GenericAspectClass
 GenericPayload = GenericPayloadClass
-MetadataChangeEvent = MetadataChangeEventClass
+from .....schema_classes import MetadataChangeEventClass as MetadataChangeEvent
 MetadataChangeLog = MetadataChangeLogClass
 MetadataChangeProposal = MetadataChangeProposalClass
 PlatformEvent = PlatformEventClass
 PlatformEventHeader = PlatformEventHeaderClass
 SystemMetadata = SystemMetadataClass
+__all__ = ['GenericAspect', 'GenericAspectClass', 'GenericPayload', 'GenericPayloadClass', 'MetadataChangeEvent', 'MetadataChangeEventClass', 'MetadataChangeLog', 'MetadataChangeLogClass', 'MetadataChangeProposal', 'MetadataChangeProposalClass', 'PlatformEvent', 'PlatformEventClass', 'PlatformEventHeader', 'PlatformEventHeaderClass', 'SystemMetadata', 'SystemMetadataClass']
 
 # fmt: on

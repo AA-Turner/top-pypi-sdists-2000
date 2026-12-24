@@ -1,3 +1,4 @@
+import re
 from collections.abc import (
     Callable,
     ItemsView,
@@ -8,6 +9,11 @@ from collections.abc import (
     ValuesView,
 )
 from typing import Any, Self, cast, overload
+
+# RFC 9110 section 5.5: a field value carries no CR and no LF - request
+# smuggling builds on exactly those bytes (RFC 9112 section 5.2 deprecates
+# folding).
+_FIELD_VALUE_RE = re.compile(r"\A[\t\x20-\x7e\x80-\xff]*\Z")
 
 _dict_setitem = cast("Callable[[Headers, str, _StoredEntry], None]", dict.__setitem__)
 _dict_getitem = cast("Callable[[Headers, str], _StoredEntry]", dict.__getitem__)
@@ -55,10 +61,10 @@ class Headers(dict[str, _StoredEntry]):
     ``str`` of the list.
 
     Field names and values are plain str: the parser decodes the bytes of
-    the wire as latin-1, and bytes passed in here are not handled.
+    the wire as latin-1.
 
-    The container does not validate the values: a value of ``None`` is
-    rejected when the headers of a request are created.
+    The container does not validate the values: they are checked when the
+    headers of a request are created, see ``format_header_value()``.
 
     >>> headers = Headers()
     >>> headers.add('Set-Cookie', 'foo=bar')
@@ -118,6 +124,11 @@ class Headers(dict[str, _StoredEntry]):
     def __ne__(self, other: object) -> bool:
         return not self.__eq__(other)
 
+    def __iter__(self) -> Iterator[str]:
+        # dict(headers) and {**headers} copy the raw storage of dict
+        # subclasses, unless __iter__ is overridden
+        return dict.__iter__(self)
+
     # Both views dispatch through our accessors: values() reads the decoded
     # header values instead of the raw stored field/value tuples, and the keys
     # view keeps the case-insensitive membership of "field in headers".
@@ -151,7 +162,7 @@ class Headers(dict[str, _StoredEntry]):
     def pop(self, field: str, default: str | list[str] | None) -> str | list[str] | None: ...
 
     def pop(
-        self, field: str, default: str | list[str] | None | object = __marker
+        self, field: str, default: str | list[str] | object | None = __marker
     ) -> str | list[str] | None:
         """D.pop(field[,default]) -> value, remove specified field and return the corresponding value.
         If field is not found, d is returned if given, otherwise KeyError is raised.
@@ -324,7 +335,7 @@ class Headers(dict[str, _StoredEntry]):
         fields together into one item. The case of the first header field
         is preserved.
         """
-        for field, vals in _dict_items(self):
+        for vals in _dict_values(self):
             if isinstance(vals, tuple):
                 yield vals
             else:
@@ -350,7 +361,7 @@ class Headers(dict[str, _StoredEntry]):
 
     def items(self) -> Iterator[tuple[str, str]]:  # type: ignore[override]
         """Iterate over all header lines, including duplicate ones."""
-        for field, vals in _dict_items(self):
+        for vals in _dict_values(self):
             if isinstance(vals, tuple):
                 yield vals
             else:
@@ -382,23 +393,43 @@ def parse_content_type_charset(content_type: str) -> str | None:
     return None
 
 
-def check_header_values(headers: HeadersDataType) -> None:
-    """Reject the headers whose value is ``None``.
+def format_header_value(field: str, value: object) -> str:
+    """Return the text a request header value is sent as.
 
-    ``None`` is not a header value: sending it would put the literal string
-    "None" on the wire. The httpx-like surface rejects such a header, the
+    Like ``http.client``: a str is sent as it is, an int as its digits and
+    bytes are decoded as latin-1. Any other value raises a TypeError, also
+    ``None``, which would put the literal string "None" on the wire. RFC 9110
+    section 5.5: a field value carries no CR, LF or NUL, those bytes would
+    split the request head; such a value raises a ValueError.
+    """
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, bytes):
+        text = value.decode("latin-1")
+    elif isinstance(value, int):
+        text = str(value)
+    else:
+        raise TypeError(
+            f"Header value must be str, bytes or int, not {type(value).__name__}: {field!r}"
+        )
+    if not _FIELD_VALUE_RE.fullmatch(text):
+        raise ValueError(f"invalid value for header field {field!r}: {value!r}")
+    return text
+
+
+def check_header_values(headers: HeadersDataType) -> None:
+    """Reject the headers whose value cannot be sent, see
+    ``format_header_value()``.
+
+    The httpx-like surface rejects a header whose value is ``None``, the
     requests-like surface leaves it out, see ``filter_invalid_fields()``.
 
     Only called when the headers of a request are created, never when the
     headers of a response are read.
     """
     for field, value in headers.items():
-        if value is None:
-            raise TypeError(f"Header value must be str or bytes, not NoneType: {field!r}")
-        if isinstance(value, (list, tuple)):
-            for item in value:
-                if item is None:
-                    raise TypeError(f"Header value must be str or bytes, not NoneType: {field!r}")
+        for item in value if isinstance(value, (list, tuple)) else (value,):
+            format_header_value(field, item)
 
 
 def filter_invalid_fields(headers: HeadersDataType) -> Headers:
@@ -416,3 +447,17 @@ def filter_invalid_fields(headers: HeadersDataType) -> Headers:
             continue
         filtered.add(field, value)
     return filtered
+
+
+def copy_headers(headers: HeadersDataType | None) -> Headers:
+    """A case-insensitive copy of request headers, to add fields to without
+    touching the caller's headers.
+
+    Of two fields which differ only in case, the later one wins, as in
+    :meth:`Headers.update`.
+    """
+    if isinstance(headers, Headers):
+        return headers.copy()
+    copied = Headers()
+    copied.update(headers or {})
+    return copied

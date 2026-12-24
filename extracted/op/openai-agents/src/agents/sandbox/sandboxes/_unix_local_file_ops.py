@@ -116,7 +116,7 @@ class _FileOps:
         with stream:
             return stream.read(max_bytes)
 
-    def write(self, path: Path, stream: io.IOBase) -> None:
+    def write(self, path: Path, stream: io.IOBase, *, execute_bits: int = 0) -> None:
         fd = self._open_regular_file(path, for_write=True)
         try:
             out = os.fdopen(fd, "wb")
@@ -125,6 +125,10 @@ class _FileOps:
             raise
         with out:
             shutil.copyfileobj(stream, out)
+            if execute_bits:
+                # Apply permissions to the file we wrote, even if the path has since changed.
+                out.flush()
+                os.fchmod(fd, (os.fstat(fd).st_mode & 0o777) | execute_bits)
 
     def write_new(self, path: Path, stream: io.IOBase, *, owner_only: bool = False) -> None:
         """Create a file that must not already exist.
@@ -175,6 +179,18 @@ class _FileOps:
     def rm(self, path: Path, *, recursive: bool) -> None:
         with self.parent(path, for_write=True) as (parent_fd, name):
             _remove_at(parent_fd, name, recursive=recursive)
+
+    @staticmethod
+    def entry_identity(parent_fd: int, name: str) -> tuple[int, int, int, int]:
+        parent = os.fstat(parent_fd)
+        entry = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        return parent.st_dev, parent.st_ino, entry.st_dev, entry.st_ino
+
+    def unlink(self, path: Path, expected: tuple[int, int, int, int] | None) -> None:
+        with self.parent(path, for_write=True) as (parent_fd, name):
+            if expected is not None and self.entry_identity(parent_fd, name) != expected:
+                raise OSError("File or parent changed before removal")
+            os.unlink(name, dir_fd=parent_fd)
 
     def listing(self, path: Path) -> list[dict[str, str | int]]:
         with self.parent(path) as (parent_fd, name):
@@ -288,11 +304,14 @@ def _main() -> None:
     # The application supplies this code and an authorized path directly, never via the workspace.
     operation, *raw_paths = sys.argv[1:]
     files = _FileOps()
-    paths = [Path(raw_path) for raw_path in raw_paths]
     if operation == "write":
-        (path,) = paths
-        files.write(path, cast(io.IOBase, sys.stdin.buffer))
-    elif operation in ("write_new", "write_new_private"):
+        execute_bits, path_arg = raw_paths
+        files.write(
+            Path(path_arg), cast(io.IOBase, sys.stdin.buffer), execute_bits=int(execute_bits)
+        )
+        return
+    paths = [Path(raw_path) for raw_path in raw_paths]
+    if operation in ("write_new", "write_new_private"):
         (path,) = paths
         try:
             files.write_new(
@@ -306,6 +325,14 @@ def _main() -> None:
     elif operation == "ls":
         (path,) = paths
         print(json.dumps(files.listing(path), ensure_ascii=True))
+    elif operation == "unlink":
+        (path,) = paths
+        missing_ok, expected = json.load(sys.stdin.buffer)
+        try:
+            files.unlink(path, tuple(expected) if expected is not None else None)
+        except FileNotFoundError:
+            if not missing_ok:
+                raise
     elif operation == "rename":
         source, destination = paths
         files.rename(source, destination)

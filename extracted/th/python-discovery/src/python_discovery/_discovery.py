@@ -265,7 +265,7 @@ class LazyPathDump:
         if file_path.is_dir():
             return False
         if IS_WIN:  # pragma: win32 cover
-            pathext = self.env.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";")
+            pathext = [ext.upper() for ext in self.env.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if ext]
             return any(file_path.name.upper().endswith(ext) for ext in pathext)
         return os.access(file_path, os.X_OK)  # pragma: posix cover
 
@@ -575,7 +575,7 @@ def iter_interpreters(
         yield from _iter_for_spec(spec_str, first_with, cache, env_map, predicate, seen)
 
 
-def _iter_for_spec(  # ruff:ignore[too-many-arguments, too-many-positional-arguments] distinct spec inputs
+def _iter_for_spec(  # ruff:ignore[too-many-parameters, too-many-positional-parameters] distinct spec inputs
     spec_str: str | None,
     try_first_with: tuple[str, ...],
     cache: PyInfoCache | None,

@@ -6,9 +6,8 @@ Based on
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use resvg::usvg::fontdb;
-use resvg::{self, usvg::FontResolver};
-use std::sync::{Arc, Once, OnceLock};
+use resvg::usvg::{FontdbResolver, Resolvers, fontdb};
+use std::sync::{Once, OnceLock};
 
 // Process level lock to allow multiple process to not call start many times
 static START: Once = Once::new();
@@ -23,6 +22,41 @@ fn get_system_fontdb() -> &'static fontdb::Database {
         db
     })
 }
+
+struct FontFamilies {
+    serif: &'static str,
+    sans_serif: &'static str,
+    cursive: &'static str,
+    fantasy: &'static str,
+    monospace: &'static str,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const DEFAULT_FONT_FAMILIES: FontFamilies = FontFamilies {
+    serif: "Times New Roman",
+    sans_serif: "Arial",
+    cursive: "Comic Sans MS",
+    fantasy: "Impact",
+    monospace: "Courier New",
+};
+
+#[cfg(target_os = "linux")]
+const DEFAULT_FONT_FAMILIES: FontFamilies = FontFamilies {
+    serif: "Liberation Serif",
+    sans_serif: "Liberation Sans",
+    cursive: "Comic Neue",
+    fantasy: "Anton",
+    monospace: "Liberation Mono",
+};
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+const DEFAULT_FONT_FAMILIES: FontFamilies = FontFamilies {
+    serif: "serif",
+    sans_serif: "sans-serif",
+    cursive: "cursive",
+    fantasy: "fantasy",
+    monospace: "monospace",
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum FitTo {
@@ -93,7 +127,7 @@ impl FitTo {
         )
     }
 }
-struct Opts<'a> {
+struct Opts {
     //  font_size: u32,
     serif_family: Option<String>,
     sans_serif_family: Option<String>,
@@ -103,9 +137,10 @@ struct Opts<'a> {
     background: Option<svgtypes::Color>,
     font_files: Option<Vec<String>>,
     font_dirs: Option<Vec<String>>,
+    font_data: Option<Vec<Vec<u8>>>,
     // Abstract Classes
     fit_to: FitTo,
-    usvg_opt: resvg::usvg::Options<'a>,
+    usvg_opt: resvg::usvg::Options,
     // Renderers
     skip_system_fonts: bool,
 }
@@ -115,11 +150,13 @@ fn load_fonts(
     fontdb: &mut resvg::usvg::fontdb::Database,
     font_files: &Option<Vec<String>>,
     font_dirs: &Option<Vec<String>>,
-    serif_family: String,
-    sans_serif_family: String,
-    cursive_family: String,
-    fantasy_family: String,
-    monospace_family: String,
+    font_data: Option<Vec<Vec<u8>>>,
+    serif_family: Option<String>,
+    sans_serif_family: Option<String>,
+    cursive_family: Option<String>,
+    fantasy_family: Option<String>,
+    monospace_family: Option<String>,
+    skip_system_fonts: bool,
 ) {
     if let Some(font_files) = font_files {
         for path in font_files {
@@ -135,11 +172,52 @@ fn load_fonts(
         }
     }
 
-    fontdb.set_serif_family(serif_family);
-    fontdb.set_sans_serif_family(sans_serif_family);
-    fontdb.set_cursive_family(cursive_family);
-    fontdb.set_fantasy_family(fantasy_family);
-    fontdb.set_monospace_family(monospace_family);
+    // fontdb logs and skips data it cannot parse as a font.
+    for data in font_data.into_iter().flatten() {
+        fontdb.load_font_data(data);
+    }
+
+    type SetFamily = fn(&mut fontdb::Database, String);
+    let defaults = DEFAULT_FONT_FAMILIES;
+    let families: [(_, _, SetFamily); 5] = [
+        (
+            serif_family,
+            defaults.serif,
+            fontdb::Database::set_serif_family,
+        ),
+        (
+            sans_serif_family,
+            defaults.sans_serif,
+            fontdb::Database::set_sans_serif_family,
+        ),
+        (
+            cursive_family,
+            defaults.cursive,
+            fontdb::Database::set_cursive_family,
+        ),
+        (
+            fantasy_family,
+            defaults.fantasy,
+            fontdb::Database::set_fantasy_family,
+        ),
+        (
+            monospace_family,
+            defaults.monospace,
+            fontdb::Database::set_monospace_family,
+        ),
+    ];
+    let use_system_mapping = cfg!(target_os = "linux") && !skip_system_fonts;
+    for (family, default, set_family) in families {
+        if let Some(family) = family {
+            set_family(fontdb, family);
+        } else if !use_system_mapping
+            || fontdb
+                .faces()
+                .any(|face| face.families.iter().any(|(name, _)| name == default))
+        {
+            set_family(fontdb, default.to_owned());
+        }
+    }
 }
 
 fn svg_to_skia_color(color: svgtypes::Color) -> resvg::tiny_skia::Color {
@@ -170,7 +248,7 @@ fn render_svg(
     Ok(pixmap)
 }
 
-fn resvg_magic(mut options: Opts, svg_string: String) -> Result<Vec<u8>, String> {
+fn resvg_magic(options: Opts, svg_string: String) -> Result<Vec<u8>, String> {
     let xml_tree = {
         let xml_opt = resvg::usvg::roxmltree::ParsingOptions {
             allow_dtd: true,
@@ -179,42 +257,43 @@ fn resvg_magic(mut options: Opts, svg_string: String) -> Result<Vec<u8>, String>
         resvg::usvg::roxmltree::Document::parse_with_options(&svg_string, xml_opt)
             .map_err(|e| e.to_string())
     }?;
-    let has_text_nodes = xml_tree
-        .descendants()
-        .any(|n| n.has_tag_name(("http://www.w3.org/2000/svg", "text")));
-
-    if has_text_nodes {
-        let fontdb = Arc::get_mut(&mut options.usvg_opt.fontdb)
-            .expect("fontdb Arc should be uniquely owned");
-        if !options.skip_system_fonts {
+    let resolver = FontdbResolver::new(move || {
+        let mut fontdb = if !options.skip_system_fonts {
             // Clone is O(N) in face-metadata strings but font binary data stays behind Arc.
-            *fontdb = get_system_fontdb().clone();
+            get_system_fontdb().clone()
         } else {
             let no_font_files = options.font_files.as_ref().is_none_or(|v| v.is_empty());
             let no_font_dirs = options.font_dirs.as_ref().is_none_or(|v| v.is_empty());
+            let no_font_data = options.font_data.as_ref().is_none_or(|v| v.is_empty());
 
-            if no_font_files && no_font_dirs {
+            if no_font_files && no_font_dirs && no_font_data {
                 log::warn!(
                     "No fonts provided and system fonts are skipped. Text might not be rendered."
                 );
             }
-        }
+            fontdb::Database::new()
+        };
 
         load_fonts(
-            fontdb,
+            &mut fontdb,
             &options.font_files,
             &options.font_dirs,
-            options.serif_family.unwrap(),
-            options.sans_serif_family.unwrap(),
-            options.cursive_family.unwrap(),
-            options.fantasy_family.unwrap(),
-            options.monospace_family.unwrap(),
+            options.font_data,
+            options.serif_family,
+            options.sans_serif_family,
+            options.cursive_family,
+            options.fantasy_family,
+            options.monospace_family,
+            options.skip_system_fonts,
         );
-    }
-
-    let tree = {
-        resvg::usvg::Tree::from_xmltree(&xml_tree, &options.usvg_opt).map_err(|e| e.to_string())
-    }?;
+        fontdb
+    });
+    let resolvers = Resolvers {
+        font: &resolver,
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_xmltree(&xml_tree, &options.usvg_opt, &resolvers)
+        .map_err(|e| e.to_string())?;
     let pixmap = render_svg(options.background, options.fit_to, &tree)?;
     pixmap.encode_png().map_err(|e| e.to_string())
 }
@@ -272,6 +351,10 @@ fn resvg_magic(mut options: Opts, svg_string: String) -> Result<Vec<u8>, String>
 /// :type text_rendering: str
 /// :param image_rendering: Image rendering policy. One of ``"optimize_quality"``, ``"optimize_speed"``.
 /// :type image_rendering: str
+/// :param font_data: Font contents (TrueType or OpenType ``bytes``) loaded from memory.
+/// :type font_data: list[bytes] | None
+/// :param max_depth: Maximum SVG nesting depth during parsing. Defaults to 1024.
+/// :type max_depth: int
 /// :returns: PNG-encoded image data.
 /// :rtype: bytes
 /// :raises ValueError: On empty/invalid SVG, bad option values, unparseable background color, or render failure.
@@ -302,6 +385,8 @@ fn resvg_magic(mut options: Opts, svg_string: String) -> Result<Vec<u8>, String>
     shape_rendering = "geometric_precision".to_owned(),
     text_rendering = "optimize_legibility".to_owned(),
     image_rendering = "optimize_quality".to_owned(),
+    font_data = None,
+    max_depth = resvg::usvg::DEFAULT_MAX_DEPTH,
     ))]
 fn svg_to_bytes(
     svg_string: Option<String>,
@@ -324,12 +409,12 @@ fn svg_to_bytes(
     // Fonts
     languages: Option<Vec<String>>,
     font_size: Option<f32>,
-    mut font_family: Option<String>,
-    mut serif_family: Option<String>,
-    mut sans_serif_family: Option<String>,
-    mut cursive_family: Option<String>,
-    mut fantasy_family: Option<String>,
-    mut monospace_family: Option<String>,
+    font_family: Option<String>,
+    serif_family: Option<String>,
+    sans_serif_family: Option<String>,
+    cursive_family: Option<String>,
+    fantasy_family: Option<String>,
+    monospace_family: Option<String>,
     // Font files and directories
     font_files: Option<Vec<String>>,
     font_dirs: Option<Vec<String>>,
@@ -337,6 +422,8 @@ fn svg_to_bytes(
     shape_rendering: String,
     text_rendering: String,
     image_rendering: String,
+    font_data: Option<Vec<Vec<u8>>>,
+    max_depth: u32,
 ) -> PyResult<Vec<u8>> {
     if log_information.unwrap_or(false) {
         START.call_once(|| {
@@ -344,44 +431,6 @@ fn svg_to_bytes(
                 log::set_max_level(log::LevelFilter::Warn);
             }
         })
-    }
-
-    let none_or_take = |item: Option<String>, otherwise: &str| {
-        if item.is_none() {
-            Some(otherwise.to_owned())
-        } else {
-            item
-        }
-    };
-
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    {
-        font_family = none_or_take(font_family, "Times New Roman");
-        serif_family = none_or_take(serif_family, "Times New Roman");
-        sans_serif_family = none_or_take(sans_serif_family, "Arial");
-        cursive_family = none_or_take(cursive_family, "Comic Sans MS");
-        fantasy_family = none_or_take(fantasy_family, "Impact");
-        monospace_family = none_or_take(monospace_family, "Courier New");
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        font_family = none_or_take(font_family, "Liberation Serif");
-        serif_family = none_or_take(serif_family, "Liberation Serif");
-        sans_serif_family = none_or_take(sans_serif_family, "Liberation Sans");
-        cursive_family = none_or_take(cursive_family, "Comic Neue");
-        fantasy_family = none_or_take(fantasy_family, "Anton");
-        monospace_family = none_or_take(monospace_family, "Liberation Mono");
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        font_family = none_or_take(font_family, "serif");
-        serif_family = none_or_take(serif_family, "serif");
-        sans_serif_family = none_or_take(sans_serif_family, "sans-serif");
-        cursive_family = none_or_take(cursive_family, "cursive");
-        fantasy_family = none_or_take(fantasy_family, "fantasy");
-        monospace_family = none_or_take(monospace_family, "monospace");
     }
 
     let mut _svg_string = String::new();
@@ -522,12 +571,10 @@ fn svg_to_bytes(
         None => None,
     };
 
-    let fontdb = resvg::usvg::fontdb::Database::new();
-
     let usvg_options = resvg::usvg::Options {
         resources_dir: _resources_dir,
         dpi: dpi_value,
-        font_family: font_family.unwrap(),
+        font_family: font_family.unwrap_or_else(|| DEFAULT_FONT_FAMILIES.serif.to_owned()),
         font_size: font_size_value,
         languages: languages.unwrap_or(vec![]),
         shape_rendering: _shape_rendering,
@@ -535,9 +582,7 @@ fn svg_to_bytes(
         image_rendering: _image_rendering,
         style_sheet: Some(style_sheet.unwrap_or_default()),
         default_size,
-        image_href_resolver: resvg::usvg::ImageHrefResolver::default(),
-        fontdb: Arc::new(fontdb),
-        font_resolver: FontResolver::default(),
+        max_depth,
     };
 
     let options = Opts {
@@ -552,6 +597,7 @@ fn svg_to_bytes(
         monospace_family,
         font_files,
         font_dirs,
+        font_data,
     };
     match resvg_magic(options, _svg_string.trim().to_owned()) {
         Ok(pixmap) => Ok(pixmap),

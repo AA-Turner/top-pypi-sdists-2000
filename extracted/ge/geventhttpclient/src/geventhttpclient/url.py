@@ -4,6 +4,8 @@ from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, overload
 from urllib import parse as urlparse
 
+from geventhttpclient.errors import InvalidURL as InvalidURL  # noqa: PLC0414
+
 DEFAULT_PORTS = {"http": 80, "https": 443}
 
 # types accepted for query string parameters
@@ -38,15 +40,20 @@ class URL:
         self, url: str | urlparse.ParseResult = "", params: ParamsDataType | None = None
     ) -> None:
         if isinstance(url, str):
-            parsed = urlparse.urlparse(url)
+            try:
+                parsed = urlparse.urlparse(url)
+            except ValueError as error:
+                raise InvalidURL(f"Invalid URL {url!r}: {error}") from error
         else:
             parsed = url
         scheme, netloc, path, parsed_params, query, fragment = parsed
 
         if params is not None:
-            new_params = _encode_params(params)
-            # bytes params are not supported together with a str query
-            query = query + "&" + new_params if query else new_params  # type: ignore[operator,assignment]
+            new_params = encode_params(params)
+            if isinstance(new_params, bytes):
+                new_params = new_params.decode("utf-8")
+            if new_params:
+                query = query + "&" + new_params if query else new_params
         self._parsed = urlparse.ParseResult(scheme, netloc, path, parsed_params, query, fragment)
 
     def __str__(self) -> str:
@@ -60,7 +67,9 @@ class URL:
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, type(self)):
-            other = type(self)(other)  # type: ignore[arg-type]
+            if not isinstance(other, (str, urlparse.ParseResult)):
+                return NotImplemented
+            other = type(self)(other)
         return self._parsed == other._parsed
 
     # Each part of the URL is exposed as its own property. A single
@@ -114,7 +123,10 @@ class URL:
 
     @property
     def port(self) -> int | None:
-        port = self._parsed.port
+        try:
+            port = self._parsed.port
+        except ValueError as error:
+            raise InvalidURL(f"Invalid URL {str(self)!r}: {error}") from error
         if port is None:
             return DEFAULT_PORTS.get(self._parsed.scheme)
         return port
@@ -251,7 +263,7 @@ class URL:
         return requote_uri(self.request_uri)
 
 
-def _encode_params(data: ParamsDataType | None) -> str | bytes:
+def encode_params(data: ParamsDataType | None) -> str | bytes:
     """Encode parameters in a piece of data.
     Will successfully encode parameters when passed as a dict or a list of 2-tuples.
     """
@@ -262,18 +274,18 @@ def _encode_params(data: ParamsDataType | None) -> str | bytes:
         return data  # type: ignore[return-value]
     if not hasattr(data, "__iter__"):
         return data  # type: ignore[return-value]
-    result = []
+    result: list[tuple[Any, Any]] = []
     for k, vs in to_key_val_list(data):
         if isinstance(vs, (str, bytes)) or not hasattr(vs, "__iter__"):
             vs = [vs]
-        for v in vs:
-            if v is not None:
-                result.append(
-                    (
-                        k.encode("utf-8") if isinstance(k, str) else k,
-                        v.encode("utf-8") if isinstance(v, str) else v,
-                    )
-                )
+        result.extend(
+            (
+                k.encode("utf-8") if isinstance(k, str) else k,
+                v.encode("utf-8") if isinstance(v, str) else v,
+            )
+            for v in vs
+            if v is not None
+        )
     return urlparse.urlencode(result, doseq=True)
 
 
@@ -311,10 +323,6 @@ def to_key_val_list(value: ParamsDataType | None) -> list[tuple[Any, Any]] | Non
     return list(value)
 
 
-class InvalidURL(Exception):
-    pass
-
-
 # The following functions are taken from requests
 # Copyright of the original requests project:
 # :copyright: (c) 2012 by Kenneth Reitz.
@@ -339,7 +347,7 @@ def unquote_unreserved(uri: str) -> str:
             try:
                 c = chr(int(h, 16))
             except ValueError:
-                raise InvalidURL(f"Invalid percent-escape sequence: '{h}'")
+                raise InvalidURL(f"Invalid percent-escape sequence: '{h}'") from None
 
             if c in UNRESERVED_SET:
                 parts[i] = c + parts[i][2:]

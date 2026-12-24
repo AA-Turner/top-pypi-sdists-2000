@@ -44,6 +44,7 @@ from daytona_api_client_async import WarmPoolsApi
 from daytona_api_client_async.exceptions import NotFoundException
 from daytona_toolbox_api_client_async import ApiClient as ToolboxApiClient
 
+from .._utils.api_supplied_url import api_url_of, build_logs_follow_url
 from .._utils.enum import to_enum
 from .._utils.env import DaytonaEnvReader, resolve_credentials, warn_if_dotenv_api_url_ignored
 from .._utils.errors import intercept_errors
@@ -733,6 +734,8 @@ class AsyncDaytona:
 
         if response.state == SandboxState.PENDING_BUILD and on_snapshot_create_logs:
             build_logs_url = (await self._sandbox_api.get_build_logs_url(response.id)).url
+            # Checked before the build wait, and outside the stream's error handling below.
+            follow_url = build_logs_follow_url(build_logs_url, api_url_of(self._sandbox_api), response.id)
 
             response_ref = {"response": response}
 
@@ -752,7 +755,7 @@ class AsyncDaytona:
 
             try:
                 await process_streaming_response(
-                    url=build_logs_url + "?follow=true",
+                    url=follow_url,
                     headers=cast(dict[str, str], self._sandbox_api.api_client.default_headers),
                     on_chunk=lambda chunk: on_snapshot_create_logs(chunk.rstrip()),
                     should_terminate=should_terminate,
@@ -1003,6 +1006,9 @@ class AsyncDaytona:
     async def start(self, sandbox: AsyncSandbox, timeout: float = 60) -> None:
         """Starts a Sandbox and waits for it to be ready.
 
+        Resuming a Windows or Linux VM Sandbox can take minutes, longer than the
+        default 60-second timeout. Pass a longer timeout for VM Sandboxes.
+
         Args:
             sandbox (Sandbox): The Sandbox to start.
             timeout (float): Optional timeout in seconds to wait for the Sandbox to start.
@@ -1010,6 +1016,12 @@ class AsyncDaytona:
 
         Raises:
             DaytonaError: If timeout is negative; If Sandbox fails to start or times out
+
+        Example:
+            ```python
+            sandbox = await daytona.get("my-sandbox-id")
+            await daytona.start(sandbox, timeout=300)  # VM Sandboxes can take minutes to resume
+            ```
         """
         await sandbox.start(timeout)
 

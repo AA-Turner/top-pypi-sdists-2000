@@ -17,6 +17,9 @@ if TYPE_CHECKING:
     "text",
     [
         "python2.3.4.5",
+        "python3..12",
+        "python3.12.",
+        ".3.12",
         ".",
         "..",
         "...",
@@ -40,6 +43,22 @@ def test_bad_py_spec(text: str) -> None:
         spec.debug,
         spec.version_specifier,
     ) == (None,) * 9
+
+
+@pytest.mark.parametrize(
+    ("debug", "required", "expected"),
+    [
+        pytest.param(True, True, True, id="debug"),
+        pytest.param(False, True, False, id="requires-debug"),
+        pytest.param(True, False, False, id="requires-release"),
+        pytest.param(None, True, True, id="unknown-candidate"),
+        pytest.param(True, None, True, id="unconstrained"),
+    ],
+)
+def test_satisfies_debug_requirement(*, debug: bool | None, required: bool | None, expected: bool) -> None:
+    candidate = PythonSpec("3.13", None, 3, 13, None, None, None, debug=debug)
+    requirement = PythonSpec("3.13", None, 3, 13, None, None, None, debug=required)
+    assert candidate.satisfies(requirement) is expected
 
 
 @pytest.mark.parametrize(

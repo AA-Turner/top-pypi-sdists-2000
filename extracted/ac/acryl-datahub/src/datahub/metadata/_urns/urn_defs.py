@@ -414,6 +414,62 @@ class DataHubIngestionSourceUrn(_SpecificUrn):
         return self._entity_ids[0]
 
 if TYPE_CHECKING:
+    from datahub.metadata.schema_classes import VersionSnapshotPolicyKeyClass
+
+class VersionSnapshotPolicyUrn(_SpecificUrn):
+    ENTITY_TYPE: ClassVar[Literal["versionSnapshotPolicy"]] = "versionSnapshotPolicy"
+    _URN_PARTS: ClassVar[int] = 1
+
+    def __init__(self, id: Union["VersionSnapshotPolicyUrn", str], *, _allow_coercion: bool = True) -> None:
+        if _allow_coercion:
+            # Field coercion logic (if any is required).
+            if isinstance(id, str):
+                if id.startswith('urn:li:'):
+                    try:
+                        id = VersionSnapshotPolicyUrn.from_string(id)
+                    except InvalidUrnError:
+                        raise InvalidUrnError(f'Expecting a VersionSnapshotPolicyUrn but got {id}')
+                else:
+                    id = UrnEncoder.encode_string(id)
+
+        # Validation logic.
+        if not id:
+            raise InvalidUrnError("VersionSnapshotPolicyUrn id cannot be empty")
+        if isinstance(id, VersionSnapshotPolicyUrn):
+            id = id.id
+        elif isinstance(id, Urn):
+            raise InvalidUrnError(f'Expecting a VersionSnapshotPolicyUrn but got {id}')
+        if UrnEncoder.contains_reserved_char(id):
+            raise InvalidUrnError(f'VersionSnapshotPolicyUrn id contains reserved characters')
+
+        super().__init__(self.ENTITY_TYPE, [id])
+
+    @classmethod
+    def _parse_ids(cls, entity_ids: List[str]) -> "VersionSnapshotPolicyUrn":
+        if len(entity_ids) != cls._URN_PARTS:
+            raise InvalidUrnError(f"VersionSnapshotPolicyUrn should have {cls._URN_PARTS} parts, got {len(entity_ids)}: {entity_ids}")
+        return cls(id=entity_ids[0], _allow_coercion=False)
+
+    @classmethod
+    def underlying_key_aspect_type(cls) -> Type["VersionSnapshotPolicyKeyClass"]:
+        from datahub.metadata.schema_classes import VersionSnapshotPolicyKeyClass
+
+        return VersionSnapshotPolicyKeyClass
+
+    def to_key_aspect(self) -> "VersionSnapshotPolicyKeyClass":
+        from datahub.metadata.schema_classes import VersionSnapshotPolicyKeyClass
+
+        return VersionSnapshotPolicyKeyClass(id=self.id)
+
+    @classmethod
+    def from_key_aspect(cls, key_aspect: "VersionSnapshotPolicyKeyClass") -> "VersionSnapshotPolicyUrn":
+        return cls(id=key_aspect.id)
+
+    @property
+    def id(self) -> str:
+        return self._entity_ids[0]
+
+if TYPE_CHECKING:
     from datahub.metadata.schema_classes import DatasetKeyClass
 
 class DatasetUrn(_SpecificUrn):

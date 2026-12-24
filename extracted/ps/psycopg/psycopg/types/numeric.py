@@ -228,6 +228,10 @@ class IntBinaryDumper(IntDumper):
     _int_numeric_dumper = IntNumericBinaryDumper(IntNumeric)
 
 
+def _bad_length(name: str, data: Buffer) -> str:
+    return f"bad {name} binary data: {len(data)} bytes"
+
+
 class IntLoader(Loader):
     def load(self, data: Buffer) -> int:
         # it supports bytes directly
@@ -238,35 +242,50 @@ class Int2BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> int:
-        return unpack_int2(data)[0]
+        try:
+            return unpack_int2(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("int2", data)) from None
 
 
 class Int4BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> int:
-        return unpack_int4(data)[0]
+        try:
+            return unpack_int4(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("int4", data)) from None
 
 
 class Int8BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> int:
-        return unpack_int8(data)[0]
+        try:
+            return unpack_int8(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("int8", data)) from None
 
 
 class OidBinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> int:
-        return unpack_uint4(data)[0]
+        try:
+            return unpack_uint4(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("oid", data)) from None
 
 
 class Oid8BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> int:
-        return unpack_uint8(data)[0]
+        try:
+            return unpack_uint8(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("oid8", data)) from None
 
 
 class FloatLoader(Loader):
@@ -279,14 +298,20 @@ class Float4BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> float:
-        return unpack_float4(data)[0]
+        try:
+            return unpack_float4(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("float4", data)) from None
 
 
 class Float8BinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> float:
-        return unpack_float8(data)[0]
+        try:
+            return unpack_float8(data)[0]
+        except struct.error:
+            raise e.DataError(_bad_length("float8", data)) from None
 
 
 class NumericLoader(Loader):
@@ -358,8 +383,14 @@ class NumericBinaryLoader(Loader):
     format = Format.BINARY
 
     def load(self, data: Buffer) -> Decimal:
-        ndigits, weight, sign, dscale = _unpack_numeric_head(data)
+        try:
+            ndigits, weight, sign, dscale = _unpack_numeric_head(data)
+        except struct.error:
+            raise e.DataError(_bad_length("numeric", data)) from None
         if sign == NUMERIC_POS or sign == NUMERIC_NEG:
+            if len(data) != 8 + 2 * ndigits:
+                raise e.DataError("bad ndigits in numeric binary representation")
+
             val = 0
             for i in range(8, len(data), 2):
                 val = val * 10_000 + data[i] * 0x100 + data[i + 1]
@@ -568,45 +599,51 @@ def dump_int_to_numeric_binary(obj: int) -> bytearray:
 
 def register_default_adapters(context: AdaptContext) -> None:
     adapters = context.adapters
+
+    # Unless noted below, prefer to dump binary, as more efficient.
+    # Therefore register the binary dumpers after the text ones.
     adapters.register_dumper(int, IntDumper)
     adapters.register_dumper(int, IntBinaryDumper)
     adapters.register_dumper(float, FloatDumper)
     adapters.register_dumper(float, FloatBinaryDumper)
+
     adapters.register_dumper(Int2, Int2Dumper)
+    adapters.register_dumper(Int2, Int2BinaryDumper)
     adapters.register_dumper(Int4, Int4Dumper)
+    adapters.register_dumper(Int4, Int4BinaryDumper)
     adapters.register_dumper(Int8, Int8Dumper)
-    adapters.register_dumper(IntNumeric, IntNumericDumper)
+    adapters.register_dumper(Int8, Int8BinaryDumper)
     adapters.register_dumper(Oid, OidDumper)
+    adapters.register_dumper(Oid, OidBinaryDumper)
+    adapters.register_dumper(Float4, Float4Dumper)
+    adapters.register_dumper(Float8, FloatDumper)
+    adapters.register_dumper(Float4, Float4BinaryDumper)
+    adapters.register_dumper(Float8, FloatBinaryDumper)
 
     # The binary dumper is currently some 30% slower, so default to text
     # (see tests/scripts/testdec.py for a rough benchmark)
-    # Also, must be after IntNumericDumper
-    adapters.register_dumper("decimal.Decimal", DecimalBinaryDumper)
-    adapters.register_dumper("decimal.Decimal", DecimalDumper)
+    adapters.register_dumper(IntNumeric, IntNumericBinaryDumper)
+    adapters.register_dumper(IntNumeric, IntNumericDumper)
+    adapters.register_dumper(Decimal, DecimalBinaryDumper)
+    adapters.register_dumper(Decimal, DecimalDumper)
 
-    # Used only by oid, can take both int and Decimal as input
+    # Used only by oid, can take both int and Decimal as input.
+    # Must come after all the other dumpers with the numeric oid,
+    # so that get_dumper_by_oid() returns these.
     adapters.register_dumper(None, NumericBinaryDumper)
     adapters.register_dumper(None, NumericDumper)
 
-    adapters.register_dumper(Float4, Float4Dumper)
-    adapters.register_dumper(Float8, FloatDumper)
-    adapters.register_dumper(Int2, Int2BinaryDumper)
-    adapters.register_dumper(Int4, Int4BinaryDumper)
-    adapters.register_dumper(Int8, Int8BinaryDumper)
-    adapters.register_dumper(Oid, OidBinaryDumper)
-    adapters.register_dumper(Float4, Float4BinaryDumper)
-    adapters.register_dumper(Float8, FloatBinaryDumper)
     adapters.register_loader("int2", IntLoader)
-    adapters.register_loader("int4", IntLoader)
-    adapters.register_loader("int8", IntLoader)
-    adapters.register_loader("oid", IntLoader)
     adapters.register_loader("int2", Int2BinaryLoader)
+    adapters.register_loader("int4", IntLoader)
     adapters.register_loader("int4", Int4BinaryLoader)
+    adapters.register_loader("int8", IntLoader)
     adapters.register_loader("int8", Int8BinaryLoader)
+    adapters.register_loader("oid", IntLoader)
     adapters.register_loader("oid", OidBinaryLoader)
     adapters.register_loader("float4", FloatLoader)
-    adapters.register_loader("float8", FloatLoader)
     adapters.register_loader("float4", Float4BinaryLoader)
+    adapters.register_loader("float8", FloatLoader)
     adapters.register_loader("float8", Float8BinaryLoader)
     adapters.register_loader("numeric", NumericLoader)
     adapters.register_loader("numeric", NumericBinaryLoader)

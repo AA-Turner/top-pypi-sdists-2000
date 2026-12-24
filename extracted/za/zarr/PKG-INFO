@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: zarr
-Version: 3.4.2
+Version: 3.5.0
 Summary: An implementation of chunked, compressed, N-dimensional arrays for Python
 Project-URL: issues, https://github.com/zarr-developers/zarr-python/issues
 Project-URL: changelog, https://zarr.readthedocs.io/en/stable/release-notes.html
@@ -23,17 +23,18 @@ Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Requires-Python: >=3.12
 Requires-Dist: donfig>=0.8
 Requires-Dist: google-crc32c>=1.5
 Requires-Dist: msgspec>=0.19
-Requires-Dist: numcodecs!=0.17.0,>=0.16.6
+Requires-Dist: numcodecs>=0.18.0
 Requires-Dist: numpy>=2
-Requires-Dist: packaging>=22.0
+Requires-Dist: packaging>=24.0
 Requires-Dist: typing-extensions>=4.14
 Provides-Extra: cast-value-rs
-Requires-Dist: cast-value-rs>=0.4.2; extra == 'cast-value-rs'
+Requires-Dist: cast-value-rs>=0.5.1; extra == 'cast-value-rs'
 Provides-Extra: cli
 Requires-Dist: typer; extra == 'cli'
 Provides-Extra: gpu
@@ -94,6 +95,10 @@ For more details, including how to install from source, see the [installation do
 
 In addition to the primary `zarr` implementation, this repository contains other packages that provide specialized functionality with minimal dependencies:
 
-- [`zarr-metadata`](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-metadata): Tools for Zarr metadata. Install with `pip install zarr-metadata`.
-- [`zarr-indexing`](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-indexing): Tools for lazily indexing chunked arrays. Install with `pip install zarr-indexing`.
-- [`zarr-http-server`](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-http-server): An HTTP server implementation targeting Zarr data. Install with `pip install zarr-http-server`.
+| Package | Description | Install | Links |
+| --- | --- | --- | --- |
+| `zarr-metadata` | Tools for Zarr metadata | `pip install zarr-metadata` | [Docs](https://zarr.readthedocs.io/projects/zarr-metadata/) · [Source](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-metadata) |
+| `zarr-indexing` | Tools for lazily indexing chunked arrays | `pip install zarr-indexing` | [Docs](https://zarr.readthedocs.io/projects/zarr-indexing/) · [Source](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-indexing) |
+| `zarr-http-server` | An HTTP server implementation targeting Zarr data | `pip install zarr-http-server` | [Docs](https://zarr.readthedocs.io/projects/zarr-http-server/) · [Source](https://github.com/zarr-developers/zarr-python/tree/main/packages/zarr-http-server) |
+
+See [Sub-projects](https://zarr.readthedocs.io/en/stable/subprojects/) in the `zarr` documentation for an overview.

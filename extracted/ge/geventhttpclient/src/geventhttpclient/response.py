@@ -4,9 +4,11 @@ from typing import Any, Self
 
 import gevent.socket
 
-from geventhttpclient._parser import HTTPParseError as HTTPParseError  # noqa: PLC0414
 from geventhttpclient._parser import HTTPResponseParser
 from geventhttpclient.connectionpool import ConnectionPool
+from geventhttpclient.errors import HTTPConnectionClosed as HTTPConnectionClosed  # noqa: PLC0414
+from geventhttpclient.errors import HTTPParseError as HTTPParseError  # noqa: PLC0414
+from geventhttpclient.errors import HTTPProtocolViolationError as HTTPProtocolViolationError  # noqa: PLC0414
 from geventhttpclient.header import Headers
 
 HEADER_STATE_INIT = 0
@@ -19,26 +21,28 @@ def copy(data: bytes | bytearray) -> bytes:
     return bytes(data)
 
 
-class HTTPConnectionClosed(HTTPParseError):
-    pass
-
-
-class HTTPProtocolViolationError(HTTPParseError):
-    pass
-
-
 class HTTPResponse(HTTPResponseParser):
     #: the request line and headers HTTPClient.request sent us, kept for the
     #: "REQUEST:" debug output that UserAgent prints on errors
     _sent_request: str | None = None
 
-    def __init__(self, method: str = "GET", headers_type: type[Headers] = Headers) -> None:
+    #: False if the response came before any of the request body was sent
+    _body_started: bool = True
+
+    def __init__(
+        self,
+        method: str = "GET",
+        headers_type: type[Headers] = Headers,
+        request_body_unsent: bool = False,
+    ) -> None:
         super().__init__()
         self.method = method.upper()
+        # the request announced a body that was not sent: the server may still
+        # wait for it on the connection
+        self._request_body_unsent = request_body_unsent
         self.headers_complete = False
         self.message_begun = False
         self.message_complete = False
-        self._message_ended_in_skip_body = False
         self._trailing_data_dropped = False
         self._headers_index = headers_type()
         self._header_state = HEADER_STATE_INIT
@@ -75,6 +79,7 @@ class HTTPResponse(HTTPResponseParser):
         """
         return (
             self._trailing_data_dropped
+            or self._request_body_unsent
             or not self.message_complete
             or self.parser_failed()
             or not super().should_keep_alive()
@@ -104,12 +109,22 @@ class HTTPResponse(HTTPResponseParser):
     def _on_status(self, msg: str) -> None:
         self.status_message = msg
 
-    def _on_message_begin(self) -> None:
+    def _on_message_begin(self) -> bool:
         if self.message_begun and not self.message_complete:
             raise HTTPProtocolViolationError(f"A new response began before end of {self!r}.")
         if self.message_complete:
-            # A complete bodyless message (e.g. an interim 1xx response) is
-            # followed by the final response on the same parser and socket.
+            if self.get_code() >= 200:
+                # bytes after the final response answer no request and must
+                # not be taken as a response (RFC 9112 section 6.3)
+                if self.method != "HEAD":
+                    raise HTTPProtocolViolationError(f"Data after the end of {self!r}.")
+                # Servers do send a body to a HEAD request: stop the parser
+                # and mark the connection for closing (should_close) instead
+                # of surfacing a parse error.
+                self._trailing_data_dropped = True
+                return True
+            # An interim 1xx response is followed by the final response on
+            # the same parser and socket (RFC 9110 section 15.2).
             self.headers_complete = False
             self.message_complete = False
             self._headers_index.clear()
@@ -117,6 +132,7 @@ class HTTPResponse(HTTPResponseParser):
             self._current_header_field = None
             self._current_header_value = None
         self.message_begun = True
+        return False
 
     def _on_message_complete(self) -> None:
         self.message_complete = True
@@ -126,30 +142,17 @@ class HTTPResponse(HTTPResponseParser):
         self._header_state = HEADER_STATE_DONE
         self.headers_complete = True
 
-        result = self.method == "HEAD"  # SKIP BODY
-        if result:
-            # the message ends with the headers; llhttp parses any bytes
-            # beyond them as the next response on the wire
-            self._message_ended_in_skip_body = True
-        return result
+        return self.method == "HEAD"  # SKIP BODY
 
     def feed(self, data: str | bytes) -> None:
         try:
             super().feed(data)
         except HTTPParseError:
-            # A bodyless response (HEAD) whose server sent a protocol
-            # violating body: llhttp completes the message at the header
-            # end, then restarts for the leftover bytes and rejects them.
-            # The restart also clears the parsed message state, so restore
-            # the completion here and drop the trailing data - the
-            # connection is marked for closing (should_close) instead of
-            # surfacing a parse error. Garbage before complete headers still
-            # raises.
-            if not self._message_ended_in_skip_body:
+            # _on_message_begin stopped the parser at the body of a HEAD
+            # response; the response itself is complete. Garbage before
+            # complete headers still raises.
+            if not self._trailing_data_dropped:
                 raise
-            self.headers_complete = True
-            self.message_complete = True
-            self._trailing_data_dropped = True
 
     def _on_header_field(self, string: str) -> None:
         if self._header_state == HEADER_STATE_FIELD:
@@ -197,9 +200,12 @@ class HTTPSocketResponse(HTTPResponse):
         method: str = "GET",
         headers_type: type[Headers] = Headers,
         pre_buffered: bytes = b"",
+        request_body_unsent: bool = False,
         **kw: Any,
     ) -> None:
-        super().__init__(method=method, headers_type=headers_type)
+        super().__init__(
+            method=method, headers_type=headers_type, request_body_unsent=request_body_unsent
+        )
         self._sock: gevent.socket.socket | None = sock
         self.block_size = block_size
         self._read_headers(pre_buffered)
@@ -243,7 +249,7 @@ class HTTPSocketResponse(HTTPResponse):
                     start = False
                 except gevent.socket.error as e:
                     if e.errno == errno.ECONNRESET and start:
-                        raise HTTPConnectionClosed("connection closed.")
+                        raise HTTPConnectionClosed("connection closed.") from e
                     raise
 
             if self.message_complete:
@@ -274,38 +280,20 @@ class HTTPSocketResponse(HTTPResponse):
             else:
                 cursor = 0
             if self.message_complete:
-                return b""
-            sock = self._sock
-            if sock is None:
-                raise HTTPConnectionClosed("connection closed.")
-            try:
-                data = sock.recv(self.block_size)
-                self.feed(data)
-            except BaseException:
-                self.release()
-                raise
+                # the last line may lack the separator; like io readline(),
+                # return it instead of dropping it
+                line = copy(self._body_buffer)
+                del self._body_buffer[:]
+                return line
+            self._receive(self.block_size)
 
     def read(self, length: int | None = None) -> bytes:
-        # get the existing body that may have already been parsed
-        # during headers parsing
-        if length is not None and len(self._body_buffer) >= length:
-            read = copy(self._body_buffer[0:length])
-            del self._body_buffer[0:length]
-            return read
-
-        if self._sock is None:
-            read = copy(self._body_buffer)
-            del self._body_buffer[:]
-            return read
-
-        sock = self._sock
-        try:
-            while not self.message_complete and (length is None or len(self._body_buffer) < length):
-                data = sock.recv(length or self.block_size)
-                self.feed(data)
-        except:
-            self.release()
-            raise
+        if length is not None and length < 0:
+            # like io and http.client, a negative length reads all
+            length = None
+        # the body parsed so far may already hold enough
+        while not self.message_complete and (length is None or len(self._body_buffer) < length):
+            self._receive(length or self.block_size)
 
         if length is not None:
             read = copy(self._body_buffer[0:length])
@@ -325,9 +313,25 @@ class HTTPSocketResponse(HTTPResponse):
             raise StopIteration()
         return data
 
-    def _on_message_complete(self) -> None:
-        super()._on_message_complete()
-        self.release()
+    def _receive(self, size: int) -> None:
+        """Receive the next block of the response and parse it.
+
+        Raises HTTPConnectionClosed when the socket was released before the
+        response was complete. Releases the socket on an error and when the
+        response is complete, only after the whole block is parsed: data after
+        the response marks the connection for closing before it can go back to
+        the pool.
+        """
+        sock = self._sock
+        if sock is None:
+            raise HTTPConnectionClosed("connection closed.")
+        try:
+            self.feed(sock.recv(size))
+        except BaseException:
+            self.release()
+            raise
+        if self.message_complete:
+            self.release()
 
     def __enter__(self) -> Self:
         return self

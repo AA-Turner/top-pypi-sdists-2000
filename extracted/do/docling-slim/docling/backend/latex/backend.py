@@ -89,6 +89,8 @@ class LatexDocumentBackend(
         self.labels: dict[str, bool] = {}
         self._custom_macros: dict[str, str] = {}
         self._custom_macro_num_args: dict[str, int] = {}
+        self._custom_macro_opt_defaults: dict[str, str] = {}
+        self._active_macro_expansions: set[str] = set()
         self._glossary_entries: dict[str, dict[str, str]] = {}
         self._metadata_handler = LatexMetadataHandler(self)
         self._masked_macro_spans: list[tuple[int, int]] = []
@@ -96,6 +98,10 @@ class LatexDocumentBackend(
         self._input_stack: set[str] = set()
         # The line of a list item that starts with a formula, by item reference.
         self._list_item_lines: dict[str, InlineGroup] = {}
+        # Nesting level of the enumerate being read, and the number of the last
+        # item of the last enumerate, which enumitem's `resume` continues.
+        self._enumerate_depth = 0
+        self._enumerate_resume_value = 0
         self._tectonic_engine: TectonicEngine | None = None
         self._tikz_executor: concurrent.futures.ThreadPoolExecutor | None = None
         self._tikz_futures: list[concurrent.futures.Future] = []
@@ -233,6 +239,8 @@ class LatexDocumentBackend(
         opts = cast(LatexBackendOptions, self.options)
         timeout = opts.parse_timeout
         self._expansion_budget = self._new_expansion_budget()
+        self._enumerate_depth = 0
+        self._enumerate_resume_value = 0
 
         if timeout is None:
             return self._normalize_document_text(self._do_parse_and_process(doc))

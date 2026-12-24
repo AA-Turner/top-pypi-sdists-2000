@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import importlib
 import importlib.metadata
@@ -5,6 +6,7 @@ import json
 import logging
 import mimetypes
 import re
+import threading
 import types
 import unittest.mock
 import warnings
@@ -16,6 +18,7 @@ import pytest
 
 import strands
 from strands.agent.agent_metadata import AgentMetadata
+from strands.event_loop.streaming import process_stream
 from strands.models import Model, ModelCapabilities, ModelInfo, ModelLimits, SummarizeResult
 from strands.models._model_info import _accepts_mime_type, lookup_model_info
 from strands.models._model_proxy import ModelProxy
@@ -537,6 +540,34 @@ def test_format_request_with_system_prompt(model, messages, model_id, max_tokens
             {
                 "source": {
                     "data": "a,b\n1,2",
+                    "media_type": "text/plain",
+                    "type": "text",
+                },
+                "title": "test doc",
+                "type": "document",
+            },
+        ),
+        (
+            {
+                "document": {"format": "json", "name": "test doc", "source": {"bytes": b'{"city":"Tokyo"}'}},
+            },
+            {
+                "source": {
+                    "data": '{"city":"Tokyo"}',
+                    "media_type": "text/plain",
+                    "type": "text",
+                },
+                "title": "test doc",
+                "type": "document",
+            },
+        ),
+        (
+            {
+                "document": {"format": "xml", "name": "test doc", "source": {"bytes": b"<city>Tokyo</city>"}},
+            },
+            {
+                "source": {
+                    "data": "<city>Tokyo</city>",
                     "media_type": "text/plain",
                     "type": "text",
                 },
@@ -2175,6 +2206,8 @@ _SENDABLE = (
     "text/html",
     "text/markdown",
     "text/plain",
+    "application/json",
+    "application/xml",
 )
 
 
@@ -2186,6 +2219,16 @@ def test_model_info_keeps_only_the_listed_types_the_provider_sends(anthropic_cli
 
     assert model.model_info.capabilities.accepted_mime_types == _SENDABLE
     assert not _accepts_mime_type(model.model_info, _OFFICE_TYPES[1])
+
+
+def test_model_info_omits_text_document_aliases_when_plain_text_is_not_accepted(anthropic_client):
+    _ = anthropic_client
+    shared = ModelInfo(capabilities=ModelCapabilities(accepted_mime_types=("image/png",)))
+
+    with unittest.mock.patch.object(strands.models.anthropic, "lookup_model_info", return_value=shared):
+        accepted_mime_types = AnthropicModel(model_id="m1", max_tokens=1).model_info.capabilities.accepted_mime_types
+
+    assert accepted_mime_types == ("image/png",)
 
 
 @pytest.mark.parametrize("model_id", ["claude-sonnet-4-20250514", "claude-mythos-preview"])
@@ -4318,3 +4361,159 @@ async def test_count_tokens_counts_the_system_message_natively_with_the_beta(ant
         tools=[],
         extra_headers={"anthropic-beta": "mid-conversation-system-clear-at-2026-08-21"},
     )
+
+
+_HI = [{"role": "user", "content": [{"text": "hi"}]}]
+
+
+@pytest.mark.asyncio
+async def test_stream_already_cancelled_sends_no_request(anthropic_client, model, alist):
+    signal = threading.Event()
+    signal.set()
+
+    assert await alist(model.stream(_HI, cancel_signal=signal)) == []
+    anthropic_client.messages.stream.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_stream_cancel_while_opening_ends_without_events(anthropic_client, model):
+    started = asyncio.Event()
+
+    class _Manager:
+        async def __aenter__(self):
+            started.set()
+            await asyncio.Event().wait()
+            raise AssertionError("the request should have been cancelled")
+
+        async def __aexit__(self, *_args):
+            raise AssertionError("enter did not complete")
+
+    anthropic_client.messages.stream.return_value = _Manager()
+    signal = threading.Event()
+
+    async def collect():
+        return [event async for event in model.stream(_HI, cancel_signal=signal)]
+
+    pending = asyncio.create_task(collect())
+    await started.wait()
+    signal.set()
+
+    assert await asyncio.wait_for(pending, 1) == []
+
+
+@pytest.mark.asyncio
+async def test_stream_cancel_between_events_closes_the_response(anthropic_client, model):
+    first = unittest.mock.Mock(type="message_start", model_dump=lambda: {"type": "message_start"})
+    exited = False
+
+    class _Stream:
+        def __init__(self):
+            self._sent = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if not self._sent:
+                self._sent = True
+                return first
+            await asyncio.Event().wait()
+            raise AssertionError("the read should have been cancelled")
+
+        async def get_final_message(self):
+            raise AssertionError("the stream should have stopped")
+
+    class _Manager:
+        async def __aenter__(self):
+            return _Stream()
+
+        async def __aexit__(self, *_args):
+            nonlocal exited
+            exited = True
+
+    anthropic_client.messages.stream.return_value = _Manager()
+    signal = threading.Event()
+    generator = model.stream(_HI, cancel_signal=signal)
+    event = await generator.__anext__()
+    assert "messageStart" in event
+
+    pending = asyncio.create_task(generator.__anext__())
+    await asyncio.sleep(0)
+    signal.set()
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(pending, 1)
+    assert exited
+
+
+@pytest.mark.asyncio
+async def test_stream_cancel_is_reported_as_cancelled(anthropic_client, model, alist):
+    started = asyncio.Event()
+
+    class _Manager:
+        async def __aenter__(self):
+            started.set()
+            await asyncio.Event().wait()
+
+        async def __aexit__(self, *_args):
+            return None
+
+    anthropic_client.messages.stream.return_value = _Manager()
+    signal = threading.Event()
+
+    async def collect():
+        return await alist(process_stream(model.stream(_HI, cancel_signal=signal), cancel_signal=signal))
+
+    pending = asyncio.create_task(collect())
+    await started.wait()
+    signal.set()
+    events = await asyncio.wait_for(pending, 1)
+
+    assert events == [
+        {
+            "stop": (
+                "cancelled",
+                {"role": "assistant", "content": [{"text": "Cancelled by user"}]},
+                {"inputTokens": 0, "outputTokens": 0, "totalTokens": 0},
+                {"latencyMs": 0, "timeToFirstByteMs": 0},
+            )
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_summarize_already_cancelled_sends_no_compaction_request(anthropic_client, caplog):
+    caplog.set_level(logging.WARNING, logger="strands.models.anthropic")
+    model = _compaction_model(anthropic_client)
+    signal = threading.Event()
+    signal.set()
+
+    result = await model.summarize(_HI, cancel_signal=signal)
+
+    assert result.content == []
+    assert "compaction request failed" not in caplog.text
+    anthropic_client.beta.messages.stream.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_summarize_cancel_during_compaction_is_not_a_failure(anthropic_client, caplog):
+    caplog.set_level(logging.WARNING, logger="strands.models.anthropic")
+    model = _compaction_model(anthropic_client)
+    started = asyncio.Event()
+
+    class _Manager:
+        async def __aenter__(self):
+            started.set()
+            await asyncio.Event().wait()
+
+        async def __aexit__(self, *_args):
+            return None
+
+    anthropic_client.beta.messages.stream.return_value = _Manager()
+    signal = threading.Event()
+    pending = asyncio.create_task(model.summarize(_HI, cancel_signal=signal))
+    await started.wait()
+    signal.set()
+    result = await asyncio.wait_for(pending, 1)
+
+    assert result.content == []
+    assert "compaction request failed" not in caplog.text

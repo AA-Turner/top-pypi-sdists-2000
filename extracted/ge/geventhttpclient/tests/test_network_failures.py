@@ -5,7 +5,8 @@ import gevent.socket
 import pytest
 
 from geventhttpclient.client import CRLF, HTTPClient
-from tests.common import LISTENER, server
+from geventhttpclient.errors import WriteTimeoutError
+from tests.common import LISTENER, assert_pool_slot_is_free, server
 
 
 def wrong_response_status_line(sock, addr):
@@ -59,11 +60,24 @@ def timeout_send(sock, addr):
     gevent.sleep(1)
 
 
-def test_timeout_send():
+@pytest.mark.parametrize(
+    ("method", "body_size", "headers", "expected"),
+    [
+        ("GET", 0, {}, TimeoutError),
+        ("POST", 3, {"Expect": "100-continue"}, TimeoutError),
+        # 64 MiB is more than the socket buffers of both sides take
+        ("POST", 64 * 1024 * 1024, {}, WriteTimeoutError),
+    ],
+    ids=["unanswered", "unanswered-expect-continue", "unread-body"],
+)
+def test_timeout_send(method, body_size, headers, expected):
+    """A request that the server does not read raises a WriteTimeoutError,
+    one that it does not answer a plain TimeoutError."""
     with server(timeout_send):
         connection = HTTPClient(*LISTENER, network_timeout=0.1)
-        with pytest.raises(gevent.socket.timeout):
-            connection.request("GET", "/")
+        with pytest.raises(TimeoutError) as raised:
+            connection.request(method, "/", body=b"x" * body_size, headers=headers)
+    assert type(raised.value) is expected
 
 
 def close_during_content(sock, addr):
@@ -106,7 +120,7 @@ def close_during_chunked_readline(sock, addr):
 
     for chunk in chunks:
         gevent.sleep(0.1)
-        sock.sendall((hex(len(chunk))[2:] + CRLF + chunk + CRLF).encode())
+        sock.sendall((f"{len(chunk):x}" + CRLF + chunk + CRLF).encode())
     sock.close()
 
 
@@ -135,7 +149,7 @@ def timeout_during_chunked_readline(sock, addr):
     ]
 
     for chunk in chunks:
-        sock.sendall((hex(len(chunk))[2:] + CRLF + chunk + CRLF).encode())
+        sock.sendall((f"{len(chunk):x}" + CRLF + chunk + CRLF).encode())
     gevent.sleep(2)
     sock.close()
 
@@ -152,3 +166,46 @@ def test_timeout_during_chunked_readline():
                 data = response.readline()
                 chunks.append(data)
         assert len(chunks) == 3
+
+
+def _read_only(sock, addr):
+    while sock.recv(4096):
+        pass
+
+
+def _stalling_body():
+    yield b"first"
+    gevent.sleep(10)
+
+
+def _post_with_failing_body(client):
+    def body():
+        yield b"first"
+        raise KeyError("broken body")
+
+    with pytest.raises(KeyError):
+        client.post("/", body=body())
+
+
+def _post_until_gevent_timeout(client):
+    with pytest.raises(gevent.Timeout), gevent.Timeout(0.1):
+        client.post("/", body=_stalling_body())
+
+
+def _post_in_killed_greenlet(client):
+    greenlet = gevent.spawn(client.post, "/", body=_stalling_body())
+    gevent.sleep(0.1)
+    greenlet.kill()
+    assert isinstance(greenlet.value, gevent.GreenletExit)
+
+
+@pytest.mark.parametrize(
+    "interrupted_post",
+    [_post_with_failing_body, _post_until_gevent_timeout, _post_in_killed_greenlet],
+    ids=["failing-body", "gevent-timeout", "killed-greenlet"],
+)
+def test_interrupted_sending_releases_the_pool_slot(interrupted_post):
+    with server(_read_only):
+        client = HTTPClient(*LISTENER)
+        interrupted_post(client)
+        assert_pool_slot_is_free(client)

@@ -77,6 +77,7 @@ from .....schema_classes import SerializedValueClass
 from .....schema_classes import SerializedValueContentTypeClass
 from .....schema_classes import SerializedValueSchemaTypeClass
 from .....schema_classes import SiblingsClass
+from .....schema_classes import SnapshotPropertiesClass
 from .....schema_classes import StatusClass
 from .....schema_classes import SubTypesClass
 from .....schema_classes import TagAssociationClass
@@ -157,6 +158,7 @@ SerializedValue = SerializedValueClass
 SerializedValueContentType = SerializedValueContentTypeClass
 SerializedValueSchemaType = SerializedValueSchemaTypeClass
 Siblings = SiblingsClass
+SnapshotProperties = SnapshotPropertiesClass
 Status = StatusClass
 SubTypes = SubTypesClass
 TagAssociation = TagAssociationClass

@@ -59,10 +59,7 @@ class _VersionParts(NamedTuple):
 def _parse_version_parts(version: str) -> _VersionParts:
     max_version_parts = 3
     single_digit_max = 9
-    versions = tuple(int(i) for i in version.split(".") if i)
-    if not versions:
-        msg = "version must contain a numeric component"
-        raise ValueError(msg)
+    versions = tuple(int(i) for i in version.split("."))
     if len(versions) > max_version_parts:
         msg = "too many version parts"
         raise ValueError(msg)
@@ -138,7 +135,7 @@ class PythonSpec:
         constraints, or ``None``.
     """
 
-    def __init__(  # ruff:ignore[too-many-arguments, too-many-positional-arguments] positional callers
+    def __init__(  # ruff:ignore[too-many-parameters, too-many-positional-parameters] positional callers
         self,
         str_spec: str,
         implementation: str | None,
@@ -249,6 +246,8 @@ class PythonSpec:
         if spec.machine is not None and self.machine is not None and spec.machine != self.machine:
             return False
         if spec.free_threaded is not None and spec.free_threaded != self.free_threaded:
+            return False
+        if spec.debug is not None and self.debug is not None and self.debug != spec.debug:
             return False
         if spec.version_specifier is not None and not self._check_version_specifier(spec):
             return False

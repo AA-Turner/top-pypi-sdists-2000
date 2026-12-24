@@ -131,8 +131,10 @@ class PrepareManager:
     ) -> Key | None:
         """Handle 'query' for possible addition to the cache.
 
-        If a new entry has been added, return its key. Return None otherwise
-        (meaning the query is already in cache or cache is not enabled).
+        If a new entry has been added, or if a counted query has been moved to
+        the prepared ones, return its key, so that the caller can validate the
+        query results. Return None otherwise (meaning that the query state in
+        the cache didn't change, or that the cache is not enabled).
         """
         # don't do anything if prepared statements are disabled
         if self.prepare_threshold is None:
@@ -142,6 +144,11 @@ class PrepareManager:
             if prep is Prepare.SHOULD:
                 del self._counts[key]
                 self._names[key] = name
+                # The query is prepared now: return the key, so that the
+                # results of the query are validated and the statement is
+                # removed from the cache if it wasn't prepared on the server
+                # (e.g. because the pipeline was aborted before the Parse).
+                return key
             else:
                 self._counts[key] += 1
                 self._counts.move_to_end(key)
@@ -159,13 +166,21 @@ class PrepareManager:
             return key
 
     def validate(
-        self, key: Key, prep: Prepare, name: bytes, results: Sequence[PGresult]
+        self, key: Key | None, prep: Prepare, name: bytes, results: Sequence[PGresult]
     ) -> None:
-        """Validate cached entry with 'key' by checking query 'results'.
+        """Validate the state of the cache by checking query 'results'.
+
+        'key' is the entry added by the query, as returned by
+        `maybe_add_to_cache()`. It must be called for every query, even when
+        no entry was added, because any query may discard the statements
+        prepared on the server.
 
         Possibly record a command to perform maintenance on the database side.
         """
         if self._should_discard(prep, results):
+            return
+
+        if key is None:
             return
 
         if not self._check_results(results):

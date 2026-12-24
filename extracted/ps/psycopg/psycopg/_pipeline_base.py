@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 PendingResult: TypeAlias = (
-    "tuple[BaseCursor[Any, Any], tuple[Key, Prepare, bytes] | None] | None"
+    "tuple[BaseCursor[Any, Any], tuple[Key | None, Prepare, bytes]] | None"
 )
 
 FATAL_ERROR = pq.ExecStatus.FATAL_ERROR
@@ -92,7 +92,17 @@ class BasePipeline:
 
     def _sync_gen(self) -> PQGen[None]:
         self._enqueue_sync()
-        yield from self._communicate_gen()
+        try:
+            yield from self._communicate_gen()
+        except e.Error:
+            # Some of the results might have been received while sending.
+            # Fetch the others up to the Sync too, or they will be found,
+            # and their errors raised, by the next command.
+            try:
+                yield from self._fetch_gen(flush=False)
+            except e.Error:
+                pass
+            raise
         yield from self._fetch_gen(flush=False)
 
     def _exit_gen(self) -> PQGen[None]:
@@ -168,11 +178,9 @@ class BasePipeline:
             elif result.status == PIPELINE_ABORTED:
                 raise e.PipelineAborted("pipeline aborted")
         else:
-            cursor, prepinfo = queued
-            if prepinfo:
-                key, prep, name = prepinfo
-                # Update the prepare state of the query.
-                cursor._conn._prepared.validate(key, prep, name, results)
+            cursor, (key, prep, name) = queued
+            # Update the prepare state of the query.
+            cursor._conn._prepared.validate(key, prep, name, results)
             cursor._check_results(results)
             cursor._set_results(results)
 

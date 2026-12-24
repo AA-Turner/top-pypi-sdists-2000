@@ -9,7 +9,9 @@ with ``pytest -m benchmark``.
 from __future__ import annotations
 
 import statistics
+import sys
 import time
+import types
 from collections.abc import Callable
 from pathlib import Path
 
@@ -91,6 +93,17 @@ def _median_time(func: Callable[[], object], n: int) -> float:
     return statistics.median(times)
 
 
+def _python_tracer_active() -> bool:
+    """Whether a trace function written in Python is watching this thread.
+
+    coverage.py falls back to one where its C tracer is not built, which
+    is the case on free-threaded 3.13.  A C tracer or ``sys.monitoring``
+    costs every line about the same small amount; a Python one costs
+    about 20x, and only on lines of Python.
+    """
+    return isinstance(sys.gettrace(), (types.FunctionType, types.MethodType))
+
+
 def _clear_all_caches():
     """Clear all functools.cache-decorated functions to simulate cold start."""
     _load_models_data.cache_clear()
@@ -142,6 +155,10 @@ _HAS_MYPYC = any(Path(chardet.__file__).parent.rglob("*.so")) or any(
     Path(chardet.__file__).parent.rglob("*.pyd")
 )
 _MIN_SPEEDUP = 2.5 if _HAS_MYPYC else 1.5
+# Counting bigrams in C sped up the statistical reference and took UTF-16's
+# usual ratio from 3.5x to 2.6x pure (2.4x compiled), and a CI job under
+# coverage has measured 1.2x.  It still has to beat the reference.
+_MIN_SPEEDUP_UTF16 = 2.0 if _HAS_MYPYC else 1.0
 
 
 @pytest.mark.parametrize(
@@ -157,11 +174,20 @@ _MIN_SPEEDUP = 2.5 if _HAS_MYPYC else 1.5
     ids=["BOM", "UTF-16", "Escape", "Markup", "ASCII", "UTF-8"],
 )
 def test_ratio_fast_vs_statistical(label: str, fast_data: bytes):
+    # Under a Python tracer the ratio compares how many lines of Python
+    # each path runs, not how long it takes.  Work done in C is invisible
+    # to the tracer, so moving the bigram counting into C cut the traced
+    # statistical time from 15.9 ms to 3.9 ms and took the UTF-16 ratio
+    # from 3.2x to 1.1x, with both paths faster than before.  Untraced,
+    # that same change measured 3.1x to 2.4x.
+    if _python_tracer_active():
+        pytest.skip("a Python tracer is active, so the ratio does not measure speed")
     fast = _median_time(lambda: chardet.detect(fast_data), _ITERS_RATIO)
     slow = _median_time(lambda: chardet.detect(_STATISTICAL_RATIO_DATA), _ITERS_RATIO)
     ratio = slow / fast
-    assert ratio >= _MIN_SPEEDUP, (
-        f"{label} not fast enough vs statistical: {ratio:.1f}x (need {_MIN_SPEEDUP}x)"
+    needed = _MIN_SPEEDUP_UTF16 if label == "UTF-16" else _MIN_SPEEDUP
+    assert ratio >= needed, (
+        f"{label} not fast enough vs statistical: {ratio:.1f}x (need {needed}x)"
     )
 
 
@@ -174,12 +200,10 @@ def test_ratio_detect_vs_detect_all():
     assert ratio < 5, f"detect_all too slow vs detect: {ratio:.1f}x (max 5x)"
 
 
-def test_ratio_cold_vs_warm_model_loading():
-    # Ensure models are loaded first (warm state)
+def test_cold_start_ceiling():
+    # Load everything once so the samples below time a reload, not first
+    # imports.
     chardet.detect(CYRILLIC_WIN1251)
-
-    # Measure warm median
-    warm = _median_time(lambda: chardet.detect(CYRILLIC_WIN1251), _ITERS_RATIO)
 
     # Best of several cold starts, each after clearing every cache.  A single
     # sample is at the mercy of the runner: one macOS 3.13t CI job measured
@@ -188,18 +212,15 @@ def test_ratio_cold_vs_warm_model_loading():
     # hits one sample; a real regression slows every one of them.
     cold = min(_cold_time() for _ in range(_COLD_SAMPLES))
 
-    # Absolute ceiling first: this is the assertion that actually guards cold
-    # start.  The ratio below inflates with every warm-path win -- pruning
-    # doubled it once, the packed kernel again -- so on its own it loosens
-    # exactly when detection gets faster, which is backwards for a regression
-    # guard.  Cold start is model loading: ~0.01s untraced and ~0.03s for pure
-    # Python under coverage, so 0.5s leaves well over a 10x cushion.
+    # Cold start is model loading: ~0.01s untraced and ~0.03s for pure Python
+    # under coverage, so 0.5s leaves well over a 10x cushion.
+    #
+    # This used to also bound cold / warm.  That ratio inflates with every
+    # warm-path win -- pruning doubled it once, the packed kernel again, and
+    # faster pure-Python scoring pushed a free-threaded 3.15 job past the
+    # bound with cold start unchanged -- so it failed exactly when detection
+    # got faster, which is backwards for a regression guard.
     assert cold < 0.5, f"Cold start too slow in absolute terms: {cold:.3f}s"
-
-    ratio = cold / warm
-    # Kept as a shape check rather than a tight bound.  Measured after the
-    # packed kernel: ~47x compiled under `-n auto`, ~45x standalone, ~13x pure.
-    assert ratio < 75, f"Cold start too slow vs warm: {ratio:.1f}x (max 75x)"
 
 
 # ---------------------------------------------------------------------------

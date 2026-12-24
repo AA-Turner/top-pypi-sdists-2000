@@ -1,16 +1,30 @@
+import gzip
 import traceback
 import urllib.request
 from email.message import Message
 from http.cookiejar import CookieJar, DefaultCookiePolicy
-from io import BytesIO
+from io import BytesIO, StringIO
+from types import MappingProxyType, NoneType
 
+import gevent.event
 import gevent.server
 import pytest
 
+from geventhttpclient.connectionpool import ConnectionPool
+from geventhttpclient.errors import (
+    ContentDecodingError,
+    InvalidURL,
+    MissingSchemeError,
+    TooManyRedirectsError,
+    UnsupportedSchemeError,
+)
 from geventhttpclient.header import Headers
+from geventhttpclient.response import HTTPParseError
+from geventhttpclient.url import URL
 from geventhttpclient.useragent import (
     BadStatusCode,
     CompatRequest,
+    EmptyResponse,
     RetriesExceeded,
     UnrewoundBodyError,
     UnsupportedRedirectSchemeError,
@@ -21,9 +35,15 @@ from tests.common import (
     HTTPBIN_HOST,
     LISTENER,
     LISTENER_URL,
+    TEST_HOST,
     TEST_PORT,
     check_upload,
+    header_echo_server,
+    parse_request_headers,
+    read_headers,
+    recording_app,
     server,
+    stop_server,
     wsgiserver,
 )
 
@@ -138,12 +158,197 @@ def test_dict_post_with_content_type():
         assert resp.status_code == 200
 
 
+_FORM_DATA_CASES = [
+    ({"a": "1", "b": "2"}, b"a=1&b=2"),
+    (MappingProxyType({"a": "1", "b": "2"}), b"a=1&b=2"),
+    ([("a", "1"), ("a", "2")], b"a=1&a=2"),
+    ((("a", "1"), ("b", "2")), b"a=1&b=2"),
+]
+
+
+@pytest.mark.parametrize(
+    ("payload", "body"),
+    _FORM_DATA_CASES,
+    ids=["dict", "mapping", "list-of-pairs", "tuple-of-pairs"],
+)
+def test_form_data_post(payload, body):
+    headers = {
+        "Content-Length": str(len(body)),
+        "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+    }
+    with wsgiserver(check_upload(body, headers)), gevent.Timeout(3):
+        resp = UserAgent().urlopen(LISTENER_URL, method="POST", payload=payload)
+        assert resp.status_code == 200
+
+
 def test_file_post(tmp_file):
     headers = {"Content-Length": "9", "Content-Type": "application/octet-stream"}
     with wsgiserver(check_upload(b"123456789", headers)):
         useragent = UserAgent()
         with open(tmp_file, "rb") as body:
             useragent.urlopen(LISTENER_URL, method="POST", payload=body)
+
+
+def test_retry_after_timeout_sends_the_whole_file_again(tmp_file):
+    bodies = []
+    retried = gevent.event.Event()
+    first_done = gevent.event.Event()
+
+    def handler(env, start_response):
+        bodies.append(env["wsgi.input"].read())
+        if len(bodies) == 1:
+            # answer the first request only after the client gave up on it
+            retried.wait(5)
+            first_done.set()
+        start_response("200 OK", [])
+        return []
+
+    with wsgiserver(handler), open(tmp_file, "rb") as payload:
+        UserAgent(network_timeout=0.2).urlopen(LISTENER_URL, method="PUT", payload=payload)
+        retried.set()
+        first_done.wait(5)
+    assert bodies == [b"123456789", b"123456789"]
+
+
+class _RetryingUserAgent(UserAgent):
+    def _handle_error(self, e, url=None):
+        if isinstance(e, BadStatusCode):
+            return e
+        return super()._handle_error(e, url=url)
+
+
+@pytest.mark.parametrize("first_status", ["200 OK", "503 Service Unavailable"])
+def test_retry_after_an_unwanted_response_sends_the_whole_file_again(tmp_file, first_status):
+    bodies = []
+    app = recording_app(bodies, (first_status, b""), ("200 OK", b"ok"))
+
+    with wsgiserver(app), open(tmp_file, "rb") as payload:
+        payload.seek(4)
+        agent = _RetryingUserAgent(network_timeout=1)
+        assert agent.urlopen(LISTENER_URL, method="PUT", payload=payload, to_string=True) == b"ok"
+    assert bodies == [b"56789", b"56789"]
+
+
+def test_used_up_payload_is_not_retried():
+    bodies = []
+
+    with (
+        wsgiserver(recording_app(bodies, ("200 OK", b""))),
+        pytest.raises(RetriesExceeded) as excinfo,
+    ):
+        UserAgent().urlopen(LISTENER_URL, method="PUT", payload=iter([b"abc"]), to_string=True)
+    assert isinstance(excinfo.value.original, EmptyResponse)
+    assert bodies == [b"abc"]
+
+
+def test_one_shot_payload_is_retried_if_the_server_did_not_want_it_yet():
+    requests = []
+
+    def handler(sock, addr):
+        requests.append(sock.recv(4096))
+        if len(requests) == 1:
+            sock.sendall(b"HTTP/1.1 503 Unavailable\r\nConnection: close\r\n\r\n")
+            return
+        sock.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+        body = b""
+        while not body.endswith(b"0\r\n\r\n"):
+            block = sock.recv(4096)
+            assert block, "connection closed before the final chunk"
+            body += block
+        requests.append(body)
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+    with server(handler):
+        response = _RetryingUserAgent(network_timeout=1).urlopen(
+            LISTENER_URL,
+            method="PUT",
+            payload=iter([b"abc"]),
+            headers={"Expect": "100-continue"},
+        )
+        assert response.status_code == 200
+    assert requests[-1] == b"3\r\nabc\r\n0\r\n\r\n"
+
+
+def test_one_shot_payload_is_retried_after_a_connect_timeout(monkeypatch):
+    connect = ConnectionPool._connect_socket
+    attempts = []
+
+    def flaky_connect(self, sock, address):
+        attempts.append(address)
+        if len(attempts) == 1:
+            raise TimeoutError("timed out")
+        return connect(self, sock, address)
+
+    monkeypatch.setattr(ConnectionPool, "_connect_socket", flaky_connect)
+    with wsgiserver(check_upload(b"abc", method="PUT")):
+        response = UserAgent().urlopen(LISTENER_URL, method="PUT", payload=iter([b"abc"]))
+        assert response.status_code == 200
+    assert len(attempts) == 2
+
+
+@pytest.mark.parametrize(
+    ("sent", "fetch"),
+    [
+        (b"", lambda agent, path: agent.urlopen(LISTENER_URL)),
+        (
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+            lambda agent, path: agent.download(LISTENER_URL, path),
+        ),
+    ],
+    ids=["urlopen-waiting-for-the-head", "download-reading-the-body"],
+)
+def test_callers_timeout_is_raised_and_not_retried(tmp_path, sent, fetch):
+    connections = []
+    release = gevent.event.Event()
+
+    def handler(sock, addr):
+        connections.append(addr)
+        read_headers(sock)
+        sock.sendall(sent)
+        release.wait(5)
+
+    deadline = gevent.Timeout(0.1)
+    with server(handler):
+        with pytest.raises(gevent.Timeout) as raised, deadline:
+            fetch(UserAgent(max_retries=1), tmp_path / "download.bin")
+        release.set()
+    assert raised.value is deadline
+    assert len(connections) == 1
+
+
+def _redirect_307_app(bodies):
+    def app(env, start_response):
+        bodies.append(env["wsgi.input"].read())
+        if env["PATH_INFO"] == "/":
+            start_response("307 Temporary Redirect", [("Location", "/target")])
+        else:
+            start_response("200 OK", [])
+        return []
+
+    return app
+
+
+def test_redirect_307_resends_from_the_same_position(tmp_file):
+    bodies = []
+    with wsgiserver(_redirect_307_app(bodies)), open(tmp_file, "rb") as payload:
+        payload.seek(4)
+        UserAgent(network_timeout=1).urlopen(LISTENER_URL, method="PUT", payload=payload)
+    assert bodies == [b"56789", b"56789"]
+
+
+class _Chunks:
+    """An iterable which starts over when iterated again."""
+
+    def __iter__(self):
+        yield b"1234"
+        yield b"56789"
+
+
+def test_redirect_307_resends_an_iterable_which_starts_over():
+    bodies = []
+    with wsgiserver(_redirect_307_app(bodies)):
+        UserAgent(network_timeout=1).urlopen(LISTENER_URL, method="PUT", payload=_Chunks())
+    assert bodies == [b"123456789", b"123456789"]
 
 
 def test_multipart_file(tmp_file):
@@ -258,7 +463,35 @@ def test_redirect():
     with wsgiserver(check_redirect()):
         resp = UserAgent().urlopen(LISTENER_URL)
         assert resp.status_code == 200
-        assert b"redirected" == resp.content
+        assert resp.content == b"redirected"
+
+
+@pytest.mark.parametrize(
+    ("agent_kwargs", "urlopen_kwargs", "limit"),
+    [
+        ({"max_redirects": 2}, {}, 2),
+        ({"max_redirects": 5}, {"max_redirects": 1}, 1),
+    ],
+    ids=["agent-limit", "call-limit"],
+)
+def test_redirect_limit_raises_too_many_redirects_error(agent_kwargs, urlopen_kwargs, limit):
+    """The message names the limit of the call, which overrides the one of
+    the agent; the error carries the redirect response it did not follow."""
+    paths = []
+
+    def redirect_loop_app(environ, start_response):
+        paths.append(environ["PATH_INFO"])
+        start_response("302 Found", [("Location", "/again")])
+        return [b""]
+
+    with (
+        wsgiserver(redirect_loop_app),
+        pytest.raises(TooManyRedirectsError) as raised,
+    ):
+        UserAgent(**agent_kwargs).urlopen(LISTENER_URL, **urlopen_kwargs)
+    assert str(raised.value) == f"URL {LISTENER_URL}: Redirection limit reached ({limit})"
+    assert raised.value.response.status_code == 302
+    assert len(paths) == limit + 1
 
 
 def _read_request_target(sock):
@@ -424,56 +657,106 @@ def test_redirect_307_resends_the_full_body():
 
 
 def test_redirect_refuses_foreign_schemes():
-    """A redirect must stay within http(s); HTTPClient.from_url would degrade
-    anything else to plain http. The request stays on the original URL."""
+    """A redirect must stay within http(s). The request stays on the original
+    URL."""
     req = CompatRequest("https://example.com/", headers=Headers())
     with pytest.raises(UnsupportedRedirectSchemeError):
         req.redirect(302, "ftp://other.example.com/file")
     assert req.url == "https://example.com/"
 
 
-def test_redirect_to_foreign_scheme_is_refused_end_to_end():
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [
+        ("ftp://other.example.com/file", UnsupportedRedirectSchemeError),
+        ("http:///file", InvalidURL),
+        (f"http://{TEST_HOST}:99999/", InvalidURL),
+        ("http://[::1/", InvalidURL),
+    ],
+    ids=["ftp", "no-host", "port-out-of-range", "bad-ipv6"],
+)
+def test_redirect_to_a_url_that_cannot_be_requested_is_refused(location, expected):
     def handler(env, start_response):
-        start_response("302 Found", [("Location", "ftp://other.example.com/file")])
+        start_response("302 Found", [("Location", location)])
         return []
 
-    with wsgiserver(handler), pytest.raises(UnsupportedRedirectSchemeError):
+    with wsgiserver(handler), pytest.raises(expected) as raised:
         UserAgent().urlopen(LISTENER_URL)
+    assert type(raised.value) is expected
 
 
-def test_redirect_keeps_head_method():
-    """RFC 9110 section 15.4: method changes follow the status code's
-    semantics; HEAD survives 301/302/303 like in requests and browsers."""
-    for code in (301, 302, 303):
-        req = CompatRequest("https://example.com/", method="HEAD", headers=Headers())
-        req.redirect(code, "/other")
-        assert req.method == "HEAD"
-        assert req.payload is None
+@pytest.mark.parametrize(
+    ("url", "expected", "cause"),
+    [
+        (f"//{TEST_HOST}:{TEST_PORT}/", MissingSchemeError, NoneType),
+        (f"{TEST_HOST}:{TEST_PORT}/", MissingSchemeError, NoneType),
+        (f"ftp://{TEST_HOST}:{TEST_PORT}/", UnsupportedSchemeError, NoneType),
+        ("http:///file", InvalidURL, NoneType),
+        (f"http://{TEST_HOST}:99999/", InvalidURL, ValueError),
+        ("http://[::1/", InvalidURL, ValueError),
+    ],
+    ids=["scheme-relative", "no-scheme", "ftp", "no-host", "port-out-of-range", "bad-ipv6"],
+)
+def test_url_that_cannot_be_requested_is_refused_before_sending(url, expected, cause):
+    """Only http and https URLs with a host are requested; anything else
+    raises an InvalidURL, which is a ValueError, before a connection is made."""
+    with header_echo_server() as received, pytest.raises(expected) as raised:
+        UserAgent().urlopen(url)
+    assert type(raised.value) is expected
+    assert isinstance(raised.value, ValueError)
+    assert type(raised.value.__cause__) is cause
+    assert received == []
 
 
-def test_redirect_rewrites_post_to_get():
-    for code in (301, 302, 303):
-        req = CompatRequest("https://example.com/", method="POST", headers=Headers(), payload=b"x")
-        req.redirect(code, "/other")
-        assert req.method == "GET"
-        assert req.payload is None
+_REDIRECT_METHOD_CASES = [
+    ("POST", 301, "GET", b""),
+    ("POST", 302, "GET", b""),
+    ("POST", 303, "GET", b""),
+    ("PUT", 301, "PUT", b"data"),
+    ("PUT", 302, "PUT", b"data"),
+    ("PUT", 303, "GET", b""),
+    ("PATCH", 301, "PATCH", b"data"),
+    ("PATCH", 302, "PATCH", b"data"),
+    ("DELETE", 301, "DELETE", b"data"),
+    ("DELETE", 302, "DELETE", b"data"),
+    ("DELETE", 303, "GET", b""),
+    ("OPTIONS", 301, "OPTIONS", b"data"),
+    ("OPTIONS", 302, "OPTIONS", b"data"),
+    ("HEAD", 301, "HEAD", b""),
+    ("HEAD", 302, "HEAD", b""),
+    ("HEAD", 303, "HEAD", b""),
+    ("POST", 307, "POST", b"data"),
+    ("POST", 308, "POST", b"data"),
+]
 
 
-def test_redirect_keeps_head_method_end_to_end():
-    methods = []
+@pytest.mark.parametrize(
+    ("method", "code", "sent_method", "sent_body"),
+    _REDIRECT_METHOD_CASES,
+    ids=[f"{method}-{code}" for method, code, _, _ in _REDIRECT_METHOD_CASES],
+)
+def test_redirect_method_and_body(method, code, sent_method, sent_body):
+    """RFC 9110 section 15.4: 303 turns anything but HEAD into GET, 301 and
+    302 only POST; every other method is resent with its whole body. A GET
+    carries neither the body nor its Transfer-Encoding."""
+    received = []
 
     def handler(env, start_response):
-        methods.append(env["REQUEST_METHOD"])
+        body = env["wsgi.input"].read()
         if env["PATH_INFO"] == "/":
-            start_response("301 Moved Permanently", [("Location", "target")])
+            start_response(f"{code} Redirect", [("Location", "target")])
             return []
+        received.append((env["REQUEST_METHOD"], body, env.get("HTTP_TRANSFER_ENCODING")))
         start_response("200 OK", [])
-        return [b"done"]
+        return []
 
-    with wsgiserver(handler):
-        resp = UserAgent().urlopen(LISTENER_URL, method="HEAD")
+    payload = None if method == "HEAD" else b"data"
+    headers = {"Transfer-Encoding": "chunked"} if payload else None
+    with wsgiserver(handler), gevent.Timeout(3):
+        resp = UserAgent().urlopen(LISTENER_URL, method=method, headers=headers, payload=payload)
         assert resp.status_code == 200
-    assert methods == ["HEAD", "HEAD"]
+    transfer_encoding = "chunked" if sent_body else None
+    assert received == [(sent_method, sent_body, transfer_encoding)]
 
 
 def test_list_header_value_reaches_the_wire_as_two_field_lines():
@@ -502,7 +785,7 @@ def test_list_header_value_reaches_the_wire_as_two_field_lines():
         resp = UserAgent().urlopen(LISTENER_URL, headers={"X-Multi": ["a", "b"]})
         assert resp.status_code == 200
     finally:
-        server.stop()
+        stop_server(server)
     head = received[0].decode("latin-1")
     assert "X-Multi: a\r\nX-Multi: b\r\n" in head
     assert "['a', 'b']" not in head
@@ -549,14 +832,24 @@ def test_redirect_308():
     with wsgiserver(check_redirect_308()):
         resp = UserAgent().urlopen(LISTENER_URL)
         assert resp.status_code == 200
-        assert b"redirected_308" == resp.content
+        assert resp.content == b"redirected_308"
 
 
-def test_params():
+@pytest.mark.parametrize(
+    ("url", "params", "expected"),
+    [
+        (LISTENER_URL + "?param1=b", {"param2": "hello"}, b"param1=b&param2=hello"),
+        (URL(LISTENER_URL + "?param1=b"), {"param2": "hello"}, b"param1=b&param2=hello"),
+        (LISTENER_URL + "?param1=b", b"param2=hello", b"param1=b&param2=hello"),
+        (LISTENER_URL + "?param1=b", {}, b"param1=b"),
+    ],
+    ids=["str", "URL", "bytes-params", "empty-params"],
+)
+def test_params(url, params, expected):
     with wsgiserver(check_querystring()):
-        resp = UserAgent().urlopen(LISTENER_URL + "?param1=b", params={"param2": "hello"})
+        resp = UserAgent().urlopen(url, params=params)
         assert resp.status_code == 200
-        assert resp.content == b"param1=b&param2=hello"
+        assert resp.content == expected
 
 
 def test_params_quoted():
@@ -564,6 +857,13 @@ def test_params_quoted():
         resp = UserAgent().urlopen(LISTENER_URL + "?a/b", params={"path": "/"})
         assert resp.status_code == 200
         assert resp.content == b"a/b&path=%2F"
+
+
+@pytest.mark.parametrize("url", ["http://gevent.org/?a=1", URL("http://gevent.org/?a=1")])
+def test_params_are_part_of_the_request_url(url):
+    request = CompatRequest(url, params={"b": 2})
+    assert request.url == request.full_url == "http://gevent.org/?a=1&b=2"
+    assert request.url_split.request_uri == request.selector == "/?a=1&b=2"
 
 
 def test_server_error_with_bytes():
@@ -587,17 +887,73 @@ def test_server_error_with_file(tmp_file):
             useragent.urlopen(LISTENER_URL, method="POST", payload=body)
 
 
+@pytest.mark.parametrize(
+    ("headers", "body"),
+    [
+        ([], b"\xe9t\xe9"),
+        ([("Content-Encoding", "gzip")], b"not gzip"),
+        ([("Content-Encoding", "unknown")], b"body"),
+    ],
+)
+def test_undecodable_error_body_does_not_hide_the_status(headers, body):
+    def app(env, start_response):
+        start_response("404 Not Found", headers)
+        return [body]
+
+    with wsgiserver(app), pytest.raises(BadStatusCode) as excinfo:
+        UserAgent().urlopen(LISTENER_URL)
+    assert excinfo.value.code == 404
+    assert "RESPONSE: HTTP/1.1 404" in excinfo.value.http_log
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "deflate", "br"])
+def test_broken_content_encoding_never_becomes_empty_content(encoding):
+    def app(env, start_response):
+        start_response("200 OK", [("Content-Encoding", encoding)])
+        return [b"broken"]
+
+    with wsgiserver(app):
+        response = UserAgent().urlopen(LISTENER_URL, debug_stream=StringIO())
+    with pytest.raises(ContentDecodingError):
+        _ = response.content
+    # the stream is consumed, but neither that nor a second attempt turns the
+    # broken body into empty content
+    assert response.read() == b""
+    with pytest.raises(ContentDecodingError):
+        _ = response.content
+
+
+def test_debug_stream_does_not_hide_a_truncated_body():
+    def handler(sock, addr):
+        sock.recv(4096)
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nshort")
+        sock.close()
+
+    with server(handler), pytest.raises(HTTPParseError):
+        UserAgent().urlopen(LISTENER_URL, debug_stream=StringIO())
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "deflate", "br"])
+def test_content_of_a_head_response_with_content_encoding(encoding):
+    def app(env, start_response):
+        start_response("200 OK", [("Content-Encoding", encoding), ("Content-Length", "20")])
+        return []
+
+    with wsgiserver(app):
+        assert UserAgent().urlopen(LISTENER_URL, method="HEAD").content == b""
+
+
 def test_cookiejar():
     with wsgiserver(set_cookie()):
         useragent = UserAgent(cookiejar=CookieJar())
-        assert b"" == useragent.urlopen(LISTENER_URL).read()
+        assert useragent.urlopen(LISTENER_URL).read() == b""
 
 
 def test_cookiejar_response_error():
     with wsgiserver(set_cookie_401()):
         useragent = UserAgent(cookiejar=CookieJar())
         with pytest.raises(BadStatusCode):
-            assert b"" == useragent.urlopen(LISTENER_URL)
+            assert useragent.urlopen(LISTENER_URL) == b""
 
         assert (
             next(cookie for cookie in useragent.cookiejar if cookie.name == "testcookie").value
@@ -610,6 +966,22 @@ def test_brotli_response():
         resp = UserAgent().urlopen(LISTENER_URL, params={"path": "/"})
         assert resp.status_code == 200
         assert resp.content == b"https://github.com/gwik/geventhttpclient"
+
+
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
+@pytest.mark.parametrize("content_first", [False, True], ids=["json-only", "content-first"])
+def test_json_decodes_the_cached_content(encoding, content_first):
+    body = b'{"ok": true}'
+
+    def app(env, start_response):
+        start_response("200 OK", [("Content-Encoding", encoding)])
+        return [gzip.compress(body) if encoding == "gzip" else body]
+
+    with wsgiserver(app):
+        response = UserAgent().urlopen(LISTENER_URL)
+        if content_first:
+            assert response.content == body
+        assert response.json() == {"ok": True}
 
 
 @pytest.mark.network
@@ -627,6 +999,59 @@ def test_download(tmp_path):
     fpath = tmp_path / url.rsplit("/", 1)[-1]
     UserAgent().download(url, fpath)
     assert fpath.stat().st_size == 2**20  # 1 MB
+
+
+def test_download_retry_does_not_duplicate_resumed_data(tmp_path):
+    """The first resumed response stalls half way. Without Accept-Ranges, the
+    retry starts at the same offset again."""
+    path = tmp_path / "download"
+    path.write_bytes(b"012")
+    ranges = []
+
+    def handler(sock, addr):
+        head = sock.recv(4096).decode("latin-1")
+        ranges.append(parse_request_headers(head).get("range"))
+        sock.sendall(
+            b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-9/10\r\n"
+            b"Content-Length: 7\r\nConnection: close\r\n\r\n"
+        )
+        if len(ranges) == 1:
+            sock.sendall(b"3456")
+            gevent.sleep(0.5)
+        else:
+            sock.sendall(b"3456789")
+
+    with server(handler):
+        agent = UserAgent(network_timeout=0.1)
+        agent.download(LISTENER_URL, path, chunk_size=2, resume=True)
+    assert ranges == ["bytes=3-", "bytes=3-"]
+    assert path.read_bytes() == b"0123456789"
+
+
+def test_download_writes_the_body_as_received(tmp_path):
+    """A resumed download continues the bytes as received, so they are not
+    decoded."""
+    body = gzip.compress(b"0123456789")
+
+    def app(env, start_response):
+        start_response("200 OK", [("Content-Encoding", "gzip")])
+        return [body]
+
+    path = tmp_path / "download.gz"
+    with wsgiserver(app), gevent.Timeout(3):
+        UserAgent().download(LISTENER_URL, path, chunk_size=4)
+    assert path.read_bytes() == body
+
+
+def test_download_raises_retries_exceeded(tmp_path):
+    def handler(sock, addr):
+        sock.recv(4096)
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n345")
+        gevent.sleep(0.5)
+
+    with server(handler), pytest.raises(RetriesExceeded) as excinfo:
+        UserAgent(network_timeout=0.1, max_retries=1).download(LISTENER_URL, tmp_path / "file")
+    assert isinstance(excinfo.value.original, TimeoutError)
 
 
 @pytest.mark.network
@@ -773,26 +1198,33 @@ def test_full_url_assignment_reparses_the_request():
     assert (request.type, request.selector) == ("https", "/q")
 
 
-def empty_body_handler(attempts: list):
-    def handler(env, start_response):
-        attempts.append(1)
-        start_response("200 OK", [("Content-Type", "text/plain")])
-        return [b""]
-
-    return handler
-
-
-def test_post_is_not_retried_on_empty_response():
+@pytest.mark.parametrize(
+    ("method", "attempts"), [("GET", 3), ("POST", 1)], ids=["get-is-retried", "post-is-not"]
+)
+@pytest.mark.parametrize(
+    "sent",
+    [
+        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+        b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    ],
+    ids=["empty-body", "body-timeout", "unwanted-status"],
+)
+def test_only_idempotent_requests_are_retried(sent, method, attempts):
     """RFC 9110 section 9.2.2: a non-idempotent request must not be retried
     automatically - the first attempt may have been executed already."""
-    attempts: list = []
-    with wsgiserver(empty_body_handler(attempts)), pytest.raises(RetriesExceeded):
-        UserAgent(max_retries=3).urlopen(LISTENER_URL, method="POST", to_string=True)
-    assert len(attempts) == 1
+    connections = []
+    release = gevent.event.Event()
 
+    def handler(sock, addr):
+        connections.append(addr)
+        read_headers(sock)
+        sock.sendall(sent)
+        release.wait(5)
 
-def test_get_is_still_retried_on_empty_response():
-    attempts: list = []
-    with wsgiserver(empty_body_handler(attempts)), pytest.raises(RetriesExceeded):
-        UserAgent(max_retries=2).urlopen(LISTENER_URL, to_string=True)
-    assert len(attempts) == 3
+    agent = _RetryingUserAgent(max_retries=2, network_timeout=0.1)
+    with server(handler):
+        with pytest.raises(RetriesExceeded):
+            agent.urlopen(LISTENER_URL, method=method, to_string=True)
+        release.set()
+    assert len(connections) == attempts

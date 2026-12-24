@@ -8,6 +8,7 @@ import os
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -29,7 +30,9 @@ from agents.sandbox import (
     SandboxPathGrant,
     SandboxRunConfig,
 )
+from agents.sandbox.apply_patch import WorkspaceEditor
 from agents.sandbox.capabilities import Shell
+from agents.sandbox.entries import LocalDir
 from agents.sandbox.errors import (
     ApplyPatchDiffError,
     ExecNonZeroError,
@@ -112,6 +115,37 @@ async def test_unix_local_start_cancellation_waits_for_workspace_creation(
         release.set()
         await asyncio.gather(task, return_exceptions=True)
         await session.shutdown()
+
+
+@pytest.mark.requires_native_macos_sandbox
+@pytest.mark.asyncio
+async def test_local_dir_stages_executable_helpers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    scripts = tmp_path / "skills/report/scripts"
+    scripts.mkdir(parents=True)
+    helper = scripts / "run.sh"
+    helper.write_bytes(b"#!/bin/sh\necho report-ok\n")
+    helper.chmod(0o755)
+    private = scripts / "private"
+    private.write_bytes(b"#!/bin/sh\n")
+    private.chmod(0o700)
+    notes = scripts / "notes"
+    notes.touch(mode=0o644)
+
+    root = tmp_path / "workspace"
+    manifest = Manifest(root=str(root), entries={".agents": LocalDir(src=Path("skills"))})
+    client = UnixLocalSandboxClient(inherit_host_environment=False)
+    async with await client.create(manifest=manifest) as session:
+        result = await session.exec("./.agents/report/scripts/run.sh")
+        assert result.exit_code == 0
+        assert result.stdout == b"report-ok\n"
+        copied = root / ".agents/report/scripts"
+        ordinary = stat.S_IMODE((copied / "notes").stat().st_mode)
+        assert ordinary & 0o111 == 0
+        assert stat.S_IMODE((copied / "run.sh").stat().st_mode) == ordinary | 0o111
+        assert stat.S_IMODE((copied / "private").stat().st_mode) == ordinary | 0o100
 
 
 @pytest.mark.asyncio
@@ -897,7 +931,7 @@ class TestUnixLocalPty:
                 await client.create(manifest=Manifest(root=str(workspace))) as pipe,
                 await client.create(manifest=Manifest(root=str(terminal))) as tty,
             ):
-                # Return the resolved workspace only after the TTY reader owns the worker.
+                # Resume the pipe launch with the other session still waiting for terminal input.
                 prepared = asyncio.Event()
                 release_launch = asyncio.Event()
                 to_thread = asyncio.to_thread
@@ -1467,6 +1501,108 @@ class TestUnixLocalPty:
                             os.kill(child, signal.SIGKILL)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("action", ["drain", "cancel", "terminate", "exit"])
+    async def test_tty_write_backpressure(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str
+    ) -> None:
+        import tty
+
+        # Hold the child end of a real PTY so we control when it reads or exits.
+        peer: int | None = None
+
+        def hold_terminal(*args: Any, stdin: int, **kwargs: Any) -> SimpleNamespace:
+            nonlocal peer
+            tty.setraw(stdin)
+            peer = os.dup(stdin)
+            os.set_blocking(peer, False)
+            return SimpleNamespace(returncode=0, poll=lambda: 0)
+
+        loop = asyncio.get_running_loop()
+        blocked = asyncio.Event()
+        add_writer = loop.add_writer
+
+        def observe_backpressure(fd: int, callback: Any, *args: Any) -> None:
+            add_writer(fd, callback, *args)
+            blocked.set()
+
+        session = _RecordingUnixLocalSession(tmp_path)
+        writes = []
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(subprocess, "Popen", hold_terminal)
+                started = await session.pty_exec_start("cat", shell=False, tty=True, yield_time_s=0)
+            assert peer is not None
+            session_id = started.process_id
+            assert session_id is not None
+            entry = session._pty_processes[session_id]
+            fd = entry.primary_fd
+            # Fail before a blocking write can hang the test loop itself.
+            assert fd is not None and not os.get_blocking(fd)
+            monkeypatch.setattr(loop, "add_writer", observe_backpressure)
+            text = "pasted é\n" * 16384
+            first = asyncio.create_task(session.pty_write_stdin(session_id=session_id, chars=text))
+            writes.append(first)
+            await asyncio.wait_for(blocked.wait(), timeout=5)
+            assert not first.done()
+            if action == "terminate":
+                await asyncio.wait_for(session.pty_terminate_all(), timeout=5)
+                with pytest.raises(PtySessionNotFoundError):
+                    await asyncio.wait_for(first, timeout=5)
+                return
+            if action == "exit":
+                os.close(peer)
+                peer = None
+                result = await asyncio.wait_for(first, timeout=5)
+                assert result.exit_code == 0
+                assert result.process_id is None
+                return
+
+            second = asyncio.create_task(
+                session.pty_write_stdin(session_id=session_id, chars="end")
+            )
+            writes.append(second)
+            await asyncio.sleep(0)
+            if action == "cancel":
+                first.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first
+            written = os.write(peer, b"response")
+            assert written == 8
+            await asyncio.wait_for(entry.output_notify.wait(), timeout=5)
+            received = bytearray()
+
+            async def drain(fd: int) -> None:
+                ready = asyncio.Event()
+                loop.add_reader(fd, ready.set)
+                try:
+                    while not received.endswith(b"end"):
+                        await ready.wait()
+                        ready.clear()
+                        with contextlib.suppress(BlockingIOError):
+                            received.extend(os.read(fd, 16384))
+                finally:
+                    loop.remove_reader(fd)
+
+            await asyncio.wait_for(drain(peer), timeout=5)
+            response = await asyncio.wait_for(second, timeout=5)
+            if action == "cancel":
+                assert 0 < len(received) - 3 < len(text.encode())
+                assert text.encode().startswith(received[:-3])
+                assert response.output == b"response"
+            else:
+                original = await asyncio.wait_for(first, timeout=5)
+                assert received == text.encode() + b"end"
+                assert original.output + response.output == b"response"
+        finally:
+            for task in writes:
+                task.cancel()
+            if peer is not None:
+                os.close(peer)
+            await asyncio.gather(*writes, return_exceptions=True)
+            await session.pty_terminate_all()
+            await session._after_stop()
+
+    @pytest.mark.asyncio
     async def test_tty_start_cancellation_closes_open_file_descriptors(
         self,
         tmp_path: Path,
@@ -1486,6 +1622,7 @@ class TestUnixLocalPty:
             raise asyncio.CancelledError()
 
         monkeypatch.setattr(unix_local_module.os, "openpty", openpty)
+        monkeypatch.setattr(unix_local_module.os, "set_blocking", lambda fd, blocking: None)
         monkeypatch.setattr(unix_local_module.os, "close", close_calls.append)
         monkeypatch.setattr(unix_local_module.subprocess, "Popen", create_subprocess)
 
@@ -1823,6 +1960,175 @@ class TestUnixLocalUserScopedFilesystem:
         assert session.exec_commands[0][4:6] == ("sh", "-c")
         assert session.exec_commands[0][-2:] == (str(target), "0")
         assert not any(part.startswith("rm ") for part in session.exec_commands[0])
+
+    @pytest.mark.asyncio
+    async def test_delete_file_keeps_the_parent_selected_before_the_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        first.mkdir()
+        second.mkdir()
+        (first / "item").write_bytes(b"delete")
+        (second / "item").write_bytes(b"keep")
+        current = tmp_path / "current"
+        current.symlink_to(first, target_is_directory=True)
+        session = _RecordingUnixLocalSession(tmp_path)
+        check_read = session._check_read_with_exec
+
+        # Switch the alias after the selected user's read check, before removal.
+        async def switch_parent(path: Path | str, *, user: str | User | None = None) -> Path:
+            checked = await check_read(path, user=user)
+            current.unlink()
+            current.symlink_to(second, target_is_directory=True)
+            return checked
+
+        monkeypatch.setattr(session, "_check_read_with_exec", switch_parent)
+        editor = WorkspaceEditor(session, user="example-user")
+        await editor.apply_patch(ApplyPatchOperation(type="delete_file", path="current/item"))
+
+        assert current.resolve() == second.resolve()
+        assert not (first / "item").exists()
+        assert (second / "item").read_bytes() == b"keep"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("swap", ["symlink", "directory", "worker"])
+    async def test_delete_file_rejects_replaced_parent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, swap: str
+    ) -> None:
+        from tests.sandbox.test_unix_local_user_file_io import _worker
+
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        saved = tmp_path / "saved"
+        first.mkdir()
+        second.mkdir()
+        readable = tmp_path / "readable"
+        readable.write_bytes(b"keep")
+        if swap == "directory":
+            # Identical leaf inodes must not hide a change of parent.
+            (first / "link").hardlink_to(readable)
+            (second / "link").hardlink_to(readable)
+        else:
+            (first / "link").symlink_to("../readable")
+            (second / "link").write_bytes(b"unrelated")
+        session = _RecordingUnixLocalSession(tmp_path)
+        check_read = session._check_read_with_exec
+
+        # Change the directory itself during the read or at the user worker boundary.
+        async def switch_parent(path: Path | str, *, user: str | User | None = None) -> Path:
+            checked = await check_read(path, user=user)
+            if swap != "worker":
+                first.rename(saved)
+                if swap == "symlink":
+                    first.symlink_to(second, target_is_directory=True)
+                else:
+                    second.rename(first)
+            return checked
+
+        def dispatch(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+            if swap == "worker":
+                first.rename(saved)
+                second.rename(first)
+            return _worker(command, **kwargs)
+
+        monkeypatch.setattr(session, "_check_read_with_exec", switch_parent)
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/sudo")
+        monkeypatch.setattr(subprocess, "run", dispatch)
+        editor = WorkspaceEditor(session, user="example-user")
+        with pytest.raises(WorkspaceArchiveWriteError) as caught:
+            await editor.apply_patch(ApplyPatchOperation(type="delete_file", path="first/link"))
+
+        assert caught.value.context == {"path": "first/link"}
+        assert caught.value.__context__ is None
+        assert caught.value.__cause__ is None
+        if swap == "directory":
+            assert (saved / "link").samefile(readable)
+            assert (first / "link").samefile(readable)
+        else:
+            assert (saved / "link").is_symlink()
+            assert (first / "link").read_bytes() == b"unrelated"
+        assert readable.read_bytes() == b"keep"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("target_kind", ["file", "missing", "non_directory_parent", "editor"])
+    async def test_rm_as_user_unlinks_workspace_link(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target_kind: str
+    ) -> None:
+        from tests.sandbox.test_unix_local_user_file_io import _worker
+
+        # Run the user worker against real files without requiring sudo.
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/sudo")
+        monkeypatch.setattr(subprocess, "run", _worker)
+        target = tmp_path / "target"
+        if target_kind != "missing":
+            target.write_bytes(b"keep")
+        link = tmp_path / "link"
+        link.symlink_to(target / "child" if target_kind == "non_directory_parent" else target)
+        session = _RecordingUnixLocalSession(tmp_path)
+
+        if target_kind == "editor":
+            await WorkspaceEditor(session, user="example-user").apply_patch(
+                ApplyPatchOperation(type="delete_file", path="link")
+            )
+        else:
+            await session.rm("link", user="example-user")
+
+        assert not link.is_symlink()
+        if target_kind == "editor":
+            assert session.exec_commands[-1][-2:] == (str(target), "0")
+        elif target_kind != "file":
+            assert not session.exec_commands
+        else:
+            assert session.exec_commands[0][-2:] == (str(target), "0")
+        if target_kind != "missing":
+            assert target.read_bytes() == b"keep"
+
+    @pytest.mark.asyncio
+    async def test_rm_as_user_rejects_a_different_checked_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = tmp_path / "entry"
+        entry.write_bytes(b"original")
+        target = tmp_path / "other" / "target"
+        target.parent.mkdir()
+        target.write_bytes(b"keep")
+        session = _RecordingUnixLocalSession(tmp_path)
+        normalize = session._normalize_entry_path
+
+        # Replace the entry between its initial validation and the user permission check.
+        def replace_entry(path: Path | str, *, for_write: bool = False) -> Path:
+            normalized = normalize(path, for_write=for_write)
+            entry.rename(tmp_path / "original")
+            entry.symlink_to(target)
+            return normalized
+
+        monkeypatch.setattr(session, "_normalize_entry_path", replace_entry)
+        with pytest.raises(WorkspaceArchiveWriteError):
+            await session.rm("entry", user="example-user")
+        assert entry.is_symlink()
+        assert target.read_bytes() == b"keep"
+
+    @pytest.mark.asyncio
+    async def test_rm_as_user_preserves_link_on_unlink_denial(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "target"
+        target.write_bytes(b"keep")
+        link = tmp_path / "link"
+        link.symlink_to(target)
+        session = _RecordingUnixLocalSession(tmp_path)
+
+        # The target probe succeeds, but the selected user cannot remove the link.
+        def denied(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess(command, 1, b"", b"permission denied")
+
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/sudo")
+        monkeypatch.setattr(subprocess, "run", denied)
+        with pytest.raises(WorkspaceArchiveWriteError):
+            await session.rm("link", recursive=True, user="example-user")
+        assert link.is_symlink()
+        assert target.read_bytes() == b"keep"
 
 
 class TestUnixLocalPersistWorkspaceRestorable:

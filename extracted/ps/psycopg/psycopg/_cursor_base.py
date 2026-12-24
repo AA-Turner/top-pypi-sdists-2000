@@ -302,17 +302,13 @@ class BaseCursor(Generic[ConnectionType, Row]):
         key = self._conn._prepared.maybe_add_to_cache(pgq, prep, name)
 
         if self._conn._pipeline:
-            queued = None
-            if key is not None:
-                queued = (key, prep, name)
-            self._conn._pipeline.result_queue.append((self, queued))
+            self._conn._pipeline.result_queue.append((self, (key, prep, name)))
             return
 
         # run the query
         results = yield from execute(self._pgconn)
 
-        if key is not None:
-            self._conn._prepared.validate(key, prep, name, results)
+        self._conn._prepared.validate(key, prep, name, results)
 
         self._check_results(results)
         self._set_results(results)
@@ -560,6 +556,9 @@ class BaseCursor(Generic[ConnectionType, Row]):
             return
 
         # Replace the transformer with a new one, restore the current state.
+        # The query keeps the old one alive: don't let it hold the result.
+        if tx := getattr(self, "_tx", None):
+            tx.set_pgresult(None, set_loaders=False)
         self._tx = adapt.Transformer(self)
         pos = self._pos
         if self._iresult < len(self._results):
@@ -661,6 +660,9 @@ class BaseCursor(Generic[ConnectionType, Row]):
         # Don't reset the query because it may be useful to investigate after
         # an error.
         self._reset(reset_query=False)
+        # The transformer is kept alive by the query: don't let it hold the result.
+        if tx := getattr(self, "_tx", None):
+            tx.set_pgresult(None)
         self._closed = True
 
     @property

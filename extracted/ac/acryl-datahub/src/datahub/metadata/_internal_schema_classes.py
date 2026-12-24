@@ -51,6 +51,9 @@ _SCHEMA_JSON_STR = __read_file(os.path.join(os.path.dirname(__file__), "schema.a
 __NAMES, _SCHEMA = __get_names_and_schema(_SCHEMA_JSON_STR)
 __SCHEMAS: Dict[str, RecordSchema] = {}
 
+import typing_extensions
+
+
 from datahub._codegen.aspect import _Aspect
 
 
@@ -8487,6 +8490,70 @@ class SiblingsClass(_Aspect):
         self._inner_dict['primary'] = value
     
     
+class SnapshotPropertiesClass(_Aspect):
+    """Snapshot flags for an entity that belongs to a version snapshot but has no versionProperties of
+    its own. Today these are the column copies (schemaField entities) of a dataset snapshot, written
+    fresh on each copy by createVersionSnapshot. They make the existing "latest versions only"
+    search clause hide the copy (isLatest = false) and let search tell it apart from live entities
+    (isSnapshot = true). Never written for live entities, so those stay unversioned (isLatest unset).
+    Only the snapshot service writes it; SnapshotPropertiesValidator rejects other writes. The fields
+    have no defaults, so a row without them never hides a live entity from search."""
+
+
+    ASPECT_NAME = 'snapshotProperties'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.common.SnapshotProperties")
+
+    def __init__(self,
+        isLatest: Union[None, bool]=None,
+        isSnapshot: Union[None, bool]=None,
+        head: Union[None, str]=None,
+    ):
+        super().__init__()
+        
+        self.isLatest = isLatest
+        self.isSnapshot = isSnapshot
+        self.head = head
+    
+    def _restore_defaults(self) -> None:
+        self.isLatest = self.RECORD_SCHEMA.fields_dict["isLatest"].default
+        self.isSnapshot = self.RECORD_SCHEMA.fields_dict["isSnapshot"].default
+        self.head = self.RECORD_SCHEMA.fields_dict["head"].default
+    
+    
+    @property
+    def isLatest(self) -> Union[None, bool]:
+        """False on a snapshot entity. The search "latest only" clause admits isLatest = true or
+    isLatest unset, so false hides it."""
+        return self._inner_dict.get('isLatest')  # type: ignore
+    
+    @isLatest.setter
+    def isLatest(self, value: Union[None, bool]) -> None:
+        self._inner_dict['isLatest'] = value
+    
+    
+    @property
+    def isSnapshot(self) -> Union[None, bool]:
+        """True on a snapshot entity."""
+        return self._inner_dict.get('isSnapshot')  # type: ignore
+    
+    @isSnapshot.setter
+    def isSnapshot(self, value: Union[None, bool]) -> None:
+        self._inner_dict['isSnapshot'] = value
+    
+    
+    @property
+    def head(self) -> Union[None, str]:
+        """The live entity this one was copied from (for a column copy, HEAD's column URN; also carried
+    on the key row system metadata as versionSnapshotHead). Informational for search; not used for
+    correctness."""
+        return self._inner_dict.get('head')  # type: ignore
+    
+    @head.setter
+    def head(self, value: Union[None, str]) -> None:
+        self._inner_dict['head'] = value
+    
+    
 class StatusClass(_Aspect):
     """The lifecycle status metadata of an entity, e.g. dataset, metric, feature, etc.
     This aspect is used to represent soft deletes conventionally."""
@@ -8730,6 +8797,7 @@ class VersionPropertiesClass(_Aspect):
         sourceCreatedTimestamp: Union[None, "AuditStampClass"]=None,
         metadataCreatedTimestamp: Union[None, "AuditStampClass"]=None,
         isLatest: Union[None, bool]=None,
+        isSnapshot: Union[None, bool]=None,
     ):
         super().__init__()
         
@@ -8750,6 +8818,7 @@ class VersionPropertiesClass(_Aspect):
         self.sourceCreatedTimestamp = sourceCreatedTimestamp
         self.metadataCreatedTimestamp = metadataCreatedTimestamp
         self.isLatest = isLatest
+        self.isSnapshot = isSnapshot
     
     def _restore_defaults(self) -> None:
         self.versionSet = str()
@@ -8761,6 +8830,7 @@ class VersionPropertiesClass(_Aspect):
         self.sourceCreatedTimestamp = self.RECORD_SCHEMA.fields_dict["sourceCreatedTimestamp"].default
         self.metadataCreatedTimestamp = self.RECORD_SCHEMA.fields_dict["metadataCreatedTimestamp"].default
         self.isLatest = self.RECORD_SCHEMA.fields_dict["isLatest"].default
+        self.isSnapshot = self.RECORD_SCHEMA.fields_dict["isSnapshot"].default
     
     
     @property
@@ -8853,6 +8923,17 @@ class VersionPropertiesClass(_Aspect):
     @isLatest.setter
     def isLatest(self, value: Union[None, bool]) -> None:
         self._inner_dict['isLatest'] = value
+    
+    
+    @property
+    def isSnapshot(self) -> Union[None, bool]:
+        """True on a version snapshot: an immutable copy of the live entity (HEAD) with its own URN.
+    Unset on HEAD and on unversioned or append-only versions. Set by createVersionSnapshot only."""
+        return self._inner_dict.get('isSnapshot')  # type: ignore
+    
+    @isSnapshot.setter
+    def isSnapshot(self, value: Union[None, bool]) -> None:
+        self._inner_dict['isSnapshot'] = value
     
     
 class VersionTagClass(DictWrapper):
@@ -12681,7 +12762,7 @@ class DataProductKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'dataProductKey'
-    ASPECT_INFO = {'keyForEntity': 'dataProduct', 'entityCategory': 'core', 'entityAspects': ['ownership', 'glossaryTerms', 'globalTags', 'domains', 'applications', 'dataProductProperties', 'institutionalMemory', 'deprecation', 'status', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'assetSettings']}
+    ASPECT_INFO = {'keyForEntity': 'dataProduct', 'entityCategory': 'core', 'entityAspects': ['ownership', 'glossaryTerms', 'globalTags', 'domains', 'applications', 'dataProductProperties', 'institutionalMemory', 'deprecation', 'status', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'assetSettings', 'access', 'versionProperties']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.dataproduct.DataProductKey")
 
     def __init__(self,
@@ -19764,7 +19845,7 @@ class AssertionKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'assertionKey'
-    ASPECT_INFO = {'keyForEntity': 'assertion', 'entityCategory': 'core', 'entityAspects': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties'], 'entityDoc': 'Assertion represents a data quality rule applied on one or more dataset.'}
+    ASPECT_INFO = {'keyForEntity': 'assertion', 'entityCategory': 'core', 'entityAspects': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties', 'versionProperties'], 'entityDoc': 'Assertion represents a data quality rule applied on one or more dataset.'}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.AssertionKey")
 
     def __init__(self,
@@ -21642,7 +21723,7 @@ class SchemaFieldKeyClass(_Aspect):
 
 
     ASPECT_NAME = 'schemaFieldKey'
-    ASPECT_INFO = {'keyForEntity': 'schemaField', 'entityCategory': 'core', 'entityAspects': ['schemafieldInfo', 'structuredProperties', 'forms', 'businessAttributes', 'status', 'schemaFieldAliases', 'documentation', 'testResults', 'incidentsSummary', 'deprecation', 'subTypes', 'logicalParent', 'globalTags', 'glossaryTerms', 'semanticFieldAnnotation', 'aiContext', 'ownership', 'domains']}
+    ASPECT_INFO = {'keyForEntity': 'schemaField', 'entityCategory': 'core', 'entityAspects': ['schemafieldInfo', 'structuredProperties', 'forms', 'businessAttributes', 'status', 'schemaFieldAliases', 'documentation', 'testResults', 'incidentsSummary', 'deprecation', 'subTypes', 'logicalParent', 'globalTags', 'glossaryTerms', 'semanticFieldAnnotation', 'aiContext', 'ownership', 'domains', 'snapshotProperties']}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.SchemaFieldKey")
 
     def __init__(self,
@@ -21900,6 +21981,35 @@ class VersionSetKeyClass(_Aspect):
     @entityType.setter
     def entityType(self, value: str) -> None:
         self._inner_dict['entityType'] = value
+    
+    
+class VersionSnapshotPolicyKeyClass(_Aspect):
+    """Key for a version snapshot policy."""
+
+
+    ASPECT_NAME = 'versionSnapshotPolicyKey'
+    ASPECT_INFO = {'keyForEntity': 'versionSnapshotPolicy', 'entityCategory': 'core', 'entityAspects': ['versionSnapshotPolicyInfo'], 'entityDoc': 'How createVersionSnapshot names and copies snapshots of one entity type, or of every type for the global policy (no entityType).'}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.metadata.key.VersionSnapshotPolicyKey")
+
+    def __init__(self,
+        id: str,
+    ):
+        super().__init__()
+        
+        self.id = id
+    
+    def _restore_defaults(self) -> None:
+        self.id = str()
+    
+    
+    @property
+    def id(self) -> str:
+        """The entity type the policy covers ("dataset"), or "global" for the global settings."""
+        return self._inner_dict.get('id')  # type: ignore
+    
+    @id.setter
+    def id(self, value: str) -> None:
+        self._inner_dict['id'] = value
     
     
 class ConditionClass(object):
@@ -25829,6 +25939,7 @@ class GenericPayloadClass(DictWrapper):
         self._inner_dict['contentType'] = value
     
     
+@typing_extensions.deprecated('MetadataChangeEventClass is deprecated and will be removed no earlier than June 2027. Use MetadataChangeProposalWrapper instead.', category=None)
 class MetadataChangeEventClass(DictWrapper):
     """Kafka event for proposing a metadata change for an entity. A corresponding MetadataAuditEvent is emitted when the change is accepted and committed, otherwise a FailedMetadataChangeEvent will be emitted instead."""
     
@@ -25840,6 +25951,13 @@ class MetadataChangeEventClass(DictWrapper):
         systemMetadata: Union[None, "SystemMetadataClass"]=None,
     ):
         super().__init__()
+        try:
+            from datahub.utilities.deprecation import called_from_datahub, warn_deprecated_once
+        except ImportError:
+            pass
+        else:
+            if not called_from_datahub():
+                warn_deprecated_once('MetadataChangeEventClass is deprecated and will be removed no earlier than June 2027. Use MetadataChangeProposalWrapper instead.')
         
         self.auditHeader = auditHeader
         self.proposedSnapshot = proposedSnapshot
@@ -31335,27 +31453,35 @@ class RankingBooleanValueClass(object):
     
     
 class RankingKeywordMatchClass(DictWrapper):
-    """When a keyword signal is true. At least one of {@code values}, {@code excludedValues}, or
-    {@code presence} is set."""
+    """When a keyword signal is true. At least one of {@code values}, {@code valuesList},
+    {@code excludedValues}, {@code excludedValuesList}, or {@code presence} is set. A list name is
+    resolved against the merged template's {@code lists} when the template loads; a ranking read
+    through {@code ranking.template} resolves against the lists of the template it names."""
     
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.RankingKeywordMatch")
     def __init__(self,
         operator: Union[None, Union[str, "RankingBooleanOperatorClass"]]=None,
         values: Union[None, List[str]]=None,
+        valuesList: Union[None, str]=None,
         excludedValues: Union[None, List[str]]=None,
+        excludedValuesList: Union[None, str]=None,
         presence: Union[None, Union[str, "RankingKeywordPresenceClass"]]=None,
     ):
         super().__init__()
         
         self.operator = operator
         self.values = values
+        self.valuesList = valuesList
         self.excludedValues = excludedValues
+        self.excludedValuesList = excludedValuesList
         self.presence = presence
     
     def _restore_defaults(self) -> None:
         self.operator = self.RECORD_SCHEMA.fields_dict["operator"].default
         self.values = self.RECORD_SCHEMA.fields_dict["values"].default
+        self.valuesList = self.RECORD_SCHEMA.fields_dict["valuesList"].default
         self.excludedValues = self.RECORD_SCHEMA.fields_dict["excludedValues"].default
+        self.excludedValuesList = self.RECORD_SCHEMA.fields_dict["excludedValuesList"].default
         self.presence = self.RECORD_SCHEMA.fields_dict["presence"].default
     
     
@@ -31373,7 +31499,7 @@ class RankingKeywordMatchClass(DictWrapper):
     @property
     def values(self) -> Union[None, List[str]]:
         """Tokens that count. At least one when set. {@code OR} matches any token. {@code AND} matches
-    every token."""
+    every token. Cannot be combined with {@code valuesList}."""
         return self._inner_dict.get('values')  # type: ignore
     
     @values.setter
@@ -31382,9 +31508,21 @@ class RankingKeywordMatchClass(DictWrapper):
     
     
     @property
+    def valuesList(self) -> Union[None, str]:
+        """Name of a template word list whose words count, read as {@code values}. Cannot be combined
+    with {@code values}. A name the merged template has no list for fails the template."""
+        return self._inner_dict.get('valuesList')  # type: ignore
+    
+    @valuesList.setter
+    def valuesList(self, value: Union[None, str]) -> None:
+        self._inner_dict['valuesList'] = value
+    
+    
+    @property
     def excludedValues(self) -> Union[None, List[str]]:
         """Tokens that do not count. At least one when set. A stored token from this list fails the
-    value clause. A token also listed in {@code values} is rejected."""
+    value clause. A token also listed in {@code values} is rejected. Cannot be combined with
+    {@code excludedValuesList}."""
         return self._inner_dict.get('excludedValues')  # type: ignore
     
     @excludedValues.setter
@@ -31393,8 +31531,20 @@ class RankingKeywordMatchClass(DictWrapper):
     
     
     @property
+    def excludedValuesList(self) -> Union[None, str]:
+        """Name of a template word list whose words do not count, read as {@code excludedValues}. Cannot
+    be combined with {@code excludedValues}."""
+        return self._inner_dict.get('excludedValuesList')  # type: ignore
+    
+    @excludedValuesList.setter
+    def excludedValuesList(self, value: Union[None, str]) -> None:
+        self._inner_dict['excludedValuesList'] = value
+    
+    
+    @property
     def presence(self) -> Union[None, Union[str, "RankingKeywordPresenceClass"]]:
-        """Presence clause. {@code AND} of {@code NOT_EXISTS} with either token list is rejected."""
+        """Presence clause. {@code AND} of {@code NOT_EXISTS} with either side, inline words or a list,
+    is rejected."""
         return self._inner_dict.get('presence')  # type: ignore
     
     @presence.setter
@@ -31616,7 +31766,7 @@ class RankingSignalClass(DictWrapper):
     
     @property
     def kind(self) -> Union[str, "RankingSignalKindClass"]:
-        # No docs available.
+        """Signal kind. The engine stage ({@code ranking.rescore}) does not support {@code SYSTEM_TAG}."""
         return self._inner_dict.get('kind')  # type: ignore
     
     @kind.setter
@@ -31652,7 +31802,8 @@ class RankingSignalClass(DictWrapper):
     def entityTypes(self) -> Union[None, List[str]]:
         """Registry entity names this signal applies to. At least one when set. A document of another
     type contributes the neutral value. Unset does not restrict the type. A name also listed in
-    {@code excludedEntityTypes} is rejected."""
+    {@code excludedEntityTypes} is rejected. A {@code SCORE} signal in the engine stage
+    ({@code ranking.rescore}) does not take it."""
         return self._inner_dict.get('entityTypes')  # type: ignore
     
     @entityTypes.setter
@@ -31684,8 +31835,14 @@ class RankingSignalClass(DictWrapper):
     
     @property
     def keywordMatch(self) -> Union[None, "RankingKeywordMatchClass"]:
-        """When a keyword signal is true. Only a {@code FIELD_KEYWORD} signal may set this, and that
-    kind requires it."""
+        """When a keyword signal is true. A {@code FIELD_KEYWORD} signal requires it and matches its
+    field. A {@code NON_PRODUCTION_NAME} signal in the engine stage ({@code ranking.rescore}) may
+    set it and matches name tokens: {@code values}
+    are the words that mark a non-production asset and {@code excludedValues} words that do not;
+    {@code presence} is rejected there. Unset on that kind uses the built-in words {@code test},
+    {@code testing}, {@code staging}, {@code stage}, {@code tmp}, {@code temp}, {@code scratch},
+    {@code sandbox}, {@code nonprod}, {@code non_prod}, {@code dev} and {@code deprecated}. Other
+    kinds may not set it."""
         return self._inner_dict.get('keywordMatch')  # type: ignore
     
     @keywordMatch.setter
@@ -32252,6 +32409,7 @@ class SearchTemplateNormalizationClass(DictWrapper):
     def __init__(self,
         wildcardMinimumLength: Union[None, int]=None,
         synonymCap: Union[None, int]=None,
+        synonymLists: Union[None, List[str]]=None,
         fuzzyTokenThreshold: Union[None, int]=None,
         mediumFuzzyTokenThreshold: Union[None, int]=None,
         broadQueryTokenCap: Union[None, int]=None,
@@ -32262,6 +32420,7 @@ class SearchTemplateNormalizationClass(DictWrapper):
         
         self.wildcardMinimumLength = wildcardMinimumLength
         self.synonymCap = synonymCap
+        self.synonymLists = synonymLists
         self.fuzzyTokenThreshold = fuzzyTokenThreshold
         self.mediumFuzzyTokenThreshold = mediumFuzzyTokenThreshold
         self.broadQueryTokenCap = broadQueryTokenCap
@@ -32271,6 +32430,7 @@ class SearchTemplateNormalizationClass(DictWrapper):
     def _restore_defaults(self) -> None:
         self.wildcardMinimumLength = self.RECORD_SCHEMA.fields_dict["wildcardMinimumLength"].default
         self.synonymCap = self.RECORD_SCHEMA.fields_dict["synonymCap"].default
+        self.synonymLists = self.RECORD_SCHEMA.fields_dict["synonymLists"].default
         self.fuzzyTokenThreshold = self.RECORD_SCHEMA.fields_dict["fuzzyTokenThreshold"].default
         self.mediumFuzzyTokenThreshold = self.RECORD_SCHEMA.fields_dict["mediumFuzzyTokenThreshold"].default
         self.broadQueryTokenCap = self.RECORD_SCHEMA.fields_dict["broadQueryTokenCap"].default
@@ -32298,6 +32458,23 @@ class SearchTemplateNormalizationClass(DictWrapper):
     @synonymCap.setter
     def synonymCap(self, value: Union[None, int]) -> None:
         self._inner_dict['synonymCap'] = value
+    
+    
+    @property
+    def synonymLists(self) -> Union[None, List[str]]:
+        """Names of template word lists that add query synonyms. Each word of a named list is one
+    equivalence line in the synonym files' format, such as {@code stg, staging}; a
+    {@code =>} rule, a line of fewer than two distinct terms, a term with a
+    {@code simple_query_string} operator, and a term on two lines are rejected. The lines add to the shipped synonym files for the clauses the
+    service writes from {@code synonyms}, {@code exactSynonyms} and {@code synonymQueries}. They
+    do not change the index analyzers, which keep the files' synonyms. Unset inherits, an empty
+    list drops, and a non-empty list replaces. A name the merged template has no list for fails
+    the template."""
+        return self._inner_dict.get('synonymLists')  # type: ignore
+    
+    @synonymLists.setter
+    def synonymLists(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['synonymLists'] = value
     
     
     @property
@@ -32493,7 +32670,7 @@ class SearchTemplatePropertiesClass(_Aspect):
 
 
     ASPECT_NAME = 'searchTemplateProperties'
-    ASPECT_INFO = {'aspectJson': True, 'schemaVersion': 6}
+    ASPECT_INFO = {'aspectJson': True, 'schemaVersion': 8}
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.SearchTemplateProperties")
 
     def __init__(self,
@@ -32529,6 +32706,7 @@ class SearchTemplatePropertiesClass(_Aspect):
         highlightFields: Union[None, "HighlightFieldOverridesClass"]=None,
         matchedFields: Union[None, bool]=None,
         parameters: Union[None, Dict[str, str]]=None,
+        lists: Union[None, Dict[str, "SearchTemplateWordListClass"]]=None,
         boosts: Union[None, List["SearchTemplateBoostClass"]]=None,
         routes: Union[None, List["SearchTemplateRouteClass"]]=None,
         defaultRoute: Union[None, "SearchTemplateDefaultRouteClass"]=None,
@@ -32575,6 +32753,7 @@ class SearchTemplatePropertiesClass(_Aspect):
         self.highlightFields = highlightFields
         self.matchedFields = matchedFields
         self.parameters = parameters
+        self.lists = lists
         self.boosts = boosts
         self.routes = routes
         self.defaultRoute = defaultRoute
@@ -32620,6 +32799,7 @@ class SearchTemplatePropertiesClass(_Aspect):
         self.highlightFields = self.RECORD_SCHEMA.fields_dict["highlightFields"].default
         self.matchedFields = self.RECORD_SCHEMA.fields_dict["matchedFields"].default
         self.parameters = self.RECORD_SCHEMA.fields_dict["parameters"].default
+        self.lists = self.RECORD_SCHEMA.fields_dict["lists"].default
         self.boosts = self.RECORD_SCHEMA.fields_dict["boosts"].default
         self.routes = self.RECORD_SCHEMA.fields_dict["routes"].default
         self.defaultRoute = self.RECORD_SCHEMA.fields_dict["defaultRoute"].default
@@ -32683,8 +32863,14 @@ class SearchTemplatePropertiesClass(_Aspect):
     {@code structuredPropertyQuery}, {@code fieldValueScores}, {@code fieldFactors},
     {@code termWeights}, {@code entityTypeBoosts},
     {@code normalization}, {@code fieldOverrides},
-    {@code highlights}, {@code sort}, {@code boosts}, {@code queryFragments}, and
-    {@code component}. Any other name is rejected at write and at load."""
+    {@code highlights}, {@code sort}, {@code boosts}, {@code queryFragments},
+    {@code component}, and the ranking capabilities {@code rankingSignals},
+    {@code rankingFormula}, and {@code rankingRescore}. Any other name is rejected at write and
+    at load. A write of one template requires each ranking capability in that template's own
+    list when it sets the matching ranking field, so a template that sets a ranking field and
+    inherits its capabilities is rejected. A load accepts the capabilities in effect: the merged
+    list for the window stage, and for each {@code ranking.rescore} section the list in effect at
+    the template that set it."""
         return self._inner_dict.get('capabilities')  # type: ignore
     
     @capabilities.setter
@@ -32803,7 +32989,20 @@ class SearchTemplatePropertiesClass(_Aspect):
     @property
     def rescore(self) -> Union[None, str]:
         """Mustache JSON for one rescore clause ({@code window_size}, {@code query}). Unset means no
-    rescore."""
+    rescore. This is a raw engine stage: a template cannot set it together with
+    {@code ranking.rescore}. Across a parent chain the engine stage nearer the served template
+    wins, and an explicitly present empty {@code ranking.rescore} drops this one too. A non-empty
+    value drops an inherited {@code sort} other than {@code _score} descending, and such a sort set
+    by a child drops this one; a template that sets both keeps both, and its write is rejected
+    when the sort renders a clause other than {@code _score} descending.
+    
+    A write of a template that sets this beside a {@code ranking.template} whose target has an
+    engine stage is rejected; if the target gains one later, a load keeps this rescore and the
+    target's window stage and drops the target's engine stage. Under an inherited raw rescore, a
+    write of a template whose {@code ranking.template} brings an engine stage that scores no signal,
+    with or without its own {@code ranking.rescore}, is rejected; if the target's engine stage
+    loses its signals later, a load keeps the raw rescore. So neither edit of the target fails the
+    referring template's load."""
         return self._inner_dict.get('rescore')  # type: ignore
     
     @rescore.setter
@@ -32833,11 +33032,18 @@ class SearchTemplatePropertiesClass(_Aspect):
     @property
     def ranking(self) -> Union[None, "SearchTemplateRankingClass"]:
         """Service ranking. Unset keeps the parent section. An explicit empty value drops it. A
-    reference ({@code template}) or an inline signal list, never both. {@code add} and
-    {@code remove} patch the inherited signals by name and may sit beside a reference. OSS runs
-    {@code preset none} and {@code windowSizer fixed} only, and does not ship ranking signals.
-    Capability {@code rankingSignals} is required when signals or {@code ranking.template} are
-    set. Capability {@code rankingFormula} is required when {@code formula} is set."""
+    reference ({@code template}) or an inline signal list, never both. {@code add},
+    {@code remove} and {@code rescore} may sit beside a reference. The top-level signals are the
+    window stage, which a post-process component runs; the built-in component does not score
+    them. {@code rescore} is the engine stage, which this release compiles into a native rescore.
+    This release runs {@code preset none} only, and a window-stage {@code windowSizer} of
+    {@code fixed} only; the engine stage also runs {@code tokenCurve}. Capability
+    {@code rankingSignals} is required when signals or {@code ranking.template} are set,
+    {@code rankingFormula} when {@code formula} is set, and {@code rankingRescore} when
+    {@code rescore} sets any value. A template that sets a non-empty {@code rescore} cannot set a
+    {@code sort} other than {@code _score} descending. Across a parent chain such a sort and an
+    engine stage do not merge: the one nearer the served template wins, so a merged template never
+    holds both."""
         return self._inner_dict.get('ranking')  # type: ignore
     
     @ranking.setter
@@ -32916,7 +33122,15 @@ class SearchTemplatePropertiesClass(_Aspect):
     @property
     def sort(self) -> Union[None, str]:
         """Mustache JSON array of sort clauses. Unset, or an explicit empty value, keeps the Java
-    default of {@code _score} descending then {@code urn} ascending."""
+    default of {@code _score} descending then {@code urn} ascending. A sort that orders by more
+    than {@code _score} descending replaces the engine stage on a search. Across a parent chain
+    such a sort, and one that does not parse as written (such as one with Mustache tags), does not
+    merge with an engine stage (a raw
+    {@code rescore}, a {@code ranking.rescore} that sets a value, or one a
+    {@code ranking.template} brings): the one nearer the served template wins and the other is
+    dropped. A write of a template that sets such a sort beside a {@code ranking.template} whose
+    target has an engine stage is rejected; if the target gains one later, a load keeps the sort
+    and drops the target's engine stage. An explicit empty value drops only the inherited sort."""
         return self._inner_dict.get('sort')  # type: ignore
     
     @sort.setter
@@ -33021,6 +33235,19 @@ class SearchTemplatePropertiesClass(_Aspect):
     
     
     @property
+    def lists(self) -> Union[None, Dict[str, "SearchTemplateWordListClass"]]:
+        """Named word lists, by list name. A name matches {@code [A-Za-z_][A-Za-z0-9_]*}. Unset keeps the
+    parent's lists. Each name merges with the parent's list of that name; see
+    {@code SearchTemplateWordList}. A list does nothing on its own: a section that names it reads
+    it."""
+        return self._inner_dict.get('lists')  # type: ignore
+    
+    @lists.setter
+    def lists(self, value: Union[None, Dict[str, "SearchTemplateWordListClass"]]) -> None:
+        self._inner_dict['lists'] = value
+    
+    
+    @property
     def boosts(self) -> Union[None, List["SearchTemplateBoostClass"]]:
         """List-membership weights. Each entry names a field, an injectable list, and a weight. An empty
     array drops an inherited list. A child that sets this replaces the parent's list."""
@@ -33108,8 +33335,12 @@ class SearchTemplateRankingClass(DictWrapper):
     {@code template}. A non-empty {@code signals} list discards those patches. {@code formula}
     unset inherits, and an empty string drops it. {@code preset} is an inline field.
     {@code usage}, {@code usageAndMatchTier}, and {@code tokenCurve} are stored here and
-    executed only by a deployment that advertises them. A non-empty {@code signals} list is the
-    Java rescore."""
+    executed only by a deployment that advertises them.
+    
+    Ranking has two stages. {@code rescore} is the engine stage: it runs inside the search engine
+    on each shard's top window. The other fields are the window stage: a post-process component
+    reorders the fetched hits with them, reading the engine stage's score as {@code SCORE}. Either
+    stage can be set, or both. A signal runs in the stage whose list holds it."""
     
     RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.SearchTemplateRanking")
     def __init__(self,
@@ -33122,6 +33353,7 @@ class SearchTemplateRankingClass(DictWrapper):
         add: Union[None, List["RankingSignalClass"]]=None,
         remove: Union[None, List[str]]=None,
         formula: Union[None, str]=None,
+        rescore: Union[None, "SearchTemplateRankingRescoreClass"]=None,
     ):
         super().__init__()
         
@@ -33134,6 +33366,7 @@ class SearchTemplateRankingClass(DictWrapper):
         self.add = add
         self.remove = remove
         self.formula = formula
+        self.rescore = rescore
     
     def _restore_defaults(self) -> None:
         self.preset = self.RECORD_SCHEMA.fields_dict["preset"].default
@@ -33145,6 +33378,7 @@ class SearchTemplateRankingClass(DictWrapper):
         self.add = self.RECORD_SCHEMA.fields_dict["add"].default
         self.remove = self.RECORD_SCHEMA.fields_dict["remove"].default
         self.formula = self.RECORD_SCHEMA.fields_dict["formula"].default
+        self.rescore = self.RECORD_SCHEMA.fields_dict["rescore"].default
     
     
     @property
@@ -33191,7 +33425,9 @@ class SearchTemplateRankingClass(DictWrapper):
     @property
     def template(self) -> Union[None, str]:
         """Search-template URN whose inline ranking this query uses. One hop. The target is inline.
-    The target's query and functionScore are not used."""
+    The target's query and functionScore are not used. A child ranking that stops referencing it,
+    by an empty {@code template} or an inline field, drops the {@code add} and {@code remove}
+    that patched it."""
         return self._inner_dict.get('template')  # type: ignore
     
     @template.setter
@@ -33201,7 +33437,7 @@ class SearchTemplateRankingClass(DictWrapper):
     
     @property
     def signals(self) -> Union[None, List["RankingSignalClass"]]:
-        """Stage 2 signals. Unset when {@code template} is set. A non-empty list replaces the
+        """Window-stage signals. Unset when {@code template} is set. A non-empty list replaces the
     inherited list. Cannot be combined with {@code add} or {@code remove}."""
         return self._inner_dict.get('signals')  # type: ignore
     
@@ -33225,7 +33461,8 @@ class SearchTemplateRankingClass(DictWrapper):
     @property
     def remove(self) -> Union[None, List[str]]:
         """Signal names dropped from the inherited list and from inherited {@code add}. May sit beside
-    {@code template}. A name that is not in the resolved list is rejected."""
+    {@code template}. A name that is neither in the resolved list nor in an inherited {@code add}
+    is rejected."""
         return self._inner_dict.get('remove')  # type: ignore
     
     @remove.setter
@@ -33242,6 +33479,182 @@ class SearchTemplateRankingClass(DictWrapper):
     @formula.setter
     def formula(self, value: Union[None, str]) -> None:
         self._inner_dict['formula'] = value
+    
+    
+    @property
+    def rescore(self) -> Union[None, "SearchTemplateRankingRescoreClass"]:
+        """Engine stage. Unset inherits, and an explicitly present empty record drops it, and drops an
+    inherited raw {@code rescore} too. May sit beside {@code template}, and then merges onto the
+    referenced engine stage. A ranking that stops referencing a template, by an empty
+    {@code template} or an inline field, drops the sections that patched the referenced engine
+    stage. A template cannot set both this and the raw {@code rescore} section, nor set this
+    beside a {@code sort} other than {@code _score} descending. Across a parent chain, the engine
+    stage nearer the served template wins; one that replaces a raw {@code rescore} must resolve to
+    at least one signal. A section that sets a value also drops an inherited {@code sort} other
+    than {@code _score} descending, and such a sort set by a child drops this section, inherited
+    or referenced. Capability {@code rankingRescore} is required whenever it sets a value: a write
+    reads the template's own {@code capabilities}, as for {@code rankingSignals}, and a load the
+    capabilities in effect at the template that set the section.
+    
+    Two cases a target's edit can reach resolve on load instead of failing the referring template:
+    beside the template's own raw {@code rescore}, the raw rescore runs and the referenced engine
+    stage is dropped, its window stage kept; and a referenced engine stage that scores no signal
+    does not replace an inherited raw {@code rescore}, which keeps running. A write of the
+    referring template in either state is rejected.
+    
+    A release before this one does not know this section. There a ranking whose only field is
+    {@code rescore} reads as an explicit empty ranking, so it drops the inherited window-stage
+    ranking and {@code template} reference, and an empty record keeps an inherited raw
+    {@code rescore}."""
+        return self._inner_dict.get('rescore')  # type: ignore
+    
+    @rescore.setter
+    def rescore(self, value: Union[None, "SearchTemplateRankingRescoreClass"]) -> None:
+        self._inner_dict['rescore'] = value
+    
+    
+class SearchTemplateRankingRescoreClass(DictWrapper):
+    """Engine-stage ranking. Compiled into one rescore that runs inside the search engine on the top
+    {@code window} hits of each shard, before the hits are fetched. It reads indexed fields only.
+    The top-level fields of {@code SearchTemplateRanking} are the window stage, which a
+    {@code postProcess} component may apply to the fetched hits afterwards.
+    
+    Merge rules match the top-level ranking fields: {@code signals} unset inherits, an empty list
+    drops, and a non-empty list replaces. {@code add} and {@code remove} patch the inherited list by
+    signal name. {@code formula} unset inherits, and an empty string drops it. {@code window},
+    {@code windowSizer} and {@code tailWeight} unset inherit. An explicitly present empty record
+    drops the inherited engine stage, a raw {@code rescore} included. Everything that shapes the
+    ranking is stored here, so a template write changes it at query time without a deployment
+    change. Capability {@code rankingRescore} is required of a template that sets any value here.
+    
+    Signals here differ from the window stage: {@code SYSTEM_TAG} is not supported, a
+    {@code NON_PRODUCTION_NAME} signal may set {@code keywordMatch} only here, and a {@code SCORE}
+    signal does not take {@code entityTypes}."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.SearchTemplateRankingRescore")
+    def __init__(self,
+        window: Union[None, int]=None,
+        windowSizer: Union[None, str]=None,
+        signals: Union[None, List["RankingSignalClass"]]=None,
+        add: Union[None, List["RankingSignalClass"]]=None,
+        remove: Union[None, List[str]]=None,
+        formula: Union[None, str]=None,
+        tailWeight: Union[None, float]=None,
+    ):
+        super().__init__()
+        
+        self.window = window
+        self.windowSizer = windowSizer
+        self.signals = signals
+        self.add = add
+        self.remove = remove
+        self.formula = formula
+        self.tailWeight = tailWeight
+    
+    def _restore_defaults(self) -> None:
+        self.window = self.RECORD_SCHEMA.fields_dict["window"].default
+        self.windowSizer = self.RECORD_SCHEMA.fields_dict["windowSizer"].default
+        self.signals = self.RECORD_SCHEMA.fields_dict["signals"].default
+        self.add = self.RECORD_SCHEMA.fields_dict["add"].default
+        self.remove = self.RECORD_SCHEMA.fields_dict["remove"].default
+        self.formula = self.RECORD_SCHEMA.fields_dict["formula"].default
+        self.tailWeight = self.RECORD_SCHEMA.fields_dict["tailWeight"].default
+    
+    
+    @property
+    def window(self) -> Union[None, int]:
+        """How many hits per shard the engine stage rescores. Passed to {@code windowSizer}. Unset is
+    100. Raised at search time to at least the window stage's window, and capped by the
+    deployment's ranking window limit; a write above that limit is rejected."""
+        return self._inner_dict.get('window')  # type: ignore
+    
+    @window.setter
+    def window(self, value: Union[None, int]) -> None:
+        self._inner_dict['window'] = value
+    
+    
+    @property
+    def windowSizer(self) -> Union[None, str]:
+        """How the window size is chosen. {@code fixed} or {@code tokenCurve}. Unset is {@code fixed}."""
+        return self._inner_dict.get('windowSizer')  # type: ignore
+    
+    @windowSizer.setter
+    def windowSizer(self, value: Union[None, str]) -> None:
+        self._inner_dict['windowSizer'] = value
+    
+    
+    @property
+    def signals(self) -> Union[None, List["RankingSignalClass"]]:
+        """Engine-stage signals. A non-empty list replaces the inherited list. Cannot be combined with
+    {@code add} or {@code remove}. The resolved list, {@code add} applied, holds at most the
+    deployment's ranking signal limit."""
+        return self._inner_dict.get('signals')  # type: ignore
+    
+    @signals.setter
+    def signals(self, value: Union[None, List["RankingSignalClass"]]) -> None:
+        self._inner_dict['signals'] = value
+    
+    
+    @property
+    def add(self) -> Union[None, List["RankingSignalClass"]]:
+        """Signals merged into the inherited list by {@code name}. A new name is appended. The same name
+    replaces that signal and keeps its position. Duplicate names in this list are rejected."""
+        return self._inner_dict.get('add')  # type: ignore
+    
+    @add.setter
+    def add(self, value: Union[None, List["RankingSignalClass"]]) -> None:
+        self._inner_dict['add'] = value
+    
+    
+    @property
+    def remove(self) -> Union[None, List[str]]:
+        """Signal names dropped from the inherited list and from inherited {@code add}. A name that is
+    neither in the resolved list nor in an inherited {@code add} is rejected."""
+        return self._inner_dict.get('remove')  # type: ignore
+    
+    @remove.setter
+    def remove(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['remove'] = value
+    
+    
+    @property
+    def formula(self) -> Union[None, str]:
+        """Expression over signal contributions, each name meaning {@code pow(normalized, boost)}. Unset
+    means the product of every contribution. The grammar is {@code +}, {@code *}, {@code pow(x,
+    number)}, non-negative numbers, parentheses and signal names, so a formula is a sum of terms,
+    each a number times signals raised to powers. Each term runs as its own native function score
+    and the terms are summed. The compiler limits the shape, at write time and in selection:
+    {@code pow} takes a constant exponent; {@code pow} of a sum takes only a whole exponent from 1
+    to 3; the formula expands to at most 16 terms, a fixed limit; a term whose number is 0 is
+    dropped, and a formula with no term left is rejected. A {@code SCORE} signal must appear in
+    every term with the same exponent: it is factored out, its exponent is ignored, and it selects
+    the multiply mode. A signal the formula does not name contributes nothing. A {@code NONE}
+    number's power (its boost snapped to 0.5, 1 or 2, times the exponent) must again be 0.5, 1 or
+    2."""
+        return self._inner_dict.get('formula')  # type: ignore
+    
+    @formula.setter
+    def formula(self, value: Union[None, str]) -> None:
+        self._inner_dict['formula'] = value
+    
+    
+    @property
+    def tailWeight(self) -> Union[None, float]:
+        """Weight of the first-stage score {@code q} when no signal is {@code SCORE}. It is not only for
+    hits outside the window: a window hit scores {@code tailWeight * q + 1 + P / Pmax}, where
+    {@code P} is the signal product and {@code Pmax} its largest value, so the first-stage score
+    also counts inside the window and can outweigh a small difference in the signals. A hit
+    outside the window scores {@code tailWeight * q} and stays below every window hit only while
+    {@code q < 1 / tailWeight}, keeping its first-stage order. A product below about
+    {@code Pmax * 6e-8} rounds to 1 at float precision. From 1e-12 to 0.001. Unset is 0.00001,
+    which keeps hits outside the window below the window for first-stage scores up to 100,000.
+    Ignored when a signal is {@code SCORE}: the first-stage score then multiplies the signals and
+    hits outside the window keep it unchanged. Unset inherits."""
+        return self._inner_dict.get('tailWeight')  # type: ignore
+    
+    @tailWeight.setter
+    def tailWeight(self, value: Union[None, float]) -> None:
+        self._inner_dict['tailWeight'] = value
     
     
 class SearchTemplateRetrievalClass(DictWrapper):
@@ -33731,6 +34144,66 @@ class SearchTemplateTypeClass(object):
     """Shared. A holder of the Manage Search Templates privilege or an owner can change it, and any
     template or View can reference it."""
     
+    
+    
+class SearchTemplateWordListClass(DictWrapper):
+    """One named word list on a template, merged with the inherited list of the same name. Mirrors
+    {@code fields}: {@code values} replaces the inherited list and cannot be combined with
+    {@code add} or {@code remove}, which patch it. An explicitly present empty record drops the
+    inherited list. Order is kept, and a word already in the list is not added again. A patch on a
+    name no ancestor has a list for is rejected unless {@code add} holds a word.
+    
+    Each word is trimmed, non-empty, at most 256 characters, and has no control characters. A
+    merged template has at most 64 lists and 5,000 words, and a list at most 1,000 words. A list is
+    read by name: by {@code normalization.synonymLists}, by a ranking signal's {@code keywordMatch},
+    and by a template body through {@code lists} and {@code listsJson}."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.search.template.SearchTemplateWordList")
+    def __init__(self,
+        values: Union[None, List[str]]=None,
+        add: Union[None, List[str]]=None,
+        remove: Union[None, List[str]]=None,
+    ):
+        super().__init__()
+        
+        self.values = values
+        self.add = add
+        self.remove = remove
+    
+    def _restore_defaults(self) -> None:
+        self.values = self.RECORD_SCHEMA.fields_dict["values"].default
+        self.add = self.RECORD_SCHEMA.fields_dict["add"].default
+        self.remove = self.RECORD_SCHEMA.fields_dict["remove"].default
+    
+    
+    @property
+    def values(self) -> Union[None, List[str]]:
+        """Sets the list, replacing the inherited one."""
+        return self._inner_dict.get('values')  # type: ignore
+    
+    @values.setter
+    def values(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['values'] = value
+    
+    
+    @property
+    def add(self) -> Union[None, List[str]]:
+        """Words appended to the inherited list."""
+        return self._inner_dict.get('add')  # type: ignore
+    
+    @add.setter
+    def add(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['add'] = value
+    
+    
+    @property
+    def remove(self) -> Union[None, List[str]]:
+        """Words dropped from the inherited list."""
+        return self._inner_dict.get('remove')  # type: ignore
+    
+    @remove.setter
+    def remove(self, value: Union[None, List[str]]) -> None:
+        self._inner_dict['remove'] = value
     
     
 class StructuredPropertyClauseClass(DictWrapper):
@@ -37695,6 +38168,134 @@ class UserUsageCountsClass(DictWrapper):
         self._inner_dict['userEmail'] = value
     
     
+class EntitySnapshotPolicyClass(DictWrapper):
+    """How createVersionSnapshot names and copies snapshots of one entity type."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.versionset.EntitySnapshotPolicy")
+    def __init__(self,
+        urnKeyField: str,
+        excludedAspects: Optional[List[str]]=None,
+        writableAspects: Optional[List[str]]=None,
+        includedRelationships: Optional[List[str]]=None,
+        columns: Union[None, "VersionSnapshotColumnPolicyClass"]=None,
+    ):
+        super().__init__()
+        
+        self.urnKeyField = urnKeyField
+        if excludedAspects is None:
+            # default: []
+            self.excludedAspects = list()
+        else:
+            self.excludedAspects = excludedAspects
+        if writableAspects is None:
+            # default: []
+            self.writableAspects = list()
+        else:
+            self.writableAspects = writableAspects
+        if includedRelationships is None:
+            # default: []
+            self.includedRelationships = list()
+        else:
+            self.includedRelationships = includedRelationships
+        self.columns = columns
+    
+    def _restore_defaults(self) -> None:
+        self.urnKeyField = str()
+        self.excludedAspects = list()
+        self.writableAspects = list()
+        self.includedRelationships = list()
+        self.columns = self.RECORD_SCHEMA.fields_dict["columns"].default
+    
+    
+    @property
+    def urnKeyField(self) -> str:
+        """Key-aspect field that gets "~" and the label appended to name a snapshot (dataset "name":
+    sales.orders becomes sales.orders~2). Must be a plain string field of the key aspect, not a URN
+    or enum."""
+        return self._inner_dict.get('urnKeyField')  # type: ignore
+    
+    @urnKeyField.setter
+    def urnKeyField(self, value: str) -> None:
+        self._inner_dict['urnKeyField'] = value
+    
+    
+    @property
+    def excludedAspects(self) -> List[str]:
+        """Aspects not copied to a snapshot (deny list); every other non-timeseries aspect is copied."""
+        return self._inner_dict.get('excludedAspects')  # type: ignore
+    
+    @excludedAspects.setter
+    def excludedAspects(self, value: List[str]) -> None:
+        self._inner_dict['excludedAspects'] = value
+    
+    
+    @property
+    def writableAspects(self) -> List[str]:
+        """Aspects a non-system caller may still write to an existing snapshot, besides status. Everything
+    else on a snapshot is read-only. versionProperties and the key aspect can't be writable."""
+        return self._inner_dict.get('writableAspects')  # type: ignore
+    
+    @writableAspects.setter
+    def writableAspects(self, value: List[str]) -> None:
+        self._inner_dict['writableAspects'] = value
+    
+    
+    @property
+    def includedRelationships(self) -> List[str]:
+        """Relationships a snapshot keeps in the graph when they point at another snapshot (allow list),
+    e.g. DataProductContains for a data product. VersionOf is always kept; every other edge of a
+    snapshot (lineage, edges to live entities, unlisted relationships) is dropped. Lineage
+    relationships and VersionOf can't be listed. Read when an edge is indexed, so a change reaches
+    existing snapshots only when they are reindexed."""
+        return self._inner_dict.get('includedRelationships')  # type: ignore
+    
+    @includedRelationships.setter
+    def includedRelationships(self, value: List[str]) -> None:
+        self._inner_dict['includedRelationships'] = value
+    
+    
+    @property
+    def columns(self) -> Union[None, "VersionSnapshotColumnPolicyClass"]:
+        """How a snapshot copies the schemaField entities its schemaMetadata names. Unset: columns are not
+    copied."""
+        return self._inner_dict.get('columns')  # type: ignore
+    
+    @columns.setter
+    def columns(self, value: Union[None, "VersionSnapshotColumnPolicyClass"]) -> None:
+        self._inner_dict['columns'] = value
+    
+    
+class GlobalSnapshotPolicyClass(DictWrapper):
+    """Settings that apply to version snapshots of every type. These are rules of their own, not
+    defaults for the per-type policies. No setting is defined yet; the map is the place for future
+    ones, such as a configurable URN separator."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.versionset.GlobalSnapshotPolicy")
+    def __init__(self,
+        settings: Optional[Dict[str, str]]=None,
+    ):
+        super().__init__()
+        
+        if settings is None:
+            # default: {}
+            self.settings = dict()
+        else:
+            self.settings = settings
+    
+    def _restore_defaults(self) -> None:
+        self.settings = dict()
+    
+    
+    @property
+    def settings(self) -> Dict[str, str]:
+        """Global settings by name."""
+        return self._inner_dict.get('settings')  # type: ignore
+    
+    @settings.setter
+    def settings(self, value: Dict[str, str]) -> None:
+        self._inner_dict['settings'] = value
+    
+    
 class VersionSetPropertiesClass(_Aspect):
     # No docs available.
 
@@ -37707,6 +38308,9 @@ class VersionSetPropertiesClass(_Aspect):
         latest: str,
         versioningScheme: Union[str, "VersioningSchemeClass"],
         customProperties: Optional[Dict[str, str]]=None,
+        head: Union[None, str]=None,
+        urnKeyField: Union[None, str]=None,
+        lastServerLabel: Union[None, int]=None,
     ):
         super().__init__()
         
@@ -37717,11 +38321,17 @@ class VersionSetPropertiesClass(_Aspect):
             self.customProperties = customProperties
         self.latest = latest
         self.versioningScheme = versioningScheme
+        self.head = head
+        self.urnKeyField = urnKeyField
+        self.lastServerLabel = lastServerLabel
     
     def _restore_defaults(self) -> None:
         self.customProperties = dict()
         self.latest = str()
         self.versioningScheme = VersioningSchemeClass.LEXICOGRAPHIC_STRING
+        self.head = self.RECORD_SCHEMA.fields_dict["head"].default
+        self.urnKeyField = self.RECORD_SCHEMA.fields_dict["urnKeyField"].default
+        self.lastServerLabel = self.RECORD_SCHEMA.fields_dict["lastServerLabel"].default
     
     
     @property
@@ -37752,6 +38362,107 @@ class VersionSetPropertiesClass(_Aspect):
     @versioningScheme.setter
     def versioningScheme(self, value: Union[str, "VersioningSchemeClass"]) -> None:
         self._inner_dict['versioningScheme'] = value
+    
+    
+    @property
+    def head(self) -> Union[None, str]:
+        """The live entity (HEAD) of a snapshot-style set: the member labelled HEAD. Unset for append-only
+    sets. Lets code go from the set to its HEAD, e.g. to authorize a snapshot with HEAD's policies.
+    Server-managed: set when the first snapshot creates the set."""
+        return self._inner_dict.get('head')  # type: ignore
+    
+    @head.setter
+    def head(self, value: Union[None, str]) -> None:
+        self._inner_dict['head'] = value
+    
+    
+    @property
+    def urnKeyField(self) -> Union[None, str]:
+        """Name of the key-aspect field that gets "~" and the label appended to name a snapshot, copied
+    from the snapshot policy when the first snapshot is created so a later policy change cannot
+    orphan old snapshots."""
+        return self._inner_dict.get('urnKeyField')  # type: ignore
+    
+    @urnKeyField.setter
+    def urnKeyField(self, value: Union[None, str]) -> None:
+        self._inner_dict['urnKeyField'] = value
+    
+    
+    @property
+    def lastServerLabel(self) -> Union[None, int]:
+        """High-water mark of server-assigned integer labels in this set; the next server label is this
+    plus one. Never decreases, so labels are not reused after a snapshot is deleted."""
+        return self._inner_dict.get('lastServerLabel')  # type: ignore
+    
+    @lastServerLabel.setter
+    def lastServerLabel(self, value: Union[None, int]) -> None:
+        self._inner_dict['lastServerLabel'] = value
+    
+    
+class VersionSnapshotColumnPolicyClass(DictWrapper):
+    """How a snapshot copies its columns (schemaField entities)."""
+    
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.versionset.VersionSnapshotColumnPolicy")
+    def __init__(self,
+        excludedAspects: Optional[List[str]]=None,
+    ):
+        super().__init__()
+        
+        if excludedAspects is None:
+            # default: []
+            self.excludedAspects = list()
+        else:
+            self.excludedAspects = excludedAspects
+    
+    def _restore_defaults(self) -> None:
+        self.excludedAspects = list()
+    
+    
+    @property
+    def excludedAspects(self) -> List[str]:
+        """schemaField aspects not copied to a snapshot's columns. status is never copied and need not be
+    listed; snapshotProperties is written fresh on every column copy."""
+        return self._inner_dict.get('excludedAspects')  # type: ignore
+    
+    @excludedAspects.setter
+    def excludedAspects(self, value: List[str]) -> None:
+        self._inner_dict['excludedAspects'] = value
+    
+    
+class VersionSnapshotPolicyInfoClass(_Aspect):
+    """A version snapshot policy: either the rules for one entity type, or the global settings. The
+    policy's key id decides which: the entity type it covers ("dataset"), or "global".
+    
+    A type with no policy can't be snapshotted (NOT_SNAPSHOTTABLE). Some rules are implicit and need
+    not be listed: versionProperties and status are never copied (a snapshot writes its own
+    versionProperties and starts live), status is always writable (so a snapshot can be
+    soft-deleted), and the key aspect and timeseries aspects are never copied."""
+
+
+    ASPECT_NAME = 'versionSnapshotPolicyInfo'
+    ASPECT_INFO = {}
+    RECORD_SCHEMA = get_schema_type("com.linkedin.pegasus2avro.versionset.VersionSnapshotPolicyInfo")
+
+    def __init__(self,
+        policy: Union["EntitySnapshotPolicyClass", "GlobalSnapshotPolicyClass"],
+    ):
+        super().__init__()
+        
+        self.policy = policy
+    
+    def _restore_defaults(self) -> None:
+        self.policy = EntitySnapshotPolicyClass._construct_with_defaults()
+    
+    
+    @property
+    def policy(self) -> Union["EntitySnapshotPolicyClass", "GlobalSnapshotPolicyClass"]:
+        """The rules: an EntitySnapshotPolicy for a policy keyed by an entity type, a
+    GlobalSnapshotPolicy for the policy keyed "global"."""
+        return self._inner_dict.get('policy')  # type: ignore
+    
+    @policy.setter
+    def policy(self, value: Union["EntitySnapshotPolicyClass", "GlobalSnapshotPolicyClass"]) -> None:
+        self._inner_dict['policy'] = value
     
     
 class VersioningSchemeClass(object):
@@ -38100,6 +38811,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.common.SerializedValueContentType': SerializedValueContentTypeClass,
     'com.linkedin.pegasus2avro.common.SerializedValueSchemaType': SerializedValueSchemaTypeClass,
     'com.linkedin.pegasus2avro.common.Siblings': SiblingsClass,
+    'com.linkedin.pegasus2avro.common.SnapshotProperties': SnapshotPropertiesClass,
     'com.linkedin.pegasus2avro.common.Status': StatusClass,
     'com.linkedin.pegasus2avro.common.SubTypes': SubTypesClass,
     'com.linkedin.pegasus2avro.common.TagAssociation': TagAssociationClass,
@@ -38338,6 +39050,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.metadata.key.TelemetryKey': TelemetryKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.TestKey': TestKeyClass,
     'com.linkedin.pegasus2avro.metadata.key.VersionSetKey': VersionSetKeyClass,
+    'com.linkedin.pegasus2avro.metadata.key.VersionSnapshotPolicyKey': VersionSnapshotPolicyKeyClass,
     'com.linkedin.pegasus2avro.metadata.query.filter.Condition': ConditionClass,
     'com.linkedin.pegasus2avro.metadata.query.filter.ConjunctiveCriterion': ConjunctiveCriterionClass,
     'com.linkedin.pegasus2avro.metadata.query.filter.Criterion': CriterionClass,
@@ -38536,6 +39249,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.search.template.SearchTemplateProfiles': SearchTemplateProfilesClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateProperties': SearchTemplatePropertiesClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateRanking': SearchTemplateRankingClass,
+    'com.linkedin.pegasus2avro.search.template.SearchTemplateRankingRescore': SearchTemplateRankingRescoreClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateRetrieval': SearchTemplateRetrievalClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateRetrievalAnchor': SearchTemplateRetrievalAnchorClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateRetrievalBridge': SearchTemplateRetrievalBridgeClass,
@@ -38545,6 +39259,7 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.search.template.SearchTemplateScoreMode': SearchTemplateScoreModeClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateSearchType': SearchTemplateSearchTypeClass,
     'com.linkedin.pegasus2avro.search.template.SearchTemplateType': SearchTemplateTypeClass,
+    'com.linkedin.pegasus2avro.search.template.SearchTemplateWordList': SearchTemplateWordListClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyClause': StructuredPropertyClauseClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyOperator': StructuredPropertyOperatorClass,
     'com.linkedin.pegasus2avro.search.template.StructuredPropertyQuery': StructuredPropertyQueryClass,
@@ -38616,7 +39331,11 @@ __SCHEMA_TYPES = {
     'com.linkedin.pegasus2avro.usage.UsageAggregation': UsageAggregationClass,
     'com.linkedin.pegasus2avro.usage.UsageAggregationMetrics': UsageAggregationMetricsClass,
     'com.linkedin.pegasus2avro.usage.UserUsageCounts': UserUsageCountsClass,
+    'com.linkedin.pegasus2avro.versionset.EntitySnapshotPolicy': EntitySnapshotPolicyClass,
+    'com.linkedin.pegasus2avro.versionset.GlobalSnapshotPolicy': GlobalSnapshotPolicyClass,
     'com.linkedin.pegasus2avro.versionset.VersionSetProperties': VersionSetPropertiesClass,
+    'com.linkedin.pegasus2avro.versionset.VersionSnapshotColumnPolicy': VersionSnapshotColumnPolicyClass,
+    'com.linkedin.pegasus2avro.versionset.VersionSnapshotPolicyInfo': VersionSnapshotPolicyInfoClass,
     'com.linkedin.pegasus2avro.versionset.VersioningScheme': VersioningSchemeClass,
     'com.linkedin.pegasus2avro.view.DataHubViewDefinition': DataHubViewDefinitionClass,
     'com.linkedin.pegasus2avro.view.DataHubViewInfo': DataHubViewInfoClass,
@@ -38777,6 +39496,7 @@ __SCHEMA_TYPES = {
     'SerializedValueContentType': SerializedValueContentTypeClass,
     'SerializedValueSchemaType': SerializedValueSchemaTypeClass,
     'Siblings': SiblingsClass,
+    'SnapshotProperties': SnapshotPropertiesClass,
     'Status': StatusClass,
     'SubTypes': SubTypesClass,
     'TagAssociation': TagAssociationClass,
@@ -39015,6 +39735,7 @@ __SCHEMA_TYPES = {
     'TelemetryKey': TelemetryKeyClass,
     'TestKey': TestKeyClass,
     'VersionSetKey': VersionSetKeyClass,
+    'VersionSnapshotPolicyKey': VersionSnapshotPolicyKeyClass,
     'Condition': ConditionClass,
     'ConjunctiveCriterion': ConjunctiveCriterionClass,
     'Criterion': CriterionClass,
@@ -39213,6 +39934,7 @@ __SCHEMA_TYPES = {
     'SearchTemplateProfiles': SearchTemplateProfilesClass,
     'SearchTemplateProperties': SearchTemplatePropertiesClass,
     'SearchTemplateRanking': SearchTemplateRankingClass,
+    'SearchTemplateRankingRescore': SearchTemplateRankingRescoreClass,
     'SearchTemplateRetrieval': SearchTemplateRetrievalClass,
     'SearchTemplateRetrievalAnchor': SearchTemplateRetrievalAnchorClass,
     'SearchTemplateRetrievalBridge': SearchTemplateRetrievalBridgeClass,
@@ -39222,6 +39944,7 @@ __SCHEMA_TYPES = {
     'SearchTemplateScoreMode': SearchTemplateScoreModeClass,
     'SearchTemplateSearchType': SearchTemplateSearchTypeClass,
     'SearchTemplateType': SearchTemplateTypeClass,
+    'SearchTemplateWordList': SearchTemplateWordListClass,
     'StructuredPropertyClause': StructuredPropertyClauseClass,
     'StructuredPropertyOperator': StructuredPropertyOperatorClass,
     'StructuredPropertyQuery': StructuredPropertyQueryClass,
@@ -39293,7 +40016,11 @@ __SCHEMA_TYPES = {
     'UsageAggregation': UsageAggregationClass,
     'UsageAggregationMetrics': UsageAggregationMetricsClass,
     'UserUsageCounts': UserUsageCountsClass,
+    'EntitySnapshotPolicy': EntitySnapshotPolicyClass,
+    'GlobalSnapshotPolicy': GlobalSnapshotPolicyClass,
     'VersionSetProperties': VersionSetPropertiesClass,
+    'VersionSnapshotColumnPolicy': VersionSnapshotColumnPolicyClass,
+    'VersionSnapshotPolicyInfo': VersionSnapshotPolicyInfoClass,
     'VersioningScheme': VersioningSchemeClass,
     'DataHubViewDefinition': DataHubViewDefinitionClass,
     'DataHubViewInfo': DataHubViewInfoClass,
@@ -39345,6 +40072,7 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     ExecutionRequestKeyClass,
     DataHubPersonaKeyClass,
     DataHubIngestionSourceKeyClass,
+    VersionSnapshotPolicyKeyClass,
     DatasetKeyClass,
     DomainKeyClass,
     DataPlatformInstanceKeyClass,
@@ -39480,9 +40208,11 @@ ASPECT_CLASSES: List[Type[_Aspect]] = [
     EditableERModelRelationshipPropertiesClass,
     SystemMetadataClass,
     VersionSetPropertiesClass,
+    VersionSnapshotPolicyInfoClass,
     DataPlatformInstanceClass,
     OwnershipClass,
     DisplayPropertiesClass,
+    SnapshotPropertiesClass,
     OperationClass,
     InputFieldsClass,
     GlobalTagsClass,
@@ -39635,6 +40365,7 @@ class AspectBag(TypedDict, total=False):
     dataHubExecutionRequestKey: ExecutionRequestKeyClass
     dataHubPersonaKey: DataHubPersonaKeyClass
     dataHubIngestionSourceKey: DataHubIngestionSourceKeyClass
+    versionSnapshotPolicyKey: VersionSnapshotPolicyKeyClass
     datasetKey: DatasetKeyClass
     domainKey: DomainKeyClass
     dataPlatformInstanceKey: DataPlatformInstanceKeyClass
@@ -39770,9 +40501,11 @@ class AspectBag(TypedDict, total=False):
     editableERModelRelationshipProperties: EditableERModelRelationshipPropertiesClass
     systemMetadata: SystemMetadataClass
     versionSetProperties: VersionSetPropertiesClass
+    versionSnapshotPolicyInfo: VersionSnapshotPolicyInfoClass
     dataPlatformInstance: DataPlatformInstanceClass
     ownership: OwnershipClass
     displayProperties: DisplayPropertiesClass
+    snapshotProperties: SnapshotPropertiesClass
     operation: OperationClass
     inputFields: InputFieldsClass
     globalTags: GlobalTagsClass
@@ -39886,6 +40619,7 @@ KEY_ASPECTS: Dict[str, Type[_Aspect]] = {
     'dataHubExecutionRequest': ExecutionRequestKeyClass,
     'dataHubPersona': DataHubPersonaKeyClass,
     'dataHubIngestionSource': DataHubIngestionSourceKeyClass,
+    'versionSnapshotPolicy': VersionSnapshotPolicyKeyClass,
     'dataset': DatasetKeyClass,
     'domain': DomainKeyClass,
     'dataPlatformInstance': DataPlatformInstanceKeyClass,
@@ -39965,6 +40699,7 @@ ENTITY_TYPE_NAMES: List[str] = [
     'dataHubExecutionRequest',
     'dataHubPersona',
     'dataHubIngestionSource',
+    'versionSnapshotPolicy',
     'dataset',
     'domain',
     'dataPlatformInstance',
@@ -40048,11 +40783,12 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'dataHubExecutionRequest': ['dataHubExecutionRequestInput', 'dataHubExecutionRequestSignal', 'dataHubExecutionRequestResult'],
     'dataHubPersona': ['dataHubPersonaInfo'],
     'dataHubIngestionSource': ['dataHubIngestionSourceInfo', 'dataHubIngestionSourceRunEvent', 'dataHubIngestionSourceRunSummary', 'ownership'],
+    'versionSnapshotPolicy': ['versionSnapshotPolicyInfo'],
     'dataset': ['viewProperties', 'semanticModelProperties', 'subTypes', 'datasetProfile', 'datasetUsageStatistics', 'usageFeatures', 'storageFeatures', 'operation', 'domains', 'dataProducts', 'applications', 'schemaMetadata', 'status', 'container', 'deprecation', 'testResults', 'siblings', 'embed', 'incidentsSummary', 'datasetProperties', 'editableDatasetProperties', 'datasetDeprecation', 'datasetUpstreamLineage', 'upstreamLineage', 'upstreamMetrics', 'institutionalMemory', 'ownership', 'editableSchemaMetadata', 'editablePrimaryKeys', 'globalTags', 'glossaryTerms', 'browsePaths', 'dataPlatformInstance', 'browsePathsV2', 'access', 'structuredProperties', 'forms', 'partitionsSummary', 'versionProperties', 'icebergCatalogInfo', 'logicalParent', 'assetSettings', 'documentation', 'aliases', 'aiContext'],
     'domain': ['domainProperties', 'institutionalMemory', 'ownership', 'deprecation', 'structuredProperties', 'forms', 'testResults', 'displayProperties', 'assetSettings'],
     'dataPlatformInstance': ['dataPlatformInstanceProperties', 'ownership', 'globalTags', 'institutionalMemory', 'deprecation', 'status', 'icebergWarehouseInfo'],
     'corpGroup': ['corpGroupInfo', 'corpGroupEditableInfo', 'globalTags', 'ownership', 'status', 'origin', 'roleMembership', 'structuredProperties', 'forms', 'testResults', 'subTypes'],
-    'schemaField': ['schemafieldInfo', 'structuredProperties', 'forms', 'businessAttributes', 'status', 'schemaFieldAliases', 'documentation', 'testResults', 'incidentsSummary', 'deprecation', 'subTypes', 'logicalParent', 'globalTags', 'glossaryTerms', 'semanticFieldAnnotation', 'aiContext', 'ownership', 'domains'],
+    'schemaField': ['schemafieldInfo', 'structuredProperties', 'forms', 'businessAttributes', 'status', 'schemaFieldAliases', 'documentation', 'testResults', 'incidentsSummary', 'deprecation', 'subTypes', 'logicalParent', 'globalTags', 'glossaryTerms', 'semanticFieldAnnotation', 'aiContext', 'ownership', 'domains', 'snapshotProperties'],
     'dataHubPageModule': ['dataHubPageModuleProperties'],
     'globalSettings': ['globalSettingsInfo'],
     'dataHubOpenAPISchema': ['systemMetadata'],
@@ -40084,7 +40820,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'mlModelDeployment': ['mlModelDeploymentProperties', 'ownership', 'status', 'deprecation', 'globalTags', 'dataPlatformInstance', 'testResults', 'container'],
     'document': ['documentInfo', 'okfProperties', 'documentSettings', 'status', 'ownership', 'domains', 'dataProducts', 'structuredProperties', 'subTypes', 'dataPlatformInstance', 'browsePathsV2', 'globalTags', 'glossaryTerms', 'semanticContent', 'semanticText', 'institutionalMemory', 'documentation', 'documentUsageStatistics'],
     'erModelRelationship': ['erModelRelationshipProperties', 'editableERModelRelationshipProperties', 'institutionalMemory', 'ownership', 'status', 'globalTags', 'glossaryTerms'],
-    'assertion': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties'],
+    'assertion': ['assertionInfo', 'assertionNote', 'dataPlatformInstance', 'assertionRunEvent', 'assertionRunSummary', 'assertionActions', 'status', 'globalTags', 'ownership', 'structuredProperties', 'versionProperties'],
     'dataHubStepState': ['dataHubStepStateProperties'],
     'dataPlatform': ['dataPlatformInfo'],
     'dataHubUpgrade': ['dataHubUpgradeRequest', 'dataHubUpgradeResult'],
@@ -40111,7 +40847,7 @@ ENTITY_TYPE_TO_ASPECT_NAMES: Dict[str, List[str]] = {
     'relationshipType': ['relationshipTypeInfo', 'institutionalMemory', 'status'],
     'businessAttribute': ['businessAttributeInfo', 'status', 'ownership', 'institutionalMemory'],
     'entityType': ['entityTypeInfo', 'institutionalMemory', 'status'],
-    'dataProduct': ['ownership', 'glossaryTerms', 'globalTags', 'domains', 'applications', 'dataProductProperties', 'institutionalMemory', 'deprecation', 'status', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'assetSettings'],
+    'dataProduct': ['ownership', 'glossaryTerms', 'globalTags', 'domains', 'applications', 'dataProductProperties', 'institutionalMemory', 'deprecation', 'status', 'structuredProperties', 'forms', 'testResults', 'subTypes', 'assetSettings', 'access', 'versionProperties'],
     'platformResource': ['dataPlatformInstance', 'platformResourceInfo', 'status'],
     'structuredProperty': ['propertyDefinition', 'structuredPropertySettings', 'institutionalMemory', 'status'],
     'service': ['serviceProperties', 'mcpServerProperties', 'serviceDefinition', 'incidentsSummary', 'subTypes', 'ownership', 'status', 'globalTags', 'semanticContent', 'dataPlatformInstance', 'dataProducts']
@@ -40125,6 +40861,7 @@ EntityTypeName = Literal[
     'dataHubExecutionRequest',
     'dataHubPersona',
     'dataHubIngestionSource',
+    'versionSnapshotPolicy',
     'dataset',
     'domain',
     'dataPlatformInstance',
@@ -40193,5 +40930,4 @@ EntityTypeName = Literal[
     'structuredProperty',
     'service'
 ]
-
 # fmt: on

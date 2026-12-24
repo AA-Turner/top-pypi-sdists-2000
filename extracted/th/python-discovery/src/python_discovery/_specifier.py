@@ -259,7 +259,7 @@ class SimpleVersion:
         :raises ValueError: if *version_str* is not a valid version.
         """
         stripped = version_str.strip()
-        if not (match := _VERSION_RE.match(stripped)):
+        if not (match := _VERSION_RE.match(stripped.lower())):
             msg = f"Invalid version: {version_str}"
             raise ValueError(msg)
         major = int(match["major"])
@@ -300,6 +300,8 @@ class SimpleVersion:
         return (self.pre_num or 0) < (other.pre_num or 0)
 
     def __le__(self, other: object) -> bool:
+        if not isinstance(other, SimpleVersion):
+            return NotImplemented
         return self == other or self < other
 
     def __gt__(self, other: object) -> bool:
@@ -308,6 +310,8 @@ class SimpleVersion:
         return not self <= other
 
     def __ge__(self, other: object) -> bool:
+        if not isinstance(other, SimpleVersion):
+            return NotImplemented
         return not self < other
 
     def __str__(self) -> str:
