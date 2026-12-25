@@ -22,7 +22,7 @@ candidate ordering (``find_matches``) live on :class:`PurePythonProvider`
 
 Critical constraint (enforced by Phase 1's pre-commit grep gate):
 **this module must not import from patched-pip's internal package.**
-The vendored ``pipenv.vendor.packaging`` is permitted and supplies
+The vendored ``pipenv.patched.pip._vendor.packaging`` is permitted and supplies
 :class:`SpecifierSet` and :class:`Marker`.
 
 See ``docs/dev/initiative-g-phase3-design.md`` §5.1 for the design
@@ -32,12 +32,12 @@ matrix.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pipenv.vendor.packaging.markers import Marker
-from pipenv.vendor.packaging.specifiers import SpecifierSet
-from pipenv.vendor.packaging.utils import canonicalize_name
+from pipenv.patched.pip._vendor.packaging.markers import Marker
+from pipenv.patched.pip._vendor.packaging.specifiers import SpecifierSet
+from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 
 __all__ = ["Requirement"]
 
@@ -66,7 +66,7 @@ class Requirement:
         it runs ``canonicalize_name`` for you.  Direct construction
         assumes the caller already canonicalised.
     specifier:
-        :class:`SpecifierSet` from ``pipenv.vendor.packaging``.  An
+        :class:`SpecifierSet` from ``pipenv.patched.pip._vendor.packaging``.  An
         empty :class:`SpecifierSet` (``SpecifierSet("")``) means "any
         version is acceptable" — this is what a Pipfile ``"*"`` entry
         flattens to.
@@ -77,7 +77,7 @@ class Requirement:
         distinct graph nodes.  Frozenset (not list/tuple) so the
         dataclass-derived ``__hash__`` is order-independent.
     marker:
-        Optional :class:`Marker` from ``pipenv.vendor.packaging``.
+        Optional :class:`Marker` from ``pipenv.patched.pip._vendor.packaging``.
         ``None`` means "always applies".  Evaluation against the
         target environment happens in :meth:`PurePythonProvider.is_satisfied_by`
         (T6) and dependency-filtering inside
@@ -118,7 +118,7 @@ class Requirement:
     Hashability
     -----------
     :class:`SpecifierSet` and :class:`Marker` are both hashable in
-    ``pipenv.vendor.packaging`` (specifiers.py:842, markers.py:329) —
+    ``pipenv.patched.pip._vendor.packaging`` (specifiers.py:842, markers.py:329) —
     the dataclass-derived ``__hash__`` from ``frozen=True`` therefore
     works out of the box for every field on the class, including the
     new :attr:`introducing_marker` slot (also a :class:`Marker | None`).
@@ -139,6 +139,14 @@ class Requirement:
     # because top-level Pipfile entries never carry an introducing
     # marker.
     introducing_marker: Marker | None = None
+
+    # Backtracking reuses this frozen requirement in many match queries.
+    # Keep explicit prerelease policy separate from the specifier text.
+    match_key: tuple[str, bool | None] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        key = (str(self.specifier), self.specifier.prereleases)
+        object.__setattr__(self, "match_key", key)
 
     @classmethod
     def from_pipfile_entry(
@@ -162,7 +170,7 @@ class Requirement:
           :class:`SpecifierSet`.
 
         ``name`` is canonicalised via
-        :func:`pipenv.vendor.packaging.utils.canonicalize_name` —
+        :func:`pipenv.patched.pip._vendor.packaging.utils.canonicalize_name` —
         ``"Django_Rest"`` → ``"django-rest"`` — so callers don't have
         to pre-normalise.
 

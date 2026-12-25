@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import os
 import sys
 from collections import defaultdict
@@ -120,6 +121,37 @@ class DjangoContext:
             if isinstance(field, ForeignObjectRel):
                 yield field
 
+    def iter_related_models(self, model_cls: type[Model]) -> Iterator[tuple[str, type[Model]]]:
+        """Yield the field name and related model of each forward and reverse relation of `model_cls`.
+
+        The plugin's `get_additional_deps` and `model_relations_by_module` share it,
+        so a new dependency always changes the cache key.
+        """
+        relations: Iterable[RelatedField | ForeignObjectRel] = itertools.chain(
+            # forward relations
+            self.get_model_related_fields(model_cls),
+            # reverse relations - `related_objects` is private API (according to docstring)
+            model_cls._meta.related_objects,
+        )
+        for field in relations:
+            try:
+                related_model_cls = self.get_field_related_model_cls(field)
+            except UnregisteredModelError:
+                continue
+            yield field.name, related_model_cls
+
+    @cached_property
+    def model_relations_by_module(self) -> dict[str, list[list[str]]]:
+        """Each model module's relations as [model, field name, related model], sorted so the cache key is stable."""
+        return {
+            module: sorted(
+                [model_name, field_name, helpers.get_class_fullname(related_model_cls)]
+                for model_name, model_cls in model_classes.items()
+                for field_name, related_model_cls in self.iter_related_models(model_cls)
+            )
+            for module, model_classes in self.model_modules.items()
+        }
+
     def get_field_lookup_exact_type(self, api: TypeChecker, field: _AnyField, context: Context) -> MypyType:
         if isinstance(field, RelatedField | ForeignObjectRel):
             related_model_cls = self.get_field_related_model_cls(field)
@@ -148,8 +180,15 @@ class DjangoContext:
             rel_field = related_model_cls._meta.get_field(to_field_name)
             if not isinstance(rel_field, Field):
                 return None  # Not supported
-            return rel_field
-        return self.get_primary_key_field(related_model_cls)
+        else:
+            rel_field = self.get_primary_key_field(related_model_cls)
+        if isinstance(rel_field, ForeignKey):
+            # A relation stores the value of its own target field, Django's `ForeignKey` delegates to `target_field`
+            try:
+                return self.get_related_target_field(self.get_field_related_model_cls(rel_field), rel_field)
+            except UnregisteredModelError:
+                return None
+        return rel_field
 
     def get_primary_key_field(self, model_cls: type[Model]) -> Field:
         for field in model_cls._meta.get_fields():
@@ -225,6 +264,18 @@ class DjangoContext:
         app_label, _, model_name = label.partition(".")
         return self._model_class_fullnames_by_label_lower.get(f"{app_label}.{model_name.lower()}")
 
+    def get_model_class_by_bare_name(self, name: str, *, app_label: str | None) -> type[Model] | None:
+        """
+        Resolve a model name without an app label, as Django does for the model that declares the field:
+        https://github.com/django/django/blob/6.1.3/django/db/models/fields/related.py#L71-L72
+        """
+        if app_label is None:
+            return None
+        try:
+            return self.apps_registry.get_model(app_label, name)
+        except LookupError:
+            return None
+
     def get_field_related_model_cls(self, field: RelatedField | ForeignObjectRel) -> type[Model]:
         if isinstance(field, RelatedField):
             related_model_cls = field.remote_field.model
@@ -239,9 +290,10 @@ class DjangoContext:
                 # same model
                 related_model_cls = field.model
             elif "." not in related_model_cls:
-                # same file model
-                related_model_fullname = f"{field.model.__module__}.{related_model_cls}"
-                related_model_cls = self.get_model_class_by_fullname(related_model_fullname)
+                # Only an abstract model keeps a bare name: Django resolves it in the app of each concrete subclass
+                related_model_cls = self.get_model_class_by_bare_name(
+                    related_model_cls, app_label=field.model._meta.app_label
+                )
                 if related_model_cls is None:
                     raise UnregisteredModelError
             else:

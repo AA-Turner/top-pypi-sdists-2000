@@ -14,11 +14,13 @@ import click
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from PIL import UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import PlainTextResponse, Response
 
 from .. import __version__
 from ..bg import remove
+from ..image_formats import HEIF_MISSING_MESSAGE
 from ..session_factory import new_session
 from ..sessions import sessions_names, sessions_names_no_credentials
 from ..sessions.base import BaseSession
@@ -46,6 +48,15 @@ def _fix_bare_socks_proxy_scheme() -> None:
         value = os.environ.get(name)
         if value and value.startswith("socks://"):
             os.environ[name] = "socks5://" + value[len("socks://") :]
+
+
+def _server_url(host: str, port: int) -> str:
+    """Return the address at which a browser on this computer reaches the server."""
+    if host in ("0.0.0.0", "::"):  # listens on every address
+        host = "localhost"
+    elif ":" in host:
+        host = f"[{host}]"
+    return f"http://{host}:{port}"
 
 
 def _unwrap_ipv6(
@@ -335,7 +346,7 @@ class _SessionCache:
     "-t",
     "--threads",
     default=None,
-    type=int,
+    type=click.IntRange(min=1),
     show_default=True,
     help="number of worker threads",
 )
@@ -377,6 +388,7 @@ def s_command(
     If the number of worker threads is specified, it sets the thread limiter accordingly.
     """
     sessions = _SessionCache(max_sessions)
+    url = _server_url(host, port)
 
     # Cloud models fall back to the API key in this server's environment, so
     # serving them by default would let anyone reaching the port spend it.
@@ -545,8 +557,8 @@ def s_command(
         session = sessions.get(commons.model, session_kwargs)
         kwargs = {**session_kwargs, **predict_kwargs}
 
-        return Response(
-            remove(
+        try:
+            cutout = remove(
                 content,
                 session=session,
                 alpha_matting=commons.a,
@@ -559,22 +571,29 @@ def s_command(
                 vitmatte=commons.vm,
                 bgcolor=commons.bgc,
                 **kwargs,
-            ),
-            media_type="image/png",
-        )
+            )
+        except UnidentifiedImageError as e:
+            # Pillow's own message only names a temporary buffer.
+            detail = str(e)
+            if detail != HEIF_MISSING_MESSAGE:
+                detail = "The file is not an image or its format is not supported."
+            raise HTTPException(status_code=400, detail=detail)
+
+        return Response(cutout, media_type="image/png")
 
     @app.on_event("startup")
     def startup():
-        try:
-            webbrowser.open(f"http://localhost:{port}")
-        except Exception:
-            pass
+        # Without the UI there is no page at / to show.
+        if not no_ui:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
 
         if threads is not None:
-            from anyio import CapacityLimiter
-            from anyio.lowlevel import RunVar
+            from anyio.to_thread import current_default_thread_limiter
 
-            RunVar("_default_thread_limiter").set(CapacityLimiter(threads))
+            current_default_thread_limiter().total_tokens = threads
 
     def _resolve_public_ips(host: str) -> list[str]:
         """Resolve a hostname to IPs, rejecting the request if any resolved
@@ -749,7 +768,9 @@ def s_command(
         interface = gr.Interface(
             inference,
             [
-                gr.components.Image(type="pil", label="Input"),
+                # Gradio converts uploads to RGB by default, which drops transparency
+                # and turns 16-bit grayscale white. remove() handles every mode.
+                gr.components.Image(type="pil", image_mode=None, label="Input"),
                 gr.components.Dropdown(model_names, value="bria-rmbg", label="Models"),
                 gr.components.Checkbox(value=True, label="Alpha matting"),
                 gr.components.Slider(
@@ -775,13 +796,9 @@ def s_command(
         app = gr.mount_gradio_app(app, interface, path="/")
         return app
 
-    print(
-        f"To access the API documentation, go to http://{'localhost' if host == '0.0.0.0' else host}:{port}/api"
-    )
+    print(f"To access the API documentation, go to {url}/api")
     if not no_ui:
-        print(
-            f"To access the UI, go to http://{'localhost' if host == '0.0.0.0' else host}:{port}"
-        )
+        print(f"To access the UI, go to {url}")
 
     uvicorn.run(
         app if no_ui else gr_app(app), host=host, port=port, log_level=log_level

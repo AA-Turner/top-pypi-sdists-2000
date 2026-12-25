@@ -295,10 +295,11 @@ class ExpressionDescriptor:
         """
 
         def get_description_format(s: str) -> str:
-            if s == "0":
-                return ""
-
             try:
+                if self._field_format_is_singular(s):
+                    # a catalog without the singular keeps the plural message
+                    return self.translate("at {0} seconds past the minute [singular]") or self.translate("at {0} seconds past the minute")
+
                 if int(s) < 20:
                     return self.translate("at {0} seconds past the minute")
 
@@ -324,16 +325,22 @@ class ExpressionDescriptor:
 
         """
         seconds_expression = self._expression_parts[0]
+        minute_expression = self._expression_parts[1]
         hour_expression = self._expression_parts[2]
         # A range of hours (9-17), also as a list item (9-11,13-17), reads as a whole time window,
         # so minute 0 is kept. A stepped range (9-17/2) already reads "every 2 hours".
         is_hour_range = any("-" in item and "/" not in item for item in hour_expression.split(","))
 
         def get_description_format(s: str) -> str:
-            if s == "0" and seconds_expression == "" and not is_hour_range:
+            # Only a lone minute 0 is left out: a list item such as 0/15 needs the 0 after "starting"
+            if minute_expression == "0" and seconds_expression == "" and not is_hour_range:
                 return ""
 
             try:
+                if self._field_format_is_singular(s):
+                    # a catalog without the singular keeps the plural message
+                    return self.translate("at {0} minutes past the hour [singular]") or self.translate("at {0} minutes past the hour")
+
                 if int(s) < 20:
                     return self.translate("at {0} minutes past the hour")
 
@@ -342,7 +349,7 @@ class ExpressionDescriptor:
                 return self.translate("at {0} minutes past the hour")
 
         return self.get_segment_description(
-            self._expression_parts[1],
+            minute_expression,
             self.translate("every minute"),
             lambda s: s,
             lambda s: self.translate("every {0} minutes").format(s),
@@ -918,8 +925,7 @@ class ExpressionDescriptor:
             ) + description_content
 
         description_format = get_description_format(expression)
-        first_other = ExpressionDescriptor._leading_steps_end(segments)
-        last_other = next((i for i in range(len(segments) - 1, 0, -1) if not segments[i].startswith("*/")), 0)
+        first_other, last_other = ExpressionDescriptor._field_format_bounds(segments)
         wrapped_length = item_starts[last_other + 1]
         if first_other == 0:
             return description_format.format(
@@ -941,6 +947,24 @@ class ExpressionDescriptor:
         are wrapped in the field format with it, as in lists that start with a value.
         """
         return next((i for i, segment in enumerate(segments) if "/" not in segment), 0)
+
+    @staticmethod
+    def _field_format_bounds(segments: list[str]) -> tuple[int, int]:
+        """Returns the first and last list items that the field format is applied to, see _wrap_list_description"""
+        first = ExpressionDescriptor._leading_steps_end(segments)
+        last = next((i for i in range(len(segments) - 1, 0, -1) if not segments[i].startswith("*/")), 0)
+        return first, last
+
+    @staticmethod
+    def _field_format_is_singular(expression: str) -> bool:
+        """Check whether the field format applies to just the value 1, as in "*/5,1"."""
+        if "," in expression:
+            segments = expression.split(",")
+            first, last = ExpressionDescriptor._field_format_bounds(segments)
+            if first != last:
+                return False
+            expression = segments[first]
+        return expression.isdecimal() and int(expression) == 1
 
     def _after_step_format(self, expression: str, message: str, default: str) -> str:
         """Returns the translated message for the items after a leading 1-5/2 or 2/3 step, else default.

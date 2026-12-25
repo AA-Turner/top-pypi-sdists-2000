@@ -423,7 +423,7 @@ commands = [[
 
 [project]
 name = "scipy-stubs"
-version = "1.18.1.2"
+version = "1.18.1.3"
 description = "The official type stubs for SciPy"
 readme = "README.md"
 license = "BSD-3-Clause"

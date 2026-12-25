@@ -13,9 +13,7 @@ from pipenv.patched.pip._internal.resolution.resolvelib.requirements import (
 )
 from pipenv.patched.pip._vendor.packaging.markers import Marker
 from pipenv.patched.pip._vendor.packaging.requirements import Requirement
-from pipenv.patched.pip._vendor.packaging.specifiers import (
-    SpecifierSet as PipSpecifierSet,
-)
+from pipenv.patched.pip._vendor.packaging.specifiers import SpecifierSet
 from pipenv.patched.pip._vendor.packaging.version import Version as PipVersion
 from pipenv.utils.dependencies import (
     HackedPythonVersion,
@@ -31,7 +29,6 @@ from pipenv.utils.dependencies import (
     requirement_from_lockfile,
     translate_markers,
 )
-from pipenv.vendor.packaging.specifiers import SpecifierSet
 
 # T_F.3 Wave B1: the three former ``test_entry_get_cleaned_dict_*`` cases
 # pinned the legacy ``Entry`` dataclass at ``pipenv/resolver/main.py``.
@@ -69,13 +66,13 @@ def test_file_path_from_pipfile_with_extras_uses_pep_508_form_for_urls():
     bug already fixed for dependency_as_pip_install_line() in
     de2fbe696 (the locked/normal install path).
     """
-    file_url = "file:///abs/path/to/plette-0.2.2-py2.py3-none-any.whl"
+    file_url = "file:///abs/path/to/examplepkg-1.0-py3-none-any.whl"
 
     req_str = file_path_from_pipfile(
-        file_url, {"extras": ["validation"]}, name="plette"
+        file_url, {"extras": ["validation"]}, name="examplepkg"
     )
 
-    assert req_str == f"plette[validation] @ {file_url}"
+    assert req_str == f"examplepkg[validation] @ {file_url}"
 
 
 def test_file_path_from_pipfile_with_extras_appends_bracket_for_bare_paths():
@@ -420,7 +417,7 @@ class TestCandidateEvaluatorPrereleases:
             project_name="test-package",
             target_python=None,
             release_control=release_control,
-            specifier=PipSpecifierSet(specifier),
+            specifier=SpecifierSet(specifier),
         )
 
     def test_prerelease_only_package_allowed(self):
@@ -546,7 +543,7 @@ class TestCandidateEvaluatorPrereleases:
         evaluator = CandidateEvaluator.create(
             project_name="test-package",
             release_control=ReleaseControl(only_final={":all:"}),
-            specifier=PipSpecifierSet("~=2.11"),
+            specifier=SpecifierSet("~=2.11"),
         )
 
         assert evaluator.get_applicable_candidates(candidates) == []
@@ -556,7 +553,7 @@ class TestCandidateEvaluatorPrereleases:
         install_requirement.link = None
         install_requirement.extras = set()
         install_requirement.req.name = "test-package"
-        install_requirement.req.specifier = PipSpecifierSet("~=2.11")
+        install_requirement.req.specifier = SpecifierSet("~=2.11")
         requirement = SpecifierRequirement(install_requirement)
         candidate = MagicMock()
         candidate.name = requirement.name
@@ -719,6 +716,16 @@ class TestConfigSettingsPipArgs:
             ],
             ["--no-build-isolation"],
         )
+
+    def test_single_pip_arg_stays_one_argument(self):
+        from pipenv.routines.install import _pip_args_for_dependency
+
+        dependency = MagicMock()
+        dependency.name = "demo"
+        arg = "--config-settings=message=hello world"
+        lockfile = {"demo": {"pip_args": arg}}
+
+        assert _pip_args_for_dependency(dependency, lockfile) == (arg,)
 
     def test_package_args_match_normalized_lockfile_name(self):
         from pipenv.routines.install import _pip_args_for_dependency
@@ -921,10 +928,6 @@ class TestDependencyAsPipInstallLineEditable:
         "dep, expected",
         [
             (
-                {"git": "file:///repo#egg=pkg", "ref": "v1"},
-                "-e git+file:///repo@v1#egg=pkg",
-            ),
-            (
                 {"git": "file:///repo#egg=pkg", "ref": "v1", "editable": True},
                 "-e git+file:///repo@v1#egg=pkg",
             ),
@@ -949,11 +952,30 @@ class TestDependencyAsPipInstallLineEditable:
         """
         from pipenv.patched.pip._internal.req.constructors import parse_editable
 
-        result = self._call("pkg", dep)
+        result = self._call("pkg", {**dep, "editable": True})
         assert result == expected
         name, url, _ = parse_editable(result[len("-e ") :])
         assert name == "pkg"
         assert url.startswith("git+file:///repo")
+
+    @pytest.mark.parametrize("editable", [None, False, True])
+    def test_local_git_editability(self, editable):
+        from pipenv.utils.dependencies import (
+            requirement_from_lockfile,
+            requirement_from_pipfile,
+        )
+
+        dep = {"git": "file:///repo", "ref": "v1", "subdirectory": "src"}
+        if editable is not None:
+            dep["editable"] = editable
+        expected = (
+            "-e git+file:///repo@v1#egg=pkg&subdirectory=src"
+            if editable
+            else "pkg @ git+file:///repo@v1#subdirectory=src"
+        )
+        assert self._call("pkg", dep) == expected
+        assert requirement_from_pipfile("pkg", dep) == expected
+        assert requirement_from_lockfile("pkg", dep) == expected
 
 
 class TestRequirementFromLockfileEditable:
@@ -1652,6 +1674,11 @@ def test_prepare_constraint_file_quotes_editable_path_with_space(tmp_path):
     assert "six==1.16.0" in lines
 
 
+def _raise_in_python_version(path):
+    with HackedPythonVersion(path):
+        raise ValueError("boom")
+
+
 class TestHackedPythonVersion:
     """PIP_PYTHON_PATH must be scoped to the ``with`` block."""
 
@@ -1670,15 +1697,13 @@ class TestHackedPythonVersion:
     def test_exception_inside_with_restores_prior_value(self, monkeypatch):
         monkeypatch.setenv("PIP_PYTHON_PATH", "/prior/python")
         with pytest.raises(ValueError, match="boom"):
-            with HackedPythonVersion("/new/python"):
-                raise ValueError("boom")
+            _raise_in_python_version("/new/python")
         assert os.environ["PIP_PYTHON_PATH"] == "/prior/python"
 
     def test_exception_inside_with_unsets_var_when_unset_on_entry(self, monkeypatch):
         monkeypatch.delenv("PIP_PYTHON_PATH", raising=False)
         with pytest.raises(ValueError, match="boom"):
-            with HackedPythonVersion("/new/python"):
-                raise ValueError("boom")
+            _raise_in_python_version("/new/python")
         assert "PIP_PYTHON_PATH" not in os.environ
 
     def test_falsy_python_path_is_noop_and_preserves_existing_var(self, monkeypatch):
@@ -1696,8 +1721,7 @@ class TestHackedPythonVersion:
     def test_falsy_python_path_exit_is_noop_even_with_exception(self, monkeypatch):
         monkeypatch.setenv("PIP_PYTHON_PATH", "/existing/python")
         with pytest.raises(ValueError, match="boom"):
-            with HackedPythonVersion(None):
-                raise ValueError("boom")
+            _raise_in_python_version(None)
         assert os.environ["PIP_PYTHON_PATH"] == "/existing/python"
 
     def test_restore_same_value_case(self, monkeypatch):

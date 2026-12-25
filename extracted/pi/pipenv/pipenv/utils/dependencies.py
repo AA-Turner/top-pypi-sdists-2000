@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ast
 import configparser
 import os
@@ -8,7 +10,7 @@ import tomllib
 import zipfile
 from contextlib import contextmanager
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import (
     TYPE_CHECKING,
@@ -24,7 +26,7 @@ from typing import (
 )
 from urllib.parse import unquote, urlparse, urlsplit, urlunparse, urlunsplit
 
-from pipenv.exceptions import PipenvUsageError
+from pipenv.exceptions import PipenvUsageError, RequirementsIndexError
 
 # Lazy: ``pipenv.patched.pip._internal.commands.install.InstallCommand``
 # pulls in ~79 ms of pip-internal command/network/cli machinery on
@@ -35,7 +37,6 @@ from pipenv.exceptions import PipenvUsageError
 # function-scope-only and lazy-imported inside their callers so
 # ``import pipenv.utils.dependencies`` does not force the heavy
 # pip-internal chain.
-from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 from pipenv.patched.pip._vendor.distlib.util import COMPARE_OP
 from pipenv.patched.pip._vendor.packaging.markers import (
     InvalidMarker,
@@ -51,6 +52,7 @@ from pipenv.patched.pip._vendor.packaging.version import parse
 if TYPE_CHECKING:
     from pipenv.patched.pip._internal.commands.install import InstallCommand
     from pipenv.patched.pip._internal.models.link import Link
+    from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 from pipenv.utils import err
 from pipenv.utils.fileutils import (
     create_tracked_tempdir,
@@ -70,10 +72,9 @@ from .constants import (
     VCS_LIST,
     VCS_SCHEMES,
 )
-from .indexes import parse_indexes, prepare_pip_source_args
+from .indexes import is_trusted_host, parse_indexes, prepare_pip_source_args
 from .internet import get_host_and_port, is_pypi_url, is_valid_url
 from .markers import PipenvMarkers
-from .pip import get_trusted_hosts
 
 
 def get_version(pipfile_entry):
@@ -480,11 +481,20 @@ def extract_vcs_url(vcs_url):
 
 
 @overload
-def add_ssh_scheme_to_git_uri(uri: str) -> str: ...
+def add_ssh_scheme_to_git_uri(uri: str) -> str:
+    pass
+
+
 @overload
-def add_ssh_scheme_to_git_uri(uri: bytes) -> bytes: ...
+def add_ssh_scheme_to_git_uri(uri: bytes) -> bytes:
+    pass
+
+
 @overload
-def add_ssh_scheme_to_git_uri(uri: None) -> None: ...
+def add_ssh_scheme_to_git_uri(uri: None) -> None:
+    pass
+
+
 def add_ssh_scheme_to_git_uri(uri: str | bytes | None) -> str | bytes | None:
     """Clean VCS URIs from pip format, preserving ``None`` unchanged."""
     if uri is None:
@@ -526,7 +536,8 @@ def _file_url_to_relative_path(file_url, base_dir):
     machines.  See https://github.com/pypa/pipenv/issues/6119.
 
     Returns *file_url* unchanged when it is not a ``file://`` URL (e.g. an
-    already-relative path, an HTTP URL, or a VCS URL).
+    already-relative path, an HTTP URL, or a VCS URL), or when it has a
+    ``#subdirectory=``, which pip only accepts on a URL.
     """
     if not isinstance(file_url, str) or not file_url.startswith("file://"):
         return file_url
@@ -534,6 +545,8 @@ def _file_url_to_relative_path(file_url, base_dir):
 
     try:
         parsed = urlparse(file_url)
+        if "subdirectory=" in parsed.fragment:
+            return file_url
         local_path = url2pathname(parsed.path)
         rel = os.path.relpath(local_path, base_dir)
         # Normalise to forward slashes for cross-platform lockfile portability.
@@ -864,7 +877,7 @@ def dependency_as_pip_install_line(
         include_vcs = "" if f"{vcs}+" in dep[vcs] else f"{vcs}+"
         vcs_url = dep[vcs]
         # legacy format is the only format supported for editable installs https://github.com/pypa/pip/issues/9106
-        if is_editable_path(dep[vcs]) or "file://" in dep[vcs]:
+        if dep.get("editable") and ("file://" in vcs_url or is_editable_path(vcs_url)):
             # The ref belongs to the URL path, before any fragment the URL
             # already carries (``#egg=``); appended after it, it ends up in
             # the egg name and pip rejects the line with InvalidEggFragment.
@@ -888,7 +901,7 @@ def dependency_as_pip_install_line(
             git_req = _vcs_url_with_subdirectory(git_req, dep.get("subdirectory", ""))
             # Add markers for VCS dependencies (PEP 508 format supports this)
             if include_markers and dep.get("markers"):
-                git_req = f'{git_req}; {dep["markers"]}'
+                git_req = f'{git_req} ; {dep["markers"]}'
 
         line.append(git_req)
 
@@ -1049,29 +1062,55 @@ def parse_toml_file(content):
     return None
 
 
-def find_package_name_from_tarball(tarball_filepath):
+def _project_metadata_files(names, subdirectory=None):
+    """Return the archive members that can name the project to install.
+
+    Only files in the project root and metadata in an ``.egg-info`` or
+    ``.dist-info`` directory there, or in ``src``, count. Nested projects
+    (examples, tests) have names of their own. As for pip, the root is the
+    top-level folder when the archive holds just one, plus *subdirectory*.
+    """
+    paths = [(name, PurePosixPath(name).parts) for name in names]
+    top_levels = {parts[0] for _, parts in paths if parts}
+    root = tuple(top_levels) if len(top_levels) == 1 else ()
+    root += PurePosixPath(subdirectory or "").parts
+    result = []
+    for name, parts in paths:
+        if len(parts) <= len(root) or parts[: len(root)] != root:
+            continue
+        *parents, filename = parts[len(root) :]
+        if (not parents and filename in RELEVANT_PROJECT_FILES) or (
+            parents
+            and parents[:-1] in ([], ["src"])
+            and parents[-1].endswith((".egg-info", ".dist-info"))
+            and filename in ("METADATA", "PKG-INFO")
+        ):
+            result.append((len(parents), name))
+    # The root's own files first; metadata committed below it can be outdated.
+    return [name for _, name in sorted(result, key=lambda item: item[0])]
+
+
+def find_package_name_from_tarball(tarball_filepath, subdirectory=None):
     if tarball_filepath.startswith("file://") and os.name != "nt":
         tarball_filepath = tarball_filepath[7:]
     with tarfile.open(tarball_filepath, "r") as tar_ref:
-        for filename in tar_ref.getnames():
-            if filename.endswith(RELEVANT_PROJECT_FILES):
-                with tar_ref.extractfile(filename) as file:
-                    possible_name = find_package_name_from_filename(filename, file)
-                    if possible_name:
-                        return possible_name
+        for filename in _project_metadata_files(tar_ref.getnames(), subdirectory):
+            with tar_ref.extractfile(filename) as file:
+                possible_name = find_package_name_from_filename(filename, file)
+                if possible_name:
+                    return possible_name
     return None
 
 
-def find_package_name_from_zipfile(zip_filepath):
+def find_package_name_from_zipfile(zip_filepath, subdirectory=None):
     if zip_filepath.startswith("file://") and os.name != "nt":
         zip_filepath = zip_filepath[7:]
     with zipfile.ZipFile(zip_filepath, "r") as zip_ref:
-        for filename in zip_ref.namelist():
-            if filename.endswith(RELEVANT_PROJECT_FILES):
-                with zip_ref.open(filename) as file:
-                    possible_name = find_package_name_from_filename(file.name, file)
-                    if possible_name:
-                        return possible_name
+        for filename in _project_metadata_files(zip_ref.namelist(), subdirectory):
+            with zip_ref.open(filename) as file:
+                possible_name = find_package_name_from_filename(file.name, file)
+                if possible_name:
+                    return possible_name
     return None
 
 
@@ -1195,7 +1234,9 @@ def ensure_path_is_relative(file_path):
 def determine_path_specifier(package: InstallRequirement):
     if package.link:
         if package.link.scheme in ["http", "https"]:
-            return package.link.url_without_fragment
+            url = package.link.url_without_fragment
+            subdirectory = package.link.subdirectory_fragment
+            return f"{url}#subdirectory={subdirectory}" if subdirectory else url
         if package.link.scheme == "file":
             return ensure_path_is_relative(package.link.file_path)
     return None
@@ -1223,7 +1264,7 @@ def generate_temp_dir_path():
     return temp_dir
 
 
-def get_pip_command() -> "InstallCommand":
+def get_pip_command() -> InstallCommand:
     """Get pip's InstallCommand for configuration management and defaults."""
     # Use pip's parser for pip.conf management and defaults.
     # General options (find_links, index_url, extra_index_url, trusted_host,
@@ -1281,11 +1322,15 @@ def determine_package_name(package: InstallRequirement):
                     verbosity=1,
                 )
                 if local_file.path.endswith(".whl") or local_file.path.endswith(".zip"):
-                    req_name = find_package_name_from_zipfile(local_file.path)
+                    req_name = find_package_name_from_zipfile(
+                        local_file.path, package.link.subdirectory_fragment
+                    )
                 elif local_file.path.endswith(".tar.gz") or local_file.path.endswith(
                     ".tar.bz2"
                 ):
-                    req_name = find_package_name_from_tarball(local_file.path)
+                    req_name = find_package_name_from_tarball(
+                        local_file.path, package.link.subdirectory_fragment
+                    )
                 else:
                     req_name = find_package_name_from_directory(local_file.path)
         except PermissionError:
@@ -1307,11 +1352,15 @@ def determine_package_name(package: InstallRequirement):
         if package.link.file_path.endswith(".whl") or package.link.file_path.endswith(
             ".zip"
         ):
-            req_name = find_package_name_from_zipfile(package.link.file_path)
+            req_name = find_package_name_from_zipfile(
+                package.link.file_path, package.link.subdirectory_fragment
+            )
         elif package.link.file_path.endswith(
             ".tar.gz"
         ) or package.link.file_path.endswith(".tar.bz2"):
-            req_name = find_package_name_from_tarball(package.link.file_path)
+            req_name = find_package_name_from_tarball(
+                package.link.file_path, package.link.subdirectory_fragment
+            )
         else:
             req_name = find_package_name_from_directory(package.link.file_path)
     if req_name:
@@ -1356,7 +1405,7 @@ def find_package_name_from_filename(filename, file):
     return None
 
 
-def create_link(link: str) -> "Link":
+def create_link(link: str) -> Link:
     from pipenv.patched.pip._internal.models.link import Link
 
     if not isinstance(link, str):
@@ -1481,6 +1530,7 @@ def expansive_install_req_from_line(
         install_req_from_editable,
         parse_req_from_line,
     )
+    from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 
     name = None
     name_extras = set()
@@ -1503,7 +1553,7 @@ def expansive_install_req_from_line(
             name_extras = {e.strip() for e in extras.split(",")} - {""}
             pip_line = pip_line_parts[1].strip()
     if pip_line.startswith("-e "):  # Editable requirements
-        target, marker = _split_editable_target_and_marker(pip_line[3:])
+        target, marker = split_target_and_marker(pip_line[3:])
         install_req = install_req_from_editable(target, line_source)
         if marker:
             install_req.markers = Marker(marker)
@@ -1520,7 +1570,7 @@ def expansive_install_req_from_line(
             if "; " in vcs_part:
                 vcs_url, markers_str = vcs_part.split("; ", 1)
                 vcs_markers = Marker(markers_str.strip())
-                vcs_part = vcs_url
+                vcs_part = vcs_url.rstrip()
             link = get_link_from_line(vcs_part)
             install_req = InstallRequirement(
                 None,
@@ -1534,6 +1584,11 @@ def expansive_install_req_from_line(
                 user_supplied=user_supplied,
             )
             return install_req, name
+    if pip_line.startswith("file:"):
+        # pip expects a space after the semicolon for URL markers.
+        target, marker = split_target_and_marker(pip_line)
+        if marker:
+            pip_line = f"{target} ; {marker}"
     if urlparse(pip_line).scheme in ("http", "https", "file") or any(
         pip_line.endswith(s) for s in INSTALLABLE_EXTENSIONS
     ):
@@ -1568,7 +1623,7 @@ def normalize_editable_path_for_pip(path_str):
     return path_str.replace(os.path.sep, "/")
 
 
-def _split_editable_target_and_marker(target):
+def split_target_and_marker(target):
     # The path and the marker's quoted values can both contain semicolons.
     for separator in re.finditer(";", target):
         marker = target[separator.end() :].strip()
@@ -1600,7 +1655,7 @@ def quote_editable_line_for_requirements_file(line):
     if target.startswith(("'", '"')):
         return line
 
-    target, marker = _split_editable_target_and_marker(target)
+    target, marker = split_target_and_marker(target)
     if re.search(r"""[\s'"\\]""", target):
         escaped = target.replace("\\", "\\\\").replace('"', '\\"')
         target = f'"{escaped}"'
@@ -1749,7 +1804,7 @@ def _validate_pipfile_entry(name: str, pipfile_dict: Dict[str, Any]) -> None:
     This catches common mistakes such as writing ``commit = "hash"`` instead
     of ``ref = "hash"`` for VCS dependencies.
     """
-    from pipenv.vendor.plette.models.packages import KNOWN_PACKAGE_KEYS
+    from pipenv.utils.pipfile_models import KNOWN_PACKAGE_KEYS
 
     unknown = set(pipfile_dict.keys()) - KNOWN_PACKAGE_KEYS
     if unknown:
@@ -2134,8 +2189,11 @@ def import_requirements(
     indexes = []
     primary_index = None
     trusted_hosts = []
-    for line in contents.split("\n"):
-        index, extra_index, trusted_host, _ = parse_indexes(line.strip(), strict=True)
+    for lineno, line in enumerate(contents.split("\n"), start=1):
+        try:
+            index, extra_index, trusted_host, _ = parse_indexes(line.strip(), strict=True)
+        except ValueError as exc:
+            raise RequirementsIndexError(f"{r}:{lineno}: {exc}") from exc
         if index:
             indexes = [index]
             primary_index = index
@@ -2230,27 +2288,11 @@ def import_requirements(
 
 
 def add_index_to_pipfile_with_trust_check(project, index, trusted_hosts=None):
-    # don't require HTTPS for trusted hosts (see: https://pip.pypa.io/en/stable/cli/pip/#cmdoption-trusted-host)
-    if trusted_hosts is None:
-        trusted_hosts = get_trusted_hosts()
-
-    host_and_port = get_host_and_port(index)
-    if host_and_port is None:
-        # file:// URLs have no host - there's no TLS to verify, so
-        # there's nothing to mark as a trusted plain-http host either.
-        require_valid_https = True
-    else:
-        require_valid_https = not any(
-            v in trusted_hosts
-            for v in (
-                host_and_port,
-                host_and_port.partition(":")[
-                    0
-                ],  # also check if hostname without port is in trusted_hosts
-            )
-        )
-    index_name = project.sources.add_index_to_pipfile(index, verify_ssl=require_valid_https)
-    return index_name
+    # Only persist explicit trust from the requirements being imported.
+    # Environment settings belong to the current install or resolver invocation.
+    return project.sources.add_index_to_pipfile(
+        index, verify_ssl=not is_trusted_host(index, trusted_hosts)
+    )
 
 
 def _location_with_extras(name, location, extras):
@@ -2298,11 +2340,7 @@ def requirement_from_lockfile(
             subdirectory = package_info.get("subdirectory", "")
             include_vcs = "" if f"{vcs}+" in vcs_url else f"{vcs}+"
             egg_fragment = "" if "#egg=" in vcs_url else f"#egg={package_name}"
-            if (
-                is_editable_path(vcs_url)
-                or "file://" in vcs_url
-                or package_info.get("editable", False)
-            ):
+            if package_info.get("editable"):
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
                 pip_line = f"-e {include_vcs}{vcs_url}{egg_fragment}"
@@ -2449,11 +2487,7 @@ def requirement_from_pipfile(package_name, package_spec, include_markers=True):
             export_url = vcs_url if vcs_url.startswith(prefix) else prefix + vcs_url
             egg_fragment = f"#egg={package_name}" if "#egg=" not in vcs_url else ""
 
-            if (
-                is_editable_path(vcs_url)
-                or "file://" in vcs_url
-                or package_spec.get("editable", False)
-            ):
+            if package_spec.get("editable"):
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
                 line = f"-e {export_url}{egg_fragment}"

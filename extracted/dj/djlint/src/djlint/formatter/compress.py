@@ -20,9 +20,9 @@ from djlint.helpers import (
     RE_FLAGS_IS,
     RE_FLAGS_ISX,
     child_of_unformatted_block,
-    compile_pattern,
     mask_raw_text_bodies,
 )
+from djlint.patterns import compile_pattern
 
 if TYPE_CHECKING:
     from typing import Final
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from djlint.settings import Config
 
 _TEMPLATE_COMMENT_BLOCK_PATTERN: Final = compile_pattern(
-    r"{%[ ]*comment\b(?:(?!%}).)*?%}(?:(?!djlint:(?:off|on)).)*?(?={%[ ]*endcomment[ ]*%})",
+    r"{%[-+]?[ ]*comment\b(?:(?!%}).)*?%}(?:(?!djlint:(?:off|on)).)*?(?={%[-+]?[ ]*endcomment[ ]*[-+]?%})",
     RE_FLAGS_ISX,
 )
 

@@ -14,6 +14,7 @@ from aiosmtplib import (
     SMTPDataError,
     SMTPHeloError,
     SMTPNotSupported,
+    SMTPResponse,
     SMTPResponseException,
     SMTPServerDisconnected,
     SMTPStatus,
@@ -408,7 +409,7 @@ async def test_rcpt_options_not_implemented(smtp_client: SMTP) -> None:
 
         with pytest.raises(SMTPResponseException) as err:
             await smtp_client.rcpt("test@example.com", options=["OPT=1"])
-            assert err.value.code == SMTPStatus.syntax_error
+        assert err.value.code == SMTPStatus.syntax_error
 
 
 @pytest.mark.smtpd_mocks(smtp_RCPT=mock_response_syntax_error)
@@ -480,11 +481,41 @@ async def test_data_error_when_disconnected() -> None:
         await client.data("HELLO WORLD")
 
 
+async def test_data_error_when_disconnected_during_ehlo(
+    smtp_client: SMTP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def ehlo_then_disconnect() -> None:
+        smtp_client.close()
+
+    async with smtp_client:
+        monkeypatch.setattr(
+            smtp_client, "_ehlo_or_helo_if_needed", ehlo_then_disconnect
+        )
+
+        with pytest.raises(SMTPServerDisconnected):
+            await smtp_client.data("HELLO WORLD")
+
+
 @pytest.mark.smtpd_mocks(smtp_NOOP=mock_response_gibberish)
 async def test_gibberish_raises_exception(smtp_client: SMTP) -> None:
     async with smtp_client:
         with pytest.raises(SMTPResponseException):
             await smtp_client.noop()
+
+
+@pytest.mark.smtpd_mocks(smtp_NOOP=mock_response_gibberish)
+async def test_gibberish_closes_connection(smtp_client: SMTP) -> None:
+    await smtp_client.connect()
+
+    with pytest.raises(SMTPResponseException):
+        await smtp_client.noop()
+
+    assert smtp_client.protocol is None
+    assert smtp_client.transport is None
+    assert not smtp_client.is_connected
+
+    with pytest.raises(SMTPServerDisconnected):
+        await smtp_client.noop()
 
 
 @pytest.mark.smtpd_mocks(smtp_NOOP=mock_response_bad_data)
@@ -570,6 +601,99 @@ async def test_sendmail_rejects_parameter_injection(
         assert received_messages == []
 
 
+@pytest.mark.parametrize("command", ("mail", "rcpt", "vrfy", "expn"))
+@pytest.mark.parametrize(
+    "option",
+    (
+        "ENVID=trusted AUTH=<attacker@example.com>",
+        "SMTPUTF8 XINJECTED=1",
+        "SIZE=1\tBODY=8BITMIME",
+        "SIZE=1\r\nRSET",
+        "SIZE=1\n",
+        " SIZE=1",
+        "",
+        "ENVID=tést",
+    ),
+    ids=(
+        "auth",
+        "smtputf8",
+        "tab",
+        "crlf",
+        "trailing_newline",
+        "leading_space",
+        "empty",
+        "non_ascii",
+    ),
+)
+async def test_command_rejects_option_injection(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    command: str,
+    option: str,
+) -> None:
+    async with smtp_client:
+        await smtp_client.ehlo()
+        received_commands.clear()
+
+        method = getattr(smtp_client, command)
+        with pytest.raises(ValueError):
+            await method("test@example.com", options=[option])
+
+        assert received_commands == []
+
+
+@pytest.mark.parametrize("options_name", ("mail_options", "rcpt_options"))
+@pytest.mark.parametrize(
+    "option",
+    ("ENVID=x AUTH=<attacker@example.com>", "NOTIFY=NEVER\r\nRSET"),
+    ids=("space", "crlf"),
+)
+async def test_sendmail_rejects_option_injection(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    options_name: str,
+    option: str,
+) -> None:
+    """
+    Invalid options must be rejected before MAIL is sent, so that no half-open
+    envelope is left on the server.
+    """
+    async with smtp_client:
+        await smtp_client.ehlo()
+        received_commands.clear()
+
+        with pytest.raises(ValueError):
+            await smtp_client.sendmail(
+                "test@example.com",
+                ["recipient@example.com"],
+                "Subject: legit\n\nhi",
+                **{options_name: [option]},
+            )
+
+        assert received_commands == []
+
+
+@pytest.mark.parametrize("command", ("vrfy", "expn"))
+async def test_address_command_sends_iterator_options(
+    smtp_client: SMTP, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    sent: list[bytes] = []
+
+    async def record_command(*args: bytes, **kwargs: Any) -> SMTPResponse:
+        sent.extend(args)
+        return SMTPResponse(SMTPStatus.completed, "OK")
+
+    async with smtp_client:
+        await smtp_client.ehlo()
+        with monkeypatch.context() as patch:
+            patch.setattr(smtp_client, "execute_command", record_command)
+            await getattr(smtp_client, command)(
+                "test@example.com", options=iter(["X=1", "Y=2"])
+            )
+
+    assert sent[1:] == [b"test@example.com", b"X=1", b"Y=2"]
+
+
 async def test_sendmail_rejects_command_injection(
     smtp_client: SMTP,
     received_commands: list[tuple[str, tuple[Any, ...]]],
@@ -613,9 +737,9 @@ async def test_send_message_compat32_does_not_smuggle_envelope_commands(
 
     async with smtp_client:
         # PyPy's BytesGenerator enforces verify_generated_headers and rejects the
-        # injected newline; CPython's BytesGenerator does not. Either way, no
-        # envelope command may be smuggled.
-        with contextlib.suppress(email.errors.HeaderWriteError):
+        # injected newline; CPython's BytesGenerator does not, but the address
+        # can't be parsed. Either way, no envelope command may be smuggled.
+        with contextlib.suppress(email.errors.HeaderWriteError, ValueError):
             await smtp_client.send_message(message)
 
     for _, args in received_commands:

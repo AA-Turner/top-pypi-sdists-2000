@@ -69,8 +69,12 @@ def _split_script(value: str) -> list[str]:
 
 
 def _quote_if_contains(value, pattern):
-    if next(iter(re.finditer(pattern, value)), None):
-        return '"{}"'.format(re.sub(r'(\\*)"', r'\1\1\\"', value))
+    if not value or '"' in value or next(iter(re.finditer(pattern, value)), None):
+        escaped = re.sub(r'(\\*)"', r'\1\1\\"', value)
+        # Double a trailing run of backslashes so it cannot escape the
+        # closing quote under CreateProcess-style parsing.
+        escaped = re.sub(r"(\\+)\Z", r"\1\1", escaped)
+        return f'"{escaped}"'
     return value
 
 
@@ -91,7 +95,7 @@ def _parse_toml_inline_table(value: tomlkit.items.InlineTable) -> list[str]:
         raise ScriptParseError(
             "Callable must be like: name = {call = \"package.module:func('arg')\"}"
         )
-    if re.search(r"\(.*?\)", func) is None:
+    if re.search(r"\(.*?\)", func, re.DOTALL) is None:
         func += "()"
     # Shell splitting would strip quotes and backslashes from Python literals.
     return ["python", "-c", f"import {module} as _m; _m.{func}"]
@@ -283,6 +287,9 @@ class Script:
         * Whitespaces.
         * Carets (^). (pypa/pipenv#3307)
         * Parentheses in the command. (pypa/pipenv#3168)
+        * Shell operators (&, |, <, >), which cmd.exe would otherwise
+          treat as command separators or redirections instead of
+          argument text on the ``shell=True`` fallback path.
 
         Carets introduce a difficult situation since they are essentially
         "lossy" when parsed. Consider this in cmd.exe::
@@ -305,7 +312,7 @@ class Script:
         """
         return " ".join(
             itertools.chain(
-                [_quote_if_contains(self.command, r"[\s^()]")],
-                (_quote_if_contains(arg, r"[\s^]") for arg in self.args),
+                [_quote_if_contains(self.command, r"[\s^()&|<>]")],
+                (_quote_if_contains(arg, r"[\s^&|<>]") for arg in self.args),
             )
         )

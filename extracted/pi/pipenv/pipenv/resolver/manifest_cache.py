@@ -24,7 +24,7 @@ the next write.
 Critical constraint (enforced by the T17 pre-commit gate when it ships):
 **this module must not import from patched-pip's internal package.**
 We canonicalise package names via the vendored ``packaging`` library
-(``pipenv.vendor.packaging.utils.canonicalize_name``), which is
+(``pipenv.patched.pip._vendor.packaging.utils.canonicalize_name``), which is
 permitted.  The cache root is a caller-supplied :class:`pathlib.Path`;
 the class deliberately does *not* default it to ``~/.cache/pipenv/...``
 so that location choice lives with the caller (T9 / T19).
@@ -40,12 +40,13 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Sequence
 
+from pipenv.patched.pip._vendor.packaging.tags import parse_tag
+from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.resolver.candidate import Candidate, Hash
-from pipenv.vendor.packaging.tags import Tag, parse_tag
-from pipenv.vendor.packaging.utils import canonicalize_name
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,6 +436,11 @@ def _candidate_to_json(c: Candidate) -> dict[str, Any]:
     return payload
 
 
+# Many releases share the same immutable wheel tags. Bound retention across
+# projects and leave the vendored parser unchanged for other callers.
+_parse_cached_tag = lru_cache(maxsize=4096)(parse_tag)
+
+
 def _candidate_from_json(data: dict[str, Any]) -> Candidate:
     """Inverse of :func:`_candidate_to_json`.
 
@@ -460,11 +466,14 @@ def _candidate_from_json(data: dict[str, Any]) -> Candidate:
     cached_is_wheel = data.get("is_wheel")
 
     if cached_wheel_tags is not None:
-        wheel_tags: frozenset[Tag] | None = frozenset(
-            tag
-            for tag_str in cached_wheel_tags
-            for tag in parse_tag(tag_str)
-        )
+        # The parser already returns an immutable set, including when a
+        # single compressed tag expands into several platform tags.
+        if isinstance(cached_wheel_tags, list) and len(cached_wheel_tags) == 1:
+            wheel_tags = _parse_cached_tag(cached_wheel_tags[0])
+        else:
+            wheel_tags = frozenset(
+                tag for text in cached_wheel_tags for tag in _parse_cached_tag(text)
+            )
         is_wheel = (
             bool(cached_is_wheel)
             if cached_is_wheel is not None

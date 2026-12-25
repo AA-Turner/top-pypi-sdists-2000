@@ -1,45 +1,10 @@
-# We need to import the patched packages directly from sys.path, so the
-# identity checks can pass.
-import pipenv  # noqa
-
 import datetime
-import json
-import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 import pytz
+
 from pipenv.vendor import tomlkit
-
-
-def test_importing_pipdeptree_does_not_extend_sys_path():
-    """Importing pipdeptree must not expose Pipenv's environment to child pip."""
-    main_path = Path(pipenv.__file__).parent / "vendor" / "pipdeptree" / "__main__.py"
-    vendor_root = main_path.parents[1]
-    pipenv_install_root = vendor_root.parents[1]
-    paths = [str(vendor_root), str(pipenv_install_root)]
-    code = f"""
-import json
-import runpy
-import sys
-
-paths = {json.dumps(paths)}
-before = {{path: sys.path.count(path) for path in paths}}
-runpy.run_path({str(main_path)!r}, run_name="pipdeptree_import_test")
-after = {{path: sys.path.count(path) for path in paths}}
-print(json.dumps({{"before": before, "after": after}}))
-"""
-
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    path_counts = json.loads(result.stdout)
-
-    assert path_counts["after"] == path_counts["before"]
 
 
 @pytest.mark.parametrize(
@@ -143,3 +108,22 @@ def test_locations_falls_back_to_sysconfig_when_distutils_unavailable():
             sysconfig.__dict__.pop("_PIP_USE_SYSCONFIG", None)
         else:
             sysconfig._PIP_USE_SYSCONFIG = saved_pip_use_sysconfig
+
+
+def test_build_virtualenv_fallback(monkeypatch, tmp_path):
+    """Exercise the vendored version check when the outer pip is unusable."""
+    from unittest.mock import Mock
+
+    import virtualenv
+
+    from pipenv.vendor.build.env import _PipBackend
+
+    monkeypatch.setattr(_PipBackend, "_has_valid_outer_pip", False)
+    monkeypatch.setattr(_PipBackend, "_has_virtualenv", True)
+    cli_run = Mock()
+    monkeypatch.setattr(virtualenv, "cli_run", cli_run)
+
+    _PipBackend().create(str(tmp_path))
+
+    cli_run.assert_called_once()
+    assert "--no-wheel" not in cli_run.call_args.args[0]

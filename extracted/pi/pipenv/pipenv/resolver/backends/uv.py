@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 from urllib.parse import unquote, urlsplit, urlunsplit
 
+from pipenv.resolver.backends._pipfile import pipfile_context as _pipfile_context
 from pipenv.resolver.schema import (
     SCHEMA_VERSION,
     Diagnostics,
@@ -332,10 +333,10 @@ def _parse_spec(
     """Translate one wire-shape spec (a pip-install argument line, as
     produced by ``convert_deps_to_pip``) into a :class:`_Dependency`.
     """
+    from pipenv.patched.pip._vendor.packaging.markers import Marker
+    from pipenv.patched.pip._vendor.packaging.requirements import Requirement
     from pipenv.utils.dependencies import translate_markers
     from pipenv.utils.indexes import parse_indexes
-    from pipenv.vendor.packaging.markers import Marker
-    from pipenv.vendor.packaging.requirements import Requirement
 
     entry = pipfile_entry if isinstance(pipfile_entry, dict) else {}
     index_url, _extra, _trusted, remainder = parse_indexes(spec)
@@ -520,37 +521,6 @@ def _uv_environment(default_index: str) -> dict[str, str]:
     return env
 
 
-def _pipfile_context(category: str) -> tuple[dict, dict]:
-    """Best-effort read of the project's Pipfile, mirroring what the pip
-    backend's ``Resolver.create`` reads inside the resolver subprocess.
-
-    Returns ``(entries, foreign_pins)``: the Pipfile entries of
-    ``category`` (for ``editable`` / ``file`` / ``path`` /
-    ``skip_resolver`` details the wire spec doesn't carry), and, for
-    non-default categories, the ``index`` pins declared in *other*
-    categories so their transitive use resolves from the right index.
-    """
-    try:
-        from pipenv.project import Project
-
-        project = Project(chdir=False)
-        if not project.pipfile.exists:
-            return {}, {}
-        pipfile = project.pipfile
-        entries = dict(pipfile.get_section(category) or {})
-        foreign: dict[str, str] = {}
-        if category and category != "packages":
-            for other in pipfile.get_package_categories():
-                if other == category:
-                    continue
-                for name, entry in (pipfile.get_section(other) or {}).items():
-                    if isinstance(entry, dict) and entry.get("index"):
-                        foreign.setdefault(name, entry["index"])
-        return entries, foreign
-    except Exception:  # noqa: BLE001 — no project on disk → spec-only
-        return {}, {}
-
-
 # ---------------------------------------------------------------------------
 # uv output → LockedRequirement
 # ---------------------------------------------------------------------------
@@ -598,8 +568,8 @@ def _translate(
     index_pins: Mapping[str, str],
     pin_only: frozenset[str] = frozenset(),
 ) -> tuple[LockedRequirement, ...]:
+    from pipenv.patched.pip._vendor.packaging.requirements import Requirement
     from pipenv.utils.dependencies import pep423_name
-    from pipenv.vendor.packaging.requirements import Requirement
 
     top_level = {_canonical(dep.name): dep for dep in deps}
     by_path = {
@@ -778,7 +748,7 @@ def _internal_error(
 
 
 def _canonical(name: str) -> str:
-    from pipenv.vendor.packaging.utils import canonicalize_name
+    from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 
     return canonicalize_name(name)
 

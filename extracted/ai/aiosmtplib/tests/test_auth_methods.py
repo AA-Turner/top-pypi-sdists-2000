@@ -4,6 +4,7 @@ Tests for auth methods on the SMTP class.
 
 import asyncio
 import base64
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,11 @@ from aiosmtplib.auth import (
     auth_plain_encode,
     auth_xoauth2_encode,
 )
-from aiosmtplib.errors import SMTPAuthenticationError, SMTPException
+from aiosmtplib.errors import (
+    SMTPAuthenticationError,
+    SMTPException,
+    SMTPServerDisconnected,
+)
 from aiosmtplib.response import SMTPResponse
 from aiosmtplib.typing import SMTPStatus
 
@@ -23,6 +28,14 @@ from .auth import DummySMTPAuth
 
 SUCCESS_RESPONSE = SMTPResponse(SMTPStatus.auth_successful, "OK")
 FAILURE_RESPONSE = SMTPResponse(SMTPStatus.auth_failed, "Nope")
+
+CREDENTIALS = [
+    ("test", "test"),
+    ("admin124", "$3cr3t$"),
+    ("føø", "bär€"),
+    ("ภาษา".encode("tis-620"), "ไทย".encode("tis-620")),
+]
+CREDENTIAL_IDS = ["test user", "admin user", "utf-8 user", "tis-620 bytes user"]
 
 
 async def test_login_without_extension_raises_error(mock_auth: DummySMTPAuth) -> None:
@@ -71,30 +84,43 @@ async def test_login_all_methods_fail_raises_error(mock_auth: DummySMTPAuth) -> 
         await mock_auth.login("username", "bogus")
 
 
-@pytest.mark.parametrize(
-    "username,password",
-    [("test", "test"), ("admin124", "$3cr3t$"), ("føø", "bär€")],
-    ids=["test user", "admin user", "utf-8 user"],
-)
+async def test_login_disconnect_after_failure_raises_auth_error(
+    mock_auth: DummySMTPAuth,
+) -> None:
+    """
+    Some servers (Gmail, Mailgun) close the connection right after replying
+    with a 535. The next auth method then fails with SMTPServerDisconnected;
+    login() must surface the already received authentication error instead.
+    """
+    mock_auth.server_auth_methods = ["plain", "login"]
+
+    call_count = 0
+
+    async def execute_command(*args: object, **kwargs: object) -> SMTPResponse:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return SMTPResponse(
+                SMTPStatus.auth_failed, "Username and Password not accepted"
+            )
+        raise SMTPServerDisconnected("Unexpected EOF received")
+
+    mock_auth.execute_command = execute_command  # type: ignore[method-assign]
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await mock_auth.login("username", "bogus")
+
+    assert excinfo.value.code == SMTPStatus.auth_failed
+    assert isinstance(excinfo.value.__cause__, SMTPServerDisconnected)
+
+
+@pytest.mark.parametrize("username,password", CREDENTIALS, ids=CREDENTIAL_IDS)
 async def test_auth_plain_success(
-    mock_auth: DummySMTPAuth, username: str, password: str
+    mock_auth: DummySMTPAuth, username: str | bytes, password: str | bytes
 ) -> None:
     """
     Check that auth_plain base64 encodes the username/password given.
     """
-    mock_auth.responses.append(SUCCESS_RESPONSE)
-    await mock_auth.auth_plain(username, password)
-
-    encoded = auth_plain_encode(username, password)
-    assert mock_auth.received_commands == [b"AUTH PLAIN " + encoded]
-
-
-async def test_auth_plain_success_bytes(mock_auth: DummySMTPAuth) -> None:
-    """
-    Check that auth_plain base64 encodes the username/password when given as bytes.
-    """
-    username = "ภาษา".encode("tis-620")
-    password = "ไทย".encode("tis-620")
     mock_auth.responses.append(SUCCESS_RESPONSE)
     await mock_auth.auth_plain(username, password)
 
@@ -109,32 +135,12 @@ async def test_auth_plain_error(mock_auth: DummySMTPAuth) -> None:
         await mock_auth.auth_plain("username", "bogus")
 
 
-@pytest.mark.parametrize(
-    "username,password",
-    [("test", "test"), ("admin124", "$3cr3t$"), ("føø", "bär€")],
-    ids=["test user", "admin user", "utf-8 user"],
-)
+@pytest.mark.parametrize("username,password", CREDENTIALS, ids=CREDENTIAL_IDS)
 async def test_auth_login_success(
-    mock_auth: DummySMTPAuth, username: str, password: str
+    mock_auth: DummySMTPAuth, username: str | bytes, password: str | bytes
 ) -> None:
     continue_response = (SMTPStatus.auth_continue, "VXNlcm5hbWU6")
     mock_auth.responses.extend([continue_response, SUCCESS_RESPONSE])
-    await mock_auth.auth_login(username, password)
-
-    encoded_username, encoded_password = auth_login_encode(username, password)
-
-    assert mock_auth.received_commands == [
-        b"AUTH LOGIN " + encoded_username,
-        encoded_password,
-    ]
-
-
-async def test_auth_login_success_bytes(mock_auth: DummySMTPAuth) -> None:
-    continue_response = (SMTPStatus.auth_continue, "VXNlcm5hbWU6")
-    mock_auth.responses.extend([continue_response, SUCCESS_RESPONSE])
-
-    username = "ภาษา".encode("tis-620")
-    password = "ไทย".encode("tis-620")
     await mock_auth.auth_login(username, password)
 
     encoded_username, encoded_password = auth_login_encode(username, password)
@@ -151,7 +157,7 @@ async def test_auth_login_error(mock_auth: DummySMTPAuth) -> None:
         await mock_auth.auth_login("username", "bogus")
 
 
-async def test_auth_plain_continue_error(mock_auth: DummySMTPAuth) -> None:
+async def test_auth_login_continue_error(mock_auth: DummySMTPAuth) -> None:
     continue_response = (SMTPStatus.auth_continue, "VXNlcm5hbWU6")
     mock_auth.responses.extend([continue_response, FAILURE_RESPONSE])
 
@@ -159,13 +165,9 @@ async def test_auth_plain_continue_error(mock_auth: DummySMTPAuth) -> None:
         await mock_auth.auth_login("username", "bogus")
 
 
-@pytest.mark.parametrize(
-    "username,password",
-    [("test", "test"), ("admin124", "$3cr3t$"), ("føø", "bär€")],
-    ids=["test user", "admin user", "utf-8 user"],
-)
+@pytest.mark.parametrize("username,password", CREDENTIALS, ids=CREDENTIAL_IDS)
 async def test_auth_crammd5_success(
-    mock_auth: DummySMTPAuth, username: str, password: str
+    mock_auth: DummySMTPAuth, username: str | bytes, password: str | bytes
 ) -> None:
     continue_response = (
         SMTPStatus.auth_continue,
@@ -174,30 +176,7 @@ async def test_auth_crammd5_success(
     mock_auth.responses.extend([continue_response, SUCCESS_RESPONSE])
     await mock_auth.auth_crammd5(username, password)
 
-    password_bytes = password.encode("utf-8")
-    username_bytes = username.encode("utf-8")
     response_bytes = continue_response[1].encode("utf-8")
-
-    expected_command = auth_crammd5_verify(
-        username_bytes, password_bytes, response_bytes
-    )
-
-    assert mock_auth.received_commands == [b"AUTH CRAM-MD5", expected_command]
-
-
-async def test_auth_crammd5_success_bytes(mock_auth: DummySMTPAuth) -> None:
-    continue_response = (
-        SMTPStatus.auth_continue,
-        base64.b64encode(b"secretteststring").decode("utf-8"),
-    )
-    mock_auth.responses.extend([continue_response, SUCCESS_RESPONSE])
-
-    username = "ภาษา".encode("tis-620")
-    password = "ไทย".encode("tis-620")
-    await mock_auth.auth_crammd5(username, password)
-
-    response_bytes = continue_response[1].encode("utf-8")
-
     expected_command = auth_crammd5_verify(username, password, response_bytes)
 
     assert mock_auth.received_commands == [b"AUTH CRAM-MD5", expected_command]
@@ -222,14 +201,15 @@ async def test_auth_crammd5_invalid_challenge_raises_auth_error(
     mock_auth: DummySMTPAuth,
 ) -> None:
     continue_response = (SMTPStatus.auth_continue, "not base64!!")
-    mock_auth.responses.append(continue_response)
+    cancel_response = (SMTPStatus.syntax_error, "Cancelled")
+    mock_auth.responses.extend([continue_response, cancel_response])
 
     with pytest.raises(SMTPAuthenticationError) as excinfo:
         await mock_auth.auth_crammd5("username", "bogus")
 
     assert excinfo.value.code == SMTPStatus.auth_continue
     assert "CRAM-MD5" in excinfo.value.message
-    assert mock_auth.received_commands == [b"AUTH CRAM-MD5"]
+    assert mock_auth.received_commands == [b"AUTH CRAM-MD5", b"*"]
 
 
 async def test_login_falls_back_after_invalid_crammd5_challenge(
@@ -237,13 +217,30 @@ async def test_login_falls_back_after_invalid_crammd5_challenge(
 ) -> None:
     responses = [
         (SMTPStatus.auth_continue, "not base64!!"),  # CRAM-MD5 bad challenge
+        (SMTPStatus.syntax_error, "Cancelled"),  # CRAM-MD5 cancel
         SUCCESS_RESPONSE,  # PLAIN
     ]
     mock_auth.responses.extend(responses)
     await mock_auth.login("username", "secondtimelucky")
 
     assert mock_auth.received_commands[0] == b"AUTH CRAM-MD5"
-    assert mock_auth.received_commands[1].startswith(b"AUTH PLAIN")
+    assert mock_auth.received_commands[1] == b"*"
+    assert mock_auth.received_commands[2].startswith(b"AUTH PLAIN")
+
+
+async def test_auth_crammd5_invalid_challenge_cancel_disconnect(
+    mock_auth: DummySMTPAuth, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def execute_command(*args: bytes, **kwargs: Any) -> SMTPResponse:
+        if args == (b"*",):
+            raise SMTPServerDisconnected("Connection lost")
+
+        return SMTPResponse(SMTPStatus.auth_continue, "not base64!!")
+
+    monkeypatch.setattr(mock_auth, "execute_command", execute_command)
+
+    with pytest.raises(SMTPAuthenticationError, match="CRAM-MD5"):
+        await mock_auth.auth_crammd5("username", "bogus")
 
 
 async def test_login_without_starttls_exception(
@@ -265,24 +262,14 @@ async def test_login_without_starttls_exception(
         ("test@example.com", "ya29.token123"),
         ("user@gmail.com", "access_token_here"),
         ("føø@example.com", "bär€_token"),
+        (b"user@example.com", b"access_token_bytes"),
     ],
-    ids=["test user", "gmail user", "utf-8 user"],
+    ids=["test user", "gmail user", "utf-8 user", "bytes user"],
 )
 async def test_auth_xoauth2_success(
-    mock_auth: DummySMTPAuth, username: str, token: str
+    mock_auth: DummySMTPAuth, username: str | bytes, token: str | bytes
 ) -> None:
     """Check that auth_xoauth2 base64 encodes the username/token correctly."""
-    mock_auth.responses.append(SUCCESS_RESPONSE)
-    await mock_auth.auth_xoauth2(username, token)
-
-    encoded = auth_xoauth2_encode(username, token)
-    assert mock_auth.received_commands == [b"AUTH XOAUTH2 " + encoded]
-
-
-async def test_auth_xoauth2_success_bytes(mock_auth: DummySMTPAuth) -> None:
-    """Check that auth_xoauth2 works with bytes input."""
-    username = b"user@example.com"
-    token = b"access_token_bytes"
     mock_auth.responses.append(SUCCESS_RESPONSE)
     await mock_auth.auth_xoauth2(username, token)
 

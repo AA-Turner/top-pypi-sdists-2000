@@ -40,18 +40,26 @@ matrix.
 from __future__ import annotations
 
 from dataclasses import replace as _dataclass_replace
+from functools import lru_cache
 from typing import Any, Iterable, Mapping, Sequence
 
+from pipenv.patched.pip._vendor.packaging.markers import Marker
+from pipenv.patched.pip._vendor.packaging.requirements import (
+    Requirement as PackagingRequirement,
+)
+from pipenv.patched.pip._vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
+from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
+from pipenv.patched.pip._vendor.packaging.version import InvalidVersion, Version
 from pipenv.patched.pip._vendor.resolvelib.providers import AbstractProvider
 from pipenv.resolver.direct_refs import DirectRefError, PreparedDirectRef
 from pipenv.resolver.pure_python_requirement import Requirement
-from pipenv.vendor.packaging.markers import Marker
-from pipenv.vendor.packaging.requirements import Requirement as PackagingRequirement
-from pipenv.vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
-from pipenv.vendor.packaging.utils import canonicalize_name
-from pipenv.vendor.packaging.version import InvalidVersion, Version
 
 __all__ = ["PurePythonProvider", "_SdistEncountered", "_drive_resolver"]
+
+
+# Wheels for one release share an immutable version across platforms,
+# candidate filtering, sorting and backtracking.
+_parsed_version = lru_cache(maxsize=4096)(Version)
 
 
 def _strip_extra_clauses(marker: Marker) -> Marker | None:
@@ -128,7 +136,7 @@ def _strip_extra_clauses(marker: Marker) -> Marker | None:
     # :class:`Marker` whose internal state is consistent with its
     # string form (consumers like the lockfile emitter rely on
     # ``str(marker)`` matching the parsed structure).
-    from pipenv.vendor.packaging.markers import _format_marker
+    from pipenv.patched.pip._vendor.packaging.markers import _format_marker
 
     try:
         return Marker(_format_marker(stripped))
@@ -224,6 +232,7 @@ class PurePythonProvider(AbstractProvider):
         metadata_fetcher: Any,
         target_env: Any,
         index_urls: Sequence[str] = ("https://pypi.org/simple",),
+        restricted_indexes: Mapping[str, tuple[str, ...]] | None = None,
         allow_prereleases: bool = False,
         constraints: Mapping[str, Requirement] | None = None,
         direct_refs: dict[Identifier, PreparedDirectRef] | None = None,
@@ -250,6 +259,7 @@ class PurePythonProvider(AbstractProvider):
         # matters — earlier indexes win on duplicate ``(name, version,
         # filename)`` keys (mirrors pip's --index-url precedence).
         self._index_urls: tuple[str, ...] = tuple(index_urls)
+        self._restricted_indexes = restricted_indexes or {}
         # T4: ``allow_prereleases`` flips the default
         # ``SpecifierSet.contains(prereleases=...)`` flag.  When
         # ``False`` (default), prereleases are admitted only when the
@@ -424,16 +434,8 @@ class PurePythonProvider(AbstractProvider):
         invoked.  Returning all artifacts here keeps the layering
         clean.
 
-        Cache-key caveat
-        ----------------
-        The :class:`ParsedManifestCache` is keyed on
-        ``(index_url, package_name)`` — the provider doesn't know which
-        index served a given cached candidate, so we iterate every
-        configured ``index_url`` and concatenate hits.  Mirrors pip's
-        ``PackageFinder``'s multi-index walk.  T5/T6 follow-up: if the
-        index identity ever becomes load-bearing for an ordering
-        decision, widen ``Candidate`` with an ``index_url`` field
-        rather than threading it through here.
+        Apply source restrictions before candidate deduplication, including
+        on a warm cache populated by an earlier category.
         """
         name, _extras = identifier
         reqs: list[Requirement] = list(requirements.get(identifier, []))
@@ -452,7 +454,7 @@ class PurePythonProvider(AbstractProvider):
         if not cached:
             populate = getattr(self._fetcher, "populate", None)
             if populate is not None:
-                populate([(idx, name) for idx in self._index_urls])
+                populate([(idx, name) for idx in self._indexes_for(name)])
             cached = self._collect_cached_candidates(name)
         if not cached:
             return []
@@ -517,13 +519,18 @@ class PurePythonProvider(AbstractProvider):
 
         def _filter_pass(strict_prereleases: bool) -> list[Any]:
             out: list[Any] = []
+            # All wheels for a release share the version predicate. Rebuild
+            # this memo for the relaxed pass and keep file checks below.
+            matches_version: dict[str, bool] = {}
             for cand in unique:
                 cand_key = (cand.name, cand.version, cand.filename)
                 if cand_key in rejected:
                     continue
-                if not self._candidate_satisfies_requirements(
-                    cand, reqs, strict_prereleases=strict_prereleases
-                ):
+                if cand.version not in matches_version:
+                    matches_version[cand.version] = self._candidate_satisfies_requirements(
+                        cand, reqs, strict_prereleases=strict_prereleases
+                    )
+                if not matches_version[cand.version]:
                     continue
                 if not self._candidate_requires_python_ok(cand, target_python):
                     continue
@@ -555,7 +562,7 @@ class PurePythonProvider(AbstractProvider):
         # is a bug upstream (PEP 691 parser should have rejected it)
         # and we want loud failure here.
         filtered.sort(
-            key=lambda c: (Version(c.version), bool(c.is_wheel)),
+            key=lambda c: (_parsed_version(c.version), bool(c.is_wheel)),
             reverse=True,
         )
 
@@ -583,9 +590,13 @@ class PurePythonProvider(AbstractProvider):
         # ``psycopg[binary]``) — pp's lock was missing
         # ``psycopg-binary``.
         if _extras:
-            filtered = [
-                _dataclass_replace(cand, extras=_extras) for cand in filtered
-            ]
+            expanded = []
+            for cand in filtered:
+                clone = _dataclass_replace(cand, extras=_extras)
+                if cand in self._provenance:
+                    self._provenance[clone] = self._provenance[cand]
+                expanded.append(clone)
+            filtered = expanded
         self._find_matches_memo[memo_key] = tuple(filtered)
         return filtered
 
@@ -607,24 +618,28 @@ class PurePythonProvider(AbstractProvider):
         candidates, ``target_env`` and ``allow_prereleases`` are fixed
         for the provider's lifetime.
         """
-        spec_key = frozenset(
-            (str(req.specifier), req.specifier.prereleases) for req in reqs
-        )
+        spec_key = frozenset(req.match_key for req in reqs)
         return (identifier, spec_key, rejected)
 
+    def _indexes_for(self, name):
+        return self._restricted_indexes.get(name, self._index_urls)
+
     def _collect_cached_candidates(self, name: str) -> list[Any]:
-        """Walk every configured index URL, concatenating non-empty
+        """Walk the allowed index URLs, concatenating non-empty
         cache hits.  Returns ``[]`` when every index misses."""
         memo = self._cached_candidates.get(name)
         if memo is not None:
             return memo
         out: list[Any] = []
-        for index_url in self._index_urls:
+        for index_url in self._indexes_for(name):
             manifest = self._cache.get(index_url, name)
             if manifest is None:
                 continue
-            for cand in manifest.candidates:
-                self._provenance.setdefault(cand, index_url)
+            # With one source the lock translator already defaults to
+            # that index. Avoid hashing every artifact just to repeat it.
+            if len(self._index_urls) > 1:
+                for cand in manifest.candidates:
+                    self._provenance.setdefault(cand, index_url)
             # ``manifest.candidates`` is a tuple per
             # :class:`CachedManifest`; extend rather than append.
             out.extend(manifest.candidates)
@@ -681,7 +696,7 @@ class PurePythonProvider(AbstractProvider):
         stable below.
         """
         try:
-            version_obj = Version(candidate.version)
+            version_obj = _parsed_version(candidate.version)
         except InvalidVersion:
             # Same loud-failure rationale as the sort step — the cache
             # should never carry an unparseable version.
@@ -723,6 +738,11 @@ class PurePythonProvider(AbstractProvider):
             return True
         if not target_python:
             return True
+        return self._supports_python(requires_python, target_python)
+
+    @staticmethod
+    @lru_cache(maxsize=1024)
+    def _supports_python(requires_python: str, target_python: str) -> bool:
         try:
             spec = SpecifierSet(requires_python)
         except InvalidSpecifier:
@@ -762,7 +782,7 @@ class PurePythonProvider(AbstractProvider):
         if not getattr(candidate, "yanked", False):
             return False
         try:
-            cand_ver = Version(candidate.version)
+            cand_ver = _parsed_version(candidate.version)
         except InvalidVersion:
             # Unparseable version — defer to the version-sort step's
             # loud-failure path; don't second-guess here.
@@ -1177,7 +1197,7 @@ class PurePythonProvider(AbstractProvider):
 
         3. **Marker**: when ``requirement.marker`` is not ``None``,
            evaluate it against the resolver's :attr:`_target_env`
-           (overriding :func:`pipenv.vendor.packaging.markers.default_environment`).
+           (overriding :func:`pipenv.patched.pip._vendor.packaging.markers.default_environment`).
            ``marker is None`` passes unconditionally.
 
         Pip source reference for the audit trail
@@ -1198,7 +1218,7 @@ class PurePythonProvider(AbstractProvider):
         """
         # ------------ Check 1: version ------------
         try:
-            version_obj = Version(candidate.version)
+            version_obj = _parsed_version(candidate.version)
         except InvalidVersion:
             # Same loud-failure stance as T4: an unparseable version in
             # the cache is an upstream bug, and silently admitting it
@@ -1252,7 +1272,7 @@ class PurePythonProvider(AbstractProvider):
         """Build the environment dict used to evaluate
         :class:`Marker` instances on requirements.
 
-        Starts from :func:`pipenv.vendor.packaging.markers.default_environment`
+        Starts from :func:`pipenv.patched.pip._vendor.packaging.markers.default_environment`
         (running-Python defaults) and overlays
         ``self._target_env`` so the resolver evaluates markers against
         the *target* Python rather than the running Python.  This is
@@ -1263,7 +1283,7 @@ class PurePythonProvider(AbstractProvider):
         :meth:`get_dependencies` will reuse it to filter transitive
         requirements by marker.
         """
-        from pipenv.vendor.packaging.markers import default_environment
+        from pipenv.patched.pip._vendor.packaging.markers import default_environment
 
         env: dict[str, Any] = dict(default_environment())
         if isinstance(self._target_env, Mapping):
@@ -1303,7 +1323,7 @@ class PurePythonProvider(AbstractProvider):
            :class:`_SdistEncountered` class remains importable for
            back-compat (see its docstring).
         2. **Parse + filter** each entry in ``metadata.requires_dist``:
-           - Parse via :class:`pipenv.vendor.packaging.requirements.Requirement`
+           - Parse via :class:`pipenv.patched.pip._vendor.packaging.requirements.Requirement`
              — that's the packaging parser (NOT this module's T1
              :class:`Requirement` dataclass; the parser yields
              ``name / extras / specifier / marker`` which we then

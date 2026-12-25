@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: py7zr
-Version: 1.1.4
+Version: 1.1.5
 Summary: Pure python 7-zip library
 Author-email: Hiroshi Miura <miurahr@linux.com>
 License-Expression: LGPL-2.1-or-later
@@ -22,6 +22,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: 3 :: Only
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
@@ -30,12 +31,12 @@ Requires-Python: >=3.10
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 Requires-Dist: texttable
-Requires-Dist: pycryptodomex>=3.20.0
-Requires-Dist: brotli>=1.2.0; platform_python_implementation == "CPython"
-Requires-Dist: brotlicffi>=1.2.0.0; platform_python_implementation == "PyPy"
+Requires-Dist: pycryptodome>=3.20.0
+Requires-Dist: brotli>=1.2.1; platform_python_implementation == "CPython"
+Requires-Dist: brotlicffi>=1.2.1.0; platform_python_implementation == "PyPy"
 Requires-Dist: psutil; sys_platform != "cygwin"
 Requires-Dist: backports.zstd>=1.0.0; python_version < "3.14"
-Requires-Dist: pyppmd>=1.3.1
+Requires-Dist: pyppmd<2.0.0,>=1.3.2
 Requires-Dist: pybcj>=1.0.6
 Requires-Dist: multivolumefile>=0.2.3
 Requires-Dist: inflate64>=1.0.4
@@ -456,7 +457,7 @@ There are several dependencies to support algorithms and CLI expressions.
 ===================== ===============================
 Package               Purpose
 ===================== ===============================
-`PyCryptodomex`_      7zAES encryption
+`PyCryptodome`_       7zAES encryption
 `backports.zstd`      ZStandard compression for Python before 3.14
 `PyPPMd`_             PPMd compression
 `Brotli`_             Brotli compression (CPython)
@@ -468,7 +469,7 @@ Package               Purpose
 ===================== ===============================
 
 
-.. _`Pycryptodomex` : https://www.pycryptodome.org/en/latest/index.html
+.. _`PyCryptodome` : https://www.pycryptodome.org/en/latest/index.html
 .. _`backports.zstd` : https://pypi.org/project/backports.zstd
 .. _`PyPPMd` : https://pypi.org/project/pyppmd
 .. _`Brotli` : https://pypi.org/project/brotli

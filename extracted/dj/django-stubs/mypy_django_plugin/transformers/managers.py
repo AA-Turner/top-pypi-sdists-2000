@@ -18,11 +18,12 @@ from mypy.nodes import (
     TypeInfo,
 )
 from mypy.plugins.common import add_method_to_class
-from mypy.subtypes import find_member
+from mypy.subtypes import find_member, is_subtype
 from mypy.types import (
     AnyType,
     CallableType,
     Instance,
+    Overloaded,
     ProperType,
     TypeOfAny,
     TypeType,
@@ -98,10 +99,14 @@ def get_method_type_from_dynamic_manager(
     # For methods on the manager that return a queryset we need to override the
     # return type to be the actual queryset class, not the base QuerySet that's
     # used by the typing stubs.
-    if method_name in MANAGER_METHODS_RETURNING_QUERYSET and isinstance(
-        (method_proper_type := get_proper_type(method_type)), CallableType
-    ):
-        method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+    if method_name in MANAGER_METHODS_RETURNING_QUERYSET:
+        method_proper_type = get_proper_type(method_type)
+        if isinstance(method_proper_type, CallableType):
+            method_type = method_proper_type.copy_modified(ret_type=queryset_instance)
+        elif isinstance(method_proper_type, Overloaded):
+            method_type = Overloaded(
+                [item.copy_modified(ret_type=queryset_instance) for item in method_proper_type.items]
+            )
 
     return get_proper_type(method_type)
 
@@ -339,7 +344,11 @@ def populate_manager_from_queryset(manager_info: TypeInfo, queryset_info: TypeIn
     # Only for the `[_T_co, _QS_co]` layout inherited from `Manager`, a user-generic manager keeps its own defaults.
     if len(manager_info.defn.type_vars) == 2:
         model_type_var, queryset_type_var = manager_info.defn.type_vars
-        if isinstance(queryset_type_var, TypeVarType):
+        if isinstance(model_type_var, TypeVarType) and isinstance(queryset_type_var, TypeVarType):
+            # The default below has to fit the queryset's own model bound.
+            queryset_type_vars = queryset_info.defn.type_vars
+            if queryset_type_vars and is_subtype(queryset_type_vars[0].upper_bound, model_type_var.upper_bound):
+                model_type_var = model_type_var.copy_modified(upper_bound=queryset_type_vars[0].upper_bound)
             queryset_default = Instance(queryset_info, [model_type_var] * len(queryset_info.type_vars))
             manager_info.defn.type_vars = [model_type_var, queryset_type_var.copy_modified(default=queryset_default)]
 

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple, Self, TypedDict, cast
 from mypy import checker
 from mypy.checker import TypeChecker
 from mypy.checkmember import analyze_member_access
-from mypy.expandtype import expand_type
+from mypy.expandtype import expand_type, expand_type_by_instance
 from mypy.lookup import lookup_fully_qualified
 from mypy.maptype import map_instance_to_supertype
 from mypy.mro import calculate_mro
@@ -54,6 +54,7 @@ from mypy.types import (
     Type,
     TypedDictType,
     TypeOfAny,
+    TypeVarType,
     UnionType,
     get_proper_type,
 )
@@ -63,7 +64,7 @@ from mypy.typevars import fill_typevars, fill_typevars_with_any
 from mypy_django_plugin.lib import fullnames
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 
     from django.db.models.base import Model
 
@@ -383,21 +384,16 @@ def get_private_descriptor_type(type_info: TypeInfo, private_field_name: str, is
     return AnyType(TypeOfAny.explicit)
 
 
-def get_field_type_from_model_type_info(info: TypeInfo | None, field_name: str) -> Instance | None:
-    if info is None:
+def get_field_type_from_model_type(model_type: Instance, field_name: str) -> MypyType | None:
+    declaring_info = model_type.type.get_containing_type_info(field_name)
+    if declaring_info is None:
         return None
-    field_node = info.get(field_name)
-    if field_node is None:
+    field_type = get_proper_type(declaring_info.names[field_name].type)
+    # Not every model attribute is a field, e.g. a reverse o2o accessor.
+    if not isinstance(field_type, Instance) or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
         return None
-    field_type = get_proper_type(field_node.type)
-    if not isinstance(field_type, Instance):
-        return None
-    # Field declares a set and a get type arg. Fallback to `None` when we can't find any args.
-    # Not every model attribute is a field,
-    # a reverse o2o accessor is a two arg descriptor whose args would be misread as set/get types.
-    if len(field_type.args) != 2 or not field_type.type.has_base(fullnames.FIELD_FULLNAME):
-        return None
-    return field_type
+    # A field inherited from a generic model is declared in terms of that model's type vars.
+    return expand_type_by_instance(field_type, map_instance_to_supertype(model_type, declaring_info))
 
 
 class FieldTypeArgs(NamedTuple):
@@ -547,11 +543,13 @@ def _get_fallback_typeddict(api: SemanticAnalyzer | CheckerPluginInterface) -> I
 def make_typeddict(
     api: SemanticAnalyzer | CheckerPluginInterface,
     fields: dict[str, MypyType],
+    *,
+    required_keys: Collection[str] | None = None,
 ) -> TypedDictType:
     """Create a TypedDict from a python dict of field names and types."""
     return TypedDictType(
         items=fields,
-        required_keys=set(fields.keys()),
+        required_keys=set(fields.keys() if required_keys is None else required_keys),
         readonly_keys=set(),
         fallback=_get_fallback_typeddict(api),
     )
@@ -688,11 +686,29 @@ def is_model_type(info: TypeInfo) -> bool:
     return info.metaclass_type is not None and info.metaclass_type.type.has_base(fullnames.MODEL_METACLASS_FULLNAME)
 
 
+def get_model_instance(typ: MypyType) -> Instance | None:
+    """Return `typ` when it is a model, or its upper bound when it is a type var bounded by a model."""
+    typ = get_proper_type(typ)
+    if isinstance(typ, TypeVarType):
+        typ = get_proper_type(typ.upper_bound)
+    return typ if isinstance(typ, Instance) and is_model_type(typ.type) else None
+
+
 def model_instance(model_info: TypeInfo) -> Instance:
     """Instance of a model class, with `Any` for the type vars of a generic model."""
     instance = fill_typevars_with_any(model_info)
     assert isinstance(instance, Instance)
     return instance
+
+
+def get_app_label_of_model(model_info: TypeInfo, django_context: DjangoContext) -> str | None:
+    """Return the app label of a model, or None if no installed app contains it."""
+    model_cls = django_context.get_model_class_by_fullname(model_info.fullname)
+    if model_cls is not None:
+        return model_cls._meta.app_label
+    # An abstract model has no runtime class here, Django labels it after the app that contains its module
+    app_config = django_context.apps_registry.get_containing_app_config(model_info.module_name)
+    return app_config.label if app_config is not None else None
 
 
 def get_model_from_expression(
@@ -715,6 +731,14 @@ def get_model_from_expression(
     lazy_reference = None
     if isinstance(expr, StrExpr):
         lazy_reference = expr.value
+        if "." not in lazy_reference:
+            model_cls = django_context.get_model_class_by_bare_name(
+                lazy_reference, app_label=get_app_label_of_model(self_model, django_context)
+            )
+            if model_cls is None:
+                # An abstract model can name a model that only the app of a concrete subclass has
+                return None
+            lazy_reference = model_cls._meta.label
     elif (
         isinstance(expr, MemberExpr)
         and isinstance(expr.expr, NameExpr)

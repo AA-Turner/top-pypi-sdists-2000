@@ -10,10 +10,20 @@ import ssl
 
 import pytest
 
-from aiosmtplib import SMTPResponseException, SMTPServerDisconnected, SMTPTimeoutError
-from aiosmtplib.protocol import FlowControlMixin, SMTPProtocol
+from aiosmtplib import (
+    SMTPDataError,
+    SMTPResponseException,
+    SMTPServerDisconnected,
+    SMTPTimeoutError,
+)
+from aiosmtplib.protocol import (
+    DATA_CHUNK_SIZE,
+    FlowControlMixin,
+    SMTPProtocol,
+    _set_timeout,
+)
 
-from .compat import cleanup_server
+from .conftest import ConnectProtocol
 
 
 async def test_protocol_connect(hostname: str, echo_server_port: int) -> None:
@@ -30,12 +40,8 @@ async def test_protocol_connect(hostname: str, echo_server_port: int) -> None:
 
 
 async def test_protocol_read_limit_overrun(
-    bind_address: str,
-    hostname: str,
-    monkeypatch: pytest.MonkeyPatch,
+    connect_protocol: ConnectProtocol, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -48,35 +54,19 @@ async def test_protocol_read_limit_overrun(
         writer.write(long_response)
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
-
+    protocol = await connect_protocol(client_connected)
     monkeypatch.setattr("aiosmtplib.protocol.MAX_LINE_LENGTH", 128)
 
     with pytest.raises(SMTPResponseException) as exc_info:
-        await protocol.execute_command(b"TEST", timeout=1.0)  # type: ignore
+        await protocol.execute_command(b"TEST", timeout=1.0)
 
     assert exc_info.value.code == -1
     assert "Response too long" in exc_info.value.message
 
-    server.close()
-    await cleanup_server(server)
-
 
 async def test_protocol_response_no_newline_overrun(
-    bind_address: str,
-    hostname: str,
-    monkeypatch: pytest.MonkeyPatch,
+    connect_protocol: ConnectProtocol, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -85,35 +75,19 @@ async def test_protocol_response_no_newline_overrun(
         writer.write(b"2" * 500)
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
-
+    protocol = await connect_protocol(client_connected)
     monkeypatch.setattr("aiosmtplib.protocol.MAX_RESPONSE_LENGTH", 128)
 
     with pytest.raises(SMTPResponseException) as exc_info:
-        await protocol.execute_command(b"TEST", timeout=1.0)  # type: ignore
+        await protocol.execute_command(b"TEST", timeout=1.0)
 
     assert exc_info.value.code == -1
     assert "Response too long" in exc_info.value.message
 
-    server.close()
-    await cleanup_server(server)
-
 
 async def test_protocol_response_continuation_overrun(
-    bind_address: str,
-    hostname: str,
-    monkeypatch: pytest.MonkeyPatch,
+    connect_protocol: ConnectProtocol, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -123,26 +97,14 @@ async def test_protocol_response_continuation_overrun(
         writer.write(b"250-spam\r\n" * 100)
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
-
+    protocol = await connect_protocol(client_connected)
     monkeypatch.setattr("aiosmtplib.protocol.MAX_RESPONSE_LENGTH", 128)
 
     with pytest.raises(SMTPResponseException) as exc_info:
-        await protocol.execute_command(b"TEST", timeout=1.0)  # type: ignore
+        await protocol.execute_command(b"TEST", timeout=1.0)
 
     assert exc_info.value.code == -1
     assert "Response too long" in exc_info.value.message
-
-    server.close()
-    await cleanup_server(server)
 
 
 async def test_protocol_connected_check_on_read_response(
@@ -238,8 +200,7 @@ async def test_protocol_timeout_on_starttls(
 
 
 async def test_protocol_discards_buffer_before_tls_handshake(
-    bind_address: str,
-    hostname: str,
+    connect_protocol: ConnectProtocol,
     client_tls_context: ssl.SSLContext,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -247,7 +208,6 @@ async def test_protocol_discards_buffer_before_tls_handshake(
     Bytes a MITM injects after the 220 STARTTLS reply must not survive into the
     encrypted session.
     """
-    event_loop = asyncio.get_running_loop()
 
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -258,14 +218,7 @@ async def test_protocol_discards_buffer_before_tls_handshake(
         await writer.drain()
         await reader.read()  # keep the connection open through start_tls
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
+    protocol = await connect_protocol(client_connected)
 
     captured: dict[str, bytes] = {}
 
@@ -273,88 +226,51 @@ async def test_protocol_discards_buffer_before_tls_handshake(
         captured["buffer"] = bytes(proto._buffer)
         return transport
 
-    monkeypatch.setattr(event_loop, "start_tls", mock_start_tls)
+    monkeypatch.setattr(asyncio.get_running_loop(), "start_tls", mock_start_tls)
 
-    response = await protocol.start_tls(client_tls_context, timeout=1.0)  # type: ignore[union-attr]
+    response = await protocol.start_tls(client_tls_context, timeout=1.0)
 
     assert response.code == 220
     assert captured["buffer"] == b""
 
-    server.close()
-    await cleanup_server(server)
-
 
 async def test_error_on_readline_with_partial_line(
-    bind_address: str, hostname: str
+    connect_protocol: ConnectProtocol,
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-    partial_response = b"499 incomplete response\\"
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        writer.write(partial_response)
+        writer.write(b"499 incomplete response\\")
         writer.write_eof()
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
+    protocol = await connect_protocol(client_connected)
 
     with pytest.raises(SMTPServerDisconnected):
-        await protocol.read_response(timeout=1.0)  # type: ignore
-
-    server.close()
-    await cleanup_server(server)
+        await protocol.read_response(timeout=1.0)
 
 
 async def test_protocol_error_on_readline_with_malformed_response(
-    bind_address: str, hostname: str
+    connect_protocol: ConnectProtocol,
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-    response = b"ERROR\n"
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        writer.write(response)
+        writer.write(b"ERROR\n")
         writer.write_eof()
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
+    protocol = await connect_protocol(client_connected)
 
     with pytest.raises(
         SMTPResponseException, match="Malformed SMTP response line: ERROR"
     ):
-        await protocol.read_response(timeout=1.0)  # type: ignore
-
-    server.close()
-    await cleanup_server(server)
+        await protocol.read_response(timeout=1.0)
 
 
 async def test_protocol_response_waiter_unset(
-    bind_address: str,
-    hostname: str,
-    monkeypatch: pytest.MonkeyPatch,
+    connect_protocol: ConnectProtocol, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -362,32 +278,16 @@ async def test_protocol_response_waiter_unset(
         writer.write(b"220 Hi\r\n")
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
-
+    protocol = await connect_protocol(client_connected)
     monkeypatch.setattr(protocol, "_response_waiter", None)
 
     with pytest.raises(SMTPServerDisconnected):
-        await protocol.execute_command(b"TEST", timeout=1.0)  # type: ignore
-
-    server.close()
-    await cleanup_server(server)
+        await protocol.execute_command(b"TEST", timeout=1.0)
 
 
 async def test_protocol_data_received_called_twice(
-    bind_address: str,
-    hostname: str,
+    connect_protocol: ConnectProtocol,
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -398,54 +298,19 @@ async def test_protocol_data_received_called_twice(
         writer.write(b"221 Hi again!\r\n")
         await writer.drain()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
+    protocol = await connect_protocol(client_connected)
 
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
-
-    response = await protocol.execute_command(b"TEST", timeout=1.0)  # type: ignore
+    response = await protocol.execute_command(b"TEST", timeout=1.0)
 
     assert response.code == 220
     assert response.message == "Hi"
-
-    server.close()
-    await cleanup_server(server)
-
-
-async def test_protocol_eof_response(bind_address: str, hostname: str) -> None:
-    event_loop = asyncio.get_running_loop()
-
-    async def client_connected(
-        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        writer.transport.abort()  # type: ignore
-
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-    await asyncio.wait_for(connect_future, timeout=1.0)
-
-    server.close()
-    await cleanup_server(server)
 
 
 @pytest.mark.skip_if_uvloop(reason="flaky on uvloop")
 async def test_protocol_exception_cleanup_warning(
     caplog: pytest.LogCaptureFixture,
     debug_event_loop: asyncio.AbstractEventLoop,
-    bind_address: str,
-    hostname: str,
+    connect_protocol: ConnectProtocol,
 ) -> None:
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -460,15 +325,7 @@ async def test_protocol_exception_cleanup_warning(
 
         writer.transport.close()
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = debug_event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
+    protocol = await connect_protocol(client_connected)
 
     await protocol.execute_command(b"HELO", timeout=1.0)
     await protocol.execute_command(b"QUIT", timeout=1.0)
@@ -477,18 +334,7 @@ async def test_protocol_exception_cleanup_warning(
     # Force garbage collection
     gc.collect()
 
-    server.close()
-    await cleanup_server(server)
-
     assert "Future exception was never retrieved" not in caplog.text
-
-
-async def test_protocol_get_close_waiter() -> None:
-    event_loop = asyncio.get_running_loop()
-    protocol = SMTPProtocol(event_loop)
-
-    close_waiter = protocol._get_close_waiter(None)  # type: ignore
-    assert close_waiter is not None
 
 
 async def test_protocol_missing_command_lock_disconnected() -> None:
@@ -661,13 +507,64 @@ async def test_protocol_connection_lost_without_quit_raises() -> None:
     assert isinstance(exc, SMTPServerDisconnected)
 
 
+async def test_protocol_close_waiter_resolves_on_connection_lost() -> None:
+    """
+    The future returned by _get_close_waiter (used by
+    asyncio.StreamWriter.wait_closed) must resolve when the connection is
+    lost, or wait_closed() hangs forever.
+    """
+    protocol = SMTPProtocol()
+    protocol.connection_made(_FakeTransport())
+    close_waiter = protocol._get_close_waiter(None)  # type: ignore[arg-type]
+    assert not close_waiter.done()
+
+    protocol.connection_lost(None)
+
+    assert close_waiter.done()
+    assert close_waiter.exception() is None
+
+
+async def test_protocol_close_waiter_raises_on_connection_lost_error() -> None:
+    protocol = SMTPProtocol()
+    protocol.connection_made(_FakeTransport())
+    close_waiter = protocol._get_close_waiter(None)  # type: ignore[arg-type]
+
+    exc = ConnectionResetError("boom")
+    protocol.connection_lost(exc)
+
+    assert close_waiter.done()
+    assert close_waiter.exception() is exc
+
+
+async def test_protocol_stream_writer_wait_closed(
+    hostname: str, echo_server_port: int
+) -> None:
+    event_loop = asyncio.get_running_loop()
+    transport, protocol = await event_loop.create_connection(
+        SMTPProtocol, host=hostname, port=echo_server_port
+    )
+    writer = asyncio.StreamWriter(transport, protocol, None, event_loop)  # type: ignore[arg-type]
+
+    writer.close()
+    await asyncio.wait_for(writer.wait_closed(), timeout=1.0)
+
+    assert not protocol.is_connected
+
+
 class _WriteRecordingTransport(_FakeTransport):
     def __init__(self) -> None:
         super().__init__()
         self.writes: list[bytes] = []
+        self.closed = False
 
     def write(self, data: bytes) -> None:
         self.writes.append(data)
+
+    def close(self) -> None:
+        self.closed = True
+
+    def is_closing(self) -> bool:
+        return self.closed
 
 
 @pytest.mark.parametrize(
@@ -793,6 +690,29 @@ async def test_protocol_ignores_unsolicited_partial_data() -> None:
     assert response.message == "real"
 
 
+async def test_protocol_ignores_unsolicited_data_after_response() -> None:
+    """
+    Unsolicited data that arrives together with a response must be discarded,
+    not left in the buffer for the next command.
+    """
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    protocol.connection_made(transport)
+
+    protocol.data_received(b"220 hi\r\n250 unsolicited\r\n")
+    greeting = await protocol.read_response(timeout=1.0)
+    assert greeting.code == 220
+    assert protocol._buffer == bytearray()
+
+    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"550 real\r\n")
+
+    response = await task
+    assert response.code == 550
+    assert response.message == "real"
+
+
 async def test_protocol_data_received_without_response_waiter() -> None:
     """
     Data can arrive after the connection is lost but before cleanup
@@ -804,3 +724,336 @@ async def test_protocol_data_received_without_response_waiter() -> None:
     protocol.data_received(b"421 Going away\r\n")
 
     assert not protocol._buffer
+
+
+async def test_protocol_malformed_response_closes_connection(
+    connect_protocol: ConnectProtocol,
+) -> None:
+    """
+    A reply we cannot parse means we no longer know where the next reply
+    starts, so the connection must be dropped rather than left desynced with
+    the bad bytes still buffered.
+    """
+
+    async def client_connected(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        await reader.readline()
+        writer.write(b"ERROR\r\n250 ok\r\n")
+        await writer.drain()
+        await reader.read(1000)
+
+    protocol = await connect_protocol(client_connected)
+
+    with pytest.raises(SMTPResponseException, match="Malformed SMTP response line"):
+        await protocol.execute_command(b"NOOP", timeout=1.0)
+
+    assert not protocol.is_connected
+    assert protocol._buffer == bytearray()
+
+    with pytest.raises(SMTPServerDisconnected):
+        await protocol.execute_command(b"NOOP", timeout=1.0)
+
+
+async def test_protocol_response_overrun_closes_connection(
+    connect_protocol: ConnectProtocol, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The rest of an oversized reply keeps arriving after the error is raised,
+    and must not be paired with the next command.
+    """
+
+    async def client_connected(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        await reader.readline()
+        writer.write(b"250-spam\r\n" * 100)
+        await writer.drain()
+        await reader.read(1000)
+
+    protocol = await connect_protocol(client_connected)
+    monkeypatch.setattr("aiosmtplib.protocol.MAX_RESPONSE_LENGTH", 128)
+
+    with pytest.raises(SMTPResponseException, match="Response too long"):
+        await protocol.execute_command(b"NOOP", timeout=1.0)
+
+    assert not protocol.is_connected
+
+    with pytest.raises(SMTPServerDisconnected):
+        await protocol.execute_command(b"NOOP", timeout=1.0)
+
+
+async def test_protocol_data_command_slow_reader(
+    connect_protocol: ConnectProtocol,
+) -> None:
+    """
+    The reply timeout must not start until the message has been handed off, so
+    an upload that takes longer than the timeout but never stalls succeeds.
+    """
+
+    async def client_connected(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        sock = writer.get_extra_info("socket")
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 64 * 1024)
+        await reader.readline()
+        writer.write(b"354 go\r\n")
+        await writer.drain()
+        while True:
+            chunk = await reader.read(64 * 1024)
+            if not chunk or chunk.endswith(b"\r\n.\r\n"):
+                break
+            await asyncio.sleep(0.01)
+        writer.write(b"250 ok\r\n")
+        await writer.drain()
+
+    protocol = await connect_protocol(client_connected)
+    # Keep kernel buffers small, so backpressure reflects what the server has
+    # actually read rather than what the kernel has absorbed.
+    assert protocol.transport is not None
+    sock = protocol.transport.get_extra_info("socket")
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 64 * 1024)
+
+    response = await protocol.execute_data_command(
+        b"x" * (4 * 1024 * 1024), timeout=0.2
+    )
+
+    assert response.code == 250
+
+
+class _PausingTransport(_WriteRecordingTransport):
+    """Pauses the protocol after every message write, until resumed by hand."""
+
+    def __init__(self, protocol: SMTPProtocol) -> None:
+        super().__init__()
+        self.protocol = protocol
+
+    def write(self, data: bytes) -> None:
+        super().write(data)
+        if data != b"DATA\r\n":
+            self.protocol.pause_writing()
+
+
+async def test_protocol_data_command_waits_for_drain() -> None:
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    message = b"x" * DATA_CHUNK_SIZE
+    task = asyncio.ensure_future(protocol.execute_data_command(message, timeout=0.5))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+
+    # Each chunk stalls for less than the timeout, but the upload as a whole
+    # takes longer than it. Only inactivity should count.
+    for expected_writes in (2, 3):
+        await asyncio.sleep(0)
+        assert len(transport.writes) == expected_writes
+        await asyncio.sleep(0.3)
+        assert not task.done()
+        protocol.resume_writing()
+
+    await asyncio.sleep(0)
+    protocol.data_received(b"250 ok\r\n")
+
+    response = await task
+    assert response.code == 250
+    assert b"".join(transport.writes[1:]) == message + b"\r\n.\r\n"
+
+
+async def test_protocol_data_command_drain_timeout() -> None:
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=0.05))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+
+    with pytest.raises(SMTPTimeoutError, match="sending message data"):
+        await task
+
+
+@pytest.mark.parametrize("exc_class", (ConnectionResetError, BrokenPipeError))
+async def test_protocol_data_command_drain_connection_lost(
+    exc_class: type[ConnectionError],
+) -> None:
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    await asyncio.sleep(0)
+    protocol.connection_lost(exc_class())
+
+    with pytest.raises(SMTPServerDisconnected):
+        await task
+
+
+@pytest.mark.parametrize(
+    "reply, expected_exception",
+    ((b"552 too large\r\n", SMTPDataError), (b"250 ok\r\n", SMTPServerDisconnected)),
+    ids=("error", "ok"),
+)
+async def test_protocol_data_command_reply_before_connection_lost(
+    reply: bytes, expected_exception: type[Exception]
+) -> None:
+    """
+    An error reply sent before the upload finished should be raised, but a
+    success reply can't be trusted, as the server didn't get the full message.
+    """
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    await asyncio.sleep(0)
+    protocol.data_received(reply)
+    protocol.connection_lost(BrokenPipeError())
+
+    with pytest.raises(expected_exception):
+        await task
+
+
+async def test_protocol_data_command_transport_closing_after_start() -> None:
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    transport.close()
+
+    with pytest.raises(SMTPServerDisconnected, match="Connection lost"):
+        await task
+
+
+async def test_protocol_data_command_cancelled_during_drain() -> None:
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    await asyncio.sleep(0)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert transport.closed
+
+
+async def test_protocol_data_command_writes_in_chunks() -> None:
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    protocol.connection_made(transport)
+
+    message = b"x" * (DATA_CHUNK_SIZE * 2 + 1)
+    task = asyncio.ensure_future(protocol.execute_data_command(message, timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    await asyncio.sleep(0)
+    protocol.data_received(b"250 ok\r\n")
+    await task
+
+    body = b"".join(transport.writes[1:])
+    assert body == message + b"\r\n.\r\n"
+    assert len(transport.writes) == 4
+    assert all(len(chunk) <= DATA_CHUNK_SIZE for chunk in transport.writes[1:])
+
+
+async def test_set_timeout_ignores_done_waiter() -> None:
+    """
+    The timeout callback can fire after the waiter has already been resolved,
+    if both land in the same loop iteration; it must not touch the result.
+    """
+    waiter = asyncio.get_running_loop().create_future()
+    waiter.set_result("done")
+
+    _set_timeout(waiter)
+
+    assert waiter.result() == "done"
+
+
+async def test_protocol_malformed_response_on_closing_transport() -> None:
+    """
+    A bad reply arriving after the transport has already started closing
+    still fails the waiter, without trying to close the transport again.
+    """
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
+    await asyncio.sleep(0)
+    transport.close()
+    protocol.data_received(b"ERROR\r\n")
+
+    with pytest.raises(SMTPResponseException, match="Malformed SMTP response line"):
+        await task
+
+    assert protocol._buffer == bytearray()
+
+
+async def test_protocol_read_response_cancelled_after_connection_lost() -> None:
+    """
+    Cancellation delivered in the same loop iteration as connection_lost
+    should propagate without trying to close the (already gone) transport.
+    """
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.connection_lost(None)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert protocol.transport is None
+    assert not transport.closed
+
+
+async def test_protocol_data_command_cancelled_after_connection_lost() -> None:
+    protocol = SMTPProtocol()
+    transport = _PausingTransport(protocol)
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
+    await asyncio.sleep(0)
+    protocol.data_received(b"354 go\r\n")
+    await asyncio.sleep(0)
+    protocol.connection_lost(None)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert protocol.transport is None
+    assert not transport.closed
+
+
+async def test_protocol_start_tls_transport_closing_after_reply(
+    client_tls_context: ssl.SSLContext,
+) -> None:
+    protocol = SMTPProtocol()
+    transport = _WriteRecordingTransport()
+    transport._extra.clear()  # not already over TLS
+    protocol.connection_made(transport)
+
+    task = asyncio.ensure_future(protocol.start_tls(client_tls_context, timeout=1.0))
+    await asyncio.sleep(0)
+    transport.close()
+    protocol.data_received(b"220 Go ahead\r\n")
+
+    with pytest.raises(SMTPServerDisconnected, match="Connection lost"):
+        await task

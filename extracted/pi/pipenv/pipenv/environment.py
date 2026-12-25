@@ -11,41 +11,39 @@ import tempfile
 import typing
 from collections.abc import Iterable
 from functools import cached_property
-from itertools import chain
 from pathlib import Path
 from sysconfig import get_paths, get_python_version, get_scheme_names
 from urllib.parse import urlparse
 
 import pipenv
-from pipenv.patched.pip._internal.index.package_finder import PackageFinder
-from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 
 # ``InstallCommand`` lazily imported inside ``get_finder`` (the only
 # call site).  Eager import drags ~79 ms of pip-internal command
 # machinery into every ``pipenv`` invocation that touches
 # ``pipenv.environment``.
 from pipenv.patched.pip._vendor.packaging.markers import UndefinedEnvironmentName
+from pipenv.patched.pip._vendor.packaging.requirements import InvalidRequirement
 from pipenv.patched.pip._vendor.packaging.specifiers import SpecifierSet
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.patched.pip._vendor.packaging.version import Version
 from pipenv.patched.pip._vendor.packaging.version import parse as parse_version
 from pipenv.patched.pip._vendor.rich.markup import escape as rich_escape
 from pipenv.utils import console
+from pipenv.utils.dependency_tree import PackageDAG
 from pipenv.utils.fileutils import normalize_path, temp_path
-from pipenv.utils.funktools import chunked, unnest
 from pipenv.utils.indexes import prepare_pip_source_args
 from pipenv.utils.internet import write_credentials_netrc
 from pipenv.utils.processes import subprocess_run
 from pipenv.utils.shell import temp_environ
 from pipenv.utils.virtualenv import virtualenv_scripts_dir
-from pipenv.vendor.pipdeptree._models.dag import PackageDAG
-from pipenv.vendor.pipdeptree._models.package import InvalidRequirementError
 from pipenv.vendor.pythonfinder.utils import is_in_path
 
 if typing.TYPE_CHECKING:
     from types import ModuleType
     from typing import Any, Generator, Iterator
 
+    from pipenv.patched.pip._internal.index.package_finder import PackageFinder
+    from pipenv.patched.pip._internal.req.req_install import InstallRequirement
     from pipenv.project import Project, TPipfile, TSource
     from pipenv.vendor import tomlkit
 
@@ -546,6 +544,9 @@ class Environment:
 
     @contextlib.contextmanager
     def get_finder(self, pre: bool = False) -> Iterator[PackageFinder]:
+        from pipenv.patched.pip._internal.cli.cmdoptions import (
+            check_release_control_exclusive,
+        )
         from pipenv.patched.pip._internal.commands.install import InstallCommand
 
         from .utils.resolver import get_package_finder
@@ -557,7 +558,9 @@ class Environment:
         pip_args = prepare_pip_source_args(self.sources)
         pip_options, _ = pip_command.parser.parse_args(pip_args)
         pip_options.cache_dir = self.project.s.PIPENV_CACHE_DIR
-        pip_options.pre = self.pipfile.get("pre", pre)
+        pip_options.pre = pre or self.pipfile.get("pre", False)
+        # pip 26 uses release control when evaluating candidates.
+        check_release_control_exclusive(pip_options)
         keyring_provider = self.project.s.PIPENV_KEYRING_PROVIDER
         if keyring_provider:
             pip_options.keyring_provider = keyring_provider
@@ -577,11 +580,11 @@ class Environment:
         assert self.pipfile is not None
         packages = self.get_installed_packages()
 
-        with self.get_finder() as finder:
+        with self.get_finder(pre=pre) as finder:
             for dist in packages:
                 name = dist._normalized_name  # type: ignore[attr-defined]
                 all_candidates = finder.find_all_candidates(name)
-                allow_prereleases = self.pipfile.get("pre", False)
+                allow_prereleases = pre or self.pipfile.get("pre", False)
                 if not allow_prereleases and finder.release_control is not None:
                     allow_prereleases = finder.release_control.allows_prereleases(
                         canonicalize_name(name)
@@ -597,16 +600,10 @@ class Environment:
                 if not all_candidates:
                     continue
                 candidate_evaluator = finder.make_candidate_evaluator(project_name=name)
-                best_candidate_result = candidate_evaluator.compute_best_candidate(
-                    all_candidates
-                )
-                remote_version = parse_version(
-                    str(best_candidate_result.best_candidate.version)
-                )
-                if best_candidate_result.best_candidate.link.is_wheel:
-                    pass
-                else:
-                    pass
+                result = candidate_evaluator.compute_best_candidate(all_candidates)
+                if result.best_candidate is None:
+                    continue
+                remote_version = parse_version(str(result.best_candidate.version))
                 # This is dirty but makes the rest of the code much cleaner
                 dist.latest_version = remote_version  # type: ignore[attr-defined]
                 yield dist
@@ -620,39 +617,14 @@ class Environment:
             if pkg.latest_version > parse_version(pkg.version)  # type: ignore[attr-defined]
         ]
 
-    @classmethod
-    def _get_requirements_for_package(cls, node, key_tree, parent=None, chain=None):
-        if chain is None:
-            chain = [node.project_name]
-
-        d = node.as_dict()
-        if parent:
-            d["required_version"] = node.version_spec if node.version_spec else "Any"
-        else:
-            d["required_version"] = d["installed_version"]
-
-        get_children = lambda n: key_tree.get(n.key, [])  # noqa
-
-        d["dependencies"] = [
-            cls._get_requirements_for_package(
-                c, key_tree, parent=node, chain=chain + [c.project_name]
-            )
-            for c in get_children(node)
-            if c.project_name not in chain
-        ]
-
-        return d
-
-    def get_package_requirements(self, pkg=None):
-        flatten = chain.from_iterable
-
+    def _package_graph(self, pkg=None, *, explicit_extras=False):
         packages = self.get_installed_packages()
         if pkg:
             packages = [p for p in packages if p._normalized_name == pkg]
 
         try:
-            tree = PackageDAG.from_pkgs(packages)
-        except InvalidRequirementError as e:
+            tree = PackageDAG.from_pkgs(packages, explicit_extras=explicit_extras)
+        except InvalidRequirement as e:
             console.print(
                 f"Invalid requirement: {e}",
                 style="yellow",
@@ -673,57 +645,13 @@ class Environment:
             )
             tree = PackageDAG({})
 
-        tree = tree.sort()
-        branch_keys = {r.project_name for r in flatten(tree.values())}
-        if pkg is None:
-            nodes = [p for p in tree if p.project_name not in branch_keys]
-        else:
-            nodes = [p for p in tree if p.project_name == pkg]
-        key_tree = {k.project_name: v for k, v in tree.items()}
+        return tree
 
-        return [self._get_requirements_for_package(p, key_tree) for p in nodes]
-
-    @classmethod
-    def reverse_dependency(cls, node):
-        new_node = {
-            "package_name": node["package_name"],
-            "installed_version": node["installed_version"],
-            "required_version": node["required_version"],
-        }
-        for dependency in node.get("dependencies", []):
-            for dep in cls.reverse_dependency(dependency):
-                new_dep = dep.copy()
-                new_dep["parent"] = (node["package_name"], node["installed_version"])
-                yield new_dep
-        yield new_node
+    def get_package_requirements(self, pkg=None):
+        return self._package_graph(pkg).nested(pkg)
 
     def reverse_dependencies(self):
-        rdeps = {}
-        for req in self.get_package_requirements():
-            for d in self.reverse_dependency(req):
-                parents = None
-                name = d["package_name"]
-                pkg = {
-                    name: {
-                        "installed": d["installed_version"],
-                        "required": d["required_version"],
-                    }
-                }
-                parents = tuple(d.get("parent", ()))
-                pkg[name]["parents"] = parents
-                if rdeps.get(name):
-                    if not (rdeps[name].get("required") or rdeps[name].get("installed")):
-                        rdeps[name].update(pkg[name])
-                    rdeps[name]["parents"] = rdeps[name].get("parents", ()) + parents
-                else:
-                    rdeps[name] = pkg[name]
-        for k in list(rdeps.keys()):
-            entry = rdeps[k]
-            if entry.get("parents"):
-                rdeps[k]["parents"] = {
-                    p for p, version in chunked(2, unnest(entry["parents"]))
-                }
-        return rdeps
+        return self._package_graph(explicit_extras=True).direct_parents()
 
     def get_working_set(self) -> Iterable:
         """Retrieve the working set of installed packages for the environment."""

@@ -321,11 +321,20 @@ class AddPrimaryKeyAlias(AddDefaultPrimaryKey):
         # We also need to override existing `pk` definition from `stubs`:
         auto_field = model_cls._meta.pk
         if auto_field is not None:  # type: ignore[comparison-overlap]
-            self.create_autofield(
-                auto_field=auto_field,
-                dest_name="pk",
-                existing_field=self.model_classdef.info.has_readable_member(auto_field.name),
-            )
+            existing_field = self.model_classdef.info.has_readable_member(auto_field.name)
+            if isinstance(auto_field, ForeignKey):
+                # A relation primary key holds the value of its target field, like its `<fk>_id`
+                try:
+                    related_model_cls = self.django_context.get_field_related_model_cls(auto_field)
+                except UnregisteredModelError:
+                    return  # `AddRelatedModelsId` reports it
+                if related_model_cls._meta.abstract:
+                    return
+                target_field = self.django_context.get_related_target_field(related_model_cls, auto_field)
+                if target_field is None:
+                    return
+                auto_field = target_field
+            self.create_autofield(auto_field=auto_field, dest_name="pk", existing_field=existing_field)
 
 
 class AddRelatedModelsId(ModelClassInitializer):
@@ -699,9 +708,12 @@ class AddExtraFieldMethods(ModelClassInitializer):
                 )
 
         # get_next_by, get_previous_by for Date, DateTime
+        info = self.model_classdef.info
+        # Another row's type args are unknown, `Self` would bind the receiver's.
+        self_type = None if info.type_vars else info.self_type
+        return_type = helpers.model_instance(info) if self_type is None else self_type
         for field in self.django_context.get_model_fields(model_cls):
             if isinstance(field, DateField | DateTimeField) and not field.null:
-                return_type = helpers.model_instance(self.model_classdef.info)
                 kwargs_type = self.api.named_type("builtins.object")
                 add_method_to_class(
                     self.api,
@@ -716,6 +728,8 @@ class AddExtraFieldMethods(ModelClassInitializer):
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
                 add_method_to_class(
                     self.api,
@@ -730,6 +744,8 @@ class AddExtraFieldMethods(ModelClassInitializer):
                         )
                     ],
                     return_type=return_type,
+                    self_type=self_type,
+                    tvar_def=self_type,
                 )
 
 
@@ -1230,18 +1246,12 @@ def handle_annotated_type(ctx: AnalyzeTypeContext, fullname: str) -> MypyType:
         # TypedDict item modifiers are not model types; they belong to mypy's TypedDict
         # analyser and are returned as they came in.
         return type_arg
-    if not isinstance(type_arg, Instance) or not helpers.is_model_type(type_arg.type):
-        if isinstance(type_arg, TypeVarType):
-            # When the first arg is a TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]),
-            # use the upper bound to look up @AnnotatedWith. The method hook
-            # (merge_annotations_from_custom_method) will later replace it with the actual concrete model.
-            upper = get_proper_type(type_arg.upper_bound)
-            if isinstance(upper, Instance) and helpers.is_model_type(upper.type):
-                type_arg = upper
-            else:
-                return type_arg
-        else:
-            return type_arg
+    # A TypeVar bounded by a Model (e.g. WithAnnotations[_Model, BarDict]) is looked up through its upper bound.
+    # The method hook (merge_annotations_from_custom_method) later replaces it with the concrete model.
+    model = helpers.get_model_instance(type_arg)
+    if model is None:
+        return type_arg
+    type_arg = model
 
     fields_dict = None
     if len(args) > 1:
@@ -1276,6 +1286,11 @@ def get_annotated_type(
     """
     Get a model type that can be used to represent an annotated model
     """
+    if getattr(fields_dict, "is_closed", False):
+        # `.annotate()` synthesizes open anonymous TypedDicts so chained annotations
+        # remain assignable; strip `closed=True` from user-supplied TypedDicts so
+        # `WithAnnotations[Model, ClosedTD]` still matches `.annotate(...)`.
+        fields_dict = fields_dict.copy_modified(is_closed=False)
     extra_attrs = helpers.merge_extra_attrs(model_type.extra_attrs, new_attrs=fields_dict.items)
 
     annotated_model: TypeInfo | None

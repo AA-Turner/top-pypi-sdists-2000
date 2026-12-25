@@ -18,13 +18,13 @@ __all__ = ['langs', 'cell_insert_line', 'cell_str_replace', 'cell_strs_replace',
            'find_id', 'view_cell', 'cell_edit', 'diff_cells', 'validate_cell', 'validate_nb', 'repair_cell',
            'repair_nb', 'repair_cell_ids', 'preferred_out', 'join_out', 'mk_stream', 'mk_error', 'mk_result',
            'mk_display', 'concat_streams', 'preferred_msg_out', 'render_output', 'render_outputs', 'render_text',
-           'item2xml', 'cell2xml', 'cells2xml', 'Notebook', 'prev_line', 'CellRow', 'CellRows', 'summary_nb', 'Found',
-           'FoundCells', 'find_cells', 'deep_merge', 'update_cell', 'is_export_call', 'fm_default_eval',
-           'does_cell_eval', 'select_cells', 'run_cell', 'msg2out', 'apply_out_msg', 'msgs2outs']
+           'item2xml', 'cell2xml', 'cells2xml', 'Notebook', 'insert_idx', 'move_items', 'prev_line', 'CellRow',
+           'CellRows', 'summary_nb', 'Found', 'FoundCells', 'find_cells', 'deep_merge', 'update_cell', 'is_export_call',
+           'fm_default_eval', 'does_cell_eval', 'select_cells', 'run_cell', 'msg2out', 'apply_out_msg', 'msgs2outs']
 
 # %% #954ca1aa
 from .basics import *
-from .xtras import dict2obj,frontmatter,frontmatter_lines,rtoken_hex,clean_cli_output,str_diff,truncstr
+from .xtras import dict2obj,obj2dict,frontmatter,frontmatter_lines,rtoken_hex,clean_cli_output,str_diff,truncstr
 from .imports import *
 from .ansi import ansi2html
 from .meta import delegates,splice_sig
@@ -332,7 +332,7 @@ def nb2dict(d, k=None):
     if k=='cells' and isinstance(d, list): d = list(map(_split_cell, d))
     if isinstance(d, list): return list(map(nb2dict,d))
     if not isinstance(d, dict): return d
-    return dict(**{k:nb2dict(v,k) for k,v in d.items() if k[-1] != '_'})
+    return {k:nb2dict(v,k) if k=='cells' else obj2dict(v) for k,v in d.items() if not k.endswith('_')}
 
 # %% #21ffe533
 def nb2str(nb):
@@ -516,18 +516,23 @@ def validate_nb(nb):
     return nb
 
 # %% #d38902eb
+def _repair_fields(o, where, counted):
+    res = []
+    if not isinstance(o.get('metadata'), dict):
+        o['metadata'] = {}
+        res.append(f"{where}: set metadata")
+    if counted and not _valid_count(o):
+        o['execution_count'] = None
+        res.append(f"{where}: set execution_count")
+    return res
+
 def _repair_outputs(cell, where):
     "Repair missing metadata and counts. Report discarded outputs by their original positions in the cell."
     res, outs = [], []
     for j,o in enumerate(cell['outputs']):
         loc = f"{where} output {j}"
         ot = o.get('output_type') if isinstance(o, dict) else None
-        if ot in ('display_data','execute_result') and not isinstance(o.get('metadata'), dict):
-            o['metadata'] = {}
-            res.append(f"{loc}: set metadata")
-        if ot=='execute_result' and not _valid_count(o):
-            o['execution_count'] = None
-            res.append(f"{loc}: set execution_count")
+        if ot in ('display_data','execute_result'): res += _repair_fields(o, loc, ot=='execute_result')
         if msg := _output_err(o): res.append(f"{loc}: removed output ({msg})")
         else: outs.append(o)
     cell['outputs'] = outs
@@ -536,21 +541,17 @@ def _repair_outputs(cell, where):
 # %% #1e0fa8a3
 def repair_cell(cell, idx=None):
     "Fix deterministic structural problems in `cell`, returning a list of repairs made"
-    res,where = [],f"cell {cell.get('id', idx)}"
+    where = f"cell {cell.get('id', idx)}"
+    code = cell.get('cell_type')=='code'
+    res = _repair_fields(cell, where, code)
     src = cell.get('source', '')
     if not _is_text(src):
         cell['source'] = ''.join(map(str, listify(src)))
         res.append(f"{where}: coerced source to text")
-    if not isinstance(cell.get('metadata'), dict):
-        cell['metadata'] = {}
-        res.append(f"{where}: set metadata")
-    if cell.get('cell_type')=='code':
+    if code:
         if not isinstance(cell.get('outputs'), list):
             cell['outputs'] = []
             res.append(f"{where}: added outputs list")
-        if not _valid_count(cell):
-            cell['execution_count'] = None
-            res.append(f"{where}: set execution_count")
         res += _repair_outputs(cell, where)
     else:
         for k in ('outputs','execution_count'):
@@ -764,17 +765,19 @@ def _cell_method(f):
 for _f in (insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace): setattr(NbCell, _f.__name__, _cell_method(_f))
 
 # %% #161b6662
+def insert_idx(items, idx=None, after=None, before=None, unit='item'):
+    "Insertion position in `items`. An anchor (object, id or unique prefix) overrides `idx`, which defaults to the end."
+    ref = after if after is not None else before
+    if ref is None: return len(items) if idx is None else idx
+    if isinstance(ref, str): ref = find_id(items, ref, unit)
+    return items.index(ref) + (after is not None)
+
 @patch
 def add(self:Notebook, source, cell_type='code', idx=None, after=None, before=None, **kwargs):
     "Add a new cell with `source` at `idx` (default: end), or `after`/`before` a cell id"
-    if after: idx = next((i for i,c in enumerate(self.cells) if c.id==after), None)
-    if idx is None and after: raise KeyError(after)
-    if idx is not None: idx += 1
-    elif before: idx = next((i for i,c in enumerate(self.cells) if c.id==before), None)
-    if idx is None and before: raise KeyError(before)
+    pos = insert_idx(self.cells, idx, after, before, 'cell')
     c = mk_cell(source, cell_type=cell_type, **kwargs)
-    if idx is None: self.cells.append(c)
-    else: self.cells.insert(idx, c)
+    self.cells.insert(pos, c)
     return c
 
 # %% #8ad4e43b
@@ -785,16 +788,22 @@ def md(self:Notebook, source, **kwargs):
     return self.add(source, cell_type='markdown', **kwargs)
 
 # %% #63ba4a93
+def move_items(items, moved, after=None, before=None, unit='item'):
+    "Move the sequence `moved` within `items`, applying the new order only when the destination resolves."
+    dest = insert_idx(items, after=after, before=before, unit=unit)
+    order = list(items)
+    for o in moved:
+        src = order.index(o)
+        order.pop(src)
+        if src<dest: dest -= 1
+    order[dest:dest] = moved
+    items[:] = order
+
 @patch
 def move(self:Notebook, src_ids, after=None, before=None):
     "Move cells with `src_ids` after/before a cell id, or to end"
     cells = [self[k] for k in listify(src_ids)]
-    for c in cells: self.cells.remove(c)
-    if after: idx = next((i+1 for i,c in enumerate(self.cells) if c.id==after), None)
-    elif before: idx = next((i for i,c in enumerate(self.cells) if c.id==before), None)
-    else: idx = len(self.cells)
-    if idx is None: raise KeyError(after or before)
-    for i,c in enumerate(cells): self.cells.insert(idx+i, c)
+    move_items(self.cells, cells, after, before, 'cell')
 
 # %% #e064c39e
 @patch
@@ -928,13 +937,13 @@ def update_cell(
     def _snap(): return f"{to_xml(cell2xml(c, incl_out=False))}\nmeta: {dict(sorted(c.get('metadata',{}).items()))}"
     before = _snap()
     for k,v in kwargs.items(): c[k] = v
-    if mergemeta is not None: c.metadata = deep_merge(dict(c.get('metadata',{})), mergemeta)
+    if mergemeta is not None: c.metadata = deep_merge(c.get('metadata',{}), mergemeta)
     if export is not None:
         d = c.directives
-        if export: d.setdefault('export', '')
-        else:
-            d.pop('export', None)
-            d.pop('exports', None)
+        active = d.keys() & {'export', 'exports'}
+        if not export:
+            for k in active: del d[k]
+        elif not active: d['export'] = ''
         c.directives = d
     repair_cell(c)
     validate_cell(c)
@@ -1052,23 +1061,26 @@ def apply_out_msg(
     "Apply Jupyter iopub message `msg` to `outputs` in place; handles `clear_output`, `update_display_data`, and stream coalescing"
     mt,c = _msg_type(msg),msg.get('content') or {}
     if mt=='clear_output':
-        if not (wait := bool(c.get('wait'))): outputs.clear()
-        return wait
+        if c.get('wait'): return True
+        outputs.clear()
+        return False
     isupd = mt=='update_display_data'
     out = _msg_output('display_data' if isupd else mt, c)
     if out is None: return clear_pending
     if clear_pending: outputs.clear()
+    replace_at = ()
     if mt=='stream' and outputs:
         prev = outputs[-1]
         if prev.get('output_type')=='stream' and prev.get('name')==out['name']:
             txt = join_out(prev['text']) + join_out(out['text'])
-            out = outputs.pop() | dict(text=txt.splitlines(True) if isinstance(prev['text'], list) else txt)
-    did = nested_idx(c, 'transient', 'display_id')
+            out = dict(prev, text=txt.splitlines(True) if isinstance(prev['text'], list) else txt)
+            replace_at = (-1,)
     if trunc: out = trunc(out)
-    if did and 'metadata' in out: out = out | dict(metadata=(out['metadata'] or {}) | dict(did=did))
-    if isupd and did and (idxs := [i for i,o in enumerate(outputs) if nested_idx(o, 'metadata', 'did')==did]):
-        for i in idxs: outputs[i] = copy.deepcopy(out) if len(idxs)>1 else out
-    else: outputs.append(out)
+    if did := nested_idx(c, 'transient', 'display_id'):
+        if 'metadata' in out: out = dict(out, metadata=dict(out['metadata'] or {}, did=did))
+        if isupd: replace_at = [i for i,o in enumerate(outputs) if nested_idx(o, 'metadata', 'did')==did]
+    if not replace_at: outputs.append(out)
+    for i in replace_at: outputs[i] = copy.deepcopy(out) if len(replace_at)>1 else out
     return False
 
 # %% #93ad1d27

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 from collections.abc import Mapping
 
 from pipenv.exceptions import PipenvUsageError
@@ -20,8 +21,8 @@ def get_insecure_source_host(url, verify_ssl):
     ``--trusted-host`` is a hostname allowlist; it's meaningless for a
     hostless URL (file:// has no host to trust or distrust) and pip's own
     source-is-verified bookkeeping (verify_ssl) has no way to express "not
-    applicable" - it's a plain bool (see
-    plette.models.sources.Source.__SCHEMA__). Skipping on a missing host
+    applicable" - it's a plain bool (see the ``Source`` model in
+    ``pipenv/utils/pipfile_models``). Skipping on a missing host
     avoids emitting the nonsensical literal "--trusted-host None" regardless
     of what verify_ssl says.
 
@@ -31,18 +32,34 @@ def get_insecure_source_host(url, verify_ssl):
     """
     if verify_ssl:
         return None
+    host, port = _source_host_port(url)
+    if not host:
+        return None
+    return f"{host}:{port}" if port is not None else host
+
+
+def _source_host_port(url):
     url_parts = parse_url(url)
     host = url_parts.host
     if not host:
-        return None
+        return None, None
     if "$" in host:
         # parse_url lowercases the host, which breaks a ${ENV_VAR} placeholder.
         authority = url.partition("//")[2].partition("/")[0]
         start = authority.lower().rfind(host)
         if start != -1:
             host = authority[start : start + len(host)]
-    port = f":{url_parts.port}" if url_parts.port else ""
-    return f"{host}{port}"
+    return host, url_parts.port
+
+
+def is_trusted_host(url, trusted_hosts):
+    """Match a complete hostname and, if specified, the exact port."""
+    if not trusted_hosts:
+        return False
+    host, port = _source_host_port(url)
+    return host is not None and (
+        host in trusted_hosts or (port is not None and f"{host}:{port}" in trusted_hosts)
+    )
 
 
 def prepare_pip_source_args(sources, pip_args=None):
@@ -84,6 +101,17 @@ def prepare_pip_source_args(sources, pip_args=None):
     return pip_args
 
 
+def apply_trusted_hosts(source, trusted_hosts):
+    """Apply per-call trust to the selected endpoint without editing stored sources."""
+    if (
+        source.get("url")
+        and source.get("verify_ssl", True)
+        and is_trusted_host(source["url"], trusted_hosts)
+    ):
+        return {**source, "verify_ssl": False}
+    return source
+
+
 def get_project_index(
     project: Project,
     index: str | TSource | None = None,
@@ -92,10 +120,9 @@ def get_project_index(
     from pipenv.utils.internet import is_valid_url
     from pipenv.utils.sources import SourceNotFound
 
-    if trusted_hosts is None:
-        trusted_hosts = []
     if isinstance(index, Mapping):
-        return project.sources.find_source(index.get("url"))
+        source = project.sources.find_source(index.get("url"))
+        return apply_trusted_hosts(source, trusted_hosts)
     try:
         source = project.sources.find_source(index)
     except SourceNotFound:
@@ -109,11 +136,9 @@ def get_project_index(
                 f"Available sources: {available_sources or 'none'}\n"
                 f"Hint: Use a valid URL or add the index to your Pipfile [[source]] section."
             )
-        index_url = parse_url(index)
         src_name = project.sources.src_name_from_url(index)
-        verify_ssl = index_url.host not in trusted_hosts
-        source = {"url": index, "verify_ssl": verify_ssl, "name": src_name}
-    return source
+        source = {"url": index, "verify_ssl": True, "name": src_name}
+    return apply_trusted_hosts(source, trusted_hosts)
 
 
 def get_source_list(
@@ -124,53 +149,94 @@ def get_source_list(
     pypi_mirror: str | None = None,
     *,
     lockfile_sources: list[TSource] | None = None,
+    preserve_names: bool = False,
 ) -> list[TSource]:
     base_sources = project.sources.all if lockfile_sources is None else lockfile_sources
     sources = base_sources[:]
     if index:
         sources.append(get_project_index(project, index))
-    if extra_indexes:
-        if isinstance(extra_indexes, str):
-            extra_indexes = [extra_indexes]
+    if isinstance(extra_indexes, str):
+        extra_indexes = [extra_indexes]
+    for extra_index in extra_indexes or ():
+        sources.append(get_project_index(project, extra_index))
 
-        for extra_index in extra_indexes:
-            extra_src = get_project_index(project, extra_index)
-            if not sources or extra_src["url"] != sources[0]["url"]:
-                sources.append(extra_src)
-
-        for source in base_sources:
-            if not sources or source["url"] != sources[0]["url"]:
-                sources.append(source)
-
+    # Resolve mirrors before matching trust or duplicates. Trust for pypi.org
+    # must not carry over to a different host.
     pypi_mirror = pypi_mirror or os.environ.get("PIPENV_PYPI_MIRROR")
-    if pypi_mirror:
-        sources = [
-            (
-                create_mirror_source(pypi_mirror, source["name"])
-                if is_pypi_url(source["url"])
-                else source
-            )
-            for source in sources
-        ]
-    return sources
+    result = []
+    seen = set()
+    for source in sources:
+        if pypi_mirror and is_pypi_url(source["url"]):
+            source = create_mirror_source(pypi_mirror, source["name"])
+        # Per-index installs look up locked dependencies by source name.
+        key = (source.get("url"), source.get("name") if preserve_names else None)
+        if key not in seen:
+            seen.add(key)
+            result.append(apply_trusted_hosts(source, trusted_hosts))
+    return result
+
+
+# Match quoted index options before falling back to ordinary whitespace
+# splitting. Only these options use shell quoting: shlex would strip quotes
+# from environment markers and consume backslashes in Windows paths.
+_INDEX_TOKEN = re.compile(
+    r"""(?:--(?:index-url|extra-index-url|trusted-host)(?:=|\s+)|-i(?:=|\s+)?)"""
+    r"""(?:"(?:[^"\\]|\\.)*"|'[^']*')(?=\s|$)|(?P<plain>\S+)"""
+)
+
+
+def _index_tokens(line):
+    for match in _INDEX_TOKEN.finditer(line):
+        if match["plain"] is not None:
+            yield match[0]
+        else:
+            yield from shlex.split(match[0])
 
 
 def parse_indexes(line, strict=False):
     from argparse import ArgumentParser
 
+    class _IndexArgumentParser(ArgumentParser):
+        # This scans requirement lines inside a running pipenv process,
+        # it is not a CLI: a malformed line (e.g. "--extra-index-url"
+        # with no value) must surface as a ValueError for the caller,
+        # not print argparse usage to stderr and SystemExit the process.
+        def error(self, message):
+            raise ValueError(message)
+
     comment_re = re.compile(r"(?:^|\s+)#.*$")
     line = comment_re.sub("", line)
-    parser = ArgumentParser("indexes", allow_abbrev=False)
-    parser.add_argument("-i", "--index-url", dest="index")
-    parser.add_argument("--extra-index-url", dest="extra_index")
-    parser.add_argument("--trusted-host", dest="trusted_host")
-    args, remainder = parser.parse_known_args(line.split())
-    index = args.index
-    extra_index = args.extra_index
-    trusted_host = args.trusted_host
-    if (
-        strict
-        and sum(bool(arg) for arg in (index, extra_index, trusted_host, remainder)) > 1
+    # add_help=False for the same reason: "-h"/"--help" on a scanned line
+    # is remainder text, not a request to print help and exit(0).
+    parser = _IndexArgumentParser("indexes", allow_abbrev=False, add_help=False)
+    # Append so a repeated flag is visible: with the default store action
+    # argparse keeps only the last value, and strict mode could not tell
+    # "--extra-index-url A --extra-index-url B" from a single argument --
+    # the first index was silently dropped during requirements import.
+    parser.add_argument("-i", "--index-url", dest="index", action="append")
+    parser.add_argument("--extra-index-url", dest="extra_index", action="append")
+    parser.add_argument("--trusted-host", dest="trusted_host", action="append")
+    args, remainder = parser.parse_known_args(list(_index_tokens(line)))
+    # "--index-url=" parses to an empty string, which callers treat as
+    # "no index on this line" and silently drop -- the import then
+    # proceeds against the default index. It is the same malformed
+    # line as "--index-url" with no value, so reject it the same way.
+    for flag, values in (
+        ("--index-url", args.index),
+        ("--extra-index-url", args.extra_index),
+        ("--trusted-host", args.trusted_host),
+    ):
+        if values and "" in values:
+            raise ValueError(f"argument {flag}: expected one argument")
+    index = args.index[-1] if args.index else None
+    extra_index = args.extra_index[-1] if args.extra_index else None
+    trusted_host = args.trusted_host[-1] if args.trusted_host else None
+    if strict and (
+        len(args.index or [])
+        + len(args.extra_index or [])
+        + len(args.trusted_host or [])
+        + bool(remainder)
+        > 1
     ):
         raise ValueError("Index arguments must be on their own lines.")
     return index, extra_index, trusted_host, remainder

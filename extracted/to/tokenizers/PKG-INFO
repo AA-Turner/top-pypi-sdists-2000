@@ -1,10 +1,31 @@
 Metadata-Version: 2.4
 Name: tokenizers
-Version: 1.0.0
+Version: 1.0.1
+Classifier: Development Status :: 5 - Production/Stable
+Classifier: Intended Audience :: Developers
+Classifier: Intended Audience :: Education
+Classifier: Intended Audience :: Science/Research
+Classifier: Operating System :: OS Independent
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3 :: Only
+Classifier: Programming Language :: Rust
+Classifier: Topic :: Scientific/Engineering :: Artificial Intelligence
 Requires-Dist: huggingface-hub>=0.16.4,<3.0
-Summary: Reworked tokenizers Python bindings, over the pipeline encode path (not for release yet)
+License-File: LICENSE
+Summary: Fast State-of-the-Art Tokenizers optimized for Research and Production
+Keywords: NLP,tokenizer,BPE,transformer,deep learning
+Author-email: Arthur Zucker <arthur@huggingface.co>, Luc Georges <luc@huggingface.co>, Simon Brandeis <simon@huggingface.co>
+License-Expression: Apache-2.0
 Requires-Python: >=3.11
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
+Project-URL: Documentation, https://huggingface.co/docs/tokenizers
+Project-URL: Homepage, https://github.com/huggingface/tokenizers
+Project-URL: Issues, https://github.com/huggingface/tokenizers/issues
+Project-URL: Source, https://github.com/huggingface/tokenizers
 
 # tokenizers Python bindings
 

@@ -2,6 +2,7 @@
 Test message and address parsing/formatting functions.
 """
 
+import email
 import email.errors
 import sys
 from email.header import Header
@@ -178,6 +179,16 @@ def test_flatten_message_utf8_options(
     assert expected_chunk in flat_message
 
 
+@pytest.mark.parametrize("message_class", (Message, EmailMessage))
+def test_flatten_message_does_not_mangle_from_lines(
+    message_class: type[EmailMessage] | type[Message],
+) -> None:
+    message = message_class()
+    message.set_payload("Hello\nFrom now on\n")
+
+    assert b"\nFrom now on" in flatten_message(message)
+
+
 def test_flatten_message_removes_bcc_from_message_text() -> None:
     message = EmailMessage()
     message["Bcc"] = "alice@example.com"
@@ -281,6 +292,131 @@ def test_extract_recipients(
     compat32_recipients = extract_recipients(compat32_message)
 
     assert compat32_recipients == expected_recipients
+
+
+def _make_header(*parts: tuple[str, str]) -> Header:
+    header = Header()
+    for text, charset in parts:
+        header.append(text, charset)
+
+    return header
+
+
+@pytest.mark.parametrize(
+    "parts, expected_addresses",
+    (
+        (
+            [("ålice", "utf-8"), ("<alice@example.com>", "ascii")],
+            ["alice@example.com"],
+        ),
+        (
+            [("eve@example.com", "utf-8"), ("<alice@example.com>", "ascii")],
+            ["alice@example.com"],
+        ),
+        (
+            [("eve@example.com, x", "utf-8"), ("<alice@example.com>", "ascii")],
+            ["alice@example.com"],
+        ),
+        (
+            [("<eve@example.com>,", "utf-8"), ("<alice@example.com>", "ascii")],
+            ["alice@example.com"],
+        ),
+        (
+            [("Alice", "ascii"), ("<alice@example.com>", "ascii")],
+            ["alice@example.com"],
+        ),
+        (
+            [
+                ("ålice", "utf-8"),
+                ("<alice@example.com>,", "ascii"),
+                ("Bøb", "iso-8859-1"),
+                ("<bob@example.com>", "ascii"),
+            ],
+            ["alice@example.com", "bob@example.com"],
+        ),
+    ),
+    ids=(
+        "utf8_display_name",
+        "address_display_name",
+        "address_list_display_name",
+        "bracketed_display_name",
+        "ascii_display_name",
+        "multiple_addresses",
+    ),
+)
+def test_extract_addresses_multipart_header(
+    parts: list[tuple[str, str]], expected_addresses: list[str]
+) -> None:
+    message = Message()
+    message["From"] = _make_header(*parts)
+    message["To"] = _make_header(*parts)
+
+    assert extract_sender(message) == expected_addresses[0]
+    assert extract_recipients(message) == expected_addresses
+
+
+@pytest.mark.parametrize(
+    "parts",
+    (
+        [("ålice", "utf-8"), ("<alice@example.com>", "utf-8")],
+        [("ålice <alice@example.com>", "utf-8"), (", bob@example.com", "ascii")],
+        [("eve@example.com", "ascii"), ("<alice@example.com>", "ascii")],
+    ),
+    ids=("encoded_address", "partly_encoded_addresses", "ascii_address_display_name"),
+)
+def test_extract_recipients_ambiguous_multipart_header(
+    parts: list[tuple[str, str]],
+) -> None:
+    message = Message()
+    message["To"] = _make_header(*parts)
+
+    with pytest.raises(ValueError, match="Unable to parse addresses"):
+        extract_recipients(message)
+
+
+@pytest.mark.parametrize("encoding", ("utf-8", "latin-1"))
+def test_extract_addresses_raw_non_ascii_header(encoding: str) -> None:
+    message = email.message_from_bytes(
+        "From: ålice <alice@example.com>\n"
+        "To: Bøb <bob@example.com>, claire@example.com\n\n".encode(encoding)
+    )
+
+    assert extract_sender(message) == "alice@example.com"
+    assert extract_recipients(message) == ["bob@example.com", "claire@example.com"]
+
+
+def test_extract_recipients_empty_header() -> None:
+    message = Message()
+    message["To"] = Header()
+
+    assert extract_recipients(message) == []
+
+
+@pytest.mark.parametrize("header", ("", "undisclosed-recipients:;"))
+@pytest.mark.parametrize("header_class", (str, Header))
+def test_extract_addresses_no_addresses(
+    header_class: type[str] | type[Header], header: str
+) -> None:
+    message = Message()
+    message["From"] = header_class(header)
+    message["To"] = header_class(header)
+    message["Bcc"] = "alice@example.com"
+
+    assert extract_sender(message) is None
+    assert extract_recipients(message) == ["alice@example.com"]
+
+
+@pytest.mark.parametrize("header", ("alice@example.com,", "Alice <>"))
+def test_extract_addresses_unparseable_header(header: str) -> None:
+    message = Message()
+    message["From"] = header
+    message["To"] = header
+
+    with pytest.raises(ValueError, match="Unable to parse addresses"):
+        extract_sender(message)
+
+    with pytest.raises(ValueError, match="Unable to parse addresses"):
+        extract_recipients(message)
 
 
 def test_extract_recipients_includes_bcc() -> None:

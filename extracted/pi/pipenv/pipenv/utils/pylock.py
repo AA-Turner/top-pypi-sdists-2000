@@ -1468,12 +1468,15 @@ def _package_string_field_errors(
     label: str, package: Dict[str, Any], field_names: Any
 ) -> List[str]:
     """Shared package string-field check; a ``None`` field counts as absent."""
-    return [
+    errors = [
         f"{label}: {field_name} must be a string"
         for field_name in field_names
         if package.get(field_name) is not None
         and not isinstance(package[field_name], str)
     ]
+    if "version" in field_names and package.get("version") == "":
+        errors.append(f"{label}: version must not be empty")
+    return errors
 
 
 def _conversion_field_errors(data: Dict[str, Any]) -> List[str]:
@@ -1505,11 +1508,38 @@ def _conversion_field_errors(data: Dict[str, Any]) -> List[str]:
         else:
             label = f"packages[{index}] ({name})"
         errors.extend(_package_string_field_errors(label, package, ("version", "marker")))
+        # Conversion picks the first direct source it finds and merges
+        # distribution hashes into that entry, so ambiguous source
+        # shapes validation rejects would otherwise silently drop a
+        # source or pin the entry to the wrong artifact. A package
+        # with no source, no distribution and no version would
+        # convert to an unpinned ``*`` entry.
+        direct_fields = [
+            field
+            for field in ("vcs", "directory", "archive")
+            if package.get(field) is not None
+        ]
+        wheels = package.get("wheels")
+        has_distribution = bool(wheels) or bool(package.get("sdist"))
+        if len(direct_fields) > 1:
+            errors.append(
+                f"{label}: vcs, directory, and archive are mutually exclusive"
+            )
+        if direct_fields and has_distribution:
+            errors.append(
+                f"{label}: vcs, directory, and archive cannot be combined with "
+                "wheels or sdist"
+            )
+        if not direct_fields and not has_distribution and not package.get("version"):
+            errors.append(
+                f"{label}: exactly one of vcs, directory, or archive must "
+                "be set when sdist and wheels are not set"
+            )
         # Conversion copies these nested source fields into the entry
         # (``ref``/``subdirectory``), so a non-string value must be
         # rejected here rather than preserved as-is.
         for source, field_names in (
-            ("vcs", ("commit-id", "subdirectory")),
+            ("vcs", ("commit-id", "requested-revision", "subdirectory")),
             ("directory", ("subdirectory",)),
             ("archive", ("subdirectory",)),
         ):
@@ -2031,6 +2061,7 @@ def _files_for_lockfile_hashes(name, index_url, hashes, source=None):
     from pipenv.patched.pip._internal.utils.misc import remove_auth_from_url
     from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
     from pipenv.patched.pip._vendor.requests.exceptions import RequestException
+    from pipenv.resolver.pep691 import SIMPLE_API_ACCEPT
     from pipenv.utils.internet import get_requests_session
     from pipenv.utils.shell import expand_url_credentials
 
@@ -2059,10 +2090,7 @@ def _files_for_lockfile_hashes(name, index_url, hashes, source=None):
         ) as session:
             response = session.get(
                 project_url,
-                headers={
-                    "Accept": "application/vnd.pypi.simple.v1+json, "
-                    "application/vnd.pypi.simple.v1+html;q=0.2, text/html;q=0.1"
-                },
+                headers={"Accept": SIMPLE_API_ACCEPT},
                 timeout=timeout,
             )
             response.raise_for_status()
@@ -2180,6 +2208,7 @@ def _files_from_resolver(supplied, index_url, hashes):
             try:
                 entry["upload-time"] = _utc_datetime(item.upload_time)
             except (ValueError, TypeError, AttributeError):
+                # Keep the verified file even if its optional timestamp is invalid.
                 pass
         files.append(entry)
     if not wanted <= seen:

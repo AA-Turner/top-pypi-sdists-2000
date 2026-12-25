@@ -50,9 +50,9 @@ def _prefetch_index_manifests_if_enabled(
 ) -> None:
     """Best-effort: pre-fetch top-level package indexes in parallel.
 
-    Enabled by default for the pure-Python backend, which consumes the
-    parsed manifests directly.  An explicit Pipfile or environment setting
-    still overrides the default.
+    For plain PyPI the pure-Python backend already prefetches active
+    requirements. Keep the parent pass for custom source policies and
+    explicit opt-ins.
     All exceptions are swallowed so the lock continues with cold-cache
     behaviour on any failure mode.
 
@@ -130,6 +130,17 @@ def _prefetch_index_manifests_if_enabled(
     if not sources:
         return
 
+    # The resolver subprocess has its own in-memory cache. Hydrating the
+    # same PyPI manifests here first only warms the disk cache, even on a
+    # warm lock. Keep the existing fan-out for custom and mixed indexes.
+    if (
+        setting is None
+        and len(sources) == 1
+        and sources[0].get("url") in ("https://pypi.org/simple", "https://pypi.org/simple/")
+        and sources[0].get("verify_ssl", True)
+    ):
+        return
+
     targets: list[tuple[str, str, bool]] = []
     for category in lockfile_categories:
         pipfile_category = get_pipfile_category_using_lockfile_section(category)
@@ -142,8 +153,11 @@ def _prefetch_index_manifests_if_enabled(
             packages = {}
         if not packages:
             continue
-        for package_name in packages.keys():
+        for package_name, entry in packages.items():
+            pin = entry.get("index") if isinstance(entry, dict) else None
             for source in sources:
+                if pin and source.get("name") != pin:
+                    continue
                 index_url = source.get("url", "")
                 if not index_url:
                     continue

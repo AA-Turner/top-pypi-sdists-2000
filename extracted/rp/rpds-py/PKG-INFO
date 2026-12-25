@@ -1,11 +1,10 @@
 Metadata-Version: 2.4
 Name: rpds-py
-Version: 2026.9.1
-Classifier: Development Status :: 3 - Alpha
+Version: 2026.12.2
+Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Rust
-Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
@@ -18,7 +17,7 @@ Summary: Python bindings to Rust's persistent data structures (rpds)
 Keywords: data structures,rust,persistent
 Author-email: Julian Berman <Julian+rpds@GrayVines.com>
 License-Expression: MIT
-Requires-Python: >=3.11
+Requires-Python: >=3.12
 Description-Content-Type: text/x-rst; charset=UTF-8
 Project-URL: Documentation, https://rpds.readthedocs.io/
 Project-URL: Funding, https://github.com/sponsors/Julian

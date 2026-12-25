@@ -6,9 +6,10 @@ import asyncio
 import collections
 import re
 import ssl
-from typing import Callable, cast
+from typing import Any, Callable, TypeVar, cast
 
 from .errors import (
+    SMTPConnectError,
     SMTPDataError,
     SMTPReadTimeoutError,
     SMTPResponseException,
@@ -27,6 +28,8 @@ MAX_LINE_LENGTH = 8192
 # Bounds memory if a server streams data with no line ending or endless
 # continuation lines; generous over any real EHLO, which is a few KB.
 MAX_RESPONSE_LENGTH = MAX_LINE_LENGTH * 4
+# Message bodies are written in chunks of this size, draining between them.
+DATA_CHUNK_SIZE = 64 * 1024
 LINE_ENDINGS_REGEX = re.compile(rb"(?:\r\n|\n|\r(?!\n))")
 PERIOD_REGEX = re.compile(rb"(?m)^\.")
 # Reject all C0 controls + DEL; CR/LF/NUL in particular enable injection.
@@ -43,6 +46,38 @@ def normalize_message_line_endings(message: bytes) -> bytes:
         message += b"\r\n"
 
     return message
+
+
+_T = TypeVar("_T")
+
+
+def _set_timeout(waiter: "asyncio.Future[Any]") -> None:
+    if not waiter.done():
+        waiter.set_exception(asyncio.TimeoutError())
+
+
+async def _wait_for_future(
+    loop: asyncio.AbstractEventLoop,
+    waiter: "asyncio.Future[_T]",
+    timeout: float | None,
+) -> _T:
+    """
+    Await a future with an optional timeout.
+
+    Unlike ``asyncio.wait_for``, the future is awaited directly from the
+    current task, so the number of event loop iterations needed to observe its
+    result is the same on every supported Python version. On Python < 3.12,
+    ``wait_for`` goes through an intermediate waiter (and a separate task for
+    coroutines), which adds iterations and makes timing differ by version.
+    """
+    if timeout is None:
+        return await waiter
+
+    timer = loop.call_later(timeout, _set_timeout, waiter)
+    try:
+        return await waiter
+    finally:
+        timer.cancel()
 
 
 class FlowControlMixin(asyncio.Protocol):
@@ -92,7 +127,10 @@ class FlowControlMixin(asyncio.Protocol):
                 else:
                     waiter.set_exception(exc)
 
-    async def _drain_helper(self) -> None:
+    async def _drain_helper(self, timeout: float | None = None) -> None:
+        """
+        Wait until the transport is ready for more data.
+        """
         if self._connection_lost:
             raise ConnectionResetError("Connection lost")
         if not self._paused:
@@ -100,7 +138,7 @@ class FlowControlMixin(asyncio.Protocol):
         waiter = self._loop.create_future()
         self._drain_waiters.append(waiter)
         try:
-            await waiter
+            await _wait_for_future(self._loop, waiter, timeout)
         finally:
             self._drain_waiters.remove(waiter)
 
@@ -164,6 +202,14 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
                     smtp_exc.__cause__ = exc
                 self._set_response_exception(self._response_waiter, smtp_exc)
 
+        # Resolve the close waiter handed out by _get_close_waiter, so that
+        # asyncio.StreamWriter.wait_closed() returns once the connection is gone.
+        if not self._closed_future.done():
+            if exc is None:
+                self._closed_future.set_result(None)
+            else:
+                self._set_response_exception(self._closed_future, exc)
+
         self.transport = None
         self._command_lock = None
 
@@ -185,8 +231,7 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
         self._buffer.extend(data)
 
         if len(self._buffer) > MAX_RESPONSE_LENGTH:
-            del self._buffer[:]
-            self._set_response_exception(
+            self._fail_response(
                 self._response_waiter,
                 SMTPResponseException(
                     SMTPStatus.invalid_response.value, "Response too long"
@@ -205,10 +250,24 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
         try:
             response = self._read_response_from_buffer()
         except Exception as exc:
-            self._set_response_exception(self._response_waiter, exc)
+            self._fail_response(self._response_waiter, exc)
         else:
             if response is not None:
                 self._response_waiter.set_result(response)
+
+    def _fail_response(
+        self, waiter: "asyncio.Future[SMTPResponse]", exc: BaseException
+    ) -> None:
+        """
+        Fail the pending response with a framing error and drop the connection.
+
+        Once a reply cannot be parsed we no longer know where the next one
+        starts, so the connection cannot be reused safely.
+        """
+        del self._buffer[:]
+        self._set_response_exception(waiter, exc)
+        if self.transport is not None and not self.transport.is_closing():
+            self.transport.close()
 
     def eof_received(self) -> bool:
         exc = SMTPServerDisconnected("Unexpected EOF received")
@@ -219,10 +278,10 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
         return False
 
     def _set_response_exception(
-        self, waiter: "asyncio.Future[SMTPResponse]", exc: BaseException
+        self, waiter: "asyncio.Future[Any]", exc: BaseException
     ) -> None:
         """
-        Set an exception on the response waiter and mark it as retrieved.
+        Set an exception on a waiter future and mark it as retrieved.
 
         Nobody may ever await the waiter (e.g. the server disconnects between
         commands), and the future's finalizer would then log 'Future exception
@@ -273,7 +332,8 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
             response = SMTPResponse(
                 code, bytes(message).decode("utf-8", "surrogateescape")
             )
-            del self._buffer[:offset]
+            # Commands aren't pipelined, so anything left over is unsolicited
+            del self._buffer[:]
             return response
         else:
             return None
@@ -297,7 +357,7 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
         # command write (e.g. the initial server greeting).
         self._response_pending = True
         try:
-            result = await asyncio.wait_for(self._response_waiter, timeout)
+            result = await _wait_for_future(self._loop, self._response_waiter, timeout)
         except (TimeoutError, asyncio.TimeoutError) as exc:
             raise SMTPReadTimeoutError("Timed out waiting for server response") from exc
         finally:
@@ -322,6 +382,38 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
                 f"Transport {self.transport!r} does not support writing."
             ) from None
 
+    async def _read_response_or_close(
+        self, timeout: float | None = None
+    ) -> SMTPResponse:
+        """
+        Read a response to a command already written. If cancelled while
+        waiting, close the transport: the reply is still in flight, and would
+        otherwise be paired with the next command sent.
+        """
+        try:
+            return await self.read_response(timeout=timeout)
+        except asyncio.CancelledError:
+            if self.transport is not None:
+                self.transport.close()
+            raise
+
+    async def _write_and_drain(self, data: bytes, timeout: float | None) -> None:
+        """
+        Write data and wait for the transport to accept it. If cancelled while
+        waiting, close the transport, as a partial message has been sent.
+        """
+        self.write(data)
+        try:
+            await self._drain_helper(timeout)
+        except (TimeoutError, asyncio.TimeoutError) as exc:
+            raise SMTPTimeoutError("Timed out while sending message data") from exc
+        except OSError as exc:
+            raise SMTPServerDisconnected("Connection lost") from exc
+        except asyncio.CancelledError:
+            if self.transport is not None:
+                self.transport.close()
+            raise
+
     async def execute_command(
         self, *args: bytes, timeout: float | None = None
     ) -> SMTPResponse:
@@ -345,7 +437,7 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
             if command == b"QUIT\r\n":
                 self._quit_sent = True
 
-            response = await self.read_response(timeout=timeout)
+            response = await self._read_response_or_close(timeout=timeout)
 
         return response
 
@@ -370,13 +462,28 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
             # Mark a reply as expected before each send (see execute_command).
             self._response_pending = True
             self.write(b"DATA\r\n")
-            start_response = await self.read_response(timeout=timeout)
+            start_response = await self._read_response_or_close(timeout=timeout)
             if start_response.code != SMTPStatus.start_input:
                 raise SMTPDataError(start_response.code, start_response.message)
 
             self._response_pending = True
-            self.write(message)
-            response = await self.read_response(timeout=timeout)
+            # Chunk the message and apply write backpressure, so the reply
+            # timeout only starts once the whole message has been handed off,
+            # and the timeout bounds inactivity rather than total upload time.
+            view = memoryview(message)
+            try:
+                for start in range(0, len(view), DATA_CHUNK_SIZE):
+                    chunk = bytes(view[start : start + DATA_CHUNK_SIZE])
+                    await self._write_and_drain(chunk, timeout)
+            except SMTPServerDisconnected as exc:
+                # The server may have refused the message and disconnected
+                # without reading all of it; if so, raise its reply instead.
+                if self._response_waiter is not None and self._response_waiter.done():
+                    response = await self.read_response()
+                    if response.code != SMTPStatus.completed:
+                        raise SMTPDataError(response.code, response.message) from exc
+                raise
+            response = await self._read_response_or_close(timeout=timeout)
             if response.code != SMTPStatus.completed:
                 raise SMTPDataError(response.code, response.message)
 
@@ -400,7 +507,7 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
             # Mark a reply as expected before sending (see execute_command).
             self._response_pending = True
             self.write(b"STARTTLS\r\n")
-            response = await self.read_response(timeout=timeout)
+            response = await self._read_response_or_close(timeout=timeout)
             if response.code != SMTPStatus.ready:
                 raise SMTPResponseException(response.code, response.message)
 
@@ -430,6 +537,10 @@ class SMTPProtocol(FlowControlMixin, asyncio.BaseProtocol):
             except ConnectionAbortedError as exc:
                 raise SMTPTimeoutError(
                     "Connection aborted while upgrading transport"
+                ) from exc
+            except ssl.SSLError as exc:
+                raise SMTPConnectError(
+                    f"Error upgrading connection to TLS: {exc}"
                 ) from exc
             except ConnectionError as exc:
                 raise SMTPServerDisconnected(

@@ -1,6 +1,6 @@
 [project]
 name = "django-stubs"
-version = "6.1.3"
+version = "6.1.4"
 description = "Mypy stubs for Django"
 readme = "README.md"
 license = "MIT"
@@ -47,7 +47,7 @@ name = "Adam Johnson"
 email = "me@adamj.eu"
 
 [project.optional-dependencies]
-compatible-mypy = ["mypy>=1.16,<2.5"]
+compatible-mypy = ["mypy>=1.16,<2.6"]
 oracle = ["oracledb"]
 redis = [
     "redis",
@@ -64,25 +64,25 @@ tests = [
     "pytest==9.2.0",
     "pytest-mypy-plugins==4.1.0",
     "pytest-shard==0.1.2",
-    "pytest-xdist==3.8.0",
+    "pytest-xdist==3.9.0",
     "django==5.2.20; python_version < '3.12'",
-    "django==6.1.3; python_version >= '3.12'",
+    "django==6.1.4; python_version >= '3.12'",
     "mysqlclient==2.3.2",
-    "psycopg[binary]==3.3.9",
+    "psycopg[binary]==3.3.10",
     "psycopg2-binary==2.9.13",
     "jinja2==3.1.6",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "django-stubs[compatible-mypy,oracle,redis]",
-    "types-psycopg2==2.9.21.20261122",
+    "types-psycopg2==2.9.21.20261206",
 ]
 pyright = ["pyright==1.1.414"]
 pyrefly = [
-    "pyrefly==1.5.1",
+    "pyrefly==1.5.3",
     "psycopg2-binary",
     "types-psycopg2",
 ]
 ty = [
-    "ty==1.0.0",
+    "ty==1.5.0",
     "psycopg2-binary",
     "types-psycopg2",
 ]
@@ -230,5 +230,5 @@ required-imports = ["from __future__ import annotations"]
 split-on-trailing-comma = false
 
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"

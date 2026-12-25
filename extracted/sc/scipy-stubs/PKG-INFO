@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: scipy-stubs
-Version: 1.18.1.2
+Version: 1.18.1.3
 Summary: The official type stubs for SciPy
 Keywords: scipy,typing,stubs,type-stubs,type-hints,type-checking,static-typing,shape-typing,pep561
 Author: Joren Hammudoglu

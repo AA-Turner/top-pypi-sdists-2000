@@ -1,6 +1,6 @@
 use pyo3::exceptions::{PyIndexError, PyTypeError};
 use pyo3::pyclass::CompareOp;
-use pyo3::types::{PyDict, PyIterator, PyTuple, PyType};
+use pyo3::types::{PyBool, PyDict, PyFrozenSet, PyIterator, PySet, PyTuple, PyType};
 use pyo3::{exceptions::PyKeyError, types::PyMapping, types::PyTupleMethods};
 use pyo3::{prelude::*, BoundObject, PyTypeInfo};
 use rpds::{
@@ -12,6 +12,100 @@ use std::hash::{Hash, Hasher};
 
 fn hash_shuffle_bits(h: usize) -> usize {
     ((h ^ 89869747) ^ (h << 16)).wrapping_mul(3644798167)
+}
+
+fn py_eq(left: &Py<PyAny>, right: &Py<PyAny>, py: Python<'_>) -> PyResult<bool> {
+    py_eq_bound(left, right.bind(py), py)
+}
+
+fn py_eq_bound(left: &Py<PyAny>, right: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<bool> {
+    if left.as_ptr() == right.as_ptr() {
+        return Ok(true);
+    }
+    // Delegate to PyObject_RichCompareBool so both CPython and PyPy apply
+    // Python container identity semantics (including PyPy's value identity for
+    // floats/ints where cpyext may allocate distinct PyObject* proxies) before
+    // invoking __eq__.
+    match unsafe {
+        pyo3::ffi::PyObject_RichCompareBool(left.as_ptr(), right.as_ptr(), pyo3::ffi::Py_EQ)
+    } {
+        1 => Ok(true),
+        0 => Ok(false),
+        _ => Err(PyErr::fetch(py)),
+    }
+}
+
+fn richcmp_eq(
+    op: CompareOp,
+    py: Python<'_>,
+    eq: impl FnOnce() -> PyResult<bool>,
+) -> PyResult<Py<PyAny>> {
+    let negate = match op {
+        CompareOp::Eq => false,
+        CompareOp::Ne => true,
+        _ => return Ok(py.NotImplemented()),
+    };
+    Ok(PyBool::new(py, eq()? ^ negate).into_any().unbind())
+}
+
+fn seq_eq<'a>(
+    left_len: usize,
+    right_len: usize,
+    left: impl Iterator<Item = &'a Py<PyAny>>,
+    right: impl Iterator<Item = &'a Py<PyAny>>,
+    py: Python<'_>,
+) -> PyResult<bool> {
+    if left_len != right_len {
+        return Ok(false);
+    }
+    if left_len == 0 {
+        return Ok(true);
+    }
+    for (a, b) in left.zip(right) {
+        if !py_eq(a, b, py)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn is_py_set(other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<bool> {
+    Ok(other.is_instance_of::<PySet>()
+        || other.is_instance_of::<PyFrozenSet>()
+        || other.is_instance(&PyModule::import(py, "collections.abc")?.getattr("Set")?)?)
+}
+
+fn set_richcmp(
+    op: CompareOp,
+    self_size: usize,
+    other_size: usize,
+    py: Python<'_>,
+    self_subset_other: impl FnOnce() -> PyResult<bool>,
+    other_subset_self: impl FnOnce() -> PyResult<bool>,
+) -> PyResult<Py<PyAny>> {
+    let result = match op {
+        CompareOp::Eq => self_size == other_size && (self_size == 0 || other_subset_self()?),
+        CompareOp::Ne => self_size != other_size || (self_size != 0 && !other_subset_self()?),
+        CompareOp::Lt => self_size < other_size && (self_size == 0 || self_subset_other()?),
+        CompareOp::Le => self_size <= other_size && (self_size == 0 || self_subset_other()?),
+        CompareOp::Gt => self_size > other_size && (other_size == 0 || other_subset_self()?),
+        CompareOp::Ge => self_size >= other_size && (other_size == 0 || other_subset_self()?),
+    };
+    Ok(PyBool::new(py, result).into_any().unbind())
+}
+
+fn catch_key_err<T>(f: impl FnOnce() -> T) -> PyResult<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(value) => Ok(value),
+        Err(payload) => match payload.downcast::<PyErr>() {
+            Ok(err) => Err(*err),
+            Err(payload) => std::panic::resume_unwind(payload),
+        },
+    }
+}
+
+fn try_catch_key_err<T>(f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
+    catch_key_err(f)?
 }
 
 #[derive(Debug)]
@@ -50,11 +144,15 @@ impl Eq for Key {}
 
 impl PartialEq for Key {
     fn eq(&self, other: &Self) -> bool {
-        Python::attach(|py| {
-            self.inner
-                .call_method1(py, "__eq__", (&other.inner,))
-                .and_then(|value| value.extract(py))
-                .expect("__eq__ failed!")
+        if self.inner.is(&other.inner) {
+            return true;
+        }
+        if self.hash != other.hash {
+            return false;
+        }
+        Python::attach(|py| match py_eq(&self.inner, &other.inner, py) {
+            Ok(equal) => equal,
+            Err(err) => std::panic::resume_unwind(Box::new(err)),
         })
     }
 }
@@ -85,29 +183,79 @@ struct HashTrieMapPy {
     inner: HashTrieMapSync<Key, Py<PyAny>>,
 }
 
+impl HashTrieMapPy {
+    fn eq_map(&self, other: &Self, py: Python<'_>) -> PyResult<bool> {
+        if self.inner.ptr_eq(&other.inner) {
+            return Ok(true);
+        }
+        let size = self.inner.size();
+        if size != other.inner.size() {
+            return Ok(false);
+        }
+        if size == 0 {
+            return Ok(true);
+        }
+        try_catch_key_err(|| {
+            for (key, value) in self.inner.iter() {
+                let Some(other_value) = other.inner.get(key) else {
+                    return Ok(false);
+                };
+                if !py_eq(value, other_value, py)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        })
+    }
+}
+
 impl From<HashTrieMapSync<Key, Py<PyAny>>> for HashTrieMapPy {
     fn from(map: HashTrieMapSync<Key, Py<PyAny>>) -> Self {
         HashTrieMapPy { inner: map }
     }
 }
 
+fn insert_map_entries(
+    inner: &mut HashTrieMapSync<Key, Py<PyAny>>,
+    ob: Borrowed<'_, '_, PyAny>,
+) -> PyResult<()> {
+    if let Ok(map) = ob.cast::<HashTrieMapPy>() {
+        let other = &map.get().inner;
+        if inner.is_empty() {
+            *inner = other.clone();
+        } else if !inner.ptr_eq(other) {
+            for (k, v) in other {
+                inner.insert_mut(k.clone_ref(ob.py()), v.clone_ref(ob.py()));
+            }
+        }
+    } else if let Ok(mapping) = ob.cast::<PyMapping>() {
+        for each in mapping.items()?.iter() {
+            let (k, v): (Key, Py<PyAny>) = each.extract()?;
+            inner.insert_mut(k, v);
+        }
+    } else {
+        for each in ob.try_iter()? {
+            let (k, v): (Key, Py<PyAny>) = each?.extract()?;
+            inner.insert_mut(k, v);
+        }
+    }
+    Ok(())
+}
+
 impl<'py> FromPyObject<'_, 'py> for HashTrieMapPy {
     type Error = PyErr;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
-        let mut ret = HashTrieMap::new_sync();
-        if let Ok(mapping) = ob.cast::<PyMapping>() {
-            for each in mapping.items()?.iter() {
-                let (k, v): (Key, Py<PyAny>) = each.extract()?;
-                ret.insert_mut(k, v);
-            }
-        } else {
-            for each in ob.try_iter()? {
-                let (k, v) = each?.extract()?;
-                ret.insert_mut(k, v);
-            }
+        if let Ok(map) = ob.cast::<HashTrieMapPy>() {
+            return Ok(HashTrieMapPy {
+                inner: map.get().inner.clone(),
+            });
         }
-        Ok(HashTrieMapPy { inner: ret })
+        try_catch_key_err(|| {
+            let mut ret = HashTrieMap::new_sync();
+            insert_map_entries(&mut ret, ob)?;
+            Ok(HashTrieMapPy { inner: ret })
+        })
     }
 }
 
@@ -127,16 +275,19 @@ impl HashTrieMapPy {
             };
         }
         if let Some(kwds) = kwds {
-            for (k, v) in kwds {
-                map.inner
-                    .insert_mut(Key::extract(k.as_borrowed())?, v.into());
-            }
+            try_catch_key_err(|| {
+                for (k, v) in kwds {
+                    map.inner
+                        .insert_mut(Key::extract(k.as_borrowed())?, v.into());
+                }
+                Ok(())
+            })?;
         }
         Ok(map)
     }
 
-    fn __contains__(&self, key: Key) -> bool {
-        self.inner.contains_key(&key)
+    fn __contains__(&self, key: Key) -> PyResult<bool> {
+        catch_key_err(|| self.inner.contains_key(&key))
     }
 
     fn __iter__(slf: PyRef<'_, Self>) -> KeysIterator {
@@ -146,7 +297,7 @@ impl HashTrieMapPy {
     }
 
     fn __getitem__(&self, key: Key, py: Python) -> PyResult<Py<PyAny>> {
-        match self.inner.get(&key) {
+        match catch_key_err(|| self.inner.get(&key))? {
             Some(value) => Ok(value.clone_ref(py)),
             None => Err(PyKeyError::new_err(key)),
         }
@@ -175,37 +326,8 @@ impl HashTrieMapPy {
         )
     }
 
-    fn __richcmp__<'py>(
-        &self,
-        other: &Self,
-        op: CompareOp,
-        py: Python<'py>,
-    ) -> PyResult<Py<PyAny>> {
-        match op {
-            CompareOp::Eq => (self.inner.size() == other.inner.size()
-                && self
-                    .inner
-                    .iter()
-                    .map(|(k1, v1)| (v1, other.inner.get(k1)))
-                    .map(|(v1, v2)| v1.bind(py).eq(v2))
-                    .all(|r| r.unwrap_or(false)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            CompareOp::Ne => (self.inner.size() != other.inner.size()
-                || self
-                    .inner
-                    .iter()
-                    .map(|(k1, v1)| (v1, other.inner.get(k1)))
-                    .map(|(v1, v2)| v1.bind(py).ne(v2))
-                    .all(|r| r.unwrap_or(true)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            _ => Ok(py.NotImplemented()),
-        }
+    fn __richcmp__(&self, other: &Self, op: CompareOp, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        richcmp_eq(op, py, || self.eq_map(other, py))
     }
 
     fn __hash__(&self, py: Python) -> PyResult<isize> {
@@ -287,22 +409,24 @@ impl HashTrieMapPy {
         val: Option<&Bound<'_, PyAny>>,
         py: Python,
     ) -> PyResult<HashTrieMapPy> {
-        let mut inner = HashTrieMap::new_sync();
-        let none = py.None().into_bound(py);
-        let value = val.unwrap_or(&none);
-        for each in keys.try_iter()? {
-            let key = Key::extract(each?.as_borrowed())?;
-            inner.insert_mut(key, value.clone().unbind());
-        }
-        Ok(HashTrieMapPy { inner })
+        try_catch_key_err(|| {
+            let mut inner = HashTrieMap::new_sync();
+            let none = py.None().into_bound(py);
+            let value = val.unwrap_or(&none);
+            for each in keys.try_iter()? {
+                let key = Key::extract(each?.as_borrowed())?;
+                inner.insert_mut(key, value.clone().unbind());
+            }
+            Ok(HashTrieMapPy { inner })
+        })
     }
 
     #[pyo3(signature = (key, default=None))]
-    fn get(&self, key: Key, default: Option<Py<PyAny>>, py: Python) -> Option<Py<PyAny>> {
-        if let Some(value) = self.inner.get(&key) {
-            Some(value.clone_ref(py))
+    fn get(&self, key: Key, default: Option<Py<PyAny>>, py: Python) -> PyResult<Option<Py<PyAny>>> {
+        if let Some(value) = catch_key_err(|| self.inner.get(&key))? {
+            Ok(Some(value.clone_ref(py)))
         } else {
-            default
+            Ok(default)
         }
     }
 
@@ -325,29 +449,28 @@ impl HashTrieMapPy {
     }
 
     fn discard(&self, key: Key) -> PyResult<HashTrieMapPy> {
-        match self.inner.contains_key(&key) {
-            true => Ok(HashTrieMapPy {
-                inner: self.inner.remove(&key),
-            }),
-            false => Ok(HashTrieMapPy {
-                inner: self.inner.clone(),
-            }),
-        }
+        catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            inner.remove_mut(&key);
+            HashTrieMapPy { inner }
+        })
     }
 
-    fn insert(&self, key: Key, value: Bound<'_, PyAny>) -> HashTrieMapPy {
-        HashTrieMapPy {
+    fn insert(&self, key: Key, value: Bound<'_, PyAny>) -> PyResult<HashTrieMapPy> {
+        catch_key_err(|| HashTrieMapPy {
             inner: self.inner.insert(key, value.unbind()),
-        }
+        })
     }
 
     fn remove(&self, key: Key) -> PyResult<HashTrieMapPy> {
-        match self.inner.contains_key(&key) {
-            true => Ok(HashTrieMapPy {
-                inner: self.inner.remove(&key),
-            }),
-            false => Err(PyKeyError::new_err(key)),
-        }
+        try_catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            if inner.remove_mut(&key) {
+                Ok(HashTrieMapPy { inner })
+            } else {
+                Err(PyKeyError::new_err(key))
+            }
+        })
     }
 
     #[pyo3(signature = (*maps, **kwds))]
@@ -356,19 +479,18 @@ impl HashTrieMapPy {
         maps: &Bound<'_, PyTuple>,
         kwds: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<HashTrieMapPy> {
-        let mut inner = self.inner.clone();
-        for value in maps {
-            let map = HashTrieMapPy::extract(value.as_borrowed())?;
-            for (k, v) in &map.inner {
-                inner.insert_mut(k.clone_ref(value.py()), v.clone_ref(value.py()));
+        try_catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            for value in maps {
+                insert_map_entries(&mut inner, value.as_borrowed())?;
             }
-        }
-        if let Some(kwds) = kwds {
-            for (k, v) in kwds {
-                inner.insert_mut(Key::extract(k.as_borrowed())?, v.extract()?);
+            if let Some(kwds) = kwds {
+                for (k, v) in kwds {
+                    inner.insert_mut(Key::extract(k.as_borrowed())?, v.unbind());
+                }
             }
-        }
-        Ok(HashTrieMapPy { inner })
+            Ok(HashTrieMapPy { inner })
+        })
     }
 }
 
@@ -383,10 +505,14 @@ impl KeysIterator {
         slf
     }
 
-    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<Key> {
-        let first = slf.inner.keys().next()?.clone_ref(slf.py());
-        slf.inner = slf.inner.remove(&first);
-        Some(first)
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> PyResult<Option<Key>> {
+        let Some(first) = slf.inner.keys().next() else {
+            return Ok(None);
+        };
+        let first = first.clone_ref(slf.py());
+        let next = catch_key_err(|| slf.inner.remove(&first))?;
+        slf.inner = next;
+        Ok(Some(first))
     }
 }
 
@@ -401,11 +527,14 @@ impl ValuesIterator {
         slf
     }
 
-    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<Py<PyAny>> {
-        let kv = slf.inner.iter().next()?;
-        let value = kv.1.clone_ref(slf.py());
-        slf.inner = slf.inner.remove(kv.0);
-        Some(value)
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> PyResult<Option<Py<PyAny>>> {
+        let Some((key, value)) = slf.inner.iter().next() else {
+            return Ok(None);
+        };
+        let value = value.clone_ref(slf.py());
+        let next = catch_key_err(|| slf.inner.remove(key))?;
+        slf.inner = next;
+        Ok(Some(value))
     }
 }
 
@@ -420,93 +549,88 @@ impl ItemsIterator {
         slf
     }
 
-    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<(Key, Py<PyAny>)> {
-        let kv = slf.inner.iter().next()?;
-        let key = kv.0.clone_ref(slf.py());
-        let value = kv.1.clone_ref(slf.py());
-
-        slf.inner = slf.inner.remove(kv.0);
-
-        Some((key, value))
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> PyResult<Option<(Key, Py<PyAny>)>> {
+        let Some((key, value)) = slf.inner.iter().next() else {
+            return Ok(None);
+        };
+        let key_copy = key.clone_ref(slf.py());
+        let value = value.clone_ref(slf.py());
+        let next = catch_key_err(|| slf.inner.remove(key))?;
+        slf.inner = next;
+        Ok(Some((key_copy, value)))
     }
 }
 
-#[pyclass(module = "rpds")]
+#[pyclass(module = "rpds", frozen)]
 struct KeysView {
     inner: HashTrieMapSync<Key, Py<PyAny>>,
 }
 
 #[pymethods]
 impl KeysView {
-    fn __contains__(&self, key: Key) -> bool {
-        self.inner.contains_key(&key)
+    fn __contains__(&self, key: Key) -> PyResult<bool> {
+        catch_key_err(|| self.inner.contains_key(&key))
     }
 
-    fn __eq__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? != slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains_key(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
+    fn __richcmp__(
+        &self,
+        other: &Bound<'_, PyAny>,
+        op: CompareOp,
+        py: Python<'_>,
+    ) -> PyResult<Py<PyAny>> {
+        if let Ok(other) = other.cast::<KeysView>() {
+            let other = other.get();
+            if self.inner.ptr_eq(&other.inner) {
+                let result = matches!(op, CompareOp::Eq | CompareOp::Le | CompareOp::Ge);
+                return Ok(PyBool::new(py, result).into_any().unbind());
             }
+            return set_richcmp(
+                op,
+                self.inner.size(),
+                other.inner.size(),
+                py,
+                || catch_key_err(|| self.inner.keys().all(|key| other.inner.contains_key(key))),
+                || catch_key_err(|| other.inner.keys().all(|key| self.inner.contains_key(key))),
+            );
         }
-        Ok(true)
-    }
-
-    fn __lt__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? <= slf.inner.size() {
-            return Ok(false);
+        if let Ok(other) = other.cast::<HashTrieSetPy>() {
+            let other = other.get();
+            return set_richcmp(
+                op,
+                self.inner.size(),
+                other.inner.size(),
+                py,
+                || catch_key_err(|| self.inner.keys().all(|key| other.inner.contains(key))),
+                || catch_key_err(|| other.inner.iter().all(|key| self.inner.contains_key(key))),
+            );
         }
-
-        for each in slf.inner.keys() {
-            if !other.contains(each.inner.clone_ref(slf.py()))? {
-                return Ok(false);
-            }
+        if !is_py_set(other, py)? {
+            return Ok(py.NotImplemented());
         }
-        Ok(true)
-    }
-
-    fn __le__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? < slf.inner.size() {
-            return Ok(false);
-        }
-
-        for each in slf.inner.keys() {
-            if !other.contains(each.inner.clone_ref(slf.py()))? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn __gt__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? >= slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains_key(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn __ge__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? > slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains_key(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        set_richcmp(
+            op,
+            self.inner.size(),
+            other.len()?,
+            py,
+            || {
+                for each in self.inner.keys() {
+                    if !other.contains(each.inner.bind(py))? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            },
+            || {
+                try_catch_key_err(|| {
+                    for each in other.try_iter()? {
+                        if !self.inner.contains_key(&Key::extract(each?.as_borrowed())?) {
+                            return Ok(false);
+                        }
+                    }
+                    Ok(true)
+                })
+            },
+        )
     }
 
     fn __iter__(slf: PyRef<'_, Self>) -> KeysIterator {
@@ -542,28 +666,32 @@ impl KeysView {
 
     fn intersection(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>) -> PyResult<HashTrieSetPy> {
         // TODO: iterate over the shorter one if it's got a length
-        let mut inner = HashTrieSet::new_sync();
-        for each in other.try_iter()? {
-            let key = Key::extract(each?.as_borrowed())?;
-            if slf.inner.contains_key(&key) {
-                inner.insert_mut(key);
+        try_catch_key_err(|| {
+            let mut inner = HashTrieSet::new_sync();
+            for each in other.try_iter()? {
+                let key = Key::extract(each?.as_borrowed())?;
+                if slf.inner.contains_key(&key) {
+                    inner.insert_mut(key);
+                }
             }
-        }
-        Ok(HashTrieSetPy { inner })
+            Ok(HashTrieSetPy { inner })
+        })
     }
 
     fn union(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<KeysView> {
         // There doesn't seem to be a low-effort way to get a HashTrieSet out of a map,
         // so we just keep our map and add values we'll ignore.
-        let mut inner = slf.inner.clone();
-        for each in other.try_iter()? {
-            inner.insert_mut(Key::extract(each?.as_borrowed())?, py.None());
-        }
-        Ok(KeysView { inner })
+        try_catch_key_err(|| {
+            let mut inner = slf.inner.clone();
+            for each in other.try_iter()? {
+                inner.insert_mut(Key::extract(each?.as_borrowed())?, py.None());
+            }
+            Ok(KeysView { inner })
+        })
     }
 }
 
-#[pyclass(module = "rpds")]
+#[pyclass(module = "rpds", frozen)]
 struct ValuesView {
     inner: HashTrieMapSync<Key, Py<PyAny>>,
 }
@@ -592,22 +720,31 @@ impl ValuesView {
     }
 }
 
-#[pyclass(module = "rpds")]
+#[pyclass(module = "rpds", frozen)]
 struct ItemsView {
     inner: HashTrieMapSync<Key, Py<PyAny>>,
 }
 
-#[derive(FromPyObject)]
-struct ItemViewQuery(Key, Py<PyAny>);
+impl ItemsView {
+    fn contains_item(&self, item: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<bool> {
+        let Ok(pair) = item.cast::<PyTuple>() else {
+            return Ok(false);
+        };
+        if pair.len() != 2 {
+            return Ok(false);
+        }
+        let key = Key::extract(pair.get_item(0)?.as_borrowed())?;
+        if let Some(value) = catch_key_err(|| self.inner.get(&key))? {
+            return py_eq_bound(value, &pair.get_item(1)?, py);
+        }
+        Ok(false)
+    }
+}
 
 #[pymethods]
 impl ItemsView {
-    fn __contains__(slf: PyRef<'_, Self>, item: ItemViewQuery) -> PyResult<bool> {
-        if let Some(value) = slf.inner.get(&item.0) {
-            return item.1.bind(slf.py()).eq(value);
-        }
-
-        Ok(false)
+    fn __contains__(&self, item: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<bool> {
+        self.contains_item(item, py)
     }
 
     fn __iter__(slf: PyRef<'_, Self>) -> ItemsIterator {
@@ -616,21 +753,81 @@ impl ItemsView {
         }
     }
 
-    fn __len__(slf: PyRef<'_, Self>) -> usize {
-        slf.inner.size()
+    fn __len__(&self) -> usize {
+        self.inner.size()
     }
 
-    fn __eq__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? != slf.inner.size() {
-            return Ok(false);
-        }
-        for (k, v) in slf.inner.iter() {
-            if !other.contains((k.inner.clone_ref(slf.py()), v))? {
-                return Ok(false);
+    fn __richcmp__(
+        &self,
+        other: &Bound<'_, PyAny>,
+        op: CompareOp,
+        py: Python<'_>,
+    ) -> PyResult<Py<PyAny>> {
+        if let Ok(other) = other.cast::<ItemsView>() {
+            let other = other.get();
+            if self.inner.ptr_eq(&other.inner) {
+                let result = matches!(op, CompareOp::Eq | CompareOp::Le | CompareOp::Ge);
+                return Ok(PyBool::new(py, result).into_any().unbind());
             }
+            return set_richcmp(
+                op,
+                self.inner.size(),
+                other.inner.size(),
+                py,
+                || {
+                    try_catch_key_err(|| {
+                        for (key, value) in self.inner.iter() {
+                            let Some(other_value) = other.inner.get(key) else {
+                                return Ok(false);
+                            };
+                            if !py_eq(value, other_value, py)? {
+                                return Ok(false);
+                            }
+                        }
+                        Ok(true)
+                    })
+                },
+                || {
+                    try_catch_key_err(|| {
+                        for (key, value) in other.inner.iter() {
+                            let Some(self_value) = self.inner.get(key) else {
+                                return Ok(false);
+                            };
+                            if !py_eq(self_value, value, py)? {
+                                return Ok(false);
+                            }
+                        }
+                        Ok(true)
+                    })
+                },
+            );
         }
-        Ok(true)
+        if !is_py_set(other, py)? {
+            return Ok(py.NotImplemented());
+        }
+        set_richcmp(
+            op,
+            self.inner.size(),
+            other.len()?,
+            py,
+            || {
+                for (k, v) in self.inner.iter() {
+                    let pair = PyTuple::new(py, [k.inner.bind(py), v.bind(py)])?;
+                    if !other.contains(pair)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            },
+            || {
+                for each in other.try_iter()? {
+                    if !self.contains_item(&each?, py)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            },
+        )
     }
 
     fn __repr__(&self, py: Python) -> PyResult<String> {
@@ -642,129 +839,41 @@ impl ItemsView {
         Ok(format!("items_view([{}])", contents.join(", ")))
     }
 
-    fn __lt__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? <= slf.inner.size() {
-            return Ok(false);
-        }
-        for (k, v) in slf.inner.iter() {
-            let pair = PyTuple::new(py, [k.inner.clone_ref(py), v.clone_ref(py)])?;
-            // FIXME: needs to compare
-            if !other.contains(pair)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+    fn __and__(&self, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<HashTrieSetPy> {
+        self.intersection(other, py)
     }
 
-    fn __le__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? < slf.inner.size() {
-            return Ok(false);
-        }
-        for (k, v) in slf.inner.iter() {
-            let pair = PyTuple::new(py, [k.inner.clone_ref(py), v.clone_ref(py)])?;
-            // FIXME: needs to compare
-            if !other.contains(pair)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+    fn __or__(&self, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<HashTrieSetPy> {
+        self.union(other, py)
     }
 
-    fn __gt__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? >= slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            let kv = each?;
-            let k = kv.get_item(0)?;
-            match slf.inner.get(&Key::extract(k.as_borrowed())?) {
-                Some(value) => {
-                    let pair = PyTuple::new(py, [k, value.bind(py).clone()])?;
-                    if !pair.eq(kv)? {
-                        return Ok(false);
-                    }
-                }
-                None => return Ok(false),
-            }
-        }
-        Ok(true)
-    }
-
-    fn __ge__(slf: PyRef<'_, Self>, other: &Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? > slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            let kv = each?;
-            let k = kv.get_item(0)?;
-            match slf.inner.get(&Key::extract(k.as_borrowed())?) {
-                Some(value) => {
-                    let pair = PyTuple::new(py, [k, value.bind(py).clone()])?;
-                    if !pair.eq(kv)? {
-                        return Ok(false);
-                    }
-                }
-                None => return Ok(false),
-            }
-        }
-        Ok(true)
-    }
-
-    fn __and__(
-        slf: PyRef<'_, Self>,
-        other: &Bound<'_, PyAny>,
-        py: Python,
-    ) -> PyResult<HashTrieSetPy> {
-        ItemsView::intersection(slf, other, py)
-    }
-
-    fn __or__(
-        slf: PyRef<'_, Self>,
-        other: &Bound<'_, PyAny>,
-        py: Python,
-    ) -> PyResult<HashTrieSetPy> {
-        ItemsView::union(slf, other, py)
-    }
-
-    fn intersection(
-        slf: PyRef<'_, Self>,
-        other: &Bound<'_, PyAny>,
-        py: Python,
-    ) -> PyResult<HashTrieSetPy> {
+    fn intersection(&self, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<HashTrieSetPy> {
         // TODO: iterate over the shorter one if it's got a length
-        let mut inner = HashTrieSet::new_sync();
-        for each in other.try_iter()? {
-            let kv = each?;
-            let k = kv.get_item(0)?;
-            if let Some(value) = slf.inner.get(&Key::extract(k.as_borrowed())?) {
-                let pair = PyTuple::new(py, [k, value.bind(py).clone()])?;
-                if pair.eq(kv)? {
-                    inner.insert_mut(Key::extract(pair.as_any().as_borrowed())?);
+        try_catch_key_err(|| {
+            let mut inner = HashTrieSet::new_sync();
+            for each in other.try_iter()? {
+                let kv = each?;
+                if self.contains_item(&kv, py)? {
+                    inner.insert_mut(Key::extract(kv.as_borrowed())?);
                 }
             }
-        }
-        Ok(HashTrieSetPy { inner })
+            Ok(HashTrieSetPy { inner })
+        })
     }
 
-    fn union(
-        slf: PyRef<'_, Self>,
-        other: &Bound<'_, PyAny>,
-        py: Python,
-    ) -> PyResult<HashTrieSetPy> {
+    fn union(&self, other: &Bound<'_, PyAny>, py: Python<'_>) -> PyResult<HashTrieSetPy> {
         // TODO: this is very inefficient, but again can't seem to get a HashTrieSet out of ourself
-        let mut inner = HashTrieSet::new_sync();
-        for (k, v) in slf.inner.iter() {
-            let pair = PyTuple::new(py, [k.inner.clone_ref(py), v.clone_ref(py)])?;
-            inner.insert_mut(Key::extract(pair.as_any().as_borrowed())?);
-        }
-        for each in other.try_iter()? {
-            inner.insert_mut(Key::extract(each?.as_borrowed())?);
-        }
-        Ok(HashTrieSetPy { inner })
+        try_catch_key_err(|| {
+            let mut inner = HashTrieSet::new_sync();
+            for (k, v) in self.inner.iter() {
+                let pair = PyTuple::new(py, [k.inner.clone_ref(py), v.clone_ref(py)])?;
+                inner.insert_mut(Key::extract(pair.as_any().as_borrowed())?);
+            }
+            for each in other.try_iter()? {
+                inner.insert_mut(Key::extract(each?.as_borrowed())?);
+            }
+            Ok(HashTrieSetPy { inner })
+        })
     }
 }
 
@@ -778,12 +887,19 @@ impl<'py> FromPyObject<'_, 'py> for HashTrieSetPy {
     type Error = PyErr;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
-        let mut ret = HashTrieSet::new_sync();
-        for each in ob.try_iter()? {
-            let k: Key = each?.extract()?;
-            ret.insert_mut(k);
+        if let Ok(set) = ob.cast::<HashTrieSetPy>() {
+            return Ok(HashTrieSetPy {
+                inner: set.get().inner.clone(),
+            });
         }
-        Ok(HashTrieSetPy { inner: ret })
+        try_catch_key_err(|| {
+            let mut ret = HashTrieSet::new_sync();
+            for each in ob.try_iter()? {
+                let k: Key = each?.extract()?;
+                ret.insert_mut(k);
+            }
+            Ok(HashTrieSetPy { inner: ret })
+        })
     }
 }
 
@@ -801,23 +917,23 @@ impl HashTrieSetPy {
         }
     }
 
-    fn __contains__(&self, key: Key) -> bool {
-        self.inner.contains(&key)
+    fn __contains__(&self, key: Key) -> PyResult<bool> {
+        catch_key_err(|| self.inner.contains(&key))
     }
 
-    fn __and__(&self, other: &Self, py: Python) -> Self {
+    fn __and__(&self, other: &Self, py: Python) -> PyResult<Self> {
         self.intersection(other, py)
     }
 
-    fn __or__(&self, other: &Self, py: Python) -> Self {
+    fn __or__(&self, other: &Self, py: Python) -> PyResult<Self> {
         self.union(other, py)
     }
 
-    fn __sub__(&self, other: &Self) -> Self {
+    fn __sub__(&self, other: &Self) -> PyResult<Self> {
         self.difference(other)
     }
 
-    fn __xor__(&self, other: &Self, py: Python) -> Self {
+    fn __xor__(&self, other: &Self, py: Python) -> PyResult<Self> {
         self.symmetric_difference(other, py)
     }
 
@@ -843,17 +959,54 @@ impl HashTrieSetPy {
         Ok(format!("HashTrieSet({{{}}})", contents.join(", ")))
     }
 
-    fn __eq__(slf: PyRef<'_, Self>, other: Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? != slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
+    fn __richcmp__(
+        &self,
+        other: &Bound<'_, PyAny>,
+        op: CompareOp,
+        py: Python<'_>,
+    ) -> PyResult<Py<PyAny>> {
+        if let Ok(other) = other.cast::<HashTrieSetPy>() {
+            let other = other.get();
+            if self.inner.ptr_eq(&other.inner) {
+                let result = matches!(op, CompareOp::Eq | CompareOp::Le | CompareOp::Ge);
+                return Ok(PyBool::new(py, result).into_any().unbind());
             }
+            return set_richcmp(
+                op,
+                self.inner.size(),
+                other.inner.size(),
+                py,
+                || catch_key_err(|| self.inner.iter().all(|key| other.inner.contains(key))),
+                || catch_key_err(|| other.inner.iter().all(|key| self.inner.contains(key))),
+            );
         }
-        Ok(true)
+        if !is_py_set(other, py)? {
+            return Ok(py.NotImplemented());
+        }
+        set_richcmp(
+            op,
+            self.inner.size(),
+            other.len()?,
+            py,
+            || {
+                for each in self.inner.iter() {
+                    if !other.contains(each.inner.bind(py))? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            },
+            || {
+                try_catch_key_err(|| {
+                    for each in other.try_iter()? {
+                        if !self.inner.contains(&Key::extract(each?.as_borrowed())?) {
+                            return Ok(false);
+                        }
+                    }
+                    Ok(true)
+                })
+            },
+        )
     }
 
     fn __hash__(&self) -> PyResult<isize> {
@@ -875,58 +1028,6 @@ impl HashTrieSetPy {
         Ok(hash_val as isize)
     }
 
-    fn __lt__(slf: PyRef<'_, Self>, other: Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? <= slf.inner.size() {
-            return Ok(false);
-        }
-        for each in slf.inner.iter() {
-            if !other.contains(each.inner.clone_ref(py))? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn __le__(slf: PyRef<'_, Self>, other: Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? < slf.inner.size() {
-            return Ok(false);
-        }
-        for each in slf.inner.iter() {
-            if !other.contains(each.inner.clone_ref(slf.py()))? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn __gt__(slf: PyRef<'_, Self>, other: Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? >= slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn __ge__(slf: PyRef<'_, Self>, other: Bound<'_, PyAny>, py: Python) -> PyResult<bool> {
-        let abc = PyModule::import(py, "collections.abc")?;
-        if !other.is_instance(&abc.getattr("Set")?)? || other.len()? > slf.inner.size() {
-            return Ok(false);
-        }
-        for each in other.try_iter()? {
-            if !slf.inner.contains(&Key::extract(each?.as_borrowed())?) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
     fn __reduce__(slf: PyRef<'_, Self>) -> (Bound<'_, PyType>, (Vec<Key>,)) {
         (
             HashTrieSetPy::type_object(slf.py()),
@@ -934,105 +1035,175 @@ impl HashTrieSetPy {
         )
     }
 
-    fn insert(&self, value: Key) -> HashTrieSetPy {
-        HashTrieSetPy {
+    fn insert(&self, value: Key) -> PyResult<HashTrieSetPy> {
+        catch_key_err(|| HashTrieSetPy {
             inner: self.inner.insert(value),
-        }
+        })
     }
 
     fn discard(&self, value: Key) -> PyResult<HashTrieSetPy> {
-        match self.inner.contains(&value) {
-            true => Ok(HashTrieSetPy {
-                inner: self.inner.remove(&value),
-            }),
-            false => Ok(HashTrieSetPy {
-                inner: self.inner.clone(),
-            }),
-        }
+        catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            inner.remove_mut(&value);
+            HashTrieSetPy { inner }
+        })
     }
 
     fn remove(&self, value: Key) -> PyResult<HashTrieSetPy> {
-        match self.inner.contains(&value) {
-            true => Ok(HashTrieSetPy {
-                inner: self.inner.remove(&value),
-            }),
-            false => Err(PyKeyError::new_err(value)),
-        }
-    }
-
-    fn difference(&self, other: &Self) -> HashTrieSetPy {
-        let mut inner = self.inner.clone();
-        for value in other.inner.iter() {
-            inner.remove_mut(value);
-        }
-        HashTrieSetPy { inner }
-    }
-
-    fn intersection(&self, other: &Self, py: Python) -> HashTrieSetPy {
-        let mut inner: HashTrieSetSync<Key> = HashTrieSet::new_sync();
-        let larger: &HashTrieSetSync<Key>;
-        let iter;
-        if self.inner.size() > other.inner.size() {
-            larger = &self.inner;
-            iter = other.inner.iter();
-        } else {
-            larger = &other.inner;
-            iter = self.inner.iter();
-        }
-        for value in iter {
-            if larger.contains(value) {
-                inner.insert_mut(value.clone_ref(py));
-            }
-        }
-        HashTrieSetPy { inner }
-    }
-
-    fn symmetric_difference(&self, other: &Self, py: Python) -> HashTrieSetPy {
-        let mut inner: HashTrieSetSync<Key>;
-        let iter;
-        if self.inner.size() > other.inner.size() {
-            inner = self.inner.clone();
-            iter = other.inner.iter();
-        } else {
-            inner = other.inner.clone();
-            iter = self.inner.iter();
-        }
-        for value in iter {
-            if inner.contains(value) {
-                inner.remove_mut(value);
+        try_catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            if inner.remove_mut(&value) {
+                Ok(HashTrieSetPy { inner })
             } else {
-                inner.insert_mut(value.clone_ref(py));
+                Err(PyKeyError::new_err(value))
             }
-        }
-        HashTrieSetPy { inner }
+        })
     }
 
-    fn union(&self, other: &Self, py: Python) -> HashTrieSetPy {
-        let mut inner: HashTrieSetSync<Key>;
-        let iter;
-        if self.inner.size() > other.inner.size() {
-            inner = self.inner.clone();
-            iter = other.inner.iter();
-        } else {
-            inner = other.inner.clone();
-            iter = self.inner.iter();
+    fn difference(&self, other: &Self) -> PyResult<HashTrieSetPy> {
+        if self.inner.is_empty() || self.inner.ptr_eq(&other.inner) {
+            return Ok(HashTrieSetPy {
+                inner: HashTrieSet::new_sync(),
+            });
         }
-        for value in iter {
-            inner.insert_mut(value.clone_ref(py));
+        if other.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: self.inner.clone(),
+            });
         }
-        HashTrieSetPy { inner }
+        catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            for value in other.inner.iter() {
+                inner.remove_mut(value);
+            }
+            HashTrieSetPy { inner }
+        })
+    }
+
+    fn intersection(&self, other: &Self, py: Python) -> PyResult<HashTrieSetPy> {
+        if self.inner.ptr_eq(&other.inner) {
+            return Ok(HashTrieSetPy {
+                inner: self.inner.clone(),
+            });
+        }
+        if self.inner.is_empty() || other.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: HashTrieSet::new_sync(),
+            });
+        }
+        catch_key_err(|| {
+            let mut inner: HashTrieSetSync<Key> = HashTrieSet::new_sync();
+            let larger: &HashTrieSetSync<Key>;
+            let iter;
+            if self.inner.size() > other.inner.size() {
+                larger = &self.inner;
+                iter = other.inner.iter();
+            } else {
+                larger = &other.inner;
+                iter = self.inner.iter();
+            }
+            for value in iter {
+                if larger.contains(value) {
+                    inner.insert_mut(value.clone_ref(py));
+                }
+            }
+            HashTrieSetPy { inner }
+        })
+    }
+
+    fn symmetric_difference(&self, other: &Self, py: Python) -> PyResult<HashTrieSetPy> {
+        if self.inner.ptr_eq(&other.inner) {
+            return Ok(HashTrieSetPy {
+                inner: HashTrieSet::new_sync(),
+            });
+        }
+        if self.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: other.inner.clone(),
+            });
+        }
+        if other.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: self.inner.clone(),
+            });
+        }
+        catch_key_err(|| {
+            let mut inner: HashTrieSetSync<Key>;
+            let iter;
+            if self.inner.size() > other.inner.size() {
+                inner = self.inner.clone();
+                iter = other.inner.iter();
+            } else {
+                inner = other.inner.clone();
+                iter = self.inner.iter();
+            }
+            for value in iter {
+                if !inner.remove_mut(value) {
+                    inner.insert_mut(value.clone_ref(py));
+                }
+            }
+            HashTrieSetPy { inner }
+        })
+    }
+
+    fn union(&self, other: &Self, py: Python) -> PyResult<HashTrieSetPy> {
+        if self.inner.ptr_eq(&other.inner) || other.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: self.inner.clone(),
+            });
+        }
+        if self.inner.is_empty() {
+            return Ok(HashTrieSetPy {
+                inner: other.inner.clone(),
+            });
+        }
+        catch_key_err(|| {
+            let mut inner: HashTrieSetSync<Key>;
+            let iter;
+            if self.inner.size() > other.inner.size() {
+                inner = self.inner.clone();
+                iter = other.inner.iter();
+            } else {
+                inner = other.inner.clone();
+                iter = self.inner.iter();
+            }
+            for value in iter {
+                inner.insert_mut(value.clone_ref(py));
+            }
+            HashTrieSetPy { inner }
+        })
     }
 
     #[pyo3(signature = (*iterables))]
     fn update(&self, iterables: Bound<'_, PyTuple>) -> PyResult<HashTrieSetPy> {
-        let mut inner = self.inner.clone();
-        for each in iterables {
-            let iter = each.try_iter()?;
-            for value in iter {
-                inner.insert_mut(Key::extract(value?.as_borrowed())?);
+        try_catch_key_err(|| {
+            let mut inner = self.inner.clone();
+            for each in iterables {
+                if let Ok(set) = each.cast::<HashTrieSetPy>() {
+                    let other = &set.get().inner;
+                    if inner.is_empty() {
+                        inner = other.clone();
+                    } else if !inner.ptr_eq(other) {
+                        if other.size() > inner.size() {
+                            let mut merged = other.clone();
+                            for value in &inner {
+                                merged.insert_mut(value.clone_ref(each.py()));
+                            }
+                            inner = merged;
+                        } else {
+                            for value in other {
+                                inner.insert_mut(value.clone_ref(each.py()));
+                            }
+                        }
+                    }
+                } else {
+                    for value in each.try_iter()? {
+                        inner.insert_mut(Key::extract(value?.as_borrowed())?);
+                    }
+                }
             }
-        }
-        Ok(HashTrieSetPy { inner })
+            Ok(HashTrieSetPy { inner })
+        })
     }
 }
 
@@ -1047,10 +1218,14 @@ impl SetIterator {
         slf
     }
 
-    fn __next__(mut slf: PyRefMut<'_, Self>) -> Option<Key> {
-        let first = slf.inner.iter().next()?.clone_ref(slf.py());
-        slf.inner = slf.inner.remove(&first);
-        Some(first)
+    fn __next__(mut slf: PyRefMut<'_, Self>) -> PyResult<Option<Key>> {
+        let Some(first) = slf.inner.iter().next() else {
+            return Ok(None);
+        };
+        let first = first.clone_ref(slf.py());
+        let next = catch_key_err(|| slf.inner.remove(&first))?;
+        slf.inner = next;
+        Ok(Some(first))
     }
 }
 
@@ -1070,6 +1245,11 @@ impl<'py> FromPyObject<'_, 'py> for ListPy {
     type Error = PyErr;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
+        if let Ok(list) = ob.cast::<ListPy>() {
+            return Ok(ListPy {
+                inner: list.get().inner.clone(),
+            });
+        }
         let mut ret = List::new_sync();
         let reversed = PyModule::import(ob.py(), "builtins")?.getattr("reversed")?;
         let rob: Bound<'_, PyIterator> = reversed.call1((ob,))?.try_iter()?;
@@ -1118,31 +1298,18 @@ impl ListPy {
     }
 
     fn __richcmp__(&self, other: &Self, op: CompareOp, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        match op {
-            CompareOp::Eq => (self.inner.len() == other.inner.len()
-                && self
-                    .inner
-                    .iter()
-                    .zip(other.inner.iter())
-                    .map(|(e1, e2)| e1.bind(py).eq(e2))
-                    .all(|r| r.unwrap_or(false)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            CompareOp::Ne => (self.inner.len() != other.inner.len()
-                || self
-                    .inner
-                    .iter()
-                    .zip(other.inner.iter())
-                    .map(|(e1, e2)| e1.bind(py).ne(e2))
-                    .any(|r| r.unwrap_or(true)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            _ => Ok(py.NotImplemented()),
-        }
+        richcmp_eq(op, py, || {
+            if std::ptr::eq(self, other) {
+                return Ok(true);
+            }
+            seq_eq(
+                self.inner.len(),
+                other.inner.len(),
+                self.inner.iter(),
+                other.inner.iter(),
+                py,
+            )
+        })
     }
 
     fn __hash__(&self, py: Python) -> PyResult<u64> {
@@ -1305,31 +1472,18 @@ impl StackPy {
     }
 
     fn __richcmp__(&self, other: &Self, op: CompareOp, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        match op {
-            CompareOp::Eq => (self.inner.size() == other.inner.size()
-                && self
-                    .inner
-                    .iter()
-                    .zip(other.inner.iter())
-                    .map(|(e1, e2)| e1.bind(py).eq(e2))
-                    .all(|r| r.unwrap_or(false)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            CompareOp::Ne => (self.inner.size() != other.inner.size()
-                || self
-                    .inner
-                    .iter()
-                    .zip(other.inner.iter())
-                    .map(|(e1, e2)| e1.bind(py).ne(e2))
-                    .any(|r| r.unwrap_or(true)))
-            .into_pyobject(py)
-            .map_err(Into::into)
-            .map(BoundObject::into_any)
-            .map(BoundObject::unbind),
-            _ => Ok(py.NotImplemented()),
-        }
+        richcmp_eq(op, py, || {
+            if std::ptr::eq(self, other) {
+                return Ok(true);
+            }
+            seq_eq(
+                self.inner.size(),
+                other.inner.size(),
+                self.inner.iter(),
+                other.inner.iter(),
+                py,
+            )
+        })
     }
 
     fn __repr__(&self, py: Python) -> PyResult<String> {
@@ -1423,6 +1577,11 @@ impl<'py> FromPyObject<'_, 'py> for QueuePy {
     type Error = PyErr;
 
     fn extract(ob: Borrowed<'_, 'py, PyAny>) -> Result<Self, Self::Error> {
+        if let Ok(queue) = ob.cast::<QueuePy>() {
+            return Ok(QueuePy {
+                inner: queue.get().inner.clone(),
+            });
+        }
         let mut ret = Queue::new_sync();
         for each in ob.try_iter()? {
             ret.enqueue_mut(each?.extract()?);
@@ -1452,14 +1611,19 @@ impl QueuePy {
         Ok(ret)
     }
 
-    fn __eq__(&self, other: &Self, py: Python<'_>) -> bool {
-        (self.inner.len() == other.inner.len())
-            && self
-                .inner
-                .iter()
-                .zip(other.inner.iter())
-                .map(|(e1, e2)| e1.bind(py).eq(e2))
-                .all(|r| r.unwrap_or(false))
+    fn __richcmp__(&self, other: &Self, op: CompareOp, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        richcmp_eq(op, py, || {
+            if std::ptr::eq(self, other) {
+                return Ok(true);
+            }
+            seq_eq(
+                self.inner.len(),
+                other.inner.len(),
+                self.inner.iter(),
+                other.inner.iter(),
+                py,
+            )
+        })
     }
 
     fn __hash__(&self, py: Python<'_>) -> PyResult<u64> {
@@ -1485,16 +1649,6 @@ impl QueuePy {
             })?;
 
         Ok(hasher.finish())
-    }
-
-    fn __ne__(&self, other: &Self, py: Python<'_>) -> bool {
-        (self.inner.len() != other.inner.len())
-            || self
-                .inner
-                .iter()
-                .zip(other.inner.iter())
-                .map(|(e1, e2)| e1.bind(py).ne(e2))
-                .any(|r| r.unwrap_or(true))
     }
 
     fn __iter__(slf: PyRef<'_, Self>) -> QueueIterator {

@@ -39,7 +39,7 @@ from .errors import (
     SMTPTimeoutError,
     SMTPConnectResponseError,
 )
-from .esmtp import parse_esmtp_extensions
+from .esmtp import encode_esmtp_options, parse_esmtp_extensions
 from .protocol import SMTPProtocol, normalize_message_line_endings
 from .response import SMTPResponse
 from .typing import Default, SMTPStatus, SMTPTokenGenerator, SocketPathType
@@ -157,9 +157,12 @@ class SMTP:
             Mutually exclusive with ``client_cert``/``client_key``.
         :keyword cert_bundle: Path to certificate bundle, for TLS verification.
         :keyword socket_path: Path to a Unix domain socket. Not compatible with
-            hostname or port. Accepts str, bytes, or a pathlike object.
-        :keyword sock: An existing, connected socket object. If given, none of
-            hostname, port, or socket_path should be provided.
+            `port` or `sock`. Accepts str, bytes, or a pathlike object. If using
+            TLS or STARTTLS, ``hostname`` is required to verify the server
+            certificate.
+        :keyword sock: An existing, connected socket object. Not compatible with
+            `port`, or `socket_path`. If using TLS or STARTTLS, ``hostname`` is
+            required to verify the server certificate.
 
         :raises ValueError: mutually exclusive options provided
         """
@@ -208,7 +211,7 @@ class SMTP:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        if isinstance(exc, (ConnectionError, TimeoutError)):
+        if isinstance(exc, (ConnectionError, TimeoutError, asyncio.CancelledError)):
             self.close()
             return
 
@@ -619,6 +622,12 @@ class SMTP:
             # mispairing that response with a later command.
             self.close()
             raise
+        except (SMTPResponseException, asyncio.CancelledError):
+            # The protocol closes its transport on a malformed reply or if
+            # cancelled mid-command
+            if not self.is_connected:
+                self.close()
+            raise
 
         # If the server is unavailable, be nice and close the connection
         if response.code == SMTPStatus.domain_unavailable:
@@ -800,13 +809,13 @@ class SMTP:
             options = []
 
         parsed_address = parse_address(address)
-        if any(option.lower() == "smtputf8" for option in options):
+        options_bytes = encode_esmtp_options(options)
+        if any(option.lower() == b"smtputf8" for option in options_bytes):
             if not self.supports_extension("smtputf8"):
                 raise SMTPNotSupported("SMTPUTF8 is not supported by this server")
             addr_bytes = parsed_address.encode("utf-8")
         else:
             addr_bytes = parsed_address.encode("ascii")
-        options_bytes = [option.encode("ascii") for option in options]
 
         response = await self.execute_command(
             b"VRFY", addr_bytes, *options_bytes, timeout=timeout
@@ -841,13 +850,13 @@ class SMTP:
             options = []
 
         parsed_address = parse_address(address)
-        if any(option.lower() == "smtputf8" for option in options):
+        options_bytes = encode_esmtp_options(options)
+        if any(option.lower() == b"smtputf8" for option in options_bytes):
             if not self.supports_extension("smtputf8"):
                 raise SMTPNotSupported("SMTPUTF8 is not supported by this server")
             addr_bytes = parsed_address.encode("utf-8")
         else:
             addr_bytes = parsed_address.encode("ascii")
-        options_bytes = [option.encode("ascii") for option in options]
 
         response = await self.execute_command(
             b"EXPN", addr_bytes, *options_bytes, timeout=timeout
@@ -897,7 +906,7 @@ class SMTP:
 
         quoted_sender = quote_address(sender)
         addr_bytes = quoted_sender.encode(encoding)
-        options_bytes = [option.encode("ascii") for option in options]
+        options_bytes = encode_esmtp_options(options)
 
         response = await self.execute_command(
             b"MAIL", b"FROM:" + addr_bytes, *options_bytes, timeout=timeout
@@ -931,7 +940,7 @@ class SMTP:
 
         quoted_recipient = quote_address(recipient)
         addr_bytes = quoted_recipient.encode(encoding)
-        options_bytes = [option.encode("ascii") for option in options]
+        options_bytes = encode_esmtp_options(options)
 
         response = await self.execute_command(
             b"RCPT", b"TO:" + addr_bytes, *options_bytes, timeout=timeout
@@ -956,10 +965,10 @@ class SMTP:
         :raises SMTPDataError: on unexpected server response code
         :raises SMTPServerDisconnected: connection lost
         """
+        await self._ehlo_or_helo_if_needed()
+
         if self.protocol is None:
             raise SMTPServerDisconnected("Connection lost")
-
-        await self._ehlo_or_helo_if_needed()
 
         if timeout is Default.token:
             timeout = self.timeout
@@ -971,6 +980,10 @@ class SMTP:
             return await self.protocol.execute_data_command(message, timeout=timeout)
         except (SMTPServerDisconnected, SMTPTimeoutError):
             self.close()
+            raise
+        except (SMTPResponseException, asyncio.CancelledError):
+            if not self.is_connected:
+                self.close()
             raise
 
     # ESMTP commands #
@@ -1065,13 +1078,16 @@ class SMTP:
         provided when initializing the class, STARTTLS will use to that,
         otherwise it will use the Python defaults.
 
+        The server certificate is checked against ``server_hostname``, which
+        defaults to the hostname used to connect. If connected via ``sock`` or
+        ``socket_path``, one of the two must be provided, unless hostname
+        checking is disabled.
+
         :raises SMTPException: server does not support STARTTLS
+        :raises SMTPConnectError: TLS negotiation failed
         :raises SMTPServerDisconnected: connection lost
         :raises ValueError: invalid options provided
         """
-        if self.protocol is None:
-            raise SMTPServerDisconnected("Server not connected")
-
         if self.get_transport_info("sslcontext") is not None:
             raise SMTPException("Connection already using TLS")
 
@@ -1086,8 +1102,14 @@ class SMTP:
 
         await self._ehlo_or_helo_if_needed()
 
+        protocol = self.protocol
+        if protocol is None:
+            raise SMTPServerDisconnected("Connection lost")
+
         if server_hostname is None:
             server_hostname = self.hostname
+        if server_hostname is None and self.sock is None and self.socket_path is None:
+            server_hostname = "localhost"
 
         if timeout is Default.token:
             timeout = self.timeout
@@ -1097,16 +1119,27 @@ class SMTP:
         if not self.supports_extension("starttls"):
             raise SMTPException("SMTP STARTTLS extension not supported by server.")
 
+        # Without a server hostname, the ssl module skips the hostname check
+        if server_hostname is None and tls_context.check_hostname:
+            raise ValueError(
+                "If using a socket with STARTTLS, hostname is required to verify the "
+                "server certificate"
+            )
+
         try:
-            response = await self.protocol.start_tls(
+            response = await protocol.start_tls(
                 tls_context, server_hostname=server_hostname, timeout=timeout
             )
-        except (SMTPServerDisconnected, SMTPTimeoutError):
+        except (SMTPConnectError, SMTPServerDisconnected, SMTPTimeoutError):
             self.close()
+            raise
+        except (SMTPResponseException, asyncio.CancelledError):
+            if not self.is_connected:
+                self.close()
             raise
 
         # Update our transport reference
-        self.transport = self.protocol.transport
+        self.transport = protocol.transport
 
         # RFC 3207 part 4.2:
         # The client MUST discard any knowledge obtained from the server, such
@@ -1158,6 +1191,14 @@ class SMTP:
                 response = await auth_method(username, password, timeout=timeout)
             except SMTPAuthenticationError as exc:
                 exception = exc
+            except SMTPServerDisconnected as exc:
+                # Some servers (e.g. Gmail, Mailgun) close the connection right
+                # after refusing an attempt. If we already have an auth error,
+                # surface that rather than the disconnect, as nothing is left
+                # to try.
+                if exception is not None:
+                    raise exception from exc
+                raise
             else:
                 # No exception means we're good
                 break
@@ -1196,9 +1237,18 @@ class SMTP:
                 initial_response.code, initial_response.message
             )
 
-        verification_bytes = auth_crammd5_verify(
-            username, password, initial_response.message
-        )
+        try:
+            verification_bytes = auth_crammd5_verify(
+                username, password, initial_response.message
+            )
+        except SMTPAuthenticationError as exc:
+            # The server is still waiting for an answer to its challenge, and would
+            # treat the next command as one, so cancel (RFC 4954 section 4)
+            try:
+                await self.execute_command(b"*", timeout=timeout)
+            except SMTPException:
+                pass
+            raise exc
         response = await self.execute_command(verification_bytes, timeout=timeout)
 
         if response.code != SMTPStatus.auth_successful:
@@ -1391,8 +1441,11 @@ class SMTP:
         send an RSET command to reset the server envelope automatically for
         the next attempt.
 
-        :raises ValueError: on an address that can't be safely sent
+        :raises ValueError: on an address or option that can't be safely sent, or
+            if no recipients are given
         :raises SMTPRecipientsRefused: delivery to all recipients failed
+        :raises SMTPRecipientRefused: the server refused a recipient and closed the
+            connection, so the message was not delivered to any recipients
         :raises SMTPResponseException: on invalid response
         """
         if isinstance(recipients, str):
@@ -1411,11 +1464,17 @@ class SMTP:
         else:
             mailbox_encoding = "ascii"
 
-        # Validate all addresses before sending anything, so that a bad
-        # recipient doesn't leave a half-finished envelope on the server.
-        parse_address(sender)
+        # Validate the message, addresses and options before sending anything, so
+        # that a bad value doesn't leave a half-finished envelope on the server.
+        if not recipients:
+            raise ValueError("No recipients provided")
+        parse_address(sender).encode(mailbox_encoding)
         for recipient in recipients:
-            parse_address(recipient)
+            parse_address(recipient).encode(mailbox_encoding)
+        encode_esmtp_options(mail_options)
+        encode_esmtp_options(rcpt_options)
+        if isinstance(message, str):
+            message = message.encode("ascii")
 
         if self._sendmail_lock is None:
             self._sendmail_lock = asyncio.Lock()
@@ -1427,13 +1486,12 @@ class SMTP:
             if mailbox_encoding == "utf-8" and not self.supports_extension("smtputf8"):
                 raise SMTPNotSupported("SMTPUTF8 is not supported by this server")
 
-            if self.supports_extension("size"):
+            if self.supports_extension("size") and not any(
+                option.lower().startswith("size=") for option in mail_options
+            ):
                 # RFC 1870: the size is the number of octets, including CRLF
                 # pairs, as the message will be transmitted in the DATA command.
-                message_bytes = (
-                    message.encode("ascii") if isinstance(message, str) else message
-                )
-                message_len = len(normalize_message_line_endings(message_bytes))
+                message_len = len(normalize_message_line_endings(message))
                 size_option = f"size={message_len}"
                 mail_options.insert(0, size_option)
 
@@ -1452,11 +1510,17 @@ class SMTP:
                 # If we got an error, reset the envelope.
                 try:
                     await self.rset(timeout=timeout)
-                except (ConnectionError, SMTPResponseException):
-                    # If we're disconnected on the reset, or we get a bad
-                    # status, don't raise that as it's confusing
+                except (ConnectionError, SMTPResponseException, SMTPTimeoutError):
+                    # If we're disconnected or time out on the reset, or we get
+                    # a bad status, don't raise that as it's confusing
                     pass
                 raise exc
+            except asyncio.CancelledError:
+                # The envelope may be half-open on the server, and a RSET round
+                # trip after a cancellation could block or be cancelled again,
+                # so drop the connection instead.
+                self.close()
+                raise
 
         return recipient_errors, response.message
 
@@ -1479,6 +1543,10 @@ class SMTP:
                 )
             except SMTPRecipientRefused as exc:
                 recipient_errors.append(exc)
+                # If the connection was closed (e.g. a 421 response), nothing can
+                # be delivered, so raise the reason if there's more to send
+                if not self.is_connected and len(recipient_errors) < len(recipients):
+                    raise
 
         if len(recipient_errors) == len(recipients):
             raise SMTPRecipientsRefused(recipient_errors)

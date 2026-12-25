@@ -1,5 +1,5 @@
 from collections.abc import Iterator, Mapping, Sequence, Sized
-from typing import Any, ClassVar, Generic
+from typing import Any, ClassVar, Generic, overload
 
 from django.db.models.fields import _ErrorMessagesDict
 from django.db.models.query import _SupportsContains
@@ -21,6 +21,7 @@ DEFAULT_MIN_NUM: int
 DEFAULT_MAX_NUM: int
 
 _F = TypeVar("_F", bound=BaseForm)
+_FormSetT = TypeVar("_FormSetT", bound=BaseFormSet[Any])
 
 class ManagementForm(Form):
     cleaned_data: dict[str, int | None]
@@ -66,7 +67,10 @@ class BaseFormSet(_SupportsContains[_F], Sized, RenderableFormMixin, Generic[_F]
         error_messages: Mapping[str, str] | None = None,
     ) -> None: ...
     def __iter__(self) -> Iterator[_F]: ...
+    @overload
     def __getitem__(self, index: int) -> _F: ...
+    @overload
+    def __getitem__(self, index: slice) -> list[_F]: ...
     @override
     def __len__(self) -> int: ...
     def __bool__(self) -> bool: ...
@@ -113,9 +117,10 @@ class BaseFormSet(_SupportsContains[_F], Sized, RenderableFormMixin, Generic[_F]
     @override
     def get_context(self) -> dict[str, Any]: ...
 
+@overload
 def formset_factory(
     form: type[_F],
-    formset: type[BaseFormSet[_F]] = ...,
+    *,
     extra: int = 1,
     can_order: bool = False,
     can_delete: bool = False,
@@ -127,6 +132,21 @@ def formset_factory(
     can_delete_extra: bool = True,
     renderer: BaseRenderer | None = None,
 ) -> type[BaseFormSet[_F]]: ...
+@overload
+def formset_factory(
+    form: type[BaseForm],
+    formset: type[_FormSetT],
+    extra: int = 1,
+    can_order: bool = False,
+    can_delete: bool = False,
+    max_num: int | None = None,
+    validate_max: bool = False,
+    min_num: int | None = None,
+    validate_min: bool = False,
+    absolute_max: int | None = None,
+    can_delete_extra: bool = True,
+    renderer: BaseRenderer | None = None,
+) -> type[_FormSetT]: ...
 def all_valid(formsets: Sequence[BaseFormSet[_F]]) -> bool: ...
 
 __all__ = ("BaseFormSet", "all_valid", "formset_factory")

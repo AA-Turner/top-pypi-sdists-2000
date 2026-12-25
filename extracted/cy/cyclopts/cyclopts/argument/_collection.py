@@ -32,6 +32,7 @@ from .utils import (
     generate_short_alias,
     is_short_alias_eligible,
     reserve_explicit_shorts,
+    resolve_field_names,
     resolve_parameter_name,
     to_cli_option_name,
     walk_leaves,
@@ -286,6 +287,7 @@ class ArgumentCollection(list[Argument]):
         used_short_aliases: set[str] | None = None,
         pending_short_aliases: list["Argument"] | None = None,
         _resolve_groups: bool = True,
+        _ancestor_hints: tuple[Any, ...] = (),
     ):
         from cyclopts.parameter import get_parameters
 
@@ -371,8 +373,7 @@ class ArgumentCollection(list[Argument]):
                 Parameter(
                     name=resolve_parameter_name(
                         upstream_parameter.name,  # pyright: ignore
-                        (immediate_parameter.name or tuple(cparam.name_transform(x) for x in field_info.names))
-                        + cparam.alias,  # pyright: ignore
+                        resolve_field_names(cparam, field_info),
                     )
                 ),
             )
@@ -432,7 +433,8 @@ class ArgumentCollection(list[Argument]):
                 positional_index += 1
 
         out.append(argument)
-        if argument._accepts_keywords:
+        # A self-referencing type, e.g. a tree node, would otherwise expand forever.
+        if argument._accepts_keywords and argument.resolved_hint not in _ancestor_hints:
             # Use resolved_hint for extracting docstrings (needs a class, not Optional[class])
             hint_docstring_lookup = {}
             if parse_docstring:
@@ -483,6 +485,7 @@ class ArgumentCollection(list[Argument]):
                     used_short_aliases=used_short_aliases,
                     pending_short_aliases=pending_short_aliases,
                     _resolve_groups=_resolve_groups,
+                    _ancestor_hints=(*_ancestor_hints, argument.resolved_hint),
                 )
                 if subkey_argument_collection:
                     argument.children.append(subkey_argument_collection[0])
@@ -877,6 +880,23 @@ def earlier_source_filter(arguments: Iterable[Argument]) -> Callable[[Argument, 
     return rejects
 
 
+def is_negative(implicit_value: Any) -> bool:
+    """Whether :meth:`ArgumentCollection.match` matched a negative name (e.g. ``--no-flag``, ``--empty-list``)."""
+    return implicit_value is not UNSET and implicit_value is not True
+
+
+def _restore_dotted_keys(
+    argument: Argument, subkeys: tuple[str, ...], remaining_keys: tuple[str, ...]
+) -> tuple[str, ...]:
+    """Rejoin the ``subkeys`` containing a "." that matching split into ``remaining_keys``."""
+    for start in range(len(subkeys) - 1, -1, -1):
+        split_keys = argument._normalize_trailing_keys(tuple(".".join(subkeys[start:]).split(".")))
+        # Matching removes a negative prefix (e.g. ``no-``) from the last key.
+        if len(split_keys) == len(remaining_keys) and split_keys[:-1] == remaining_keys[:-1]:
+            return argument._normalize_trailing_keys(subkeys[start:])
+    return remaining_keys
+
+
 def update_argument_collection(
     config: dict,
     source: str,
@@ -950,15 +970,18 @@ def update_argument_collection(
 
             argument = None
             remaining_keys = ()
+            implicit_value = UNSET
             try:
-                argument, remaining_keys, _ = arguments.match(cli_option_name)
+                argument, remaining_keys, implicit_value = arguments.match(cli_option_name)
             except ValueError:
                 pass
+            else:
+                remaining_keys = _restore_dotted_keys(argument, subkeys, remaining_keys)
 
             is_catch_all = argument is not None and argument.field_info.kind is argument.field_info.VAR_KEYWORD
             if argument is None or is_catch_all:
                 if alias_argument := _match_field_alias(option_key, subkeys, key_prefix, arguments):
-                    argument, remaining_keys = alias_argument, ()
+                    argument, remaining_keys, implicit_value = alias_argument, (), UNSET
                 elif is_catch_all and meta_argument is not None:
                     # A CLI-only meta parameter's key must not fall through to a command's ``**kwargs``.
                     argument = None
@@ -978,6 +1001,19 @@ def update_argument_collection(
                 )
 
             if rejects(argument, remaining_keys, value):
+                continue
+
+            if is_negative(implicit_value) and value is not None:
+                # e.g. ``no-flag = true`` means ``flag = false``.
+                token = Token(
+                    keyword=complete_keyword,
+                    value=str(value),
+                    source=source,
+                    keys=remaining_keys,
+                    _option_name=cli_option_name,
+                )
+                if flag_token := argument._assigned_flag_token(token, implicit_value):
+                    argument.append(flag_token)
                 continue
 
             if isinstance(value, list) and value and (hint := argument._scalar_hint(remaining_keys)) is not None:

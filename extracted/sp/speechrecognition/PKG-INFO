@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: SpeechRecognition
-Version: 3.18.0
+Version: 3.18.1
 Summary: Library for performing speech recognition, with support for several engines and APIs, online and offline.
 Author-email: "Anthony Zhang (Uberi)" <azhang9@gmail.com>
 Maintainer-email: nikkie <takuyafjp+develop@gmail.com>
@@ -64,6 +64,7 @@ Requires-Dist: tqdm; extra == "vosk"
 Provides-Extra: nemo
 Requires-Dist: nemo-toolkit[asr]>=3.0; extra == "nemo"
 Requires-Dist: numpy; extra == "nemo"
+Requires-Dist: torch<2.16; extra == "nemo"
 Provides-Extra: audio-split
 Requires-Dist: librosa<1.0,>=0.10.2; extra == "audio-split"
 Requires-Dist: numpy>=1.26.0; extra == "audio-split"

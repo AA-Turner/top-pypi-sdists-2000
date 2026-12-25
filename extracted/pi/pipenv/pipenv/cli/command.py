@@ -10,6 +10,7 @@ from pipenv.cli.options import (
     build_parser,
     build_state,
 )
+from pipenv.exceptions import RequirementsIndexError
 from pipenv.patched.pip._vendor.rich.markup import escape as rich_escape
 from pipenv.patched.pip._vendor.rich.text import Text
 from pipenv.utils import console, err
@@ -623,6 +624,14 @@ def cmd_pylock(args, state):
             sys.exit(1)
         try:
             output_path = args.output or project.lockfile.pylock_output_path
+            if Path(output_path).exists():
+                err.print(
+                    f"Refusing to overwrite {output_path} with an unresolved skeleton. "
+                    "Choose a new path with --output.",
+                    markup=False,
+                    emoji=False,
+                )
+                sys.exit(1)
             pylock_file = PylockFile.from_pyproject(
                 pyproject_path=pyproject_path,
                 pylock_path=output_path,
@@ -635,8 +644,10 @@ def cmd_pylock(args, state):
                 emoji=False,
             )
             console.print(
-                "[yellow]Note: This is a skeleton file. Package versions and hashes "
-                "need to be resolved by running 'pipenv lock'.[/yellow]"
+                "This skeleton has no resolved versions or hashes and cannot be "
+                "installed. Bare 'pipenv lock' reads dependencies from Pipfile. "
+                "To convert an existing Pipfile.lock, use 'pipenv pylock --generate'.",
+                style="yellow",
             )
         except Exception as e:
             err.print(
@@ -966,7 +977,11 @@ def cli():
     if cmd == "run":
         handler(args, state, extra_args=remaining)
     else:
-        handler(args, state)
+        try:
+            handler(args, state)
+        except RequirementsIndexError as exc:
+            exc.show()
+            sys.exit(exc.exit_code)
     return 0
 
 

@@ -2,7 +2,7 @@
 #
 # p7zr library
 #
-# Copyright (c) 2019-2023 Hiroshi Miura <miurahr@linux.com>
+# Copyright (c) 2019-2026 Hiroshi Miura <miurahr@linux.com>
 # Copyright (c) 2004-2015 by Joachim Bauch, mail@joachim-bauch.de
 # 7-Zip Copyright (C) 1999-2010 Igor Pavlov
 # LZMA SDK Copyright (C) 1999-2010 Igor Pavlov
@@ -22,20 +22,23 @@
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #
 import bz2
+import functools
 import lzma
 import struct
 import sys
+import time
 import zlib
 from abc import ABC, abstractmethod
 from enum import Enum
-from typing import Any, Optional, Union
+from typing import Any, BinaryIO, Tuple, Union
 
 import bcj
 import inflate64
 import pyppmd
-from Cryptodome.Cipher import AES
-from Cryptodome.Random import get_random_bytes
+from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
 
+from py7zr.callbacks import ArchiveCallback
 from py7zr.exceptions import PasswordRequired, UnsupportedCompressionMethodError
 from py7zr.helpers import calculate_crc32, calculate_key
 from py7zr.io import Buffer
@@ -63,13 +66,17 @@ from py7zr.properties import (
     get_default_blocksize,
 )
 
-try:
-    import brotli  # type: ignore  # noqa
-except ImportError:
+if sys.implementation.name == "cpython":
+    try:
+        import brotli  # type: ignore  # noqa
+    except ImportError:
+        brotli = None
+else:
     try:
         import brotlicffi as brotli  # type: ignore  # noqa
     except ImportError:
         brotli = None
+
 brotli_major = 1
 brotli_minor = 0
 
@@ -182,6 +189,12 @@ class AESCompressor(ISevenZipCompressor):
         return res
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_key(password: str, numcyclespower: int, salt: bytes) -> bytes:
+    """Derive (and cache) a 7zAES key so many folders sharing parameters cost one derivation."""
+    return calculate_key(password.encode("utf-16LE"), numcyclespower, salt, "sha256")
+
+
 class AESDecompressor(ISevenZipDecompressor):
     """Decrypt data"""
 
@@ -194,15 +207,15 @@ class AESDecompressor(ISevenZipDecompressor):
             secondbyte = aes_properties[1]
             saltsize += secondbyte >> 4
             ivsize += secondbyte & 0x0F
-            assert len(aes_properties) == 2 + saltsize + ivsize
+            if len(aes_properties) != 2 + saltsize + ivsize:
+                raise UnsupportedCompressionMethodError(firstbyte, "Wrong 7zAES properties")
             salt = aes_properties[2 : 2 + saltsize]
             iv = aes_properties[2 + saltsize : 2 + saltsize + ivsize]
-            assert len(salt) == saltsize
-            assert len(iv) == ivsize
-            assert numcyclespower <= 24
+            if numcyclespower > 24:
+                raise UnsupportedCompressionMethodError(firstbyte, "7zAES NumCyclesPower too large")
             if ivsize < 16:
                 iv += bytes("\x00" * (16 - ivsize), "ascii")
-            key = calculate_key(password.encode("utf-16LE"), numcyclespower, salt, "sha256")
+            key = _cached_key(password, numcyclespower, salt)
             self.cipher = AES.new(key, AES.MODE_CBC, iv)
             if blocksize:
                 self.buf = Buffer(size=blocksize + 16)
@@ -584,6 +597,10 @@ class LZMA1Decompressor(ISevenZipDecompressor):
     def decompress(self, data: bytes | bytearray | memoryview, max_length: int = -1) -> bytes:
         return self._decompressor.decompress(data, max_length)
 
+    @property
+    def needs_input(self) -> bool:
+        return self._decompressor.needs_input
+
 
 class SevenZipDecompressor:
     """Main decompressor object which is properly configured and bind to each 7zip folder.
@@ -691,6 +708,9 @@ class SevenZipDecompressor:
         #  size to consume for target file is smaller one from
         #    rest_size - unused_s
         #    block_size - unused_s
+        #  with a single decoder, skip the read while it still holds unconsumed input
+        if len(self.chain) == 1 and not getattr(self.chain[0], "needs_input", True):
+            return b""
         rest_size = self.input_size - self.consumed
         unused_s = len(self._unused)
         read_size = min(rest_size - unused_s, self.block_size - unused_s)
@@ -720,6 +740,11 @@ class SevenZipDecompressor:
                     self._unused = bytearray()
                 else:
                     tmp = self._decompress(data, max_length)
+                if not tmp and not data:
+                    # The decoder had no buffered output left, so read packed data now.
+                    data = self._read_data(fp)
+                    if data:
+                        tmp = self._decompress(data, max_length)
                 if current_buf_len + len(tmp) <= max_length:
                     res = self._buf[self._pos :] + tmp
                     self._buf = bytearray()
@@ -728,6 +753,9 @@ class SevenZipDecompressor:
                     res = self._buf[self._pos :] + tmp[: max_length - current_buf_len]
                     self._buf = bytearray(tmp[max_length - current_buf_len :])
                     self._pos = 0
+        if len(self.chain) == 1 and self._unpacked[0] >= self._unpacksizes[0] and self._pos >= len(self._buf):
+            # all output is delivered, so read the rest of the packed input
+            self.consumed += len(fp.read(min(self.input_size - self.consumed, self.block_size)))
         self.digest = calculate_crc32(res, self.digest)
         return res
 
@@ -751,7 +779,11 @@ class SevenZipDecompressor:
             if filter_id == FILTER_LZMA:
                 lzma1 = True
             if properties is not None:
-                filters[:0] = [lzma._decode_filter_properties(filter_id, properties)]  # type: ignore
+                decoded = lzma._decode_filter_properties(filter_id, properties)  # type: ignore
+                if filter_id == FILTER_LZMA2 and 0 < unpacksize < decoded["dict_size"]:
+                    # Match distances cannot exceed the total unpacked size.
+                    decoded["dict_size"] = max(4096, unpacksize)
+                filters[:0] = [decoded]
             else:
                 filters[:0] = [{"id": filter_id}]
         if lzma1:
@@ -896,11 +928,17 @@ class SevenZipCompressor:
             },
         )
 
-    def compress(self, fd, fp, crc=0):
+    def compress(
+        self, fd: BinaryIO, fp: BinaryIO, crc=0, *, callback: ArchiveCallback | None = None
+    ) -> Tuple[int, int, int]:
+        previous_update_at = time.monotonic() if callback is not None else 0.0
+        processed_bytes = 0
         data = fd.read(self._block_size)
-        insize = len(data)
-        foutsize = 0
+        insize: int = len(data)
+        foutsize: int = 0
         while data:
+            if callback is not None:
+                processed_bytes += len(data)
             crc = calculate_crc32(data, crc)
             for i, compressor in enumerate(self.chain):
                 self._unpacksizes[i] += len(data)
@@ -909,8 +947,16 @@ class SevenZipCompressor:
             self.digest = calculate_crc32(data, self.digest)
             foutsize += len(data)
             fp.write(data)
+            if callback is not None:
+                now = time.monotonic()
+                if now - previous_update_at >= 1:
+                    callback.report_update(str(processed_bytes))
+                    previous_update_at = now
+                    processed_bytes = 0
             data = fd.read(self._block_size)
             insize += len(data)
+        if callback is not None and (processed_bytes or insize == 0):
+            callback.report_update(str(processed_bytes))
         return insize, foutsize, crc
 
     def flush(self, fp):
@@ -1203,7 +1249,7 @@ class SupportedMethods:
     @classmethod
     def raise_unsupported_filter_id(cls, filter_id):
         raise UnsupportedCompressionMethodError(
-            filter_id, "Found an unsupported filter id is specified." "Please use another compression method."
+            filter_id, "Found an unsupported filter id is specified. Please use another compression method."
         )
 
 

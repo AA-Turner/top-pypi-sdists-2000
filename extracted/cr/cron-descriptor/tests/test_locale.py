@@ -159,6 +159,42 @@ def test_missing_translation_keeps_optional_key_fallback() -> None:
     assert descriptor.translate("at {0}") == "at {0}"
 
 
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("locale_code", "minute", "second"),
+    [
+        ("es_ES", "Al 1 minuto de la hora", "Al 1 segundo del minuto"),
+        ("es_MX", "A 1 minuto después de la hora", "A 1 segundo después del minuto"),
+        ("fr_FR", "1 minute après l'heure", "1 seconde après la minute"),
+        ("nl_NL", "Op 1 minuut na het uur", "Op 1 seconde na de minuut"),
+        ("pt_PT", "Ao 1 minuto da hora", "Ao 1 segundo do minuto"),
+    ],
+)
+def test_minute_one_and_second_one_are_singular(locale_code: str, minute: str, second: str) -> None:
+    assert ExpressionDescriptor("1 * * * *", locale_code=locale_code).get_description() == minute
+    assert ExpressionDescriptor("1 * * * * *", locale_code=locale_code).get_description() == second
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("locale_code", "value_first", "step_first"),
+    [
+        ("es_ES", "Al 1 minuto de la hora y cada 5 minutos", "Cada 5 minutos y al 1 minuto de la hora"),
+        ("es_MX", "A 1 minuto después de la hora y cada 5 minutos", "Cada 5 minutos y a 1 minuto después de la hora"),
+        ("fr_FR", "1 minute après l'heure et toutes les 5 minutes", "Toutes les 5 minutes et 1 minute après l'heure"),
+        ("nl_NL", "Op 1 minuut na het uur en elke 5 minuten", "Elke 5 minuten en op 1 minuut na het uur"),
+        ("pt_PT", "Ao 1 minuto da hora e a cada 5 minutos", "A cada 5 minutos e ao 1 minuto da hora"),
+    ],
+)
+def test_minute_one_next_to_a_step_is_singular(locale_code: str, value_first: str, step_first: str) -> None:
+    assert ExpressionDescriptor("1,*/5 * * * *", locale_code=locale_code).get_description() == value_first
+    assert ExpressionDescriptor("*/5,1 * * * *", locale_code=locale_code).get_description() == step_first
+
+
+def test_catalog_without_the_singular_keeps_its_message() -> None:
+    descriptor = ExpressionDescriptor("1 * * * *", locale_code="de_DE")
+    assert descriptor.translate("at {0} minutes past the hour [singular]") == ""
+    assert descriptor.get_description() == "Bei Minute 1"
+
+
 def _catalogs() -> list[Path]:
     return sorted((Path(__file__).resolve().parents[1] / "cron_descriptor" / "locale").glob("*.mo"))
 
@@ -345,3 +381,18 @@ def test_japanese_day_of_month_wording(expression: str, expected: str) -> None:
     # "on the" is not "next" (次), and the nth weekday reads as 月の第 N 曜日.
     descriptor = ExpressionDescriptor(expression, locale_code="ja_JP", use_24hour_time_format=True)
     assert descriptor.get_description() == expected
+
+
+def test_pt_br_uses_the_portuguese_catalog() -> None:
+    descriptor = ExpressionDescriptor("0 9 * * 1-5", locale_code="pt_BR", use_24hour_time_format=True)
+    assert descriptor.get_description() == "Às 09:00, de segunda-feira a sexta-feira"
+    assert str(descriptor.get_text.locale) == "pt_BR"
+
+
+def test_custom_pt_br_catalog_takes_priority_over_pt_pt(tmp_path: Path) -> None:
+    catalogs = Path(__file__).resolve().parents[1] / "cron_descriptor" / "locale"
+    shutil.copyfile(catalogs / "pt_PT.mo", tmp_path / "pt_PT.mo")
+    # Use a distinct translation to tell which catalog was loaded.
+    shutil.copyfile(catalogs / "de_DE.mo", tmp_path / "pt_BR.mo")
+    descriptor = ExpressionDescriptor("* * * * *", locale_code="pt_BR", locale_location=str(tmp_path))
+    assert descriptor.get_description() == "Jede Minute"

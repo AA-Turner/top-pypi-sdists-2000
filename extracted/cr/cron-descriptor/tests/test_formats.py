@@ -479,7 +479,53 @@ def test_year_interval_with_step_value(options: Options) -> None:
     assert get_description("0 5 7 ? * ? 2016/4", options) == "At 07:05 AM, every 4 years, 2016 through 9999"
 
 def test_minutes_combined_with_multiple_hour_ranges(options: Options) -> None:
-    assert get_description("1 1,3-4 * * *", options) == "At 1 minutes past the hour, at 01:00 AM and 03:00 AM through 04:59 AM"
+    assert get_description("1 1,3-4 * * *", options) == "At 1 minute past the hour, at 01:00 AM and 03:00 AM through 04:59 AM"
+
+
+def test_minute_one_and_second_one_are_singular(options: Options) -> None:
+    assert get_description("1 * * * *", options) == "At 1 minute past the hour"
+    assert get_description("1 * * * * *", options) == "At 1 second past the minute"
+    assert get_description("1 1 * * * *", options) == "At 1 second past the minute, at 1 minute past the hour"
+    assert get_description("1/5 * * * *", options) == "Every 5 minutes, starting at 1 minute past the hour"
+    assert get_description("1/5 * * * * *", options) == "Every 5 seconds, starting at 1 second past the minute"
+
+
+def test_other_minutes_and_a_list_starting_with_one_stay_plural(options: Options) -> None:
+    assert get_description("2 * * * *", options) == "At 2 minutes past the hour"
+    assert get_description("21 * * * *", options) == "At 21 minutes past the hour"
+    assert get_description("1,5 * * * *", options) == "At 1 and 5 minutes past the hour"
+    assert get_description("1,5 * * * * *", options) == "At 1 and 5 seconds past the minute"
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("field", "minutes", "seconds"),
+    [
+        ("1,*/5", "At 1 minute past the hour and every 5 minutes", "At 1 second past the minute and every 5 seconds"),
+        ("*/5,1", "Every 5 minutes and at 1 minute past the hour", "Every 5 seconds and at 1 second past the minute"),
+        (
+            "*/5,1,*/7",
+            "Every 5 minutes, at 1 minute past the hour, and every 7 minutes",
+            "Every 5 seconds, at 1 second past the minute, and every 7 seconds",
+        ),
+    ],
+)
+def test_one_as_the_only_value_next_to_steps_is_singular(options: Options, field: str, minutes: str, seconds: str) -> None:
+    assert get_description(f"{field} * * * *", options) == minutes
+    assert get_description(f"{field} * * * * *", options) == seconds
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator]
+    ("expression", "expected"),
+    [
+        ("2,*/5 * * * *", "At 2 minutes past the hour and every 5 minutes"),
+        ("1,3,*/5 * * * *", "At 1, 3 minutes past the hour, and every 5 minutes"),
+        ("*/5,1,3 * * * *", "Every 5 minutes, at 1, and 3 minutes past the hour"),
+        ("1,*/5,3 * * * *", "At 1, every 5 minutes, and 3 minutes past the hour"),
+        ("1,10-20 * * * *", "At 1 and 10 through 20 minutes past the hour"),
+    ],
+)
+def test_other_mixed_lists_stay_plural(options: Options, expression: str, expected: str) -> None:
+    assert get_description(expression, options) == expected
 
 
 def test_minute_range_conbined_with_second_range(options: Options) -> None:
@@ -657,6 +703,23 @@ def test_comma_with_only_steps(options: Options) -> None:
     )
     assert get_description("0 0 0 1 1 ? 2020-2030/2,2040/5", options) == (
         "At 12:00 AM, on day 1 of the month, only in January, every 2 years, 2020 through 2030 and every 5 years, 2040 through 9999"
+    )
+
+
+def test_list_of_only_steps_keeps_a_start_of_zero(options: Options) -> None:
+    # A lone minute 0 is left out ("every hour"), but a step in a list needs it after "starting"
+    assert get_description("5/10,0/15 * * * *", options) == (
+        "Every 10 minutes, starting at 5 minutes past the hour and every 15 minutes, starting at 0 minutes past the hour"
+    )
+    assert get_description("*/10,0/15 * * * *", options) == (
+        "Every 10 minutes and every 15 minutes, starting at 0 minutes past the hour"
+    )
+    assert get_description("0-30/10,0/20,5/15 * * * *", options) == (
+        "Every 10 minutes, minutes 0 through 30 past the hour, every 20 minutes, starting at 0 minutes past the hour, "
+        "and every 15 minutes, starting at 5 minutes past the hour"
+    )
+    assert get_description("5/10,0/15 * * * * *", options) == (
+        "Every 10 seconds, starting at 5 seconds past the minute and every 15 seconds, starting at 0 seconds past the minute"
     )
 
 

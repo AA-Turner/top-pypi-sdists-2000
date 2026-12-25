@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
-from cyclopts._convert import _bool, _none, create_empty_instance
+from cyclopts._convert import _none, create_empty_instance
 from cyclopts.annotations import NoneType, is_nonetype, is_union
 from cyclopts.argument import Argument, ArgumentCollection
 from cyclopts.argument._collection import earlier_source_filter, expand_json_objects
@@ -51,12 +51,15 @@ class _KeywordMatch(NamedTuple):
     """Implicit value if this is a flag, otherwise UNSET."""
 
 
-def normalize_tokens(tokens: None | str | Iterable[str]) -> list[str]:
+def normalize_tokens(
+    tokens: None | str | Iterable[str],
+    split: Callable[[str], list[str]] = shlex.split,
+) -> list[str]:
     if tokens is None:
         tokens = sys.argv[1:]  # Remove the executable
     elif isinstance(tokens, str):
         try:
-            tokens = shlex.split(tokens)
+            tokens = split(tokens)
         except ValueError as e:
             raise TokenizationError(msg=f"{e}: {tokens!r}") from e
     else:
@@ -237,7 +240,7 @@ def _merged_combined_short_scan(
     child's stream). The meta outranks intermediates, as it does for
     standalone options. Standard rules apply to the merged table:
 
-    - a flag/count match consumes its character;
+    - a flag/count match consumes its character, plus any ``=value`` after it;
     - the first value-taking match absorbs the rest of the token as an attached
       value and ends the scan (any further values come from the following
       stream tokens, claimed by the caller);
@@ -279,7 +282,10 @@ def _merged_combined_short_scan(
         owner_chars.append(char)
         if implicit is not UNSET or argument.parameter.count:
             position += 1
-            continue
+            if not chars.startswith("=", position):
+                continue
+            owner_chars.extend(chars[position:])
+            break
         # Value-taking option: the rest of the token is its attached value.
         remainder = chars[position + 1 :]
         owner_chars.extend(remainder)
@@ -643,6 +649,27 @@ def _is_optional_bool_none_assignment(match: _KeywordMatch, value: str) -> bool:
     return True
 
 
+def _is_short_option_group(argument_collection: ArgumentCollection, token: str) -> bool:
+    """Whether ``token`` combines declared short options, e.g. ``-la`` or ``-vofile``.
+
+    Every character up to the end of the token, or up to an option that takes the rest as its value,
+    must be a declared option; ``**kwargs`` doesn't count.
+    """
+    if token.startswith("--") or len(token) <= 2 or not is_option_like(token, allow_numbers=False):
+        return False
+    if argument_collection._match_explicit(token.split("=", 1)[0]) is not None:
+        return False
+    for char in token[1:]:
+        option = f"-{char}"
+        argument = argument_collection._match_explicit(option)
+        if argument is None:
+            return False
+        _, implicit_value = argument.match(option)
+        if implicit_value is UNSET and not argument.parameter.count:
+            return True
+    return True
+
+
 def _match_option(argument_collection: ArgumentCollection, cli_option: str, token: str) -> _KeywordMatch:
     """Match ``cli_option`` (the option part of ``token``) to its argument.
 
@@ -653,11 +680,13 @@ def _match_option(argument_collection: ArgumentCollection, cli_option: str, toke
         a negative duration or UTC offset that a positional parameter accepts.
         ``**kwargs`` matches any hyphenated token, but such a token is a value, so
         only an explicitly named option (e.g. ``-1``) claims it.
+        Nor does ``**kwargs`` claim a group of declared short options (e.g. ``-la``).
     """
     match = _KeywordMatch(cli_option, *argument_collection.match(cli_option))
     is_var_keyword = match.argument.field_info.kind is match.argument.field_info.VAR_KEYWORD
     if is_var_keyword and (
         not is_option_like(token)
+        or _is_short_option_group(argument_collection, token)
         or (
             not token.startswith("--")
             and any(
@@ -764,7 +793,7 @@ def _parse_kw_and_flags(
         allow_combined_flags = token.startswith("-") and not token.startswith("--")
 
         # Try splitting on "=" for long options or short options that match exactly
-        if "=" in token:
+        if "=" in token and not _is_short_option_group(argument_collection, token):
             cli_option, cli_value = token.split("=", 1)
             # Try to match the part before "="
             try:
@@ -888,32 +917,11 @@ def _parse_kw_and_flags(
                     # e.g. ``--flag=none`` for ``bool | None``.
                     match.argument.append(CliToken(keyword=match.matched_token, implicit_value=None, keys=match.keys))
                 elif cli_values:
-                    try:
-                        coerced_value = _bool(bool, cli_values[-1])
-                    except CoercionError as e:
-                        if e.token is None:
-                            e.token = CliToken(keyword=match.matched_token, value=cli_values[-1])
-                        if e.argument is None:
-                            e.argument = match.argument
-                        raise
-                    if coerced_value:  # --positive-flag=true or --negative-flag=true or --empty-flag=true
-                        match.argument.append(
-                            CliToken(keyword=match.matched_token, implicit_value=match.implicit_value, keys=match.keys)
-                        )
-                    else:  # --positive-flag=false or --negative-flag=false or --empty-flag=false
-                        if isinstance(match.implicit_value, bool):
-                            match.argument.append(
-                                CliToken(
-                                    keyword=match.matched_token,
-                                    implicit_value=not match.implicit_value,
-                                    keys=match.keys,
-                                )
-                            )
-                        else:
-                            # A negative for a non-bool field doesn't really make sense;
-                            # e.g. --empty-list=False
-                            # So we'll just silently skip it, as it may make bash scripting easier.
-                            pass
+                    # An ineffective assignment, e.g. ``--empty-list=false``, is silently skipped;
+                    # it may make bash scripting easier.
+                    token = CliToken(keyword=match.matched_token, value=cli_values[-1], keys=match.keys)
+                    if flag_token := match.argument._assigned_flag_token(token, match.implicit_value):
+                        match.argument.append(flag_token)
                 else:
                     match.argument.append(
                         CliToken(keyword=match.matched_token, implicit_value=match.implicit_value, keys=match.keys)
@@ -956,8 +964,17 @@ def _parse_kw_and_flags(
                     CliToken(keyword=match.matched_token, value=v, index=j, keys=match.keys)
                     for j, v in enumerate(all_upcoming_values)
                 ]
+                # A union picks the first member which can convert the upcoming tokens, so leave out the next option.
+                next_option = next(
+                    (
+                        j
+                        for j, token in enumerate(upcoming_tokens)
+                        if j >= len(pre_extracted_values) and match.argument._is_option_like(token.value)
+                    ),
+                    None,
+                )
                 tokens_per_element, consume_all = match.argument.token_count(
-                    match.keys, upcoming_tokens=upcoming_tokens
+                    match.keys, upcoming_tokens=upcoming_tokens[:next_option]
                 )
 
                 if match.argument.parameter.requires_equals and match.matched_token.startswith("--") and not cli_values:

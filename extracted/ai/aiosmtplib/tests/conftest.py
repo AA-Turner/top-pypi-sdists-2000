@@ -10,11 +10,10 @@ import email.mime.text
 import socket
 import ssl
 import sys
-from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
 from pathlib import Path
 from typing import Any
 
-import hypothesis
 import pytest
 import pytest_asyncio
 import trustme
@@ -22,9 +21,9 @@ from aiosmtpd.controller import Controller as SMTPDController
 from aiosmtpd.smtp import SMTP as SMTPD
 
 from aiosmtplib import SMTP
+from aiosmtplib.protocol import SMTPProtocol
 
 from .auth import DummySMTPAuth
-from .compat import cleanup_server
 from .smtpd import RecordingHandler, TestSMTPD
 
 
@@ -34,22 +33,6 @@ except ImportError:
     HAS_UVLOOP = False
 else:
     HAS_UVLOOP = True
-BASE_CERT_PATH = Path("tests/certs/")
-IS_PYPY = hasattr(sys, "pypy_version_info")
-
-# pypy can take a while to generate data, so don't fail the test due to health checks.
-if IS_PYPY:
-    base_settings = hypothesis.settings(
-        suppress_health_check=(hypothesis.HealthCheck.too_slow,)
-    )
-else:
-    base_settings = hypothesis.settings()
-hypothesis.settings.register_profile("dev", parent=base_settings, max_examples=10)
-hypothesis.settings.register_profile("ci", parent=base_settings, max_examples=100)
-
-
-class ParamFixtureRequest(pytest.FixtureRequest):
-    param: Any
 
 
 class EchoServerProtocol(asyncio.Protocol):
@@ -154,11 +137,6 @@ def message_str(recipient_str: str, sender_str: str) -> str:
 @pytest.fixture(scope="session")
 def message_bytes(message_str: str) -> bytes:
     return message_str.encode("ascii")
-
-
-@pytest.fixture(scope="session")
-def smtpd_class() -> type[SMTPD]:
-    return TestSMTPD
 
 
 @pytest.fixture(scope="session")
@@ -334,25 +312,14 @@ def email_message(recipient_str: str, sender_str: str) -> email.message.EmailMes
 @pytest.fixture(scope="function")
 def message(
     request: pytest.FixtureRequest,
-    email_message: email.message.EmailMessage,
-    compat32_message: email.message.Message,
-    mime_message: email.mime.multipart.MIMEMultipart,
-    message_str: str,
-    message_bytes: bytes,
 ) -> email.message.EmailMessage | email.message.Message | str | bytes:
-    if not hasattr(request, "param"):
-        return email_message
-
-    if request.param == "compat32_message":
-        return compat32_message
-    elif request.param == "mime_message":
-        return mime_message
-    elif request.param == "str":
-        return message_str
-    elif request.param == "bytes":
-        return message_bytes
-    else:
-        return email_message
+    """
+    Defaults to ``email_message``; parametrize indirectly with the name of any
+    message fixture (``email_message``, ``compat32_message``, ``mime_message``,
+    ``message_str``, ``message_bytes``) to select another.
+    """
+    fixture_name = getattr(request, "param", "email_message")
+    return request.getfixturevalue(fixture_name)  # type: ignore[no-any-return]
 
 
 # Server helpers and factories #
@@ -369,17 +336,11 @@ def received_commands() -> list[tuple[str, tuple[Any, ...]]]:
 
 
 @pytest.fixture(scope="function")
-def smtpd_responses() -> list[str]:
-    return []
-
-
-@pytest.fixture(scope="function")
 def smtpd_handler(
     received_messages: list[email.message.EmailMessage],
     received_commands: list[tuple[str, tuple[Any, ...]]],
-    smtpd_responses: list[str],
 ) -> RecordingHandler:
-    return RecordingHandler(received_messages, received_commands, smtpd_responses)
+    return RecordingHandler(received_messages, received_commands)
 
 
 @pytest.fixture(scope="session")
@@ -415,28 +376,36 @@ def socket_path(tmp_path: Path) -> Path:
 # Servers #
 
 
+def _marker_kwargs(request: pytest.FixtureRequest, name: str) -> dict[str, Any]:
+    marker = request.node.get_closest_marker(name)
+    return dict(marker.kwargs) if marker is not None else {}
+
+
+async def _close_server(server: asyncio.AbstractServer) -> None:
+    server.close()
+    try:
+        await asyncio.wait_for(server.wait_closed(), 0.1)
+    except (asyncio.TimeoutError, RuntimeError):
+        pass
+
+
+@pytest.fixture(scope="function")
+def smtpd_options(request: pytest.FixtureRequest) -> dict[str, Any]:
+    """Keyword arguments from the ``smtpd_options`` marker, if any."""
+    return _marker_kwargs(request, "smtpd_options")
+
+
 @pytest.fixture(scope="function")
 def smtpd_factory(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
     hostname: str,
     smtpd_handler: RecordingHandler,
+    smtpd_options: dict[str, Any],
     server_tls_context: ssl.SSLContext,
     smtpd_auth_callback: Callable[[str, bytes, bytes], bool],
 ) -> Callable[[], SMTPD]:
-    smtpd_options_marker = request.node.get_closest_marker("smtpd_options")
-    if smtpd_options_marker is None:
-        smtpd_options = {}
-    else:
-        smtpd_options = smtpd_options_marker.kwargs
-
-    smtpd_mocks_marker = request.node.get_closest_marker("smtpd_mocks")
-    if smtpd_mocks_marker is None:
-        smtpd_mocks = {}
-    else:
-        smtpd_mocks = smtpd_mocks_marker.kwargs
-
-    for attr, mock_fn in smtpd_mocks.items():
+    for attr, mock_fn in _marker_kwargs(request, "smtpd_mocks").items():
         monkeypatch.setattr(TestSMTPD, attr, mock_fn)
 
     smtpd_tls_context = (
@@ -460,35 +429,23 @@ def smtpd_factory(
 
 @pytest_asyncio.fixture(scope="function")
 async def smtpd_server(
-    request: pytest.FixtureRequest,
     bind_address: str,
+    smtpd_options: dict[str, Any],
     server_tls_context: ssl.SSLContext,
     smtpd_factory: Callable[[], SMTPD],
 ) -> AsyncGenerator[asyncio.AbstractServer]:
-    smtpd_options_marker = request.node.get_closest_marker("smtpd_options")
-    if smtpd_options_marker is None:
-        smtpd_options = {}
-    else:
-        smtpd_options = smtpd_options_marker.kwargs
-
-    create_server_kwargs = {
-        "host": bind_address,
-        "port": 0,
-        "family": socket.AF_INET,
-    }
-    if smtpd_options.get("tls", False):
-        create_server_kwargs["ssl"] = server_tls_context
-
     event_loop = asyncio.get_running_loop()
-    server = await event_loop.create_server(smtpd_factory, **create_server_kwargs)
+    server = await event_loop.create_server(
+        smtpd_factory,
+        host=bind_address,
+        port=0,
+        family=socket.AF_INET,
+        ssl=server_tls_context if smtpd_options.get("tls", False) else None,
+    )
 
     yield server
 
-    server.close()
-    try:
-        await cleanup_server(server)
-    except RuntimeError:
-        pass
+    await _close_server(server)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -500,26 +457,16 @@ async def echo_server(bind_address: str) -> AsyncGenerator[asyncio.AbstractServe
 
     yield server
 
-    server.close()
-    try:
-        await cleanup_server(server)
-    except RuntimeError:
-        pass
+    await _close_server(server)
 
 
 @pytest_asyncio.fixture(scope="function")
 async def smtpd_server_socket_path(
-    request: pytest.FixtureRequest,
     socket_path: str | bytes | Path,
+    smtpd_options: dict[str, Any],
     server_tls_context: ssl.SSLContext,
     smtpd_factory: Callable[[], SMTPD],
 ) -> AsyncGenerator[asyncio.AbstractServer]:
-    smtpd_options_marker = request.node.get_closest_marker("smtpd_options")
-    if smtpd_options_marker is None:
-        smtpd_options = {}
-    else:
-        smtpd_options = smtpd_options_marker.kwargs
-
     event_loop = asyncio.get_running_loop()
     server = await event_loop.create_unix_server(
         smtpd_factory,
@@ -529,11 +476,7 @@ async def smtpd_server_socket_path(
 
     yield server
 
-    server.close()
-    try:
-        await cleanup_server(server)
-    except RuntimeError:
-        pass
+    await _close_server(server)
 
 
 @pytest.fixture(scope="function")
@@ -542,9 +485,9 @@ def smtpd_controller(
     unused_tcp_port: int,
     smtpd_handler: RecordingHandler,
 ) -> Generator[SMTPDController, None, None]:
-    port = unused_tcp_port
-    controller: SMTPDController | None
-    controller = SMTPDController(smtpd_handler, hostname=bind_address, port=port)
+    controller = SMTPDController(
+        smtpd_handler, hostname=bind_address, port=unused_tcp_port
+    )
     controller.start()
 
     yield controller
@@ -552,22 +495,52 @@ def smtpd_controller(
     controller.stop()
 
 
-@pytest.fixture(scope="function")
-def smtpd_server_threaded(smtpd_controller: SMTPDController) -> asyncio.AbstractServer:
-    server: asyncio.AbstractServer = smtpd_controller.server
-    return server
+ClientConnectedCallback = Callable[
+    [asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]
+]
+ConnectProtocol = Callable[[ClientConnectedCallback], Awaitable[SMTPProtocol]]
+
+
+@pytest_asyncio.fixture(scope="function")
+async def connect_protocol(
+    bind_address: str, hostname: str
+) -> AsyncGenerator[ConnectProtocol]:
+    """
+    Start a throwaway stream server driven by the given callback and connect a
+    raw SMTPProtocol to it. Servers are closed on teardown.
+    """
+    servers: list[asyncio.AbstractServer] = []
+
+    async def _connect(client_connected: ClientConnectedCallback) -> SMTPProtocol:
+        server = await asyncio.start_server(
+            client_connected, host=bind_address, port=0, family=socket.AF_INET
+        )
+        servers.append(server)
+        port = server.sockets[0].getsockname()[1]
+
+        event_loop = asyncio.get_running_loop()
+        _, protocol = await asyncio.wait_for(
+            event_loop.create_connection(SMTPProtocol, host=hostname, port=port),
+            timeout=1.0,
+        )
+        return protocol
+
+    yield _connect
+
+    for server in servers:
+        await _close_server(server)
 
 
 # Running server ports #
 
 
-@pytest_asyncio.fixture(scope="function")
-async def smtpd_server_port(smtpd_server: asyncio.Server) -> int:
+@pytest.fixture(scope="function")
+def smtpd_server_port(smtpd_server: asyncio.Server) -> int:
     return int(smtpd_server.sockets[0].getsockname()[1])
 
 
-@pytest_asyncio.fixture(scope="function")
-async def echo_server_port(echo_server: asyncio.Server) -> int:
+@pytest.fixture(scope="function")
+def echo_server_port(echo_server: asyncio.Server) -> int:
     return int(echo_server.sockets[0].getsockname()[1])
 
 
@@ -580,19 +553,14 @@ def smtpd_server_threaded_port(smtpd_controller: SMTPDController) -> int:
 # SMTP Clients #
 
 
-@pytest_asyncio.fixture(scope="function")
-async def smtp_client(
+@pytest.fixture(scope="function")
+def smtp_client(
     request: pytest.FixtureRequest,
     hostname: str,
     smtpd_server_port: int,
     client_tls_context: ssl.SSLContext,
 ) -> SMTP:
-    smtp_client_options_marker = request.node.get_closest_marker("smtp_client_options")
-    if smtp_client_options_marker is None:
-        smtp_client_options = {}
-    else:
-        smtp_client_options = smtp_client_options_marker.kwargs
-
+    smtp_client_options = _marker_kwargs(request, "smtp_client_options")
     smtp_client_options.setdefault("tls_context", client_tls_context)
     smtp_client_options.setdefault("start_tls", False)
 
@@ -604,8 +572,8 @@ async def smtp_client(
     )
 
 
-@pytest_asyncio.fixture(scope="function")
-async def smtp_client_threaded(
+@pytest.fixture(scope="function")
+def smtp_client_threaded(
     hostname: str, smtpd_server_threaded_port: int, client_tls_context: ssl.SSLContext
 ) -> SMTP:
     return SMTP(

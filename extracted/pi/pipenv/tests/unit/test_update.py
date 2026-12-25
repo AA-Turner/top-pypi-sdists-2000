@@ -2,6 +2,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from pipenv.routines.context import RoutineContext
 from pipenv.routines.update import (
     _clean_unused_dependencies,
@@ -187,7 +189,7 @@ def test_clean_unused_deps_preserves_dep_of_pinned_package():
         "google-auth": {"version": "==2.49.1"},
         "requests": {"version": "==2.31.0"},
     }
-    # pipdeptree reverse map: cachetools and rsa are required by google-auth
+    # Reverse map: cachetools and rsa are required by google-auth
     reverse_deps = {
         "cachetools": {("google-auth", ">=2.0.0,<3.0.0")},
         "rsa": {("google-auth", ">=4.0.0")},
@@ -343,6 +345,7 @@ def _make_project_with_pipfile(packages_section=None, dev_packages_section=None)
 
     project.pipfile.get_entry.side_effect = fake_get_pipfile_entry
     project.pipfile.get_package_categories.return_value = ["packages", "dev-packages"]
+    project.settings = {}
     return project
 
 
@@ -420,6 +423,76 @@ def test_process_package_args_writes_to_pipfile_when_package_in_correct_category
     assert "requests" in requested_packages["packages"]
     project.pipfile.add_entry.assert_called_once_with(
         "requests", "requests", "==2.31.0", category="packages"
+    )
+
+
+@pytest.mark.parametrize("lock_only", [False, True])
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "<2.32",
+        {"version": "<2.32", "extras": ["socks"]},
+        {"version": "*", "index": "private"},
+        {"version": "*", "markers": "sys_platform == 'win32'"},
+        {"git": "https://github.com/psf/requests.git", "ref": "v2.31.0"},
+    ],
+)
+@pytest.mark.parametrize("package", ["requests", "Requests"])
+def test_process_package_args_keeps_pipfile_entry_for_bare_name(
+    package, entry, lock_only
+):
+    """`pipenv upgrade requests` names no version, so the Pipfile entry is used as is."""
+    project = _make_project_with_pipfile(packages_section={"requests": entry})
+    project.pipfile.generate_entry.return_value = ("requests", "requests", "*")
+    requested_packages = {"packages": {}}
+
+    _process_package_args(
+        project,
+        RoutineContext.from_cli(lock_only=lock_only),
+        package_args=[package],
+        pipfile_category="packages",
+        index_name=None,
+        reverse_deps={},
+        explicitly_requested={"requests": ["default"]},
+        category="default",
+        has_package_args=True,
+        requested_packages=requested_packages,
+    )
+
+    assert requested_packages["packages"] == {"requests": entry}
+    project.pipfile.add_entry.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("package", "index_name", "entry"),
+    [
+        ("requests>=2.32", None, ">=2.32"),
+        ("requests[socks]", None, {"version": "*", "extras": ["socks"]}),
+        ("requests", "private", {"version": "*", "index": "private"}),
+    ],
+)
+def test_process_package_args_writes_an_explicit_request(package, index_name, entry):
+    """A specifier, extras or an index in the command replaces the Pipfile entry."""
+    project = _make_project_with_pipfile(packages_section={"requests": "<2.32"})
+    project.pipfile.generate_entry.return_value = ("requests", "requests", entry)
+    requested_packages = {"packages": {}}
+
+    _process_package_args(
+        project,
+        RoutineContext.from_cli(lock_only=False),
+        package_args=[package],
+        pipfile_category="packages",
+        index_name=index_name,
+        reverse_deps={},
+        explicitly_requested={"requests": ["default"]},
+        category="default",
+        has_package_args=True,
+        requested_packages=requested_packages,
+    )
+
+    assert requested_packages["packages"] == {"requests": entry}
+    project.pipfile.add_entry.assert_called_once_with(
+        "requests", "requests", entry, category="packages"
     )
 
 
@@ -524,11 +597,15 @@ def test_do_update_outdated_skips_both_lock_and_upgrade():
 # ---------------------------------------------------------------------------
 
 
-def test_detect_conflicts_flags_a_pinned_package_with_extras():
+def test_detect_conflicts_flags_a_pinned_package_with_extras(capsys):
     """`requests[socks]==2.0` is checked against `requests`, not `requests[socks]`."""
     reverse_deps = {"requests": {("dependent", ">=3")}}
 
     assert _detect_conflicts(["requests[socks]==2.0"], reverse_deps, {}) is True
+    warning = capsys.readouterr().err
+    assert "Warning" in warning
+    assert "dependent" in warning
+    assert "resolver" in warning
 
 
 def test_detect_conflicts_flags_a_legacy_single_equals_pin():
@@ -541,6 +618,15 @@ def test_detect_conflicts_normalizes_the_package_name():
     reverse_deps = {"my-package": {("dependent", ">=3")}}
 
     assert _detect_conflicts(["My_Package==2.0"], reverse_deps, {}) is True
+
+
+@pytest.mark.parametrize("name", ["Foo.Bar", "foo_bar", "foo--bar", "FOO-._Bar"])
+def test_conflicts_use_canonical_graph_names(name, capsys):
+    reverse_deps = {"foo-bar": {("parent", "<3")}}
+    assert _detect_conflicts([f"{name}==2"], reverse_deps, {}) is False
+    assert not capsys.readouterr().err
+    assert _detect_conflicts([f"{name}==4"], reverse_deps, {}) is True
+    assert "parent" in capsys.readouterr().err
 
 
 def test_detect_conflicts_leaves_ranges_to_the_resolver():
@@ -562,6 +648,25 @@ def test_requirement_name_falls_back_for_non_requirement_arguments():
     assert _requirement_name("Flask_Login==1.0") == "flask-login"
 
 
+@pytest.mark.parametrize(
+    "arg",
+    [
+        "git+https://example.org/My_Repo.git#egg=Foo.Bar",
+        "-e git+https://example.org/My_Repo.git#egg=Foo.Bar",
+        "https://example.org/My_Dist.whl?token=abc==",
+    ],
+)
+def test_update_leaves_direct_arguments_unchanged(arg):
+    assert _requirement_name(arg) == arg
+    assert not _detect_conflicts([arg], {"foo-bar": {("parent", "<3")}}, {})
+
+
+def test_update_matches_equivalent_names_in_other_categories():
+    lockfile = {"default": {}, "develop": {"foo.bar": {}}}
+    assert _requirement_name("Foo.Bar[extra]>=2") == "foo-bar"
+    assert _find_additional_categories(["Foo--Bar"], lockfile, ["default"]) == ["develop"]
+
+
 # ---------------------------------------------------------------------------
 # get_modified_pipfile_entries
 # ---------------------------------------------------------------------------
@@ -577,6 +682,7 @@ def test_get_modified_pipfile_entries_matches_non_normalized_pipfile_names():
         "packages": {
             "Django": "==4.2.1",
             "typing_extensions": "*",
+            "Foo.Bar": "*",
             "requests": "==2.31.0",
         }
     }
@@ -584,6 +690,7 @@ def test_get_modified_pipfile_entries_matches_non_normalized_pipfile_names():
         "default": {
             "django": {"version": "==4.2.1"},
             "typing-extensions": {"version": "==4.8.0"},
+            "foo-bar": {"version": "==2"},
             "requests": {"version": "==2.31.0"},
         }
     }
@@ -599,23 +706,16 @@ def test_get_modified_pipfile_entries_matches_non_normalized_pipfile_names():
 
 
 def test_get_reverse_dependencies_normalizes_package_names():
-    """pipdeptree reports metadata names ("Django"); the map must use lockfile names."""
-    tree = [
-        {
-            "key": "django",
-            "package_name": "Django",
-            "installed_version": "4.2.0",
-            "dependencies": [
-                {
-                    "key": "django-cors-headers",
-                    "package_name": "Django_Cors_Headers",
-                    "installed_version": "4.3.0",
-                    "required_version": ">=4.2",
-                    "dependencies": [],
-                }
-            ],
-        }
-    ]
+    """Installed metadata names must match normalized lockfile names."""
+    from pipenv.utils.dependency_tree import PackageDAG
+
+    django = MagicMock(metadata={"Name": "Django"}, requires=[], version="4.2.0")
+    cors = MagicMock(
+        metadata={"Name": "Django_Cors_Headers"},
+        requires=["Django>=4.2"],
+        version="4.3.0",
+    )
+    tree = PackageDAG.from_pkgs([django, cors]).dependents()
     project = _make_project()
     result = MagicMock(returncode=0, stdout=json.dumps(tree))
     with patch("pipenv.routines.update.run_command", return_value=result):
@@ -623,3 +723,38 @@ def test_get_reverse_dependencies_normalizes_package_names():
 
     assert reverse_deps["django"] == {("django-cors-headers", ">=4.2")}
     assert _detect_conflicts(["Django==4.1"], reverse_deps, {}) is True
+
+
+def test_update_dotted_name_includes_installed_dependents():
+    project = _make_project_with_pipfile(packages_section={"parent": "*"})
+    project.pipfile.generate_entry.return_value = ("Foo.Bar", "foo.bar", "==4")
+    requested = {"packages": {}}
+    _process_package_args(
+        project,
+        RoutineContext.from_cli(lock_only=True),
+        package_args=["Foo.Bar==4"],
+        pipfile_category="packages",
+        index_name=None,
+        reverse_deps={"foo-bar": {("parent", "<3")}},
+        explicitly_requested={"foo-bar": ["default"]},
+        category="default",
+        has_package_args=True,
+        requested_packages=requested,
+    )
+    assert requested["packages"]["parent"] == "*"
+
+
+def test_update_keeps_dotted_dep_of_unchanged_parent():
+    original = {
+        "default": {"foo.bar": {"version": "==2"}, "parent.pkg": {"version": "==1"}}
+    }
+    lockfile = {"default": original["default"].copy()}
+    _clean_unused_dependencies(
+        _make_project(),
+        lockfile,
+        "default",
+        {"parent.pkg": {"version": "==2"}},
+        original,
+        {"foo-bar": {("parent-pkg", "<3")}},
+    )
+    assert lockfile == original

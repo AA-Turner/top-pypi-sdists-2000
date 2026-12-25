@@ -13,16 +13,20 @@ import pytest
 from aiosmtplib import (
     SMTP,
     SMTPNotSupported,
+    SMTPRecipientRefused,
     SMTPRecipientsRefused,
     SMTPResponseException,
     SMTPStatus,
 )
 
 from .smtpd import (
+    mock_response_delayed_ok,
     mock_response_done,
+    mock_response_ehlo_minimal,
     mock_response_error_disconnect,
     mock_response_bad_command_sequence,
     mock_response_mailbox_unavailable,
+    mock_response_unavailable,
 )
 
 
@@ -163,6 +167,45 @@ async def test_sendmail_smtputf8_not_supported(smtp_client: SMTP) -> None:
             )
 
 
+async def test_sendmail_non_ascii_recipient_without_smtputf8(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+) -> None:
+    async with smtp_client:
+        with pytest.raises(UnicodeEncodeError):
+            await smtp_client.sendmail("test@example.com", ["børk@example.com"], "blah")
+
+        # No envelope was started, so a subsequent send still works
+        assert not any(command == "MAIL" for command, _ in received_commands)
+        await smtp_client.sendmail("test@example.com", ["ok@example.com"], "blah")
+
+
+@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_ehlo_minimal)
+async def test_sendmail_non_ascii_message_str(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+) -> None:
+    async with smtp_client:
+        with pytest.raises(UnicodeEncodeError):
+            await smtp_client.sendmail(
+                "test@example.com", ["test@example.com"], "Héllo World"
+            )
+
+        assert "MAIL" not in [command[0] for command in received_commands]
+
+
+async def test_sendmail_no_recipients(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+) -> None:
+    async with smtp_client:
+        with pytest.raises(ValueError, match="No recipients"):
+            await smtp_client.sendmail("test@example.com", [], "blah")
+
+        assert not any(command == "MAIL" for command, _ in received_commands)
+        await smtp_client.sendmail("test@example.com", ["ok@example.com"], "blah")
+
+
 @pytest.mark.smtpd_mocks(smtp_DATA=mock_response_error_disconnect)
 async def test_sendmail_error_silent_rset_handles_disconnect(
     smtp_client: SMTP,
@@ -240,6 +283,32 @@ async def test_rset_after_sendmail_error_response_to_data(
 
         assert excinfo.value.code == SMTPStatus.bad_command_sequence
         assert received_commands[-1][0] == "RSET"
+
+
+@pytest.mark.smtpd_mocks(
+    smtp_RCPT=mock_response_mailbox_unavailable, smtp_RSET=mock_response_delayed_ok
+)
+async def test_sendmail_error_silent_rset_handles_timeout(smtp_client: SMTP) -> None:
+    async with smtp_client:
+        with pytest.raises(SMTPRecipientsRefused):
+            await smtp_client.sendmail(
+                "test@example.com", ["test@example.com"], "Hello World", timeout=0.2
+            )
+
+
+@pytest.mark.smtpd_mocks(smtp_RCPT=mock_response_unavailable)
+async def test_sendmail_rcpt_unavailable_raises_response(smtp_client: SMTP) -> None:
+    """
+    A 421 closes the connection, so the remaining recipients can't be tried.
+    """
+    async with smtp_client:
+        with pytest.raises(SMTPRecipientRefused) as excinfo:
+            await smtp_client.sendmail(
+                "test@example.com", ["a@example.com", "b@example.com"], "Hello World"
+            )
+
+        assert excinfo.value.code == SMTPStatus.domain_unavailable
+        assert excinfo.value.recipient == "a@example.com"
 
 
 async def test_send_message(smtp_client: SMTP, message: email.message.Message) -> None:
@@ -335,7 +404,7 @@ async def test_send_message_with_cc_and_bcc_recipients(
 ) -> None:
     cc_recipient = "recipient2@example.com"
     message["Cc"] = cc_recipient
-    bcc_recipient = "recipient2@example.com"
+    bcc_recipient = "recipient3@example.com"
     message["Bcc"] = bcc_recipient
 
     async with smtp_client:
@@ -432,7 +501,7 @@ async def test_send_message_without_sender(
 
 
 @pytest.mark.parametrize(
-    "message", ["message", "compat32_message", "mime_message"], indirect=True
+    "message", ["email_message", "compat32_message", "mime_message"], indirect=True
 )
 @pytest.mark.smtpd_options(smtputf8=True)
 async def test_send_message_smtputf8_sender(
@@ -591,7 +660,7 @@ async def test_send_mime_message_utf8_text_without_smtputf8(
 
 
 @pytest.mark.parametrize(
-    "message", ["message", "compat32_message", "mime_message"], indirect=True
+    "message", ["email_message", "compat32_message", "mime_message"], indirect=True
 )
 @pytest.mark.smtpd_options(**{"smtputf8": False, "7bit": True})
 async def test_send_message_7bit(
@@ -653,3 +722,19 @@ async def test_sendmail_size_option_counts_transmitted_octets_str(
 
     assert received_commands[1][0] == "MAIL"
     assert received_commands[1][1][1][0] == f"SIZE={expected_size}"
+
+
+async def test_sendmail_size_option_not_duplicated(
+    smtp_client: SMTP,
+    sender_str: str,
+    recipient_str: str,
+    message_str: str,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+) -> None:
+    async with smtp_client:
+        await smtp_client.sendmail(
+            sender_str, [recipient_str], message_str, mail_options=["SIZE=42"]
+        )
+
+    assert received_commands[1][0] == "MAIL"
+    assert received_commands[1][1][1] == ["SIZE=42"]

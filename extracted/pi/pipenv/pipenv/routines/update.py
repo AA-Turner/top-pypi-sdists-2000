@@ -3,12 +3,13 @@ import os
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import replace
-from pathlib import Path
 from typing import Dict, Set, Tuple
 
-from pipenv.exceptions import JSONParseError, PipenvCmdError
+from pipenv.exceptions import JSONParseError
 from pipenv.patched.pip._vendor.packaging.specifiers import SpecifierSet
+from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.patched.pip._vendor.packaging.version import InvalidVersion, Version
 from pipenv.routines.context import RoutineContext
 from pipenv.routines.lock import do_lock, overwrite_with_default
@@ -21,12 +22,11 @@ from pipenv.utils.dependencies import (
     expansive_install_req_from_line,
     get_lockfile_section_using_pipfile_category,
     get_pipfile_category_using_lockfile_section,
-    pep423_name,
 )
+from pipenv.utils.dependency_tree import graph_command
 from pipenv.utils.processes import run_command
 from pipenv.utils.project import ensure_project
 from pipenv.utils.resolver import venv_resolve_deps
-from pipenv.vendor import pipdeptree
 
 
 def do_update(project, ctx: RoutineContext):
@@ -107,7 +107,7 @@ def do_update(project, ctx: RoutineContext):
             )
             do_lock(project, lock_ctx)
         else:
-            # Pre-sync packages for pipdeptree resolution to avoid conflicts
+            # Sync before inspecting the installed dependency graph.
             if project.lockfile.any_exists:
                 do_sync(project, sync_ctx)
             upgrade(
@@ -136,57 +136,18 @@ def do_update(project, ctx: RoutineContext):
 
 
 def get_reverse_dependencies(project) -> Dict[str, Set[Tuple[str, str]]]:
-    """Get reverse dependencies using pipdeptree."""
-    pipdeptree_path = Path(pipdeptree.__file__).parent
-    python_path = project.venv_locator.python()
-    cmd_args = [
-        python_path,
-        str(pipdeptree_path),
-        "--python",
-        python_path,
-        "-l",
-        "--reverse",
-        "--json-tree",
-    ]
-
-    c = run_command(cmd_args, is_verbose=project.s.is_verbose())
-    if c.returncode != 0:
-        raise PipenvCmdError(c.err, c.out, c.returncode)
+    """Get reverse dependencies from the project interpreter's installed metadata."""
+    cmd_args = graph_command(project.venv_locator.python(), "dependents")
+    result = run_command(cmd_args, is_verbose=project.s.is_verbose())
     try:
-        dep_tree = json.loads(c.stdout.strip())
-    except json.JSONDecodeError:
-        raise JSONParseError(c.stdout, c.stderr)
+        dependents = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise JSONParseError(result.stdout, result.stderr) from exc
 
-    # Build reverse dependency map: package -> set of (dependent_package, required_version)
-    reverse_deps = defaultdict(set)
-
-    def process_tree_node(n, parents=None):
-        if parents is None:
-            parents = []
-
-        # pipdeptree reports the distribution's metadata name (e.g. "Django"),
-        # while callers look packages up by their normalized lockfile name.
-        package_name = pep423_name(n["package_name"])
-        required_version = n.get("required_version", "Any")
-
-        # Add the current node to its parents' reverse dependencies
-        for parent in parents:
-            reverse_deps[parent].add((package_name, required_version))
-
-        # Process dependencies recursively, keeping track of parent path
-        for dep in n.get("dependencies", []):
-            process_tree_node(dep, parents + [package_name])
-
-    # Start processing the tree from the root nodes
-    for node in dep_tree:
-        try:
-            process_tree_node(node)
-        except Exception as e:  # noqa: PERF203
-            err.print(
-                f"[red bold]Warning[/red bold]: Unable to analyze dependencies: {str(e)}"
-            )
-
-    return reverse_deps
+    return {
+        name: {(dependent, spec) for dependent, spec in entries}
+        for name, entries in dependents.items()
+    }
 
 
 def check_version_conflicts(
@@ -291,10 +252,10 @@ def get_modified_pipfile_entries(project, pipfile_categories):
         pipfile_packages = project.pipfile.parsed.get(pipfile_category, {})
         locked_packages = lockfile.get(lockfile_category, {})
         # Lockfile keys are normalized, Pipfile keys may not be (e.g. "Django").
-        normalized_locked = {pep423_name(name): name for name in locked_packages}
+        normalized_locked = {canonicalize_name(name): name for name in locked_packages}
 
         for package_name, pipfile_entry in pipfile_packages.items():
-            locked_name = normalized_locked.get(pep423_name(package_name))
+            locked_name = normalized_locked.get(canonicalize_name(package_name))
             if locked_name is None:
                 # New package
                 modified[lockfile_category][package_name] = pipfile_entry
@@ -384,13 +345,12 @@ _PINNED_REQUIREMENT_RE = re.compile(
 def _requirement_name(package):
     """Normalized distribution name of a package argument such as ``requests[socks]>=2``.
 
-    Falls back to the part before ``==`` for arguments that are not plain
-    requirements (URLs, paths, VCS references).
+    Keep URLs, paths and VCS references intact, including query parameters.
     """
     match = _REQUIREMENT_NAME_RE.match(package)
     if match:
-        return pep423_name(match.group("name"))
-    return package.split("==")[0] if "==" in package else package
+        return canonicalize_name(match.group("name"))
+    return package
 
 
 def _find_additional_categories(packages, lockfile, current_categories):
@@ -401,16 +361,16 @@ def _find_additional_categories(packages, lockfile, current_categories):
     # Get all available categories from the lockfile
     all_lockfile_categories = [cat for cat in lockfile.keys() if not cat.startswith("_")]
 
+    requested_names = [_requirement_name(package) for package in packages]
     # Check if any of the packages to upgrade are also in other categories
     additional_categories = []
     for category in all_lockfile_categories:
         if category in current_categories:
             continue  # Skip categories already in the list
 
-        category_section = lockfile.get(category, {})
-        for package in packages:
-            package_name = _requirement_name(package)
-            if package_name in category_section:
+        category_names = {canonicalize_name(name) for name in lockfile[category]}
+        for package_name in requested_names:
+            if package_name in category_names:
                 # If the package is also in this category, add it to categories
                 additional_categories.append(category)
                 err.print(
@@ -430,15 +390,16 @@ def _detect_conflicts(package_args, reverse_deps, lockfile):
         pinned = _PINNED_REQUIREMENT_RE.match(package)
         if not pinned:
             continue
-        name = pep423_name(pinned.group("name"))
+        name = canonicalize_name(pinned.group("name"))
         version = pinned.group("version")
 
         conflicts = check_version_conflicts(name, version, reverse_deps, lockfile)
         if conflicts:
             conflicts_found = True
             err.print(
-                f"[red bold]Error[/red bold]: Updating [bold]{name}[/bold] "
-                f"to version {version} would create conflicts with: {', '.join(sorted(conflicts))}"
+                f"[yellow bold]Warning[/yellow bold]: [bold]{name}[/bold] {version} "
+                f"conflicts with the installed versions of {', '.join(sorted(conflicts))}. "
+                "The resolver will look for compatible versions."
             )
 
     return conflicts_found
@@ -474,14 +435,29 @@ def _process_package_args(
             install_req, package, category=pipfile_category, index_name=index_name
         )
 
+        # A bare package name asks for a newer version of what the Pipfile already
+        # describes, so keep its specifier, extras, markers, index or VCS source.
+        existing_entry = None
+        key = canonicalize_name(normalized_name)
+        if not index_name and canonicalize_name(package.strip()) == key:
+            existing_entry = project.pipfile.get_entry(normalized_name, pipfile_category)
+            # Leave out invalid entries such as the number in ``six = 1.11``.
+            if not isinstance(existing_entry, (str, Mapping)):
+                existing_entry = None
+        if existing_entry:
+            pipfile_entry = existing_entry
+        # The section is still rewritten when the Pipfile has to be kept sorted.
+        pipfile_up_to_date = existing_entry and not project.settings.get("sort_pipfile")
+
         # Only add to Pipfile if this category was explicitly requested for this package
         # and lock_only is not set
         if (
-            not lock_only
+            not pipfile_up_to_date
+            and not lock_only
             and has_package_args
             and (
-                normalized_name not in explicitly_requested
-                or category in explicitly_requested.get(normalized_name, [])
+                key not in explicitly_requested
+                or category in explicitly_requested.get(key, [])
             )
         ):
             # Guard against cross-category contamination: if the package already
@@ -514,17 +490,11 @@ def _process_package_args(
         requested_packages[pipfile_category][normalized_name] = pipfile_entry
 
         # Handle reverse dependencies
-        if normalized_name in reverse_deps:
-            for dependency, _ in reverse_deps[normalized_name]:
-                pipfile_entry = project.pipfile.get_entry(
-                    dependency, category=pipfile_category
-                )
-                if not pipfile_entry:
-                    requested_packages[pipfile_category][dependency] = {
-                        normalized_name: "*"
-                    }
-                    continue
-                requested_packages[pipfile_category][dependency] = pipfile_entry
+        for dependency, _ in reverse_deps.get(key, ()):
+            entry = project.pipfile.get_entry(dependency, category=pipfile_category)
+            requested_packages[pipfile_category][dependency] = entry or {
+                normalized_name: "*"
+            }
 
 
 def _resolve_and_update_lockfile(
@@ -600,13 +570,15 @@ def _resolve_and_update_lockfile(
         resolver_backend=resolver,
     )
 
-    # Update lockfile with verified resolution data
-    for package_name in upgrade_lock_data:
-        correct_package_lock = full_lock_resolution.get(package_name)
-        if correct_package_lock:
-            if category not in lockfile:
-                lockfile[category] = {}
-            lockfile[category][package_name] = correct_package_lock
+    # A subset resolution may spell a name differently from the full
+    # resolution or existing lock. Update the original key instead of leaving
+    # the old pin beside a second entry for the same distribution.
+    requested = {canonicalize_name(name) for name in upgrade_lock_data}
+    locked = {canonicalize_name(name): name for name in lockfile.get(category, {})}
+    for name, entry in full_lock_resolution.items():
+        key = canonicalize_name(name)
+        if key in requested and entry:
+            lockfile.setdefault(category, {})[locked.get(key, name)] = entry
 
     return upgrade_lock_data
 
@@ -643,16 +615,19 @@ def _clean_unused_dependencies(
         return
 
     # Get the set of packages in the new resolution
-    resolved_packages = set(full_lock_resolution.keys())
+    resolved_packages = {canonicalize_name(name) for name in full_lock_resolution}
+    original_entries = {
+        canonicalize_name(name): entry
+        for name, entry in original_lockfile[category].items()
+    }
+    current_names = {canonicalize_name(name): name for name in lockfile[category]}
 
-    # Get the set of packages in the original lockfile for this category
-    original_packages = set(original_lockfile[category].keys())
-
-    # Find packages that were in the original lockfile but not in the new resolution
-    unused_packages = original_packages - resolved_packages
+    # Compare canonical keys, preserving the spelling in each lockfile.
+    unused_packages = original_entries.keys() - resolved_packages
 
     # Remove unused packages from the lockfile
-    for package_name in unused_packages:
+    for key in unused_packages:
+        package_name = current_names.get(key)
         if package_name in lockfile[category]:
             # Before removing, check whether this package is still needed as a
             # transitive dependency of a package whose version was NOT changed by
@@ -663,13 +638,10 @@ def _clean_unused_dependencies(
             # version its own dependencies have not changed, so we must keep P.
             if reverse_deps is not None:
                 still_needed = False
-                for requiring_pkg, _ in reverse_deps.get(package_name, set()):
-                    if requiring_pkg not in lockfile[category]:
-                        continue
-                    current_version = lockfile[category][requiring_pkg].get("version")
-                    original_version = (
-                        original_lockfile[category].get(requiring_pkg, {}).get("version")
-                    )
+                for parent, _ in reverse_deps.get(key, ()):
+                    current = lockfile[category].get(current_names.get(parent), {})
+                    current_version = current.get("version")
+                    original_version = original_entries.get(parent, {}).get("version")
                     # If the requiring package's version is unchanged, its
                     # transitive dependencies haven't changed either – keep P.
                     if (
@@ -766,16 +738,9 @@ def upgrade(
     additional_categories = _find_additional_categories(packages, lockfile, categories)
     categories.extend(additional_categories)
 
-    # Early conflict detection
-    conflicts_found = _detect_conflicts(package_args, reverse_deps, lockfile)
-    if conflicts_found:
-        err.print(
-            "\nTo resolve conflicts, try:\n"
-            "1. Explicitly upgrade conflicting packages together\n"
-            "2. Use compatible versions\n"
-            "3. Remove version constraints from Pipfile"
-        )
-        sys.exit(1)
+    # Installed requirements can change when dependents are upgraded together.
+    # Only the resolver can decide whether the Pipfile permits that upgrade.
+    _detect_conflicts(package_args, reverse_deps, lockfile)
 
     # Flag for tracking if we have package arguments
     has_package_args = bool(package_args)

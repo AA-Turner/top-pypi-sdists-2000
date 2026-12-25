@@ -259,38 +259,35 @@ async def _find_crl_issuer(
         #   which is questionable practice, but PKITS has a test case for this
         #   specific wrinkle, and it's not contradicted by anything in RFC 5280,
         #   so it's probably allowed in theory)
-        if proc_state.check_path_verif_recursion(candidate_crl_issuer):
-            validation_context.revinfo_manager.record_crl_issuer(
-                certificate_list, candidate_crl_issuer
+        # The CRL's signature must still be verified in that case.
+        if not proc_state.check_path_verif_recursion(candidate_crl_issuer):
+            # Step f
+            # Note: this is not the same as .truncate_to() if
+            # candidate_crl_issuer doesn't appear in the path!
+            candidate_crl_issuer_path = cert_path.truncate_to_issuer_and_append(
+                candidate_crl_issuer
             )
-            return candidate_crl_issuer_path
-        # Step f
-        # Note: this is not the same as .truncate_to() if
-        # candidate_crl_issuer doesn't appear in the path!
-        candidate_crl_issuer_path = cert_path.truncate_to_issuer_and_append(
-            candidate_crl_issuer
-        )
-        try:
-            # This check needs to know not only whether the names agree,
-            # but also whether the keys are the same, in order to yield
-            # the correct error message on failure.
-            # (Scenario: CA with separate keys for CRL signing and for
-            # certificate issuance, but with the same name on both certs)
-            issuing_authority_identical = not is_indirect and (
-                cert_issuer_auth is not None
-                and candidate_crl_issuer is not None
-                and cert_issuer_auth.public_key.dump()
-                == candidate_crl_issuer.public_key.dump()
-            )
-            await _validate_crl_issuer_path(
-                candidate_crl_issuer_path=candidate_crl_issuer_path,
-                validation_context=validation_context,
-                issuing_authority_identical=issuing_authority_identical,
-                proc_state=proc_state,
-            )
-        except CRLValidationError as e:
-            errs.explicit_errors.append(e)
-            continue
+            try:
+                # This check needs to know not only whether the names agree,
+                # but also whether the keys are the same, in order to yield
+                # the correct error message on failure.
+                # (Scenario: CA with separate keys for CRL signing and for
+                # certificate issuance, but with the same name on both certs)
+                issuing_authority_identical = not is_indirect and (
+                    cert_issuer_auth is not None
+                    and candidate_crl_issuer is not None
+                    and cert_issuer_auth.public_key.dump()
+                    == candidate_crl_issuer.public_key.dump()
+                )
+                await _validate_crl_issuer_path(
+                    candidate_crl_issuer_path=candidate_crl_issuer_path,
+                    validation_context=validation_context,
+                    issuing_authority_identical=issuing_authority_identical,
+                    proc_state=proc_state,
+                )
+            except CRLValidationError as e:
+                errs.explicit_errors.append(e)
+                continue
         try:
             # Step g
             # Verify the CRL signature
@@ -773,11 +770,10 @@ def _get_crl_scope_assuming_authority(
     same_issuer = crl_authority_name == cert_issuer_name
     indirect_match = has_dp_crl_issuer and dp_match and is_indirect
     missing_idp = has_dp_crl_issuer and (not dp_match or not is_indirect)
-    indirect_crl_issuer = crl_issuer.issuer == cert_issuer_name
 
-    if (
-        not same_issuer and not indirect_match and not indirect_crl_issuer
-    ) or missing_idp:
+    # Having been issued by the certificate issuer does not by itself make
+    # the CRL issuer authoritative: any subscriber of the CA meets that bar.
+    if (not same_issuer and not indirect_match) or missing_idp:
         errs.issuer_failures += 1
         return None
 

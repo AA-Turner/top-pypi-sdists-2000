@@ -3,7 +3,6 @@ Timeout tests.
 """
 
 import asyncio
-import socket
 import ssl
 
 import pytest
@@ -16,12 +15,24 @@ from aiosmtplib import (
 )
 from aiosmtplib.protocol import SMTPProtocol
 
-from .compat import cleanup_server
-from .smtpd import mock_response_delayed_ok, mock_response_delayed_read
+from .conftest import ConnectProtocol
+from .smtpd import (
+    mock_response_delayed_ok,
+    mock_response_delayed_read,
+    mock_response_start_data_stall,
+)
 
 
 @pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
 async def test_command_timeout_error(smtp_client: SMTP) -> None:
+    await smtp_client.connect()
+
+    with pytest.raises(SMTPTimeoutError):
+        await smtp_client.ehlo(hostname="example.com", timeout=0.0)
+
+
+@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
+async def test_command_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
 
     with pytest.raises(SMTPTimeoutError):
@@ -32,14 +43,6 @@ async def test_command_timeout_error(smtp_client: SMTP) -> None:
     assert smtp_client.transport is None
     assert not smtp_client.is_connected
 
-
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
-async def test_command_timeout_closes_connection(smtp_client: SMTP) -> None:
-    await smtp_client.connect()
-
-    with pytest.raises(SMTPTimeoutError):
-        await smtp_client.ehlo(hostname="example.com", timeout=0.0)
-
     # Reusing a timed-out connection must fail cleanly rather than mispair a
     # late server response with the next command.
     with pytest.raises(SMTPServerDisconnected):
@@ -47,13 +50,27 @@ async def test_command_timeout_closes_connection(smtp_client: SMTP) -> None:
 
 
 @pytest.mark.smtpd_mocks(smtp_DATA=mock_response_delayed_ok)
-async def test_data_timeout_error(smtp_client: SMTP) -> None:
+async def test_data_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
     await smtp_client.ehlo()
     await smtp_client.mail("j@example.com")
     await smtp_client.rcpt("test@example.com")
     with pytest.raises(SMTPTimeoutError):
         await smtp_client.data("HELLO WORLD", timeout=0.0)
+
+    assert smtp_client.protocol is None
+    assert smtp_client.transport is None
+    assert not smtp_client.is_connected
+
+
+@pytest.mark.smtpd_mocks(smtp_DATA=mock_response_start_data_stall)
+async def test_data_upload_stall_closes_connection(smtp_client: SMTP) -> None:
+    await smtp_client.connect()
+    await smtp_client.ehlo()
+    await smtp_client.mail("j@example.com")
+    await smtp_client.rcpt("test@example.com")
+    with pytest.raises(SMTPTimeoutError, match="sending message data"):
+        await smtp_client.data(b"x" * (8 * 1024 * 1024), timeout=0.2)
 
     assert smtp_client.protocol is None
     assert smtp_client.transport is None
@@ -77,7 +94,7 @@ async def test_timeout_on_initial_read(smtp_client: SMTP) -> None:
 
 
 @pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_delayed_ok)
-async def test_timeout_on_starttls(smtp_client: SMTP) -> None:
+async def test_starttls_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
     await smtp_client.ehlo()
 
@@ -137,34 +154,18 @@ async def test_server_disconnected_error_after_connect_timeout(
 
 
 async def test_protocol_timeout_on_starttls(
-    bind_address: str,
-    hostname: str,
-    client_tls_context: ssl.SSLContext,
+    connect_protocol: ConnectProtocol, client_tls_context: ssl.SSLContext
 ) -> None:
-    event_loop = asyncio.get_running_loop()
-
     async def client_connected(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         await asyncio.sleep(1.0)
 
-    server = await asyncio.start_server(
-        client_connected, host=bind_address, port=0, family=socket.AF_INET
-    )
-    server_port = server.sockets[0].getsockname()[1] if server.sockets else 0
-
-    connect_future = event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=server_port
-    )
-
-    _, protocol = await asyncio.wait_for(connect_future, timeout=1.0)
+    protocol = await connect_protocol(client_connected)
 
     with pytest.raises(SMTPTimeoutError):
         # STARTTLS timeout must be > 0
-        await protocol.start_tls(client_tls_context, timeout=0.00001)  # type: ignore
-
-    server.close()
-    await cleanup_server(server)
+        await protocol.start_tls(client_tls_context, timeout=0.00001)
 
 
 async def test_protocol_connection_aborted_on_starttls(

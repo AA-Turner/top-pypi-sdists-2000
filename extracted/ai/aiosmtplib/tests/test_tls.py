@@ -2,8 +2,12 @@
 TLS and STARTTLS handling.
 """
 
+import asyncio
 import copy
+import socket
 import ssl
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -56,65 +60,32 @@ async def test_starttls(smtp_client: SMTP) -> None:
         assert response.code == SMTPStatus.completed
 
 
-async def test_starttls_init_kwarg(
-    hostname: str, smtpd_server_port: int, client_tls_context: ssl.SSLContext
-) -> None:
-    smtp_client = SMTP(
-        hostname=hostname,
-        port=smtpd_server_port,
-        start_tls=True,
-        tls_context=client_tls_context,
-        timeout=1.0,
-    )
-
-    async with smtp_client:
-        # Make sure our connection was actually upgraded. ssl protocol transport is
-        # private in UVloop, so just check the class name.
-        assert "SSL" in type(smtp_client.transport).__name__
-
-
-@pytest.mark.smtpd_options(tls=False)
-async def test_starttls_connect_kwarg(smtp_client: SMTP) -> None:
-    await smtp_client.connect(start_tls=True)
-
-    # Make sure our connection was actually upgraded. ssl protocol transport is
-    # private in UVloop, so just check the class name.
-    assert "SSL" in type(smtp_client.transport).__name__
-
-    await smtp_client.quit()
-
-
-async def test_starttls_auto(
-    hostname: str, smtpd_server_port: int, client_tls_context: ssl.SSLContext
-) -> None:
-    smtp_client = SMTP(
-        hostname=hostname,
-        port=smtpd_server_port,
-        start_tls=None,
-        tls_context=client_tls_context,
-        timeout=1.0,
-    )
-
-    async with smtp_client:
-        # Make sure our connection was actually upgraded. ssl protocol transport is
-        # private in UVloop, so just check the class name.
-        assert "SSL" in type(smtp_client.transport).__name__
-
-
-async def test_starttls_auto_connect_kwarg(
+@pytest.mark.parametrize(
+    "init_kwargs, connect_kwargs",
+    [
+        ({"start_tls": True}, {}),
+        ({"start_tls": False}, {"start_tls": True}),
+        ({"start_tls": None}, {}),
+        ({"start_tls": False}, {"start_tls": None}),
+    ],
+    ids=["init_kwarg", "connect_kwarg", "auto_init_kwarg", "auto_connect_kwarg"],
+)
+async def test_starttls_option_upgrades_connection(
     hostname: str,
     smtpd_server_port: int,
     client_tls_context: ssl.SSLContext,
+    init_kwargs: dict[str, Any],
+    connect_kwargs: dict[str, Any],
 ) -> None:
     smtp_client = SMTP(
         hostname=hostname,
         port=smtpd_server_port,
-        start_tls=False,
         tls_context=client_tls_context,
         timeout=1.0,
+        **init_kwargs,
     )
 
-    await smtp_client.connect(start_tls=None)
+    await smtp_client.connect(**connect_kwargs)
 
     # Make sure our connection was actually upgraded. ssl protocol transport is
     # private in UVloop, so just check the class name.
@@ -230,7 +201,7 @@ async def test_starttls_with_invalid_client_cert(
         hostname=hostname, port=smtpd_server_port, start_tls=False, timeout=1.0
     )
     async with smtp_client:
-        with pytest.raises(ssl.SSLError):
+        with pytest.raises(SMTPConnectError):
             await smtp_client.starttls(
                 client_cert=invalid_cert_path,
                 client_key=invalid_key_path,
@@ -277,8 +248,11 @@ async def test_starttls_cert_error(
         timeout=1.0,
     )
     async with smtp_client:
-        with pytest.raises(ssl.SSLError):
+        with pytest.raises(SMTPConnectError) as excinfo:
             await smtp_client.starttls()
+
+        assert isinstance(excinfo.value.__cause__, ssl.SSLCertVerificationError)
+        assert not smtp_client.is_connected
 
 
 @pytest.mark.smtpd_options(tls=False)
@@ -415,6 +389,24 @@ async def test_starttls_when_disconnected() -> None:
 
 
 @pytest.mark.smtpd_options(tls=False)
+async def test_starttls_when_disconnected_during_ehlo(
+    smtp_client: SMTP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with smtp_client:
+        await smtp_client.ehlo()
+
+        async def ehlo_then_disconnect() -> None:
+            smtp_client.close()
+
+        monkeypatch.setattr(
+            smtp_client, "_ehlo_or_helo_if_needed", ehlo_then_disconnect
+        )
+
+        with pytest.raises(SMTPServerDisconnected):
+            await smtp_client.starttls()
+
+
+@pytest.mark.smtpd_options(tls=False)
 async def test_starttls_sets_protocol_over_ssl(smtp_client: SMTP) -> None:
     async with smtp_client:
         assert smtp_client.protocol is not None
@@ -425,3 +417,92 @@ async def test_starttls_sets_protocol_over_ssl(smtp_client: SMTP) -> None:
         assert smtp_client.protocol._over_ssl
         with pytest.raises(RuntimeError, match="Already using TLS"):
             await smtp_client.protocol.start_tls(smtp_client.tls_context)
+
+
+@pytest.mark.parametrize("start_tls", [None, True], ids=["auto", "explicit"])
+async def test_starttls_sock_without_hostname_error(
+    bind_address: str,
+    smtpd_server_port: int,
+    client_tls_context: ssl.SSLContext,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    start_tls: bool | None,
+) -> None:
+    sock = socket.create_connection((bind_address, smtpd_server_port))
+    smtp_client = SMTP(
+        sock=sock, tls_context=client_tls_context, start_tls=start_tls, timeout=1.0
+    )
+
+    with pytest.raises(ValueError, match="hostname is required"):
+        await smtp_client.connect()
+
+    assert not smtp_client.is_connected
+    assert "STARTTLS" not in [command[0] for command in received_commands]
+
+
+async def test_starttls_socket_path_without_hostname_error(
+    smtpd_server_socket_path: asyncio.AbstractServer,
+    socket_path: Path,
+    client_tls_context: ssl.SSLContext,
+) -> None:
+    smtp_client = SMTP(
+        socket_path=socket_path,
+        tls_context=client_tls_context,
+        start_tls=True,
+        timeout=1.0,
+    )
+
+    with pytest.raises(ValueError, match="hostname is required"):
+        await smtp_client.connect()
+
+
+async def test_starttls_sock_with_hostname(
+    bind_address: str,
+    hostname: str,
+    smtpd_server_port: int,
+    client_tls_context: ssl.SSLContext,
+) -> None:
+    sock = socket.create_connection((bind_address, smtpd_server_port))
+    smtp_client = SMTP(
+        hostname=hostname,
+        sock=sock,
+        tls_context=client_tls_context,
+        start_tls=True,
+        timeout=1.0,
+    )
+
+    async with smtp_client:
+        assert smtp_client.get_transport_info("sslcontext") is not None
+
+
+async def test_starttls_sock_with_explicit_server_hostname(
+    bind_address: str,
+    hostname: str,
+    smtpd_server_port: int,
+    client_tls_context: ssl.SSLContext,
+) -> None:
+    sock = socket.create_connection((bind_address, smtpd_server_port))
+    smtp_client = SMTP(
+        sock=sock, tls_context=client_tls_context, start_tls=False, timeout=1.0
+    )
+
+    async with smtp_client:
+        await smtp_client.starttls(server_hostname=hostname)
+
+
+async def test_starttls_sock_without_hostname_no_validate(
+    bind_address: str, smtpd_server_port: int
+) -> None:
+    sock = socket.create_connection((bind_address, smtpd_server_port))
+    smtp_client = SMTP(sock=sock, validate_certs=False, start_tls=True, timeout=1.0)
+
+    async with smtp_client:
+        assert smtp_client.get_transport_info("sslcontext") is not None
+
+
+async def test_starttls_default_hostname_is_verified(smtp_client: SMTP) -> None:
+    async with smtp_client:
+        # The server certificate is issued for the bind address, not localhost
+        smtp_client.hostname = None
+
+        with pytest.raises(SMTPConnectError, match="localhost"):
+            await smtp_client.starttls()

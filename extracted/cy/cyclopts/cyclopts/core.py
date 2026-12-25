@@ -1,6 +1,7 @@
 import importlib
 import inspect
 import os
+import shlex
 import sys
 from collections.abc import Callable, Coroutine, Iterable, Iterator, Sequence
 from contextlib import nullcontext, suppress
@@ -55,6 +56,7 @@ from cyclopts.protocols import Dispatcher
 from cyclopts.token import Token
 from cyclopts.utils import (
     UNSET,
+    caller_module_name,
     create_error_console_from_console,
     default_name_transform,
     help_formatter_converter,
@@ -601,6 +603,7 @@ class App:
 
     Captured from the calling frame's __name__ for lazy module resolution and automatic
     version detection. Populated in __attrs_post_init__ via frame introspection.
+    An App that Cyclopts itself creates copies its parent's value, or uses the caller of ``cyclopts.run``.
     Used by the _instantiating_module property to lazily resolve the actual module object.
 
     This optimization avoids the expensive inspect.getmodule() call at init time,
@@ -630,15 +633,11 @@ class App:
 
         # Capture the module name from the instantiating frame.
         # This is cheap (just dict lookup) compared to inspect.getmodule().
-        # inspect.stack()[2] is needed in attrs class because the call stack is deeper:
+        # A depth of 2 is needed in attrs class because the call stack is deeper:
         # [0]: __attrs_post_init__
         # [1]: the attrs-generated __init__
         # [2]: the caller who created the instance
-        try:
-            frame = sys._getframe(2)
-            self._instantiating_module_name = frame.f_globals.get("__name__")
-        except (IndexError, AttributeError):
-            self._instantiating_module_name = None
+        self._instantiating_module_name = caller_module_name(2)
 
     ###########
     # Methods #
@@ -1159,6 +1158,7 @@ class App:
                 result_action=self.result_action,
             )
             self._meta._meta_parent = self
+            self._meta._instantiating_module_name = self._instantiating_module_name
         return self._meta
 
     def _parse_commands(
@@ -1338,15 +1338,18 @@ class App:
                 if app not in apps:
                     apps.append(app)
 
-            # Include parent metas from the stack if they exist
-            if last_app.app_stack.stack:
-                for app in last_app.app_stack.stack[-1]:
-                    # Include the app's meta if it exists and isn't already in the list
-                    if app._meta and app._meta not in apps:
-                        # Check if last_app is a command from the meta app
-                        is_meta_command = last_app in app._meta._commands.values()
-                        if not is_meta_command:
-                            apps.append(app._meta)
+            # Include the metas that wrap each app in the stack. A command registered on a meta
+            # is only wrapped by the metas deeper than that one.
+            for meta in last_app.app_stack.current_frame:
+                wrapping: list[App] = []
+                while (meta := meta._meta) is not None:
+                    commands = _combined_meta_command_mapping(meta, recurse_meta=False, recurse_parent_meta=False)
+                    owned = (c._resolved if isinstance(c, CommandSpec) else c for c in commands.values())
+                    if any(c in execution_path for c in owned):
+                        wrapping.clear()
+                    else:
+                        wrapping.insert(0, meta)
+                apps.extend(meta for meta in wrapping if meta not in apps)
 
             if last_app.app_stack.resolve("parse_mode") == "strict":
                 # Meta apps whose _meta_parent is the command itself are retained.
@@ -1589,6 +1592,7 @@ class App:
 
             _apply_parent_groups_to_kwargs(kwargs, self)
             app = type(self)(**kwargs)  # pyright: ignore
+            app._instantiating_module_name = self._instantiating_module_name
             # directly call the default decorator, in case we do additional processing there.
             app.default(obj)
 
@@ -2167,13 +2171,17 @@ class App:
 
         return command, bound, ignored
 
-    def _normalize_tokens(self, tokens: None | str | Iterable[str]) -> list[str]:
+    def _normalize_tokens(
+        self,
+        tokens: None | str | Iterable[str],
+        split: Callable[[str], list[str]] = shlex.split,
+    ) -> list[str]:
         """Tokenize ``tokens``, reporting a failure like any other parse error.
 
         Must be called inside an :attr:`app_stack` context so error settings resolve.
         """
         try:
-            return self._expand_argfiles(normalize_tokens(tokens))
+            return self._expand_argfiles(normalize_tokens(tokens, split))
         except CycloptsError as e:
             self._handle_parse_error(e, [])
 
@@ -3136,6 +3144,8 @@ class App:
         Ctrl-C clears a partially typed line; on an empty line it exits the shell.
         Ctrl-C during a command returns to the prompt unless
         :attr:`App.suppress_keyboard_interrupt` is :obj:`False`.
+        Lines are split into tokens like in a POSIX shell, except that a backslash is an
+        ordinary character on Windows, where it is the path separator.
 
         Parameters
         ----------
@@ -3193,6 +3203,8 @@ class App:
             import readline
         except ImportError:  # pragma: no cover
             readline = None
+
+        from cyclopts._edit import _split_command
 
         if quit is None:
             quit = ["q", "quit", "exit"]
@@ -3264,7 +3276,7 @@ class App:
                     previous_line = user_input + "\n"
 
                     try:
-                        tokens = self._normalize_tokens(user_input)
+                        tokens = self._normalize_tokens(user_input, _split_command)
                     except CycloptsError:
                         # ``_normalize_tokens`` already reported the error (respecting
                         # ``exit_on_error``); keep the shell running.

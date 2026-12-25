@@ -158,7 +158,7 @@ def test_a_failed_pylock_write_fails_when_pylock_is_requested(
     with pytest.raises(PylockGenerationError, match="cannot convert") as exc:
         project.lockfile.write(_lock_data(project))
     assert isinstance(exc.value.__cause__, ValueError)
-    assert Path(project.lockfile.location).exists() == (lock_format == "both")
+    assert not Path(project.lockfile.location).exists()
     assert not (tmp_path / "pylock.toml").exists()
 
 
@@ -188,7 +188,7 @@ def test_reading_a_missing_lock_writes_nothing_in_pylock_mode(tmp_path, monkeypa
 
 
 def test_load_primary_keeps_index_credentials_as_templates(tmp_path, monkeypatch):
-    project = _project(tmp_path, monkeypatch, '[pipenv]\nlock_format = "pylock"\n')
+    _project(tmp_path, monkeypatch, '[pipenv]\nlock_format = "pylock"\n')
     pipfile = tmp_path / "Pipfile"
     pipfile.write_text(
         pipfile.read_text().replace(
