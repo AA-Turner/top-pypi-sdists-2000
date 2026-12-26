@@ -1772,7 +1772,7 @@ def _evaluated_alias_value(model: object, *, value_row: _AliasValueRow) -> DataT
     if not (fields := getattr(model, "fields", ())[:1]):
         return next(iter(getattr(model, "base_classes", ())), None)
     field = fields[0]
-    if value_row == "bare" and (field.annotated or field.field):
+    if value_row == "bare" and (field.needs_annotated_import or field.field):
         return None
     value = field.data_type
     if value_row == "whole" and (whole := field.alias_whole_value()) is not None:
@@ -1946,9 +1946,9 @@ def _hints_in_one_string() -> Generator[None, None, None]:
 
 
 def _quoted_reference_name(node: DataType) -> str | None:
-    """Return the name of the model ``node`` names by that name quoted (``DataType._is_quoted_reference``), or None."""
-    if (reference := node.reference) is not None and node.alias == f'"{reference.short_name}"':
-        return reference.short_name
+    """Return the name ``node`` names its model by quoted (``DataType._is_quoted_reference``), or None."""
+    if node.reference is not None and (alias := node.alias) is not None and alias.startswith('"'):
+        return alias[1:-1]
     return None
 
 
@@ -2687,6 +2687,12 @@ def _with_enum_literal(data_type: DataType) -> DataType:
 def _with_subtype_ref(data_type: DataType, ref: str) -> DataType:
     """Record on ``data_type`` the ``$ref`` of the subtype it stands for, which --distribute-allof-over-unions reads."""
     data_type.__dict__[SUBTYPE_REF_KEY] = ref
+    return data_type
+
+
+def _with_class_keywords(data_type: DataType, keywords: Iterable[str]) -> DataType:
+    """Record on ``data_type`` the keywords beside the class it names, counts as lengths (CLASS_KEYWORDS)."""
+    data_type.__dict__[_applicability.CLASS_KEYWORDS_KEY] = frozenset(map(_applicability.length_reading, keywords))
     return data_type
 
 

@@ -257,6 +257,7 @@ ATTRIBUTE_FACTS: tuple[AttributeFact, ...] = (
     AttributeFact("DataType", "ENUM_LITERAL_KEY", FactKind.BOOKKEEPING, (), access=Access.DICT_KEY),
     AttributeFact("DataType", "_UNTYPED_VALUE_DATA_TYPE_KEY", FactKind.BOOKKEEPING, (), access=Access.DICT_KEY),
     AttributeFact("DataType", "SUBTYPE_REF_KEY", FactKind.BOOKKEEPING, (), access=Access.DICT_KEY),
+    AttributeFact("DataType", "CLASS_KEYWORDS_KEY", FactKind.BOOKKEEPING, (), access=Access.DICT_KEY),
     AttributeFact(
         "DataType",
         "_TYPE_NULL_DATA_TYPE_KEY",
@@ -586,6 +587,7 @@ ATTRIBUTE_FACTS: tuple[AttributeFact, ...] = (
     AttributeFact("DataModel", "target_python_version", FactKind.PRESENTATION, ()),
     AttributeFact("DataModel", "_field_name_bindings", FactKind.PRESENTATION, (RenderFact.UNBOUND_FIELDS,)),
     AttributeFact("DataModel", "_builtin_name_bindings", FactKind.PRESENTATION, (RenderFact.IMPORT_ALIASES,)),
+    AttributeFact("DataModel", "class_alias", FactKind.PRESENTATION, (RenderFact.IMPORT_ALIASES,)),
     AttributeFact("DataModel", "discriminator_tag", FactKind.FACT, (Fact.DISCRIMINATOR_TAGS,)),
     AttributeFact("DataModel", "serialized_as_any", FactKind.FACT, (Fact.FIELD_TYPES,)),
     AttributeFact("DataModel", "has_forward_reference", FactKind.PRESENTATION, (RenderFact.QUOTING,)),

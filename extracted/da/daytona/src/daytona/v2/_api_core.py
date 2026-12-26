@@ -13,9 +13,11 @@ from pydantic import create_model
 from . import _gen
 from ._core import (
     INT32_MAX,
+    INT64_MAX,
     TransportPayload,
     _expect_model_from_dict,
     expect_object,
+    int32_field,
     parse_image,
     parse_image_build,
     parse_timestamp,
@@ -55,6 +57,7 @@ from .types import (
     MacModel,
     MacPrice,
     MacResources,
+    MacTermPrice,
     MemberLimits,
     OrganizationLimits,
     ProjectApiKey,
@@ -146,6 +149,13 @@ def _usage_limit(wire: _gen.api.UsageLimit) -> UsageLimit:
 
 
 def expect_organization_limits(value: TransportPayload) -> OrganizationLimits:
+    queued_reported = True
+    if isinstance(value, dict):
+        sandboxes = value.get("sandboxes")
+        if isinstance(sandboxes, dict) and "queued" not in sandboxes:
+            # A server from before `sandboxes.queued` omits it: read the rest.
+            queued_reported = False
+            value = {**value, "sandboxes": {**sandboxes, "queued": {"limit": None, "usage": 0}}}
     wire = _expect_model_from_dict(
         value,
         _gen.api.OrganizationLimits,
@@ -154,7 +164,9 @@ def expect_organization_limits(value: TransportPayload) -> OrganizationLimits:
     )
     return OrganizationLimits(
         sandboxes=SandboxLimits(
-            concurrent=_usage_limit(wire.sandboxes.concurrent), total=_usage_limit(wire.sandboxes.total)
+            concurrent=_usage_limit(wire.sandboxes.concurrent),
+            total=_usage_limit(wire.sandboxes.total),
+            queued=_usage_limit(wire.sandboxes.queued) if queued_reported else None,
         ),
         image_builds=ImageBuildLimits(concurrent=_usage_limit(wire.image_builds.concurrent)),
         storage=StorageLimits(
@@ -241,6 +253,12 @@ def expect_mac_models(value: TransportPayload) -> list[MacModel]:
     return [mac_model_from_wire(model) for model in wire.mac_models]
 
 
+def _term_days(days: int) -> int:
+    # The contract's int32: wider values are a malformed catalog response.
+    int32_field(days, "term_prices.days", "Mac catalog response")
+    return days
+
+
 def expect_mac_catalog(value: TransportPayload) -> MacCatalog:
     wire = _expect_model_from_dict(
         value, _gen.api.MacCatalog, "Mac catalog response", _gen.api.MacCatalog.model_validate
@@ -260,6 +278,16 @@ def expect_mac_catalog(value: TransportPayload) -> MacCatalog:
                             period_cents=entry.price.period_cents,
                             period_seconds=entry.price.period_seconds,
                             currency=entry.price.currency,
+                            term_prices=tuple(
+                                MacTermPrice(
+                                    days=_term_days(term.days),
+                                    cents_per_hour=float(term.cents_per_hour),
+                                    term_cents=term.term_cents,
+                                )
+                                for term in entry.price.term_prices
+                            )
+                            if entry.price.term_prices is not None
+                            else None,
                         )
                         if entry.price is not None
                         else None,
@@ -650,6 +678,17 @@ def expect_sandbox_detail(value: TransportPayload) -> Sandbox:
                         "BAD_REQUEST",
                         "SDK",
                     )
+        # The wake fence orders observations by version: one below 0 orders
+        # nothing, and one past the contract's int64 the other SDKs cannot
+        # read (the generated model refuses a non-integer).
+        version = value.get("version")
+        if isinstance(version, int) and not isinstance(version, bool) and not 0 <= version <= INT64_MAX:
+            raise create_error(
+                "sandbox detail response has a version that is not a non-negative integer",
+                400,
+                "BAD_REQUEST",
+                "SDK",
+            )
         gpu_count = value.get("gpu_count")
         if (
             isinstance(gpu_count, int)

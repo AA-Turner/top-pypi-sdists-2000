@@ -15,12 +15,14 @@ from collections import defaultdict
 from functools import cache, partial
 from itertools import chain, repeat
 from keyword import iskeyword
+from math import inf
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, TypeAlias, TypeVar, cast
 
 from typing_extensions import Protocol
 
 from datamodel_code_generator._constraint_applicability import MSGSPEC_OUTPUT, WIDENED_VALUES_KEY, int_beyond_values
 from datamodel_code_generator._container_kinds import ARRAYS, MAPPINGS, SLOT_CLASSES
+from datamodel_code_generator._format_types import NEWEST_TARGET
 from datamodel_code_generator._message_text import counted, english_list, for_count, listed_with_more
 from datamodel_code_generator._model_keys import model_key_of
 from datamodel_code_generator._module_paths import (
@@ -36,15 +38,16 @@ from datamodel_code_generator._module_paths import (
     written_path,
 )
 from datamodel_code_generator._python_syntax import holds_lone_surrogate
-from datamodel_code_generator._python_target_names import is_builtin_type_name
+from datamodel_code_generator._python_target_names import is_builtin_type_name, target_builtin_names
 from datamodel_code_generator._reference_graph import EdgeKind, GraphSnapshot, walk_graph
 from datamodel_code_generator._requirements import pydantic_floor, python_target_meets
 from datamodel_code_generator._shared_types import DefaultValueTypeWarning, Error
 from datamodel_code_generator._target_unicode import is_importable_part
-from datamodel_code_generator._url_redaction import redact_reference
+from datamodel_code_generator._url_redaction import named_location, redact_reference
 from datamodel_code_generator._user_keys import closest_type_override_key
 from datamodel_code_generator.enums import DefaultValueType, ReuseScope
 from datamodel_code_generator.imports import (
+    IMPORT_ANNOTATED,
     IMPORT_ANNOTATIONS,
     IMPORT_LITERAL,
     IMPORT_TYPE_ALIAS_TYPE,
@@ -55,6 +58,7 @@ from datamodel_code_generator.imports import (
     _iter_import_bindings,
     _stored_import,
 )
+from datamodel_code_generator.model._decisions.assignment import requires_value
 from datamodel_code_generator.model._decisions.enum_kind import enum_member_kinds, literal_value_kind
 from datamodel_code_generator.model._decisions.msgspec_str_like import (
     MSGSPEC_STR_LIKE_TYPES,
@@ -63,6 +67,7 @@ from datamodel_code_generator.model._decisions.msgspec_str_like import (
     msgspec_str_like_leaf,
 )
 from datamodel_code_generator.model._decisions.tag_value import struct_union_refusal
+from datamodel_code_generator.model._field_imports import collect_field_imports
 from datamodel_code_generator.model._render_plan import RENDER_READY
 from datamodel_code_generator.model._rendered_names import FieldNameBindings, _bare_loads_of
 from datamodel_code_generator.model.base import (
@@ -72,6 +77,7 @@ from datamodel_code_generator.model.base import (
     _find_base_classes,
     _merged_bindings,
     _model_key_of_model,
+    _read_by_msgspec,
 )
 from datamodel_code_generator.model.enum import Enum, Member, get_raw_enum_member_value
 from datamodel_code_generator.model.output import (
@@ -88,6 +94,7 @@ from datamodel_code_generator.parser._passes._import_binding import (
     ModuleImportTarget,
     ReferenceExpressionHost,
     keep_off_shared_bindings,
+    names_bound,
     reference_import_target,
     register_reference_import,
     shared_future_bindings,
@@ -119,6 +126,7 @@ from datamodel_code_generator.parser._passes._shared import (
     ReplacedRootsHost,
     ReuseOptionsHost,
     RootModelHost,
+    TypeOverrideHost,
     _context_models,
     _format_tags,
     _get_data_type_target_full_name,
@@ -128,6 +136,7 @@ from datamodel_code_generator.parser._passes._shared import (
     _named_data_types,
     _parsed_rule_data_types,
     _string_or_identifier_pattern,
+    class_override_import,
     definition_reads,
     get_special_path,
     site_display_name,
@@ -148,8 +157,10 @@ from datamodel_code_generator.parser._passes._state import (
 from datamodel_code_generator.parser._passes._warnings import warn_as_parser_base
 from datamodel_code_generator.parser._tag_plan import TagPlanHost
 from datamodel_code_generator.python_literal import stable_repr
-from datamodel_code_generator.reference import field_origin_of, named_schema_location, type_origin_of
+from datamodel_code_generator.reference import field_origin_of, location_of, named_schema_location, type_origin_of
 from datamodel_code_generator.types import (
+    NONE,
+    _copy_data_type,
     _is_plain_leaf,
     _is_plain_none,
     _known_type_path,
@@ -157,6 +168,7 @@ from datamodel_code_generator.types import (
     _qualified_type_path,
     _standard_type_path,
     _written_member,
+    union_members,
     written_union_members,
 )
 
@@ -192,8 +204,9 @@ if TYPE_CHECKING:
         SortedDataModels,
         _FinalizeState,
     )
-    from datamodel_code_generator.parser.generation import GenerationStore
-    from datamodel_code_generator.reference import ModelResolver, ModelType, Reference
+    from datamodel_code_generator.parser._tag_plan import UnionTagDecision
+    from datamodel_code_generator.parser.generation import GenerationStore, GraphBuilder
+    from datamodel_code_generator.reference import ModelResolver, ModelType, Reference, SchemaLocation
     from datamodel_code_generator.types import DataType
 
 
@@ -207,6 +220,10 @@ class ImportsHost(
     Protocol[ContextT],
 ):
     """The options, run state and hooks of the parser that the import passes read and write."""
+
+    @property
+    def run_context(self) -> RunContextView:
+        """The settings of the facade-managed run."""
 
     @property
     def field_name_model_type(self) -> ModelType:
@@ -241,6 +258,10 @@ class RunContextView(Protocol):
     """What the passes read of the settings of a facade-managed run: ``parser/base.py:ParserRunContext``."""
 
     @property
+    def header_may_bind_annotated(self) -> bool:
+        """Whether the custom file header, which every module writes, may bind ``Annotated``."""
+
+    @property
     def preserve_circular_root_models(self) -> bool:
         """Whether collapse keeps every circular root model named (the retry after a collapse recursion)."""
 
@@ -253,12 +274,13 @@ class RunContextView(Protocol):
         """Whether the run parses the values of nullable maps untyped, as earlier releases did."""
 
 
-class FinishHost(ReuseOptionsHost, RootModelHost, OutputOptionsHost, TagPlanHost, Protocol):
+class FinishHost(TypeOverrideHost, ReuseOptionsHost, RootModelHost, OutputOptionsHost, TagPlanHost, Protocol):
     """The options and run state of the parser that the finish passes read and write."""
 
     _decimal_default_warning_count: int
     _decimal_default_warning_examples: list[str] | None
     _dropped_constraint_fields: frozenset[tuple[ModulePath, str]]
+    _object_rules: list[tuple[Reference, list[tuple[SchemaLocation | None, dict[str, int]]]]]
     _type_override_lookups: TypeOverrideLookups | None
     type_overrides: dict[str, str]
     final_name_keys_to_assign: tuple[tuple[str, tuple[str, ...]], ...]
@@ -588,13 +610,14 @@ def _bind_module_field_names(
     field_names = {
         field.name for model in models for field in _class_body_fields(model) if field.name is not None
     } | inherited_names
+    aliased_classes = {model.class_name for model in models if model.class_alias is not None}
     shadowable_imports = {binding: key for key, binding in _import_bindings(imports) if binding in field_names}
     shadowable_imports.update(
         (name, ("builtins", name))
-        for name in sorted(field_names.difference(shadowable_imports))
+        for name in sorted(field_names.difference(shadowable_imports, aliased_classes))
         if is_builtin_type_name(name, target)
     )
-    class_names = (
+    class_names = aliased_classes | (
         {model.class_name for model in models}.intersection(inherited_names).difference(shadowable_imports)
         if module_names_of is not None and texts is not None
         else set()
@@ -602,11 +625,13 @@ def _bind_module_field_names(
     if not shadowable_imports and not class_names:
         return None
     collisions: set[str] = set()
+    class_collisions: list[set[str]] = []
     for index, model in enumerate(models):
-        collisions.update(
-            _model_field_name_collisions(model, None if texts is None else texts[index], shadowable_imports)
+        found = _model_field_name_collisions(
+            model, None if texts is None else texts[index], {*shadowable_imports, *aliased_classes}
         )
-    class_collisions: list[set[str]] = [set() for _ in models]
+        collisions.update(found.intersection(shadowable_imports))
+        class_collisions.append(found.difference(shadowable_imports))
     if module_names_of is not None and texts is not None:
         scope = _ModuleScope(
             module_names_of,
@@ -652,7 +677,7 @@ def _bind_module_field_names(
                     )
                 )
             collisions.update(found.intersection(shadowable_imports))
-            class_collisions[index] = found.difference(shadowable_imports)
+            class_collisions[index] |= found.difference(shadowable_imports)
     if not collisions and not any(class_collisions):
         return None
     reserved_names = _alias_reserved_names(
@@ -674,16 +699,13 @@ def _bind_module_field_names(
         ),
     )
     if collisions:
-        bindings = _alias_hidden_imports(
+        _alias_hidden_imports(
             models,
             imports,
             ledger,
             {name: bound for name, bound in shadowable_imports.items() if name in collisions},
             reserved_names,
         )
-        for model in models:
-            if not isinstance(model, TypeAliasBase):
-                model.set_field_name_bindings(bindings)
     return _alias_hidden_classes(models, class_collisions, reserved_names)
 
 
@@ -693,8 +715,8 @@ def _alias_hidden_imports(
     ledger: ModuleImportLedger,
     hidden_imports: Mapping[str, tuple[str | None, str]],
     reserved_names: set[str],
-) -> FieldNameBindings:
-    """Import each name of ``hidden_imports`` under an alias and return how the models write them."""
+) -> None:
+    """Import each name of ``hidden_imports`` under an alias, by which the classes write it."""
     type_alias_imports = {
         _import_key(import_) for model in models if isinstance(model, TypeAliasBase) for import_ in model.imports
     }
@@ -710,7 +732,10 @@ def _alias_hidden_imports(
         else:
             loads[name] = alias
             ledger.apply_alias(imports, aliased_import, _FIELD_NAME_BINDINGS)
-    return FieldNameBindings(expressions, loads)
+    bindings = FieldNameBindings(expressions, loads)
+    for model in models:
+        if not isinstance(model, TypeAliasBase):
+            model.set_field_name_bindings(bindings)
 
 
 def _alias_hidden_classes(
@@ -721,13 +746,14 @@ def _alias_hidden_classes(
     A model writes the alias of the classes its own annotations were evaluated through; the class keeps its name.
     """
     aliases = {name: _reserve_import_alias(name, reserved_names) for name in sorted(set().union(*class_collisions))}
+    aliases.update((model.class_name, model.class_alias) for model in models if model.class_alias is not None)
     for model, hidden in zip(models, class_collisions, strict=True):
         if hidden:
             model.set_field_name_bindings(FieldNameBindings({name: aliases[name] for name in hidden}, {}))
     return {
         index: f"{aliases[model.class_name]} = {model.class_name}"
         for index, model in enumerate(models)
-        if model.class_name in aliases
+        if model.class_name in aliases and model.class_alias is None
     }
 
 
@@ -920,23 +946,38 @@ def _msgspec_refused_union_structs(
     return refusal
 
 
+def _tagged_unions_failure(
+    structs: Iterable[DataModel], unions: Mapping[int, UnionTagDecision], decision: UnionTagDecision | None
+) -> str | None:
+    """Return why ``--use-msgspec-tagged-unions`` leaves a struct of a discriminated union untagged, if it does.
+
+    A struct is tagged by any union of the schema, and by a tag field it inherits.
+    """
+    if decision is not None and decision.untagged_by_option is not None:
+        return f"cannot tag them: {decision.untagged_by_option}"
+    tag_fields = {id(tag_field) for site in unions.values() for tag_field in site.tagged_by_option}
+    if any(tag_fields.isdisjoint(map(id, struct.iter_all_fields())) for struct in structs):
+        return "does not tag them all"
+    return None
+
+
 def _msgspec_union_message(
-    name: str, refusal: _MsgspecRefusal, *, discriminated: bool, untagged_by_option: str | None = None
+    name: str, refusal: _MsgspecRefusal, *, discriminated: bool, option_failure: str | None = None
 ) -> str:
     """Describe a union of Struct types that msgspec refuses to decode.
 
     A discriminated union names ``--use-msgspec-tagged-unions`` only where the option tags it, else why it does not
-    (``UnionTagDecision.untagged_by_option``).
+    (``_tagged_unions_failure``).
     """
     structs, clash = refusal
     names = ", ".join(struct.class_name for struct in structs)
     union = f"the discriminated union {name}" if discriminated else f"the union {name}"
     if clash is not None:
         return f"msgspec cannot decode {union}: its Struct types {names} {clash}."
-    if discriminated and untagged_by_option is not None:
+    if option_failure is not None:
         return (
             f"msgspec cannot decode {union}: its Struct types {names} are not all tagged, and "
-            f"--use-msgspec-tagged-unions cannot tag them: {untagged_by_option}."
+            f"--use-msgspec-tagged-unions {option_failure}."
         )
     if discriminated:
         return (
@@ -1069,10 +1110,7 @@ def _msgspec_members_read_with(
 
 
 def _msgspec_field_refusals(
-    nested: Sequence[DataType],
-    literal_enum_ids: Collection[ModelKey],
-    target_version: tuple[int, int],
-    known_imports: tuple[ModuleType, ...],
+    parser: FinishHost, nested: Sequence[DataType]
 ) -> tuple[_MsgspecRefusal, dict[str, _MsgspecEnumClash], dict[str, _MsgspecKindClash]]:
     """Return what msgspec refuses in the unions among the types of a field: Struct types, and a clash of each kind.
 
@@ -1080,6 +1118,9 @@ def _msgspec_field_refusals(
     that an enclosing union decides (``_msgspec_members_read_with``). The first union with refused Struct types gives
     them, and the first one refused for a kind gives the clash of the kind.
     """
+    literal_enum_ids = parser._literal_under_all_enum_reference_ids
+    target_version = parser.data_type_manager.python_version.version_key
+    known_imports = parser.data_type_manager.KNOWN_TYPE_IMPORTS
     read_with = {
         id(member)
         for data_type in nested
@@ -1666,6 +1707,42 @@ def warn_about_dropped_constraints(parser: FinishHost, contexts: Sequence[Module
     parser._dropped_constraint_fields = frozenset(fields)
 
 
+def warn_about_unread_object_rules(parser: FinishHost) -> None:
+    """Name in one warning the property counts and key patterns that the classes with fields do not check.
+
+    Nothing is named where the class implies the rule, or refuses the keys of a pattern because it is closed
+    (``_warn_closed_pattern_properties``). A rule that a class takes from a map by an allOf is named at the class.
+    """
+    recorded = parser._object_rules
+    classes = [
+        (location_of(reference), model, sources)
+        for reference, sources in recorded
+        if isinstance(model := reference.source, parser.data_model_type)
+        and parser._root_model_form(model) is None
+        and class_override_import(parser, reference) is None
+    ]
+    maps = {location_of(reference) for reference, _ in recorded}.difference(at for at, _, _ in classes)
+    places: dict[str, dict[str, None]] = {}
+    for location, model, sources in classes:
+        fields = [field for field in model.effective_fields if field.name != model.TYPED_EXTRA_FIELD_NAME]
+        fewest = sum(map(requires_value, fields))
+        most = len(fields) if model.refuses_other_keys else inf
+        for source, limits in sources:
+            at = named_location(location if source in maps else source, model.class_name)
+            for keyword, limit in limits.items():
+                if fewest < limit if keyword == "minProperties" else most > limit:
+                    places.setdefault(keyword, {})[at] = None
+    if places:
+        named = "; ".join(f"{keyword} at {listed_with_more([*at][:3], len(at))}" for keyword, at in places.items())
+        option = " --generate-schema-validators checks them, some only in part."
+        warn_as_parser_base(
+            "The generated models do not check these rules of the schema, so they can accept values that the rules "
+            f"refuse: {named}.{option if parser.data_model_type.SUPPORTS_SCHEMA_RUNTIME_VALIDATION else ''}",
+            UserWarning,
+            stacklevel=2,
+        )
+
+
 def tuple_unique_items_warning(parser: FinishHost, field: DataModelFieldBase) -> str | None:
     """Return a warning for a unique array written as a tuple, which --use-unique-items-as-set cannot make a set.
 
@@ -1692,7 +1769,7 @@ def alias_loop_failure(data_model_type: type[DataModel]) -> str | None:
     """
     if data_model_type._READ_BY_PYDANTIC:
         return "Pydantic cannot build"
-    if data_model_type._READ_BY_MSGSPEC:
+    if _read_by_msgspec(data_model_type):
         return "msgspec cannot decode"
     return None
 
@@ -2027,14 +2104,13 @@ def warn_about_msgspec_decoding(  # noqa: PLR0912
             member = _literal_member(field.data_type)
             discriminated = bool(field.extras.get("discriminator"))
             nested = [*field.data_type.all_data_types][::-1]
-            refusal, clashes, kind_clashes = _msgspec_field_refusals(
-                nested,
-                literal_enum_ids,
-                parser.data_type_manager.python_version.version_key,
-                parser.data_type_manager.KNOWN_TYPE_IMPORTS,
-            )
+            refusal, clashes, kind_clashes = _msgspec_field_refusals(parser, nested)
+            decision = union_decisions.get(id(field))
             refused = bool(refusal[0]) and (
-                refusal[1] is not None or not (discriminated and parser.use_msgspec_tagged_unions)
+                refusal[1] is not None
+                or not parser.use_msgspec_tagged_unions
+                or decision is None
+                or decision.untagged_by_option is None
             )
             wide = _msgspec_wide_int(chain.from_iterable(data_type.literals for data_type in nested))
             if member is None and not refused and not clashes and not kind_clashes and wide is None:
@@ -2043,13 +2119,14 @@ def warn_about_msgspec_decoding(  # noqa: PLR0912
             if member is not None:
                 warn_as_parser_base(_msgspec_literal_member_message(name, member), UserWarning, stacklevel=2)
             if refused:
-                decision = union_decisions.get(id(field))
                 warn_as_parser_base(
                     _msgspec_union_message(
                         name,
                         refusal,
                         discriminated=discriminated,
-                        untagged_by_option=decision.untagged_by_option if decision is not None else None,
+                        option_failure=_tagged_unions_failure(refusal[0], union_decisions, decision)
+                        if discriminated
+                        else None,
                     ),
                     UserWarning,
                     stacklevel=2,
@@ -2264,9 +2341,36 @@ def validate_explicit_field_aliases(parser: ImportsHost[Any], state: _FinalizeSt
 
 
 def remove_unused_imports(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
+    """Drop the imports no model uses, then import the ``Annotated`` that only the types of dataclass fields write.
+
+    Such a field leaves it out where it assigns its metadata. Pydantic reads no class variable or ``init_var`` field. A
+    class that a custom template writes is left as it is: the template may write the import itself.
+    """
+    ledger = parser._import_ledger
+    name = IMPORT_ANNOTATED.import_
+    bound = parser.run_context.header_may_bind_annotated or name in shared_import_bindings(parser.imports)
     for ctx in state.contexts:
         used_names = parser._collect_used_names_from_models(ctx.models, state.model_imports)
-        parser._import_ledger.remove_unused(ctx.imports, used_names, _REMOVE_UNUSED)
+        ledger.remove_unused(ctx.imports, used_names, _REMOVE_UNUSED)
+        models = [
+            model
+            for model in ctx.models
+            if not bound
+            and model.USES_DATACLASS_ARGUMENTS
+            and model.template_file_path.as_posix() == model.TEMPLATE_FILE_PATH
+        ]
+        if (
+            models
+            and name not in _iter_import_bindings(ledger.rendered(ctx.imports))
+            and any(
+                IMPORT_ANNOTATED in collect_field_imports(field, needs_annotated=field.annotated is not None)
+                and _bare_loads_of(field.annotated or field.type_hint, (name,))
+                for model in models
+                for field in _class_body_fields(model)
+                if field.use_annotated and not (field.is_class_var or field.extras.get("init_var"))
+            )
+        ):
+            ledger.append(ctx.imports, IMPORT_ANNOTATED, _REMOVE_UNUSED)
 
 
 def resolve_module_import_conflicts(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
@@ -2879,10 +2983,11 @@ def import_models_of_hidden_submodules(parser: ImportsHost[Any], state: _Finaliz
                 import_ledger=ledger,
                 hidden_modules=modules,
             )
+            builder = parser._graph_builder
             if data_type.reference is None:
-                parser._graph_builder.name_enum_member_literal_class(data_type, expression or reference.short_name)
+                builder.name_enum_member_literal_class(data_type, expression or reference.short_name)
             else:
-                parser._graph_builder.name_reference(data_type, expression or reference.short_name)
+                builder.name_reference(data_type, expression or reference.short_name)
         _follow_renamed_enum_references(parser, ctx.models, [data_type for _, data_type, *_ in users])
 
 
@@ -2895,6 +3000,48 @@ def _held_count(ledger: ModuleImportLedger, imports: Imports, import_: Import) -
     )
 
 
+def write_collapsed_extra_items(
+    builder: GraphBuilder, host: RenderHost[ConfigT, ContextT, ResultT], state: _FinalizeState[ContextT]
+) -> None:
+    """Write the type of a collapsed root model, which no module writes, where ``extra_items`` still names it.
+
+    The layout and imports of the modules are final, so the type is written only where the class statement can evaluate
+    it with the classes and imports of its module, and where no written or overridden class has its name. It takes the
+    null of the name and the one that collapse keeps for a field (``keep_root_null``). Every ``extra_items`` then names
+    its classes, as the pass that aliases the builtins a submodule hides reads the text.
+    """
+    keeps_null = host.config.keep_reference_null_on_collapsed_root_models
+    taken = {model.class_name for ctx in state.contexts for model in ctx.models}.union(host.config.type_overrides or ())
+    for ctx in state.contexts:
+        positions = {id(model): (ctx.module, index) for index, model in enumerate(ctx.models)}
+        bound = {*_import_bindings(ctx.imports), *_import_bindings(host.imports)}
+        for model in ctx.models:
+            if (extras := model.additional_properties_type) is None:
+                continue
+            types = {
+                id(type_): (
+                    type_.__class__(data_types=[copied], is_optional=True)
+                    if not copied.is_optional and (type_.is_optional or (keeps_null and field.nullable))
+                    else copied
+                )
+                for type_ in extras.all_data_types
+                if (reference := type_.reference) is not None
+                and isinstance(root := reference.source, TypeAliasBase)
+                and reference.short_name not in taken
+                and (copied := _copy_data_type((field := root.fields[0]).data_type))
+            }
+            if not types:
+                continue
+            typed = _copy_data_type(extras, replacements=types)
+            for type_ in (nested := tuple(typed.all_data_types)):
+                builder.name_reference(type_, type_.alias if type_.reference is None else None)
+            binds = bound.issuperset((_import_key(import_), import_.binding_name) for import_ in typed.all_imports)
+            binds = binds and all(type_.type_hint and (type_.import_ or not type_.alias) for type_ in nested)
+            if binds and _binds_named_classes(model, typed, positions):
+                builder.replace_additional_properties_type(model, typed)
+    name_final_classes_of_additional_properties(state)
+
+
 def name_final_classes_of_additional_properties(state: _FinalizeState[Any]) -> None:
     """Name the final classes that ``extra_items`` and additional properties reference.
 
@@ -2904,26 +3051,88 @@ def name_final_classes_of_additional_properties(state: _FinalizeState[Any]) -> N
         return
     positions = {id(model): (ctx.module, index) for ctx in state.contexts for index, model in enumerate(ctx.models)}
     for model in state.additional_properties_models:
-        model._name_final_classes(binds_named_classes=_binds_named_classes(model, positions))
+        extras = model.additional_properties_type
+        model._name_final_classes(binds_named_classes=_binds_named_classes(model, extras, positions))
 
 
-def _binds_named_classes(model: DataModel, positions: Mapping[int, tuple[ModulePath, int]]) -> bool:
-    """Return whether every class the additional properties type of ``model`` names is bound as the model is defined.
+def _binds_named_classes(
+    model: DataModel, data_type: DataType | None, positions: Mapping[int, tuple[ModulePath, int]]
+) -> bool:
+    """Return whether the class statement of ``model`` can evaluate ``data_type`` as its additional properties.
 
+    Every class the type names is bound by then, and no ``|`` joins a string first (``_joins_string_and_class``). A
+    union in a union is written as members of the outer one, so it joins nothing itself.
     ``positions`` gives the module of each written model and its place there. A class of another module is bound by
     the import at the top of the module, which ``check_import_reads`` reads as the module runs; one of the same module
     only where the module declares it before the model, and one that no module writes nowhere.
     """
-    if (own := positions.get(id(model))) is None or (data_type := model.additional_properties_type) is None:
+    if (own := positions.get(id(model))) is None or data_type is None:
         return False
-    for nested in data_type.all_data_types:
+    nested_types = tuple(data_type.all_data_types)
+    unions = (nested for nested in nested_types if nested.is_union)
+    spread = {id(member) for union in unions for member in union.data_types if union_members(member)}
+    for nested in nested_types:
         if (reference := nested.reference) is None:
+            if id(nested) not in spread and _joins_string_and_class(nested):
+                return False
             continue
         if (position := positions.get(id(reference.source))) is None or (
             position[0] == own[0] and position[1] >= own[1]
         ):
             return False
     return True
+
+
+def _joins_string_and_class(data_type: DataType) -> bool:
+    """Return whether ``|`` joins the name of a string alias and a class first, which raises on every Python.
+
+    A typing form (``Literal["a"]``) joins a string, and on Python 3.14 so does the union of two classes before it.
+    """
+    members = {member.type_hint: member for member in written_union_members(data_type.data_types)}
+    first = sorted(members, key=NONE.__eq__)[:2]
+    strings = [hint for hint in first if members[hint].names_string_alias]
+    classes = [
+        hint
+        for hint in first
+        if (
+            not isinstance(reference.source, TypeAliasBase)
+            if (reference := members[hint].reference)
+            else is_builtin_type_name(hint.split()[0].partition("[")[0], data_type.python_version.version_key)
+        )
+    ]
+    return data_type.use_union_operator and len(strings) == len(classes) == 1
+
+
+def alias_classes_named_like_builtins(parser: ImportsHost[ContextT], state: _FinalizeState[ContextT]) -> None:
+    """Name each class that is named like a builtin through ``<Name>_aliased`` in the models written before it.
+
+    Until the module binds the class, its name gives the builtin; the alias, bound after the class, gives nothing
+    before that, so every library leaves a forward reference. A class reads itself that early where Python evaluates
+    the annotations (3.14), and a root model in its bases. A class whose name a field has gets the alias for the class
+    bodies in which the field hides it (``_bind_module_field_names``).
+    """
+    builtins = target_builtin_names(NEWEST_TARGET.version_key)
+    reads_itself_early = python_target_meets("python.deferred_annotations", parser.target_python_version.version_key)
+    field_names = {field.name for ctx in state.contexts for model in ctx.models for field in model.fields}
+    builder = parser._graph_builder
+    for ctx in state.contexts:
+        named = {id(model): (index, model) for index, model in enumerate(ctx.models) if model.class_name in builtins}
+        early = [
+            (data_type, found[1].class_name)
+            for index, model in enumerate(ctx.models)
+            for data_type in (_named_data_types(model) if named else ())
+            if (reference := data_type.reference) is not None
+            and (found := named.get(id(reference.source))) is not None
+            and found[0] > index - (reads_itself_early or model.IS_ROOT_MODEL)
+        ]
+        hidden = {model.class_name for _, model in named.values()}.intersection(field_names)
+        aliases = _reserved_aliases(ctx, parser.imports, sorted(hidden.union(name for _, name in early)), also=())
+        for data_type, name in early:
+            quote = '"' if (data_type.alias or "").startswith('"') else ""
+            builder.name_reference(data_type, f"{quote}{aliases[name]}{quote}")
+        for _, model in named.values():
+            if (alias := aliases.get(model.class_name)) is not None:
+                builder.bind_class_alias(model, alias)
 
 
 def refresh_sequence_interface_after_renames(state: _FinalizeState[Any]) -> None:
@@ -3056,7 +3265,8 @@ def record_model_placement(
 
     Typed map values move other models only through a module of their own, an internal module of an import
     cycle, or a module shared by reused models, and keep a model only as a nullable map they make recursive,
-    which ``--collapse-root-models`` would otherwise collapse.
+    which ``--collapse-root-models`` would otherwise collapse. A map that holds its counts is never collapsed, so with
+    ``--keep-constraints-of-items-and-map-values`` it is not recorded as one of these.
     """
     if not (parser.typed_nullable_maps or parser.run_context.untyped_nullable_maps):
         return
@@ -3376,15 +3586,7 @@ def _decide_module_texts(
     )
 
     def module_names_of(model: DataModel) -> set[str]:
-        return {
-            name
-            for ctx in owner.get(id(model), ())
-            for name in (
-                *(model.class_name for model in ctx.models),
-                *_iter_import_bindings(ctx.imports),
-                *_iter_import_bindings(parser.imports),
-            )
-        }
+        return {name for ctx in owner.get(id(model), ()) for name in names_bound(ctx, parser.imports)}
 
     collecting: dict[int, dict[DataModel, list[str]]] = {}
     if writes_strings:

@@ -138,9 +138,10 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         "legacy-tag-type-from-earlier-union",
         (
             "without `--read-mapping-keys-by-schema-tag-type`, a variant's tags are read against the tag field it "
-            "declares, which an earlier union may have written as its `Literal`, else the nearest one it inherits "
-            "from an ancestor whose tag field no union wrote, so a mapping key reads as text or as an integer by the "
-            "order of the unions, and as text where the field names a root model or a type alias of an integer "
+            "declares, which an earlier union may have written as its `Literal`, else (without "
+            "`--read-allof-sites-by-their-schema`) the nearest one it inherits from an ancestor whose tag field no "
+            "union wrote, so a mapping key reads as text or as an integer by the order of the unions, and as text "
+            "where the field names a root model or a type alias of an integer "
             "(`parser/_tag_plan.py:_declared_type`, `declared_tag_type`)"
         ),
         witness=(
@@ -859,6 +860,21 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "--output-model-type pydantic_v2.BaseModel --strict-nullable"
         ),
         option="--keep-null-of-nullable-items",
+    ),
+    LegacyRow(
+        "legacy-item-rules-by-value-keyword",
+        (
+            "without `--keep-constraints-of-items-and-map-values`, or without `--field-constraints`, any value keyword "
+            "of an array item, a tuple member or a union branch types it by a root model, which reads no `properties`, "
+            "so an object that has some is a `dict[str, Any]` there and a class at a property (#6852), and "
+            "`format: hostname`, which a property checks by its pattern, is a plain `str` (#8410) "
+            "(`parser/_object_maps.py:item_declares_rules`)"
+        ),
+        witness=(
+            "--input tests/data/jsonschema/item_and_map_value_rules/sites.json --input-file-type jsonschema "
+            "--field-constraints --formatters builtin"
+        ),
+        option="--keep-constraints-of-items-and-map-values",
     ),
     LegacyRow(
         "legacy-mixed-union-key-root-models",
@@ -1650,9 +1666,10 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
     LegacyRow(
         "legacy.pdc-annotated-strip",
         (
-            "a Pydantic dataclass drops the `Annotated` import whenever it must see the field's metadata, also when "
-            "the field's type writes `Annotated`; the `Annotated` of the discriminator a type takes before `MISSING` "
-            "joins it stays"
+            "a Pydantic dataclass field drops the `Annotated` import whenever the dataclass must see its metadata, "
+            "also when its type writes `Annotated`: the module imports it last, where no other field did, so the "
+            "import lines keep their order; the `Annotated` of the discriminator a type takes before `MISSING` joins "
+            "it stays"
         ),
         witness=(
             "--input tests/data/jsonschema/boolean_property.json --input-file-type jsonschema --target-python-version "
@@ -2249,7 +2266,8 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "`--allow-population-by-field-name`, `--extra-template-data`, or `regex_engine` that its own patterns, "
             "the type aliases it reaches or a lone surrogate select) writes only its own items, so it stops applying "
             "the config of its first dataclass base (`extra`, `--extra-template-data` items); the engine the patterns "
-            "of its bases select keeps those items of a dataclass without a config of its own (#7452)"
+            "of its bases, or of root types inlined into its fields, select keeps those items of a dataclass without a "
+            "config of its own (#7452)"
         ),
         fix=7497,
         witness=(
@@ -2716,6 +2734,20 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
         ),
         witness="--input-model tests.data.python.input_model.dataclass_models:Settings --formatters builtin",
         option="--keep-typed-input-model-root-python-types",
+    ),
+    LegacyRow(
+        "legacy-input-model-classes-by-name",
+        (
+            "without `--read-input-models-by-identity`, the load of one input model root finds the class of a "
+            "definition by its short name: of two classes of a name, one is imported for both under a reuse strategy, "
+            "an inherited field is taken for the child's own, or the class a root extends is written under the root's "
+            "name (`input_model.py:_root_definitions`; a load of several roots tells the classes apart)"
+        ),
+        witness=(
+            "--input-model tests.data.python.input_model.same_schema_roots:Both --input-model-ref-strategy "
+            "reuse-foreign --formatters builtin"
+        ),
+        option="--read-input-models-by-identity",
     ),
     LegacyRow(
         "legacy-input-model-validation-alias-property",

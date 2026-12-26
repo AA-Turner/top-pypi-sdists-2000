@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-PyYAML"
-version = "6.0.12.20261223"
+version = "6.0.12.20261226"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for PyYAML"
@@ -28,10 +28,10 @@ This package was tested with the following type checkers:
 * [mypy](https://www.mypy-lang.org/) 2.5.0
 * [pyrefly](https://pyrefly.org/) 1.5.3
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 1.4.0
+* [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb`](https://github.com/python/typeshed/commit/c5f18d4d257e9cc0faf38886b4fa04dc7f6d8beb).
+[`410ff36bcfb977d6ed4c40e67727a8271977acf8`](https://github.com/python/typeshed/commit/410ff36bcfb977d6ed4c40e67727a8271977acf8).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",

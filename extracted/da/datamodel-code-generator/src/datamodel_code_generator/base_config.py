@@ -350,6 +350,7 @@ class ConfigFields(BaseModel):
     custom_template_dir: Path | None = None
     generate_schema_validators: bool = False
     check_pattern_maps_strictly: bool = False
+    schema_validator_check_instances: bool = False
     schema_validator_base_class_name: str | None = None
     validation: bool = False
     field_constraints: bool = False
@@ -436,6 +437,7 @@ class ConfigFields(BaseModel):
     read_allof_sites_by_their_schema: bool = False
     read_nullable_beside_type_list: bool = False
     keep_null_of_nullable_items: bool = False
+    keep_constraints_of_items_and_map_values: bool = False
     keep_field_defaults_off_branch_roots: bool = False
     keep_enum_member_values: bool = False
     set_default_enum_member: bool = False
@@ -538,6 +540,8 @@ class ConfigFields(BaseModel):
     treat_dot_as_module: bool | None = None
     strict_dotted_module_names: bool = False
     rename_submodules_hidden_by_classes: bool = False
+    alias_classes_named_like_builtins: bool = False
+    use_written_types_in_extra_items: bool = False
     use_exact_imports: bool = False
     use_type_checking_imports: bool | None = None
     keyword_only: bool = False
@@ -636,6 +640,7 @@ class BaseGenerateConfig(ConfigFields):
     read_input_model_dataclass_fields_by_alias: bool = False
     reuse_every_reached_input_model_type: bool = False
     keep_typed_input_model_root_python_types: bool = False
+    read_input_models_by_identity: bool = False
     use_union_operator: bool = True
     use_type_alias_type: bool = False
     use_root_model_type_alias: bool = False
@@ -671,6 +676,7 @@ class BaseGenerateConfig(ConfigFields):
     server_primary_responses: Mapping[str, Any] | None = None
     server_operation_names: Mapping[str, str] | None = None
     server_router_names: Mapping[str, str] | None = None
+    server_dependency_arguments: Mapping[str, Mapping[str, str]] | None = None
     server_parameter_names: Mapping[str, Mapping[str, str]] | None = None
     generate_client: ClientType | None = None
     client_output: Path | None = None

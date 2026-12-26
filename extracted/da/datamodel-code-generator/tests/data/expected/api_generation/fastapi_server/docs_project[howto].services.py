@@ -9,7 +9,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from app import models
-from fastapi import Request
+from app.deps import TenantDep
 from fastapi.responses import Response
 from typing_extensions import TypeVar
 
@@ -25,8 +25,8 @@ class PhotosService(Protocol[PrincipalT_contra]):
     async def upload_photo(
         self,
         *,
-        request: Request,
         principal: PrincipalT_contra,
+        tenant: TenantDep,
         pet_id: int,
         body: models.PhotoUpload,
     ) -> models.Photo | HTTPResult[models.Photo] | Response:
@@ -38,9 +38,22 @@ class PhotosService(Protocol[PrincipalT_contra]):
     def get_photo(
         self,
         *,
-        request: Request,
+        tenant: TenantDep,
         pet_id: int,
     ) -> models.Photo | HTTPResult[models.Photo] | Response:
         """
         Handle GET /pets/{petId}/photo.
+        """
+
+    @abstractmethod
+    def describe_photo(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        tenant: TenantDep,
+        pet_id: int,
+        body: models.PhotoCaption,
+    ) -> models.Photo | HTTPResult[models.Photo | models.Problem] | Response:
+        """
+        Handle PATCH /pets/{petId}/photo.
         """

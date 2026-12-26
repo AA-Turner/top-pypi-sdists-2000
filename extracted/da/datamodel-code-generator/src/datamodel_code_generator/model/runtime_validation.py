@@ -17,10 +17,11 @@ from datamodel_code_generator._requirements import pydantic_target_meets
 from datamodel_code_generator.python_literal import stable_repr
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
 
     from datamodel_code_generator._regex_syntax import PatternEngine
     from datamodel_code_generator.enums import TargetPydanticVersion
+    from datamodel_code_generator.reference import SchemaLocation
     from datamodel_code_generator.types import DataType
 
 
@@ -285,17 +286,19 @@ class ConstantTypesRule:
 
 ContainsMatcher: TypeAlias = tuple[tuple[str, object], ...]
 CONTAINS_EQUALITY_KEYWORDS: Final = frozenset({"const", "enum"})
+_CONTAINS_UNION_KEYWORDS: Final = frozenset({"anyOf", "oneOf", "not"})
 
 
 @record
 class ContainsRule:
     """Runtime rule that counts the items of the array at ``path`` that ``matcher`` accepts.
 
+    Without counts it is the rule of the if/then/elses of a class: the value at ``path`` itself must match.
     ``matcher`` holds the keywords of the ``contains`` schema as (keyword, value) pairs; the count must be at least
     ``min_contains`` and at most ``max_contains`` where each is set. A subschema of an object keyword is a matcher or a
     boolean, and a ``("$ref", index)`` pair names ``refs[index]``, the matcher or boolean of its target. ``key`` writes
     the matcher and the targets, so that a rule whose const is ``1`` never equals or hashes as one whose const is
-    ``true``.
+    ``true``. ``schema_location`` is that of the array.
     """
 
     path: UniqueItemsPath
@@ -303,11 +306,18 @@ class ContainsRule:
     min_contains: int | None
     max_contains: int | None
     refs: tuple[ContainsMatcher | bool, ...] = field(default=(), compare=False)
+    schema_location: SchemaLocation | None = field(default=None, compare=False, repr=False)
     key: str = field(init=False)
 
     def __post_init__(self) -> None:
         """Derive ``key`` from ``matcher`` and ``refs``."""
         object.__setattr__(self, "key", stable_repr((self.matcher, self.refs)))
+
+    @property
+    def has_unions(self) -> bool:
+        """Return whether a matcher, also one nested in a keyword or of a target, has anyOf, oneOf or not."""
+        keywords = chain.from_iterable(map(_matcher_keywords, (self.matcher, *self.refs)))
+        return any(keyword in _CONTAINS_UNION_KEYWORDS for keyword, _ in keywords)
 
     @property
     def uses_json_equality(self) -> bool:
@@ -321,10 +331,10 @@ def _matcher_uses_json_equality(matcher: object) -> bool:
 
 
 def _matcher_keywords(matcher: object) -> Iterator[tuple[object, object]]:
-    """Yield each (keyword, value) pair of a contains matcher and of the matchers its object keywords nest.
+    """Yield each (keyword, value) pair of a contains matcher and of the matchers its keywords nest.
 
-    ``properties`` holds (name, matcher) pairs, ``additionalProperties`` (declared names, matcher) and ``allOf``
-    matchers; a ``$ref`` names a matcher of the rule's ``refs``, read on its own.
+    ``properties`` holds (name, matcher) pairs, ``additionalProperties`` (declared names, matcher) and ``allOf``,
+    ``anyOf``, ``oneOf`` and ``not`` matchers; a ``$ref`` names a matcher of the rule's ``refs``, read on its own.
     """
     if not isinstance(matcher, tuple):
         return
@@ -339,7 +349,7 @@ def _matcher_keywords(matcher: object) -> Iterator[tuple[object, object]]:
                 )
             case "additionalProperties":
                 yield from _matcher_keywords(value[-1])
-            case "allOf":
+            case "allOf" | "anyOf" | "oneOf" | "not":
                 yield from chain.from_iterable(map(_matcher_keywords, value))
 
 
@@ -439,6 +449,37 @@ class SchemaRuntimeValidation:
         replaced = copy(self)
         replaced.pattern_properties = pattern_properties
         return replaced
+
+
+_RuleTable: TypeAlias = tuple[str, str | None]
+"""A table of a class: the list of ``SchemaRuntimeValidation`` that holds its rules and the keyword of a group rule."""
+_CORE_TABLES: Final = {
+    "pattern_properties": "values",
+    "required_groups": "groups",
+    "conditional_required": "groups",
+    "unique_items": "values",
+}
+"""The tables that the core helper of a module holds empty and, for each, which of its two validators reads it."""
+_LAYER_TABLES: Final = ("constant_types", "conditional_bounds", "contains", "required_group_paths")
+
+
+def _written_tables(rules: SchemaRuntimeValidation | None) -> dict[_RuleTable, list[object]]:
+    """Return the rows of each table that a class with ``rules`` writes."""
+    tables: dict[_RuleTable, list[object]] = {}
+    for name in (*_CORE_TABLES, *_LAYER_TABLES) if rules else ():
+        if getattr(rules, f"replace_{name}", False):
+            tables[name, None] = []
+        for row in getattr(rules, name):
+            tables.setdefault((name, getattr(row, "keyword", None)), []).append(row)
+    return tables
+
+
+def _with_tables(rules: SchemaRuntimeValidation, tables: Mapping[_RuleTable, list[object]]) -> SchemaRuntimeValidation:
+    """Return a copy of ``rules`` with the rows of ``tables``, which hold every table that ``rules`` writes."""
+    joined = copy(rules)
+    for name in {name for name, _ in tables}:
+        setattr(joined, name, [row for (kind, _), rows in tables.items() if kind == name for row in rows])
+    return joined
 
 
 class _InternalSchemaRuntimeValidation(SchemaRuntimeValidation):

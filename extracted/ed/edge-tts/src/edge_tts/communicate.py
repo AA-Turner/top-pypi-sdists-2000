@@ -4,8 +4,10 @@ end-users."""
 import asyncio
 import concurrent.futures
 import json
-from collections.abc import AsyncGenerator, Generator
-from contextlib import AbstractContextManager, nullcontext
+import math
+import threading
+from collections.abc import AsyncGenerator, Callable, Generator, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from io import TextIOWrapper
 from queue import Queue
 from typing import Optional, Union
@@ -37,8 +39,9 @@ from .network import SSL_CTX, ws_receive_timeout
 from .protocol import (
     connect_id,
     date_to_string,
-    get_headers_and_data,
     mkssml,
+    parse_binary_message,
+    parse_text_message,
     ssml_headers_plus_data,
 )
 from .text import remove_incompatible_characters, split_text_by_byte_length
@@ -105,8 +108,8 @@ class Communicate:
         boundary: Literal["WordBoundary", "SentenceBoundary"] = "SentenceBoundary",
         connector: Optional[aiohttp.BaseConnector] = None,
         proxy: Optional[str] = None,
-        connect_timeout: Optional[int] = 10,
-        receive_timeout: Optional[int] = 60,
+        connect_timeout: int = 10,
+        receive_timeout: int = 60,
         max_retries: int = 2,
         retry_delay: float = 1.0,
     ):
@@ -129,10 +132,12 @@ class Communicate:
         self.proxy: Optional[str] = proxy
 
         # Validate the timeout parameters.
-        if not isinstance(connect_timeout, int):
-            raise TypeError("connect_timeout must be int")
-        if not isinstance(receive_timeout, int):
-            raise TypeError("receive_timeout must be int")
+        for name, value in (
+            ("connect_timeout", connect_timeout),
+            ("receive_timeout", receive_timeout),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                raise TypeError(f"{name} must be a positive int")
         self.session_timeout = aiohttp.ClientTimeout(
             total=None,
             connect=None,
@@ -156,6 +161,7 @@ class Communicate:
         if (
             not isinstance(retry_delay, (int, float))
             or isinstance(retry_delay, bool)
+            or not math.isfinite(retry_delay)
             or retry_delay < 0
         ):
             raise TypeError("retry_delay must be a non-negative number")
@@ -280,10 +286,12 @@ class Communicate:
 
             async for received in websocket:
                 if received.type == aiohttp.WSMsgType.TEXT:
-                    encoded_data: bytes = received.data.encode("utf-8")
-                    parameters, data = get_headers_and_data(
-                        encoded_data, encoded_data.find(b"\r\n\r\n")
-                    )
+                    try:
+                        parameters, data = parse_text_message(
+                            received.data.encode("utf-8")
+                        )
+                    except ValueError as err:
+                        raise UnexpectedResponse(str(err)) from err
 
                     path = parameters.get(b"Path", None)
                     if path is not None:
@@ -306,23 +314,10 @@ class Communicate:
                     elif path not in (b"response", b"turn.start"):
                         raise UnknownResponse("Unknown path received")
                 elif received.type == aiohttp.WSMsgType.BINARY:
-                    # Message is too short to contain header length.
-                    if len(received.data) < 2:
-                        raise UnexpectedResponse(
-                            "We received a binary message, but it is missing the header length."
-                        )
-
-                    # The first two bytes of the binary message contain the header length.
-                    header_length = int.from_bytes(received.data[:2], "big")
-                    if header_length > len(received.data):
-                        raise UnexpectedResponse(
-                            "The header length is greater than the length of the data."
-                        )
-
-                    # Parse the headers and data from the binary message.
-                    parameters, data = get_headers_and_data(
-                        received.data, header_length
-                    )
+                    try:
+                        parameters, data = parse_binary_message(received.data)
+                    except ValueError as err:
+                        raise UnexpectedResponse(str(err)) from err
 
                     # Check if the path is audio.
                     if parameters.get(b"Path") != b"audio":
@@ -378,7 +373,8 @@ class Communicate:
         Streams audio and metadata from the service.
 
         Raises:
-            NoAudioReceived: If no audio is received from the service.
+            NoAudioReceived: If no audio is received from the service, or
+                the text is empty or contains only whitespace.
             ConnectionClosedBeforeAudio: If the service keeps closing the
                 connection before sending audio after max_retries retries.
                 It's a subclass of NoAudioReceived.
@@ -401,8 +397,9 @@ class Communicate:
             while True:
                 self.state["chunk_audio_bytes"] = 0
                 yielded = False
+                responses = self.__stream()
                 try:
-                    async for message in self.__stream():
+                    async for message in responses:
                         yielded = True
                         yield message
                     break
@@ -418,22 +415,33 @@ class Communicate:
                         raise
                     await asyncio.sleep(self.retry_delay * 2**retries)
                     retries += 1
+                finally:
+                    # If the caller stops early, close the connection now
+                    # rather than whenever the inner generator is collected.
+                    await responses.aclose()
 
-    async def save(
+        # Splitting drops blank text, so there was no chunk to request.
+        if not self.state["partial_text"]:
+            raise NoAudioReceived(
+                "The text is empty or contains only whitespace, so there is nothing "
+                f"to speak. See {TROUBLESHOOTING_URL}"
+            )
+
+    @contextmanager
+    def __open_outputs(
         self,
         audio_fname: Union[str, bytes],
-        metadata_fname: Optional[Union[str, bytes]] = None,
-    ) -> None:
-        """
-        Save the audio and metadata to the specified files.
-        """
+        metadata_fname: Optional[Union[str, bytes]],
+    ) -> Iterator[Callable[[TTSChunk], None]]:
+        """Open the output files and yield a function that writes one chunk."""
         metadata: Union[TextIOWrapper, AbstractContextManager[None]] = (
             open(metadata_fname, "w", encoding="utf-8")
             if metadata_fname is not None
             else nullcontext()
         )
         with metadata, open(audio_fname, "wb") as audio:
-            async for message in self.stream():
+
+            def write(message: TTSChunk) -> None:
                 if message["type"] == "audio":
                     audio.write(message["data"])
                 elif isinstance(metadata, TextIOWrapper) and message["type"] in (
@@ -443,37 +451,71 @@ class Communicate:
                     json.dump(message, metadata)
                     metadata.write("\n")
 
+            yield write
+
+    async def save(
+        self,
+        audio_fname: Union[str, bytes],
+        metadata_fname: Optional[Union[str, bytes]] = None,
+    ) -> None:
+        """
+        Save the audio and metadata to the specified files.
+        """
+        with self.__open_outputs(audio_fname, metadata_fname) as write:
+            async for message in self.stream():
+                write(message)
+
     def stream_sync(self) -> Generator[TTSChunk, None, None]:
         """Synchronous interface for async stream method"""
 
-        def fetch_async_items(queue: Queue) -> None:  # type: ignore
-            async def get_items() -> None:
-                async for item in self.stream():
-                    queue.put(item)
+        async def get_items() -> None:
+            async for item in self.stream():
+                queue.put(item)
 
-            loop = asyncio.new_event_loop()
+        queue: Queue[Union[TTSChunk, BaseException, None]] = Queue()
+        loop = asyncio.new_event_loop()
+        task = loop.create_task(get_items())
+        worker_done = threading.Event()
+
+        def fetch_async_items() -> None:
             asyncio.set_event_loop(loop)
             try:
-                loop.run_until_complete(get_items())
+                loop.run_until_complete(task)
             except BaseException as exc:  # pylint: disable=broad-exception-caught
                 # Hand the error to the consumer, otherwise it would wait forever.
                 queue.put(exc)
             finally:
-                queue.put(None)
+                try:
+                    # Runs here rather than in the caller's thread, which may
+                    # already have an event loop running.
+                    loop.run_until_complete(loop.shutdown_asyncgens())
+                finally:
+                    asyncio.set_event_loop(None)
+                    worker_done.set()
+                    queue.put(None)
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                executor.submit(fetch_async_items)
+                try:
+                    while True:
+                        item = queue.get()
+                        if item is None:
+                            break
+                        if isinstance(item, BaseException):
+                            raise item
+                        yield item
+                finally:
+                    # If the consumer stopped early (break, an exception or
+                    # Ctrl+C), cancel the remaining requests instead of
+                    # waiting for the rest of the text to be synthesized.
+                    loop.call_soon_threadsafe(task.cancel)
+        finally:
+            # A second Ctrl+C can interrupt the executor while the worker is
+            # still running the loop. Closing it then would raise and hide the
+            # KeyboardInterrupt, so leave it for the garbage collector.
+            if worker_done.is_set():
                 loop.close()
-
-        queue: Queue = Queue()  # type: ignore
-
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            executor.submit(fetch_async_items, queue)
-
-            while True:
-                item = queue.get()
-                if item is None:
-                    break
-                if isinstance(item, BaseException):
-                    raise item
-                yield item
 
     def save_sync(
         self,
@@ -481,8 +523,8 @@ class Communicate:
         metadata_fname: Optional[Union[str, bytes]] = None,
     ) -> None:
         """Synchronous interface for async save method."""
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            future = executor.submit(
-                asyncio.run, self.save(audio_fname, metadata_fname)
-            )
-            future.result()
+        # Built on stream_sync() so that Ctrl+C cancels the remaining
+        # requests instead of waiting for the whole text to be synthesized.
+        with self.__open_outputs(audio_fname, metadata_fname) as write:
+            for message in self.stream_sync():
+                write(message)

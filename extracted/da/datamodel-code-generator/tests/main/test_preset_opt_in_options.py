@@ -204,6 +204,9 @@ OPT_IN_OPTIONS_20261217: tuple[str, ...] = _argv(_added_options("20261216", "202
 OPT_IN_OPTIONS_20261222: tuple[str, ...] = _argv(_added_options("20261217", "20261222"))
 """The options the 20261222 presets set beyond the 20261217 presets, from the rows that join them."""
 
+OPT_IN_OPTIONS_20261225: tuple[str, ...] = _argv(_added_options("20261222", "20261225"))
+"""The options the 20261225 presets set beyond the 20261222 presets, from the rows that join them."""
+
 
 class CaseFile(TypedDict):
     """A case file: the option, its input under tests/data and the arguments of the two tests that generate it.
@@ -296,6 +299,7 @@ PRESET_RELEASES: dict[str, tuple[str, tuple[str, ...]]] = {
     "20261216": ("20261208", OPT_IN_OPTIONS_20261216),
     "20261217": ("20261216", OPT_IN_OPTIONS_20261217),
     "20261222": ("20261217", OPT_IN_OPTIONS_20261222),
+    "20261225": ("20261222", OPT_IN_OPTIONS_20261225),
 }
 """The preset before each dated preset and the options it adds to it."""
 
@@ -1189,7 +1193,8 @@ def test_preset_option_turned_off(
     The --no- form on the command line, or false (no items for an option that takes values) for the option in the
     pyproject.toml that selects the preset, gives the output of the 20261017 preset plus every option the dated presets
     after it add but that one; an alias of the option has a --no- form and a key too. An option of the preset that
-    turns the option on (``_options_implying``) is turned off with it, as the option would stay on beside it.
+    turns the option on (``_options_implying``) is turned off with it, as the option would stay on beside it. Without
+    ``--alias-classes-named-like-builtins`` Pydantic cannot import the module of its case.
     """
     left_out = {option, *_options_implying(option)}
     offs = [off, *(f"--no-{name.removeprefix('--')}" for name in _options_implying(option))]

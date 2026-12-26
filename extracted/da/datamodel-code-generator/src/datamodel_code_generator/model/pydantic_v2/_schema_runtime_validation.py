@@ -12,13 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from datamodel_code_generator.model.runtime_validation import (
-        ConditionalBoundsRule,
-        ConstantTypesRule,
-        ContainsRule,
-        PropertyCountRule,
-        RequiredGroupsPathRule,
+        ConditionalGroupRules,
         SchemaRuntimeValidation,
-        UniqueItemsRule,
     )
 
 _Model = TypeVar("_Model")
@@ -97,75 +92,59 @@ def _get_missing_capabilities(
     )
 
 
-def render_property_count_rule(rule: PropertyCountRule) -> str:
-    """Render a property-count class variable through ``class_body_lines``."""
-    return (
-        "__json_schema_property_count_rule__: ClassVar[tuple[Any, ...]] = "
-        f"({stable_repr(rule.min_properties)}, {stable_repr(rule.max_properties)})"
-    )
+def render_rule_tables(rules: SchemaRuntimeValidation) -> tuple[str, ...]:
+    """Render the tables of a class that its ``class_body_lines`` write; the template writes the other tables.
 
-
-def render_unique_items_rules(rules: Iterable[UniqueItemsRule]) -> tuple[str, ...]:
-    """Render raw uniqueItems paths through existing ``class_body_lines``."""
-    return _render_path_rules("__json_schema_unique_items__", (rule.path for rule in rules))
-
-
-def render_constant_types_rules(rules: Iterable[ConstantTypesRule]) -> tuple[str, ...]:
-    """Render the raw paths of the constant checks, each with its values, through ``class_body_lines``."""
-    return _render_path_rules("__json_schema_constant_types__", ((rule.path, rule.values) for rule in rules))
-
-
-def render_contains_rules(rules: Iterable[ContainsRule]) -> tuple[str, ...]:
-    """Render the raw path of each contains check with its matcher and its counts through ``class_body_lines``."""
-    return _render_path_rules(
-        "__json_schema_contains__",
-        ((rule.path, (rule.matcher, rule.min_contains, rule.max_contains, rule.refs)) for rule in rules),
-    )
-
-
-def render_conditional_bounds_rules(rules: Iterable[ConditionalBoundsRule]) -> tuple[str, ...]:
-    return _render_path_rules(
-        "__json_schema_conditional_bounds__",
-        ((rule.condition, rule.then_bounds, rule.else_bounds) for rule in rules),
-    )
-
-
-def render_required_group_paths_rules(rules: Iterable[RequiredGroupsPathRule]) -> tuple[str, ...]:
-    """Render the raw path of each group rule set with its group rules and its if/then/else group rules.
-
-    An if/then/else rule is written as the conditional required rows are, with the group rules of each branch
-    (``then_group_rules``, ``else_group_rules``) that the group evaluator of the core helper reads.
+    A row is the raw path or the condition of a rule and what is checked there. An if/then/else of group rules is
+    written as the conditional required rows are, with the group rules of each branch (``then_group_rules``,
+    ``else_group_rules``) that the group evaluator of the core helper reads.
     """
-    return _render_path_rules(
-        "__json_schema_required_groups_paths__",
+    tables: tuple[tuple[str, bool, list[tuple[object, ...]]], ...] = (
+        ("unique_items", rules.replace_unique_items, [rule.path for rule in rules.unique_items]),
+        ("constant_types", rules.replace_constant_types, [(rule.path, rule.values) for rule in rules.constant_types]),
         (
-            (
-                rule.path,
-                (
-                    rule.group_rules,
-                    tuple(
-                        {
-                            "condition": conditional.condition,
-                            "then_required_groups": (),
-                            "else_required_groups": (),
-                            "then_group_rules": conditional.then_rules,
-                            "else_group_rules": conditional.else_rules,
-                        }
-                        for conditional in rule.conditional_rules
-                    ),
-                ),
-            )
-            for rule in rules
+            "conditional_bounds",
+            False,
+            [(rule.condition, rule.then_bounds, rule.else_bounds) for rule in rules.conditional_bounds],
+        ),
+        (
+            "contains",
+            rules.replace_contains,
+            [(rule.path, (rule.matcher, rule.min_contains, rule.max_contains, rule.refs)) for rule in rules.contains],
+        ),
+        (
+            "required_groups_paths",
+            False,
+            [
+                (rule.path, (rule.group_rules, tuple(map(_conditional_group_row, rule.conditional_rules))))
+                for rule in rules.required_group_paths
+            ],
         ),
     )
+    lines = [
+        line
+        for name, replaces, rows in tables
+        if rows or replaces
+        for line in (
+            f"__json_schema_{name}__: ClassVar[tuple[tuple[object, ...], ...]] = (",
+            *(f"    {stable_repr(row)}," for row in rows),
+            ")\n",
+        )
+    ]
+    if (count := rules.property_count) is None:
+        return (*lines,)
+    limits = f"({stable_repr(count.min_properties)}, {stable_repr(count.max_properties)})"
+    return (f"__json_schema_property_count_rule__: ClassVar[tuple[Any, ...]] = {limits}", *lines)
 
 
-def _render_path_rules(name: str, rules: Iterable[tuple[object, ...]]) -> tuple[str, ...]:
-    return (
-        f"{name}: ClassVar[tuple[tuple[object, ...], ...]] = (",
-        *(f"    {stable_repr(rule)}," for rule in rules),
-        ")\n",
-    )
+def _conditional_group_row(rule: ConditionalGroupRules) -> dict[str, object]:
+    return {
+        "condition": rule.condition,
+        "then_required_groups": (),
+        "else_required_groups": (),
+        "then_group_rules": rule.then_rules,
+        "else_group_rules": rule.else_rules,
+    }
 
 
 def render_property_count_validation_base(class_name: str, base_class_name: str) -> str:
@@ -213,8 +192,79 @@ def render_constant_types_validation_base(
     )
 
 
+_CONTAINS_REF_CASE = """
+            case '$ref':
+                return cls._json_schema_contains_match(item, refs[expected], refs)"""
+_CONTAINS_UNION_CASES = """
+            case '$ref':
+                answers, key = refs[-1], (id(item), expected)
+                if key not in answers:
+                    answers[key] = None
+                    answers[key] = cls._json_schema_contains_match(item, refs[expected], refs)
+                return answers[key]
+            case 'anyOf' | 'oneOf' | 'not':
+                matches = [cls._json_schema_contains_match(item, schema, refs) for schema in expected]
+                answers = {
+                    count == 1 if keyword == 'oneOf' else (count > 0) is (keyword == 'anyOf')
+                    for count in range(matches.count(True), len(matches) - matches.count(False) + 1)
+                }
+                return answers.pop() if len(answers) == 1 else None"""
+"""The cases of a module with unions; ``not`` has one member, and an answer is sure where every possible count gives it.
+
+A value in an item is read once per ``$ref`` target (``refs`` ends with the answers) and is not known while it is read.
+"""
+
+
+_CONDITIONAL_CHECK = """            if counts[1] is counts[2] is None:
+                matcher, _, _, refs = counts
+                aliased = {name for name, field in cls.model_fields.items() if field.alias not in (None, name)}
+                if isinstance(value, dict) and not aliased.isdisjoint(value):
+                    return
+                if cls._json_schema_contains_matches(cls._json_schema_open_nulls(value), matcher, refs) is False:
+                    raise ValueError('Expected the input to match the then or else that its if selects')
+                return
+"""
+_OPEN_NULLS_HELPER = """
+
+    @classmethod
+    def _json_schema_open_nulls(cls, value: Any) -> Any:
+        if isinstance(value, (list, tuple)):
+            return [item if item is None else cls._json_schema_open_nulls(item) for item in value]
+        if isinstance(value, dict) or isinstance(value, _Mapping):
+            names = {
+                name.value if isinstance(name, _Enum) else name: cls._json_schema_open_nulls(item)
+                for name, item in value.items()
+            }
+            return names if all(isinstance(name, str) for name in names) else object()
+        return ... if value is None or type(value).__name__.lower() == 'sentinel' else value"""
+_OPEN_NULL_MATCH = """
+        if item is ...:
+            return cls._json_schema_contains_match(None, matcher, refs) or None"""
+_OPEN_NULL_CASE = """
+            case 'required' | 'minProperties' | 'maxProperties' if mapping and any(
+                value is ... for value in item.values()
+            ):
+                answers = {
+                    cls._json_schema_contains_keyword(names, keyword, expected, refs)
+                    for names in (dict.fromkeys(item), {name: 0 for name, value in item.items() if value is not ...})
+                }
+                return answers.pop() if len(answers) == 1 else None"""
+"""The check of a rule without counts, on an input whose nulls are open (``...``): a null, or a field that is not set.
+
+A dump writes None for such a field, and an assignment the ``MISSING`` of ``--use-missing-sentinel``, so an answer is
+sure where both readings give it. An input with the field name of an aliased property is not read: an assignment, or a
+class that takes both names, has names the schema does not write. A key that is an enum member is its value, and a
+mapping with a key that is still no string (a date, a UUID) may have any name, so it is unknown as a whole.
+"""
+
+
 def render_contains_validation_base(
-    class_name: str, base_class_name: str, *, matches_with_pydantic_core: bool = False
+    class_name: str,
+    base_class_name: str,
+    *,
+    matches_with_pydantic_core: bool = False,
+    reads_unions: bool = False,
+    reads_conditions: bool = False,
 ) -> str:
     """Render the shared validator base that counts the items of the arrays on raw paths that a matcher accepts.
 
@@ -225,13 +275,16 @@ def render_contains_validation_base(
     matcher or a boolean, and ``('$ref', index)`` reads the matcher ``refs[index]``. An item that is not a JSON value
     once enum members are read as their values (a model instance, a ``Decimal``) is not known to match: it counts
     toward the most matches but not the fewest, so that no such item gets a list rejected.
+    ``reads_unions``: the matchers of the module have anyOf, oneOf or not (``_CONTAINS_UNION_CASES``).
+    ``reads_conditions``: a class has if/then/elses (``_CONDITIONAL_CHECK``).
     """
     search = _pattern_search(matches_with_pydantic_core=matches_with_pydantic_core)
     walk = _render_path_validation_base(
         f"class {class_name}({base_class_name}):",
         "contains",
         "counts",
-        """            if not isinstance(value, (list, tuple)):
+        (_CONDITIONAL_CHECK if reads_conditions else "")
+        + """            if not isinstance(value, (list, tuple)):
                 return
             matcher, min_contains, max_contains, refs = counts
             matches = [cls._json_schema_contains_matches(item, matcher, refs) for item in value]
@@ -241,7 +294,11 @@ def render_contains_validation_base(
                 raise ValueError(f'Expected at most {max_contains} items to match contains')""",
         matches_with_pydantic_core=matches_with_pydantic_core,
     )
-    return f"""{walk}
+    cases = (_OPEN_NULL_CASE if reads_conditions else "") + (
+        _CONTAINS_UNION_CASES if reads_unions else _CONTAINS_REF_CASE
+    )
+    open_match = _OPEN_NULL_MATCH if reads_conditions else ""
+    return f"""{walk}{_OPEN_NULLS_HELPER if reads_conditions else ""}
 
     @classmethod
     def _json_schema_contains_matches(
@@ -250,7 +307,7 @@ def render_contains_validation_base(
         item = cls._json_schema_json_value(item)
         if not cls._json_schema_contains_has_kind(item):
             return None
-        return cls._json_schema_contains_match(item, matcher, refs)
+        return cls._json_schema_contains_match(item, matcher, {"(*refs, {})" if reads_unions else "refs"})
 
     @classmethod
     def _json_schema_contains_has_kind(cls, value: Any) -> bool:
@@ -275,7 +332,7 @@ def render_contains_validation_base(
         return None if None in outcomes else True
 
     @classmethod
-    def _json_schema_contains_match(cls, item: Any, matcher: Any, refs: tuple[Any, ...]) -> bool | None:
+    def _json_schema_contains_match(cls, item: Any, matcher: Any, refs: tuple[Any, ...]) -> bool | None:{open_match}
         if isinstance(matcher, bool):
             return matcher
         return cls._json_schema_contains_all(
@@ -289,9 +346,7 @@ def render_contains_validation_base(
         number = isinstance(item, (int, float)) and not isinstance(item, bool)
         string = isinstance(item, str)
         mapping = isinstance(item, dict)
-        match keyword:
-            case '$ref':
-                return cls._json_schema_contains_match(item, refs[expected], refs)
+        match keyword:{cases}
             case 'allOf':
                 return cls._json_schema_contains_all(
                     [cls._json_schema_contains_match(item, schema, refs) for schema in expected]
@@ -527,6 +582,8 @@ _JSON_VALUE_HELPER = """    @classmethod
         if isinstance(value, dict) or isinstance(value, _Mapping):
             return {key: cls._json_schema_json_value(item) for key, item in value.items()}
         return value"""
+_ANY_LIST = ("type(value)(", "(list if isinstance(value, list) else tuple)(")
+"""What ``_JSON_VALUE_HELPER`` builds, and what also reads a list or tuple class with a constructor of its own."""
 _JSON_EQUALITY_HELPER = """    @classmethod
     def _json_schema_conditional_any(cls, value: Any, expected: Any) -> bool:
         value = cls._json_schema_json_value(value)
@@ -559,6 +616,57 @@ _JSON_EQUALITY_HELPER = """    @classmethod
                     )
                 )
         return value == expected"""
+
+
+INSTANCES_HELPER = """    @model_validator(mode='before')
+    @classmethod
+    def _validate_json_schema_instances(cls, data: Any) -> Any:
+        if hasattr(data, 'model_dump') and not cls.__pydantic_root_model__:
+            return data
+        rules = ('required_group_rules', 'conditional_bounds', 'unique_items', 'contains', 'required_groups_paths')
+        errors: list[ValueError] = []
+        for form in range(1, 8):
+            if (written := cls._json_schema_written(data, form)) is data:
+                return data
+            try:
+                for rule in rules:
+                    if (validate := getattr(cls, f'_validate_json_schema_{rule}', None)) is not None:
+                        validate(written)
+                return data
+            except ValueError as error:
+                errors.append(error)
+        raise errors[0]
+
+    @classmethod
+    def _json_schema_written(cls, value: Any, form: int) -> Any:
+        if value is None or isinstance(value, (str, int, float)):
+            return value
+        if hasattr(value, 'model_dump'):
+            unset, none, defaults = bool(form & 1), bool(form & 2), bool(form & 4)
+            left_out = {'exclude_unset': unset, 'exclude_none': none, 'exclude_defaults': defaults}
+            try:
+                written = value.model_dump(mode='json', by_alias=True, warnings=False, **left_out)
+            except Exception:  # noqa: BLE001
+                return value
+            return written if isinstance(written, dict) or getattr(value, '__pydantic_root_model__', False) else value
+        if isinstance(value, (list, tuple)):
+            items = [cls._json_schema_written(item, form) for item in value]
+            return value if all(item is held for item, held in zip(items, value, strict=True)) else items
+        if isinstance(value, dict) or isinstance(value, _Mapping):
+            members = {name: cls._json_schema_written(item, form) for name, item in value.items()}
+            return value if all(members[name] is item for name, item in value.items()) else members
+        return value"""
+"""The members of the core helper that run a model's rules once more on an input that holds model instances, each as
+its own ``model_dump`` writes it as JSON (``--schema-validator-check-instances``).
+
+An instance has no one JSON form, so the rules refuse the input only where they refuse each of the forms 1 to 7: a set
+of what is left out, the members that were not given (1), the null ones (2) and the ones equal to their default (4).
+Form 0 is not read: it holds every optional member, so no rule that asks for one would refuse. An input that is itself
+an instance (``from_attributes``) stays unread, except a root model's, whose value it is; so does an instance whose
+``model_dump`` fails (bytes that are no text) or writes no object. The rules on patternProperties, property counts and
+constant types need no second run. Written last in its class, the validator runs before the patternProperties rules
+turn values into instances.
+"""
 
 
 def render_core_rule_helpers(facts: Mapping[str, bool]) -> str:
@@ -610,7 +718,7 @@ def render_core_rule_helpers(facts: Mapping[str, bool]) -> str:
     if facts.get("has_conditions"):
         parts.append(_CONDITION_HELPER)
     if facts.get("has_json_value"):
-        parts.append(_JSON_VALUE_HELPER)
+        parts.append(_JSON_VALUE_HELPER.replace(*_ANY_LIST) if facts.get("has_contains_unions") else _JSON_VALUE_HELPER)
     if facts.get("has_conditional_json_equality"):
         parts.append(_JSON_EQUALITY_HELPER)
     if facts.get("matches_with_pydantic_core") and (

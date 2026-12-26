@@ -15,6 +15,7 @@ from typing_extensions import TypeIs
 
 from datamodel_code_generator._all_or_none import all_or_none
 from datamodel_code_generator._document_reader import as_mapping
+from datamodel_code_generator._fastapi.config import RESERVED
 from datamodel_code_generator._fastapi.routes import (
     BUILDER_NAMES,
     EXPORTED_NAMES,
@@ -25,7 +26,7 @@ from datamodel_code_generator._fastapi.routes import (
     placeholders,
     route_path,
 )
-from datamodel_code_generator._openapi_codec_plan import extras_symbols, named_symbols
+from datamodel_code_generator._openapi_codec_plan import EXTRAS, REQUIRED, dumped_apart, named_symbols
 from datamodel_code_generator._openapi_wire_plan import (
     FORMS,
     NO_SCALAR_KIND,
@@ -122,6 +123,7 @@ if TYPE_CHECKING:
     from datamodel_code_generator._api_types import Diagnostic, OperationSelector
     from datamodel_code_generator._fastapi.config import FastAPIConfig, HandlerMode, ResponseChoice
     from datamodel_code_generator._format_types import PythonVersion
+    from datamodel_code_generator._openapi_codec_plan import ExtrasRuntime, RequiredFields
     from datamodel_code_generator._openapi_wire_plan import FormMember, LexicalKinds, WirePlan
     from datamodel_code_generator._runtime.model_codecs.media import JSONValue, MediaKind
     from datamodel_code_generator._runtime.model_codecs.parameters import ParameterLocation, ParameterPlan
@@ -141,16 +143,15 @@ if TYPE_CHECKING:
 
 _problem: Final = SERVER.problem
 ArgumentLocation: TypeAlias = Literal[
-    "path", "query", "querystring", "header", "cookie", "body", "request", "principal", "media_type"
+    "path", "query", "querystring", "header", "cookie", "body", "request", "principal", "media_type", "dependency"
 ]
 Transport: TypeAlias = Literal["fastapi_native", "adapter", "raw_request"]
-ArgumentKind: TypeAlias = Literal["request", "principal", "native", "adapter", "body", "media_type"]
+ArgumentKind: TypeAlias = Literal["request", "principal", "native", "adapter", "body", "media_type", "dependency"]
 SchemeKind: TypeAlias = Literal["api_key", "basic", "bearer", "digest", "oauth2", "openid", "custom"]
 NativeApi: TypeAlias = Literal["Path", "Query", "Header", "Cookie"]
 ValueKind: TypeAlias = Literal["scalar", "sequence"]
 SettingT = TypeVar("SettingT")
 
-RESERVED: Final = frozenset({"self", "request", "principal", "body", "media_type"})
 _PART_CHARSETS: Final = frozenset({"utf-8", "us-ascii"})
 _TEXT: Final = FieldPlan("")
 _STYLES: Final[dict[str, frozenset[str]]] = {
@@ -264,9 +265,9 @@ class MediaSpec:
     read by its query parameter plan in `encoded`, and its JSON content then as a JSON part. `additional` reads the
     properties the form's schema types without declaring them, when that is not as the text they come as, which any
     other member is, and `checked` is their type when they are text that the model keeps without one, as a dataclass
-    does. `extras` says JSON whose type reaches a Pydantic dataclass that allows extra members, which a response writes
-    through the runtime's serializer, as Pydantic's own writes none. `encodings` are those the media declares for the
-    members its model has in the request (`media_encodings`).
+    does. `extras` is the runtime a response writes JSON by whose type reaches a model that Pydantic's own dump leaves
+    something out of (`dumped_apart`). `encodings` are those the media declares for the members its model has in the
+    request (`media_encodings`).
     """
 
     media_type: str
@@ -280,7 +281,7 @@ class MediaSpec:
     additional: FieldPlan | JsonPartSpec | FilePartSpec | None = None
     checked: TypeView | None = None
     encoded: tuple[ParameterPlan, ...] = ()
-    extras: bool = False
+    extras: ExtrasRuntime | None = None
     encodings: tuple[WireDeclaration, ...] = ()
 
 
@@ -406,6 +407,8 @@ class Argument:
     wire_name: str | None = None
     native: NativeField | None = None
     parameter: ParameterSpec | None = None
+    dependency: tuple[str, str] | None = None
+    """The module and the name of the `Annotated` dependency FastAPI resolves for it."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -438,7 +441,7 @@ class OperationSpec:
         return (
             (primary := self.primary) is not None
             and primary.decision.transport == "fastapi_native"
-            and not (primary.media is not None and primary.media.extras)
+            and not (primary.media is not None and primary.media.extras is EXTRAS)
         )
 
 
@@ -457,12 +460,16 @@ class GroupSpec:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ServerPlan:
-    """The planned operations and groups of one server target, the schemes they use, and the source info."""
+    """The planned operations and groups of one server target, the schemes they use, and the source info.
+
+    `required` gives the fields of the BaseModels that a response holds also when only their defaults set them.
+    """
 
     operations: tuple[OperationSpec, ...]
     groups: tuple[GroupSpec, ...]
     schemes: tuple[SchemeSpec, ...]
     info: tuple[tuple[str, JSONValue], ...]
+    required: RequiredFields
 
 
 def _file_stem_conflict(stem: str, target_python_version: PythonVersion) -> bool:
@@ -635,7 +642,7 @@ class Planner:  # noqa: PLR0904
         self.tables = wire.kinds.tables
         self.symbols = self.tables.symbols
         self.members = self.tables.members
-        self.extras = extras_symbols(self.symbols, self.members)
+        self.apart, self.required = dumped_apart(self.symbols, self.members, "response")
         self.parameter_plans = parameter_plans(wire)
         self.scheme_catalogues = wire.tables.schemes
         self.schemes: dict[str, SchemeSpec] = {}
@@ -652,10 +659,11 @@ class Planner:  # noqa: PLR0904
         self.problems.extend(
             _problem(
                 "E_CONFIG_VALUE",
-                f"The router_names entry {stable_repr(key)} names no group",
-                option_path="router_names",
+                f"The {option} entry {stable_repr(key)} names no group",
+                option_path=option,
             )
-            for key in config.router_names
+            for option in ("router_names", "dependency_arguments")
+            for key in getattr(config, option)
             if key not in groups
         )
         self.raise_problems()
@@ -692,7 +700,7 @@ class Planner:  # noqa: PLR0904
             ],
         )
         schemes = tuple(replace(scheme, python_name=name) for scheme, name in zip(schemes, python_names, strict=True))
-        return ServerPlan(operations=specs, groups=groups, schemes=schemes, info=self.info())
+        return ServerPlan(operations=specs, groups=groups, schemes=schemes, info=self.info(), required=self.required)
 
     def group_name(self, operation: OperationContract) -> str:
         return self.target_names.function(group_basis(group_key(operation, single=self.config.layout == "single")))
@@ -876,12 +884,13 @@ class Planner:  # noqa: PLR0904
     def route(
         self, operation: OperationContract, arguments: tuple[Argument, ...], wire_names: tuple[str, ...] | None
     ) -> RoutePath:
+        """Plan the route of the path, in which a dependency may share the name of the path parameter it reads."""
         if wire_names is None:
             return RoutePath(path=operation.path, route_path=operation.path, placeholders=(), slots=())
         own = {
             argument.name
             for argument in arguments
-            if argument.location == "path" and argument.name == argument.wire_name
+            if argument.kind == "dependency" or (argument.location == "path" and argument.name == argument.wire_name)
         }
         taken = {*RESERVED, *(argument.name for argument in arguments if argument.name not in own)}
         repeatable = self.wire.versions.root != OpenAPIVersion.V32
@@ -1160,6 +1169,12 @@ class Planner:  # noqa: PLR0904
         media_type = declared_media_type(SERVER, operation, declaration, self.problems)
         use = self.use(declaration.schemas)
         kind = body_kind(media_type, use)
+        apart = (
+            kind == "json"
+            and use is not None
+            and use.type is not None
+            and not self.apart.isdisjoint(named_symbols(use.type))
+        )
         return MediaSpec(
             media_type=media_type,
             kind=kind,
@@ -1167,10 +1182,7 @@ class Planner:  # noqa: PLR0904
             coded=coded_use(kind, use),
             declaration=declaration,
             encodings=tuple(media_encodings(use, declaration)),
-            extras=kind == "json"
-            and use is not None
-            and use.type is not None
-            and not self.extras.isdisjoint(named_symbols(use.type)),
+            extras=(REQUIRED if self.required else EXTRAS) if apart else None,
         )
 
     def form_body(self, operation: OperationContract, spec: BodySpec, media: MediaSpec) -> BodySpec:
@@ -1471,6 +1483,14 @@ class Planner:  # noqa: PLR0904
             support.append(Argument(name="request", kind="request", location="request"))
         if secured:
             support.append(Argument(name="principal", kind="principal", location="principal"))
+        injected = self.config.dependency_arguments.get(group_key(operation, single=self.config.layout == "single"), {})
+        for name, path in injected.items():
+            place = path.rpartition(".")[::2]
+            support.append(Argument(name=name, kind="dependency", location="dependency", dependency=place))
+            if name in given:
+                settings = "--server-dependency-arguments and --server-parameter-names or --aliases"
+                message = f"{settings} give two arguments of {label(operation)} the name {stable_repr(name)}"
+                self.problems.append(_problem("F_NAME_CONFLICT", message, operation.id.use_site))
         if body is not None and not raw:
             support.append(Argument(name="body", kind="body", location="body"))
             if len(body.media) > 1:
@@ -1483,6 +1503,7 @@ class Planner:  # noqa: PLR0904
             scopes,
             held=("self", *(item.name for item in support)),
             reserved=RESERVED,
+            refused=injected,
             problems=self.problems,
         )
         arguments = [
@@ -1497,7 +1518,7 @@ class Planner:  # noqa: PLR0904
             for parameter, name in zip(ordered, python_names, strict=True)
         ]
         bodies = [item for item in support if item.kind in {"body", "media_type"}]
-        return (*(item for item in support if item.kind in {"request", "principal"}), *arguments, *bodies)
+        return (*(item for item in support if item not in bodies), *arguments, *bodies)
 
 
 def _scheme(name: str, declaration: WireDeclaration) -> SchemeSpec | None:

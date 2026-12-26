@@ -270,6 +270,23 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
     ),
     DecisionHome(
         decision=(
+            "what a schema made of parts says under `--read-allof-sites-by-their-schema`: the alternatives that its "
+            "`$ref`, its allOf members, its unions and its own keywords leave together, written as one plain schema "
+            "that every position reads; which `$ref` or member that schema still is; what the parts say that no type "
+            "checks, which a warning names; and the sites that keep their form (they need a model, no value meets "
+            "their parts, or the output cannot hold the plain schema)"
+        ),
+        homes=(
+            Home("parser/_site.py", "plain_site"),
+            Home("parser/_site.py", "_conjoin"),
+        ),
+        core=(
+            "`parser/_site.py`: `plain_site`; `_conjoin`, where the parts meet, by the intersection of "
+            "`parser/_intersection.py`"
+        ),
+    ),
+    DecisionHome(
+        decision=(
             "where a schema object's null comes from (a `type` of null or a `type` list holding null, an "
             "`anyOf`/`oneOf` member typed null, `nullable`, a null `enum` value) and what each L1 site reads from it; "
             "OpenAPI passes `nullable` under `--strict-nullable` as a fact (a marker the first `_get_data_type` call "
@@ -1296,10 +1313,18 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "(`OutputKeywords.regex_engines`): left out with a warning where no engine compiles it (Python's `re` "
             "rejects it, and Rust too where Rust is an engine), with each `[` inside a class escaped where only that "
             "makes Rust read it as Python does, else as written; read from the text alone, on each schema object with "
-            "a location as it is validated (L1)"
+            "a location as it is validated (L1); where `re` runs it, in msgspec's `Meta`, a map key or a model "
+            "built with `python-re`, the text as written, maybe joined, is read again with the target Python: a group "
+            "name used twice and, from 3.11 on, flags after the start leave it out too"
         ),
-        homes=(Home("_regex_syntax.py", "read_pattern"),),
-        core="`_regex_syntax.py`: `read_pattern`",
+        homes=(
+            Home("_regex_syntax.py", "read_pattern"),
+            Home("_regex_syntax.py", "python_rejects"),
+            Home("parser/_object_maps.py", "_leaves_key_pattern_out"),
+        ),
+        core=(
+            "`_regex_syntax.py`: `read_pattern`, `python_rejects`; `parser/_object_maps.py`: `_leaves_key_pattern_out`"
+        ),
     ),
     DecisionHome(
         decision=(
@@ -1318,7 +1343,8 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             '`regex_engine="python-re"` unless the config already names an engine, which the model keeps (row '
             "`legacy-dataclass-overwrites-engine`: a dataclass writes it over the engine its config names); a config "
             "the model takes from a base gives its items first, which only the engine the patterns of a dataclass's "
-            "bases select keeps (row `legacy-dataclass-own-config-drops-taken-config`: with "
+            "bases, or of root types inlined into its fields, select keeps (row "
+            "`legacy-dataclass-own-config-drops-taken-config`: with "
             "`--keep-inherited-dataclass-config` a dataclass with a config of its own reads and, once every config "
             "is final, writes the items of its first dataclass base it does not set, "
             "`DataClass._store_inherited_configs`); with `--merge-config-of-generated-bases` a model with generated "
@@ -2003,13 +2029,17 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
         decision=(
             "which fields the statement that defines a model evaluates as the module runs: none of a `type` statement, "
             "which defers its value; the fields of the functional TypedDict's dict literal, the inherited ones "
-            "included; the value of any other type alias and the root type of a Pydantic root model; and the "
-            "annotations of a class where the module does not defer them (row `definition`); the passes that order the "
+            "included; the value of any other type alias and the root type of a Pydantic root model, which beside type "
+            "aliases counts only where a base of the class names it (`_evaluates_root_type`); and the annotations of "
+            "a class where the module does not defer them (row `definition`); the passes that order the "
             "models of a module or check what it evaluates read less or more (rows "
             "`legacy-class-body-without-alias-values`, `legacy-keep-order-type-statement`, "
             "`legacy-evaluated-without-root-model`)"
         ),
-        homes=(Home("parser/_passes/_shared.py", "definition_reads"),),
+        homes=(
+            Home("parser/_passes/_shared.py", "definition_reads"),
+            Home("model/pydantic_v2/root_model.py", "RootModel._evaluates_root_type"),
+        ),
     ),
     DecisionHome(
         decision=(
@@ -3224,7 +3254,7 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "how the recommender fills a text with the signals of a schema: the counts and facts by name, an empty "
             "fact written as `none`"
         ),
-        homes=(Home("_recommend/_rules.py", "format_text"),),
+        homes=(Home("_recommend/__init__.py", "format_text"),),
     ),
     DecisionHome(
         decision=(
@@ -3484,12 +3514,13 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
             "never derive it)"
         ),
         homes=(
-            Home("model/pydantic_v2/base_model.py", "_PydanticV2Model._applied_config_items"),
+            Home("model/pydantic_v2/base_model.py", "_PydanticV2Model.applied_config"),
             Home("model/pydantic_v2/dataclass.py"),
         ),
         core=(
-            "`model/pydantic_v2/base_model.py`, `model/pydantic_v2/dataclass.py`: `_applied_config_items` (a model "
-            "merges its bases' in order, then its own; a dataclass applies its own, else its first base's)"
+            "`model/pydantic_v2/base_model.py`, `model/pydantic_v2/dataclass.py`: `applied_config` (a model "
+            "merges its bases' in order, then its own; a dataclass applies its own, else its first base's); passes "
+            "read `DataModel.refuses_other_keys`"
         ),
     ),
     DecisionHome(
@@ -3548,18 +3579,25 @@ DECISION_HOMES: Final[tuple[DecisionHome, ...]] = (
     DecisionHome(
         decision=(
             "targets: how a model use's native codec is chosen and copied, alike in both targets: the file a target "
-            "copies and the module generated code imports from of each model codec runtime module, and the runtime "
-            "module that writes the extra members of Pydantic dataclasses, which Pydantic never dumps (its files, its "
-            "own and those of the codec modules it imports, its module, the serializer a client's codecs take and the "
-            "JSON writer a server's responses dump by)"
+            "copies and the module generated code imports from of each model codec runtime module, the runtime "
+            "modules that write what Pydantic's own dump leaves out (their files, their own and those of the codec "
+            "modules they import, their module, the serializer a client's codecs take and the writer a server's "
+            "responses take), which are the extra members of Pydantic dataclasses and the required fields of a "
+            "BaseModel that only their defaults set, and the models whose values lose them in a direction, with those "
+            "fields and the fields whose values may hold such models"
         ),
         homes=(
             Home("_openapi_codec_plan.py", "codec_file"),
             Home("_openapi_codec_plan.py", "codec_module"),
             Home("_openapi_codec_plan.py", "ExtrasRuntime"),
             Home("_openapi_codec_plan.py", "EXTRAS"),
+            Home("_openapi_codec_plan.py", "REQUIRED"),
+            Home("_openapi_codec_plan.py", "dumped_apart"),
         ),
-        core="`_openapi_codec_plan.py`: `codec_file`, `codec_module`, `ExtrasRuntime` (`EXTRAS`)",
+        core=(
+            "`_openapi_codec_plan.py`: `codec_file`, `codec_module`, `ExtrasRuntime` (`EXTRAS`, `REQUIRED`), "
+            "`dumped_apart`"
+        ),
     ),
     DecisionHome(
         decision=(

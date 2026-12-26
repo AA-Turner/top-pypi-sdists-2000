@@ -267,6 +267,7 @@ key holds it, and the target binding takes it off to find the schema and the mod
 _UNTAKEN_CONSTRAINTS_KEY = "_untaken_constraints"
 _MEMBER_UNTAKEN_CONSTRAINTS_KEY = "_member_untaken_constraints"
 _OVERRIDDEN_CONSTRAINTS_KEY = "_overridden_constraints"
+_HELPER_RULES_KEY = "_schema_rules_of_helper"
 _RUNTIME_EXPRESSION_IMPORTS_FIELD_KEY = "_runtime_expression_imports"
 _EXTRA_TEMPLATE_DATA_MAPPING_ERROR = "extra template data must be a dictionary"
 _EXTRA_TEMPLATE_DATA_KEY_ERROR = "extra template data keys must be strings"
@@ -1028,6 +1029,11 @@ class DataModelFieldBase(_BaseModel):  # noqa: PLR0904
         Those are the evaluated aliases of other modules whose values quote a name (``_hint_alias_values``).
         """
         return _alias_values_written(self.data_type, self, None)
+
+    @property
+    def _joined_alias_end(self) -> DataType | None:
+        """Return the type the hint writes in place of an alias chain whose constraints the field joins: none here."""
+        return None
 
     @property
     def _alias_body_named_types(self) -> list[DataType]:
@@ -2499,6 +2505,8 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
 
     _field_name_bindings: FieldNameBindings | None = None
     _builtin_name_bindings: Mapping[str, str] | None = None
+    class_alias: str | None = None
+    """The name the module binds beside the class, which the models before its end write."""
     target_python_version: PythonVersion = NEWEST_TARGET
     """The target Python whose names the model writes from template data: the newest unless it was built for one."""
     reused_reference: Reference | None = None
@@ -2711,6 +2719,11 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
     def has_keyword_only_definition(self) -> bool:  # noqa: PLR6301
         """Return whether the model already makes inherited fields keyword-only."""
         return False
+
+    @property
+    def refuses_other_keys(self) -> bool:
+        """Whether the class refuses a key none of its fields takes; the outputs that check constraints answer it."""
+        raise NotImplementedError
 
     def flatten_conflicting_base_layouts(self, view: BaseLayoutView, flatten: Callable[[DataModel], None]) -> None:
         """Flatten the model where the output cannot combine the layouts of its generated bases, as msgspec cannot."""
@@ -3402,6 +3415,8 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
         binds only under the alias, so every model of the module writes them.
         """
         rendered = self._render_template(*args, **kwargs) + self._typename_property()
+        if self.class_alias is not None:
+            rendered += f"\n\n\n{self.class_alias} = {self.class_name}"
         field_loads = {} if self._field_name_bindings is None else self._field_name_bindings.loads
         if not (bindings := {**field_loads, **(self._builtin_name_bindings or {})}):
             return rendered
@@ -3502,6 +3517,11 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
     def resolves_hidden_types_from_strings(self) -> bool:  # noqa: PLR6301
         """Return whether a type hidden by a field of the class needs string annotations on native deferred targets."""
         return True
+
+    @property
+    def _evaluates_root_type(self) -> bool:
+        """Whether a base of the class names its root type, which the class statement then evaluates."""
+        return False
 
     def fields_evaluated_at_definition(self) -> Sequence[DataModelFieldBase]:  # noqa: PLR6301
         """Return the fields whose types the statement that defines the model evaluates as it runs.
@@ -4025,8 +4045,8 @@ class DataModel(TemplateBase, Nullable, ABC):  # noqa: PLR0904
         chain = _hash_chain((self,))[0]
         return dict_key_takes_root_type(
             chain=chain,
-            generated_checks=bool(self._internal_template_data.get("class_body_lines"))
-            or self.has_runtime_object_validation,
+            generated_checks=self.has_runtime_object_validation
+            or bool(self._internal_template_data.get("class_body_lines") or self.schema_runtime_validation),
             custom_root_template=chain[0].custom_template_dir and self._uses_custom_root_template,
         )
 
@@ -4307,6 +4327,11 @@ def _redeclared_fields(model: DataModel) -> Sequence[DataModelFieldBase]:
     that cannot build it.
     """
     return model._internal_template_data.get(_REDECLARED_FIELDS_KEY, ())  # noqa: SLF001
+
+
+def _class_evaluates_root_type(model: DataModel) -> bool:
+    """Return whether a base of a model's class names its root type (``DataModel._evaluates_root_type``)."""
+    return model._evaluates_root_type  # noqa: SLF001
 
 
 def _hint_body_types(field: DataModelFieldBase) -> Mapping[int, tuple[DataType, DataType]]:
@@ -4613,6 +4638,19 @@ def _hint_body_named_types(field: DataModelFieldBase) -> list[DataType]:
     return field._alias_body_named_types  # noqa: SLF001
 
 
+def _joined_alias_end(field: DataModelFieldBase) -> DataType | None:
+    """Return the end of the alias chain whose constraints a field joins, which its hint writes in place of the chain.
+
+    The field's backend decides it (``DataModelFieldBase._joined_alias_end``); None where the hint names the alias.
+    """
+    return field._joined_alias_end  # ruff: ignore[private-member-access]
+
+
+def _read_by_msgspec(model_type: type[DataModel]) -> bool:
+    """Return whether msgspec reads the output (``_READ_BY_MSGSPEC``): it takes a plain alias as its runtime value."""
+    return model_type._READ_BY_MSGSPEC  # ruff: ignore[private-member-access]
+
+
 def _hint_types_beyond_fields(model: DataModel) -> Iterator[DataType]:
     """Yield the types the class body of a model writes that the types of its fields (``all_data_types``) leave out.
 
@@ -4844,6 +4882,12 @@ def inherited_root_field(model: DataModel) -> DataModelFieldBase:
     return model.fields[0]
 
 
+def _distinct_base_classes(model: DataModel) -> list[BaseClassDataType]:
+    """Return the bases of ``model`` once each, at their first place: a generated model, or the import of a class."""
+    bases = model.base_classes
+    return list({id(b.reference) if b.reference else (b.import_, b.type_hint): b for b in bases}.values())
+
+
 def python_base_classes(model: DataModel) -> list[BaseClassDataType] | None:
     """Return the bases Python creates the class of ``model`` from, where it refuses those the model lists, or None.
 
@@ -4854,7 +4898,7 @@ def python_base_classes(model: DataModel) -> list[BaseClassDataType] | None:
         _mro.linearize([model], _model_key_of_model, _find_base_classes, rule="python") is not None
     ):
         return None
-    bases = list({id(base.reference) if base.reference else id(base): base for base in model.base_classes}.values())
+    bases = _distinct_base_classes(model)
     order = {
         model_key_of(source.reference): index
         for index, source in enumerate(sort_data_models_for_mro(_find_base_classes_of(bases)))

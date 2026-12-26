@@ -82,7 +82,8 @@ DOCS_PROJECT_OPTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "howto": (
         "server",
         (
-            "--server-include-request",
+            "--server-dependency-arguments",
+            '{"tag:photos": {"tenant": "app.deps.TenantDep"}}',
             "--server-handler-modes",
             '{"/paths/~1pets~1{petId}~1photo/put": "async"}',
         ),
@@ -505,7 +506,7 @@ def api_overview_examples(page: str, path: Path) -> tuple[DocsExample, ...]:
 
 
 def fastapi_server_examples() -> tuple[DocsExample, ...]:
-    app, test = HOWTO / "app" / "main.py", HOWTO / "test_app.py"
+    app, problems, test = HOWTO / "app" / "main.py", HOWTO / "app" / "problems.py", HOWTO / "test_app.py"
     return tuple(
         DocsExample(example_id=f"fastapi-server.{name}", path=DOCS / "fastapi-server.md", render=render)
         for name, render in (
@@ -533,10 +534,22 @@ def fastapi_server_examples() -> tuple[DocsExample, ...]:
             ("howto.pyproject", lambda: fenced("toml", pyproject_table(DOCS_PROJECT_OPTIONS["howto"][1]))),
             ("howto.services", lambda: fenced("python", read_python_output(docs_output(HOWTO_TEST, "services.py")))),
             ("howto.errors", lambda: fenced("python", blocks(app, "    def get_photo("))),
-            ("howto.async", lambda: fenced("python", blocks(app, "    async def upload_photo("))),
+            ("howto.problems", lambda: fenced("python", excerpt(problems, "def problem(", "app = create_app("))),
             (
-                "howto.dependencies",
-                lambda: fenced("python", excerpt(app, "def tenant(", "class PhotoStore:", "class Photos(", "app = ")),
+                "howto.problems-own-app",
+                lambda: fenced(
+                    "python",
+                    excerpt(problems, "router = build_router(", "def generated_problem(", "own_app = FastAPI("),
+                ),
+            ),
+            ("howto.async", lambda: fenced("python", blocks(app, "    async def upload_photo("))),
+            ("howto.dependencies", lambda: fenced("python", read_text(HOWTO / "app/deps.py"))),
+            (
+                "howto.injected",
+                lambda: fenced(
+                    "python",
+                    f"{excerpt(app, 'class PhotoStore:', 'class Photos(')}\n\n{blocks(app, '    def get_photo(')}",
+                ),
             ),
             ("howto.authorize", lambda: fenced("python", excerpt(app, "USERS =", "def authorize(", "app = "))),
             (

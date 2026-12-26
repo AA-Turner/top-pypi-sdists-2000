@@ -48,10 +48,13 @@ class TTSConfig:
         # - Microsoft Server Speech Text to Speech Voice (cy-GB, NiaNeural)
         # - cy-GB-NiaNeural
         # - fil-PH-AngeloNeural
+        # - iu-Latn-CA-TaqqiqNeural (language with a script subtag)
         # Always send the first variant as that is what Microsoft Edge does.
         if not isinstance(self.voice, str):
             raise TypeError("voice must be str")
-        match = re.fullmatch(r"^([a-z]{2,})-([A-Z]{2,})-(.+Neural)$", self.voice)
+        match = re.fullmatch(
+            r"^([a-z]{2,}(?:-[A-Z][a-z]{3})?)-([A-Z]{2,})-(.+Neural)$", self.voice
+        )
         if match is not None:
             lang = match.group(1)
             region = match.group(2)
@@ -73,3 +76,6 @@ class TTSConfig:
         self.validate_string_param("rate", self.rate, r"^[+-]\d+%$")
         self.validate_string_param("volume", self.volume, r"^[+-]\d+%$")
         self.validate_string_param("pitch", self.pitch, r"^[+-]\d+Hz$")
+        self.validate_string_param(
+            "boundary", self.boundary, r"^(WordBoundary|SentenceBoundary)$"
+        )

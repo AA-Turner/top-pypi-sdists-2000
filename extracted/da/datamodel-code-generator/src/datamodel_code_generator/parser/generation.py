@@ -66,7 +66,14 @@ from datamodel_code_generator._graph_links import (
     nearest_field,
     type_children,
 )
-from datamodel_code_generator._model_keys import FieldKey, ModelKey, NodeKey, model_key_of
+from datamodel_code_generator._model_keys import (
+    REF_BRANCH_SCHEMA_KEY,
+    FieldKey,
+    ModelKey,
+    NodeKey,
+    model_key_of,
+    ref_branch_schema_of,
+)
 from datamodel_code_generator._parse_memo import ParseMemo, bump_field, bump_model, bump_node
 from datamodel_code_generator._records import mutable_record, record
 from datamodel_code_generator._reference_graph import EdgeKind, reference_graph
@@ -74,6 +81,7 @@ from datamodel_code_generator.model._decisions.union_assembly import MEMBER, Mem
 from datamodel_code_generator.model.base import (
     _BUILT_DEFAULT_KEY,
     _DEFAULT_NAMED_TYPES_KEY,
+    _HELPER_RULES_KEY,
     _HINT_ALIAS_VALUES_KEY,
     _HINT_BODY_TYPES_KEY,
     _UNBUILT_DEFAULT_KEY,
@@ -116,6 +124,7 @@ if TYPE_CHECKING:
     from datamodel_code_generator.model._decisions.literal_default import LiteralDefault
     from datamodel_code_generator.model.base import BaseClassDataType, DataModel, DataModelFieldBase, _BuiltModel
     from datamodel_code_generator.model.enum import Member
+    from datamodel_code_generator.model.runtime_validation import SchemaRuntimeValidation
     from datamodel_code_generator.parser._field_rows import FieldIdentity
     from datamodel_code_generator.parser._graph_ids import KeyedModels
     from datamodel_code_generator.parser._phases import DecisionOptions
@@ -240,6 +249,7 @@ NO_SITE_EFFECT: frozenset[str] = frozenset({
     "set_field_runtime_default",
     "set_inlined_discriminator",
     "set_module_models",
+    "set_schema_rules",
     "set_type_discriminator",
     "set_type_expressions",
     "take_explicit_field_extras",
@@ -1425,6 +1435,12 @@ class GenerationStore:  # noqa: PLR0904
         self._builder.retire_model(model)
         self._builder.register_model(replacement)
 
+    @staticmethod
+    def keep_ref_branch(model: DataModel, replacement: DataModel) -> None:
+        """Make ``replacement`` the class of the ``$ref`` branch ``model`` was, if any (``ref_branch_schema_of``)."""
+        if branch := ref_branch_schema_of(model.reference):
+            replacement.reference.__dict__[REF_BRANCH_SCHEMA_KEY] = branch
+
     @contextmanager
     def replace_parsed_model(self, model: DataModel) -> Generator[list[DataModel], None, None]:
         """Make the one model the ``with`` block registers while parsing take the place of ``model``, which leaves.
@@ -1579,6 +1595,13 @@ class GenerationStore:  # noqa: PLR0904
     def mark_root_model_subclass(model: DataModel) -> None:
         """Run the model's ``mark_root_model_subclass`` hook: it keeps a root model class it adds nothing to as base."""
         model.mark_root_model_subclass()
+        bump_model(model)
+
+    @staticmethod
+    def set_schema_rules(model: DataModel, rules: SchemaRuntimeValidation, read: SchemaRuntimeValidation) -> None:
+        """Give a model the schema validator rules its class writes and those the helper of its module has to read."""
+        for key, value in (("schema_runtime_validation", rules), (_HELPER_RULES_KEY, read)):
+            model._set_internal_template_data(key, value)  # noqa: SLF001
         bump_model(model)
 
     @staticmethod
@@ -1806,7 +1829,7 @@ class GenerationStore:  # noqa: PLR0904
         The callers name one of eight schemes: ``plan`` (the name the L2 naming plan gives, ``parser/_naming.py``),
         ``module`` (unique among the classes and imports of one module, ``Model`` for a taken name),
         ``flattened-module`` (unique among the live models, with the ``--duplicate-name-suffix`` map and ``Model``),
-        ``field-type`` (a type hidden by a field of its user),
+        ``field-type`` (a type hidden by a field of its user, and the duplicate whose reuse subclass was renamed),
         ``imported-name`` (a local model shadowed by an import), ``internal-module`` (``<name>_<n>`` in a module
         cycle's ``_internal`` module), ``shared-module`` (``<name>_<n>`` for an earlier canonical model of one name in
         the tree-scope shared module) and ``collapsed-root`` (the inner model takes the root model's name and path).
@@ -1877,8 +1900,10 @@ class GenerationStore:  # noqa: PLR0904
     def apply_literal_default(field_: DataModelFieldBase, decision: LiteralDefault) -> None:
         """Write the default, requiredness and nullability ``decide_literal_default`` decides for a field.
 
-        A field made not null keeps no ``nullable`` without its default (``record_nullable_without_default``).
+        A field made not null keeps no ``nullable`` without its default (``record_nullable_without_default``). One no
+        longer required for its default still tells that the schema requires it (``use_default_with_required``).
         """
+        field_.use_default_with_required |= field_.required and decision.required is False
         _apply_literal_default(field_, decision)
         if decision.not_null:
             field_.__dict__.pop(NULLABLE_WITHOUT_DEFAULT_KEY, None)
@@ -2165,6 +2190,12 @@ class GenerationStore:  # noqa: PLR0904
         """
         data_type.alias = alias
         bump_node(data_type)
+
+    @staticmethod
+    def bind_class_alias(model: DataModel, alias: str) -> None:
+        """Bind a second name of the class beside it."""
+        model.class_alias = alias
+        model.invalidate_render_caches()
 
     @staticmethod
     def name_enum_member(field_: DataModelFieldBase, member: Member, alias: str | None) -> None:
@@ -2685,6 +2716,10 @@ class GraphBuilder:
         """Make a model a root model class, as the subclass of one it adds nothing to, through the store."""
         self._store.mark_root_model_subclass(model)
 
+    def set_schema_rules(self, model: DataModel, rules: SchemaRuntimeValidation, read: SchemaRuntimeValidation) -> None:
+        """Give a model the schema validator rules its class writes and those the helper of its module has to read."""
+        self._store.set_schema_rules(model, rules, read)
+
     def mark_serialized_as_any(self, model: DataModel, wrapped: bool) -> None:  # noqa: FBT001
         """Record whether a type naming ``model`` is wrapped in ``SerializeAsAny`` through the store."""
         self._store.mark_serialized_as_any(model, wrapped)
@@ -2712,6 +2747,10 @@ class GraphBuilder:
     def name_reference(self, data_type: DataType, alias: str | None) -> None:
         """Write the expression a reference type names its model by through ``GenerationStore.name_reference``."""
         self._store.name_reference(data_type, alias)
+
+    def bind_class_alias(self, model: DataModel, alias: str) -> None:
+        """Bind a second name of the class beside it through ``GenerationStore.bind_class_alias``."""
+        self._store.bind_class_alias(model, alias)
 
     def name_enum_member(self, field_: DataModelFieldBase, member: Member, alias: str | None) -> None:
         """Write the expression the enum member in a default names its enum by through ``name_enum_member``."""
@@ -2823,6 +2862,10 @@ class GraphBuilder:
     def replace_model(self, model: DataModel, replacement: DataModel) -> None:
         """Record that ``replacement``, built after parsing under the same model key, takes the place of ``model``."""
         self._store.replace_model(model, replacement)
+
+    def keep_ref_branch(self, model: DataModel, replacement: DataModel) -> None:
+        """Make ``replacement`` the class of the ``$ref`` branch that ``model`` was, if any."""
+        self._store.keep_ref_branch(model, replacement)
 
     def replace_parsed_model(self, model: DataModel) -> AbstractContextManager[list[DataModel]]:
         """Make the one model the ``with`` block registers while parsing take the place of ``model``, which leaves."""

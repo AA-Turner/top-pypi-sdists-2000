@@ -6,11 +6,13 @@ the parser comes in through ``CrossModuleHost``, which ``Parser`` satisfies stru
 
 from __future__ import annotations
 
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
-from typing_extensions import Protocol
+from typing_extensions import Protocol, runtime_checkable
 
-from datamodel_code_generator._model_keys import keyed_or_path
+from datamodel_code_generator._graph import reach
+from datamodel_code_generator._model_keys import keyed_or_path, model_key_of
 from datamodel_code_generator._module_paths import dotted_name
 from datamodel_code_generator.imports import Import, _import_bindings
 from datamodel_code_generator.model._decisions.tag_value import enum_tag_as_values
@@ -20,18 +22,23 @@ from datamodel_code_generator.model.base import (
     BaseClassDataType,
     BaseLayoutView,
     DataModel,
+    _distinct_base_classes,
     _find_base_classes,
     _is_instance_field,
     _same_model,
     _walk_bases_first,
     linearize_data_models,
 )
+from datamodel_code_generator.model.enum import Enum
+from datamodel_code_generator.model.type_alias import _alias_links
 from datamodel_code_generator.parser._imports_plan import ImportProducer
+from datamodel_code_generator.parser._init_exports import collect_exports_for_init
 from datamodel_code_generator.parser._passes._import_binding import (
     ModuleImportTarget,
     ReimportHost,
     generic_base_class_import,
     import_references,
+    names_bound,
     register_reference_import,
     reimport_module_references,
 )
@@ -50,6 +57,7 @@ from datamodel_code_generator.parser._passes._shared import (
     module_members,
 )
 from datamodel_code_generator.parser._passes._warnings import warn_as_parser_base
+from datamodel_code_generator.parser._passes.imports import FinishHost, _msgspec_enum_kinds, _msgspec_field_refusals
 from datamodel_code_generator.parser._passes.plans import (
     FlattenHost,
     flatten_base_layouts,
@@ -70,7 +78,12 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser._imports_plan import ImportPass
     from datamodel_code_generator.parser._passes._import_edges import ImportCycleSeeds
     from datamodel_code_generator.parser._passes._shared import RootModelForm
-    from datamodel_code_generator.parser._passes._state import ModuleContextView, ModulePath, _ConstNarrowing
+    from datamodel_code_generator.parser._passes._state import (
+        ModuleContextView,
+        ModulePath,
+        _ConstNarrowing,
+        _ParseArgs,
+    )
     from datamodel_code_generator.parser.generation import ModelRename
     from datamodel_code_generator.types import DataType
 
@@ -118,6 +131,9 @@ class CrossModuleHost(ReimportHost, GenerationStoreHost, Protocol):
     def _new_model(self, factory: Callable[..., DataModel | None], /, **kwargs: Any) -> DataModel | None:
         """Build a model with ``factory``, a model class or a model factory, for the run's target Python."""
 
+    def _join_base_rules(self, modules: Sequence[Sequence[DataModel]]) -> None:
+        """Make each class of ``modules`` check the schema validator rules its bases check."""
+
 
 class FlattenAcrossModulesHost(CrossModuleHost, FlattenHost, Protocol):
     """What making a model of any module declare the fields of its bases reads and writes of the parser."""
@@ -137,6 +153,10 @@ class CrossModuleRun(ModuleScopeView, Protocol):
     @property
     def contexts(self) -> Sequence[ModuleContextView]:
         """The processed modules, in module order."""
+
+    @property
+    def args(self) -> _ParseArgs:
+        """The arguments of the parse."""
 
 
 _GENERIC_BASE_CLASS: Final = ImportProducer("generic-base-class")
@@ -223,7 +243,11 @@ def flatten_narrowed_inherited_fields(parser: FlattenAcrossModulesHost, run: Cro
 
 
 def flatten_conflicting_final_layouts(parser: FinalLayoutsHost, run: CrossModuleRun) -> None:
-    """Make each model whose generated bases the output cannot combine, as every module leaves them, drop its bases.
+    """Name each base of a model once, and make each whose generated bases the output cannot combine drop its bases.
+
+    A model lists a base twice where an allOf holds a union and a class of the union, or where reuse or an import gives
+    two of its bases one class. Root models have left the bases by then, and reuse, which compares them, has run, so
+    naming a base once moves nothing else.
 
     The layout flattening of L4 sees the layouts as the processing of each module may leave them and predicts what
     reuse merges, which it cannot know before it runs. A model it left whole, on the prediction that a base duplicates
@@ -243,7 +267,10 @@ def flatten_conflicting_final_layouts(parser: FinalLayoutsHost, run: CrossModule
 
     flatten = _flattener(parser, run, "flatten-conflicting-final-layouts")
     view = BaseLayoutView(_is_instance_field, _same_model, holds_stand_in)
-    joins = (model for ctx in run.contexts for model in ctx.models if len(model.base_classes) > 1)
+    joins = [model for ctx in run.contexts for model in ctx.models if len(model.base_classes) > 1]
+    for model in joins:
+        if len(bases := _distinct_base_classes(model)) < len(model.base_classes):
+            parser.generation_store.builder().set_base_classes(model, bases)
     for model in sorted(joins, key=lambda model: len(linearize_data_models([model]))):
         model.flatten_conflicting_base_layouts(view, flatten)
 
@@ -357,6 +384,38 @@ def _stale_import_renames(
     return by_key, by_path
 
 
+def _binds_name(parser: CrossModuleHost, run: CrossModuleRun, ctx: ModuleContextView, name: str) -> bool:
+    """Return whether the module binds ``name``, itself or as the package that exports a class of a submodule.
+
+    The export of a class can still get a prefix (``resolve_export_collisions``), so a name that ends with it counts.
+    """
+    scope, prefixes = run.args.all_exports_scope, run.args.all_exports_collision_strategy is not None
+    exports = () if scope is None else collect_exports_for_init(ctx.module, run.contexts, scope)
+    return name in names_bound(ctx, parser.imports) or any(
+        name == export or (prefixes and name.endswith(export)) for export, *_ in exports
+    )
+
+
+def _rename_replaced_duplicates(parser: CrossModuleHost, run: CrossModuleRun) -> None:
+    """Rename a duplicate, which users in other modules still name, as the reuse subclass that replaced it was renamed.
+
+    It keeps a name that its module binds again: those users work with what the name stands for now.
+    """
+    renames, _ = _stale_import_renames(parser.generation_store.renames)
+    for ctx in run.contexts if renames else ():
+        for model in ctx.models:
+            replaced = model.reused_reference and model.reused_reference.source
+            if (
+                isinstance(replaced, DataModel)
+                and (name := replaced.class_name)
+                in {rename.class_name for rename in renames.get(model_key_of(model.reference), ())}
+                and not _binds_name(parser, run, ctx, name)
+            ):
+                parser.generation_store.builder().rename_model(
+                    replaced, class_name=model.class_name, scheme="field-type"
+                )
+
+
 def import_renamed_types(parser: CrossModuleHost, run: CrossModuleRun) -> None:
     """Import a type by its new name where a module processed before the type's module imported the old one.
 
@@ -364,9 +423,11 @@ def import_renamed_types(parser: CrossModuleHost, run: CrossModuleRun) -> None:
     built their imports of it, and the ``parent`` strategy of root-model collapse gives an inner model the name
     and path of the root model it replaces. Every name the type had is recorded, as a module processed between two
     renames imported the name in between. The stale import is the one added under the type's path at that name.
+    A duplicate whose reuse subclass was renamed takes its new name first (``_rename_replaced_duplicates``).
     It releases the name it binds for the new one, found by name, as neither the import of a package ``__init__``
     nor a ``from .`` path leads back to the path it was added under.
     """
+    _rename_replaced_duplicates(parser, run)
     by_key, by_path = _stale_import_renames(parser.generation_store.renames)
     if not by_path:
         return
@@ -424,6 +485,55 @@ def import_enum_member_literal_classes(parser: CrossModuleHost, run: CrossModule
                     or reference.short_name
                 )
                 parser._graph_builder.name_enum_member_literal_class(data_type, enum_class)
+
+
+@runtime_checkable
+class CrashingUnionHost(Protocol):
+    """The field whose union members ``drop_crashing_constraints`` writes without constraints."""
+
+    def _without_crashing_constraints(self, kept: set[tuple[int, bool]]) -> Callable[[], DataType | None]:
+        """Return what gives the type to write in place of the field's, or None to leave the field."""
+
+
+class CrashingConstraintsHost(CrossModuleHost, FinishHost, Protocol):
+    """What ``drop_crashing_constraints`` reads and writes of the parser."""
+
+
+def drop_crashing_constraints(parser: CrashingConstraintsHost, run: CrossModuleRun) -> None:
+    """Write the union members that crash msgspec beside a fixed tuple without the constraints it crashes on.
+
+    Every union is read before one is written, the users before the aliases they name, which hold fewer types: an alias
+    that a union which does not crash names stays (``kept``). So does each type that holds one msgspec refuses (floats
+    that clash with ints only lose values) or an alias that names itself. A write drops one use of an alias at a time.
+    """
+    fields = [(ctx, model, field) for ctx in run.contexts for model in ctx.models for field in model.fields]
+    if not any(data_type.is_tuple for *_, field in fields for data_type in field.data_type.all_data_types):
+        return
+    refused: set[int] = set()
+    sites = []
+    for ctx, model, field in fields:
+        held = reach([field.data_type], lambda node: [*node.data_types, *(v for *_, v in _alias_links(node))], key=id)
+        structs, enums, kinds = _msgspec_field_refusals(parser, [*field.data_type.all_data_types])
+        named = [data_type.reference.source for data_type in held if data_type.reference]
+        mixed = any(isinstance(m, Enum) and _msgspec_enum_kinds(m) not in ({"str"}, {"int"}) for m in named)
+        names_itself = any(value is field.data_type for node in held for *_, value in _alias_links(node))
+        if mixed or names_itself or structs[0] or enums or kinds.keys() - {"number", "int"}:
+            refused.add(id(field.data_type))
+        if any(data_type.is_tuple for data_type in held) and isinstance(field, CrashingUnionHost):
+            sites.append((len(held), held, ctx, model, field, field._without_crashing_constraints))
+    kept: set[tuple[int, bool]] = set()
+    writes = []
+    for _, held, ctx, model, field, read in sorted(sites, key=itemgetter(0), reverse=True):
+        writes.append((held, ctx, model, field, read, read(kept)))
+    for held, ctx, model, field, read, write in reversed(writes):
+        written = write() if refused.isdisjoint(map(id, held)) else None
+        while written is not None:
+            parser._graph_builder.replace_field_type(field, written)
+            members = module_member_keys(parser, ctx.models, row="members")
+            target = ModuleImportTarget.of(parser.imports, ctx, run)
+            by = ImportProducer("drop-crashing-constraints", model)
+            import_references(parser, target, model, written.all_data_types, members=members, producer=by)
+            written = read(kept)()
 
 
 def _bases_beside_generic(
@@ -581,3 +691,8 @@ def apply_generic_base_class(parser: CrossModuleHost, run: CrossModuleRun) -> No
                 generic_base_class_import(module, first_root_module, base_class_ref.name, init=init),
                 _GENERIC_BASE_CLASS,
             )
+
+
+def join_base_rules(parser: CrossModuleHost, run: CrossModuleRun) -> None:
+    """Make each class check the schema validator rules its bases check, now that the bases are final."""
+    parser._join_base_rules([ctx.models for ctx in run.contexts])

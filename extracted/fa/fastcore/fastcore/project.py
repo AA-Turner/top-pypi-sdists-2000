@@ -11,7 +11,7 @@ __all__ = ['find_pyproject', 'is_uv_workspace', 'project_root', 'norm_mod', 'fin
 # %% #72f8a81a
 from .utils import *
 from .meta import delegates
-from .pyparse import parse_py, parse_py_file
+from .pyparse import PySource, parse_py, parse_py_file
 import ast, json, pprint
 
 # %% #3d062ad1
@@ -19,7 +19,7 @@ def find_pyproject(
     start:str|Path|None=None, # Starting directory or file (defaults to current working directory)
 )->Path:
     "Find the nearest `pyproject.toml` in `start` or its parent directories"
-    if d := find_file_parents('pyproject.toml', start): return (d/'pyproject.toml').resolve()
+    if path := find_file_parents('pyproject.toml', start, as_file=True): return path.resolve()
     raise FileNotFoundError(f"Could not find pyproject.toml (searched parents from {Path(start or '.').expanduser().resolve()})")
 
 def is_uv_workspace(data:dict)->bool:
@@ -33,7 +33,7 @@ def project_root(
     "Nearest non-workspace project `(root, data, pyproject_path)`, falling back to `(resolved_path, {}, None)`"
     try:
         pyproj = find_pyproject(path)
-        if not is_uv_workspace(data := pyproj.read_toml()): return pyproj.parent.resolve(), data, pyproj
+        if not is_uv_workspace(data := pyproj.read_toml()): return pyproj.parent, data, pyproj
     except FileNotFoundError: pass
     return Path(path or '.').expanduser().resolve(), {}, None
 
@@ -74,18 +74,24 @@ def find_pkg_path(
     raise FileNotFoundError(f'Could not find package directory under {root}')
 
 # %% #b9207abc
-def _insert_top(lines, stmt_lines, m):
-    "Insert `stmt_lines` after shebang, coding cookie, module docstring and future imports"
+def _prologue_end(lines, m):
     ins = 1 if lines and lines[0].startswith('#!') else 0
     for i in range(ins, min(ins + 2, len(lines))):
         if re.match(r'^#.*coding[:=]\s*[-\w.]+', lines[i]): ins = i + 1
-    if m:
-        if m.doc_node: ins = m.node.body[0].end_lineno
-        for node in m.node.body:
-            if isinstance(node, ast.ImportFrom) and node.module=='__future__': ins = node.end_lineno
-    tail = lines[ins:]
-    if tail and tail[0].strip(): tail = ['', *tail]
-    return [*lines[:ins], *stmt_lines, *tail]
+    if not m: return ins
+    for node in reversed(m.node.body):
+        if isinstance(node, ast.ImportFrom) and node.module=='__future__': return node.end_lineno
+    return m.doc_end_lineno or ins
+
+def _insert_stmt(code, stmt, m, top):
+    "Add a statement after the module prologue or at the end of the module."
+    src = m.src if m else PySource(code)
+    lines = [s.removesuffix('\n') for s in src.lines]
+    i = _prologue_end(lines, m) if top else len(lines)
+    if top and i<len(lines) and lines[i].strip(): stmt += '\n'
+    if not top and i and lines[-1].strip(): stmt = '\n' + stmt
+    lines.insert(i, stmt)
+    return '\n'.join(lines) + '\n'
 
 def _fmt_py_var(
     name:str, # Top-level variable name
@@ -131,13 +137,7 @@ def set_py_var(
     stmt = None if val is None else _fmt_py_var(name, val, **kwargs)
     if n: new = _replace_assignment(m, n, stmt)
     elif code is None: new = ((header.rstrip('\n') + '\n\n') if header else '') + stmt + '\n'
-    else:
-        lines = code.removesuffix('\n').split('\n') if code else []
-        if top: lines = _insert_top(lines, [stmt], m)
-        else:
-            if lines and lines[-1].strip(): lines.append('')
-            lines.append(stmt)
-        new = '\n'.join(lines) + '\n'
+    else: new = _insert_stmt(code, stmt, m, top)
     if new == code: return False
     if new is None: p.unlink()
     else: p.mk_write(new, encoding='utf-8')

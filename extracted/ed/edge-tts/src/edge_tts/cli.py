@@ -10,6 +10,7 @@ from tabulate import tabulate
 from . import Communicate, SubMaker, list_voices
 from .constants import DEFAULT_VOICE
 from .progress import ProgressBar
+from .text import remove_incompatible_characters
 from .version import __version__
 
 
@@ -66,9 +67,8 @@ def _should_show_progress(args: CLIArgs) -> bool:
     return sys.stderr.isatty()
 
 
-async def _run_tts(args: CLIArgs) -> None:
-    """Run TTS after parsing arguments from command line."""
-
+def _confirm_terminal_output(args: CLIArgs) -> bool:
+    """Ask before writing audio to a terminal. Return False if canceled."""
     try:
         if sys.stdin.isatty() and sys.stdout.isatty() and not args.write_media:
             print(
@@ -81,7 +81,12 @@ async def _run_tts(args: CLIArgs) -> None:
             input()
     except KeyboardInterrupt:
         print("\nOperation canceled.", file=sys.stderr)
-        return
+        return False
+    return True
+
+
+async def _run_tts(args: CLIArgs) -> None:
+    """Run TTS after parsing arguments from command line."""
 
     communicate = Communicate(
         args.text,
@@ -92,7 +97,13 @@ async def _run_tts(args: CLIArgs) -> None:
         proxy=args.proxy,
     )
     submaker = SubMaker()
-    progress = ProgressBar(args.text) if _should_show_progress(args) else None
+    # The bar looks for the spoken text in the source text, so give it the text
+    # the service is sent: control characters come back as spaces.
+    progress = (
+        ProgressBar(remove_incompatible_characters(args.text))
+        if _should_show_progress(args)
+        else None
+    )
     audio_file: Optional[BinaryIO] = None
     sub_file: Optional[TextIO] = None
     try:
@@ -115,7 +126,8 @@ async def _run_tts(args: CLIArgs) -> None:
                 if progress is not None:
                     progress.add_audio_bytes(len(chunk["data"]))
             elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
-                submaker.feed(chunk)
+                if sub_file is not None:
+                    submaker.feed(chunk)
                 if progress is not None:
                     progress.advance(chunk["text"])
                     progress.set_audio_timeline(
@@ -127,7 +139,13 @@ async def _run_tts(args: CLIArgs) -> None:
         if progress is not None:
             progress.finish()
 
-        if sub_file is not None:
+        if sub_file is not None and sub_file is sys.stderr:
+            # Encode as UTF-8 like --write-subtitles to a file, not in the
+            # locale encoding (which escapes most scripts on Windows).
+            sys.stderr.flush()
+            sys.stderr.buffer.write(submaker.get_srt().encode("utf-8"))
+            sys.stderr.flush()
+        elif sub_file is not None:
             sub_file.write(submaker.get_srt())
     finally:
         # No-op if the run already completed; this is for the paths where it
@@ -140,8 +158,8 @@ async def _run_tts(args: CLIArgs) -> None:
             sub_file.close()
 
 
-async def amain() -> None:
-    """Async main function"""
+def main() -> None:
+    """Parse the arguments and run the requested operation."""
     parser = argparse.ArgumentParser(
         description="Text-to-speech using Microsoft Edge's online TTS service."
     )
@@ -168,7 +186,7 @@ async def amain() -> None:
     )
     parser.add_argument(
         "--write-subtitles",
-        help="send subtitle output to provided file instead of stderr",
+        help="write subtitles to a file, or '-' for stderr",
     )
     parser.add_argument("--proxy", help="use a proxy for TTS and voice list.")
     parser.add_argument(
@@ -182,23 +200,26 @@ async def amain() -> None:
     args = parser.parse_args(namespace=CLIArgs())
 
     if args.list_voices:
-        await _print_voices(proxy=args.proxy)
-        sys.exit(0)
+        asyncio.run(_print_voices(proxy=args.proxy))
+        return
 
-    if args.file is not None:
-        if args.file in ("-", "/dev/stdin"):
-            args.text = sys.stdin.read()
-        else:
-            with open(args.file, encoding="utf-8") as file:
-                args.text = file.read()
+    # Read the text and ask for confirmation before starting the event loop.
+    # Since Python 3.11, asyncio.run() turns the first Ctrl+C into a
+    # cancellation, which has no effect while a blocking read is waiting.
+    try:
+        if args.file is not None:
+            if args.file in ("-", "/dev/stdin"):
+                # Decode as UTF-8 like --file, not in the locale encoding.
+                args.text = sys.stdin.buffer.read().decode("utf-8")
+            else:
+                with open(args.file, encoding="utf-8") as file:
+                    args.text = file.read()
+    except KeyboardInterrupt:
+        print("\nOperation canceled.", file=sys.stderr)
+        return
 
-    if args.text is not None:
-        await _run_tts(args)
-
-
-def main() -> None:
-    """Run the main function using asyncio."""
-    asyncio.run(amain())
+    if args.text is not None and _confirm_terminal_output(args):
+        asyncio.run(_run_tts(args))
 
 
 if __name__ == "__main__":

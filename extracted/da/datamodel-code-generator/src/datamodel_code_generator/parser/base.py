@@ -172,7 +172,13 @@ from datamodel_code_generator.model.output import (
     prepare_output_model_config,
 )
 from datamodel_code_generator.model.type_alias import TypeStatement
-from datamodel_code_generator.parser import _inheritance_check, _init_exports, _stdout_repair, _type_overrides
+from datamodel_code_generator.parser import (
+    _inheritance_check,
+    _init_exports,
+    _intersection,
+    _stdout_repair,
+    _type_overrides,
+)
 from datamodel_code_generator.parser._field_copies import (
     _copy_data_model_field,
     _copy_resolved_inherited_field,
@@ -478,6 +484,8 @@ class ParserRunContext:
     planned_names: tuple[tuple[str, tuple[str, str | None]], ...] = ()
     """The name and duplicate name of every reference that a naming plan gave in an earlier parse, by path."""
     """What an earlier attempt of the run found to fail as the output is imported, which this one lays out otherwise."""
+    header_may_bind_annotated: bool = False
+    """Whether the custom file header, which every module writes, may bind ``Annotated``."""
 
 
 _DEFAULT_PARSER_RUN_CONTEXT = ParserRunContext()
@@ -569,9 +577,9 @@ def _incomplete_at_module_end(models: Sequence[DataModel], positions: _ModelPosi
     A class reads, as Pydantic builds it, the names of its field types and bases, and through them the models they
     name. It stays incomplete when those names reach a model at a later position, which the module binds only after
     the class, or the class itself through the value of a ``type`` statement, which Pydantic evaluates from the
-    module's globals before the class name is bound. An earlier class the walk meets is complete or in the result
-    already: a complete one reaches no model after it, so the walk does not enter it. ``positions`` indexes
-    ``models``.
+    module's globals before the class name is bound, or by its alias (``DataModel.class_alias``). An earlier class the
+    walk meets is complete or in the result already: a complete one reaches no model after it, so the walk does not
+    enter it. ``positions`` indexes ``models``.
     """
     models_by_key = positions.keyed.models
     incomplete: set[ModelKey] = set()
@@ -583,7 +591,7 @@ def _incomplete_at_module_end(models: Sequence[DataModel], positions: _ModelPosi
         while pending:
             reference, through_type_statement = pending.pop()
             if (position := positions.rank(reference, view="model-key")) > index or (
-                position == index and through_type_statement
+                position == index and (through_type_statement or model.class_alias is not None)
             ):
                 incomplete.add(model_key_of(model.reference))
                 break
@@ -854,6 +862,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         final_name_keys: tuple[tuple[str, tuple[str, ...]], ...] = (),
         import_cycle_seeds: ImportCycleSeeds | None = None,
         planned_names: tuple[tuple[str, tuple[str, str | None]], ...] = (),
+        header_may_bind_annotated: bool = False,
     ) -> None:
         """Configure parser run state without exposing implementation attributes.
 
@@ -879,6 +888,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
             final_name_keys=final_name_keys,
             import_cycle_seeds=import_cycle_seeds or NO_IMPORT_CYCLE_SEEDS,
             planned_names=planned_names,
+            header_may_bind_annotated=header_may_bind_annotated,
         )
         self._run_context = None if context == _DEFAULT_PARSER_RUN_CONTEXT else context
         self.model_resolver.assigned_yielding_names = dict(yielding_names)
@@ -1271,6 +1281,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         self.use_missing_sentinel: bool = config.use_missing_sentinel
         self.deserialize_default_value_types: frozenset[DefaultValueType] = frozenset(config.deserialize_default_values)
         self._decimal_default_warning_count = 0
+        self._object_rules: list[tuple[Reference, list[tuple[SchemaLocation | None, dict[str, int]]]]] = []
         self._decimal_default_warning_examples: list[str] | None = None
         self.checks_literal_values = config.filter_literal_values or config.omit_redundant_constraints
         self.intersects_allof_keywords = config.intersect_allof_keywords
@@ -1414,6 +1425,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
             target_pydantic_version=config.target_pydantic_version,
             schema_validator_base_class_name=config.schema_validator_base_class_name,
             generate_schema_validators=config.generate_schema_validators,
+            schema_validator_check_instances=config.schema_validator_check_instances,
             pin_aliases_with_alias_generator=config.pin_aliases_with_alias_generator,
         )
 
@@ -2680,6 +2692,9 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
         """Reject invalid builtin inheritance; an existing topological order needs no DFS."""
         _inheritance_check.check_model_inheritance(self, contexts)
 
+    def _join_base_rules(self, modules: Sequence[Sequence[DataModel]]) -> None:
+        """Make each class of ``modules`` check the schema validator rules its bases check; other formats have none."""
+
     def _nested_model_default_factory_decision(
         self,
         modules: Sequence[Sequence[DataModel]],
@@ -3077,6 +3092,7 @@ class Parser(ABC, Generic[ParserConfigT, SchemaFeaturesT]):
                 PARSE_MEMO: self.generation_store._memo,  # noqa: SLF001
                 PARSE_CALLER: parse_caller(),
                 PATTERN_SEARCH: _pydantic_core_search if self.untrusted_input else None,
+                _intersection.KEEPS_RULE_PARTS: self.generate_schema_validators,
             }),
             yaml_number_reading(as_text=True) if self.read_yaml_1_1_numbers_as_text else contextlib.nullcontext(),
         ):

@@ -1,7 +1,11 @@
 """Text preprocessing: cleaning input and splitting it into request-sized chunks."""
 
+import re
 from collections.abc import Generator
 from typing import Union
+
+# Keep tab (9), LF (10) and CR (13), which are allowed by XML.
+_INCOMPATIBLE_CHARACTERS = dict.fromkeys((*range(9), 11, 12, *range(14, 32)), " ")
 
 
 def remove_incompatible_characters(string: Union[str, bytes]) -> str:
@@ -22,14 +26,7 @@ def remove_incompatible_characters(string: Union[str, bytes]) -> str:
     if not isinstance(string, str):
         raise TypeError("string must be str or bytes")
 
-    chars: list[str] = list(string)
-
-    for idx, char in enumerate(chars):
-        code: int = ord(char)
-        if (0 <= code <= 8) or (11 <= code <= 12) or (14 <= code <= 31):
-            chars[idx] = " "
-
-    return "".join(chars)
+    return string.translate(_INCOMPATIBLE_CHARACTERS)
 
 
 def _find_last_newline_or_space_within_limit(text: bytes, limit: int) -> int:
@@ -54,6 +51,33 @@ def _find_last_newline_or_space_within_limit(text: bytes, limit: int) -> int:
     if split_at < 0:
         split_at = text.rfind(b" ", 0, limit)
     return split_at
+
+
+# Chinese and Japanese don't put spaces between words, so long text may only be
+# splittable after punctuation. Ends of sentences are preferred over pauses
+# inside them; closing quotes and brackets stay with the text they close.
+_CJK_SPLIT_PATTERNS = tuple(
+    re.compile(f"(?:{marks})(?:」|』|”|’|）|】|》)*".encode())
+    for marks in ("。|！|？|…", "，|、|；|：")
+)
+
+
+def _find_last_cjk_punctuation(text: bytes) -> int:
+    """
+    Finds the index just after the last CJK punctuation mark in the text.
+
+    Args:
+        text (bytes): The UTF-8 encoded text to search within.
+
+    Returns:
+        int: The index after the last end of a sentence, else after the last
+             pause inside a sentence, or -1 if there is neither.
+    """
+    for pattern in _CJK_SPLIT_PATTERNS:
+        ends = [match.end() for match in pattern.finditer(text)]
+        if ends:
+            return ends[-1]
+    return -1
 
 
 def _find_safe_utf8_split_point(text_segment: bytes) -> int:
@@ -120,8 +144,8 @@ def split_text_by_byte_length(
     """
     Splits text into chunks, each not exceeding a maximum byte length.
 
-    This function prioritizes splitting at natural boundaries (newlines, spaces)
-    while ensuring that:
+    This function prioritizes splitting at natural boundaries (newlines, spaces,
+    then CJK punctuation) while ensuring that:
     1. No chunk exceeds `byte_length` bytes.
     2. Chunks do not end with an incomplete UTF-8 multi-byte character.
     3. Chunks do not split XML entities (like `&amp;`) in the middle.
@@ -149,18 +173,25 @@ def split_text_by_byte_length(
     if byte_length <= 0:
         raise ValueError("byte_length must be greater than 0")
 
-    while len(text) > byte_length:
+    # Slice only the current window. Copying the entire remaining text for
+    # each chunk makes splitting long documents quadratic.
+    start = 0
+    while len(text) - start > byte_length:
+        window = text[start : start + byte_length]
         # Find the initial split point based on whitespace or UTF-8 boundary
-        split_at = _find_last_newline_or_space_within_limit(text, byte_length)
+        split_at = _find_last_newline_or_space_within_limit(window, byte_length)
 
         if split_at < 0:
-            ## No newline or space found, so we need to find a safe UTF-8 split point
-            split_at = _find_safe_utf8_split_point(text[:byte_length])
+            split_at = _find_last_cjk_punctuation(window)
+
+        if split_at < 0:
+            ## Nothing better was found, so we need to find a safe UTF-8 split point
+            split_at = _find_safe_utf8_split_point(window)
 
         # Adjust the split point to avoid cutting in the middle of an xml entity, such as '&amp;'
-        split_at = _adjust_split_point_for_xml_entity(text, split_at)
+        split_at = _adjust_split_point_for_xml_entity(window, split_at)
 
-        if split_at < 0 or (split_at == 0 and not text[:1].isspace()):
+        if split_at < 0 or (split_at == 0 and not window[:1].isspace()):
             # This should not happen if byte_length is reasonable,
             # but guards against edge cases. Skipping a byte here would
             # silently drop part of a character or entity.
@@ -170,16 +201,15 @@ def split_text_by_byte_length(
             )
 
         # Yield the chunk
-        chunk = text[:split_at].strip()
+        chunk = window[:split_at].strip()
         if chunk:
             yield chunk
 
-        # Prepare for the next iteration
-        # If split_at is 0, the text starts with whitespace that strip() would
+        # If split_at is 0, the window starts with whitespace that strip() would
         # remove anyway, so advance by 1 to avoid an infinite loop
-        text = text[split_at if split_at > 0 else 1 :]
+        start += max(1, split_at)
 
     # Yield the remaining part
-    remaining_chunk = text.strip()
+    remaining_chunk = text[start:].strip()
     if remaining_chunk:
         yield remaining_chunk

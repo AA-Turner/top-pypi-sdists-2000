@@ -312,6 +312,19 @@ def json_values_equal(left: object, right: object) -> bool:
     return json_value_key(left) == json_value_key(right)
 
 
+def same_bool_kinds(left: object, right: object) -> bool:
+    """Return whether two schemas that Python takes as equal are equal in JSON: ``True`` is no ``1`` there.
+
+    Of two values Python equates, a bool and a number are the only ones JSON tells apart. ``json_values_equal`` itself
+    would take a value outside JSON, such as a date a YAML default holds, as equal to nothing, not even to itself.
+    """
+    if isinstance(left, dict) and isinstance(right, dict):
+        return all(same_bool_kinds(value, right[key]) for key, value in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return all(map(same_bool_kinds, left, right))
+    return isinstance(left, bool) is isinstance(right, bool)
+
+
 SCHEMA_MAP_KEYS: frozenset[str] = frozenset(schema_positions(shapes=("map",)))
 SCHEMA_VALUE_KEYS: frozenset[str] = frozenset(schema_positions(shapes=SCHEMA_VALUE_SHAPES))
 COMBINATOR_POSITIONS: Final = schema_positions("in-place", shapes=("sequence",))
@@ -327,6 +340,8 @@ NAMESPACE_DEFINITION_KEYS: Final = DEFINITION_KEYS[::-1]
 INSTANCE_DATA_KEYWORDS: Final = frozenset({"const", "default", "enum", "example", "examples"})
 """The keywords whose values are instance data, never subschemas, whatever JSON objects they hold."""
 REFERENCE_KEYWORDS: Final = ("$ref", "$dynamicRef", "$recursiveRef")
+EXTRAS_KEY: Final = "#-datamodel-code-generator-#-extras-#-special-#"
+"""The key of a dumped schema object that holds the keywords without a field of their own."""
 ANNOTATION_KEYWORDS: Final = frozenset({
     "$comment",
     "default",

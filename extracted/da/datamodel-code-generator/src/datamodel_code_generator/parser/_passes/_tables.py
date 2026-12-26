@@ -18,7 +18,7 @@ from typing_extensions import Protocol
 
 from datamodel_code_generator._naming_hint import collecting_class_names
 from datamodel_code_generator.enums import DefaultValueType, ReuseScope
-from datamodel_code_generator.model.base import DataModel, _refresh_custom_template_paths
+from datamodel_code_generator.model.base import DataModel, _read_by_msgspec, _refresh_custom_template_paths
 from datamodel_code_generator.parser import _type_overrides
 from datamodel_code_generator.parser._facts import Phase
 from datamodel_code_generator.parser._passes import (
@@ -180,6 +180,10 @@ def _writes_unique_sets_in_modules(parser: PipelineHost, _: object) -> bool:
     return parser.use_unique_items_as_set and not parser.use_unique_items_as_set_by_value
 
 
+def _tags_structs(parser: PipelineHost, _: object) -> bool:
+    return parser._tag_capabilities.struct_tags
+
+
 def _refresh_field_config(models: Iterable[DataModel]) -> None:
     for model in models:
         model.refresh_field_config()
@@ -307,7 +311,9 @@ MODULE_BODY: tuple[StepLike[PipelineHost, _ModuleState[Any]], ...] = (
     PassSpec("remove_overridden_models", late(modules.remove_overridden_models)),
     PassSpec(
         "apply_field_type_overrides",
-        lambda self, s: modules.apply_field_type_overrides(self, s.model_list),
+        lambda self, s: modules.apply_field_type_overrides(
+            self, s.model_list, extra_items=self.config.use_written_types_in_extra_items
+        ),
         when=lambda self, _: bool(self.type_overrides),
     ),
     PassSpec("type_dict_keys_by_root_types", late(modules.type_dict_keys_by_root_types)),
@@ -373,6 +379,18 @@ FINALIZE_SEGMENTS: tuple[StepLike[PipelineHost, _FinalizeState[Any]], ...] = (
             ),
             PassSpec("finalize_type_alias_users", late(backend_config.finalize_type_alias_users)),
             PassSpec(
+                "write_quoted_aliases_after_their_models",
+                late(type_aliases.write_quoted_aliases_after_their_models),
+                when=lambda self, state: (
+                    _read_by_msgspec(self.data_model_type) and state.config.use_deferred_annotations
+                ),
+            ),
+            PassSpec(
+                "quote_root_types_beside_type_aliases",
+                late(type_aliases.quote_root_types_beside_type_aliases),
+                when=lambda self, _: self.generate_schema_validators,
+            ),
+            PassSpec(
                 "decide_nested_model_default_factories",
                 late(defaults.decide_nested_model_default_factories),
                 when=lambda self, _: self.use_default_factory_for_optional_nested_models,
@@ -436,6 +454,11 @@ FINALIZE_SEGMENTS: tuple[StepLike[PipelineHost, _FinalizeState[Any]], ...] = (
                 late(imports.alias_builtin_shadowing_module_imports),
             ),
             PassSpec(
+                "write_collapsed_extra_items",
+                lambda self, s: imports.write_collapsed_extra_items(self.generation_store.builder(), self, s),
+                when=lambda self, _: self.config.use_written_types_in_extra_items,
+            ),
+            PassSpec(
                 "alias_builtins_hidden_by_submodules",
                 late(imports.alias_builtins_hidden_by_submodules),
                 when=lambda _, state: state.with_import,
@@ -446,6 +469,14 @@ FINALIZE_SEGMENTS: tuple[StepLike[PipelineHost, _FinalizeState[Any]], ...] = (
                 "import_models_of_hidden_submodules",
                 late(imports.import_models_of_hidden_submodules),
                 when=lambda _, state: state.with_import,
+            ),
+            PassSpec(
+                "alias_classes_named_like_builtins",
+                late(imports.alias_classes_named_like_builtins),
+                when=lambda self, _: (
+                    self.config.alias_classes_named_like_builtins
+                    and not self.data_model_type.SUPPORTS_TYPED_DICT_TOTAL_FALSE
+                ),
             ),
             PassSpec(
                 "name_final_classes_of_additional_properties",
@@ -565,11 +596,7 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                 lambda self, run: plans.flatten_conflicting_base_layouts(self, run.module_models),
                 when=lambda self, _: self._tag_capabilities.flattens_layouts,
             ),
-            PassSpec(
-                "unconstrain_union_members",
-                late(plans.unconstrain_union_members_in_modules),
-                when=lambda self, _: self._tag_capabilities.struct_tags,
-            ),
+            PassSpec("unconstrain_union_members", late(plans.unconstrain_union_members_in_modules), when=_tags_structs),
             PassSpec(
                 "set_circular_root_model_paths",
                 lambda self, run: plans.set_circular_root_model_paths(
@@ -654,11 +681,7 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
         Phase.CROSS_MODULE,
         _as_finish_run,
         (
-            PassSpec(
-                "tag_fields_of_tagged_bases",
-                cross_module.tag_fields_of_tagged_bases,
-                when=lambda self, _: self._tag_capabilities.struct_tags,
-            ),
+            PassSpec("tag_fields_of_tagged_bases", cross_module.tag_fields_of_tagged_bases, when=_tags_structs),
             PassSpec(
                 "flatten_conflicting_final_layouts",
                 cross_module.flatten_conflicting_final_layouts,
@@ -701,6 +724,11 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                 late(cross_module.apply_generic_base_class),
                 when=lambda self, _: self.use_generic_base_class and bool(self.generic_base_class_config),
             ),
+            PassSpec(
+                "join_base_rules",
+                late(cross_module.join_base_rules),
+                when=lambda self, _: self.generate_schema_validators,
+            ),
         ),
         enters_phase=False,
     ),
@@ -708,7 +736,10 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
         "decide",
         Phase.DECIDE,
         _as_finish_run,
-        (DecisionPhase("decision_passes", lambda runner, self, run: decide.decide(self, runner, run)),),
+        (
+            DecisionPhase("decision_passes", lambda runner, self, run: decide.decide(self, runner, run)),
+            PassSpec("drop_crashing_constraints", late(cross_module.drop_crashing_constraints), when=_tags_structs),
+        ),
     ),
     Segment(
         "render_preparation",
@@ -748,7 +779,7 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                 lambda self, run: constructor_order.fix_tag_opt_out_field_ordering(
                     self, self._tag_plan.opted_out, run.contexts
                 ),
-                when=lambda self, _: self._tag_capabilities.struct_tags,
+                when=_tags_structs,
             ),
             HookCall(
                 "finalize_modules",
@@ -803,6 +834,7 @@ PIPELINE: tuple[StepLike[PipelineHost, _PipelineRun[Any, Any, Any]], ...] = (
                 "warn_about_dropped_constraints",
                 lambda self, run: imports.warn_about_dropped_constraints(self, run.contexts),
             ),
+            PassSpec("warn_about_unread_object_rules", lambda self, _: imports.warn_about_unread_object_rules(self)),
             PassSpec(
                 "warn_about_decimal_defaults",
                 lambda self, _: imports.warn_about_decimal_defaults(self),

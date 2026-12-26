@@ -19307,6 +19307,36 @@ def test_main_jsonschema_type_alias_type_executes_forward_references(
     )
 
 
+@pytest.mark.parametrize("input_file", ["aliases_with_count", "titled_arrays"])
+def test_main_jsonschema_msgspec_recursive_alias_with_count(output_file: Path, input_file: str) -> None:
+    """Write the aliases with a ``Meta`` (a count, a title) that unions name on their way back to the alias (#8427).
+
+    msgspec decodes no such alias, with or without the ``Meta``, which it warns about; the module imports.
+    """
+    with pytest.warns(UserWarning, match=r"msgspec cannot decode the type alias(es)? \w+"):
+        _run_jsonschema(
+            output_file,
+            f"msgspec_recursive_{input_file}.json",
+            "--output-model-type",
+            "msgspec.Struct",
+            *_BUILTIN_NO_TS,
+            force_exec_validation=True,
+        )
+
+
+def test_main_jsonschema_msgspec_recursive_alias_with_count_in_modules(output_dir: Path) -> None:
+    """Write the aliases of two modules that name each other, each with a count, in the module both share (#8427)."""
+    with pytest.warns(UserWarning, match=r"msgspec cannot decode the type aliases \w+"):
+        _run_jsonschema(
+            output_dir,
+            "msgspec_recursive_aliases_with_count_modules",
+            "--output-model-type",
+            "msgspec.Struct",
+            *_BUILTIN_NO_TS,
+            force_exec_validation=True,
+        )
+
+
 def test_main_jsonschema_type_alias_type_recursive_exports(output_dir: Path) -> None:
     _run_jsonschema(
         output_dir,
@@ -20136,6 +20166,88 @@ def test_main_jsonschema_reuse_scope_tree_shared_module_name(extra_args: list[st
     )
 
 
+_RENAME_TYPE = ["--field-type-collision-strategy", "rename-type"]
+_COLLAPSE_TO_PARENT = ["--collapse-root-models", "--collapse-root-models-name-strategy", "parent"]
+
+
+@pytest.mark.parametrize(
+    ("input_file", "extra_args", "decoded"),
+    [
+        pytest.param(
+            "renamed.json",
+            [*_PYDANTIC_V2, *_RENAME_TYPE],
+            [
+                (module, name, ['{"code": "a1"}', '{"code": "a12345"}'])
+                for module, name in (("admin", "Audit"), ("web", "Cart"))
+            ],
+            id="renamed",
+        ),
+        pytest.param(
+            "collapsed_parent_name.json",
+            [*_PYDANTIC_V2, *_COLLAPSE_TO_PARENT],
+            [
+                ("web", "Cart", ['{"ship_to": {"street": "Main"}}']),
+                ("shop", "Customer", ['{"home": {"street": "Main"}}']),
+            ],
+            id="collapsed-parent-name",
+        ),
+        pytest.param(
+            "collapsed_parent_name.json",
+            ["--output-model-type", "dataclasses.dataclass", *_COLLAPSE_TO_PARENT],
+            [("web", "Cart", ['{"ship_to": {"street": "Main"}}'])],
+            id="collapsed-parent-name-dataclass",
+        ),
+        pytest.param(
+            "name_bound_again.json",
+            [*_PYDANTIC_V2, *_RENAME_TYPE, *_COLLAPSE_TO_PARENT],
+            [("web", "Cart", ['{"ship_to": {"street": "Main"}}'])],
+            id="name-bound-again",
+        ),
+        pytest.param(
+            "name_exported_by_package.json",
+            [*_PYDANTIC_V2, *_COLLAPSE_TO_PARENT, "--all-exports-scope", "children"],
+            [("web", "Cart", ['{"ship_to": {"zip": "1010"}}'])],
+            id="name-exported",
+        ),
+        pytest.param(
+            "name_exported_with_prefix.json",
+            [
+                *_PYDANTIC_V2,
+                *_COLLAPSE_TO_PARENT,
+                "--all-exports-scope",
+                "recursive",
+                "--all-exports-collision-strategy",
+                "minimal-prefix",
+            ],
+            [("web", "Cart", ['{"ship_to": {"zip": "1010"}}'])],
+            id="name-exported-with-prefix",
+        ),
+        pytest.param(
+            "name_exported_from_dotted_file",
+            [*_PYDANTIC_V2, *_COLLAPSE_TO_PARENT, "--all-exports-scope", "children", "--treat-dot-as-module"],
+            [("web", "Cart", ['{"ship_to": {"zip": "1010"}}'])],
+            id="name-exported-from-dotted-file",
+        ),
+    ],
+)
+def test_main_jsonschema_reuse_model_other_module_users(
+    input_file: str,
+    extra_args: list[str],
+    decoded: list[tuple[str, str, list[str]]],
+    output_dir: Path,
+) -> None:
+    """Name a class that reuse made of a duplicate by its final name in the other modules that use it (#8382, #8417).
+
+    ``Coupon`` hides ``shop.Code``, which takes a new name after ``web`` and before ``admin`` named it, and
+    ``shop.Address`` takes the name ``Home`` of its alias. A package that works stays as it is: ``web`` names the
+    ``Address`` that ``Billing`` took, or the class of ``shop.local`` that ``shop`` exports by the name.
+    """
+    _run_jsonschema(
+        output_dir, f"reuse_model_other_module_users/{input_file}", "--reuse-model", *extra_args, *_BUILTIN_NO_TS
+    )
+    assert_output(_decoded_package_verdicts(output_dir, extra_args[1], decoded), name="payloads")
+
+
 @pytest.mark.parametrize(
     "extra_args",
     [
@@ -20225,6 +20337,36 @@ def test_main_jsonschema_collapse_reuse_models_cross_module_users(extra_args: li
         runtime_validation_model_name="Holder",
         runtime_validation_data={"entry": {"name": "one"}, "local": {"name": "two"}},
     )
+
+
+@pytest.mark.parametrize(
+    "output_model_type",
+    [
+        "pydantic_v2.BaseModel",
+        "pydantic_v2.dataclass",
+        "dataclasses.dataclass",
+        "msgspec.Struct",
+        pytest.param("typing.TypedDict", marks=needs("typed-dict-validation")),
+    ],
+)
+def test_main_jsonschema_reused_model_moved_into_internal(output_dir: Path, output_model_type: str) -> None:
+    """Quote in an alias a reused model that an import cycle moves behind it into ``_internal.py`` (#8404).
+
+    ``Labels`` read the class ``Label`` before its definition, so no module of the package could be imported. The
+    quotes went by the module a model was parsed for, and ``Labels`` and ``Label`` come from two.
+    """
+    _run_jsonschema(
+        output_dir,
+        "reused_model_moved_into_internal.json",
+        "--output-model-type",
+        output_model_type,
+        "--use-type-alias",
+        "--reuse-model",
+        *_BUILTIN_NO_TS,
+        force_exec_validation=True,
+    )
+    decoded = [("blog", "Post", ['{"labels": [{"name": "a"}]}', '{"labels": [{"name": 1}]}'])]
+    assert_output(_decoded_package_verdicts(output_dir, output_model_type, decoded), name="payloads")
 
 
 def test_main_jsonschema_reuse_scope_tree_enum(output_dir: Path) -> None:
@@ -25613,7 +25755,12 @@ def test_x_python_type_object_class_holders_written(
     ``Many`` fails at import.
     The modules of the Pydantic outputs that import accept a valid payload and reject an invalid one.
     """
-    run_main_case(output_file, _CLASS_HOLDERS / schema, None, extra_args)
+    with (
+        pytest.warns(UserWarning, match=r"^msgspec\.Meta does not take max_length on Logger; Holder\.b ")
+        if schema == "ref_max_properties.json" and "msgspec.Struct" in extra_args
+        else nullcontext()
+    ):
+        run_main_case(output_file, _CLASS_HOLDERS / schema, None, extra_args)
     if payloads is not None:
         valid, invalid = payloads
         with _generated_model(output_file, "_generated_x_python_type_object_class_holders_written", "Holder") as holder:
@@ -26381,12 +26528,50 @@ counting the items the contains schema accepts, read as JSON Schema reads it,
 where that schema, its subschemas and the schemas it references hold only type,
 const, enum, pattern, minLength, maxLength, minimum, maximum, exclusiveMinimum,
 exclusiveMaximum, multipleOf, required, properties, additionalProperties,
-minProperties, maxProperties, allOf and a `$ref` within the same document
-besides metadata; a contains with any other keyword (such as `anyOf`, `oneOf`,
-`not`, `patternProperties` or `format`) gets no count check, nor does one that
-reads property names under `--allow-population-by-field-name`. An item that is
-not a JSON value, such as a model instance, may match, so it never gets an array
-rejected.
+minProperties, maxProperties, allOf, anyOf, oneOf, not and a `$ref` within the
+same document besides metadata; an item counts once, however many members of an
+anyOf it matches. A contains with any other keyword (such as `patternProperties`
+or `format`) or a multipleOf that is not an integer gets no count check, nor
+does one that reads property names under `--allow-population-by-field-name`. One
+with anyOf, oneOf or not gets none with `--no-alias`,
+`--use-serialization-alias`, `--external-ref-mapping` or a custom schema runtime
+validation helper template, nor in a tuple (`prefixItems`), in a definition
+written as a type alias or in one that stays a root model under
+`--collapse-root-models`, nor, in OpenAPI 3.1 without
+`--read-schema-version-per-document`, with keywords beside a `$ref`. An item
+that is not a JSON value, such as a model instance, may match, so it never gets
+an array rejected.
+The schemas that the then and else branches of an object model give to its
+properties are checked, beyond the bounds above, where the if, the branch and
+the schemas they reference hold only what a contains may hold. Each
+if/then/else is checked against the whole input, so its error stands at the
+model, not at the property, and JSON types are strict there: "7" is no integer.
+A null counts as a property that may be unset, since a dump writes None for one,
+and a value that is not a JSON value may match. An input that gives an aliased
+property of the model itself by its field name is not checked. The values inside
+a property are read by the names of the schema, so one with field names, as in a
+dump without `by_alias`, can be refused. A dump also holds the defaults of the
+unset fields and lacks a property that only a branch declares, where the model
+drops it: it is refused where the branch refuses such a default or requires such
+a property. The branches are not checked with `--no-alias`, `--alias-generator`,
+`--use-serialization-alias`, a list of aliases for a name,
+`--external-ref-mapping`, `--type-overrides`,
+`--read-only-write-only-model-type` or a custom schema runtime validation helper
+template, nor, in OpenAPI 3.1 without `--read-schema-version-per-document`, with
+keywords beside a `$ref`. With `--allow-population-by-field-name` those that
+read names inside a property, or a name that the class spells otherwise, are not
+checked.
+A warning names the rules of the schema that no generated validator checks, or
+checks only in part, such as a `dependentRequired` or a `then` branch with
+`items`, with the first places of each. It names a contains with anyOf, oneOf
+or not in a definition too, which the class of the definition checks but a
+property can take without that class. The warning does not find every such rule.
+For example, it leaves out a then or else that a class checks where a value is
+typed without that class, such as the values of a map that can also be null, or
+the mapping that a `$ref` with other keywords beside it can become. It also
+leaves out that only one branch of a `oneOf` typed as a union matches, the
+`propertyNames` of a map, and value and type keywords in allOf
+members and unions.
 This feature is experimental and may change as JSON Schema coverage is expanded.
 
 With standard models and templates, required names absent from generated fields
@@ -39353,15 +39538,22 @@ def test_main_jsonschema_x_python_type_every_object(
     ``defaults_or_none``, ``annotated_defaults``). For Pydantic the payload lines tell which value each shape refuses.
     """
     name = "x_python_type_every_object"
-    _run_jsonschema(
-        output_file,
-        JSON_SCHEMA_DATA_PATH / f"{name}.json",
-        "--output-model-type",
-        output_model_type,
-        *extra_args,
-        *_BUILTIN,
-        force_exec_validation=True,
-    )
+    with (
+        pytest.warns(
+            UserWarning, match=r"^msgspec\.Meta does not take m.+_length on .*(OrderedDict|defaultdict|Counter)\["
+        )
+        if output_model_type == "msgspec.Struct"
+        else nullcontext()
+    ):
+        _run_jsonschema(
+            output_file,
+            JSON_SCHEMA_DATA_PATH / f"{name}.json",
+            "--output-model-type",
+            output_model_type,
+            *extra_args,
+            *_BUILTIN,
+            force_exec_validation=True,
+        )
     if output_model_type != "pydantic_v2.BaseModel":
         return
     lines = []

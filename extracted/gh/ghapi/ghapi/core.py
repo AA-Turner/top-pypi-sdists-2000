@@ -194,6 +194,7 @@ def gh2date(dtstr:str)->datetime:
 class GhRows(L):
     "Result rows whose bare display is one actionable line each"
     def __repr__(self): return '\n'.join(map(repr, self))
+    def _repr_pretty_(self, p, cycle): p.text('...' if cycle else repr(self))
 
 # %% #16068542
 img_md_pat = re.compile(r'!\[(?P<alt>.*?)\]\((?P<url>[^\s]+)\)')
@@ -528,11 +529,13 @@ def _age(s):
         if secs >= n: return f'{int(secs//n)}{u}'
     return f'{int(secs//60)}m'
 
+def _closed_state(row):
+    if row.get('merged_at'): return 'merged'
+    if row.get('state')=='closed': return 'closed'
+
 def _pr_mark(r):
-    if r.get('merged_at'): return 'merged '
-    if r.state == 'closed': return 'closed '
-    if r.get('draft'): return 'draft '
-    return ''
+    if state := _closed_state(r): return f'{state} '
+    return 'draft ' if r.get('draft') else ''
 
 class PullRow(AttrDict):
     "One pull request as an actionable line"
@@ -578,22 +581,17 @@ def _parse_tmpl(name, txt):
     secs = [_parse_section(b) for b in d.get('body', []) if b['type']!='markdown']
     return dict2obj(dict(name=name, title=d.get('name'), description=d.get('description'), sections=secs))
 
-async def _load_tmpl(api, f, **kw):
-    txt = (await api.get_content(f.path, **kw)).decode()
-    return _parse_tmpl(f.name, txt)
-
 @patch
 @_with_repo
 async def issue_template(self:GhApi):
     "Parsed issue templates for the repo (or the owner's `.github` repo as fallback); pass one to `issue_body`"
-    for repo,path in ((None,'.github/ISSUE_TEMPLATE'), ('.github','ISSUE_TEMPLATE'), ('.github','.github/ISSUE_TEMPLATE')):
-        kw = dict(repo=repo) if repo else {}
-        try: fs = await self.repos.get_content(path=path, **kw)
+    for repo,path in ((UNSET,'.github/ISSUE_TEMPLATE'), ('.github','ISSUE_TEMPLATE'), ('.github','.github/ISSUE_TEMPLATE')):
+        try: fs = await self.repos.get_content(path=path, repo=repo)
         except APIError as e:
             if e.status_code != 404: raise
             continue
-        return L([await _load_tmpl(self, f, **kw) for f in fs
-            if f.name.endswith(('.md','.yml','.yaml')) and f.name != 'config.yml'])
+        forms = (f for f in fs if f.name != 'config.yml' and f.name.endswith(('.md','.yml','.yaml')))
+        return L([_parse_tmpl(f.name, (await self.get_content(f.path, repo=repo)).decode()) for f in forms])
     return L()
 
 # %% #173fc534

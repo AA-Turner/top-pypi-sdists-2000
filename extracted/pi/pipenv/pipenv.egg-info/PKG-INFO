@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pipenv
-Version: 2026.17.3
+Version: 2026.17.4
 Summary: Python Development Workflow for Humans.
 Author-email: Pipenv maintainer team <matteius@gmail.com>
 License: MIT License (MIT)
@@ -28,10 +28,9 @@ Provides-Extra: completion
 Requires-Dist: argcomplete>=3.1; extra == "completion"
 Provides-Extra: dev
 Requires-Dist: beautifulsoup4; extra == "dev"
-Requires-Dist: black==26.10.1; extra == "dev"
-Requires-Dist: flake8<4,>=3.3; extra == "dev"
 Requires-Dist: invoke; extra == "dev"
 Requires-Dist: parver; extra == "dev"
+Requires-Dist: ruff==0.17.8; extra == "dev"
 Requires-Dist: sphinx; extra == "dev"
 Requires-Dist: towncrier; extra == "dev"
 Provides-Extra: safety

@@ -102,6 +102,14 @@ COVERAGE_RUNS = (
         "--rename-submodules-hidden-by-classes"
     ),
     (
+        "--input tests/data/jsonschema/alias_classes_named_like_builtins.json --input-file-type jsonschema "
+        "--alias-classes-named-like-builtins"
+    ),
+    (
+        "--input tests/data/jsonschema/written_types_in_extra_items.json --input-file-type jsonschema "
+        "--output-model-type typing.TypedDict --collapse-root-models --use-written-types-in-extra-items"
+    ),
+    (
         "--input tests/data/openapi/ref_sibling_cycle_maps.yaml --input-file-type openapi "
         "--output-model-type typing.TypedDict"
     ),

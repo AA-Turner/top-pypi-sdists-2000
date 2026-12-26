@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-paramiko
-Version: 5.1.0.20261125
+Version: 5.1.0.20261226
 Summary: Typing stubs for paramiko
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -32,10 +32,10 @@ for more details. The source for this package can be found in the
 directory.
 
 This package was tested with the following type checkers:
-* [mypy](https://www.mypy-lang.org/) 2.4.1
-* [pyrefly](https://pyrefly.org/) 1.4.1
+* [mypy](https://www.mypy-lang.org/) 2.5.0
+* [pyrefly](https://pyrefly.org/) 1.5.3
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 0.0.104
+* [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`bd8bc72911c6c1dcabd2b61a949371fab09e8010`](https://github.com/python/typeshed/commit/bd8bc72911c6c1dcabd2b61a949371fab09e8010).
+[`410ff36bcfb977d6ed4c40e67727a8271977acf8`](https://github.com/python/typeshed/commit/410ff36bcfb977d6ed4c40e67727a8271977acf8).

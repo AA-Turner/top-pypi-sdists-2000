@@ -7,6 +7,7 @@ import inspect
 import json
 import math
 import os
+import re
 import stat
 import threading
 import types
@@ -919,6 +920,7 @@ _FASTAPI_FORM_LIMITS_KEY = "form_limits"
 _FASTAPI_FRONTEND_PATH_KEY = "frontend_path"
 _FASTAPI_FRONTEND_SPECIFICITY_KEY = "frontend_specificity"
 _FASTAPI_INCLUDED_ROUTER_KEY = "included_router"
+_FASTAPI_INCLUDED_MATCH_KEY = "included_match"
 _effective_route_context_var: ContextVar[Any | None] = ContextVar(
     "fastapi_effective_route_context", default=None
 )
@@ -1051,11 +1053,15 @@ class _APIRouteLike(Protocol):
     is_json_stream: bool
 
 
+_CompiledPath = tuple[re.Pattern[str], str, dict[str, Any]]
+
+
 def _populate_api_route_state(
     route: _APIRouteLike,
     path: str,
     endpoint: Callable[..., Any],
     *,
+    compiled_path: _CompiledPath | None = None,
     response_model: Any = Default(None),
     status_code: int | None = None,
     tags: list[str | Enum] | None = None,
@@ -1111,7 +1117,9 @@ def _populate_api_route_state(
     route.tags = tags or []
     route.responses = responses or {}
     route.name = get_name(endpoint) if name is None else name
-    route.path_regex, route.path_format, route.param_convertors = compile_path(path)
+    route.path_regex, route.path_format, route.param_convertors = (
+        compiled_path or compile_path(path)
+    )
     if methods is None:
         methods = ["GET"]
     route.methods = {method.upper() for method in methods}
@@ -1488,6 +1496,11 @@ class _RouterIncludeContext:
     def path_for(self, route: _RouteWithPath) -> str:
         return self.prefix + route.path
 
+    def compile_path_for(self, route: APIRoute) -> _CompiledPath:
+        if self.prefix:
+            return compile_path(self.path_for(route))
+        return route.path_regex, route.path_format, route.param_convertors.copy()
+
 
 @dataclass
 class _EffectiveRouteContext:
@@ -1549,6 +1562,7 @@ class _EffectiveRouteContext:
         *,
         original_route: APIRoute,
         include_context: _RouterIncludeContext,
+        compiled_path: _CompiledPath | None = None,
     ) -> "_EffectiveRouteContext":
         route = cast(_APIRouteLike, original_route)
         context = cls(original_route=original_route)
@@ -1556,6 +1570,7 @@ class _EffectiveRouteContext:
             cast(_APIRouteLike, context),
             include_context.path_for(original_route),
             route.endpoint,
+            compiled_path=compiled_path,
             response_model=route.response_model,
             status_code=route.status_code,
             tags=[*include_context.tags, *route.tags],
@@ -1648,16 +1663,7 @@ class _EffectiveRouteContext:
         match = self.path_regex.match(route_path)
         if not match:
             return Match.NONE, {}
-        matched_params = match.groupdict()
-        for key, value in matched_params.items():
-            matched_params[key] = self.param_convertors[key].convert(value)
-        path_params = dict(scope.get("path_params", {}))
-        path_params.update(matched_params)
-        child_scope = {"endpoint": self.endpoint, "path_params": path_params}
-        methods = self.methods
-        if methods and scope["method"] not in methods:
-            return Match.PARTIAL, child_scope
-        return Match.FULL, child_scope
+        return _match_api_route(self, scope, match)
 
     def url_path_for(self, name: str, /, **path_params: Any) -> Any:
         if not isinstance(self.original_route, APIRoute):
@@ -1673,6 +1679,21 @@ class _EffectiveRouteContext:
         )
         assert not remaining_params
         return URLPath(path=path, protocol="http")
+
+
+def _match_api_route(
+    route: APIRoute | _EffectiveRouteContext, scope: Scope, path_match: re.Match[str]
+) -> tuple[Match, Scope]:
+    matched_params = path_match.groupdict()
+    for key, value in matched_params.items():
+        matched_params[key] = route.param_convertors[key].convert(value)
+    path_params = dict(scope.get("path_params", {}))
+    path_params.update(matched_params)
+    child_scope = {"endpoint": route.endpoint, "path_params": path_params}
+    methods = route.methods
+    if methods and scope["method"] not in methods:
+        return Match.PARTIAL, child_scope
+    return Match.FULL, child_scope
 
 
 @dataclass(frozen=True)
@@ -1718,14 +1739,36 @@ class RouteContext:
         return getattr(self._effective_route, name)
 
 
+_IncludedMatch = tuple[Match, Scope, BaseRoute | None, _EffectiveRouteContext | None]
+
+
+def _pop_included_match(scope: Scope) -> _IncludedMatch | None:
+    result: _IncludedMatch | None = scope.get(_FASTAPI_SCOPE_KEY, {}).pop(
+        _FASTAPI_INCLUDED_MATCH_KEY, None
+    )
+    return result
+
+
+@dataclass(slots=True)
+class _APIRouteCandidate:
+    original_route: APIRoute
+    compiled_path: _CompiledPath
+    context: _EffectiveRouteContext | None = field(
+        default=None, repr=False, compare=False
+    )
+
+
 @dataclass
 class _IncludedRouter(BaseRoute):
     original_router: "APIRouter"
     include_context: _RouterIncludeContext
+    _prefix_cache: tuple[int, int, str | re.Pattern[str]] | None = field(
+        default=None, repr=False, compare=False
+    )
     _effective_routes_lock: Any = field(
         default_factory=threading.Lock, repr=False, compare=False
     )
-    _effective_candidates: list["_EffectiveRouteContext | _IncludedRouter"] = field(
+    _effective_candidates: list["_RouteCandidate"] = field(
         default_factory=list, repr=False, compare=False
     )
     _effective_candidates_version: int | None = field(
@@ -1738,7 +1781,7 @@ class _IncludedRouter(BaseRoute):
         default=None, repr=False, compare=False
     )
 
-    def effective_candidates(self) -> list["_EffectiveRouteContext | _IncludedRouter"]:
+    def effective_candidates(self) -> list["_RouteCandidate"]:
         routes_version = self.original_router._get_routes_version()
         if routes_version == self._effective_candidates_version:
             return self._effective_candidates
@@ -1746,8 +1789,16 @@ class _IncludedRouter(BaseRoute):
             routes_version = self.original_router._get_routes_version()
             if routes_version == self._effective_candidates_version:
                 return self._effective_candidates
-            effective_candidates: list[_EffectiveRouteContext | _IncludedRouter] = []
+            effective_candidates: list[_RouteCandidate] = []
             for route in self.original_router.routes:
+                if type(route) is APIRoute:
+                    # Defer dependency and handler construction until the path matches.
+                    effective_candidates.append(
+                        _APIRouteCandidate(
+                            route, self.include_context.compile_path_for(route)
+                        )
+                    )
+                    continue
                 if isinstance(route, _IncludedRouter):
                     child_context = self.include_context.combine(route.include_context)
                     child_branch = _IncludedRouter(
@@ -1762,6 +1813,19 @@ class _IncludedRouter(BaseRoute):
             self._effective_candidates = effective_candidates
             self._effective_candidates_version = routes_version
             return effective_candidates
+
+    def _get_api_route_context(
+        self, candidate: _APIRouteCandidate
+    ) -> _EffectiveRouteContext:
+        if candidate.context is None:
+            with self._effective_routes_lock:
+                if candidate.context is None:
+                    candidate.context = _EffectiveRouteContext.from_api_route(
+                        original_route=candidate.original_route,
+                        include_context=self.include_context,
+                        compiled_path=candidate.compiled_path,
+                    )
+        return candidate.context
 
     def effective_low_priority_routes(self) -> list["_EffectiveRouteContext"]:
         routes_version = self.original_router._get_routes_version()
@@ -1870,14 +1934,49 @@ class _IncludedRouter(BaseRoute):
             )
         return None
 
-    def _match(
-        self, scope: Scope
-    ) -> tuple[Match, Scope, BaseRoute | None, _EffectiveRouteContext | None]:
+    def _matches_prefix(self, path: str) -> bool:
+        router = self.original_router
+        # Starlette's mount() and host() can also append routes directly.
+        version, count = router._routes_version, len(router.routes)
+        cached = self._prefix_cache
+        if cached is None or cached[0] != version or cached[1] != count:
+            prefix = self.include_context.prefix + _common_route_prefix(router.routes)
+            cached = version, count, prefix
+            self._prefix_cache = cached
+        matcher = cached[2]
+        if isinstance(matcher, str):
+            # Only compile a dynamic prefix once its literal part matches.
+            literal, separator, _ = matcher.partition("{")
+            if not path.startswith(literal):
+                return False
+            if not separator:
+                return True
+            matcher = _compile_route_prefix(matcher)
+            self._prefix_cache = version, count, matcher
+        return matcher.match(path) is not None
+
+    def _match(self, scope: Scope) -> _IncludedMatch:
+        path = get_route_path(scope)
+        # Reject unrelated include prefixes before inspecting the router's routes.
+        prefix = self.include_context.prefix
+        if prefix and not path.startswith(prefix.partition("{")[0]):
+            return Match.NONE, {}, None, None
+        if not self._matches_prefix(path):
+            return Match.NONE, {}, None, None
+        is_http = scope["type"] == "http"
         partial: tuple[Scope, BaseRoute, _EffectiveRouteContext | None] | None = None
         for candidate in self.effective_candidates():
-            if isinstance(candidate, _IncludedRouter):
+            if isinstance(candidate, _APIRouteCandidate):
+                path_regex, _, _ = candidate.compiled_path
+                if not is_http or not (path_match := path_regex.match(path)):
+                    continue
+                route: BaseRoute = candidate.original_route
+                route_context = self._get_api_route_context(candidate)
+                match, child_scope = _match_api_route(route_context, scope, path_match)
+                child_scope["route"] = route
+            elif isinstance(candidate, _IncludedRouter):
                 match, child_scope = candidate.matches(scope)
-                route: BaseRoute = candidate
+                route = candidate
                 route_context = None
             elif isinstance(candidate.original_route, APIRoute):
                 route_context = candidate
@@ -1913,6 +2012,16 @@ class _IncludedRouter(BaseRoute):
         )
         fastapi_scope[_FASTAPI_INCLUDED_ROUTER_KEY] = self
         try:
+            if type(self.original_router) is APIRouter:
+                result = self._match(scope)
+                match = result[0]
+                if match == Match.NONE:
+                    return match, {}
+                # Only the winning route's child scope is applied to the request.
+                return match, {
+                    _FASTAPI_SCOPE_KEY: {_FASTAPI_INCLUDED_MATCH_KEY: result}
+                }
+            # Custom routers can change the selection in matches() or handle().
             match, _ = self.original_router.matches(scope)
             return match, {}
         finally:
@@ -1928,7 +2037,9 @@ class _IncludedRouter(BaseRoute):
     async def _handle_selected(
         self, scope: Scope, receive: Receive, send: Send
     ) -> None:
-        match, child_scope, route, effective_context = self._match(scope)
+        match, child_scope, route, effective_context = _pop_included_match(
+            scope
+        ) or self._match(scope)
         if match == Match.NONE or route is None:
             default = wrap_app_with_body_limit(
                 self.original_router.default, self.include_context.max_body_size
@@ -1965,6 +2076,8 @@ class _IncludedRouter(BaseRoute):
         for candidate in self.effective_candidates():
             if isinstance(candidate, _IncludedRouter):
                 yield from candidate.effective_route_contexts()
+            elif isinstance(candidate, _APIRouteCandidate):
+                yield self._get_api_route_context(candidate)
             else:
                 yield candidate
 
@@ -1975,6 +2088,47 @@ class _IncludedRouter(BaseRoute):
             except routing.NoMatchFound:
                 pass
         raise routing.NoMatchFound(name, path_params)
+
+
+_RouteCandidate = _APIRouteCandidate | _EffectiveRouteContext | _IncludedRouter
+
+
+def _compile_route_prefix(prefix: str) -> re.Pattern[str]:
+    # Keep Starlette's path convertors but remove the end anchor so that
+    # the request path can continue beyond the common prefix.
+    regex, _, _ = compile_path(prefix)
+    anchor = r"\Z" if regex.pattern.endswith(r"\Z") else "$"
+    return re.compile(regex.pattern.removesuffix(anchor))
+
+
+def _common_route_prefix(routes: Sequence[BaseRoute]) -> str:
+    paths: list[str] = []
+    for route in routes:
+        if isinstance(route, APIRoute) and type(route).matches is not APIRoute.matches:
+            # A custom matcher may accept paths outside its declared path.
+            return ""
+        if isinstance(route, _IncludedRouter):
+            # This prefix stays valid even when the child adds routes.
+            path = route.include_context.prefix
+        else:
+            path = getattr(route, "path", "")
+        if not isinstance(path, str) or not path:
+            return ""
+        paths.append(path)
+
+    # The lexicographically first and last paths share exactly the prefix
+    # common to all paths.
+    prefix = min(paths, default="")
+    last = max(paths, default="")
+    for i, (a, b) in enumerate(zip(prefix, last, strict=False)):
+        if a != b:
+            prefix = prefix[:i]
+            break
+    # Paths like /{user_id} and /{username} share only part of a parameter.
+    start = prefix.rfind("{")
+    if start > prefix.rfind("}"):
+        return prefix[:start]
+    return prefix
 
 
 def _iter_included_route_candidates(routes: Sequence[BaseRoute]) -> Iterator[BaseRoute]:
@@ -2757,6 +2911,7 @@ class APIRouter(routing.Router):
         self.strict_content_type = strict_content_type
         self.max_body_size = max_body_size
         self._routes_version = 0
+        self._child_router_indices: tuple[list[BaseRoute], list[int]] | None = None
         self._low_priority_routes: list[BaseRoute] = []
         self._frontend_routes: _FrontendRouteGroup | None = None
 
@@ -2800,6 +2955,22 @@ class APIRouter(routing.Router):
         self._routes_version += 1
 
     def _get_routes_version(self, seen: set[int] | None = None) -> int:
+        # Only included routers can change independently. Cache their positions
+        # because a replacement router can compare equal to the original.
+        routes = self.routes
+        cached = self._child_router_indices
+        if cached is None or cached[0] != routes:
+            routes = list(routes)
+            indices = [
+                index
+                for index, route in enumerate(routes)
+                if isinstance(route, _IncludedRouter)
+            ]
+            self._child_router_indices = routes, indices
+        else:
+            indices = cached[1]
+        if not indices:
+            return self._routes_version
         if seen is None:
             seen = set()
         router_id = id(self)
@@ -2807,9 +2978,9 @@ class APIRouter(routing.Router):
             return self._routes_version
         seen.add(router_id)
         version = self._routes_version
-        for route in self.routes:
-            if isinstance(route, _IncludedRouter):
-                version += route.original_router._get_routes_version(seen)
+        for index in indices:
+            route = cast(_IncludedRouter, routes[index])
+            version += route.original_router._get_routes_version(seen)
         return version
 
     def _contains_router(
@@ -2956,9 +3127,20 @@ class APIRouter(routing.Router):
             await self.lifespan(scope, receive, send)
             return
 
+        is_http = scope["type"] == "http"
+        route_path = get_route_path(scope)
         partial: tuple[BaseRoute, Scope] | None = None
         for route in self.routes:
-            match, child_scope = route.matches(scope)
+            # Custom matchers may accept paths outside their declared pattern.
+            if type(route) is APIRoute:
+                if not is_http or not (
+                    path_match := route.path_regex.match(route_path)
+                ):
+                    continue
+                match, child_scope = _match_api_route(route, scope, path_match)
+                child_scope["route"] = route
+            else:
+                match, child_scope = route.matches(scope)
             if match == Match.FULL:
                 _update_scope(scope, child_scope)
                 _route_selected(
@@ -2982,24 +3164,27 @@ class APIRouter(routing.Router):
             await route.handle(scope, receive, send)
             return
 
-        route_path = get_route_path(scope)
-        if scope["type"] == "http" and self.redirect_slashes and route_path != "/":
+        if is_http and self.redirect_slashes and route_path != "/":
             redirect_scope = dict(scope)
             if route_path.endswith("/"):
                 redirect_scope["path"] = redirect_scope["path"].rstrip("/")
             else:
                 redirect_scope["path"] = redirect_scope["path"] + "/"
 
+            route_path = get_route_path(redirect_scope)
             for route in self.routes:
-                match, _ = route.matches(redirect_scope)
+                if type(route) is APIRoute and not route.path_regex.match(route_path):
+                    continue
+                match, child_scope = route.matches(redirect_scope)
                 if match != Match.NONE:
                     if scope.get("fastapi.telemetry") is not None:
                         telemetry_route: BaseRoute | _EffectiveRouteContext | None = (
                             route
                         )
                         while isinstance(telemetry_route, _IncludedRouter):
-                            _, _, matched_route, matched_context = (
-                                telemetry_route._match(redirect_scope)
+                            _, child_scope, matched_route, matched_context = (
+                                _pop_included_match(child_scope)
+                                or telemetry_route._match(redirect_scope)
                             )
                             telemetry_route = (
                                 matched_context.starlette_route or matched_context

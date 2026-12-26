@@ -7,14 +7,15 @@ from itertools import takewhile
 from typing import TYPE_CHECKING, Any, cast
 
 from datamodel_code_generator._container_kinds import GENERIC_CONTAINERS
-from datamodel_code_generator._graph import reaching
+from datamodel_code_generator._graph import reach, reaching, stable_toposort
 from datamodel_code_generator._graph_links import type_children
 from datamodel_code_generator._reference_graph import EdgeKind, GraphSnapshot, walk_graph
 from datamodel_code_generator._requirements import pydantic_target_meets, python_target_meets
 from datamodel_code_generator.model._decisions.union_assembly import FLATTENED, MemberFacts, assemble_union
-from datamodel_code_generator.model.base import DataModel, _model_key_of_model
+from datamodel_code_generator.model.base import DataModel, _class_evaluates_root_type, _model_key_of_model
 from datamodel_code_generator.model.type_alias import TypeAliasBase, TypeStatement
 from datamodel_code_generator.parser._imports_plan import ImportProducer
+from datamodel_code_generator.parser._passes._import_binding import shared_import_bindings
 from datamodel_code_generator.parser._passes._shared import (
     _context_models,
     _forward_enum_member_literals,
@@ -24,7 +25,14 @@ from datamodel_code_generator.parser._passes._shared import (
     register_runtime_expression,
     run_unused_models,
 )
-from datamodel_code_generator.types import DataType, _copy_data_type, _groups_members
+from datamodel_code_generator.types import (
+    ANY,
+    DataType,
+    _copy_data_type,
+    _evaluated_alias_value,
+    _groups_members,
+    _quoted_reference_name,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -34,6 +42,7 @@ if TYPE_CHECKING:
     from datamodel_code_generator.parser._passes.render_prep import RenderPrepHost
     from datamodel_code_generator.parser.generation import GraphBuilder
     from datamodel_code_generator.python_literal import PythonRuntimeExpression
+    from datamodel_code_generator.reference import Reference
 
 
 def _is_generic_class_container(data_type: DataType) -> bool:
@@ -319,8 +328,8 @@ def defer_recursive_containers(
         for quoted in (container, *wrappers):
             graph_builder.drop_union_operator(quoted)
         for nested in container.all_data_types:
-            if (reference := nested.reference) and nested._is_quoted_reference:
-                graph_builder.name_reference(nested, reference.short_name)
+            if name := _quoted_reference_name(nested):
+                graph_builder.name_reference(nested, name)
     for root in deferred[0][1][:1]:
         _flatten_union_members(root, graph_builder)
 
@@ -468,7 +477,7 @@ def update_module_type_aliases(parser: RenderPrepHost, state: _PreparedModule[An
         defers_recursive_containers=pydantic_target_meets(
             "pydantic.type_alias_module_namespace", parser.target_pydantic_version
         ),
-        graph_builder=parser._graph_builder,
+        graph_builder=parser.generation_store.builder(),
         inlined_holders=parser.generation_store.index.inlined_holders_of,
         hidden_type_names=_hidden_type_names if parser._quotes_hidden_types else lambda _: (),
         quotes_forward_enum_member_literals=parser._quotes_hidden_types,
@@ -499,6 +508,90 @@ def keep_string_alias_names_out_of_union_operator(
             for data_type in field.data_type.all_data_types:
                 if data_type.names_string_alias:
                     disable_union_operator_for_forward_ref(data_type, builder, inlined_holders)
+
+
+def _quoted_names(value: DataType, index: int, rank: Callable[[Reference], int]) -> Iterator[DataType]:
+    """Yield the types of an alias value at ``index`` that name a later model of its module, or any one quoted."""
+    for nested in value.all_data_types:
+        if nested.reference and (
+            (at := rank(nested.reference)) > index or (at >= 0 and _quoted_reference_name(nested))
+        ):
+            yield nested
+
+
+def write_quoted_aliases_after_their_models(parser: RenderPrepHost, state: _FinalizeState[ModuleContextView]) -> None:
+    """Write each plain alias whose value quotes a model of its module after that model, unquoted.
+
+    msgspec takes such an alias as the value it is at runtime, a string or a type holding one, and refuses it wherever
+    a caller or a converted default names the alias. An alias of a cycle, which no order defines, or of a
+    model named ``Any``, which a hint reads unquoted as ``typing.Any`` and leaves out the None beside it, keeps its
+    place and quotes, and so do the aliases it names. It runs after the last pass that reads the quotes for the text
+    of another module (``finalize_type_alias_users``).
+    """
+    builder = parser.generation_store.builder()
+    for ctx in state.contexts:
+        written = [_evaluated_alias_value(model, value_row="whole") for model in ctx.models]
+        if not any(written):
+            continue
+        rank = _ModelPositions(ctx.models, "aliases of later models").rank
+        names = [
+            {rank(nested.reference) for nested in value.all_data_types if nested.reference} - {-1} if value else set()
+            for value in written
+        ]
+        quoted = {
+            index: types
+            for index, value in enumerate(written)
+            if value and (types := [*_quoted_names(value, index, rank)])
+        }
+        if not quoted:
+            continue
+        reached = [set(reach(named, names.__getitem__)) for named in names]
+        kept = {
+            name
+            for index, named in enumerate(reached)
+            if index in named
+            or any(nested.reference and nested.reference.short_name == ANY for nested in quoted.get(index, ()))
+            for name in (index, *named)
+        }
+        users: dict[int, set[int]] = {index: set() for index in range(len(names))}
+        for index, named in enumerate(names):
+            for name in named if index not in kept else ():
+                users[name].add(index)
+        for index in sorted(quoted.keys() - kept):
+            field = ctx.models[index].fields[0]
+            builder.replace_field_type(field, own := _copy_data_type(field.data_type))
+            for nested in [*_quoted_names(own, index, rank)]:
+                builder.name_reference(nested, None)
+        order = stable_toposort(list(users), users, key=lambda index: index)
+        builder.set_module_models(ctx.models, [ctx.models[index] for index in order])
+
+
+def quote_root_types_beside_type_aliases(parser: RenderPrepHost, state: _FinalizeState[ModuleContextView]) -> None:
+    """Quote the later models that the root types of the ``RootModel`` classes beside type aliases name.
+
+    ``update_type_aliases`` leaves them, as whether a base of such a class names its root type is final only once its
+    config is (``finalize_type_alias_users``). Without one, only the annotation names the models, and Python or Pydantic
+    resolves it later. A name that ``--additional-imports`` binds is bound as the class statement runs.
+    """
+    if parser.pydantic_v2_root_model_type is not None:
+        return
+    graph_builder, inlined_holders = parser.generation_store.builder(), parser.generation_store.index.inlined_holders_of
+    imported = shared_import_bindings(parser.imports)
+    for ctx in state.contexts:
+        positions: _ModelPositions | None = None
+        for index, model in enumerate(ctx.models):
+            if not _class_evaluates_root_type(model):
+                continue
+            positions = positions or _ModelPositions(ctx.models, "type aliases", imported)
+            for field in model.fields:
+                quote_forward_enum_member_literals(
+                    field, positions, index, graph_builder, inlined_holders, use_typing_generics=False
+                )
+                for data_type, name in field_forward_references(
+                    field, model, positions, index, quotes_type_statements=True
+                ):
+                    graph_builder.name_reference(data_type, f'"{name}"')
+                    disable_union_operator_for_forward_ref(data_type, graph_builder, inlined_holders)
 
 
 def prepare_type_alias_fields(parser: RenderPrepHost, state: _FinalizeState[Any]) -> None:

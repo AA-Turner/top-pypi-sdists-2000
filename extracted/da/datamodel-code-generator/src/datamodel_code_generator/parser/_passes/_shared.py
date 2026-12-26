@@ -60,6 +60,7 @@ from datamodel_code_generator.model.base import (
     ConstraintsBase,
     DataModel,
     _default_named_types,
+    _distinct_base_classes,
     _effective_field_owners,
     _field_source_name,
     _find_base_classes,
@@ -125,6 +126,7 @@ if TYPE_CHECKING:
     from datamodel_code_generator._format_types import PythonVersion
     from datamodel_code_generator._model_keys import ModelKey
     from datamodel_code_generator._user_keys import ClassScope
+    from datamodel_code_generator.config import ParserConfig
     from datamodel_code_generator.enums import (
         AllOfMergeMode,
         DataclassArguments,
@@ -804,7 +806,7 @@ def _distinct_bases(host: GraphBuilderHost, base_dedup: BaseDedup, model: DataMo
             child,
             {f"{base.module_name}.{base.type_hint}": base for base in bases}.values()
             if base_dedup == "by-type-hint"
-            else {id(base.reference): base for base in bases}.values(),
+            else _distinct_base_classes(child),
         )
 
 
@@ -1326,7 +1328,8 @@ def definition_reads(
     inherited ones included (``fields_evaluated_at_definition``); any other type alias evaluates its value, a root
     model of ``root_model_type`` its root type (``_is_pydantic_v2_root_model``), and a class its annotations when
     ``evaluates_annotations`` tells that the module does not defer them. A read of the model's own fields returns its
-    ``fields`` list itself. ``row`` keeps what a pass read before (``DefinitionReadsRow``).
+    ``fields`` list itself. ``row`` keeps what a pass read before (``DefinitionReadsRow``). The ``RootModel`` classes
+    beside type aliases are read once their bases are final (``DataModel._evaluates_root_type``).
     """
     if row == "legacy-class-body-without-alias-values":
         return model.fields if _is_pydantic_v2_root_model(model, root_model_type) else None
@@ -1574,6 +1577,10 @@ class ReuseSubclassHost(
 ):
     """The builder that replaces a reuse duplicate by a subclass, and the recursion facts the subclass may join."""
 
+    @property
+    def config(self) -> ParserConfig:
+        """The parser configuration."""
+
 
 def removes_reuse_duplicate(host: DeduplicationHost, duplicate: DataModel, *, inherits: bool) -> bool:
     """Return whether reuse removes a duplicate instead of making it an empty subclass of the canonical model.
@@ -1602,6 +1609,8 @@ def subclass_duplicate(
     )
     builder.set_module_models(models, [inherited if model is duplicate else model for model in models])
     builder.replace_model(duplicate, inherited)
+    if host.config.read_allof_sites_by_their_schema:
+        builder.keep_ref_branch(duplicate, inherited)
     settle_python_bases(host, inherited.reference)
     return inherited if model_key_of(canonical.reference) in host._recursion_facts["require_update"] else None
 
@@ -1797,51 +1806,39 @@ def rewrite_written_members(
 
 
 def _iter_discriminator_data_types(
-    data_types: Iterable[DataType],
-    active_union_models: set[int] | None = None,
-    *,
-    can_update_discriminator: bool = True,
-    discriminator_owner: int | None = None,
-    wrappers: list[DataModel] | None = None,
+    data_types: Iterable[DataType], *, wrappers: list[DataModel] | None = None
 ) -> Iterator[tuple[DataType, bool, int]]:
     """Yield the types of ``data_types`` that a discriminator reads, spreading unions and the wrappers they name.
 
     Each comes with whether the discriminator may update it and the model that owns it. The unions and wrappers are
     walked with a stack of their own, so a chain of wrappers of any length is read; a wrapper being read
-    (``active_union_models``) is yielded itself.
+    (``active``) is yielded itself.
     """
-    active = set() if active_union_models is None else active_union_models
-    pending: list[tuple[Iterator[DataType], bool, int | None, int | None]] = [
-        (iter(data_types), can_update_discriminator, discriminator_owner, None)
-    ]
-    try:
-        while pending:
-            members, can_update, level_owner, _ = pending[-1]
-            if (data_type := next(members, None)) is None:
-                if (read := pending.pop()[3]) is not None:
-                    active.remove(read)
-                continue
-            if inner := union_members(data_type):
-                pending.append((iter(inner), False, level_owner, None))
-                continue
-            source = data_type.reference.source if data_type.reference else None
-            owner = level_owner or (id(source) if source is not None else id(data_type))
-            if (
-                not isinstance(source, DataModel)
-                or not _is_discriminator_wrapper(source)
-                or id(source) in active
-                or not source.fields
-            ):
-                yield data_type, can_update, owner
-                continue
-            active.add(id(source))
-            if wrappers is not None:
-                wrappers.append(source)
-            pending.append((iter((source.fields[0].data_type,)), False, owner, id(source)))
-    finally:
-        for *_, read in pending:
-            if read is not None:
-                active.discard(read)
+    active: set[int] = set()
+    pending: list[tuple[Iterator[DataType], bool, int | None, int | None]] = [(iter(data_types), True, None, None)]
+    while pending:
+        members, can_update, level_owner, _ = pending[-1]
+        if (data_type := next(members, None)) is None:
+            if (read := pending.pop()[3]) is not None:
+                active.remove(read)
+            continue
+        if inner := union_members(data_type):
+            pending.append((iter(inner), False, level_owner, None))
+            continue
+        source = data_type.reference.source if data_type.reference else None
+        owner = level_owner or (id(source) if source is not None else id(data_type))
+        if (
+            not isinstance(source, DataModel)
+            or not _is_discriminator_wrapper(source)
+            or id(source) in active
+            or not source.fields
+        ):
+            yield data_type, can_update, owner
+            continue
+        active.add(id(source))
+        if wrappers is not None:
+            wrappers.append(source)
+        pending.append((iter((source.fields[0].data_type,)), False, owner, id(source)))
 
 
 def tagged_structs(models: Iterable[object]) -> tuple[DataModel, ...]:
@@ -2438,10 +2435,11 @@ another module as one of the module.
 class _ModelPositions:
     """The position of each model in the model list of a module, by model key, by path and by class name."""
 
-    __slots__ = ("_keyed", "_names", "_positions", "paths")
+    __slots__ = ("_bound", "_keyed", "_names", "_positions", "paths")
 
-    def __init__(self, models: list[DataModel], site: str) -> None:
-        """Index ``models``, which ``site`` names in a violation."""
+    def __init__(self, models: list[DataModel], site: str, bound: Collection[str] = ()) -> None:
+        """Index ``models``, which ``site`` names in a violation; an import binds the names of ``bound`` before them."""
+        self._bound = bound
         self._keyed = keyed_models(models, site)
         self._positions = {model_key_of(model.reference): index for index, model in enumerate(models)}
         self._names = {model.class_name: index for index, model in enumerate(models)}
@@ -2471,7 +2469,7 @@ class _ModelPositions:
         The module defines such a model only once the model at ``index`` is defined: a forward reference, or one to
         the model itself.
         """
-        return self.rank(reference, view=view) >= index
+        return self.rank(reference, view=view) >= index and reference.short_name not in self._bound
 
     def forward_name(
         self,
@@ -2486,15 +2484,20 @@ class _ModelPositions:
 
         It quotes a type that names a model of the model's module declared at or after the model (row
         ``legacy-forward-by-name``) by the model's class name, and one whose name is in ``hidden_names`` as if declared
-        later. A ``type`` statement counts only with ``quotes_type_statements``, for a type that the module evaluates as
-        it runs: its value is deferred, but its name is bound only when the statement runs, and a deferred annotation
-        reaches the name later. ``update_type_aliases`` quotes by it, and the move of an alias whose string a class
-        reads asks it for the alias's value.
+        later. A model that moved here from another module is found by its model key, for a value the module evaluates
+        on every Python (``definition_reads``): the annotations of a class keep it unquoted. A ``type`` statement counts
+        only with ``quotes_type_statements``, for a type that the module evaluates as it runs: its value is deferred,
+        but its name is bound only when the statement runs, and a deferred annotation reaches the name later.
+        ``update_type_aliases`` quotes by it, and the move of an alias whose string a class reads asks it for the
+        alias's value.
         """
         if (
             not (reference := data_type.reference)
             or not isinstance(source := reference.source, DataModel)
-            or source.module_path != model.module_path
+            or (
+                (moved := source.module_path != model.module_path)
+                and (self.rank(reference, view="model-key") < 0 or not (model.IS_ROOT_MODEL or definition_reads(model)))
+            )
         ):
             return None
         name = reference.short_name
@@ -2502,6 +2505,8 @@ class _ModelPositions:
             return name
         if isinstance(source, TypeStatement) and not quotes_type_statements:
             return None
+        if moved:
+            return name if self.names_at_or_after(reference, index, view="model-key") else None
         return name if self.names_at_or_after(reference, index, view="legacy-forward-by-name") else None
 
 
@@ -2590,6 +2595,11 @@ class TypeOverrideHost(BaseStandInHost, Protocol):
         """The imports of the types that override models, by model name."""
 
 
+def class_override_import(host: TypeOverrideHost, reference: Reference) -> Import | None:
+    """Return the model-level override that replaces the class of a reference, if there is one."""
+    return model_type_override(host._model_type_override_imports, reference, row="class-name")
+
+
 def enum_site_override_import(host: TypeOverrideHost, reference: Reference) -> Import | None:
     """Return the model-level override of the target an enum site model is built from, which replaces the model.
 
@@ -2598,7 +2608,7 @@ def enum_site_override_import(host: TypeOverrideHost, reference: Reference) -> I
     """
     if (target := reference.__dict__.get(_DERIVED_FROM_KEY)) is None or not isinstance(reference.source, Enum):
         return None
-    return model_type_override(host._model_type_override_imports, target, row="class-name")
+    return class_override_import(host, target)
 
 
 _ConstructorFieldAdjustment: TypeAlias = Literal["assignment", "keyword_only"]

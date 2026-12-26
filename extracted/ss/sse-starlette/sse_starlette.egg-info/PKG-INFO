@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sse-starlette
-Version: 4.0.1
+Version: 4.0.2
 Summary: SSE plugin for Starlette
 Author-email: sysid <sysid@gmx.de>
 License-Expression: BSD-3-Clause
@@ -323,7 +323,7 @@ cancellation on server shutdown.
 | `content` | `ContentStream` | Required | Async generator or iterable |
 | `ping` | `int` | 15 | Ping interval in seconds (`0` disables keep-alive pings) |
 | `sep` | `str` | `"\r\n"` | Line separator (`\r\n`, `\r`, `\n`) |
-| `send_timeout` | `float` | `None` | Send operation timeout in seconds; must be `> 0` (`None` = no limit) |
+| `send_timeout` | `float` | `None` | Timeout in seconds for each send of the headers, an event or a ping, including time spent in middleware; must be `> 0` (`None` = no limit) |
 | `headers` | `dict` | `None` | Additional HTTP headers |
 | `ping_message_factory` | `Callable` | `None` | Custom ping message creator |
 | `client_close_handler_callable` | `Callable` | `None` | Async callback awaited with the `http.disconnect` message as soon as it arrives. The stream is cancelled first and torn down beside the handler; neither waits for the other. The handler runs to completion: only `close_handler_timeout` cuts it short, not shutdown and not the server cancelling the request. See [Close handler](#close-handler) |
@@ -382,6 +382,29 @@ without delay. The handler then runs beside the teardown of the stream:
 `close_handler_timeout` expires, and the rest of the handler is skipped. Drop the signal, or use
 `send_nowait()` and accept `WouldBlock`. `tests/experimentation/test_close_handler_sentinel.py`
 shows the failure and both remedies.
+
+**A sync iterator blocked in `queue.get()` needs the handler to wake it.** A sync iterable runs in
+a worker thread, and a thread cannot be cancelled: after a disconnect the response stays open
+until the iterator returns. If it waits for an item, put a stop item from the handler:
+
+```python
+events = queue.Queue()  # maxsize=0: unbounded, put() never blocks
+
+def generate():
+    while (item := events.get()) is not None:
+        yield {"data": item}
+
+async def on_close(message):
+    events.put(None)  # wakes the blocked get()
+```
+
+This works because the handler starts as soon as the disconnect arrives, not after the teardown
+of the stream. It does not break the rule above: `queue.Queue()` defaults to `maxsize=0`, which
+means unbounded, so `put()` returns at once. Mind the opposite meaning in anyio, where
+`max_buffer_size=0` is a rendezvous channel. With a bounded queue, use `put_nowait()` and ignore
+`queue.Full`: a full queue means `get()` is not blocked. Without a handler, poll with
+`get(timeout=...)` and check a stop flag. Asserted by
+`test_closeHandler_whenSyncProducerIsBlocked_thenStartsAtOnceAndCanWakeIt`.
 
 **Do not use in the handler what the generator's `finally` releases.** The two run concurrently, so
 after its first `await` the handler may find a connection or session from the generator's cleanup
@@ -540,7 +563,8 @@ steps, tasks and bytes that one connection costs. If your change moves one of th
 the test fails. Update the budget in the same commit and explain the cost in the commit message.
 
 [TESTING.md](TESTING.md) describes all test layers, including how to compare the timings of a
-change with `main` (`make perf-compare`).
+change with `main` (`make perf-compare`). What each release cost is recorded in
+[benchmarks/releases.md](benchmarks/releases.md).
 
 <!-- Badges -->
 [pypi-image]: https://img.shields.io/pypi/v/sse-starlette.svg

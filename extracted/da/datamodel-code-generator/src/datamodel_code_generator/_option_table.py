@@ -552,6 +552,24 @@ OPTIONS: Final[tuple[Option, ...]] = (
             ),
         ),
     ),
+    toggle(
+        Section.BASE,
+        "--read-input-models-by-identity",
+        help="With --input-model, tell the classes a root reaches apart by the class, not by its name: `class "
+        "Order(v1.Order)` keeps the types of its own fields and the class it extends, if written, is `Order2`, and "
+        "--input-model-ref-strategy reuse-all or reuse-foreign imports each class it reuses from its own module, also "
+        "that `Order` and a class that only a dataclass or TypedDict reaches; without it one of two classes of a name "
+        "can take the place of the other, or a copy of each is written, as in 0.116.0",
+        preset=PresetJoin(
+            "20261225",
+            {"read_input_models_by_identity": True},
+            title="Input model classes told apart by identity",
+            description=(
+                "With --input-model, tell the classes a root reaches apart by the class, not by its name. Class "
+                "names, import names and the values the models accept can change."
+            ),
+        ),
+    ),
     # Customization options for generated models
     deprecated(Exclusive.EXTRA_FIELDS, "--allow-extra-fields", implies=_relations("--extra-fields", value="allow")),
     toggle(Section.MODEL, "--allow-population-by-field-name", help="Allow population by field name"),
@@ -992,6 +1010,23 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "pkg/__init__.py, to the first free name with trailing underscores (pkg/Warn_.py), with the modules below it; "
         "the class keeps its name. Without it importing the submodule replaces the class in its package, so the models "
         "that use either fail to decode",
+    ),
+    toggle(
+        Section.MODEL,
+        "--alias-classes-named-like-builtins",
+        help="Name a class that has the name of a Python builtin, such as `Exception` or `Warning`, by "
+        "`<Name>_aliased` where a Pydantic model, a dataclass or a Struct reads it before the class is bound, as the "
+        "plain name gives the builtin until then, or where a field of the name hides it; `<Name>_aliased = <Name>` "
+        "stands after the class. Class names stay; the alias is `<Name>_aliased_1` where that name is taken. A run "
+        "without the option and the presets before 20261225 still write a module that can fail to import. On Python "
+        "3.14 with Pydantic 2.12.5 a module can stop importing: one where a Pydantic dataclass that inherits from "
+        "another takes the builtin as a type today; that Pydantic does not find a later class there by any name",
+        preset=PresetJoin(
+            "20261225",
+            {"alias_classes_named_like_builtins": True},
+            title="Classes named like builtins",
+            description="Name a class called like a Python builtin by an alias where the name can give the builtin.",
+        ),
     ),
     flag(
         (Section.MODEL, _G.MODEL_SHAPE),
@@ -1491,12 +1526,14 @@ OPTIONS: Final[tuple[Option, ...]] = (
         Section.TYPING,
         "--read-allof-sites-by-their-schema",
         help="Read an `allOf` by its schema wherever it is written (experimental), so a definition, a property, an "
-        "array item, a map value and a union member type the same `allOf` the same way: an allOf of values is one "
-        "value (its parts' keywords intersected, `enum` and `const` narrowed, the one `format` kept), and an allOf of "
-        "one `$ref` to an enum or a union beside annotations is that reference; an allOf that needs a model keeps its "
-        "model. Implies `--keep-allof-member-annotations` and the earlier allOf options. Without it a value allOf at a "
-        "property is typed by the property's own rules, an allOf of enums at a named schema is a model without fields, "
-        "and a `$ref` to a union at a named schema is distributed over its branches, as in 0.115.0",
+        "array item, a map value and a union member type the same `allOf` the same way: an allOf of values is "
+        "one value (its parts' keywords intersected, `enum` and `const` narrowed to the values every part "
+        "admits), an allOf that adds nothing to a `$ref` is that reference, and one that needs a model keeps "
+        "its model. The keywords beside an `anyOf`, a `oneOf` or a `$ref` are read together with it; a keyword "
+        "that no type checks, as `not` or `contains`, is named in a warning. Implies "
+        "`--keep-allof-member-annotations` and the earlier allOf options. Without it a value allOf at a property "
+        "is typed by the property's own rules, an allOf of enums at a named schema is a model without fields, and "
+        "a `$ref` to a union at a named schema is distributed over its branches, as in 0.115.0",
     ),
     flag((Section.TYPING, _C.FIELD), "--field-constraints", help="Use field constraints and not con* annotations"),
     toggle(
@@ -1534,6 +1571,24 @@ OPTIONS: Final[tuple[Option, ...]] = (
                 "writes a date or UUID format as str, as msgspec does, keeps the keywords an allOf member adds beside "
                 "a $ref to it."
             ),
+        ),
+    ),
+    toggle(
+        (Section.TYPING, _C.FIELD),
+        "--keep-constraints-of-items-and-map-values",
+        help="Give an array item, a tuple member, a map value and a member of an `anyOf` or `oneOf` the rules that "
+        "a property of the same schema gets. With --field-constraints an object with `properties` beside a keyword "
+        "such as minLength or maxItems is its class there instead of a `dict[str, Any]`, unless the class would "
+        "lose a check or a value that the dict has, and `format: hostname` is checked by its pattern: the string "
+        "becomes a root model, as one with a `pattern` does, and in a union a text that another format or an enum "
+        "admits can become that type. A map that is an item or a map value keeps its minProperties and "
+        "maxProperties beside `required` and, with --use-single-dict-for-object-maps, `patternProperties` or a "
+        "null type. Without it these places lose such rules, as in 0.116.0",
+        preset=PresetJoin(
+            "20261225",
+            {"keep_constraints_of_items_and_map_values": True},
+            title="Constraints of items and map values kept",
+            description="An array item, a tuple member, a union member or a map value gets the rules its property has.",
         ),
     ),
     toggle(
@@ -1881,6 +1936,21 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "--use-closed-typed-dict",
         help="Generate TypedDict with PEP 728 closed=True/extra_items for additionalProperties constraints. "
         "Use --no-use-closed-typed-dict for type checkers that don't yet support PEP 728 (e.g., mypy).",
+    ),
+    toggle(
+        Section.TYPING,
+        "--use-written-types-in-extra-items",
+        help="Write the type in the `extra_items` of a TypedDict that names a class --type-overrides or "
+        "--collapse-root-models took out of the output, so that Pydantic 2.12 and later accept its values. The name "
+        "stays where the module cannot write the type, such as a recursive type, a type or import of another module, "
+        "or a name that another class has, also that of a new import. In a package it can change which modules are "
+        "written as one. Pyright and ty then check the extra keys and can report new errors in code using the class",
+        preset=PresetJoin(
+            "20261225",
+            {"use_written_types_in_extra_items": True},
+            title="Written types in extra_items",
+            description="Write the type of a class that is not in the output in the extra_items of a TypedDict.",
+        ),
     ),
     value(
         Section.TYPING,
@@ -2438,6 +2508,13 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "--schema-validator-base-class-name",
         help="Set the generated shared Pydantic v2 schema runtime validator base class name.",
         type=str,
+    ),
+    toggle(
+        Section.TEMPLATE,
+        "--schema-validator-check-instances",
+        help="Also check a model instance given as a value by the schema rules of the model that holds it, as the JSON "
+        "its model_dump writes at that moment. Requires --generate-schema-validators or --schema-validator-type "
+        "(experimental).",
     ),
     toggle(
         (Section.TEMPLATE, _G.IMPORTS),
@@ -3023,6 +3100,14 @@ OPTIONS: Final[tuple[Option, ...]] = (
         "--server-router-names",
         type=str,
         help="Router group names keyed by group key, such as tag:pets, as inline JSON or a JSON file path "
+        "(experimental).",
+    ),
+    value(
+        Section.TARGET,
+        "--server-dependency-arguments",
+        type=str,
+        help="Dependencies FastAPI resolves for every service method of a router group: dotted paths of Annotated "
+        "dependencies by argument name, keyed by group key such as tag:pets, as inline JSON or a JSON file path "
         "(experimental).",
     ),
     value(

@@ -214,7 +214,7 @@ EXCLUDED_FILES: dict[str, str] = {
                         *(
                             f"{form}/{stem}.json"
                             for form in ("allof", "plain")
-                            for stem in ("keys", "references", "values")
+                            for stem in ("held", "keys", "references", "values")
                         ),
                     ),
                 ),
@@ -439,6 +439,10 @@ EXCLUDED_CASES: dict[str, str] = {
     ),
     "openapi/allof_with_required_inherited_coverage.yaml::components.schemas.EdgeCasesCoverage": (
         "generation warns that the constraint beside its allOf $ref is ignored in inherited field type resolution"
+    ),
+    "jsonschema/allof_site_forms/inherited_tags.json": (
+        "its classes inherit one enum of all tags, which a validator without discriminator admits for each of them; "
+        "test_site_admits_what_its_parts_admit validates its payloads"
     ),
     "openapi/discriminator.yaml::components.schemas.Demo": (
         "discriminator branches overlap under JSON Schema validation; see payload_validation_future_work.md"
@@ -1019,6 +1023,7 @@ ROUND_TRIP_EXCLUDED_CASES: dict[str, str] = {
             "openapi/discriminator_optional_literal_nested.yaml::components.schemas.RootChoice",
             "openapi/discriminator_pattern_nested_choices.yaml::components.schemas.Outer",
             "openapi/variant_tag_values/nested_union_of_several_values.yaml::components.schemas.Pet",
+            "jsonschema/msgspec_untagged_union_warnings.json",
         ),
         "Pydantic warns while it dumps a discriminated union that lists a union root model as a variant "
         "(PydanticSerializationUnexpectedValue), which fails the run that turns warnings into errors (#7326)",

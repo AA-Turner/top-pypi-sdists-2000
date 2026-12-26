@@ -133,6 +133,9 @@ class BaseTrainer:
         >>> trainer.train()
     """
 
+    task: str | None = None
+    validator_cls: type | None = None
+
     def __init__(self, cfg=DEFAULT_CFG, overrides=None, _callbacks: dict | None = None):
         """Initialize the BaseTrainer class.
 
@@ -141,6 +144,8 @@ class BaseTrainer:
             overrides (dict, optional): Configuration overrides.
             _callbacks (dict, optional): Dictionary of callback functions.
         """
+        if self.task:
+            overrides = {**(overrides or {}), "task": self.task}
         self.args = get_cfg(cfg, overrides)
         source_data = vars(self.args).pop("_ddp_source_data", None)
         self.check_resume(overrides or {})
@@ -627,17 +632,22 @@ class BaseTrainer:
 
                 # Log
                 if RANK in {-1, 0}:
-                    loss_length = len(self.tloss)
-                    pbar.set_description(
-                        ("%11s" * 2 + "%11.4g" * (2 + loss_length))
-                        % (
-                            f"{epoch + 1}/{self.epochs}",
-                            f"{self._get_memory():.3g}G",  # (GB) GPU memory util
-                            *self.tloss.values(),  # losses
-                            batch.get("cls", batch["img"]).shape[0],  # no. of instances
-                            batch["img"].shape[-1],  # imgsz, i.e 640
+                    if not pbar.disable and (
+                        i == 0 or i == nb - 1 or pbar._should_update(time.time() - pbar.last_print_t)
+                    ):
+                        loss_vals = (
+                            torch.stack([v.reshape(()) for v in self.tloss.values()]).tolist() if self.tloss else ()
                         )
-                    )
+                        pbar.set_description(
+                            ("%11s" * 2 + "%11.4g" * (2 + len(loss_vals)))
+                            % (
+                                f"{epoch + 1}/{self.epochs}",
+                                f"{self._get_memory():.3g}G",  # (GB) GPU memory util
+                                *loss_vals,  # losses
+                                batch.get("cls", batch["img"]).shape[0],  # no. of instances
+                                batch["img"].shape[-1],  # imgsz, i.e 640
+                            )
+                        )
                     if self.args.plots and ni in self.plot_idx:
                         self.plot_training_samples(batch, ni)
 
@@ -684,7 +694,7 @@ class BaseTrainer:
                     self.stop |= (time.time() - self.train_time_start) > (self.args.time * 3600)
 
                 # Save model
-                if (self.args.save or final_epoch) and self.save_model():
+                if (self.args.save or self.stop) and self.save_model():
                     self.run_callbacks("on_model_save")
 
             # Scheduler
@@ -693,7 +703,7 @@ class BaseTrainer:
             self.epoch_time_start = t
             if self.args.time:
                 mean_epoch_time = (t - self.train_time_start) / (epoch - self.start_epoch + 1)
-                self.epochs = self.args.epochs = math.ceil(self.args.time * 3600 / mean_epoch_time)
+                self.epochs = self.args.epochs = self.start_epoch + math.ceil(self.args.time * 3600 / mean_epoch_time)
                 nw = self._get_warmup_iterations(nb)
                 self._setup_scheduler()
                 self.scheduler.last_epoch = self.epoch  # do not move
@@ -965,8 +975,12 @@ class BaseTrainer:
         raise NotImplementedError("This task trainer doesn't support loading cfg files")
 
     def get_validator(self):
-        """Raise NotImplementedError (must be implemented by subclasses)."""
-        raise NotImplementedError("get_validator function not implemented in trainer")
+        """Return a validator instance for model evaluation."""
+        if self.validator_cls is None:
+            raise NotImplementedError("get_validator function not implemented in trainer")
+        return self.validator_cls(
+            self.test_loader, save_dir=self.save_dir, args=copy(self.args), _callbacks=self.callbacks
+        )
 
     def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):
         """Raise NotImplementedError (must return a `torch.utils.data.DataLoader` in subclasses)."""
@@ -1018,8 +1032,14 @@ class BaseTrainer:
         LOGGER.info(f"Class weights: {model.class_weights.cpu().numpy().round(3)}")
 
     def progress_string(self):
-        """Return a string describing training progress."""
-        return ""
+        """Return a formatted string of training progress with epoch, GPU memory, loss, instances and size."""
+        return ("\n" + "%11s" * (4 + len(self.loss_names))) % (
+            "Epoch",
+            "GPU_mem",
+            *self.loss_names,
+            "Instances",
+            "Size",
+        )
 
     # TODO: may need to put these following functions into callback
     def plot_training_samples(self, batch, ni):
@@ -1397,7 +1417,7 @@ class MultiTrainer:
                             [
                                 *_YOLO_CLI_COMMAND,
                                 "train",
-                                *(f"{k}={v}" for k, v in overrides.items()),
+                                *(f"{k}={v}" for k, v in overrides.items() if v != ""),
                             ],
                             check=True,
                         )
@@ -1451,9 +1471,10 @@ class MultiTrainer:
         from ultralytics.utils.plotting import plot_multitrain_results
 
         key = TASK2METRIC.get(self.args.get("task"))
-        scores = {run: float(m.get(key, m.get("fitness", 0.0))) for run, m in self.metrics.items() if m}
+        key = key if all(key in m for m in self.metrics.values() if m) else "fitness"  # multi-label has no accuracy
+        scores = {run: float(m.get(key, 0.0)) for run, m in self.metrics.items() if m}
         if not scores:
             return None
-        fname = plot_multitrain_results(scores, key=key or "fitness", save_dir=self.save_dir)
+        fname = plot_multitrain_results(scores, key=key, save_dir=self.save_dir)
         LOGGER.info(f"MultiTrainer results saved to {colorstr('bold', fname)}")
         return fname

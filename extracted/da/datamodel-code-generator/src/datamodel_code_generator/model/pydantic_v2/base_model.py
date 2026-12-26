@@ -77,6 +77,7 @@ from datamodel_code_generator.model._render_plan import (
 )
 from datamodel_code_generator.model.base import (
     _COMPILED_PATTERN_KEY,
+    _HELPER_RULES_KEY,
     _MERGE_CONFIG_OF_GENERATED_BASES_TEMPLATE_DATA_KEY,
     _REDECLARED_FIELDS_KEY,
     ALL_MODEL,
@@ -126,7 +127,11 @@ from datamodel_code_generator.model.pydantic_v2._config import (
 from datamodel_code_generator.model.pydantic_v2._output_context import (
     ANNOTATED_CONSTRAINTS_CONTEXT as _ANNOTATED_CONSTRAINTS_CONTEXT,
 )
-from datamodel_code_generator.model.pydantic_v2._schema_runtime_validation import render_core_rule_helpers
+from datamodel_code_generator.model.pydantic_v2._schema_runtime_validation import (
+    INSTANCES_HELPER,
+    render_core_rule_helpers,
+    render_rule_tables,
+)
 from datamodel_code_generator.model.pydantic_v2.imports import (
     IMPORT_ALIAS_CHOICES,
     IMPORT_ALIAS_GENERATOR_TO_CAMEL,
@@ -1335,7 +1340,7 @@ class DataModelField(_PydanticBaseDataModelField):
 
     def _parent_config_items(self) -> dict[str, str]:
         """Return the config items that Pydantic applies to the parent model, or none for a parent of another kind."""
-        return parent._applied_config_items() if isinstance(parent := self.parent, BaseModel) else {}  # noqa: SLF001
+        return parent.applied_config()[0] if isinstance(parent := self.parent, _PydanticV2Model) else {}
 
     def _alias_generator_name_from_parent(self) -> str | None:
         """Return the generator the parent's template data names, else the generic base's generator.
@@ -1695,8 +1700,9 @@ def _model_references(model: DataModel, base_classes: Iterable[BaseClassDataType
 
 
 def _internal_runtime_validation(model: DataModel) -> SchemaRuntimeValidation | None:
-    """Return the parser-owned runtime validation of a model, or None when it has none or the validation has no rule."""
-    validation = model._internal_template_data.get("schema_runtime_validation")  # noqa: SLF001
+    """Return the parser-owned rules of a model that the helper of its module has to read, or None where it has none."""
+    data = model._internal_template_data  # noqa: SLF001
+    validation = data.get(_HELPER_RULES_KEY, data.get("schema_runtime_validation"))
     return validation if _is_internal_schema_runtime_validation(validation) and validation else None
 
 
@@ -1789,13 +1795,13 @@ def _python_layer_rules(runtime_validation: SchemaRuntimeValidation) -> tuple[bo
     )
 
 
-def _join_core_helper(template_text: str, rule_helpers: str) -> str:
+def _join_core_helper(template_text: str, rule_helpers: str, instances_helper: str) -> str:
     """Return the built-in core helper with the part ``render_core_rule_helpers`` writes first in its class.
 
     The part goes right after the class header: Pydantic runs the before validators of a class from the last one
     written, so its group checks read the values the template's patternProperties rules coerce.
     """
-    text = template_text.rstrip()
+    text = template_text.rstrip() + instances_helper
     if not rule_helpers:
         return text
     header, _, body = text.partition("\n")
@@ -1822,6 +1828,8 @@ def _has_conditions(runtime_validation: SchemaRuntimeValidation) -> bool:
 
 _CORE_RULE_FACTS: frozenset[str] = frozenset({
     *_CORE_RULE_GROUP_FACTS,
+    "has_contains_unions",
+    "has_contains_conditions",
     "has_conditions",
     "has_json_value",
     "has_conditional_json_equality",
@@ -1910,6 +1918,14 @@ def _helper_template_facts(
         "has_conditional_json_equality": any(
             _has_conditions(runtime_validation) or any(rule.uses_json_equality for rule in runtime_validation.contains)
             for runtime_validation in runtime_validations
+        ),
+        "has_contains_unions": any(
+            rule.has_unions for runtime_validation in runtime_validations for rule in runtime_validation.contains
+        ),
+        "has_contains_conditions": any(
+            rule.min_contains is rule.max_contains is None
+            for runtime_validation in runtime_validations
+            for rule in runtime_validation.contains
         ),
         "has_unique_items": any(runtime_validation.unique_items for runtime_validation in runtime_validations),
         "has_unique_items_regex_paths": any(
@@ -2586,7 +2602,7 @@ class _PydanticV2Model(DataModel):
     @override
     def _builds_patterns_with_python_engine(self) -> bool:
         """Return whether the config the model applies selects ``python-re``."""
-        return self._applied_config_items().get("regex_engine") == '"python-re"'
+        return self.applied_config()[0].get("regex_engine") == '"python-re"'
 
     @override
     def patterns_matched_with_python_re(self) -> Iterator[tuple[str, DataModelFieldBase | None, DataType | None]]:
@@ -2618,9 +2634,11 @@ class _PydanticV2Model(DataModel):
         """
         return self._applied_config()
 
-    def _applied_config_items(self) -> dict[str, str]:
-        """Return the config items Pydantic applies to the model that the generator reads."""
-        return self._applied_config()[0]
+    @property
+    @override
+    def refuses_other_keys(self) -> bool:
+        config, known = self.applied_config()
+        return config.get("extra") == "'forbid'" and (known is None or "extra" in known)
 
     @abstractmethod
     def _applied_config(self, visiting: frozenset[int] = frozenset()) -> tuple[dict[str, str], frozenset[str] | None]:
@@ -2675,7 +2693,7 @@ class _PydanticV2Model(DataModel):
         ``_taken_config``) gives its items first, as Pydantic stops applying it once the model has a config of its
         own (``_merged_config_items``), and the model imports the alias generator they name. Row
         ``legacy-dataclass-own-config-drops-taken-config``: without ``--keep-inherited-dataclass-config`` only the
-        engine the patterns of the bases select (the caller passes ``taken_config``) keeps them (#7497).
+        engine selected once every pattern is final (the caller passes ``taken_config``) keeps them (#7497).
         """
         config_parameters = _merged_config_items(
             _config_dict_items(taken_config), _config_dict_items(self.extra_template_data.get("config"))
@@ -3390,12 +3408,18 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         released_condition = _overrides_runtime_validation_helper(
             next((model.custom_template_dir for model in models if model.custom_template_dir is not None), None)
         )
-        matches_with_pydantic_core = _searches_with_pydantic_core(runtime_validations, custom_helper=released_condition)
+        facts = _helper_template_facts(runtime_validations, custom_helper=released_condition)
+        matches_with_pydantic_core = facts.get("matches_with_pydantic_core", False)
         layer_renderers = (
             render_property_count_validation_base,
             partial(render_constant_types_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
             partial(render_conditional_bounds_validation_base, released_condition=released_condition),
-            partial(render_contains_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
+            partial(
+                render_contains_validation_base,
+                matches_with_pydantic_core=matches_with_pydantic_core,
+                reads_unions=facts["has_contains_unions"],
+                reads_conditions=facts["has_contains_conditions"],
+            ),
             partial(render_required_group_paths_validation_base, matches_with_pydantic_core=matches_with_pydantic_core),
         )
 
@@ -3448,10 +3472,15 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         template_facts, rule_facts = _core_helper_facts(runtime_validations, custom_helper=custom_helper)
         context: dict[str, Any] = {"schema_runtime_validation_base_class_name": base_class_name, **template_facts}
         rule_helpers = render_core_rule_helpers(rule_facts)
+        reads_values = any(
+            rule_facts.get(fact) for fact in ("has_json_value", "has_required_group_paths", "has_unique_items")
+        )
+        checks_instances = any(model.extra_template_data.get("schema_validator_check_instances") for model in models)
+        instances_helper = f"\n\n{INSTANCES_HELPER}" if reads_values and checks_instances else ""
         if renderer := _builtin_renderer(
             cls, cls.SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH, custom_template_dir
         ):
-            return _join_core_helper(renderer(**context), rule_helpers)
+            return _join_core_helper(renderer(**context), rule_helpers, instances_helper)
 
         if custom_template_dir is not None and custom_helper:
             if context["has_conditional_presence"] or context["has_not_required_groups"]:
@@ -3468,11 +3497,17 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
                     "validators."
                 )
                 raise Error(msg)
+            if checks_instances:
+                warn(
+                    "--schema-validator-check-instances has no effect with a custom schema runtime validation helper "
+                    f"template ({cls.SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH} in --custom-template-dir)",
+                    stacklevel=1,
+                )
         template = _get_template_with_custom_dir(
             Path(cls.SCHEMA_RUNTIME_VALIDATION_HELPERS_TEMPLATE_FILE_PATH),
             custom_template_dir,
         )
-        return _join_core_helper(template.render(**context), rule_helpers)
+        return _join_core_helper(template.render(**context), rule_helpers, instances_helper)
 
     @classmethod
     @override
@@ -3559,51 +3594,19 @@ class BaseModel(_PydanticV2Model, BaseModelBase):
         if runtime_validation is None:
             return
 
-        if (property_count_rule := runtime_validation.property_count) is not None:
-            from datamodel_code_generator.model.pydantic_v2._schema_runtime_validation import (  # noqa: PLC0415
-                render_property_count_rule,
-            )
-
-            property_count_line = render_property_count_rule(property_count_rule)
-            if property_count_line not in self._internal_template_data.get("class_body_lines", ()):
-                self._append_internal_template_data("class_body_lines", property_count_line)
-
-        from datamodel_code_generator.model.pydantic_v2._schema_runtime_validation import (  # noqa: PLC0415
-            render_conditional_bounds_rules,
-            render_constant_types_rules,
-            render_contains_rules,
-            render_required_group_paths_rules,
-            render_unique_items_rules,
-        )
-
-        rule_lines_by_kind = (
-            render_unique_items_rules(runtime_validation.unique_items)
-            if runtime_validation.unique_items or runtime_validation.replace_unique_items
-            else (),
-            render_constant_types_rules(runtime_validation.constant_types)
-            if runtime_validation.constant_types or runtime_validation.replace_constant_types
-            else (),
-            render_conditional_bounds_rules(runtime_validation.conditional_bounds)
-            if runtime_validation.conditional_bounds
-            else (),
-            render_contains_rules(runtime_validation.contains)
-            if runtime_validation.contains or runtime_validation.replace_contains
-            else (),
-            render_required_group_paths_rules(runtime_validation.required_group_paths)
-            if runtime_validation.required_group_paths
-            else (),
-        )
-        for rule_lines in rule_lines_by_kind:
-            if rule_lines and rule_lines[0] not in self._internal_template_data.get("class_body_lines", ()):
-                for line in rule_lines:
-                    self._append_internal_template_data("class_body_lines", line)
-
-        if runtime_validation.property_count is not None or any(rule_lines_by_kind):
+        if render_rule_tables(runtime_validation):
             self._additional_imports.append(IMPORT_ANY)
             self._additional_imports.append(IMPORT_CLASSVAR)
 
         for data_type in runtime_validation.data_types:
             self._additional_imports.extend(data_type.all_imports)
+
+    @override
+    def _render(self, *args: object, **kwargs: object) -> str:
+        """Render with the tables of the schema validator rules before the other lines of the class body."""
+        if (rules := self.schema_runtime_validation) is not None and (lines := render_rule_tables(rules)):
+            kwargs["class_body_lines"] = [*lines, *self._internal_template_data.get("class_body_lines", ())]
+        return super()._render(*args, **kwargs)
 
     def _process_validators(self) -> None:
         """Process validator definitions and prepare them for template rendering."""

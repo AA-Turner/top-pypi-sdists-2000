@@ -203,7 +203,19 @@ def export_formats():
             ".engine",
             False,
             True,
-            ["batch", "data", "dynamic", "quantize", "opset", "simplify", "workspace", "nms", "fraction", "embed"],
+            [
+                "batch",
+                "data",
+                "dynamic",
+                "quantize",
+                "opset",
+                "simplify",
+                "workspace",
+                "nms",
+                "fraction",
+                "embed",
+                "optimize",
+            ],
             "base",
         ],
         ["CoreML", "coreml", ".mlpackage", True, False, ["batch", "dynamic", "quantize", "nms", "embed"], "coreml"],
@@ -1209,7 +1221,7 @@ class Exporter:
             import torchvision.transforms as T  # scope for faster 'import ultralytics'
 
             data = check_cls_dataset(cfg.data, split=cfg.split)
-            dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split)
+            dataset = ClassificationDataset(data[cfg.split], args=cfg, augment=False, prefix=cfg.split, data=data)
             # INT8 backends divide images by 255, so keep the classify_transforms resize and center crop but emit uint8
             dataset.torch_transforms = T.Compose([*dataset.torch_transforms.transforms[:2], T.PILToTensor()])
         else:
@@ -1269,10 +1281,11 @@ class Exporter:
     def export_onnx(self, prefix=colorstr("ONNX:")):  # noqa: B008
         """Export YOLO model to ONNX format."""
         int8 = self.args.format in {"onnx", "stedgeai"} and self.args.quantize == 8 and not self.qat
+        fp16 = self.args.quantize == 16 and self.args.format == "onnx" and self.device.type == "cpu"
         # Pulsar2 reads TensorProto.FLOAT8E8M0 (ONNX 1.19), ONNX Runtime INT8 quantization reads INT4 (1.16).
         onnx_min = "1.19.0" if self.args.format == "axera" else "1.16.0" if int8 else "1.12.0"
         requirements = ["onnx>=1.16.1,<1.19.0" if self.args.format == "rknn" else f"onnx>={onnx_min},<2.0.0"]
-        if self.args.simplify or int8:
+        if self.args.simplify or int8 or fp16:
             # Pass onnxruntime variants as interchangeable candidates so AutoUpdate keeps an installed build
             # (e.g. onnxruntime-qnn for QNN export) instead of reinstalling stable onnxruntime and breaking its ABI.
             # ROCm gets stock onnxruntime, the base the MIGraphX EP plugin installs onto at inference.
@@ -1363,7 +1376,7 @@ class Exporter:
             model_onnx.ir_version = 10
 
         # FP16 conversion for CPU export (GPU exports are already FP16 from model.half() during tracing)
-        if self.args.quantize == 16 and self.args.format == "onnx" and self.device.type == "cpu":
+        if fp16:
             from onnxruntime.transformers import float16
 
             LOGGER.info(f"{prefix} converting to FP16...")
@@ -1621,6 +1634,7 @@ class Exporter:
             metadata=self.metadata,
             verbose=self.args.verbose,
             prefix=prefix,
+            optimize=self.args.optimize,
         )
 
         return f
@@ -1881,15 +1895,18 @@ class Exporter:
             f_onnx = self.export_onnx()
         finally:
             self.model, self.im = model, im
-        return onnx2qnn(
-            onnx_file=f_onnx,
-            output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
-            dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
-            transform_fn=self._transform_fn,
-            name=self.args.name,
-            metadata=self.metadata,
-            prefix=prefix,
-        )
+        try:
+            return onnx2qnn(
+                onnx_file=f_onnx,
+                output_file=str(self.file.with_name(f"{self.file.stem}_qnn.onnx")),
+                dataset=None if self.args.quantize == 16 else self.get_int8_calibration_dataloader(prefix),
+                transform_fn=self._transform_fn,
+                name=self.args.name,
+                metadata=self.metadata,
+                prefix=prefix,
+            )
+        finally:
+            Path(f_onnx).unlink(missing_ok=True)
 
     @try_export
     def export_xilinx(self, prefix=colorstr("AMD Xilinx:")):  # noqa: B008
@@ -1944,9 +1961,9 @@ class Exporter:
         task = self.model.task
         raw_detect = task == "detect" and head.reg_max == 1
         if task == "classify":
-            # The Classify head ends in Gemm -> Softmax; cut at the Softmax so the HEF returns the same
-            # (1, nc) probabilities as the PyTorch model. The DFC translates the softmax to a native layer.
-            end_nodes = [f"/model.{head_index}/Softmax"]
+            # The Classify head ends in Gemm -> Softmax (Sigmoid if multi-label); cut there so the HEF returns the same
+            # (1, nc) scores as the PyTorch model. The DFC translates the activation to a native layer.
+            end_nodes = [f"/model.{head_index}/{'Sigmoid' if head.multi_label else 'Softmax'}"]
         elif task == "semantic":
             # Multi-class Hailo-15/10 (DFC 5.x) heads compile the bilinear upsample and ArgMax on chip. Hailo-8/8L
             # (DFC 3.x) cannot compile the Resize, and single-class heads use a threshold instead of ArgMax, so both
@@ -2213,7 +2230,7 @@ class NMSModel(torch.nn.Module):
                 top = torch.arange(mask.shape[0], device=mask.device) == score.argmax()
                 mask, score = torch.logical_or(mask, top), score * mask
             box, score, cls, extra = box[mask], score[mask], cls[mask], extra[mask]
-            nmsbox = box.float() if self.obb else box.clone()
+            nmsbox = box.float()
             # `8.0` is the minimum value for correct obb NMS; a float so OpenVINO on ARM CPUs adds the offset in float
             multiplier = 8.0 if self.obb else 1 / max(len(self.model.names), 1)
             # Normalize boxes for NMS since large values for class offset causes issue with int8 quantization
@@ -2235,8 +2252,8 @@ class NMSModel(torch.nn.Module):
                 else nms
             )
             keep = nms_fn(
-                torch.cat([nmsbox, extra], dim=-1) if self.obb else nmsbox,
-                score,
+                torch.cat([nmsbox, extra.float()], dim=-1) if self.obb else nmsbox,
+                score.float(),
                 self.args.iou,
             )[: self.args.max_det]
             dets = torch.cat(

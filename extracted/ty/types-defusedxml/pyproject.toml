@@ -4,7 +4,7 @@ requires = ["setuptools>=82.0.1"]
 
 [project]
 name = "types-defusedxml"
-version = "0.7.0.20260504"
+version = "0.7.0.20261226"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Typing stubs for defusedxml"
@@ -25,11 +25,13 @@ for more details. The source for this package can be found in the
 directory.
 
 This package was tested with the following type checkers:
-* [mypy](https://github.com/python/mypy/) 1.20.0
-* [pyright](https://github.com/microsoft/pyright) 1.1.408
+* [mypy](https://www.mypy-lang.org/) 2.5.0
+* [pyrefly](https://pyrefly.org/) 1.5.3
+* [pyright](https://microsoft.github.io/pyright/) 1.1.414
+* [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`483fd73dcea6f5fbc04ea602e802e798024fa2e2`](https://github.com/python/typeshed/commit/483fd73dcea6f5fbc04ea602e802e798024fa2e2).
+[`410ff36bcfb977d6ed4c40e67727a8271977acf8`](https://github.com/python/typeshed/commit/410ff36bcfb977d6ed4c40e67727a8271977acf8).
 """, content-type = "text/markdown" }
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -37,6 +39,8 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = []
+
+
 
 [project.urls]
 "Homepage" = "https://github.com/python/typeshed"

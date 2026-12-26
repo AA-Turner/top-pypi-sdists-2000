@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: SpeechRecognition
-Version: 3.18.1
+Version: 3.19.0
 Summary: Library for performing speech recognition, with support for several engines and APIs, online and offline.
 Author-email: "Anthony Zhang (Uberi)" <azhang9@gmail.com>
 Maintainer-email: nikkie <takuyafjp+develop@gmail.com>
@@ -26,6 +26,7 @@ Requires-Python: >=3.10
 Description-Content-Type: text/x-rst
 License-File: LICENSE.txt
 License-File: LICENSE-FLAC.txt
+Requires-Dist: pluggy>=1
 Requires-Dist: typing-extensions
 Requires-Dist: standard-aifc; python_version >= "3.13"
 Requires-Dist: audioop-lts; python_version >= "3.13"

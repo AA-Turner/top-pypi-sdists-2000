@@ -50,6 +50,14 @@ def fastapi_missing_report(root: Path) -> str:
     return _samples_report(root, "pets", "missing_service")
 
 
+def fastapi_dependencies_typing_report(root: Path) -> str:
+    """Check services whose methods take a session that an `Annotated` dependency of the application names."""
+    shutil.copyfile(SOURCE / "dependencies" / "app" / "deps.py", root / "deps.py")
+    settings = {"server_dependency_arguments": {"tag:items": {"db": "deps.SessionDep"}}}
+    _generate(root, SOURCE / "server-dependencies.yaml", "shop", DataModelType.PydanticV2BaseModel, **settings)
+    return _samples_report(root, "shop", "dependencies_service")
+
+
 def _samples_report(root: Path, package: str, sample: str) -> str:
     """Check a package, with its entrypoint and the service stubs generation wrote, and a positive sample.
 
@@ -76,6 +84,18 @@ def fastapi_extras_report(root: Path) -> str:
     """Check the extras package, whose responses write the extra members of Pydantic dataclasses by its writer."""
     _generate(root, SOURCE / "server-extras.yaml", "extras", DataModelType.PydanticV2Dataclass)
     return "\n".join(checked(root, ["extras"], "extras")) + "\n"
+
+
+def fastapi_required_defaults_report(root: Path) -> str:
+    """Check a package whose responses hold the required fields that only the defaults of its models set."""
+    _generate(
+        root,
+        SOURCE / "server-required-defaults.yaml",
+        "required",
+        DataModelType.PydanticV2BaseModel,
+        apply_default_values_for_required_fields=True,
+    )
+    return "\n".join(checked(root, ["required"], "required")) + "\n"
 
 
 def fastapi_parameters_report(root: Path) -> str:

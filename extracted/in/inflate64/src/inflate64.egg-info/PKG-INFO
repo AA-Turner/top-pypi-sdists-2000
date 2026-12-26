@@ -1,9 +1,9 @@
 Metadata-Version: 2.4
 Name: inflate64
-Version: 1.0.4
+Version: 1.1.1
 Summary: deflate64 compression/decompression library
 Author-email: Hiroshi Miura <miurahr@linux.com>
-License: LGPL-2.1-or-later
+License-Expression: LGPL-2.1-or-later
 Project-URL: Source, https://github.com/miurahr/inflate64
 Project-URL: Homepage, https://inflate64.readthedocs.io/
 Project-URL: Documentation, https://inflate64.readthedocs.io/en/stable/
@@ -11,23 +11,21 @@ Project-URL: Bug Tracker, https://github.com/miurahr/inflate64/issues
 Project-URL: Changelog, https://inflate64.readthedocs.io/en/latest/changelog.html
 Keywords: deflate64,compression
 Classifier: Development Status :: 5 - Production/Stable
-Classifier: License :: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)
 Classifier: Operating System :: MacOS :: MacOS X
 Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: POSIX
 Classifier: Operating System :: POSIX :: Linux
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.9
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: 3 :: Only
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
-Requires-Python: >=3.9
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: COPYING
 Provides-Extra: test
@@ -58,14 +56,21 @@ inflate64
 .. image:: https://github.com/miurahr/inflate64/actions/workflows/run-tox-tests.yml/badge.svg?branch=main
     :target: https://github.com/miurahr/inflate64/actions/workflows/run-tox-tests.yml
 
-.. image:: https://ci.codeberg.org/api/badges/12505/status.svg
-    :target: https://ci.codeberg.org/repos/12505
 
 
 The ``inflate64`` is a python package to provide ``Deflater`` and ``Inflater`` class to compress and
 decompress with Enhanced Deflate compression algorithm.
 
 The project is in ``Production/Stable`` status.
+
+Requirements
+------------
+
+* CPython 3.11 or later. Binary wheels are provided for Python 3.11 to 3.15.
+
+Free-threaded Python (such as ``3.14t``) is not supported yet, and no wheels are provided for it.
+If you build the package from source on free-threaded Python, importing it enables the GIL again.
+
 
 How to use
 ----------
@@ -94,6 +99,17 @@ You can also compress data by instantiating ``Deflater`` class and call ``deflat
   compressor = inflate64.Deflater()
   compressed = compressor.deflate(data)
   compressed += compressor.flush()
+
+
+``Deflater`` raises ``inflate64.error``, a subclass of ``RuntimeError``, when compression fails,
+for example when it is used after ``flush()``. ``Inflater`` raises ``ValueError`` for invalid data.
+
+.. code-block:: python
+
+  try:
+      compressor.deflate(more_data)  # already flushed
+  except inflate64.error as e:
+      print(e)
 
 
 License

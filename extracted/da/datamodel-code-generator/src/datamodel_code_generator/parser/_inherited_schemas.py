@@ -46,17 +46,24 @@ from datamodel_code_generator.enums import AllOfMergeMode
 from datamodel_code_generator.model import DataModel, DataModelFieldBase
 from datamodel_code_generator.model.base import _field_source_name, _with_field_origin, get_inherited_fields
 from datamodel_code_generator.parser import _rw_split, _schema_refs, _value_keywords
-from datamodel_code_generator.parser._all_of_values import conjoined_declarations, holds_union_member
+from datamodel_code_generator.parser._all_of_values import (
+    conjoined_declarations,
+    holds_union_member,
+    reads_sites,
+    site_schema,
+)
 from datamodel_code_generator.parser._field_copies import _get_inherited_type_modifiers
 from datamodel_code_generator.parser._intersection import (
     INHERITED_SCHEMA_KEYWORDS,
     POSITIONAL_SCHEMA_KEYWORDS,
+    RULE_PARTS,
     declared_types,
     inherited_override_row,
     inherited_positional_tail,
     json_values_equal,
     merge_inherited_keyword,
     merge_inherited_value,
+    rules_of,
 )
 from datamodel_code_generator.parser._null_facts import dump_drops_inherited_null as _dump_drops_inherited_null
 from datamodel_code_generator.parser._passes._keys import (
@@ -87,6 +94,7 @@ from datamodel_code_generator.parser._schema_reading import (
     _schema_dump,
     _without_contains_keywords,
 )
+from datamodel_code_generator.parser._site import conjoined_site, keeps_row
 from datamodel_code_generator.parser._value_keywords import get_effective_array_length
 from datamodel_code_generator.python_literal import stable_repr
 from datamodel_code_generator.reference import Reference, _is_special_path, context_variable, get_inferred_module_name
@@ -240,11 +248,6 @@ def inherited_schema(parser: InheritedSchemasHost, resolved_ref: str) -> _Inheri
     return found
 
 
-def _keeps_row(parser: InheritedSchemasHost, row: str) -> bool:
-    """Return whether the parse keeps a row of ``parser/_intersection.py:LEGACY_ROWS``: its option is off."""
-    return row in parser._legacy_intersection
-
-
 def model_schema_at(parser: InheritedSchemasHost, resolved_ref: str) -> JsonSchemaObject:
     """Return the schema the readers of inherited schemas read at a reference key, loading it at the first ask.
 
@@ -256,7 +259,7 @@ def model_schema_at(parser: InheritedSchemasHost, resolved_ref: str) -> JsonSche
     by its sibling keywords alone. The readers that need the schema as written read ``load_inherited_schema_object``.
     """
     found = inherited_schema(parser, resolved_ref)
-    if _keeps_row(parser, "legacy-ref-sibling-parent-read-alone") or not _merges_ref_siblings(found.schema):
+    if keeps_row(parser, "legacy-ref-sibling-parent-read-alone") or not _merges_ref_siblings(found.schema):
         return found.schema
     if found.as_model is None:
         with parser._inherited_ref_context(resolved_ref), quiet():
@@ -534,7 +537,7 @@ def get_inherited_type_shape(
         shape["minItems"] = shape["maxItems"] = len(fixed_items)
     elif (
         positional_items
-        and not _keeps_row(parser, "legacy-type-shape-length-from-max-items")
+        and not keeps_row(parser, "legacy-type-shape-length-from-max-items")
         and get_effective_array_length(type(parser), schema) == len(positional_items)
     ):
         shape["minItems"] = schema.minItems
@@ -1177,7 +1180,7 @@ def override_row(parser: InheritedSchemasHost, parent: dict[str, Any], child: di
         child,
         merge_mode=parser.allof_merge_mode.value,
         drops_null=_dump_drops_inherited_null,
-        maps_by_name=not _keeps_row(parser, "legacy-schema-maps-merged-as-schemas"),
+        maps_by_name=not keeps_row(parser, "legacy-schema-maps-merged-as-schemas"),
     )
 
 
@@ -1197,7 +1200,7 @@ def inherited_override_schema(
     child = override.child
     if parser.allof_merge_mode == AllOfMergeMode.NoMerge:
         if not override.partial or (
-            _keeps_row(parser, "legacy-type-narrowing-override-deferred")
+            keeps_row(parser, "legacy-type-narrowing-override-deferred")
             and not has_inherited_constraints(parser, child)
         ):
             return child
@@ -1210,6 +1213,11 @@ def inherited_override_schema(
         merged_schema = parser._schema_object(merged_dict)
         mark_inherited_materialized_type_shapes(parser, merged_schema)
         return merged_schema
+    if (kept := conjoined_site(parser, (parent, child), inherited=True)) is not None:
+        site = kept.model_copy()
+        site.__dict__[_RAW_SCHEMA_EXPLICIT_FIELD_EXTRAS_KEY] = frozenset(parser.get_field_extras(child))
+        site.__dict__[_INHERITED_OVERRIDE_KEY] = True
+        return site
     parent_dict = parent.model_dump(exclude_unset=True, by_alias=True)
     child_dict = child.model_dump(exclude_unset=True, by_alias=True)
     intersection = _intersect_parts(
@@ -1347,6 +1355,49 @@ def sanitize_untyped_boolean_inherited_property(
     return parser._schema_object(sanitized_dict)
 
 
+def _copies_inherited_field(
+    parser: InheritedSchemasHost,
+    child: JsonSchemaObject,
+    parent: JsonSchemaObject,
+    context: tuple[str, frozenset[_TargetNode]],
+) -> bool:
+    """Return whether a partial override is resolved as a copy of the inherited field, not as the intersection.
+
+    An override without constraints is, unless ``legacy-type-narrowing-override-deferred`` is dropped and the copy does
+    not carry it (``copy_carries_override``). Where every site is read by its schema the row keeps only the override
+    that writes a class where the inherited property is a map that takes every key, as the class would drop its keys,
+    and a map of ``patternProperties`` is no copy, which is a map of maps.
+    """
+    if has_inherited_constraints(parser, child):
+        return False
+    is_kept = keeps_row(parser, "legacy-type-narrowing-override-deferred")
+    if reads_sites(parser):
+        if child.patternProperties:
+            return False
+        typed = (
+            parent.properties or parent.patternProperties or isinstance(parent.additionalProperties, JsonSchemaObject)
+        )
+        writes_class = bool(child.properties or child.ref or child.allOf or child.anyOf or child.oneOf)
+        is_kept = is_kept and parent.is_object and not typed and writes_class
+    return is_kept or copy_carries_override(parser, child, parent, context)
+
+
+def _read_declarations(
+    parser: InheritedSchemasHost,
+    source: JsonSchemaObject,
+    properties: Mapping[str, tuple[JsonSchemaObject | bool, str]],
+) -> Mapping[str, tuple[JsonSchemaObject | bool, str]]:
+    """Return the inherited declarations, those that ``source`` declares again read as their sites (``site_schema``)."""
+    if not reads_sites(parser):
+        return properties
+    return {
+        name: (site_schema(parser, declared) if isinstance(declared, JsonSchemaObject) else declared, ref)
+        for name in source.properties or {}
+        if name in properties
+        for declared, ref in (properties[name],)
+    }
+
+
 def merge_properties_with_parent_constraints(
     parser: InheritedSchemasHost,
     child_obj: JsonSchemaObject,
@@ -1356,10 +1407,8 @@ def merge_properties_with_parent_constraints(
 
     The facts of every override (``_OverrideFacts``) are read first, in property order, so the warnings of the
     inherited references come before those of the merges. A deferred property is partial and needs canonical
-    generated-type resolution: a partial override without constraints is resolved as a copy of the inherited field,
-    unless ``legacy-type-narrowing-override-deferred`` is dropped and the copy does not carry it
-    (``copy_carries_override``): such an override is the intersection with the inherited property, as a constrained
-    one is.
+    generated-type resolution: it is resolved as a copy of the inherited field (``_copies_inherited_field``). Any other
+    override is the intersection with the inherited property.
     """
     if not child_obj.properties or not parent_properties:
         return child_obj, frozenset()
@@ -1372,19 +1421,14 @@ def merge_properties_with_parent_constraints(
             if child is True:
                 deferred_names.add(name)
             continue
-        normalized = normalize_inherited_constraint_compositions(parser, child)
+        normalized = normalize_inherited_constraint_compositions(
+            parser, site_schema(parser, child) if reads_sites(parser) else child
+        )
         effective_parent, effective_ref, active = resolve_inherited_parent_property(parser, parent, inherited[1])
         overrides[name] = override = _OverrideFacts(
             normalized, is_partial_inherited_property(parser, normalized, effective_parent, (effective_ref, active))
         )
-        if (
-            override.partial
-            and not has_inherited_constraints(parser, normalized)
-            and (
-                _keeps_row(parser, "legacy-type-narrowing-override-deferred")
-                or copy_carries_override(parser, normalized, effective_parent, (effective_ref, active))
-            )
-        ):
+        if override.partial and _copies_inherited_field(parser, normalized, effective_parent, (effective_ref, active)):
             deferred_names.add(name)
     merged_properties: dict[str, JsonSchemaObject | bool] = {}
     merged_changed = False
@@ -1454,7 +1498,7 @@ def all_of_members(parser: InheritedSchemasHost, schema: JsonSchemaObject) -> li
         if not (isinstance(item, JsonSchemaObject) and item.ref):
             members.append(item)
             continue
-        target = alias_target(parser, item.ref) if follows else item.ref
+        target = _schema_refs.alias_target(parser, item.ref) if follows else item.ref
         siblings = splits and item.has_ref_with_schema_keywords and parser._ref_siblings_are_parts_of(item)
         if target is item.ref and not siblings:
             members.append(item)
@@ -1668,25 +1712,6 @@ def iter_conjoined_inline_parts(
     return (*conjoined, owner) if members_first else (owner, *conjoined)
 
 
-def alias_target(parser: InheritedSchemasHost, ref: str) -> str:
-    """Return the reference a chain of aliases from ``ref`` ends at, ``ref`` itself when it names no alias.
-
-    An alias is a schema that is a ``$ref`` beside annotations only (``has_ref_with_schema_keywords`` false): it is
-    the same schema as its target in every output form, unless an ``x-python-import`` types its references by the
-    class it imports. A reference the chain has passed stops it.
-    """
-    seen = {_schema_refs.ref_path(parser, ref)}
-    while (
-        (target := parser._load_ref_schema_object(ref)).ref
-        and not target.has_ref_with_schema_keywords
-        and "x-python-import" not in target.extras
-        and (path := _schema_refs.ref_path(parser, target.ref)) not in seen
-    ):
-        seen.add(path)
-        ref = target.ref
-    return ref
-
-
 def iter_allof_refs(parser: InheritedSchemasHost, schema: JsonSchemaObject) -> Iterator[str]:
     """Yield refs nested only through inline allOf branches in document order (members by ``all_of_members``)."""
     for item in all_of_members(parser, schema):
@@ -1895,8 +1920,9 @@ def get_inherited_property_map(
 
     A property takes the first declaration the walk meets (``walk_inherited_schemas``, row ``c3``). The declarations of
     a property that several inline allOf members of an inherited schema declare are read as its model reads them
-    (``property_conjunctions``); the parse of that schema reports their warnings. The map is kept for the C3 order of
-    the bases where ``_reads_schemas_alone`` holds, else built per ask.
+    (``property_conjunctions``); the parse of that schema reports their warnings. For the schema validators a
+    declaration keeps the rules of those it overrides (``RULE_PARTS``). The map is kept for the C3 order of the bases
+    where ``_reads_schemas_alone`` holds, else built per ask.
     """
     linearized = linearize_inherited_schema_refs(parser, base_classes)
     if not _reads_schemas_alone(parser):
@@ -1914,7 +1940,16 @@ def _property_map(
     for ref in linearized:
         for source in iter_conjoined_inline_parts(_parts_at(parser, ref), _conjunctions_at(parser, ref)):
             for name, prop_schema in (source.properties or {}).items():
-                properties.setdefault(name, (prop_schema, ref))
+                nearest, nearest_ref = properties.setdefault(name, (prop_schema, ref))
+                if nearest is prop_schema or isinstance(nearest, bool) or isinstance(prop_schema, bool):
+                    continue
+                if (site := conjoined_site(parser, (prop_schema, nearest), inherited=True)) is not None:
+                    properties[name] = site, nearest_ref
+                elif parser.generate_schema_validators:
+                    dump = _schema_dump(resolve_inherited_parent_property(parser, prop_schema, ref)[0])
+                    if rules := [rule for keyword in RULE_PARTS for rule in rules_of(dump, keyword)]:
+                        kept = {RULE_PARTS["allOf"]: [*nearest.extras.get(RULE_PARTS["allOf"], ()), *rules]}
+                        properties[name] = nearest.model_copy(update={"extras": nearest.extras | kept}), nearest_ref
     return properties
 
 
@@ -2026,7 +2061,9 @@ def parse_fields_beside_parents(
     A property that only narrows its parent's is parsed without the nested types the parent's type replaces
     and marked for that late resolution.
     """
-    merged, deferred_names = merge_properties_with_parent_constraints(parser, source, parent_properties)
+    merged, deferred_names = merge_properties_with_parent_constraints(
+        parser, source, _read_declarations(parser, source, parent_properties)
+    )
     fields = parser.parse_object_fields(
         get_deferred_inherited_parse_object(parser, merged, deferred_names),
         path,

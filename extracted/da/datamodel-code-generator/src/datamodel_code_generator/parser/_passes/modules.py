@@ -153,6 +153,7 @@ from datamodel_code_generator.parser._passes._shared import (
     aliases_first,
     carried_model_identities,
     class_body_references,
+    class_override_import,
     compared_models,
     enum_site_override_import,
     generic_base_config,
@@ -442,6 +443,10 @@ class ReuseHost(RecursionFactsHost, DeduplicationHost, Protocol):
     """The options, run state and hooks of the parser that module-scope reuse reads and writes."""
 
     @property
+    def config(self) -> ParserConfig:
+        """The parser configuration."""
+
+    @property
     def _removed_reuse_users(self) -> dict[int, tuple[DataType, list[str]]]:
         """The data types whose duplicate reuse removed, by id, with the paths they named."""
 
@@ -461,6 +466,10 @@ def _parsed_and_module_models(parser: ParsedModelsHost, models: Iterable[DataMod
 
 class InlineVariantHost(Protocol):
     """What deciding which inline variants take the tag they inherit reads of the parser."""
+
+    @property
+    def config(self) -> ParserConfig:
+        """The parser configuration."""
 
     @property
     def _tag_plan(self) -> TagPlan:
@@ -599,10 +608,6 @@ class DiscriminatorHost(InlineVariantHost, CollapsedReuseHost, RootModelHost, Pr
     @property
     def _import_ledger(self) -> ModuleImportLedger:
         """The ledger of the imports each module adds."""
-
-    @property
-    def config(self) -> ParserConfig:
-        """The parser configuration."""
 
     @property
     def force_optional_for_required_fields(self) -> bool:
@@ -1073,6 +1078,7 @@ def tag_reading(parser: InlineVariantHost) -> TagReading:
         parser.use_enum_values_in_discriminator,
         parser.use_unmapped_variant_tag_values,
         parser.read_mapping_keys_by_schema_tag_type,
+        parser.config.read_allof_sites_by_their_schema,
     )
     return options.reading(plan.inline_variant_tags(parser.results, namer, options), plan.union_written).with_merged(
         plan.merged_variant_tags(parser.results, namer, options, collapsed_users=parser._collapsed_reuse_users)
@@ -1489,12 +1495,7 @@ def collapse_site_facts(
     )
     return CollapseSiteFacts(
         has_root_field=True,
-        type_overridden=model_type_override(
-            parser._model_type_override_imports,
-            root_model.reference,
-            row="class-name",
-        )
-        is not None,
+        type_overridden=class_override_import(parser, root_model.reference) is not None,
         named_by_python_type=isinstance(parent := data_type.parent, DataType) and parent.python_type is not None,
         circular=model_key_of(root_model.reference) in circular_root_models,
         runtime_object_validation=root_model.has_runtime_object_validation,
@@ -3111,10 +3112,10 @@ def derived_override_import(parser: ModulesHost, model: DataModel) -> Import | N
         or (target := model.reference.__dict__.get(_DERIVED_FROM_KEY)) is None
     ):
         return None
-    return model_type_override(parser._model_type_override_imports, target, row="class-name")
+    return class_override_import(parser, target)
 
 
-def apply_field_type_overrides(parser: ModulesHost, models: Sequence[DataModel]) -> None:
+def apply_field_type_overrides(parser: ModulesHost, models: Sequence[DataModel], *, extra_items: bool = False) -> None:
     """Replace field type references with custom import types, before constructor ordering reads the field types.
 
     Supports two key formats:
@@ -3122,6 +3123,10 @@ def apply_field_type_overrides(parser: ModulesHost, models: Sequence[DataModel])
     - Scoped: {"User.field": "my_app.Type"} - applies to specific field only
 
     Scoped overrides take priority over model-level overrides.
+
+    With ``extra_items`` they replace the classes that ``extra_items`` names too, but no name that is bound all the
+    same: to the type of that name that a field takes (``{"Money": "b.Money"}``), or to a class a merge renamed. A type
+    whose import would take the name of a class, which would rename the class, is not written either.
     """
     overrides = parser._type_override_imports
     for model in models:
@@ -3133,6 +3138,22 @@ def apply_field_type_overrides(parser: ModulesHost, models: Sequence[DataModel])
                 apply_override_to_field(parser, field, override_import)
             elif parser._model_type_override_imports:
                 apply_override_to_data_type(parser, field.data_type)
+    if not extra_items:
+        return
+    bound = {type_.import_.binding_name for model in models for type_ in model.all_data_types if type_.import_}
+    classes = {model.class_name for model in models}.difference(bound)
+    store = parser.generation_store
+    moved = (rename for rename in store.renames if rename.scheme == "internal-module")
+    bound.update(rename.class_name for rename in moved if rename.class_name != rename.new_class_name)
+    for model in models:
+        if (extras := model.additional_properties_type) is not None:
+            names = {type_.reference.short_name for type_ in extras.all_data_types if type_.reference}
+            if (
+                bound.isdisjoint(names)
+                and apply_override_to_data_type(parser, typed := _copy_data_type(extras))
+                and classes.isdisjoint(import_.binding_name for import_ in typed.all_imports)
+            ):
+                store.builder().replace_additional_properties_type(model, typed)
 
 
 def root_key_data_type(parser: ModulesHost, root_model: DataModel) -> DataType | None:
