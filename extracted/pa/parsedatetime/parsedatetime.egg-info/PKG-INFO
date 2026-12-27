@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: parsedatetime
-Version: 2.7
+Version: 2.8
 Summary: Parse human-readable date/time text.
 Author-email: Mike Taylor <bear@bear.im>
 License-Expression: Apache-2.0
@@ -14,14 +14,13 @@ Classifier: Topic :: Text Processing
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
-Requires-Python: >=3.9
+Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE.txt
 License-File: AUTHORS.txt
@@ -35,7 +34,7 @@ Parse human-readable date/time strings.
 [![PyPI Version][pypi-image]][pypi-url]
 [![Build Status][build-image]][build-url]
 
-Parsedatetime now targets Python 3 and is currently tested with Python 3.15
+Parsedatetime now targets Python 3 and is currently tested with Python 3.10 through 3.15
 
 Use https://github.com/bear/parsedatetime/releases/tag/v2.6 if you need Python 2.7 compatibility.
 
@@ -46,21 +45,21 @@ pip install parsedatetime
 ```
 
 ## Development environment
-Development is done using a `pipenv` virtual environment
+Development uses [uv](https://docs.astral.sh/uv/); dev dependencies are locked in `uv.lock`
 ```
-make env
+just env
 ```
 
 ## Running Tests
 From the source directory
 ```
-make test
+just test
 ```
 
 PyICU is optional. Some locale tests use it when it is installed (`pip install PyICU`, which needs `icu4c`; on macOS: `brew install icu4c`) and otherwise fall back to the built-in locale data.
 
 # Using parsedatetime
-Detailed examples can be found in the `examples` directory.
+Detailed examples can be found in the [examples](https://github.com/bear/parsedatetime/tree/main/examples) directory of the source repository.
 
 as a time `tuple`
 ```python
@@ -87,13 +86,23 @@ cal = parsedatetime.Calendar()
 datetime_obj, _ = cal.parseDT(datetimeString="tomorrow", tzinfo=timezone("US/Pacific"))
 ```
 
+with day-first dates
+
+Numeric dates such as `03/04/2026` are read month first (March 4) by default. To read them day first (April 3), use a built-in day-first locale such as `en_AU`:
+```python
+cal = parsedatetime.Calendar(parsedatetime.Constants("en_AU"))
+cal.parse("03/04/2026")
+```
+
+or keep the default locale and set the order yourself:
+```python
+cal = parsedatetime.Calendar()
+cal.ptc.dp_order = ["d", "m", "y"]
+cal.parse("03/04/2026")
+```
+
 ## Documentation
 The generated documentation is included by default in the `docs` directory and can also be viewed online at https://bear.im/code/parsedatetime/docs/index.html
-
-The documentation is generated with
-```
-make docs
-```
 
 ## Notes
 The `Calendar` class has a member property named `ptc` which is created during the class init method to be an instance of `parsedatetime_consts.CalendarConstants()`.

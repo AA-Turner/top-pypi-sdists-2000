@@ -1,12 +1,13 @@
 from typing import Any
 
 import pytest
-from fastapi import Depends, FastAPI, status
+from fastapi import Depends, FastAPI, Query, Response, status
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from fastapi_pagination import add_pagination, paginate, pagination_ctx
-from fastapi_pagination.customization import CustomizedPage, UseIncludeTotal
+from fastapi_pagination.customization import CustomizedPage, UseIncludeTotal, UseParamsFields
+from fastapi_pagination.default import Page as BasePage
 from fastapi_pagination.limit_offset import LimitOffsetPage as BaseLimitOffsetPage
 from fastapi_pagination.links import (
     LimitOffsetPage,
@@ -14,6 +15,7 @@ from fastapi_pagination.links import (
     UseHeaderLinks,
     UseLimitOffsetHeaderLinks,
     UseLimitOffsetLinks,
+    UseLinks,
 )
 
 app = FastAPI()
@@ -345,12 +347,43 @@ def test_limit_offset_last_link_is_followable(header_links, suffix, limit, offse
     assert last_response.json()["items"] == last_items
 
 
+@pytest.mark.parametrize("only_path", [True, False], ids=["relative", "absolute"])
+def test_encoded_pagination_path(only_path):
+    page = CustomizedPage[
+        BaseLimitOffsetPage[int],
+        UseLimitOffsetLinks(only_path=only_path),
+        UseLimitOffsetHeaderLinks(only_path=only_path),
+    ]
+    app = FastAPI()
+
+    @app.get("/items/{category}", response_model=page)
+    async def route(category: str):
+        assert category == "東京 #1"
+        return paginate([1, 2])
+
+    add_pagination(app)
+    with TestClient(app) as client:
+        path = "/items/%E6%9D%B1%E4%BA%AC%20%231?limit=1"
+        response = client.get(path)
+        prefix = "" if only_path else "http://testserver"
+        links = response.json()["links"]
+        assert links["self"] == f"{prefix}{path}"
+        assert links["next"] == response.links["next"]["url"] == f"{prefix}{path}&offset=1"
+        assert client.get(links["next"]).json()["items"] == [2]
+
+
 @pytest.mark.parametrize("header_links", [False, True], ids=["body", "header"])
 @pytest.mark.parametrize("only_path", [None, True, False], ids=["default", "relative", "absolute"])
 @pytest.mark.parametrize(
     ("total", "offset", "prev_offset", "next_offset", "last_offset"),
-    [(200, 0, None, 50, 150), (200, 100, 50, 150, 150), (200, 150, 100, None, 150), (0, 0, None, None, 0)],
-    ids=["first", "middle", "last", "empty"],
+    [
+        (200, 0, None, 50, 150),
+        (200, 100, 50, 150, 150),
+        (200, 150, 100, None, 150),
+        (0, 0, None, None, 0),
+        (200, 20, 0, 70, 170),
+    ],
+    ids=["first", "middle", "last", "empty", "unaligned"],
 )
 def test_limit_offset_links_only_path(header_links, only_path, total, offset, prev_offset, next_offset, last_offset):
     customizer = UseLimitOffsetHeaderLinks if header_links else UseLimitOffsetLinks
@@ -389,6 +422,81 @@ def test_limit_offset_links_only_path(header_links, only_path, total, offset, pr
         first_response = client.get(expected["first"])
         assert first_response.status_code == status.HTTP_200_OK
         assert first_response.json()["items"] == [*range(min(total, 50))]
+
+
+@pytest.mark.parametrize("header_links", [False, True], ids=["body", "header"])
+@pytest.mark.parametrize(
+    ("page_cls", "links_cls", "params", "expected"),
+    [
+        (
+            BasePage,
+            (UseLinks, UseHeaderLinks),
+            {"page": Query(1, ge=1, alias="pageNumber"), "size": Query(3, ge=1, alias="pageSize")},
+            {
+                "first": "/items?pageSize=3&pageNumber=1",
+                "last": "/items?pageSize=3&pageNumber=4",
+                "next": "/items?pageSize=3&pageNumber=3",
+                "prev": "/items?pageSize=3&pageNumber=1",
+            },
+        ),
+        (
+            BasePage,
+            (UseLinks, UseHeaderLinks),
+            {
+                "page": Query(1, ge=1, alias="page", validation_alias="pageNumber"),
+                "size": Query(3, ge=1, alias="pageSize"),
+            },
+            {
+                "first": "/items?pageSize=3&pageNumber=1",
+                "last": "/items?pageSize=3&pageNumber=4",
+                "next": "/items?pageSize=3&pageNumber=3",
+                "prev": "/items?pageSize=3&pageNumber=1",
+            },
+        ),
+        (
+            BaseLimitOffsetPage,
+            (UseLimitOffsetLinks, UseLimitOffsetHeaderLinks),
+            {"offset": Query(0, ge=0, alias="skip"), "limit": Query(3, ge=1, alias="top")},
+            {
+                "first": "/items?top=3&skip=0",
+                "last": "/items?top=3&skip=9",
+                "next": "/items?top=3&skip=6",
+                "prev": "/items?top=3&skip=0",
+            },
+        ),
+    ],
+    ids=["default", "default-validation-alias", "limit-offset"],
+)
+def test_links_use_params_aliases(header_links, page_cls, links_cls, params, expected):
+    app = FastAPI()
+    client = TestClient(app)
+    page = CustomizedPage[page_cls, links_cls[header_links](), UseParamsFields(**params)]
+
+    @app.get("/items", response_model=page[int])
+    async def route():
+        return paginate([*range(10)])
+
+    add_pagination(app)
+
+    # second page, the previous link points to the first one
+    response = client.get(expected["prev"])
+    assert response.json()["items"] == [0, 1, 2]
+
+    for items in ([3, 4, 5], [6, 7, 8]):
+        response = client.get(_get_links(response, header_links)["next"])
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["items"] == items
+
+        if items == [3, 4, 5]:
+            links = _get_links(response, header_links)
+            assert {rel: links[rel] for rel in expected} == expected
+
+
+def _get_links(response, header_links):
+    if header_links:
+        return {rel: link["url"] for rel, link in response.links.items()}
+
+    return response.json()["links"]
 
 
 def test_revalidation_default():
@@ -432,3 +540,26 @@ def test_revalidation_limit_offset():
             },
         },
     }
+
+
+@pytest.mark.parametrize(
+    "page_cls",
+    [PageDefaultLinks, PageLimitOffsetHeaderLinks],
+    ids=["default", "limit-offset"],
+)
+def test_header_links_keep_endpoint_link_header(page_cls):
+    app = FastAPI()
+    preload = '</style.css>; rel="preload"'
+
+    @app.get("/", response_model=page_cls[int])
+    async def route(response: Response):
+        response.headers["Link"] = preload
+        return paginate([*range(200)])
+
+    add_pagination(app)
+
+    first, *pagination_links = TestClient(app).get("/").headers.get_list("link")
+
+    assert first == preload
+    assert len(pagination_links) == 1
+    assert 'rel="next"' in pagination_links[0]

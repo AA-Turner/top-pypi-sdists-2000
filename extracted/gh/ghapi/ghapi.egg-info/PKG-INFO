@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: ghapi
-Version: 2.1.14
+Version: 2.1.15
 Summary: A python client for the GitHub API
 Author-email: Jeremy Howard <info@fast.ai>
 License-Expression: Apache-2.0
@@ -16,7 +16,7 @@ Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: fastcore>=2.2.23
-Requires-Dist: fastspec>=0.2.14
+Requires-Dist: fastspec>=0.2.16
 Requires-Dist: fasttransport>=0.0.9
 Provides-Extra: dev
 Requires-Dist: fastgit; extra == "dev"

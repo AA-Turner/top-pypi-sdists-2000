@@ -1,3 +1,5 @@
+# cython: freethreading_compatible=True
+# Keep the line above first: Cython ignores directives placed after the docstring.
 """DB-SIG compliant module for communicating with MS SQL servers"""
 # pymssql.pyx
 #
@@ -22,6 +24,7 @@
 
 import datetime
 import time
+from collections.abc import Sequence
 
 from pymssql import _mssql
 from pymssql cimport _mssql
@@ -142,6 +145,14 @@ cdef class output:
             :class:`str`. It selects the SQL Server type of the parameter.
         value: The input value of the parameter, ``None`` by default.
 
+    Note:
+        The number of decimals of a :class:`decimal.Decimal` *value* is that of the
+        result, so with ``Decimal('0')`` the server rounds 1.50 to 2. Without a value
+        the result is exact if the procedure declares the parameter as ``decimal`` or
+        ``numeric``. A ``money`` result is rounded to 2 decimals and a ``float`` result
+        to 6 digits then. For ``money`` pass ``Decimal('0.0000')`` to avoid that; the
+        procedure gets 0 instead of NULL. For ``float`` use ``output(float)``.
+
     Example:
         >>> cursor.callproc('CountPersons', ('John', pymssql.output(int)))
         ('John', 4)
@@ -168,6 +179,59 @@ cdef class output:
     def __init__(self, param_type, value=None):
         self._type = param_type
         self._value = value
+
+
+# Describes the columns of a bulk_copy() target. Both branches number columns by
+# position, as BCP does; sys.columns.column_id has gaps after a column is dropped.
+_BULK_COPY_COLUMNS_SQL = """
+DECLARE @name nvarchar(max), @sql nvarchar(max), @tbl sysname, @db sysname;
+DECLARE @old_tds bit;
+SELECT @name = %s, @old_tds = %d;
+IF OBJECT_ID(N'sys.dm_exec_describe_first_result_set') IS NOT NULL
+BEGIN
+    -- The server resolves the name as in any SELECT, which is not executed.
+    SET @name = N'SELECT * FROM ' + @name;
+    SET @sql = N'SELECT column_ordinal AS position, is_identity_column AS is_identity,
+        TYPE_NAME(system_type_id) AS type_name, scale
+    FROM sys.dm_exec_describe_first_result_set(@name, NULL, 0)
+    WHERE system_type_id IS NOT NULL';
+    -- Before TDS 7.3 date, time, datetime2 and datetimeoffset are described as
+    -- nvarchar. Look up the real types of the source columns.
+    IF @old_tds = 1
+        SELECT TOP (1) @db = source_database
+        FROM sys.dm_exec_describe_first_result_set(@name, NULL, 1)
+        WHERE source_database IS NOT NULL;
+    IF @db IS NOT NULL
+        SET @sql = N'SELECT r.column_ordinal AS position, r.is_identity_column AS is_identity,
+            TYPE_NAME(COALESCE(c.system_type_id, r.system_type_id)) AS type_name,
+            COALESCE(c.scale, r.scale) AS scale
+        FROM sys.dm_exec_describe_first_result_set(@name, NULL, 1) AS r
+        LEFT JOIN (' + QUOTENAME(@db) + N'.sys.columns AS c
+            JOIN ' + QUOTENAME(@db) + N'.sys.objects AS o ON o.object_id = c.object_id
+            JOIN ' + QUOTENAME(@db) + N'.sys.schemas AS s ON s.schema_id = o.schema_id)
+        ON r.source_database = @db
+            AND s.name = r.source_schema COLLATE Latin1_General_BIN2
+            AND o.name = r.source_table COLLATE Latin1_General_BIN2
+            AND c.name = r.source_column COLLATE Latin1_General_BIN2
+        -- The key columns of the table under a view are added as hidden ones.
+        WHERE r.system_type_id IS NOT NULL AND r.is_hidden = 0';
+END
+ELSE
+BEGIN
+    -- Before SQL Server 2012. sys.columns covers one database only, and
+    -- OBJECT_ID('#t') is NULL outside tempdb.
+    SET @tbl = PARSENAME(@name, 1);
+    SET @db = PARSENAME(@name, 3);
+    IF LEFT(@tbl, 1) = N'#'
+        SELECT @db = N'tempdb', @name = N'tempdb..' + QUOTENAME(@tbl);
+    SET @sql = N'SELECT ROW_NUMBER() OVER (ORDER BY column_id) AS position, is_identity,
+        TYPE_NAME(system_type_id) AS type_name, scale
+    FROM ' + ISNULL(QUOTENAME(@db) + N'.', N'') + N'sys.columns
+    WHERE object_id = OBJECT_ID(@name)';
+END
+EXEC sp_executesql @sql, N'@name nvarchar(max), @db sysname', @name, @db;
+"""
+
 
 ######################
 ## Connection class ##
@@ -255,7 +319,7 @@ cdef class Connection:
             try:
                 self._conn.execute_non_query('BEGIN TRAN')
             except Exception, e:
-                raise OperationalError('Cannot start transaction: ' + str(e.args[0]))
+                raise _transaction_error('Cannot start transaction', e)
 
     def __dealloc__(self):
         if self.conn:
@@ -270,7 +334,8 @@ cdef class Connection:
         it succeeds.
 
         Turning autocommit on rolls back the open transaction, so commit any
-        changes first. Turning it off starts a new transaction.
+        changes first. It also works if the server has already rolled the
+        transaction back. Turning autocommit off starts a new transaction.
 
         A pymssql extension to the DB-API 2.0.
 
@@ -285,8 +350,10 @@ cdef class Connection:
         if status == self._autocommit:
             return
 
-        tran_type = 'ROLLBACK' if status else 'BEGIN'
-        self._conn.execute_non_query('%s TRAN' % tran_type)
+        if status:
+            self._rollback_tran()
+        else:
+            self._conn.execute_non_query('BEGIN TRAN')
 
         self._autocommit = status
 
@@ -315,7 +382,11 @@ cdef class Connection:
 
         Raises:
             InterfaceError: The connection is closed.
-            OperationalError: The transaction could not be committed.
+            OperationalError: The transaction could not be committed, or a new one
+                could not be started. The transaction may still be open, e.g. if the
+                error came from an earlier query. If the server had already rolled it
+                back, the changes made before that are lost, changes made after it are
+                already saved, and a new transaction is started.
         """
 
         if self._autocommit == True:
@@ -323,9 +394,21 @@ cdef class Connection:
 
         try:
             self._conn.execute_non_query('COMMIT TRAN')
+        except Exception, e:
+            if isinstance(e, _mssql.MSSQLDatabaseException) and self._conn.connected:
+                # The server may have rolled the transaction back already. Start a new
+                # one, or later statements commit themselves and later commits fail.
+                try:
+                    self._conn.execute_non_query('IF @@TRANCOUNT = 0 BEGIN TRAN')
+                except _mssql.MSSQLException, begin_error:
+                    raise _database_error(OperationalError, e, (
+                        f'Cannot commit transaction: {e.args[0]}. '
+                        f'Cannot begin transaction: {begin_error.args[0]}',))
+            raise _transaction_error('Cannot commit transaction', e)
+        try:
             self._conn.execute_non_query('BEGIN TRAN')
         except Exception, e:
-            raise OperationalError('Cannot commit transaction: ' + str(e.args[0]))
+            raise _transaction_error('Cannot begin transaction', e)
 
     def cursor(self, as_dict=None, arraysize=None):
         """Return a new cursor to make queries and fetch results with.
@@ -358,28 +441,21 @@ cdef class Connection:
         if self._autocommit == True:
             return
 
-        try:
-            self._conn.execute_non_query('ROLLBACK TRAN')
-        except _mssql.MSSQLException, e:
-            # PEP 249 indicates that we have contract with the user that we will
-            # always have a transaction in place if autocommit is False.
-            # Therefore, it seems logical to ignore this exception since it
-            # indicates a situation we shouldn't ever encounter anyway.  However,
-            # it can happen when an error is severe enough to cause a
-            # "batch-abort".  In that case, SQL Server *implicitly* rolls back
-            # the transaction for us (how helpful!).  But there doesn't seem
-            # to be any way for us to know if an error is severe enough to cause
-            # a batch abort:
-            #   http://stackoverflow.com/questions/5877162/why-does-microsoft-sql-server-implicitly-rollback-when-a-create-statement-fails
-            #
-            # the alternative is to do 'select @@trancount' before each rollback
-            # but that is slower and doesn't seem to offer any benefit.
-            if 'The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION' not in str(e):
-                raise
+        self._rollback_tran()
         try:
             self._conn.execute_non_query('BEGIN TRAN')
         except Exception, e:
-            raise OperationalError('Cannot begin transaction: ' + str(e.args[0]))
+            raise _transaction_error('Cannot begin transaction', e)
+
+    cdef _rollback_tran(self):
+        try:
+            self._conn.execute_non_query('ROLLBACK TRAN')
+        except _mssql.MSSQLDatabaseException, e:
+            # The server has already rolled the transaction back. Error 3903 says
+            # that there is none. Error 3998 comes from the previous query, before
+            # ROLLBACK is sent: its transaction could not be committed.
+            if e.number not in (3903, 3998):
+                raise
 
     cpdef bulk_copy(self,
                     table_name,
@@ -393,65 +469,87 @@ cdef class Connection:
 
         Identity columns keep the values you send (``BCPKEEPIDENTITY``) when they
         are among the target columns. :class:`str` values for ``nchar``,
-        ``nvarchar``, ``ntext`` and ``xml`` columns are sent as Unicode. Temporary
-        tables (``#t``, ``[#t]``, ``tempdb..#t``) are supported.
+        ``nvarchar``, ``ntext`` and ``xml`` columns are sent as Unicode.
+        *table_name* can be quoted or qualified and can name a temporary table or a
+        table in another database (``#t``, ``dbo.#t``, ``"#t"``,
+        ``otherdb.dbo.orders``). Double-quoted identifiers require
+        ``QUOTED_IDENTIFIER ON`` (the pymssql default).
+
+        Use :class:`datetime.date` only for ``DATE``. Use naive datetimes for
+        ``DATETIME`` (1/300-second precision), ``DATETIME2`` and ``SMALLDATETIME``
+        (whole minutes only). ``DATETIMEOFFSET`` requires an aware datetime.
+        ``DATETIME2`` and ``DATETIMEOFFSET`` preserve microseconds up to the
+        column's scale. Format dates as strings yourself for character columns.
 
         A pymssql extension to the DB-API 2.0.
+
+        Warning:
+            Dates and datetimes in sequences are checked before copying.
+            Iterators are checked as rows are sent. With autocommit enabled,
+            an error can leave earlier batches committed. The exception
+            does not report how many rows were inserted. Check the target table
+            before retrying to avoid duplicates.
+
+            A conversion error after rows have been sent can leave the connection
+            unusable. Close it and open a new one. Closing the connection rolls
+            back any uncommitted work, including earlier batches in the same
+            transaction.
 
         Args:
             table_name (str): The name of the target table.
             elements (Iterable[tuple]): The rows to insert.
-            column_ids (list[int]): The IDs of the target columns, one per value in
-                a row; the first column of a table has ID 1. When ``None``, the
-                n-th value goes to the n-th column.
-            batch_size (int): Commit the rows to the target table after every
-                *batch_size* rows.
+            column_ids (list[int]): 1-based positions in ``SELECT *`` order
+                (hidden columns excluded), one per value in a row. When ``None``,
+                the n-th value goes to the n-th visible column.
+            batch_size (int): Number of rows per batch. With autocommit enabled,
+                each batch is committed separately.
             tablock (bool): Set the ``TABLOCK`` hint.
             check_constraints (bool): Set the ``CHECK_CONSTRAINTS`` hint.
             fire_triggers (bool): Set the ``FIRE_TRIGGERS`` hint.
 
         Raises:
             InterfaceError: The connection is closed.
-            ValueError: A row has more values than *column_ids*.
+            TypeError: A date or datetime does not match its destination type.
+            ValueError: A temporal value is out of range or not a whole minute
+                for ``SMALLDATETIME``, or a row has more values than *column_ids*.
+            ProgrammingError: The columns of the table cannot be determined.
             _mssql.MSSQLDatabaseException: The server rejected the data.
 
         .. versionadded:: 2.2.0
         """
         cdef int batch_counter = 0
         cdef _mssql.MSSQLConnection conn = self._conn
-        cdef object unicode_column_ids = set()
+        cdef dict column_types = {}
+        cdef dict column_scales = {}
         cdef object identity_column_ids = set()
         cdef object column_id
         cdef bint keep_identity = False
         cdef object lookup_name = table_name
-        cdef object name_head
-        cdef str columns_view = "sys.columns"
+        cdef bint found_columns = False
 
         if isinstance(lookup_name, bytes):
             lookup_name = lookup_name.decode(conn._input_charset or conn.charset or 'utf-8')
-        # sys.columns only covers the current database, and OBJECT_ID('#t') is
-        # NULL outside tempdb, so temp tables must be looked up in tempdb.
-        # Also handle [#t], tempdb..#t, and bytes names.
-        name_head = lookup_name.lstrip('[').lower()
-        if name_head.startswith('#'):
-            columns_view = "tempdb.sys.columns"
-            lookup_name = "tempdb.." + lookup_name
-        elif name_head.startswith(('tempdb.', 'tempdb]')):
-            columns_view = "tempdb.sys.columns"
 
-        conn.execute_query(
-            "SELECT column_id, TYPE_NAME(system_type_id) AS system_type_name, is_identity "
-            f"FROM {columns_view} "
-            "WHERE object_id = OBJECT_ID(%s)",
-            lookup_name
-        )
+        conn.execute_query(_BULK_COPY_COLUMNS_SQL, (lookup_name, int(conn.before_tds_7_3)))
         for column in conn:
-            if column['system_type_name'] in ('nchar', 'ntext', 'nvarchar', 'xml'):
-                unicode_column_ids.add(column['column_id'])
+            found_columns = True
+            column_types[column['position']] = column['type_name']
+            column_scales[column['position']] = column['scale']
             if column['is_identity']:
-                identity_column_ids.add(column['column_id'])
+                identity_column_ids.add(column['position'])
+        # After an empty result the end of the batch is still unread, and
+        # bcp_init() would fail with "results pending".
+        while conn.nextresult():
+            pass
+
+        if found_columns and isinstance(elements, Sequence):
+            _mssql.validate_bcp_dates(elements, column_ids, column_types)
 
         conn.bcp_init(table_name)
+        if not found_columns:
+            # The table exists. Without its column types the data could be
+            # stored wrong without an error.
+            raise ProgrammingError(f"Cannot determine the columns of table {table_name!r}")
 
         if column_ids is None:
             keep_identity = bool(identity_column_ids)
@@ -476,9 +574,31 @@ cdef class Connection:
                 conn.bcp_batch()
                 batch_counter = 0
 
-            conn.bcp_sendrow(element, column_ids, unicode_column_ids)
+            conn.bcp_sendrow(element, column_ids, column_types, column_scales)
             batch_counter += 1
         conn.bcp_done()
+
+
+cdef object _database_error(cls, e, args=None):
+    """Return a cls exception with the details and arguments of e."""
+    error = cls(*(e.args[0] if args is None else args))
+    error.number = e.number
+    error.severity = e.severity
+    error.state = e.state
+    error.server = e.srvname
+    error.procedure = e.procname
+    error.line = e.line
+    error.messages = e.messages
+    error.__cause__ = e
+    return error
+
+
+cdef object _transaction_error(what, e):
+    """Return an OperationalError with the details of e, if it has them."""
+    message = f'{what}: {e.args[0]}'
+    if isinstance(e, _mssql.MSSQLDatabaseException):
+        return _database_error(OperationalError, e, (message,))
+    return OperationalError(message)
 
 
 ##################
@@ -506,6 +626,7 @@ cdef class Cursor:
     cdef int _rownumber
     cdef bool as_dict
     cdef object _returnvalue
+    cdef object _proc
     cdef int _arraysize
 
     property connection:
@@ -539,12 +660,35 @@ cdef class Cursor:
     property returnvalue:
         """The return status of the stored procedure run by :meth:`callproc`.
 
-        ``None`` before :meth:`callproc` is called.
+        ``None`` if the last operation was not :meth:`callproc`. The server sends
+        the status after all result sets, so for a procedure that returns rows it is
+        ``None`` until :meth:`nextset` has returned ``None``.
 
         A pymssql extension to the DB-API 2.0.
         """
         def __get__(self):
             return self._returnvalue
+
+    property proc_params:
+        """tuple: The parameters of the last :meth:`callproc`, in order.
+
+        Output parameters have the values the procedure returned. The server sends
+        them after all result sets, so for a procedure that returns rows they keep
+        the values that were passed until :meth:`nextset` has returned ``None``. Do
+        not run another query, commit or roll back on the connection before that.
+        The attribute itself is ``None`` if the last operation was not
+        :meth:`callproc` or if the call failed, except because of a bad decimal
+        output parameter; see :meth:`callproc`.
+
+        A pymssql extension to the DB-API 2.0.
+
+        .. versionadded:: 2.4.9
+        """
+        def __get__(self):
+            if self._proc is None:
+                return None
+            params = self._proc.parameters
+            return tuple([params[p] for p in params])
 
     property rownumber:
         """int: A row counter that iteration over the cursor increments.
@@ -552,8 +696,8 @@ cdef class Cursor:
         It is the same counter as :attr:`rowcount`. Each row returned by iterating
         over the cursor increments it by one. :meth:`fetchone`, :meth:`fetchmany`
         and :meth:`fetchall` set it to the number of affected rows when they reach
-        the end of the result set. :meth:`execute` sets it to the number of rows
-        affected so far, and :meth:`nextset` sets it to 0.
+        the end of the result set. :meth:`execute` and :meth:`callproc` set it to
+        the number of rows affected so far, and :meth:`nextset` sets it to 0.
 
         A pymssql extension to the DB-API 2.0.
 
@@ -597,6 +741,7 @@ cdef class Cursor:
         self.description = None
         self._rownumber = 0
         self._returnvalue = None
+        self._proc = None
         self.as_dict = as_dict
         self.arraysize = arraysize
 
@@ -621,9 +766,11 @@ cdef class Cursor:
         """Call a stored procedure.
 
         Wrap a parameter in :class:`output` to bind it as an output parameter.
-        After the call, :attr:`returnvalue` holds the return status of the
-        procedure, and its first result set, if any, can be fetched as after
-        :meth:`execute`.
+        After the call the first result set of the procedure, if any, can be
+        fetched as after :meth:`execute`. The server sends the values of output
+        parameters and the return status after all result sets: when
+        :meth:`nextset` has returned ``None``, read them from :attr:`proc_params`
+        and :attr:`returnvalue`.
 
         Args:
             procname (str): The name of the procedure to call.
@@ -631,33 +778,61 @@ cdef class Cursor:
 
         Returns:
             tuple: The input *parameters*, with the values of output parameters
-            replaced by the values the procedure returned.
+            replaced by the values the procedure returned, if it returned no
+            rows.
 
         Raises:
-            InterfaceError: The cursor or its connection is closed.
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed, for example because of a parameter of an unsupported type.
+                If the value of a decimal output parameter is not a finite number,
+                it is ``None`` in :attr:`proc_params`, which has the other values,
+                and :attr:`returnvalue` is set.
             DatabaseError: The server reported an error.
         """
+        cdef _mssql.MSSQLConnection conn
+
+        self.description = None
+        self._rownumber = 0
         self._returnvalue = None
-        proc = self._source._conn.init_procedure(procname)
-        for parameter in parameters:
-            if type(parameter) is output:
-                param_type = parameter.type
-                param_value = parameter.value
-                param_output = True
-            else:
-                param_type = type(parameter)
-                param_value = parameter
-                param_output = False
-
-            db_type = _mssql.py2db_type(param_type, param_value)
-
-            proc.bind(param_value, db_type, output=param_output)
+        self._proc = None
         try:
-            self._returnvalue = proc.execute()
+            conn = self._source._conn
+            proc = conn.init_procedure(procname)
+            for parameter in parameters:
+                if type(parameter) is output:
+                    param_type = parameter.type
+                    param_value = parameter.value
+                    param_output = True
+                else:
+                    param_type = type(parameter)
+                    param_value = parameter
+                    param_output = False
+
+                db_type = _mssql.py2db_type(param_type, param_value)
+                # A date with no value is declared as DATE, which only exists
+                # from TDS 7.3; a date with a value is sent as text.
+                if db_type == _mssql.SQLDATE and param_value is None and conn.before_tds_7_3:
+                    db_type = _mssql.SQLDATETIME
+
+                proc.bind(param_value, db_type, output=param_output)
+
+            try:
+                self._returnvalue = proc.execute()
+            except _mssql.MSSQLDriverException:
+                # The status is set only if the output values were read, so one of
+                # them is bad. Keep the others and the status.
+                if proc._return_status is not None:
+                    self._proc = proc
+                    self._returnvalue = proc._return_status
+                raise
             self.description = self._source._conn.get_header()
+            self._rownumber = self._source._conn.rows_affected
         except _mssql.MSSQLDatabaseException, e:
-            raise DatabaseError, e.args[0]
-        return tuple([proc.parameters[p] for p in proc.parameters])
+            raise _database_error(DatabaseError, e)
+        except _mssql.MSSQLDriverException, e:
+            raise InterfaceError, e.args[0]
+        self._proc = proc
+        return self.proc_params
 
     def close(self):
         """Close the cursor.
@@ -665,6 +840,7 @@ cdef class Cursor:
         The cursor is unusable from this point. The connection stays open.
         """
         self.conn = None
+        self._proc = None
         self.description = None
 
     def execute(self, operation, params=NoParams):
@@ -682,6 +858,8 @@ cdef class Cursor:
         If you call ``execute()`` with one argument, the ``%`` sign loses its
         special meaning, so you can use it as usual in your query, for example
         with the ``LIKE`` operator. See the :doc:`examples </pymssql_examples>`.
+        With *params*, placeholders inside string literals, quoted names and
+        comments are left alone, so ``LIKE '%summary%'`` works there too.
 
         You must call :meth:`Connection.commit` after ``execute()`` or your data
         will not be persisted in the database, unless autocommit is on (see
@@ -706,6 +884,8 @@ cdef class Cursor:
         """
         self.description = None
         self._rownumber = 0
+        self._returnvalue = None
+        self._proc = None
 
         try:
             self._source._conn.execute_query(operation, params)
@@ -723,10 +903,10 @@ cdef class Cursor:
 
         except _mssql.MSSQLDatabaseException, e:
             if e.number in prog_errors:
-                raise ProgrammingError, e.args[0]
+                raise _database_error(ProgrammingError, e)
             if e.number in integrity_errors:
-                raise IntegrityError, e.args[0]
-            raise OperationalError, e.args[0]
+                raise _database_error(IntegrityError, e)
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -760,6 +940,8 @@ cdef class Cursor:
         """
         self.description = None
         self._rownumber = -1
+        self._returnvalue = None
+        self._proc = None
         if batch_size == -1:
             batch_size = self.arraysize
         if batch_size == 1:
@@ -783,18 +965,26 @@ cdef class Cursor:
 
         Raises:
             InterfaceError: The cursor or its connection is closed, or the driver
-                failed.
+                failed. For a bad decimal output parameter see :meth:`callproc`.
             OperationalError: The server reported an error.
         """
         try:
             if not self._source._conn.nextresult():
+                if self._proc is not None:
+                    try:
+                        status = self._proc.read_outputs()
+                    except _mssql.MSSQLDriverException:
+                        self._returnvalue = self._proc._return_status
+                        raise
+                    if status is not None:
+                        self._returnvalue = status
                 return None
             self._rownumber = 0
             self.description = self._source._conn.get_header()
             return 1
 
         except _mssql.MSSQLDatabaseException, e:
-            raise OperationalError, e.args[0]
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -833,7 +1023,7 @@ cdef class Cursor:
             self._rownumber = self._source._conn.rows_affected
             return None
         except _mssql.MSSQLDatabaseException, e:
-            raise OperationalError, e.args[0]
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -874,7 +1064,7 @@ cdef class Cursor:
                     break
             return rows
         except _mssql.MSSQLDatabaseException, e:
-            raise OperationalError, e.args[0]
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -905,7 +1095,7 @@ cdef class Cursor:
             self._rownumber = self._source._conn.rows_affected
             return rows
         except _mssql.MSSQLDatabaseException, e:
-            raise OperationalError, e.args[0]
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -926,7 +1116,7 @@ cdef class Cursor:
             return row
 
         except _mssql.MSSQLDatabaseException, e:
-            raise OperationalError, e.args[0]
+            raise _database_error(OperationalError, e)
         except _mssql.MSSQLDriverException, e:
             raise InterfaceError, e.args[0]
 
@@ -947,7 +1137,7 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         host='', appname=None, port='1433', encryption=None, read_only=False,
         conn_properties=None, autocommit=False, tds_version=None,
         use_datetime2=False,
-        arraysize=1):
+        arraysize=1, packet_size=None):
     r"""Open a connection to the database.
 
     In most cases you will want to pass keyword arguments rather than positional
@@ -964,7 +1154,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
             :attr:`_mssql.MSSQLConnection.query_timeout`.
         login_timeout (int): Timeout for connection and login in seconds, default
             ``60``. See the warning below.
-        charset (str): Character set with which to connect to the database.
+        charset (str): Character set with which to connect to the database. An
+            empty value means ``UTF-8``.
         as_dict (bool): Whether rows are returned as dictionaries instead of
             tuples. You can then access columns by 0-based index or by name. See
             the :doc:`examples </pymssql_examples>`.
@@ -982,6 +1173,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
             * ``'SQLHOST,5000'`` -- if you have set up an instance to listen on
               port 5000
             * ``'SQLHOST:5000'`` -- the same as above
+            * ``'::1'`` or ``'[::1]:1433'`` -- an IPv6 address; with a port or an
+              instance it needs the brackets
 
             ``'.'`` (the local host) is assumed if neither *host* nor *server* is
             given.
@@ -989,12 +1182,17 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         port (str): The TCP port to use to connect to the server.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt if available) and ``'require'`` (allow only
-            encrypted connections). ``'default'`` selects the FreeTDS default,
+            ``'request'`` (encrypt the login if the server supports it) and
+            ``'require'`` (encrypt everything, or fail to connect). With
+            ``'request'`` queries and results are **not** encrypted, unless the
+            server requires encryption. ``'default'`` selects the FreeTDS default,
             which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
             When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
             applies. The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
+            The certificate of the server is **not** checked, even with
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
+            :doc:`FAQ </faq>`.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
@@ -1008,6 +1206,15 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
             parameters are sent with microseconds, as ``DATETIME2`` accepts,
             instead of milliseconds, as ``DATETIME`` accepts. See
             :class:`_mssql.datetime2`.
+            ``DATETIME`` and ``SMALLDATETIME`` do not accept microseconds:
+            ``execute()`` then fails for every datetime sent to these types, and
+            ``callproc()`` for those that are not whole milliseconds.
+        packet_size (int): The network packet size to ask the server for, from
+            4096 to 32767 bytes. The server may use a smaller one, e.g. about 16 KB
+            on an encrypted connection. SQL Server limits a query to 65,535 packets,
+            so a larger packet size allows larger queries; see
+            :attr:`_mssql.MSSQLConnection.max_query_size`. When ``None`` (the default),
+            the size configured in FreeTDS is used, or 4096.
         arraysize (int): The number of rows that
             :meth:`Cursor.fetchmany` fetches at a time by default. See
             :attr:`Connection.arraysize`.
@@ -1020,7 +1227,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
             first transaction could not be started.
         InterfaceError: The driver failed, e.g. DB-Library could not set up the
             login, or the connection failed and the server gave no error message.
-        ValueError: *encryption* is not one of the supported values.
+        ValueError: *encryption* is not one of the supported values, or
+            *packet_size* is out of range.
 
     Warning:
         Setting *login_timeout* has a process-wide effect: FreeTDS DB-Library has
@@ -1044,8 +1252,14 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         The default value of the *tds_version* parameter was changed to ``None``.
         In version 2.1.2 its default value was ``'7.1'``.
 
-    .. versionadded:: 2.2.8
-        The *encryption* and *read_only* parameters.
+    .. versionadded:: 2.2.11
+        The *encryption* parameter.
+
+    .. versionadded:: 2.3.0
+        The *read_only* parameter.
+
+    .. versionadded:: 2.4.9
+        The *packet_size* parameter.
     """
 
     # set the login timeout
@@ -1072,10 +1286,11 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
                               appname=appname, port=port, tds_version=tds_version,
                               read_only=read_only,
                               use_datetime2=use_datetime2,
-                              conn_properties=conn_properties)
+                              conn_properties=conn_properties,
+                              packet_size=packet_size)
 
     except _mssql.MSSQLDatabaseException, e:
-        raise OperationalError(e.args[0])
+        raise _database_error(OperationalError, e, e.args)
 
     except _mssql.MSSQLDriverException, e:
         raise InterfaceError(e.args[0])

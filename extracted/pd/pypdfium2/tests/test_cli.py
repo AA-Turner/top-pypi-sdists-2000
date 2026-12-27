@@ -185,8 +185,14 @@ def test_render_multipage(tmp_path):
 #     sys.platform.startswith("win32"),
 #     reason="Fails due to a bindings issue, when bindings were compiled natively on Windows."
 # )
+def test_default_fonts():
+    run_cli(["default-fonts"])
+
+# This will fail with pdfium < 6316. See the assert in sysfontinfo.py for why.
+# Surrounding pdfium-binaries to test with are 6322 (ok) and 6309 (affected).
+# We are intent on preventing crashes but we don't suppress failures with outdated pdfium.
 @pytest.mark.parametrize("sfl_class", [PdfSysfontListener, pdfium.PdfSysfontBase])
-def test_default_fonts(sfl_class):
+def test_sysfont_listener(sfl_class):
     sfl = sfl_class()
     sfl.setup()
     try:

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: imagesize
-Version: 2.0.1
+Version: 2.0.2
 Summary: Get image size from headers (BMP/PNG/JPEG/JPEG2000/GIF/TIFF/SVG/Netpbm/WebP/AVIF/HEIC/HEIF)
 Author-email: Yoshiki Shibukawa <yoshiki@shibu.jp>
 License-Expression: MIT
@@ -190,3 +190,7 @@ Thank you for feedback:
 * stephenfin (https://github.com/stephenfin)
 * gaoflow (https://github.com/gaoflow)
 * jdillard (https://github.com/jdillard)
+* miikebar (https://github.com/miikebar)
+* JohnAdib (https://github.com/JohnAdib)
+* jayhemnani9910 (https://github.com/jayhemnani9910)
+* pabszero (https://github.com/pabszero)

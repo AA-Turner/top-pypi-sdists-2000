@@ -276,6 +276,11 @@ class AsyncDatabaseMixin(object):
         conn = self._state.conn
         if conn is None or conn.stale():
             if conn is not None:
+                if self.in_transaction():
+                    # The transaction died with the connection. On a new one
+                    # the rest of the block would run in autocommit.
+                    raise InterfaceError('Connection lost while a transaction '
+                                         'was open.')
                 # Releasing a dead conn can raise from deep in the driver
                 # (e.g. asyncpg's detached pool proxy).
                 try:
@@ -286,6 +291,11 @@ class AsyncDatabaseMixin(object):
             conn = await self._acquire_conn_async()
             self._state.set_connection(conn)
         return conn
+
+    def begin(self, *args, **kwargs):
+        if not self.is_closed():
+            self.connect()  # Replace a dead connection, cursor() does not.
+        return super(AsyncDatabaseMixin, self).begin(*args, **kwargs)
 
     def close(self):
         return await_(self.aclose())
@@ -298,7 +308,8 @@ class AsyncDatabaseMixin(object):
         if conn:
             self._state.reset()
             logger.debug('Releasing connection %s to pool.', id(conn))
-            await self._release_conn(conn)
+            # Finish the release if cancelled, or the pool loses the conn.
+            await asyncio.shield(self._release_conn(conn))
 
     async def _release_conn(self, conn):
         if getattr(conn, '_pool', None) is not self._pool:
@@ -726,9 +737,13 @@ class AsyncSqlitePool(object):
         self._closed = False
 
     async def initialize(self):
-        for _ in range(self._pool_size):
-            conn = await self._create_connection()
-            self._queue.put_nowait(conn)
+        try:
+            for _ in range(self._pool_size):
+                conn = await self._create_connection()
+                self._queue.put_nowait(conn)
+        except BaseException:
+            await self.close()
+            raise
         return self
 
     async def _create_connection(self):
@@ -736,8 +751,13 @@ class AsyncSqlitePool(object):
             self._database,
             isolation_level=None,
             **self._connect_params)
-        if self._on_connect is not None:
-            await self._on_connect(conn)
+        try:
+            if self._on_connect is not None:
+                await self._on_connect(conn)
+        except BaseException:
+            # The worker thread would keep the interpreter from exiting.
+            await conn.close()
+            raise
         return AsyncSqliteConnection(conn)
 
     async def acquire(self, timeout=None):
@@ -760,9 +780,11 @@ class AsyncSqlitePool(object):
             await self._close_conn(conn)
             return
         valid = self._conn_is_valid(conn)
-        if valid and conn.conn.in_transaction:
+        if valid:
             # Roll back any transaction left open, e.g. by a dead task, so
-            # the next acquirer gets a clean connection.
+            # the next acquirer gets a clean connection. Do not check
+            # in_transaction here, it blocks the event loop when the worker
+            # thread is still running a cancelled statement.
             try:
                 await conn.conn.rollback()
             except Exception:
@@ -771,11 +793,11 @@ class AsyncSqlitePool(object):
         if not valid:
             await self._close_conn(conn)
             conn = await self._create_connection()
-        try:
-            self._queue.put_nowait(conn)
-        except asyncio.QueueFull:
-            # More conns extant than pool slots, close the surplus.
+        if self._closed or self._queue.full():
+            # Closed during the release, or more conns than pool slots.
             await self._close_conn(conn)
+        else:
+            self._queue.put_nowait(conn)
 
     async def close(self):
         # Close idle conns now, checked-out ones close on release.
@@ -1048,6 +1070,8 @@ class AsyncPostgresqlConnection(AsyncConnectionWrapper):
         # asyncpg uses $1, $2 positional params instead of %s.
         if params:
             sql = self._translate_placeholders(sql)
+        else:
+            sql = sql.replace('%%', '%')  # Still doubled, like psycopg.
 
         stmt = await self.conn.prepare(sql)
         records = await stmt.fetch(*(params or ()))
@@ -1067,9 +1091,20 @@ class AsyncPostgresqlConnection(AsyncConnectionWrapper):
         return CursorAdapter(records, rowcount=rowcount,
                              description=description)
 
+    async def begin(self, tr):
+        # An abandoned iterate() has a transaction open until it is finalized.
+        # Wait for it, otherwise tr is nested inside and rolled back with it.
+        await self._acquire_lock()
+        try:
+            await tr.start()
+        finally:
+            self._lock.release()
+
     async def execute_iter(self, sql, params=None):
         if params:
             sql = self._translate_placeholders(sql)
+        else:
+            sql = sql.replace('%%', '%')
         await self._acquire_lock()
         self._streaming = True
         tr = None
@@ -1134,18 +1169,25 @@ class AsyncPgAdapter(Psycopg3Adapter):
         self.json_type = Json
         self.jsonb_type = Json
 
+    def get_binary_type(self):
+        return bytes  # Asyncpg does not accept psycopg's Binary.
+
 
 class AsyncPgAtomic(_async_transaction_helper, _callable_context_manager):
     def __init__(self, db, *args, **kwargs):
         self.db = db
         self._begin_args = (args, kwargs)
 
+    def _build_ctx(self):
+        args, kwargs = self._begin_args
+        return type(self)(self.db, *args, **kwargs)
+
     def _begin(self):
         a, k = self._begin_args
         conn = await_(self.db.aconnect())
         with __exception_wrapper__:
             self._tx = conn.conn.transaction(*a, **k)
-            await_(self._tx.start())
+            await_(conn.begin(self._tx))
         self._mark = len(self.db._state.commit_callbacks)
 
     def commit(self, begin=True):
@@ -1198,7 +1240,7 @@ class AsyncPostgresqlDatabase(AsyncDatabaseMixin, PostgresqlDatabase):
 
     def init(self, database, **kwargs):
         # asyncpg has no psycopg-style isolation-level constants, keep the
-        # raw value and apply it per-connection in register_adapters().
+        # raw value and apply it in _create_pool_async().
         self._async_isolation_level = kwargs.pop('isolation_level', None)
         super(AsyncPostgresqlDatabase, self).init(database, **kwargs)
 
@@ -1225,11 +1267,6 @@ class AsyncPostgresqlDatabase(AsyncDatabaseMixin, PostgresqlDatabase):
             'jsonb', encoder=encode_jsonb, decoder=decode_jsonb,
             schema='pg_catalog', format='binary')
 
-        if self._async_isolation_level:
-            await conn.execute(
-                'SET SESSION CHARACTERISTICS AS TRANSACTION '
-                'ISOLATION LEVEL %s' % self._async_isolation_level)
-
     async def _create_pool_async(self):
         if asyncpg is None:
             raise ImproperlyConfigured('asyncpg is not installed')
@@ -1241,6 +1278,12 @@ class AsyncPostgresqlDatabase(AsyncDatabaseMixin, PostgresqlDatabase):
         params = dict(self.connect_params)
         # Per-connection establish timeout (asyncpg's default is 60s).
         params.setdefault('timeout', self._acquire_timeout)
+        if self._async_isolation_level:
+            # Asyncpg issues RESET ALL when releasing a connection, which only
+            # preserves settings made at connect.
+            params['server_settings'] = dict(
+                params.get('server_settings') or {},
+                default_transaction_isolation=self._async_isolation_level)
         return await asyncpg.create_pool(
             min_size=self._pool_min_size,
             max_size=self._pool_size,

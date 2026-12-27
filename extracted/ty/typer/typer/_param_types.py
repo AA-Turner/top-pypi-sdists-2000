@@ -19,6 +19,7 @@ from ._click.utils import (
 from ._display import get_error_msg
 from ._typing import (
     Annotated,
+    Literal,
     get_args,
     get_origin,
     is_literal_type,
@@ -113,7 +114,7 @@ def cli_type(annotation: Any) -> Any:
     origin = get_origin(annotation)
     if origin is list or origin is tuple:
         args = tuple(unwrap_annotated(arg) for arg in get_args(annotation))
-        assert not any(get_origin(arg) for arg in args), (
+        assert all(get_origin(arg) in (None, Literal) for arg in args), (
             f"{origin.__name__.title()} types with complex sub-types are not currently supported"
         )
         return origin[args]
@@ -141,16 +142,16 @@ def coerce_cli_choice(
     case_sensitive: bool,
     ctx: Context | None = None,
 ) -> Any:
-    if any(isinstance(choice, Enum) and value is choice for choice in choices):
+    if isinstance(value, Enum) and any(value is choice for choice in choices):
         return value
-    normalized_mapping = {
-        c: normalize_choice_value(c, case_sensitive, ctx) for c in choices
-    }
     normed_value = normalize_choice_value(value, case_sensitive, ctx)
-    for original, normalized in normalized_mapping.items():
+    normalized_choices = []
+    for choice in choices:
+        normalized = normalize_choice_value(choice, case_sensitive, ctx)
         if normalized == normed_value:
-            return original
-    choices_str = ", ".join(map(repr, normalized_mapping.values()))
+            return choice
+        normalized_choices.append(normalized)
+    choices_str = ", ".join(map(repr, normalized_choices))
     raise ValueError(f"{value!r} is not one of {choices_str}.")
 
 

@@ -68,7 +68,7 @@ except ImportError:
         mysql = None
 
 
-__version__ = '4.5.4'
+__version__ = '4.5.5'
 __all__ = [
     'AnyField',
     'AsIs',
@@ -457,7 +457,7 @@ is_model = lambda o: isclass(o) and issubclass(o, Model)
 def _combine(existing, expressions, op=operator.and_):
     if existing is not None:
         expressions = (existing,) + expressions
-    return reduce(op, expressions)
+    return reduce(op, expressions) if expressions else None
 
 def ensure_tuple(value):
     if value is not None:
@@ -478,6 +478,8 @@ def make_identifier(s):
     return s
 
 def chunked(it, n):
+    if n < 1:
+        raise ValueError('chunk size must be at least one.')
     marker = object()
     groups = itertools.zip_longest(*[iter(it)] * n, fillvalue=marker)
     for group in (list(g) for g in groups):
@@ -734,7 +736,11 @@ class Context(object):
                 return self.sql(value)
 
         if self.state.value_literals:
-            return self.literal(_query_val_transform(value))
+            value = _query_val_transform(value)
+            if self.state.escape_percent:
+                # The driver formats the query, so a literal % is doubled.
+                value = value.replace('%', '%%')
+            return self.literal(value)
 
         self._values.append(value)
         return self.literal(self.state.param or '?') if add_param else self
@@ -767,7 +773,7 @@ def query_to_string(query):
 
     param = ctx.state.param or '?'
     if param == '?':
-        sql = sql.replace('?', '%s')
+        sql = sql.replace('%', '%%').replace('?', '%s')
 
     return sql % tuple(map(_query_val_transform, params))
 
@@ -1017,7 +1023,7 @@ class _BoundTableContext(_callable_context_manager):
 
 def _merge_column_kwargs(table, data, kwargs):
     if kwargs:
-        data = {} if data is None else data
+        data = dict(data or {})  # Do not modify the caller's dict.
         src = table if table._columns else table.c
         for key, value in kwargs.items():
             data[getattr(src, key)] = value
@@ -2099,10 +2105,9 @@ class OnConflict(Node):
         if _data and kwargs and not isinstance(_data, dict):
             raise ValueError('Cannot mix data with keyword arguments in the '
                              'OnConflict update method.')
-        _data = _data or {}
         if kwargs:
-            _data.update(kwargs)
-        self._update = _data
+            _data = dict(_data or {}, **kwargs)
+        self._update = _data or {}
 
     @Node.copy
     def where(self, *expressions):
@@ -3143,6 +3148,7 @@ class ModelIndex(Index):
     def __init__(self, model, fields, unique=False, safe=True, where=None,
                  using=None, name=None, nulls_distinct=None, options=None):
         self._model = model
+        self._auto_name = name is None
         if name is None:
             name = self._generate_name_from_fields(model, fields)
         if using is None:
@@ -3159,6 +3165,14 @@ class ModelIndex(Index):
             using=using,
             nulls_distinct=nulls_distinct,
             options=options)
+
+    @Node.copy
+    def _for_model(self, model):
+        # The index may be inherited, or the table since renamed or moved.
+        self._table = model._meta.table
+        if self._auto_name:
+            self._name = self._generate_name_from_fields(
+                model, self._expressions)
 
     def _generate_name_from_fields(self, model, fields):
         accum = []
@@ -3231,11 +3245,6 @@ class BaseJSONMethods(object):
         raise NotImplementedError
     def cast_type(self, t):
         raise NotImplementedError
-    def cast_for_case(self, field, value):
-        # Overridden by Postgres, which needs CAST(... AS JSONB) so untyped
-        # CASE expressions can assign in to json fields.
-        return None
-
     def set(self, field, keys, value):
         raise NotImplementedError
     def insert(self, field, keys, value):
@@ -3275,15 +3284,16 @@ class SqliteJSONMethods(BaseJSONMethods):
         return wrapper
 
     def _wrap_value(self, field, value):
-        # Wrap a Python value so SQLite stores it as JSON-typed. Containers,
-        # bools and JSON null go through fn.json() so the result is JSON-typed
-        # (otherwise SQLite stores TEXT, or 0/1 for bools). Other scalars are
-        # passed as-is.
-        if value is None:
-            return fn.json(Value('null', converter=False))
-        if isinstance(value, (dict, list, bool)):
+        # Wrap a Python value so SQLite stores it as JSON-typed, and in the
+        # form that comparisons look for.
+        if isinstance(value, Node):
+            return value
+        try:
             return fn.json(field._dumps(value))
-        return value
+        except TypeError:
+            if isinstance(value, (dict, list, tuple)):
+                raise
+            return value  # Dates and decimals are converted by the driver.
 
     def extract(self, field, keys):
         return Expression(field, '->', self._path(keys)) if keys else field
@@ -3377,12 +3387,14 @@ class PostgresqlJSONMethods(BaseJSONMethods):
             return value
         return jsonb_cls(value, dumps=field._dumps)
 
-    def _path_array(self, keys):
+    @staticmethod
+    def _path_array(keys):
         # Inline the text[] path: psycopg3 binds each occurrence of a key as
         # a distinct parameter, which breaks GROUP BY on a json lookup.
         parts = ['"%s"' % str(k).replace('\\', '\\\\').replace('"', '\\"')
                  for k in keys]
-        return SQL("'{%s}'::text[]" % ','.join(parts).replace("'", "''"))
+        path = ','.join(parts).replace("'", "''").replace('%', '%%')
+        return SQL("'{%s}'::text[]" % path)
 
     def extract(self, field, keys):
         if not keys:
@@ -3396,9 +3408,6 @@ class PostgresqlJSONMethods(BaseJSONMethods):
 
     def cast_type(self, t):
         return {'int': 'INTEGER', 'float': 'DOUBLE PRECISION'}[t]
-
-    def cast_for_case(self, field, value):
-        return Cast(Value(field._dumps(value)), 'JSONB')
 
     def set(self, field, keys, value):
         # jsonb_set(field, '{path}'::text[], value::jsonb, create_missing=true)
@@ -3496,13 +3505,17 @@ class MySQLJSONMethods(BaseJSONMethods):
         return {'int': 'SIGNED', 'float': 'DOUBLE'}[t]
 
     def _json_value(self, field, value):
-        # Value for JSON_SET, etc. Need to apply wrapping in order to ensure
-        # objects/arrays/null are CAST as JSON and not strings. Bools and
-        # floats also take the dumps form, the driver writes 0/1 and
-        # reformatted floats that break comparisons.
-        if value is None or isinstance(value, (dict, list, bool, float)):
+        # Value for JSON_SET, etc. Wrapped so it is stored as JSON, and in the
+        # form that comparisons look for.
+        if isinstance(value, Node):
+            return value
+        try:
             return self._as_json(self._contains_value(field, value))
-        return Value(value, converter=False)
+        except TypeError:
+            if isinstance(value, (dict, list, tuple)):
+                raise
+            # Dates and decimals are converted by the driver.
+            return Value(value, converter=False)
 
     def compare_value(self, field, value):
         # Mark the rhs as json so comparison against extract() works. Raw
@@ -3699,6 +3712,8 @@ class Database(_callable_context_manager):
 
     # Feature toggles.
     compound_select_parentheses = CSQ_PARENTHESES_NEVER
+    drop_index_on_table = False
+    escape_percent = False
     for_update = False
     index_schema_prefix = False
     index_using_precedes_table = False
@@ -3892,6 +3907,7 @@ class Database(_callable_context_manager):
             'compound_select_parentheses': self.compound_select_parentheses,
             'conflict_statement': self.conflict_statement,
             'conflict_update': self.conflict_update,
+            'escape_percent': self.escape_percent,
             'for_update': self.for_update,
             'index_schema_prefix': self.index_schema_prefix,
             'index_using_precedes_table': self.index_using_precedes_table,
@@ -3999,7 +4015,16 @@ class Database(_callable_context_manager):
             txn = self.pop_transaction()
         except IndexError:
             return False
-        txn.commit(begin=self.in_transaction())
+        begin = self.in_transaction()
+        try:
+            txn.commit(begin=begin)
+        except Exception:
+            # Sqlite leaves the transaction open.
+            try:
+                txn.rollback(begin=begin)
+            except Exception:
+                pass
+            raise
         return True
 
     def session_rollback(self):
@@ -4398,18 +4423,18 @@ class SqliteDatabase(Database):
                 return False
             raise OperationalError('schema "%s" already attached.' % name)
 
-        self._attached[name] = filename
         if not self.is_closed():
             self.execute_sql('ATTACH DATABASE ? AS ?', (filename, name))
+        self._attached[name] = filename
         return True
 
     def detach(self, name):
         if name not in self._attached:
             return False
 
-        del self._attached[name]
         if not self.is_closed():
             self.execute_sql('DETACH DATABASE ?', (name,))
+        del self._attached[name]
         return True
 
     def begin(self, lock_type=None):
@@ -4612,7 +4637,6 @@ class Psycopg2Adapter(_BasePsycopgAdapter):
         super(Psycopg2Adapter, self).__init__()
         self.json_type = Json_pg2
         self.jsonb_type = Json_pg2
-        self.cast_json_case = True
 
     def check_driver(self):
         if psycopg2 is None:
@@ -4668,7 +4692,6 @@ class Psycopg3Adapter(_BasePsycopgAdapter):
         super(Psycopg3Adapter, self).__init__()
         self.json_type = Json_pg3
         self.jsonb_type = Jsonb_pg3
-        self.cast_json_case = False
 
     def check_driver(self):
         if psycopg is None:
@@ -4720,6 +4743,7 @@ class PostgresqlDatabase(Database):
     json_methods = PostgresqlJSONMethods
 
     compound_select_parentheses = CSQ_PARENTHESES_ALWAYS
+    escape_percent = True
     for_update = True
     nulls_ordering = True
     returning_clause = True
@@ -4808,7 +4832,7 @@ class PostgresqlDatabase(Database):
                 i.relname, idxs.indexdef, idx.indisunique,
                 ARRAY(
                     SELECT pg_get_indexdef(idx.indexrelid, k + 1, TRUE)
-                    FROM generate_subscripts(idx.indkey, 1) AS k
+                    FROM generate_subscripts(idx.indoption, 1) AS k
                     ORDER BY k)
             FROM pg_catalog.pg_class AS t
             INNER JOIN pg_catalog.pg_namespace AS n ON t.relnamespace = n.oid
@@ -4854,46 +4878,44 @@ class PostgresqlDatabase(Database):
 
     def get_primary_keys(self, table, schema=None):
         query = """
-            SELECT kc.column_name
-            FROM information_schema.table_constraints AS tc
-            INNER JOIN information_schema.key_column_usage AS kc ON (
-                tc.table_name = kc.table_name AND
-                tc.table_schema = kc.table_schema AND
-                tc.constraint_name = kc.constraint_name)
-            WHERE
-                tc.constraint_type = %s AND
-                tc.table_name = %s AND
-                tc.table_schema = COALESCE(%s, current_schema())
-            ORDER BY kc.ordinal_position"""
-        ctype = 'PRIMARY KEY'
-        cursor = self.execute_sql(query, (ctype, table, schema))
+            SELECT a.attname
+            FROM pg_catalog.pg_constraint AS c
+            INNER JOIN pg_catalog.pg_class AS t ON t.oid = c.conrelid
+            INNER JOIN pg_catalog.pg_namespace AS n ON n.oid = t.relnamespace
+            CROSS JOIN LATERAL generate_subscripts(c.conkey, 1) AS k
+            INNER JOIN pg_catalog.pg_attribute AS a
+                ON (a.attrelid = c.conrelid AND a.attnum = c.conkey[k])
+            WHERE c.contype = 'p' AND t.relname = %s
+                AND n.nspname = COALESCE(%s, current_schema())
+            ORDER BY k"""
+        cursor = self.execute_sql(query, (table, schema))
         return [pk for pk, in cursor.fetchall()]
 
     def get_foreign_keys(self, table, schema=None):
-        sql = """
-            SELECT DISTINCT
-                kcu.column_name, ccu.table_name, ccu.column_name,
-                tc.constraint_name, rc.delete_rule, rc.update_rule
-            FROM information_schema.table_constraints AS tc
-            JOIN information_schema.key_column_usage AS kcu
-                ON (tc.constraint_name = kcu.constraint_name AND
-                    tc.constraint_schema = kcu.constraint_schema AND
-                    tc.table_name = kcu.table_name AND
-                    tc.table_schema = kcu.table_schema)
-            JOIN information_schema.constraint_column_usage AS ccu
-                ON (ccu.constraint_name = tc.constraint_name AND
-                    ccu.constraint_schema = tc.constraint_schema)
-            JOIN information_schema.referential_constraints AS rc
-                ON (rc.constraint_name = tc.constraint_name AND
-                    rc.constraint_schema = tc.constraint_schema)
-            WHERE
-                tc.constraint_type = 'FOREIGN KEY' AND
-                tc.table_name = %s AND
-                tc.table_schema = COALESCE(%s, current_schema())"""
-        cursor = self.execute_sql(sql, (table, schema))
-        return [ForeignKeyMetadata(row[0], row[1], row[2], table, row[3],
-                                   row[4], row[5])
-                for row in cursor.fetchall()]
+        # Read pg_constraint, as information_schema matches constraints by
+        # name, which postgres only requires to be unique per-table.
+        actions = {'a': 'NO ACTION', 'r': 'RESTRICT', 'c': 'CASCADE',
+                   'n': 'SET NULL', 'd': 'SET DEFAULT'}
+        query = """
+            SELECT a.attname, ft.relname, fa.attname, c.conname,
+                c.confdeltype::text, c.confupdtype::text
+            FROM pg_catalog.pg_constraint AS c
+            INNER JOIN pg_catalog.pg_class AS t ON t.oid = c.conrelid
+            INNER JOIN pg_catalog.pg_namespace AS n ON n.oid = t.relnamespace
+            INNER JOIN pg_catalog.pg_class AS ft ON ft.oid = c.confrelid
+            CROSS JOIN LATERAL generate_subscripts(c.conkey, 1) AS k
+            INNER JOIN pg_catalog.pg_attribute AS a
+                ON (a.attrelid = c.conrelid AND a.attnum = c.conkey[k])
+            INNER JOIN pg_catalog.pg_attribute AS fa
+                ON (fa.attrelid = c.confrelid AND fa.attnum = c.confkey[k])
+            WHERE c.contype = 'f' AND t.relname = %s
+                AND n.nspname = COALESCE(%s, current_schema())
+            ORDER BY c.conname, k"""
+        cursor = self.execute_sql(query, (table, schema))
+        return [ForeignKeyMetadata(col, dest, dest_col, table, name,
+                                   actions[on_del], actions[on_upd])
+                for col, dest, dest_col, name, on_del, on_upd
+                in cursor.fetchall()]
 
     def sequence_exists(self, sequence, schema=None):
         if schema is None:
@@ -4987,6 +5009,8 @@ class MySQLDatabase(Database):
     mariadb = False  # JSON value-marking flavor: JSON_COMPACT vs CAST AS JSON.
 
     compound_select_parentheses = CSQ_PARENTHESES_UNNESTED
+    drop_index_on_table = True
+    escape_percent = True
     for_update = True
     index_using_precedes_table = True
     limit_max = 2 ** 64 - 1
@@ -5543,7 +5567,9 @@ class ForeignKeyAccessor(FieldAccessor):
 
     def __set__(self, instance, obj):
         if isinstance(obj, self.rel_model):
-            instance.__data__[self.name] = getattr(obj, self.field.rel_field.name)
+            # Read the id, as the related key may itself be a foreign-key.
+            instance.__data__[self.name] = getattr(
+                obj, self.field.rel_field.safe_name)
             instance.__rel__[self.name] = obj
         else:
             fk_value = instance.__data__.get(self.name)
@@ -5565,7 +5591,7 @@ class BackrefAccessor(object):
 
     def __get__(self, instance, instance_type=None):
         if instance is not None:
-            dest = self.field.rel_field.name
+            dest = self.field.rel_field.safe_name
             return (self.rel_model
                     .select()
                     .where(self.field == getattr(instance, dest)))
@@ -5583,7 +5609,7 @@ class ObjectIdAccessor(object):
             if value is None:
                 rel_obj = instance.__rel__.get(self.field.name)
                 if rel_obj is not None:
-                    value = getattr(rel_obj, self.field.rel_field.name)
+                    value = getattr(rel_obj, self.field.rel_field.safe_name)
             return value
         return self.field
 
@@ -5664,10 +5690,6 @@ class Field(ColumnBase):
 
     def to_value(self, value):
         return Value(value, self.db_value, unpack=False)
-
-    def case_value(self, value):
-        # A CASE branch param is untyped on postgres, JSON fields cast it.
-        return self.to_value(value)
 
     def get_sort_key(self, ctx):
         return self._sort_key
@@ -5915,7 +5937,7 @@ class BitField(BitwiseMixin, BigIntegerField):
         else:
             self.__current_flag = value << 1
 
-        class FlagDescriptor(ColumnBase):
+        class FlagDescriptor(ModelDescriptor, ColumnBase):
             def __init__(self, field, value):
                 self._field = field
                 self._value = value
@@ -5926,7 +5948,9 @@ class BitField(BitwiseMixin, BigIntegerField):
                 return self._field.bin_or(self._value)
             def __get__(self, instance, instance_type=None):
                 if instance is None:
-                    return self
+                    # Subclasses and aliases have their own copy of the field.
+                    field = getattr(instance_type, self._field.name)
+                    return FlagDescriptor(field, self._value)
                 value = getattr(instance, self._field.name) or 0
                 return (value & self._value) != 0
             def __set__(self, instance, is_set):
@@ -5955,9 +5979,12 @@ class BigBitFieldData(object):
         self._buffer = self.instance.__data__[self.name] = value
 
     def clear(self):
+        self.instance._dirty.add(self.name)
         self._buffer.clear()
 
     def _ensure_length(self, idx):
+        # Called before changing a bit, which is done in-place.
+        self.instance._dirty.add(self.name)
         byte_num, byte_offset = divmod(idx, 8)
         cur_size = len(self._buffer)
         if cur_size <= byte_num:
@@ -6515,14 +6542,6 @@ class JSONField(FieldDatabaseHook, Field):
             return value
         return self.db_value(value)
 
-    def case_value(self, value):
-        if self._helper is not None and value is not None and \
-                not isinstance(value, Node):
-            cast = self._helper.cast_for_case(self, value)
-            if cast is not None:
-                return cast
-        return self.to_value(value)
-
     def __getitem__(self, key):
         return JSONPath(self, (key,))
 
@@ -6655,7 +6674,7 @@ class ForeignKeyField(Field):
 
     def db_value(self, value):
         if isinstance(value, self.rel_model):
-            value = getattr(value, self.rel_field.name)
+            value = getattr(value, self.rel_field.safe_name)
         return self.rel_field.db_value(value)
 
     def python_value(self, value):
@@ -6802,7 +6821,7 @@ class ManyToManyFieldAccessor(FieldAccessor):
         self.dest_fk = dest_fks[0]
 
     def get_query(self, instance):
-        src_id = getattr(instance, self.src_fk.rel_field.name)
+        src_id = getattr(instance, self.src_fk.rel_field.safe_name)
         if src_id is None and self.field._prevent_unsaved:
             raise ValueError('Cannot access many-to-many "%s" on unsaved '
                              'instance "%s".' % (self.field, instance))
@@ -7182,14 +7201,15 @@ class SchemaManager(object):
         statement = 'DROP INDEX '
         if safe and self.database.safe_drop_index:
             statement += 'IF EXISTS '
-        if isinstance(index._table, Table) and index._table._schema:
-            index_name = Entity(index._table._schema, index._name)
-        else:
-            index_name = Entity(index._name)
-        return (self
-                ._create_context()
-                .literal(statement)
-                .sql(index_name))
+        ctx = self._create_context().literal(statement)
+        if self.database.drop_index_on_table:
+            return (ctx
+                    .sql(Entity(index._name))
+                    .literal(' ON ')
+                    .sql(index._table))
+        elif isinstance(index._table, Table) and index._table._schema:
+            return ctx.sql(Entity(index._table._schema, index._name))
+        return ctx.sql(Entity(index._name))
 
     def drop_index(self, field=None, index=None, safe=True):
         if field is None and index is None:
@@ -7517,7 +7537,9 @@ class Metadata(object):
                 indexes.append(f.get_index())
 
         for index_obj in self.indexes:
-            if isinstance(index_obj, Node):
+            if isinstance(index_obj, ModelIndex):
+                indexes.append(index_obj._for_model(self.model))
+            elif isinstance(index_obj, Node):
                 indexes.append(index_obj)
             elif isinstance(index_obj, (list, tuple)):
                 index_parts, unique = index_obj
@@ -7536,7 +7558,7 @@ class Metadata(object):
 
     def set_database(self, database):
         self.database = database
-        self.model._schema.database = database
+        self.model._schema.database = None  # Use the model's database.
         del self.table
 
         # Apply any hooks that have been registered. If we have an
@@ -7654,11 +7676,7 @@ class ModelBase(type):
         for name, field in fields:
             cls._meta.add_field(name, field)
 
-        # Create a repr and error class before finalizing.
-        if '__repr__' not in attrs:
-            setattr(cls, '__repr__', lambda self: '<%s: %s>' % (
-                cls.__name__, self.__str__()))
-
+        # Create an error class before finalizing.
         exc_name = '%sDoesNotExist' % cls.__name__
         exc_attrs = {'__module__': cls.__module__}
         exception_class = type(exc_name, (DoesNotExist,), exc_attrs)
@@ -7712,17 +7730,21 @@ class _BoundModelsContext(_callable_context_manager):
                           self.bind_backrefs)
 
     def __enter__(self):
-        self._orig_database = []
-        for model in self.models:
-            self._orig_database.append(model._meta.database)
-            model.bind(self.database, self.bind_refs, self.bind_backrefs,
-                       _exclude=set(self.models))
+        # Related models may each have a different database to restore.
+        self._orig_databases = {m: m._meta.database for m in self.models}
+        if self.bind_refs or self.bind_backrefs:
+            for model in self.models:
+                for _, related, _ in model._meta.model_graph(
+                        self.bind_refs, self.bind_backrefs):
+                    self._orig_databases[related] = related._meta.database
+
+        for model in self._orig_databases:
+            model.bind(self.database, bind_refs=False, bind_backrefs=False)
         return self.models
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        for model, db in zip(self.models, self._orig_database):
-            model.bind(db, self.bind_refs, self.bind_backrefs,
-                       _exclude=set(self.models))
+        for model, database in self._orig_databases.items():
+            model.bind(database, bind_refs=False, bind_backrefs=False)
 
 
 class Model(Node, metaclass=ModelBase):
@@ -7737,6 +7759,9 @@ class Model(Node, metaclass=ModelBase):
 
         for k in kwargs:
             setattr(self, k, kwargs[k])
+
+    def __repr__(self):
+        return '<%s: %s>' % (type(self).__name__, self.__str__())
 
     def __str__(self):
         return str(self._pk) if self._meta.primary_key is not False else 'n/a'
@@ -7885,9 +7910,10 @@ class Model(Node, metaclass=ModelBase):
                 for model in batch:
                     value = getattr(model, attr)
                     if not isinstance(value, Node):
-                        value = field.case_value(value)
+                        value = field.to_value(value)
                     accum.append((pk.to_value(model._pk), value))
-                update[field] = Case(pk, accum)
+                # Postgres gets the type from the ELSE, which is never used.
+                update[field] = Case(pk, accum, field)
 
             n += cls.update(update).where(pk.in_(id_list)).execute()
         return n
@@ -8025,6 +8051,9 @@ class Model(Node, metaclass=ModelBase):
             if not field_dict:
                 raise ValueError('no data to save!')
             rows = self.update(**field_dict).where(self._pk_expr()).execute()
+            # The pk was only used to find the row.
+            for field in self._meta.get_primary_keys():
+                self._dirty.discard(field.name)
         elif pk_field is not None:
             pk = self.insert(**field_dict).execute()
             if pk is not None and (self._meta.auto_increment or
@@ -8194,13 +8223,12 @@ class ModelAlias(Node):
         # implementing the descriptor protocol (on the model being aliased),
         # will not work correctly when we use getattr(). So we explicitly pass
         # the model alias to the descriptor's getter.
-        for b in (self.model,) + self.model.__bases__:
-            try:
+        for b in self.model.__mro__:
+            if attr in b.__dict__:
                 obj = b.__dict__[attr]
                 if isinstance(obj, ModelDescriptor):
                     return obj.__get__(None, self)
-            except KeyError:
-                continue
+                break
 
         model_attr = getattr(self.model, attr)
         if isinstance(model_attr, Field):
@@ -8399,8 +8427,7 @@ class BaseModelSelect(_ModelQueryHelper):
                                 for l in loads)
 
     def get(self, database=None):
-        clone = self.paginate(1, 1)
-        clone._cursor_wrapper = None
+        clone = self.limit(1)
         try:
             return clone.execute(database)[0]
         except IndexError:
@@ -8503,6 +8530,11 @@ class ModelSelect(BaseModelSelect, Select):
             return src.model, False
         return None, False
 
+    def _get_join_column(self, src, field):
+        if isinstance(src, ModelAlias):
+            return FieldAlias.create(src, field)
+        return getattr(src, field.name if is_model(src) else field.column_name)
+
     def _normalize_join(self, src, dest, on, attr):
         # Allow "on" expression to have an alias that determines the
         # destination attribute for the joined data.
@@ -8542,15 +8574,9 @@ class ModelSelect(BaseModelSelect, Select):
                 src_model, dest_model, to_field, on)
 
             if on is None:
-                src_attr = 'name' if src_is_model else 'column_name'
-                dest_attr = 'name' if dest_is_model else 'column_name'
-                if is_backref:
-                    lhs = getattr(dest, getattr(fk_field, dest_attr))
-                    rhs = getattr(src, getattr(fk_field.rel_field, src_attr))
-                else:
-                    lhs = getattr(src, getattr(fk_field, src_attr))
-                    rhs = getattr(dest, getattr(fk_field.rel_field, dest_attr))
-                on = (lhs == rhs)
+                fk_src, rel_src = (dest, src) if is_backref else (src, dest)
+                on = (self._get_join_column(fk_src, fk_field) ==
+                      self._get_join_column(rel_src, fk_field.rel_field))
 
             if not attr:
                 if fk_field is not None and not is_backref:
@@ -8574,6 +8600,9 @@ class ModelSelect(BaseModelSelect, Select):
             join_ctx = dest
             constructor = dest_model
             attr = attr or dest_model._meta.name
+
+        if isinstance(constructor, ModelAlias):
+            constructor = constructor.model  # Subquery on an alias.
 
         return (on, attr, constructor, join_ctx)
 
@@ -8739,6 +8768,8 @@ class ModelSelect(BaseModelSelect, Select):
             node = node.clone()
             node.lhs = self._convert_dq(node.lhs, joins)
             node.rhs = self._convert_dq(node.rhs, joins)
+        elif isinstance(node, Negated):
+            node = Negated(self._convert_dq(node.node, joins))
         return node
 
     def filter(self, *args, **kwargs):
@@ -8840,8 +8871,8 @@ class ManyToManyQuery(ModelSelect):
     def __init__(self, instance, accessor, rel, *args, **kwargs):
         self._instance = instance
         self._accessor = accessor
-        self._src_attr = accessor.src_fk.rel_field.name
-        self._dest_attr = accessor.dest_fk.rel_field.name
+        self._src_attr = accessor.src_fk.rel_field.safe_name
+        self._dest_attr = accessor.dest_fk.rel_field.safe_name
         super(ManyToManyQuery, self).__init__(rel, (rel,), *args, **kwargs)
 
     def _id_list(self, model_or_id_list):
@@ -9236,11 +9267,17 @@ class ModelCursorWrapper(BaseModelCursorWrapper):
             if src not in set_keys and dest not in set_keys and is_outer:
                 continue
 
+            # The id to copy to the fk, if the query selected it.
+            rel_id = None
+            if is_fk and isinstance(joined_instance, Model):
+                rel_field = instance._meta.fields[attr].rel_field
+                rel_id = joined_instance.__data__.get(rel_field.name)
+
             if is_dict:
                 instance[attr] = joined_instance
-            elif is_fk and joined_instance is None:
-                # None in __rel__ marks a verified-absent row, fk id intact.
-                instance.__rel__[attr] = None
+            elif is_fk and rel_id is None:
+                # Leave the fk alone. None in __rel__ marks an absent row.
+                instance.__rel__[attr] = joined_instance
             else:
                 setattr(instance, attr, joined_instance)
 
@@ -9306,11 +9343,9 @@ def _parent_keys(parent_query, cols):
         sub = parent_query.alias('_compound')
         return Select((sub,), [getattr(sub.c, c.column_name) for c in cols])
     sub = parent_query.select(*cols)
-    # MySQL rejects LIMIT directly inside IN so move it into a derived table.
-    if parent_query._limit is not None or parent_query._offset is not None:
-        sub = sub.alias('_limited')
-        return Select((sub,), [getattr(sub.c, c.column_name) for c in cols])
-    return sub
+    if parent_query._distinct:
+        return sub  # DISTINCT ON uses the order to pick its rows.
+    return sub.order_by()  # May refer to a column that was just replaced.
 
 
 def _join_parent_keys(query, parent_query, pairs):
@@ -9331,8 +9366,22 @@ def _join_parent_keys(query, parent_query, pairs):
 
 def _relate(query, parent_query, pairs, strategy):
     # Pairs are (column on query, the column it matches on parent_query).
+    if parent_query._limit is not None or parent_query._offset is not None:
+        # Run a second time, a limited query can return different rows.
+        strategy = PREFETCH_TYPE.MATERIALIZE
+
     if strategy == PREFETCH_TYPE.JOIN:
         return _join_parent_keys(query, parent_query, pairs)
+    elif strategy == PREFETCH_TYPE.MATERIALIZE:
+        # Use the keys of the rows already in memory, not a subquery.
+        exprs = []
+        for col, key in pairs:
+            keys = dict.fromkeys(p.__data__.get(key.name)
+                                 for p in parent_query)
+            keys.pop(None, None)
+            exprs.append(col << list(keys))
+        return query.where(reduce(operator.or_, exprs))
+
     expr = reduce(operator.or_, [col << _parent_keys(parent_query, (key,))
                                  for col, key in pairs])
     return query.where(expr)
@@ -9371,7 +9420,7 @@ def prefetch_add_subquery(sq, subqueries, prefetch_type):
             raise AttributeError('Error: unable to find foreign key for '
                                  'query: %s%s' % (subquery, tgt_err))
 
-        dest = (target_model,) if target_model else None
+        dest = (last_obj,)
 
         if fks:
             subquery = _relate(subquery, last_query, list(zip(fks, pks)),
@@ -9486,34 +9535,15 @@ class Load(Node):
         # Modifiers (where/order/limit/joins) live on the supplied query.
         return self._query if self._query is not None else rel_model.select()
 
-    @staticmethod
-    def _distinct(parents, get_key):
-        keys, seen = [], set()
-        for parent in parents:
-            key = get_key(parent)
-            if key is not None and key not in seen:
-                seen.add(key)
-                keys.append(key)
-        return keys
-
-    def _link_children(self, query, parent_query, parents):
-        # MATERIALIZE: use the parents' in-memory keys, not a subquery.
+    def _link_children(self, query, parent_query):
         field = self._field
-        if self._strategy == PREFETCH_TYPE.MATERIALIZE:
-            keys = self._distinct(parents,
-                                  lambda p: getattr(p, field.rel_field.name))
-            return query.where(field << keys)
         # Resolve the key on parent_query.model so aliased parents render
         # against their alias.
         pk = getattr(parent_query.model, field.rel_field.name)
         return _relate(query, parent_query, [(field, pk)], self._strategy)
 
-    def _link_parent(self, query, parent_query, parents):
+    def _link_parent(self, query, parent_query):
         field = self._field
-        if self._strategy == PREFETCH_TYPE.MATERIALIZE:
-            keys = self._distinct(parents,
-                                  lambda p: p.__data__.get(field.name))
-            return query.where(field.rel_field << keys)
         fk = getattr(parent_query.model, field.name)
         return _relate(query, parent_query, [(field.rel_field, fk)],
                        self._strategy)
@@ -9522,13 +9552,13 @@ class Load(Node):
         field = self._field
         if self._is_backref:
             if self._per_parent is not None:
-                child_query = self._windowed(parent_query, parents, depth)
+                child_query = self._windowed(parent_query, depth)
             else:
                 child_query = self._link_children(self._base(field.model),
-                                                  parent_query, parents)
+                                                  parent_query)
         else:
             child_query = self._link_parent(self._base(field.rel_model),
-                                            parent_query, parents)
+                                            parent_query)
         # The whole tree runs on the database the parent ran against.
         children = list(child_query.execute(database))
         _bucket(field, self._is_backref, children, parents)
@@ -9548,7 +9578,7 @@ class Load(Node):
         agg = fn.MAX(node) if 'DESC' in o.direction.upper() else fn.MIN(node)
         return Ordering(agg, o.direction, o.collation, o.nulls)
 
-    def _windowed(self, parent_query, parents, depth=0):
+    def _windowed(self, parent_query, depth=0):
         # Top-N children per parent via a ranking CTE. The outer joins back for
         # full rows and orders by rank, so the relation's joins stay inside.
         field = self._field
@@ -9567,7 +9597,7 @@ class Load(Node):
         inner = (base.select(*pks, rn).order_by().limit(None).offset(None)
                  .group_by(*pks, field))
         # Unique name per depth so a nested windowed parent doesn't collide.
-        cte = (self._link_children(inner, parent_query, parents)
+        cte = (self._link_children(inner, parent_query)
                .cte('_load_ranked_%d' % depth))
         on = reduce(operator.and_,
                     [pk == getattr(cte.c, pk.column_name) for pk in pks])

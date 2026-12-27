@@ -3,7 +3,7 @@ Tests for the HTML5 color algorithms.
 
 """
 
-# SPDX-License-Identifier: BSD-3-Claus
+# SPDX-License-Identifier: BSD-3-Clause
 # pylint: disable=protected-access
 
 import re
@@ -28,8 +28,7 @@ def test_parse_simple_color(raw: str, parsed: webcolors.IntTuple):
 
     """
     result = webcolors.html5_parse_simple_color(raw)
-    assert isinstance(result, webcolors.HTML5SimpleColor)
-    assert parsed == result
+    assert (result.red, result.green, result.blue) == parsed
 
 
 @pytest.mark.parametrize(
@@ -85,8 +84,16 @@ def test_parse_simple_color_error(value: str, match: str):
         ((218, 165, 32), "#daa520"),
         (webcolors.IntegerRGB(218, 165, 32), "#daa520"),
         (webcolors.HTML5SimpleColor(218, 165, 32), "#daa520"),
+        ((270, -20, -0), "#ff0000"),
     ],
-    ids=["black", "navy", "goldenrod", "goldenrod-integerrgb", "goldenrod-html5tuple"],
+    ids=[
+        "black",
+        "navy",
+        "goldenrod",
+        "goldenrod-integerrgb",
+        "goldenrod-html5tuple",
+        "clips-to-red",
+    ],
 )
 def test_serialize_simple_color(raw: webcolors.IntTuple, serialized: str):
     """
@@ -104,8 +111,9 @@ def test_serialize_simple_color(raw: webcolors.IntTuple, serialized: str):
         ("RE|SXLuAse", (224, 0, 224)),
         ("+=@FnnWL!Yb}5Dk", (0, 0, 176)),
         ("A" * 129, (170, 170, 170)),
+        ("\u212ahaki", (0, 160, 0)),
     ],
-    ids=["chucknorris", "system-color", "junk1", "junk2", "junk3"],
+    ids=["chucknorris", "system-color", "junk1", "junk2", "junk3", "unicode-confusion"],
 )
 def test_parse_legacy_color(raw: str, parsed: webcolors.IntTuple):
     """
@@ -113,14 +121,33 @@ def test_parse_legacy_color(raw: str, parsed: webcolors.IntTuple):
 
     """
     result = webcolors.html5_parse_legacy_color(raw)
-    assert isinstance(result, webcolors.HTML5SimpleColor)
-    assert parsed == result
+    assert (result.red, result.green, result.blue) == parsed
 
 
-@pytest.mark.parametrize("name", webcolors._definitions._CSS3_NAMES_TO_HEX)
+@pytest.mark.parametrize(
+    ["raw", "parsed"],
+    [
+        (" navy", (0, 0, 128)),
+        ("navy ", (0, 0, 128)),
+        (" navy ", (0, 0, 128)),
+        ("\r\tnavy\n\f ", (0, 0, 128)),
+        ("\u1680navy", (0, 160, 0)),
+    ],
+    ids=["before", "after", "before-and-after", "all-ascii-whitespace", "non-ascii"],
+)
+def test_parse_legacy_color_whitespace(raw: str, parsed: webcolors.IntTuple):
+    """
+    HTML5 legacy color parsing removes leading and trailing ASCII whitespace, but not
+    other whitespace.
+
+    """
+    assert webcolors.html5_parse_legacy_color(raw) == parsed
+
+
+@pytest.mark.parametrize("name", webcolors._definitions._CSS4_NAMES_TO_HEX)
 def test_parse_legacy_color_names(name: str):
     """
-    Test the HTML5 legacy color parsing of SVG/CSS3 color names.
+    Test the HTML5 legacy color parsing of color names.
 
     """
     assert webcolors.html5_parse_legacy_color(name) == webcolors.name_to_rgb(name)

@@ -12,52 +12,25 @@ nox``. To run a single task, use ``python -m nox --session`` with the name of th
 """
 
 import os
-import pathlib
-import shutil
-import typing
 
 import nox
 
+nox.options.allow_parallel = True
 nox.options.default_venv_backend = "venv"
+nox.options.parallel = "auto"
 nox.options.reuse_existing_virtualenvs = True
 
 PACKAGE_NAME = "webcolors"
+PYPROJECT = nox.project.load_toml("pyproject.toml")
 
 IS_CI = bool(os.getenv("CI", False))
-
-NOXFILE_PATH = pathlib.Path(__file__).parents[0]
-ARTIFACT_PATHS = (
-    NOXFILE_PATH / "src" / f"{PACKAGE_NAME}.egg-info",
-    NOXFILE_PATH / "build",
-    NOXFILE_PATH / "dist",
-    NOXFILE_PATH / "__pycache__",
-    NOXFILE_PATH / "src" / "__pycache__",
-    NOXFILE_PATH / "src" / PACKAGE_NAME / "__pycache__",
-    NOXFILE_PATH / "tests" / "__pycache__",
-)
-
-
-def clean(paths: typing.Iterable[pathlib.Path] = ARTIFACT_PATHS) -> None:
-    """
-    Clean up after a test run.
-
-    """
-    # This cleanup is only useful for the working directory of a local checkout; in CI
-    # we don't need it because CI environments are ephemeral anyway.
-    if IS_CI:
-        return
-    [
-        shutil.rmtree(path) if path.is_dir() else path.unlink()
-        for path in paths
-        if path.exists()
-    ]
 
 
 # Tasks which run the package's test suites.
 # -----------------------------------------------------------------------------------
 
 
-@nox.session(python=["3.10", "3.11", "3.12", "3.13", "3.14"], tags=["tests"])
+@nox.session(python=nox.project.python_versions(PYPROJECT), tags=["tests"])
 def tests_with_coverage(session: nox.Session) -> None:
     """
     Run the package's unit tests, with coverage instrumentation.
@@ -74,10 +47,9 @@ def tests_with_coverage(session: nox.Session) -> None:
         "pytest",
         "-vv",
     )
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["tests"])
+@nox.session(python=["3.15"], tags=["tests"], allow_parallel=False)
 def coverage_report(session: nox.Session) -> None:
     """
     Combine coverage from the various test runs and output the report.
@@ -97,7 +69,7 @@ def coverage_report(session: nox.Session) -> None:
     session.run(f"python{session.python}", "-Im", "coverage", "erase")
 
 
-@nox.session(python=["3.13"], tags=["release"])
+@nox.session(python=["3.15"], tags=["release"])
 def tests_definitions(session: nox.Session) -> None:
     """
     Run the full color definitions test suite (requires an internet connection).
@@ -107,10 +79,9 @@ def tests_definitions(session: nox.Session) -> None:
         session.skip("Release tests do not run in CI.")
     session.install("pytest", "bs4", "html5lib", "requests", ".[tests]")
     session.run(f"python{session.python}", "-I", "tests/definitions.py")
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["release"])
+@nox.session(python=["3.15"], tags=["release"])
 def tests_full_colors(session: nox.Session) -> None:
     """
     Run the full color conversion test suite (slow/CPU-intensive).
@@ -120,18 +91,13 @@ def tests_full_colors(session: nox.Session) -> None:
         session.skip("Release tests do not run in CI.")
     session.install(".[tests]")
     session.run(f"python{session.python}", "-I", "tests/full_colors.py")
-    clean()
 
 
 # Tasks which test the package's documentation.
 # -----------------------------------------------------------------------------------
 
 
-# The documentation jobs ordinarily would want to use the latest Python version, but
-# currently that's 3.13 and Read The Docs doesn't yet support it. So to ensure the
-# documentation jobs are as closely matched to what would happen on RTD, these jobs stay
-# on 3.12 for now.
-@nox.session(python=["3.12"], tags=["docs"])
+@nox.session(python=["3.14"], tags=["docs"])
 def docs_build(session: nox.Session) -> None:
     """
     Build the package's documentation as HTML.
@@ -153,10 +119,9 @@ def docs_build(session: nox.Session) -> None:
         "docs/",
         f"{build_dir}/html",
     )
-    clean()
 
 
-@nox.session(python=["3.12"], tags=["docs"])
+@nox.session(python=["3.14"], tags=["docs"])
 def docs_docstrings(session: nox.Session) -> None:
     """
     Enforce the presence of docstrings on all modules, classes, functions, and
@@ -174,10 +139,9 @@ def docs_docstrings(session: nox.Session) -> None:
         "tests/",
         "noxfile.py",
     )
-    clean()
 
 
-@nox.session(python=["3.12"], tags=["docs"])
+@nox.session(python=["3.14"], tags=["docs"])
 def docs_spellcheck(session: nox.Session) -> None:
     """
     Spell-check the package's documentation.
@@ -204,7 +168,29 @@ def docs_spellcheck(session: nox.Session) -> None:
         # https://github.com/pyenchant/pyenchant/issues/265#issuecomment-1126415843
         env={"PYENCHANT_LIBRARY_PATH": os.getenv("PYENCHANT_LIBRARY_PATH", "")},
     )
-    clean()
+
+
+@nox.session(python=["3.14"], tags=["docs"])
+def docs_doctest(session: nox.Session) -> None:
+    """
+    Run doctests.
+
+    """
+    session.install(".", "-r", "docs/requirements.txt")
+    build_dir = session.create_tmp()
+    session.run(
+        f"{session.bin}/python{session.python}",
+        "-Im",
+        "sphinx",
+        "--builder",
+        "doctest",
+        "-c",
+        "docs/",
+        "--doctree-dir",
+        f"{build_dir}/doctrees",
+        "docs/",
+        f"{build_dir}/html",
+    )
 
 
 # Code formatting checks.
@@ -214,13 +200,13 @@ def docs_spellcheck(session: nox.Session) -> None:
 # -----------------------------------------------------------------------------------
 
 
-@nox.session(python=["3.13"], tags=["formatters"])
+@nox.session(python=["3.15"], tags=["formatters"])
 def format_black(session: nox.Session) -> None:
     """
     Check code formatting with Black.
 
     """
-    session.install("black>=25.0,<26.0")
+    session.install("black")
     session.run(f"python{session.python}", "-Im", "black", "--version")
     session.run(
         f"python{session.python}",
@@ -233,10 +219,9 @@ def format_black(session: nox.Session) -> None:
         "docs/",
         "noxfile.py",
     )
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["formatters"])
+@nox.session(python=["3.15"], tags=["formatters"])
 def format_isort(session: nox.Session) -> None:
     """
     Check import order with isort.
@@ -255,14 +240,13 @@ def format_isort(session: nox.Session) -> None:
         "docs/",
         "noxfile.py",
     )
-    clean()
 
 
 # Linters.
 # -----------------------------------------------------------------------------------
 
 
-@nox.session(python=["3.13"], tags=["linters", "security"])
+@nox.session(python=["3.15"], tags=["linters", "security"])
 def lint_bandit(session: nox.Session) -> None:
     """
     Lint code with the Bandit security analyzer.
@@ -280,10 +264,9 @@ def lint_bandit(session: nox.Session) -> None:
         "src/",
         "tests/",
     )
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["linters"])
+@nox.session(python=["3.15"], tags=["linters"])
 def lint_flake8(session: nox.Session) -> None:
     """
     Lint code with flake8.
@@ -300,10 +283,9 @@ def lint_flake8(session: nox.Session) -> None:
         "docs/",
         "noxfile.py",
     )
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["linters"])
+@nox.session(python=["3.15"], tags=["linters"])
 def lint_pylint(session: nox.Session) -> None:
     """
     Lint code with Pylint.
@@ -313,14 +295,24 @@ def lint_pylint(session: nox.Session) -> None:
     session.install("pylint", "bs4", "html5lib", "requests", "pytest")
     session.run(f"python{session.python}", "-Im", "pylint", "--version")
     session.run(f"python{session.python}", "-Im", "pylint", "src/", "tests/")
-    clean()
+
+
+@nox.session(python=["3.15"], tags=["linters"])
+def lint_mypy(session: nox.Session) -> None:
+    """
+    Lint code with mypy.
+
+    """
+    session.install(".", "mypy")
+    session.run(f"python{session.python}", "-Im", "mypy", "--version")
+    session.run(f"python{session.python}", "-Im", "mypy", "src/")
 
 
 # Packaging checks.
 # -----------------------------------------------------------------------------------
 
 
-@nox.session(python=["3.13"], tags=["packaging"])
+@nox.session(python=["3.15"], tags=["packaging"])
 def package_build(session: nox.Session) -> None:
     """
     Check that the package builds.
@@ -329,10 +321,9 @@ def package_build(session: nox.Session) -> None:
     session.install("build")
     session.run(f"python{session.python}", "-Im", "build", "--version")
     session.run(f"python{session.python}", "-Im", "build")
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["packaging"])
+@nox.session(python=["3.15"], tags=["packaging"])
 def package_description(session: nox.Session) -> None:
     """
     Check that the package description will render on the Python Package Index.
@@ -353,10 +344,9 @@ def package_description(session: nox.Session) -> None:
     session.run(
         f"python{session.python}", "-Im", "twine", "check", f"{package_dir}/build/*"
     )
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["packaging"])
+@nox.session(python=["3.15"], tags=["packaging"])
 def package_manifest(session: nox.Session) -> None:
     """
     Check that the set of files in the package matches the set under version control.
@@ -367,10 +357,9 @@ def package_manifest(session: nox.Session) -> None:
     session.install("check-manifest")
     session.run(f"python{session.python}", "-Im", "check_manifest", "--version")
     session.run(f"python{session.python}", "-Im", "check_manifest", "--verbose")
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["packaging"])
+@nox.session(python=["3.15"], tags=["packaging"])
 def package_pyroma(session: nox.Session) -> None:
     """
     Check package quality with pyroma.
@@ -378,10 +367,9 @@ def package_pyroma(session: nox.Session) -> None:
     """
     session.install("pyroma")
     session.run(f"python{session.python}", "-Im", "pyroma", ".")
-    clean()
 
 
-@nox.session(python=["3.13"], tags=["packaging"])
+@nox.session(python=["3.15"], tags=["packaging"])
 def package_wheel(session: nox.Session) -> None:
     """
     Check the built wheel package for common errors.
@@ -402,4 +390,3 @@ def package_wheel(session: nox.Session) -> None:
     session.run(
         f"python{session.python}", "-Im", "check_wheel_contents", f"{package_dir}/build"
     )
-    clean()

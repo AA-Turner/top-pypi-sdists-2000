@@ -335,6 +335,9 @@ class SchemaMigrator(object):
 
     def add_inline_fk_sql(self, ctx, field):
         meta = field.rel_model._meta
+        if field.constraint_name:
+            name = _truncate_constraint_name(field.constraint_name)
+            ctx = ctx.literal(' CONSTRAINT ').sql(Entity(name))
         ctx = (ctx
                .literal(' REFERENCES ')
                .sql(self._table(meta.table_name, meta.schema))
@@ -344,6 +347,8 @@ class SchemaMigrator(object):
             ctx = ctx.literal(' ON DELETE %s' % field.on_delete)
         if field.on_update is not None:
             ctx = ctx.literal(' ON UPDATE %s' % field.on_update)
+        if field.deferrable:
+            ctx = ctx.literal(' DEFERRABLE %s' % field.deferrable)
         return ctx
 
     @operation
@@ -406,7 +411,8 @@ class SchemaMigrator(object):
                     field.rel_field.column_name,
                     field.on_delete,
                     field.on_update,
-                    rel_schema=field.rel_model._meta.schema))
+                    field.constraint_name,
+                    field.rel_model._meta.schema))
 
         if field.index or field.unique:
             using = getattr(field, 'index_type', None)
@@ -736,8 +742,19 @@ class MySQLMigrator(SchemaMigrator):
                 .literal(' ')
                 .literal(_set_null(column_def, True)))
 
+    def _supports_rename_column(self):
+        # MySQL 8 and MariaDB 10.5.2. Otherwise the definition is repeated,
+        # which fails if it has a CHECK, as MariaDB's JSON columns do.
+        self.database.connection()  # Populates server_version.
+        version = self.database.server_version
+        return version >= (10, 5, 2) or (8,) <= version < (10,)
+
     @operation
     def rename_column(self, table, old_name, new_name):
+        if self._supports_rename_column():
+            return super(MySQLMigrator, self).rename_column(
+                table, old_name, new_name)
+
         fk_objects = dict(
             (fk.column, fk)
             for fk in self.database.get_foreign_keys(table, self.schema))
@@ -773,12 +790,12 @@ class MySQLMigrator(SchemaMigrator):
         if cast is not None:
             raise ValueError('alter_column_type() does not support cast with '
                              'MySQL.')
+        field = field.clone()
+        field.column_name = column
         ctx = self.make_context()
         return (self
                 ._alter_table(ctx, table)
                 .literal(' MODIFY ')
-                .sql(Entity(column))
-                .literal(' ')
                 .sql(field.ddl(ctx)))
 
     @operation
@@ -887,7 +904,7 @@ class SqliteMigrator(SchemaMigrator):
 
         cleaned_columns = []
         for column_def in new_column_defs:
-            match = self.fk_re.match(column_def)
+            match = self.fk_re.search(column_def)  # May have a name first.
             if match is not None and match.groups()[0] == column_to_update:
                 column_def = fk_filter_fn(column_def)
             if column_def:
@@ -917,11 +934,15 @@ class SqliteMigrator(SchemaMigrator):
             Entity(table)))
         drop_original = NodeList([SQL('DROP TABLE'), Entity(table)])
 
-        # Drop existing table and rename temp table.
+        # Drop existing table and rename temp table. The rename would fail if a
+        # view or trigger uses the table, since it does not exist just then.
+        legacy = self.database.pragma('legacy_alter_table') or 0
         queries += [
             populate_table,
             drop_original,
-            self.rename_table(temp_table, table)]
+            SQL('PRAGMA legacy_alter_table = 1'),
+            self.rename_table(temp_table, table),
+            SQL('PRAGMA legacy_alter_table = %d' % legacy)]
 
         # Re-create user-defined indexes. User-defined indexes will have a
         # non-empty SQL attribute.
@@ -969,15 +990,28 @@ class SqliteMigrator(SchemaMigrator):
 
         return '%s(%s)' % (lhs, ', '.join('"%s"' % c for c in clean))
 
+    def _can_rebuild_fk(self, table, column_name):
+        # DROP COLUMN fails if the column is a foreign key. A rebuild works,
+        # but would cascade to other tables if foreign keys are enforced.
+        return not self.database.pragma('foreign_keys') and any(
+            fk.column == column_name
+            for fk in self.database.get_foreign_keys(table))
+
     @operation
     def drop_column(self, table, column_name, cascade=True, legacy=False):
-        if self.sqlite_version >= (3, 35, 0) and not legacy:
-            ctx = self.make_context()
-            (self._alter_table(ctx, table)
-             .literal(' DROP COLUMN ')
-             .sql(Entity(column_name)))
-            return ctx
-        return self._update_column(table, column_name, lambda a, b: None)
+        if legacy or self.sqlite_version < (3, 35, 0) or \
+           self._can_rebuild_fk(table, column_name):
+            return self._update_column(table, column_name, lambda a, b: None)
+
+        # DROP COLUMN fails if the column is indexed. Other databases drop
+        # the index as well.
+        queries = [self.drop_index(table, index.name)
+                   for index in self.database.get_indexes(table)
+                   if index.sql and column_name in index.columns]
+        queries.append(self._alter_table(self.make_context(), table)
+                       .literal(' DROP COLUMN ')
+                       .sql(Entity(column_name)))
+        return queries
 
     @operation
     def rename_column(self, table, old_name, new_name, legacy=False):
@@ -1046,10 +1080,11 @@ class SqliteMigrator(SchemaMigrator):
         if cast is not None:
             raise ValueError('alter_column_type() does not support cast with '
                              'Sqlite.')
+        field = field.clone()
+        field.column_name = column
         ctx = self.make_context()
         def _alter_column_type(column_name, column_def):
-            node_list = field.ddl(ctx)
-            sql, _ = ctx.sql(Entity(column)).sql(node_list).query()
+            sql, _ = ctx.sql(field.ddl(ctx)).query()
             return sql
         return self._update_column(table, column, _alter_column_type)
 

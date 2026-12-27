@@ -6,6 +6,7 @@ Various test helper functions.
 import logging
 import os
 import socket
+import sysconfig
 import threading
 import uuid
 
@@ -25,6 +26,12 @@ def mark_slow(f):
 
 mssql_server_required = pytest.mark.mssql_server_required
 
+# Checks the build, not sys._is_gil_enabled(): importing an extension module can turn
+# the GIL on, and the tests would then be skipped instead of failing.
+free_threaded_build_required = pytest.mark.skipif(
+    not sysconfig.get_config_var('Py_GIL_DISABLED'),
+    reason="Requires free-threaded Python")
+
 
 def closed_local_port():
     """Return a local TCP port with nothing listening on it.
@@ -38,6 +45,27 @@ def closed_local_port():
     sock.close()
     log.debug("closed local port %d", port)
     return port
+
+
+def rss_kib():
+    """Return the resident set size of this process in KiB.
+
+    Leak tests use it for C memory, which tracemalloc does not see. It uses
+    psutil when installed (CI installs it only where a binary wheel exists),
+    else /proc on Linux, and skips the test when neither is available.
+    """
+    try:
+        import psutil
+    except ImportError:
+        pass
+    else:
+        return psutil.Process().memory_info().rss // 1024
+    try:
+        with open("/proc/self/statm") as statm:
+            pages = int(statm.read().split()[1])
+    except OSError:
+        pytest.skip("needs psutil or /proc/self/statm")
+    return pages * os.sysconf("SC_PAGE_SIZE") // 1024
 
 
 class DroppingServer:

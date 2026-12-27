@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: mail-parser
-Version: 4.17.0
+Version: 4.19.0
 Summary: A tool that parses emails by enhancing the Python standard library, extracting all details into a comprehensive object.
 Project-URL: Homepage, https://spamscope.ai/en/mail-parser/
 Project-URL: Source, https://github.com/SpamScope/mail-parser
@@ -95,11 +95,11 @@ where accuracy and security matter most.
 - **Security-first design.** Built for email security analysis and digital forensics: it detects
   malformed structures, hidden content and RFC non-compliance that can hide a payload from a
   filter or a gateway.
-- **Everything is extracted.** Headers, plain-text and HTML bodies, attachments with their
-  metadata, the delivery path hop by hop, dates with timezones, custom headers.
-- **Three views of every value.** Python object, raw header text and JSON, for any workflow.
-- **Defects are data.** Every RFC violation, malformed boundary or recovered value is reported
-  with its evidence, never dropped and never silently normalized.
+- **Structured results.** Inspect headers, plain-text and HTML bodies, attachments and their
+  metadata, the delivery path hop by hop, dates and timezones.
+- **Header views.** Compare parsed values, stored header text and JSON.
+- **Defects are data.** Diagnostics describe detected anomalies and recoveries.
+  `has_defects=False` means the implemented checks found no anomaly.
 - **The structure is visible.** One flat list describes the MIME tree, and a text drawing shows
   headers, delivery path and tree at a glance.
 - **Outlook support.** `.msg` files are parsed alongside standard `.eml` messages.
@@ -125,13 +125,20 @@ Outlook `.msg` files are converted to `.eml` before parsing. Two backends exist:
 
 1. **`extract-msg`** (recommended, pure Python): `pip install mail-parser[outlook]`.
 1. **`msgconvert`** (deprecated, external Perl tool): the `libemail-outlook-message-perl` system
-   package (`apt-get install libemail-outlook-message-perl` on Debian-based systems).
+   package and its address dependency
+   (`apt-get install libemail-outlook-message-perl libemail-address-perl` on Debian-based systems).
 
 When `extract-msg` is installed it is used first; only when it is *not* available does mail-parser
 fall back to `msgconvert`, logging a deprecation warning. With neither backend,
 `parse_from_file_msg()` raises `MailParserOSError`. A malformed `.msg` (not OLE, truncated,
 corrupt) read with `extract-msg` raises `MailParserOutlookError`, with the library's exception as
-`__cause__`.
+`__cause__`. A nonzero exit from the Perl converter raises `MailParserOSError` and the
+temporary output is discarded.
+
+The converters may reconstruct different body alternatives. For example, Perl can supply a
+separate inline RTF body which remains available as an attachment. When the original encoded
+Subject and the Outlook subject agree, the Python converter corrects an extra space inserted
+between adjacent folded encoded words.
 
 > **⚠️ Deprecated:** the `msgconvert` backend will be removed in a future release. Migrate with
 > `pip install mail-parser[outlook]`.
@@ -220,7 +227,7 @@ Every parsed element is available in **three forms**:
 
 - `mail.to`: the Python object (list, dict, string or datetime);
 - `mail.to_json`: the same value as JSON;
-- `mail.to_raw`: the original header text, exactly as it appears in the message.
+- `mail.to_raw`: a JSON array with the stored field values, in occurrence order.
 
 **Standard headers** are properties: `bcc`, `cc`, `date`, `delivered_to`, `from_` (`from` is a
 Python keyword), `message_id`, `received`, `reply_to`, `subject`, `to`. Address headers return a
@@ -248,6 +255,7 @@ Attribute names beginning with an underscore are not headers and raise `Attribut
 | `timezone`                                                                                                                                              | The offset of `date` from UTC in hours, as text (`'+1.0'`); `0` without a date.                                                                                                        |
 | `mime_tree`                                                                                                                                             | One dict per MIME part, see [Message structure](#message-structure).                                                                                                                   |
 | `has_defects`, `defects`, `defects_categories`                                                                                                          | The defect summary, see [Defects](#defects).                                                                                                                                           |
+| `payload_encoding_defects`                                                                                                                              | Structured diagnostics for uuencoded parts.                                                                                                                                            |
 | `address_header_defects`, `received_header_defects`, `date_header_defects`, `header_decoding_defects`, `resource_limit_defects`, `parser_error_defects` | The structured diagnostics, always lists.                                                                                                                                              |
 | `mail`, `mail_json`                                                                                                                                     | Everything above in one dict / JSON document (the structured diagnostics only when nonempty).                                                                                          |
 | `mail_partial`                                                                                                                                          | The same with the main headers only.                                                                                                                                                   |
@@ -258,6 +266,16 @@ Attribute names beginning with an underscore are not headers and raise `Attribut
 decoding encoded words; LF-only folds are accepted too. `mail.subject_raw` and `mail.message`
 keep the original folding. If an encoded word cannot be decoded, the complete literal Subject is
 kept and `header_decoding_defects` says why.
+
+For a valid UTF-8 Subject read from bytes, `mailparser.get_header(mail.message, "Subject")`
+decodes the text. Use `json.loads(mail.subject_raw)` to inspect the stored values with their
+folds and encoded words intact. A caller-supplied message may already have lost information.
+Keep the input bytes for byte-level comparison.
+
+Use `mailparser.get_timezone_offset_minutes(mail)` for the exact offset of the first Date.
+For example, `+0545` returns 345 minutes. The legacy `mail.timezone` remains `"+5.8"` and
+`mail.date` remains in UTC. The helper returns zero for a known offset of zero and `None` if
+the offset is unknown (including `-0000`) or the first Date cannot be selected.
 
 ### Attachments
 
@@ -274,12 +292,27 @@ Each entry of `mail.attachments` is a dict:
 | `content-disposition`       | `attachment`, `inline`, or the declared value.                                                                                                                                                                                                     |
 | `content-id`, `charset`     | The declared `Content-ID` and charset.                                                                                                                                                                                                             |
 
+Comments between MIME tokens preserve the meaning of `Content-Type`. The MIME tree shows
+the effective type alongside the original declaration. See
+[media types](docs/forensic-recovery.md#media-types) for incomplete containers and diagnostics.
+
 For both attachments and body text, comments around the `Content-Transfer-Encoding` mechanism
 are ignored during decoding. The original header stays in `mail.message`. A malformed declaration
 or a repeated field produces a `MimeHeaderDefect` with the part number, occurrence and raw value.
 The first field determines decoding. A complete mechanism before stray text is recoverable.
 
-Write them to disk with `mail.write_attachments(base_path)`. It validates containment, rejects
+For `x-uuencode`, `uuencode`, `uue` and `x-uue`, Python decodes the first block as the
+body or MIME attachment. Each complete additional block after its `end` becomes a separate
+binary attachment with `recovered=True`, `recovery_method="uuencode-additional-block"`
+and a zero-based `source_part` in `mail.mime_tree`. When this happens, the primary MIME
+attachment, if present, has `recovered=False`. Use `item.get("recovered", False)` across
+all attachments. `write_attachments()` saves recovered files with the same filename checks.
+
+Missing markers and non-blank data outside the first block set `has_defects=True` and
+`PayloadEncodingDefect` even after recovery. See [UUEncode recovery](docs/forensic-recovery.md#uuencode-recovery)
+for the recognition rules, residual text and limits.
+
+Write attachments to disk with `mail.write_attachments(base_path)`. It validates containment, rejects
 symlink destinations and deduplicates names within the batch: case-insensitively, because APFS,
 exFAT and SMB collapse `Invoice.pdf` and `invoice.pdf`, and without their trailing dots and spaces,
 because Windows stores `evidence.pdf.` as `evidence.pdf`. The second of two such names gets a `_1`
@@ -350,6 +383,7 @@ for part in mail.mime_tree:
 | `filename`, `content_id`    | Declared file name (decoded) and `Content-ID`.                                             |
 | `size`                      | Octets of a leaf after transfer decoding; `None` for a container.                          |
 | `roles`                     | How the part was classified: any of `container`, `body`, `attachment`.                     |
+| `recovered_attachments`     | Positions of additional recovered files in `mail.attachments`, when present.               |
 | `attachment`                | Position of the matching entry in `mail.attachments`.                                      |
 | `defects`                   | Defect categories recorded against this part.                                              |
 | `recovered`                 | `True` for a part recovered from an epilogue.                                              |
@@ -432,8 +466,9 @@ mail-parser makes visible.
 
 Three rules hold for every defect:
 
-- **Nothing is dropped.** The recovered value is what the properties return; the original stays in
-  `mail.message`, in the `*_raw` properties and in the `raw` field of the diagnostic.
+- **Check the evidence.** Compare the recovered value with the stored message, the
+  `*_raw` header views and any `raw` text on the diagnostic. Some diagnostics bound
+  the amount of text they retain.
 - **Recovery is not compliance.** `recovered=True` means a value was recovered, not that the input
   was valid; the defect stays.
 - **Neighbours survive.** A malformed address, hop, date or part never changes how the valid ones
@@ -441,24 +476,26 @@ Three rules hold for every defect:
 
 ### Where defects appear
 
-| Property                  | Content                                                                                                                                                                                                                                                                           |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `has_defects`             | `True` when anything below is nonempty.                                                                                                                                                                                                                                           |
-| `defects_categories`      | The set of category names (a list in JSON), for example `{"AddressHeaderDefect", "StartBoundaryNotFoundDefect"}`.                                                                                                                                                                 |
-| `defects`                 | A list of dicts mapping a content type (`multipart/mixed`) or a group (`address-headers`, `received-headers`, `date-headers`, `header-decoding`, `mime-headers`, `mime-resources`, `parser-errors`) to lists of textual descriptions. Inspect every entry, not only `defects[0]`. |
-| `address_header_defects`  | Structured entries: `reason`, `raw`, `recovered`, `candidates`, `header`, `occurrence`.                                                                                                                                                                                           |
-| `received_header_defects` | `reason`, `raw`, `recovered`, `header`, `occurrence`.                                                                                                                                                                                                                             |
-| `date_header_defects`     | `reason`, `raw`, `recovered`, the selected ISO `value` or `None`, `header`, `occurrence`.                                                                                                                                                                                         |
-| `header_decoding_defects` | `reason`, `raw`, `header`, `occurrence`, `part`, `recovered`.                                                                                                                                                                                                                     |
-| `resource_limit_defects`  | `reason`, `part`, `filename`, `recovered`.                                                                                                                                                                                                                                        |
-| `parser_error_defects`    | `reason`, `unit`, `header`, `occurrence`, `part`, `raw`, `truncated`, `recovered`, `exception`, `detail`.                                                                                                                                                                         |
-| `mime_tree[i]["defects"]` | The categories recorded against part `i`.                                                                                                                                                                                                                                         |
+| Property                   | Content                                                                                                                                                                                                                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `has_defects`              | `True` when anything below is nonempty.                                                                                                                                                                                                                                           |
+| `defects_categories`       | The set of category names (a list in JSON), for example `{"AddressHeaderDefect", "StartBoundaryNotFoundDefect"}`.                                                                                                                                                                 |
+| `defects`                  | A list of dicts mapping a content type (`multipart/mixed`) or a group (`address-headers`, `received-headers`, `date-headers`, `header-decoding`, `mime-headers`, `mime-resources`, `parser-errors`) to lists of textual descriptions. Inspect every entry, not only `defects[0]`. |
+| `address_header_defects`   | Structured entries: `reason`, `raw`, `recovered`, `candidates`, `header`, `occurrence`.                                                                                                                                                                                           |
+| `received_header_defects`  | `reason`, `raw`, `recovered`, `header`, `occurrence`.                                                                                                                                                                                                                             |
+| `date_header_defects`      | `reason`, `raw`, `recovered`, the selected ISO `value` or `None`, `header`, `occurrence`.                                                                                                                                                                                         |
+| `header_decoding_defects`  | `reason`, `raw`, `header`, `occurrence`, `part`, `recovered`.                                                                                                                                                                                                                     |
+| `payload_encoding_defects` | UUEncode diagnostics with `part`, `reason`, `blocks_found`, `blocks_recovered`, `residual_text`, `truncated`, `recovered`.                                                                                                                                                        |
+| `resource_limit_defects`   | `reason`, `part`, `filename`, `recovered`.                                                                                                                                                                                                                                        |
+| `parser_error_defects`     | `reason`, `unit`, `header`, `occurrence`, `part`, `raw`, `truncated`, `recovered`, `exception`, `detail`.                                                                                                                                                                         |
+| `mime_tree[i]["defects"]`  | The categories recorded against part `i`.                                                                                                                                                                                                                                         |
 
 `occurrence` is zero-based and counts repeated headers of the same name; every occurrence is
 examined, while the address properties and `mail.date` keep the first one. The structured lists
 always exist, are empty when there is nothing to report, and appear in `mail`, `mail_partial` and
 their JSON only when nonempty. Standard-library defects and `CharsetDecodeDefect`,
-`MimeHeaderDefect`, `MimeEpilogueDefect`, `PayloadEncodingDefect` have textual entries in `defects` only.
+`MimeHeaderDefect` and `MimeEpilogueDefect` have textual entries in `defects` only.
+`PayloadEncodingDefect` also has structured entries for uuencode framing and recovery.
 
 ### Catalogue of defects
 
@@ -471,7 +508,7 @@ their JSON only when nonempty. Standard-library defects and `CharsetDecodeDefect
 | `MimeHeaderDefect`                                                                                                                                                                           | group `mime-headers`, `mime_tree[i]["defects"]`     | `invalid-boundary-parameter` (`empty`, `missing`, characters outside bchars, more than 70 characters, trailing space, `matches the delimiter of part N`, a value its charset cannot decode), `invalid-parameter-continuation` (RFC 2231 sections), `invalid-filename-charset`, `invalid-charset-parameter`, damaged filename bytes, `invalid-transfer-encoding`, `duplicate-transfer-encoding`.                                                                                                                                                                                 |
 | `MimeEpilogueDefect`                                                                                                                                                                         | group `mime-epilogue`, root MIME node               | A possible continuation in the epilogue, with the number of entities recovered and any incomplete recovery.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `CharsetDecodeDefect`                                                                                                                                                                        | `defects`, keyed by the part's content type         | The declared body charset failed; the text is UTF-8 or replacement characters, the bytes stay in the part.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `PayloadEncodingDefect`                                                                                                                                                                      | `defects`, keyed by the part's content type         | A payload held octets that are not UTF-8, or text the email package had to rewrite; the attachment is binary base64 of the wire octets.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `PayloadEncodingDefect`                                                                                                                                                                      | `defects`, keyed by the part's content type         | The decoder encountered non-UTF-8 octets, rewritten text, missing uuencode markers or non-blank data outside the first uuencode block.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ResourceLimitDefect`                                                                                                                                                                        | `resource_limit_defects`, group `mime-resources`    | `container-serialization-limit`: the textual copy of an attached container exceeded the per-message budget and was omitted. `epilogue-recovery-limit`: reconstruction of the MIME continuation stopped at its work limit.                                                                                                                                                                                                                                                                                                                                                       |
 | `ParserErrorDefect`                                                                                                                                                                          | `parser_error_defects`, group `parser-errors`       | `unexpected-parser-error` in one `unit` (`address-header`, `date-header`, `received-header`, `header-decoding`, `mime-part`, `epilogue-recovery`). A parser bug: see [below](#when-the-parser-reports-its-own-failure).                                                                                                                                                                                                                                                                                                                                                         |
 | Standard library (`NoBoundaryInMultipartDefect`, `StartBoundaryNotFoundDefect`, `CloseBoundaryNotFoundDefect`, `MultipartInvariantViolationDefect`, `MissingHeaderBodySeparatorDefect`, ...) | `defects`, keyed by the part's content type         | The structure defects of Python's [`email.errors`](https://docs.python.org/3/library/email.errors.html). `StartBoundaryNotFoundDefect` means content sits outside the declared MIME structure and enables legacy recovery for boundary collisions or empty boundaries.                                                                                                                                                                                                                                                                                                          |
@@ -856,6 +893,10 @@ available through `mail.message.epilogue`. See [epilogue recovery](docs/forensic
 for the recognition and work limits.
 
 ### Resource limits
+
+UUEncode recovery shares a limit of 256 extra files and 8 MiB of decoded data per message.
+A file that exceeds either limit stays in the source and triggers `uuencode-recovery-limit`.
+Each affected part reports up to 4,096 source characters of residual text before escaping.
 
 The textual copies of attached containers and forwarded messages share a per-message work budget
 (32 times the estimated size of the tree, between 1 Mi and 32 Mi characters; 16 node visits per

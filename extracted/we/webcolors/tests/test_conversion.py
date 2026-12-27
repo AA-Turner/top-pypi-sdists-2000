@@ -58,8 +58,8 @@ def test_hex_to_name_supported_spec(spec: str):
     assert "white" == webcolors.hex_to_name("#ffffff", spec=spec)
 
 
-@pytest.mark.parametrize("spec", ["css1", "css4", "html5"])
-def test_hex_to_name_unspported_spec(spec: str):
+@pytest.mark.parametrize("spec", ["css1", "css5", "html5"])
+def test_hex_to_name_unsupported_spec(spec: str):
     """
     Using an unsupported specification raises ValueError.
 
@@ -79,8 +79,7 @@ def test_hex_to_rgb(hex_value: str, triplet: webcolors.IntTuple):
 
     """
     result = webcolors.hex_to_rgb(hex_value)
-    assert isinstance(result, webcolors.IntegerRGB)
-    assert triplet == result
+    assert (result.red, result.green, result.blue) == triplet
 
 
 @pytest.mark.parametrize(
@@ -98,8 +97,7 @@ def test_hex_to_rgb_percent(hex_value: str, triplet: webcolors.PercentTuple):
 
     """
     result = webcolors.hex_to_rgb_percent(hex_value)
-    assert isinstance(result, webcolors.PercentRGB)
-    assert triplet == result
+    assert (result.red, result.green, result.blue) == triplet
 
 
 @pytest.mark.parametrize(
@@ -149,7 +147,7 @@ def test_rgb_to_name_supported_spec(spec: str):
     assert "white" == webcolors.rgb_to_name((255, 255, 255), spec=spec)
 
 
-@pytest.mark.parametrize("spec", ["css1", "css4", "html5"])
+@pytest.mark.parametrize("spec", ["css1", "css5", "html5"])
 def test_rgb_to_name_unsupported_spec(spec: str):
     """
     Using an unsupported specification raises ValueError.
@@ -177,6 +175,88 @@ def test_rgb_to_hex(triplet: webcolors.IntTuple, hex_value: str):
 
 
 @pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        (0, "0%"),
+        (16, "6.25%"),
+        (32, "12.5%"),
+        (48, "18.75%"),
+        (64, "25%"),
+        (80, "31.25%"),
+        (96, "37.5%"),
+        (112, "43.75%"),
+        (128, "50%"),
+        (143, "56.25%"),
+        (159, "62.5%"),
+        (175, "68.75%"),
+        (191, "75%"),
+        (207, "81.25%"),
+        (223, "87.5%"),
+        (239, "93.75%"),
+        (255, "100%"),
+    ],
+    ids=[
+        "0x00",
+        "0x10",
+        "0x20",
+        "0x30",
+        "0x40",
+        "0x50",
+        "0x60",
+        "0x70",
+        "0x80",
+        "0x8f",
+        "0x9f",
+        "0xaf",
+        "0xbf",
+        "0xcf",
+        "0xdf",
+        "0xef",
+        "0xff",
+    ],
+)
+def test_integer_to_percent_sixteenths(value: int, expected: str):
+    """
+    _integer_to_percent() correctly handles the
+    one-sixteenth-increment values.
+
+    """
+    assert webcolors._conversion._integer_to_percent(value) == expected
+
+
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [(0x33, "20%"), (0x66, "40%"), (0x99, "60%"), (0xCC, "80%")],
+    ids=["0x33", "0x66", "0x99", "0xcc"],
+)
+def test_integer_to_percent_websafe(value: int, expected: str):
+    """
+    _integer_to_percent() correctly handles the web-safe color values.
+
+    """
+    assert webcolors._conversion._integer_to_percent(value) == expected
+
+
+@pytest.mark.parametrize(
+    ["value", "expected"],
+    [
+        (204, "80%"),
+        (77, "30.2%"),
+        (210, "82.35%"),
+    ],
+    ids=["exact-integer", "one-decimal-place", "two-decimal-places"],
+)
+def test_integer_to_percent_rounding(value: int, expected: str):
+    """
+    _integer_to_percent() rounds correctly, normalizing to zero,
+    one, or two decimal places depending on what is needed to represent
+    the result.
+
+    """
+    assert webcolors._conversion._integer_to_percent(value) == expected
+
+
+@pytest.mark.parametrize(
     ["triplet", "percent_triplet"],
     [
         ((255, 255, 255), ("100%", "100%", "100%")),
@@ -193,8 +273,34 @@ def test_rgb_to_rgb_percent(
 
     """
     result = webcolors.rgb_to_rgb_percent(triplet)
-    assert isinstance(result, webcolors.PercentRGB)
-    assert percent_triplet == result
+    assert (result.red, result.green, result.blue) == percent_triplet
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [webcolors.HTML4, webcolors.CSS2, webcolors.CSS21, webcolors.CSS3, webcolors.CSS4],
+)
+def test_names_resolve(spec: str):
+    """
+    All valid names in all supported specs can be resolved by name conversion.
+
+    """
+    for name in webcolors.names(spec):
+        webcolors.name_to_hex(name, spec)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [webcolors.HTML4, webcolors.CSS2, webcolors.CSS21, webcolors.CSS3, webcolors.CSS4],
+)
+def test_names_resolve_case_insensitive(spec: str):
+    """
+    All valid names in all supported specs can be resolved by name conversion even
+    when given in different case than the normalized mappings.
+
+    """
+    for name in webcolors.names(spec):
+        webcolors.name_to_hex(name.upper(), spec)
 
 
 @pytest.mark.parametrize(
@@ -211,7 +317,23 @@ def test_name_to_hex(name: str, hex_value: str):
 
 
 @pytest.mark.parametrize(
-    ["name", "spec"], [("goldenrod", "html4"), ("glue", "css21"), ("breen", "css3")]
+    ["name", "spec"],
+    [
+        ("goldenrod", "html4"),
+        ("orange", "css2"),
+        ("goldenrod", "css21"),
+        ("rebeccapurple", "css3"),
+        ("grue", "css4"),
+        ("\u212ahaki", "css4"),
+    ],
+    ids=[
+        "missing-in-html4",
+        "missing-in-css2",
+        "missing-in-css2.1",
+        "missing-in-css3",
+        "missing-in-css4",
+        "non-ascii-confusable",
+    ],
 )
 def test_name_to_hex_unnamed(name: str, spec: str):
     """
@@ -232,8 +354,8 @@ def test_name_to_hex_supported_spec(spec: str):
     assert "#ffffff" == webcolors.name_to_hex("white", spec=spec)
 
 
-@pytest.mark.parametrize("spec", ["css1", "css4", "html5"])
-def test_name_to_hex_usupported_spec(spec: str):
+@pytest.mark.parametrize("spec", ["css1", "css5", "html5"])
+def test_name_to_hex_unsupported_spec(spec: str):
     """
     Using an unsupported specification raises ValueError.
 
@@ -253,8 +375,7 @@ def test_name_to_rgb(name: str, triplet: webcolors.IntTuple):
 
     """
     result = webcolors.name_to_rgb(name)
-    assert isinstance(result, webcolors.IntegerRGB)
-    assert triplet == result
+    assert (result.red, result.green, result.blue) == triplet
 
 
 @pytest.mark.parametrize(
@@ -272,8 +393,7 @@ def test_name_to_rgb_percent(name: str, triplet: webcolors.PercentTuple):
 
     """
     result = webcolors.name_to_rgb_percent(name)
-    assert isinstance(result, webcolors.PercentRGB)
-    assert triplet == result
+    assert (result.red, result.green, result.blue) == triplet
 
 
 @pytest.mark.parametrize(
@@ -325,7 +445,7 @@ def test_rgb_percent_to_name_supported_spec(spec: str):
     assert "white" == webcolors.rgb_percent_to_name(("100%", "100%", "100%"), spec=spec)
 
 
-@pytest.mark.parametrize("spec", ["css1", "css4", "html5"])
+@pytest.mark.parametrize("spec", ["css1", "css5", "html5"])
 def test_rgb_percent_to_name_unsupported_spec(spec: str):
     """
     Using an unsupported specification raises ValueError.
@@ -338,7 +458,7 @@ def test_rgb_percent_to_name_unsupported_spec(spec: str):
 @pytest.mark.parametrize(
     ["triplet", "hex_value"],
     [
-        (("100%", "100%", "0%"), "#ffff00"),
+        (("100%", "100%", "100%"), "#ffffff"),
         (("0%", "0%", "50%"), "#000080"),
         (("85.49%", "64.71%", "12.5%"), "#daa520"),
     ],
@@ -358,7 +478,9 @@ def test_rgb_percent_to_hex(triplet: webcolors.PercentTuple, hex_value: str):
         (("100%", "100%", "0%"), (255, 255, 0)),
         (("0%", "0%", "50%"), (0, 0, 128)),
         (("85.49%", "64.71%", "12.5%"), (218, 165, 32)),
+        (("70%", "30%", "0%"), (179, 77, 0)),
     ],
+    ids=["white", "navy", "goldenrod", "css-rounding"],
 )
 def test_rgb_percent_to_rgb(
     triplet: webcolors.PercentTuple, int_triplet: webcolors.IntTuple
@@ -368,8 +490,7 @@ def test_rgb_percent_to_rgb(
 
     """
     result = webcolors.rgb_percent_to_rgb(triplet)
-    assert isinstance(result, webcolors.IntegerRGB)
-    assert int_triplet == result
+    assert (result.red, result.green, result.blue) == int_triplet
 
 
 @pytest.mark.parametrize(
@@ -382,6 +503,8 @@ def test_rgb_percent_to_rgb(
         ("#d3d3d3", "lightgray"),
         ("#778899", "lightslategray"),
         ("#708090", "slategray"),
+        ("#00ffff", "aqua"),
+        ("#ff00ff", "fuchsia"),
     ],
     ids=[
         "darkgray",
@@ -391,6 +514,8 @@ def test_rgb_percent_to_rgb(
         "lightgray",
         "lightslategray",
         "slategray",
+        "aqua-cyan",
+        "fuchsia-magenta",
     ],
 )
 def test_spelling_variants_hex(value: str, name: str):
@@ -472,8 +597,9 @@ def test_spelling_variants_percent(value: webcolors.PercentTuple, name: str):
         (webcolors.CSS2, webcolors._definitions._CSS2_NAMES_TO_HEX),
         (webcolors.CSS21, webcolors._definitions._CSS21_NAMES_TO_HEX),
         (webcolors.CSS3, webcolors._definitions._CSS3_NAMES_TO_HEX),
+        (webcolors.CSS4, webcolors._definitions._CSS4_NAMES_TO_HEX),
     ],
-    ids=["html4", "css2", "css21", "css3"],
+    ids=["html4", "css2", "css21", "css3", "css4"],
 )
 def test_names_valid(spec: str, mapping: dict):
     """
@@ -491,3 +617,29 @@ def test_names_invalid(spec: str):
     """
     with pytest.raises(ValueError, match="not a supported specification"):
         webcolors.names(spec)
+
+
+@pytest.mark.parametrize(
+    ["value", "result"],
+    [
+        ("0%", 0),
+        ("50%", 128),
+        ("100%", 255),
+        ("30%", 77),
+        ("-30%", -76),
+    ],
+    ids=[
+        "min",
+        "half",
+        "max",
+        "round-positive",
+        "round-negative",
+    ],
+)
+def test_percent_to_integer(value: str, result: int):
+    """
+    _percent_to_integer() converts percentage values as expected,
+    including rounding according to CSS' rules.
+
+    """
+    assert webcolors._conversion._percent_to_integer(value) == result

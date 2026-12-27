@@ -74,6 +74,23 @@ if TYPE_CHECKING:
 
 PRF = Callable[[bytes, bytes], bytes]
 
+# The functions that derive several keys (HKDF, HKDF_expand, scrypt, SP800_108_Counter)
+# return a list for 2 or more keys, but bytes for 1. The type system cannot express
+# "any integer but 1": they are typed as returning a list for these literal counts,
+# and as returning either for any other integer (such as a variable).
+_SeveralKeys = Literal[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+
+
+def _check_num_keys(key_len: int, num_keys: int) -> None:
+    """Reject a key length or a number of keys that is not positive
+    (which would give empty keys, or no keys at all)"""
+
+    if key_len < 1:
+        raise ValueError("The key length must be at least 1 byte")
+    if num_keys < 1:
+        raise ValueError("The number of keys must be at least 1")
+
+
 _raw_scrypt_lib = load_pycryptodome_raw_lib(
     "Crypto.Protocol._scrypt",
     """
@@ -406,6 +423,17 @@ def HKDF(
     key_len: int,
     salt: Optional[Buffer],
     hashmod: ModuleType,
+    num_keys: _SeveralKeys,
+    context: Optional[Buffer] = None,
+) -> list[bytes]: ...
+
+
+@overload
+def HKDF(
+    master: Buffer,
+    key_len: int,
+    salt: Optional[Buffer],
+    hashmod: ModuleType,
     num_keys: int,
     context: Optional[Buffer] = None,
 ) -> Union[bytes, list[bytes]]: ...
@@ -445,11 +473,12 @@ def HKDF(
         Optional identifier describing what the keys are used for.
 
     Return:
-        A byte string or a tuple of byte strings.
+        A byte string, or a list of byte strings if :data:`num_keys` is larger than 1.
 
     .. _RFC5869: https://www.rfc-editor.org/rfc/rfc5869
     """
 
+    _check_num_keys(key_len, num_keys)
     output_len = key_len * num_keys
     if output_len > (255 * hashmod.digest_size):
         raise ValueError("Too much secret data to derive")
@@ -465,6 +494,93 @@ def HKDF(
         return okm[:key_len]
     kol = [okm[idx : idx + key_len] for idx in range(0, output_len, key_len)]
     return list(kol[:num_keys])
+
+
+@overload
+def HKDF_expand(
+    prk: Buffer,
+    key_len: int,
+    *,
+    hashmod: ModuleType,
+    num_keys: Literal[1] = 1,
+    context: Optional[Buffer] = None,
+) -> bytes: ...
+
+
+@overload
+def HKDF_expand(
+    prk: Buffer,
+    key_len: int,
+    *,
+    hashmod: ModuleType,
+    num_keys: _SeveralKeys,
+    context: Optional[Buffer] = None,
+) -> list[bytes]: ...
+
+
+@overload
+def HKDF_expand(
+    prk: Buffer,
+    key_len: int,
+    *,
+    hashmod: ModuleType,
+    num_keys: int,
+    context: Optional[Buffer] = None,
+) -> Union[bytes, list[bytes]]: ...
+
+
+def HKDF_expand(
+    prk: Buffer,
+    key_len: int,
+    *,
+    hashmod: ModuleType,
+    num_keys: int = 1,
+    context: Optional[Buffer] = None,
+) -> Union[bytes, list[bytes]]:
+    """Derive one or more keys from a uniformly random key,
+    with only the second step (*expand*) of the HKDF defined in RFC5869_.
+
+    Args:
+     prk (byte string):
+        The pseudorandom key: a secret that is already uniformly random,
+        such as a key from a secure random generator or the output
+        of a previous HKDF step.
+        It must be at least as long as the digest size of the chosen hash.
+        It must not be a password, nor a raw Diffie-Hellman shared secret
+        (use :func:`HKDF` for those).
+     key_len (integer):
+        The length in bytes of every derived key.
+     hashmod (module):
+        A cryptographic hash algorithm from :mod:`Crypto.Hash`.
+        :mod:`Crypto.Hash.SHA512` is a good choice.
+     num_keys (integer):
+        The number of keys to derive. Every key is :data:`key_len` bytes long.
+        The maximum cumulative length of all keys is
+        255 times the digest size.
+     context (byte string):
+        Optional identifier describing what the keys are used for
+        (the *info* parameter of RFC5869_).
+
+    Return:
+        A byte string, or a list of byte strings if :data:`num_keys` is larger than 1.
+
+    .. _RFC5869: https://www.rfc-editor.org/rfc/rfc5869
+    """
+
+    _check_num_keys(key_len, num_keys)
+    if len(prk) < hashmod.digest_size:
+        raise ValueError("The pseudorandom key must be at least %d bytes long" % hashmod.digest_size)
+    output_len = key_len * num_keys
+    if output_len > (255 * hashmod.digest_size):
+        raise ValueError("Too much secret data to derive")
+    if context is None:
+        context = b""
+
+    okm = _HKDF_expand(prk, context, output_len, hashmod)
+
+    if num_keys == 1:
+        return okm[:key_len]
+    return [okm[idx : idx + key_len] for idx in range(0, output_len, key_len)]
 
 
 def _PBKDF2_HMAC_SHA256_1(password: Union[str, Buffer], salt: Union[str, Buffer], dkLen: int) -> bytearray:
@@ -513,6 +629,20 @@ def scrypt(
     *,
     threads: int = 1,
 ) -> bytes: ...
+
+
+@overload
+def scrypt(
+    password: Union[str, Buffer],
+    salt: Union[str, Buffer],
+    key_len: int,
+    N: int,
+    r: int,
+    p: int,
+    num_keys: _SeveralKeys,
+    *,
+    threads: int = 1,
+) -> list[bytes]: ...
 
 
 @overload
@@ -582,11 +712,12 @@ def scrypt(
     - *( 2²⁰, 8, 1 )* for file encryption (≤5s)
 
     Return:
-        A byte string or a tuple of byte strings.
+        A byte string, or a list of byte strings if :data:`num_keys` is larger than 1.
 
     .. __: http://www.tarsnap.com/scrypt/scrypt-slides.pdf
     """
 
+    _check_num_keys(key_len, num_keys)
     if 2 ** (bit_size(N) - 1) != N:
         raise ValueError("N must be a power of 2")
     if N >= 2**32:
@@ -886,6 +1017,12 @@ def SP800_108_Counter(
 
 @overload
 def SP800_108_Counter(
+    master: bytes, key_len: int, prf: PRF, num_keys: _SeveralKeys, label: bytes = b"", context: bytes = b""
+) -> list[bytes]: ...
+
+
+@overload
+def SP800_108_Counter(
     master: bytes, key_len: int, prf: PRF, num_keys: int, label: bytes = b"", context: bytes = b""
 ) -> Union[bytes, list[bytes]]: ...
 
@@ -933,6 +1070,7 @@ def SP800_108_Counter(
 
     if num_keys is None:
         num_keys = 1
+    _check_num_keys(key_len, num_keys)
 
     # The zero byte after the label separates it from the context. With no zero
     # byte in the label, different (label, context) pairs always give different

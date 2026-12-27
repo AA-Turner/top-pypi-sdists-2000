@@ -247,6 +247,16 @@ def _handle_common_default(default, args, imports):
         return True
     return False
 
+def _build_constraints(constraints, label, todos):
+    # Plain SQL can be copied, anything else is flagged.
+    accum = []
+    for constraint in constraints or ():
+        if isinstance(constraint, SQL) and not constraint.params:
+            accum.append('SQL(%r)' % constraint.sql)
+        else:
+            todos.append('%s: constraint must be added by hand' % label)
+    return '[%s]' % ', '.join(accum) if accum else None
+
 def _build_field_args(field, imports, todos, targets=None, unbound=False):
     args = []
 
@@ -307,6 +317,23 @@ def _build_field_args(field, imports, todos, targets=None, unbound=False):
 
     return args
 
+def _build_schema_args(field, todos):
+    args = []
+    if not field.index and (isinstance(field, ForeignKeyField) or
+                            field.default_index_type):
+        args.append('index=False')  # These are indexed by default.
+    for name in ('deferrable', 'constraint_name', 'collation'):
+        value = getattr(field, name, None)
+        if value:
+            args.append('%s=%r' % (name, value))
+    constraints = _build_constraints(field.constraints, field.name, todos)
+    if constraints:
+        args.append('constraints=%s' % constraints)
+    if field.sequence:
+        todos.append('%s: sequence %s must be added by hand' %
+                     (field.name, field.sequence))
+    return args
+
 def _build_field(field, imports, todos, targets=None, unbound=False):
     cls = type(field)
     if isinstance(field, EnumFieldMixin):
@@ -316,11 +343,18 @@ def _build_field(field, imports, todos, targets=None, unbound=False):
         imports.add('from %s import %s' % (cls.__module__, cls.__name__))
 
     args = _build_field_args(field, imports, todos, targets, unbound)
+    schema_args = _build_schema_args(field, todos)
+    if cls.__module__ in ('peewee', 'playhouse.postgres_ext'):
+        args.extend(schema_args)
+    elif schema_args:
+        # Other classes may specify these themselves, and not accept them.
+        todos.append('%s: %s may need %s' %
+                     (field.name, cls.__name__, ', '.join(schema_args)))
     return '%s(%s)' % (cls.__name__, ', '.join(args))
 
 def _is_implicit_id(field):
     return (type(field) is AutoField and field.name == 'id' and
-            field.column_name == 'id')
+            field.column_name == 'id' and not field.constraints)
 
 def _build_model(model, imports, todos, targets):
     meta = model._meta
@@ -346,15 +380,21 @@ def _build_model(model, imports, todos, targets):
 
     indexes = []
     for index in (meta.indexes or ()):
-        if isinstance(index, (list, tuple)):
+        if isinstance(index, (list, tuple)) and \
+           all(isinstance(column, str) for column in index[0]):
             columns, unique = index
             indexes.append((tuple(columns), unique))
         else:
             idx_name = getattr(index, '_name', None) or repr(index)
+            if isinstance(index, SQL):
+                idx_name = ' '.join(index.sql.split())
             todos.append('%s: index %s must be added by hand' %
                          (meta.table_name, idx_name))
     if indexes:
         lines.append('        indexes = %r' % (tuple(indexes),))
+    constraints = _build_constraints(meta.constraints, meta.table_name, todos)
+    if constraints:
+        lines.append('        constraints = %s' % constraints)
 
     return lines
 
@@ -447,9 +487,11 @@ def template(diff):
             ', schema=%r' % meta.schema if meta.schema else '')
         plan.append((up, [down]))
 
-    # Index drops here to avoid issues dropping indexed columns w/sqlite.
     dropped = set(diff.drop_columns)
     for idx in diff.drop_indexes:
+        if idx.columns and len(idx.columns) == 1 and \
+           (idx.table, idx.columns[0]) in dropped:
+            continue  # Dropped by drop_column().
         up = ['migrator.migrate(migrator.drop_index(%r, %r))' %
               (idx.table, idx.name)]
         down = []
@@ -477,7 +519,7 @@ def template(diff):
              (meta.table_name, field.column_name)]))
 
     # add_column() creates the index for an index=True/unique=True field
-    # itself, while `down()` drops the index before the column.
+    # itself, and drop_column() drops it.
     auto_indexed = set((f.model._meta.table_name, (f.column_name,),
                         bool(f.unique))
                        for f in diff.add_columns if f.index or f.unique)
@@ -486,12 +528,11 @@ def template(diff):
             todos.append('%s: create index %s (partial/expression, details '
                          'not detected)' % (idx.table, idx.name))
             continue
-        up = []
-        if (idx.table, idx.columns, idx.unique) not in auto_indexed:
-            up.append(_build_add_index(idx))
-        down = ['migrator.migrate(migrator.drop_index(%r, %r))' %
-                (idx.table, make_index_name(idx.table, idx.columns))]
-        plan.append((up, down))
+        if (idx.table, idx.columns, idx.unique) in auto_indexed:
+            continue
+        down = 'migrator.migrate(migrator.drop_index(%r, %r))' % (
+            idx.table, make_index_name(idx.table, idx.columns))
+        plan.append(([_build_add_index(idx)], [down]))
 
     for table, name in diff.drop_columns:
         plan.append((['migrator.migrate(migrator.drop_column(%r, %r))' %

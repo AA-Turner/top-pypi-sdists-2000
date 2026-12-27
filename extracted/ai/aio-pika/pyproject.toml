@@ -1,7 +1,8 @@
 [project]
 name = "aio-pika"
-version = "10.2.7"
+version = "10.2.8"
 description = "Wrapper around the aiormq for asyncio and humans"
+authors = [{ name = "Dmitry Orlov", email = "me@mosquito.su" }]
 requires-python = ">=3.11,<4"
 readme = "README.md"
 license = "Apache-2.0"
@@ -40,10 +41,6 @@ dependencies = [
     "yarl",
 ]
 
-[[project.authors]]
-name = "Dmitry Orlov"
-email = "me@mosquito.su"
-
 [project.entry-points.pyinstaller40]
 hook-dirs = "aio_pika:_py_installer_hook"
 
@@ -69,10 +66,7 @@ dev = [
     "myst-parser",
     "sphinx-design",
 ]
-lint = [
-    "mypy",
-    "ruff",
-]
+lint = ["mypy", "ruff"]
 coveralls = ["coveralls"]
 test = [
     "aiomisc",
@@ -94,6 +88,10 @@ default-groups = ["dev"]
 module-name = ["aio_pika"]
 module-root = ""
 source-include = ["tests/**"]
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.12"]
+build-backend = "uv_build"
 
 [tool.mypy]
 check_untyped_defs = true
@@ -136,7 +134,9 @@ warn_unused_ignores = false
 [tool.pytest.ini_options]
 log_cli = true
 addopts = "-p no:asyncio"
-markers = ["asyncio: asyncio"]
+markers = [
+    "asyncio: asyncio",
+]
 
 [tool.coverage.run]
 branch = true
@@ -159,14 +159,5 @@ exclude = [
 ]
 
 [tool.ruff.lint]
-select = [
-    "E",
-    "W",
-    "F",
-    "C90",
-]
+select = ["E", "W", "F", "C90"]
 ignore = ["C901"]
-
-[build-system]
-requires = ["uv_build>=0.9.26,<0.12"]
-build-backend = "uv_build"

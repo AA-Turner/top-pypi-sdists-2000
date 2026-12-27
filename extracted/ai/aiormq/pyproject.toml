@@ -1,6 +1,6 @@
 [project]
 name = "aiormq"
-version = "7.2.7"
+version = "7.2.8"
 description = "Pure python AMQP asynchronous client library"
 requires-python = ">=3.11,<4"
 readme = "README.md"

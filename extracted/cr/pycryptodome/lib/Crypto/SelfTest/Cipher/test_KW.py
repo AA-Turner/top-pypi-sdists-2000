@@ -73,6 +73,17 @@ class TestKW:
         with pytest.raises(ValueError):
             cipher.unseal(ct)
 
+    def test_single_use(self):
+        cipher = AES.new(b"-" * 16, AES.MODE_KW)
+        ct = cipher.seal(b"7" * 16)
+        with pytest.raises(ValueError):
+            cipher.seal(b"7" * 16)
+
+        cipher = AES.new(b"-" * 16, AES.MODE_KW)
+        assert cipher.unseal(ct) == b"7" * 16
+        with pytest.raises(ValueError):
+            cipher.unseal(ct)
+
 
 class TestKW_Wycheproof:
     @pytest.mark.parametrize(
@@ -94,16 +105,16 @@ class TestKW_Wycheproof:
             # NIST SP 800-38F, which does not define their wrapping
             if vector.valid and "ShortKey" not in vector.flags:
                 raise
-            return
 
         cipher = AES.new(vector.key, AES.MODE_KW)
         try:
             pt = cipher.unseal(vector.ct)
         except ValueError:
-            if vector.valid:
+            if vector.valid and "ShortKey" not in vector.flags:
                 raise
             return
 
+        assert vector.valid
         assert pt == vector.msg
 
 
@@ -134,6 +145,17 @@ class TestKWP:
         pt2 = cipher.unseal(ct)
         assert pt == pt2
 
+    def test_single_use(self):
+        cipher = AES.new(b"-" * 16, AES.MODE_KWP)
+        ct = cipher.seal(b"7" * 20)
+        with pytest.raises(ValueError):
+            cipher.seal(b"7" * 20)
+
+        cipher = AES.new(b"-" * 16, AES.MODE_KWP)
+        assert cipher.unseal(ct) == b"7" * 20
+        with pytest.raises(ValueError):
+            cipher.unseal(ct)
+
 
 class TestKWP_Wycheproof:
     @pytest.mark.parametrize(
@@ -153,7 +175,6 @@ class TestKWP_Wycheproof:
         except ValueError:
             if vector.valid and not vector.warning:
                 raise
-            return
 
         cipher = AES.new(vector.key, AES.MODE_KWP)
         try:
@@ -163,4 +184,5 @@ class TestKWP_Wycheproof:
                 raise
             return
 
+        assert vector.valid
         assert pt == vector.msg

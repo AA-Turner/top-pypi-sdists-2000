@@ -851,6 +851,8 @@ class Database(_callable_context_manager):
     quote: str
     server_version: Incomplete
     compound_select_parentheses: Incomplete
+    drop_index_on_table: bool
+    escape_percent: bool
     for_update: bool
     index_schema_prefix: bool
     index_using_precedes_table: bool
@@ -1032,7 +1034,6 @@ class _BasePsycopgAdapter:
 class Psycopg2Adapter(_BasePsycopgAdapter):
     json_type: Incomplete
     jsonb_type: Incomplete
-    cast_json_case: bool
     def __init__(self) -> None: ...
     def check_driver(self) -> None: ...
     def get_binary_type(self) -> type[Incomplete]: ...
@@ -1045,7 +1046,6 @@ class Psycopg2Adapter(_BasePsycopgAdapter):
 class Psycopg3Adapter(_BasePsycopgAdapter):
     json_type: Incomplete
     jsonb_type: Incomplete
-    cast_json_case: bool
     def __init__(self) -> None: ...
     def check_driver(self) -> None: ...
     def get_binary_type(self) -> type[Incomplete]: ...
@@ -1060,6 +1060,7 @@ class PostgresqlDatabase(Database):
     operations: Incomplete
     param: str
     compound_select_parentheses: Incomplete
+    escape_percent: bool
     for_update: bool
     nulls_ordering: bool
     returning_clause: bool
@@ -1105,6 +1106,8 @@ class MySQLDatabase(Database):
     param: str
     quote: str
     compound_select_parentheses: Incomplete
+    drop_index_on_table: bool
+    escape_percent: bool
     for_update: bool
     index_using_precedes_table: bool
     limit_max: Incomplete
@@ -1280,7 +1283,6 @@ class Field(ColumnBase, Generic[_V]):
     def db_value(self, value): ...
     def python_value(self, value): ...
     def to_value(self, value) -> Value: ...
-    def case_value(self, value) -> Value: ...
     def get_sort_key(self, ctx) -> tuple[Incomplete, ...]: ...
     def __sql__(self, ctx): ...
     def get_modifiers(self) -> list[int] | None: ...

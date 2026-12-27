@@ -430,6 +430,8 @@ class Connection(Base, AbstractConnection):
 
         self.started = False
         self.channels = {}
+        # Channel numbers whose Channel.Close-Ok is not in the write queue yet
+        self.__close_confirmations: dict[int, asyncio.Event] = {}
         self.write_queue = asyncio.Queue(
             maxsize=self.FRAME_BUFFER_SIZE,
         )
@@ -733,6 +735,28 @@ class Connection(Base, AbstractConnection):
     ) -> None:
         self.channels.pop(0, None)
 
+    async def __confirm_channel_close(
+        self, channel: AbstractChannel, confirmed: asyncio.Event,
+    ) -> None:
+        """Answer a broker Channel.Close with Channel.Close-Ok.
+
+        After Channel.Close-Ok the broker accepts only Channel.Open for this
+        number, any other frame is a connection error. Therefore wait until
+        the closed channel has no more frames to write.
+        """
+        try:
+            await channel.wait_last_write()
+            await self.write_queue.put(
+                ChannelFrame.marshall(
+                    channel_number=channel.number,
+                    frames=[spec.Channel.CloseOk()],
+                ),
+            )
+        finally:
+            confirmed.set()
+            if self.__close_confirmations.get(channel.number) is confirmed:
+                del self.__close_confirmations[channel.number]
+
     async def __handle_channel_update_secret_ok(
         self, frame: spec.Connection.UpdateSecretOk,
     ) -> None:
@@ -810,6 +834,14 @@ class Connection(Base, AbstractConnection):
                     # even when the channel object is already closed.
                     self.channels.pop(channel, None)
 
+                if isinstance(frame, spec.Channel.Close):
+                    # A new channel with this number waits for this event.
+                    confirmed = asyncio.Event()
+                    self.__close_confirmations[channel] = confirmed
+                    self.create_task(
+                        self.__confirm_channel_close(ch, confirmed),
+                    )
+
                 await ch.frames.put((weight, frame))
         except asyncio.CancelledError:
             if self.is_connection_was_stuck:
@@ -822,6 +854,11 @@ class Connection(Base, AbstractConnection):
 
     @property
     def is_connection_was_stuck(self) -> bool:
+        # Without heartbeats an idle broker sends nothing, this is no failure
+        return bool(self.heartbeat_timeout) and self.__is_silent
+
+    @property
+    def __is_silent(self) -> bool:
         delay = self.loop.time() - self.__last_frame_time
         return delay > self.__heartbeat_grace_timeout
 
@@ -928,8 +965,35 @@ class Connection(Base, AbstractConnection):
             if self.is_connection_was_stuck:
                 # The peer cannot complete the TLS shutdown handshake.
                 writer.transport.abort()
+            elif (
+                self.__is_silent
+                # A TLS transport has its own shutdown timeout
+                and writer.get_extra_info("ssl_object") is None
+            ):
+                # Must be finished even when close() is cancelled
+                await asyncio.shield(
+                    self.loop.create_task(self.__flush_writer(writer)),
+                )
             with suppress(OSError, RuntimeError):
                 await writer.wait_closed()
+
+    async def __flush_writer(self, writer: asyncio.StreamWriter) -> None:
+        """Wait for the transport. Abort it when the peer stops reading."""
+        with suppress(OSError, RuntimeError):
+            buffer_size = writer.transport.get_write_buffer_size()
+            waiter = asyncio.ensure_future(writer.wait_closed())
+
+            while not waiter.done():
+                await asyncio.wait(
+                    [waiter], timeout=self.__heartbeat_grace_timeout,
+                )
+                previous_size = buffer_size
+                buffer_size = writer.transport.get_write_buffer_size()
+                if not waiter.done() and buffer_size >= previous_size:
+                    writer.transport.abort()
+                    break
+
+            await waiter
 
     @staticmethod
     def __check_writer(writer: asyncio.StreamWriter) -> bool:
@@ -969,6 +1033,16 @@ class Connection(Base, AbstractConnection):
             self._closing.set_result(None)
         else:
             self._closing.set_exception(exc)
+
+    async def _cancel_tasks(self, exc: ExceptionType | None = None) -> None:
+        await super()._cancel_tasks(exc)
+
+        # The writer is stopped, so nobody reads the queue. Release the calls
+        # which wait for a place in it, they get their futures rejected.
+        while not self.write_queue.empty():
+            self.write_queue.get_nowait()
+            # Let the released call put its frame
+            await asyncio.sleep(0)
 
     @property
     def server_capabilities(self) -> ArgumentsType:
@@ -1026,7 +1100,11 @@ class Connection(Base, AbstractConnection):
                 if self.channels:
                     self.last_channel = max(self.channels.keys())
 
-                while self.last_channel in self.channels.keys():
+                # A number is in use until its Channel.Close-Ok is written
+                while (
+                    self.last_channel in self.channels or
+                    self.last_channel in self.__close_confirmations
+                ):
                     self.last_channel += 1
 
                     if self.last_channel > 65535:
@@ -1052,6 +1130,18 @@ class Connection(Base, AbstractConnection):
 
         self.channels[channel_number] = channel
 
+        confirmation = self.__close_confirmations.get(channel_number)
+        if confirmation is not None:
+            # Channel.Open must not overtake Channel.Close-Ok of the previous
+            # channel with this number.
+            countdown = Countdown(timeout)
+            try:
+                await countdown(confirmation.wait())
+                timeout = countdown.get_timeout()
+            except BaseException:
+                channel._close_locally()
+                raise
+
         # Keep the number until the broker confirms that the channel is closed.
         # Release the number immediately if Channel.Open was not sent.
         await channel.open(timeout=timeout)
@@ -1062,6 +1152,9 @@ class Connection(Base, AbstractConnection):
         self, new_secret: str, *,
         reason: str = "", timeout: TimeoutType = None,
     ) -> spec.Connection.UpdateSecretOk:
+        if self.is_closed:
+            raise RuntimeError("%r closed" % self)
+
         channel_frame = ChannelFrame.marshall(
             channel_number=0,
             frames=[
@@ -1074,9 +1167,9 @@ class Connection(Base, AbstractConnection):
         countdown = Countdown(timeout)
 
         async with countdown.enter_context(self.__update_secret_lock):
-            self.__update_secret_future = self.loop.create_future()
-            await self.write_queue.put(channel_frame)
+            self.__update_secret_future = self.create_future()
             try:
+                await countdown(self.write_queue.put(channel_frame))
                 response: spec.Connection.UpdateSecretOk = (
                     await countdown(self.__update_secret_future)
                 )

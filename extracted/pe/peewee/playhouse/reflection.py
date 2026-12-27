@@ -1,5 +1,6 @@
 import datetime
 import decimal
+import keyword
 import re
 import uuid
 import warnings
@@ -21,12 +22,7 @@ try:
 except ImportError:
     CockroachDatabase = None
 
-RESERVED_WORDS = set([
-    'and', 'as', 'assert', 'break', 'class', 'continue', 'def', 'del', 'elif',
-    'else', 'except', 'exec', 'finally', 'for', 'from', 'global', 'if',
-    'import', 'in', 'is', 'lambda', 'not', 'or', 'pass', 'print', 'raise',
-    'return', 'try', 'while', 'with', 'yield',
-])
+RESERVED_WORDS = set(keyword.kwlist) | set(['exec', 'print'])
 
 
 FieldTypeMap = {
@@ -105,12 +101,12 @@ class Column(object):
         if self.nullable:
             params['null'] = True
         if self.field_class is ForeignKeyField or self.name != self.column_name:
-            params['column_name'] = "'%s'" % self.column_name
+            params['column_name'] = repr(self.column_name)
         if self.primary_key and not issubclass(self.field_class, AutoField):
             params['primary_key'] = True
         if self.default is not None:
-            params['constraints'] = '[SQL("DEFAULT %s")]' % \
-                    self.default.replace('"', '\\"')
+            params['constraints'] = '[SQL(%r)]' % (
+                'DEFAULT %s' % self.default)
 
         # Handle ForeignKeyField-specific attributes.
         if self.is_foreign_key():
@@ -132,11 +128,18 @@ class Column(object):
                 params['unique'] = 'True'
             elif self.index and not self.is_foreign_key():
                 params['index'] = 'True'
+            elif not self.index and self.is_indexed_by_default():
+                params['index'] = 'False'
 
         return params
 
     def is_primary_key(self):
         return self.field_class is AutoField or self.primary_key
+
+    def is_indexed_by_default(self):
+        return self.is_foreign_key() or (
+            postgres_ext is not None and
+            issubclass(self.field_class, postgres_ext.IndexedFieldMixin))
 
     def is_foreign_key(self):
         return self.field_class is ForeignKeyField
@@ -157,7 +160,7 @@ class Column(object):
         self.to_field = dest and dest.name or None
         self.related_name = related_name or None
 
-    def get_field(self):
+    def get_field(self, deferred=False):
         # Generate the field definition for this column.
         field_params = {}
         for key, value in self.get_field_parameters().items():
@@ -165,11 +168,16 @@ class Column(object):
                 value = value.__name__
             field_params[key] = value
 
+        field_class = self.field_class
+        if deferred:
+            field_class = DeferredForeignKey
+            field_params['rel_model_name'] = repr(field_params.pop('model'))
+
         param_str = ', '.join('%s=%s' % (k, v)
                               for k, v in sorted(field_params.items()))
         field = '%s = %s(%s)' % (
             self.name,
-            self.field_class.__name__,
+            field_class.__name__,
             param_str)
 
         if self.field_class is UnknownField:
@@ -253,9 +261,6 @@ class Metadata(object):
         if default is None or field_class in (AutoField, BigAutoField) or \
            default.lower() == 'null':
             return
-        if issubclass(field_class, _StringField) and \
-           isinstance(default, str) and not default.startswith("'"):
-            default = "'%s'" % default
         return default or "''"
 
     def get_foreign_keys(self, table, schema=None):
@@ -437,6 +442,15 @@ class MySQLMetadata(Metadata):
 
         return column_types, {}
 
+    def _clean_default(self, field_class, default):
+        # MySQL reports string defaults without quotes, the others as SQL.
+        default = super(MySQLMetadata, self)._clean_default(
+            field_class, default)
+        if default and issubclass(field_class, _StringField) and \
+           not default.startswith("'"):
+            default = "'%s'" % default
+        return default
+
 
 class SqliteMetadata(Metadata):
     column_map = {
@@ -488,12 +502,21 @@ class SqliteMetadata(Metadata):
 
     def get_column_types(self, table, schema=None):
         column_types = {}
-        columns = self.database.get_columns(table)
+        columns = self.database.get_columns(table, schema)
 
         for column in columns:
             column_types[column.name] = self._map_col(column.data_type)
 
         return column_types, {}
+
+    def _clean_default(self, field_class, default):
+        default = super(SqliteMetadata, self)._clean_default(
+            field_class, default)
+        # Sqlite strips the parentheses that an expression must have.
+        if default and not default.startswith(("'", '"')) and \
+           ('(' in default or ' ' in default):
+            default = '(%s)' % default
+        return default
 
 
 def _is_index_usable(index, column_names):
@@ -520,19 +543,13 @@ class DatabaseMetadata(_DatabaseMetadata):
     def multi_column_indexes(self, table):
         accum = []
         for index in self.indexes[table]:
+            if index.columns == self.primary_keys[table]:
+                continue  # Implied by the CompositeKey.
             if len(index.columns) > 1 and \
                _is_index_usable(index, set(self.columns[table])):
                 field_names = [self.columns[table][column].name
                                for column in index.columns]
                 accum.append((field_names, index.unique))
-        return accum
-
-    def column_indexes(self, table):
-        accum = {}
-        for index in self.indexes[table]:
-            if len(index.columns) == 1 and \
-               _is_index_usable(index, set(self.columns[table])):
-                accum[index.columns[0]] = index.unique
         return accum
 
     def unhandled_indexes(self, table):
@@ -541,7 +558,7 @@ class DatabaseMetadata(_DatabaseMetadata):
 
 
 class Introspector(object):
-    pk_classes = [AutoField, IntegerField]
+    pk_classes = [AutoField]
 
     def __init__(self, metadata, schema=None):
         self.metadata = metadata
@@ -695,7 +712,7 @@ class Introspector(object):
                 if len(index.columns) == 1 and \
                    _is_index_usable(index, set(table_columns)):
                     column = index.columns[0]
-                    table_columns[column].unique = index.unique
+                    table_columns[column].unique |= index.unique
                     table_columns[column].index = True
 
             primary_keys[table] = self.metadata.get_primary_keys(
@@ -778,7 +795,6 @@ class Introspector(object):
                             for col in database.primary_keys[table]]
 
             multi_column_indexes = database.multi_column_indexes(table)
-            column_indexes = database.column_indexes(table)
 
             class Meta:
                 indexes = multi_column_indexes
@@ -838,13 +854,12 @@ class Introspector(object):
                     params['constraints'] = [constraint]
 
                 if not column.is_primary_key():
-                    if column_name in column_indexes:
-                        if column_indexes[column_name]:
-                            params['unique'] = True
-                        elif not column.is_foreign_key():
-                            params['index'] = True
-                    else:
+                    if column.unique:
+                        params['unique'] = True
+                    elif not column.index:
                         params['index'] = False
+                    elif not column.is_foreign_key():
+                        params['index'] = True
 
                 attrs[column.name] = FieldClass(**params)
 

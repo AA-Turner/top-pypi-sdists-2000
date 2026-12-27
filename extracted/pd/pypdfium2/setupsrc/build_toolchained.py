@@ -17,9 +17,7 @@ PDFiumDir = SBDir / "pdfium"
 PDFiumDir_build = PDFiumDir / "build"
 PDFiumOutDir = PDFiumDir / "out" / "Default"
 
-DEFAULT_MODE = Host.platform == PlatNames.linux_x64 or Host.system in (SysNames.windows, SysNames.darwin)
-PORTABLE_MODE = not DEFAULT_MODE
-LEGACY_GCC = bool(int(os.environ.get("LEGACY_GCC", 0)))  # GCC < 14
+PORTABLE_MODE = int(os.environ.get("PORTABLE_MODE", 0)) or not (Host.platform == PlatNames.linux_x64 or Host.system in (SysNames.windows, SysNames.darwin))
 
 # run `gn args --list out/Default/` for build config docs
 
@@ -82,7 +80,7 @@ def dl_pdfium(do_update, revision, target_os, orig_path):
             # > By default, don't check out android. Will be overridden by gclient variables.
             # > TODO(crbug.com/875037): Remove this once the bug in gclient is fixed.
             extra_vars += ["--custom-var", "checkout_android=True"]
-        run_cmd([*gclient_cmd, "config", "--custom-var", "checkout_configuration=minimal", *extra_vars, "--unmanaged", PdfiumURL], cwd=SBDir, check=DEFAULT_MODE)
+        run_cmd([*gclient_cmd, "config", "--custom-var", "checkout_configuration=minimal", *extra_vars, "--unmanaged", PdfiumURL], cwd=SBDir, check=(not PORTABLE_MODE))
     
     if do_update:
         log("PDFium: download/sync ...")
@@ -90,11 +88,18 @@ def dl_pdfium(do_update, revision, target_os, orig_path):
         if had_pdfium:
             args += ["-D", "--reset"]
         args += ["--revision", f"origin/{revision}", "--no-history", "--shallow"]
-        run_cmd(args, cwd=SBDir, check=DEFAULT_MODE)
+        run_cmd(args, cwd=SBDir, check=(not PORTABLE_MODE))
     
     if PORTABLE_MODE:
         # remove depot_tools from PATH after checkout phase, gn/ninja wrappers don't seem portable
         os.environ["PATH"] = orig_path
+        # gclient may have failed to create this
+        gclient_file = PDFiumDir_build/"config"/"gclient_args.gni"
+        if not gclient_file.exists():
+            gclient_file.write_text("\n".join((
+                "build_with_chromium = false",
+                "checkout_libpng = true"
+            )))
     
     return do_update
 
@@ -107,13 +112,13 @@ def _create_resources_rc(build_ver):
     content = content.replace("$VERSION", str(build_ver))
     output_path.write_text(content)
 
-def patch_pdfium(build_ver, target_cpu, target_os, patch_clang):
+def patch_pdfium(build_ver, target_cpu, target_os, is_clang, patch_clang):
     # TODO in the future, we might want to extract separate DLLs for the imaging libraries (e.g. libjpeg, libpng)
     
-    shared_autopatches(PDFiumDir)
-    if PORTABLE_MODE:
-        bin_autopatch(PDFiumDir)
-        if LEGACY_GCC:
+    shared_autopatches(PDFiumDir, system_python=PORTABLE_MODE)
+    if PORTABLE_MODE and not is_clang:
+        gcc_ver = get_gcc_version()
+        if gcc_ver < 14:
             git_apply_patch(PatchDir/"legacy_gcc.patch", cwd=PDFiumDir_build)
     
     if sys.platform.startswith("win32"):
@@ -185,7 +190,7 @@ def handle_portable_mode(config, use_sysroot, clang_path):
             "is_clang": False,
             "use_custom_libcxx": False,
         })
-        if LEGACY_GCC:
+        if Host._raw_machine == "aarch64":
             config["libyuv_use_sme"] = False  # or just "pdf_use_libyuv": False
         if use_sysroot:
             log("Warning: --use-sysroot with GCC / system libcxx. This may or may not work. If it fails, bring your own clang and pass --clang-path.")
@@ -264,7 +269,7 @@ def main(
     orig_path = dl_depottools(do_update)
     did_pdfium_sync = dl_pdfium(do_update, pdfium_rev, target_os, orig_path)
     if did_pdfium_sync:
-        patch_pdfium(build_ver, target_cpu, target_os, patch_clang)
+        patch_pdfium(build_ver, target_cpu, target_os, bool(clang_path), patch_clang)
     
     is_cross = handle_cross(config, target_cpu, target_os)
     config_str = serialize_gn_config(config)

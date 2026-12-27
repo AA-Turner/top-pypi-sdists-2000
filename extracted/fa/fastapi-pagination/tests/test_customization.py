@@ -1,7 +1,9 @@
+from dataclasses import dataclass
 from typing import ClassVar, Generic, TypeVar
 
 import pytest
 from fastapi import FastAPI, Query, status
+from pydantic import BaseModel, ValidationError
 
 from fastapi_pagination import Page, Params, add_pagination, paginate
 from fastapi_pagination.bases import AbstractPage, AbstractParams
@@ -118,6 +120,26 @@ def test_customization_use_params_fields():
 
     assert params.page == 10
     assert params.size == 20
+
+
+@pytest.mark.parametrize("size", [0, 101])
+def test_customization_use_params_fields_plain_value_keeps_constraints(size):
+    CustomPage = CustomizedPage[Page, UseParamsFields(size=20)]
+
+    with pytest.raises(ValidationError):
+        CustomPage.__params_type__(size=size)
+
+    # original params must stay untouched
+    assert Params().size == 50
+
+
+def test_customization_use_params_fields_plain_value_out_of_constraints():
+    with pytest.raises(ValueError, match=r"^Default value 500 of field 'size' does not satisfy the field constraints"):
+        _ = CustomizedPage[Page, UseParamsFields(size=500)]
+
+    CustomPage = CustomizedPage[Page, UseParamsFields(size=Query(500, ge=1, le=1_000))]
+
+    assert CustomPage.__params_type__().size == 500
 
 
 class TestUseParamsFields:
@@ -492,3 +514,23 @@ def test_use_flatten_page():
     )
 
     assert dump_obj(page) == [1, 2, 3]
+
+
+def test_use_flatten_page_items_from_attributes():
+    @dataclass
+    class User:
+        name: str
+
+    # no `from_attributes=True` in the config, regular pages do not require it
+    class UserOut(BaseModel):
+        name: str
+
+    CustomPage = CustomizedPage[
+        Page,
+        UseFlattenPage(),
+    ]
+
+    args = {"items": [User(name="John")], "params": Params(), "total": 1}
+
+    assert Page[UserOut].create(**args).items == [UserOut(name="John")]
+    assert dump_obj(CustomPage[UserOut].create(**args)) == [{"name": "John"}]

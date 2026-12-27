@@ -70,6 +70,14 @@ class output:
             :class:`str`. It selects the SQL Server type of the parameter.
         value: The input value of the parameter, ``None`` by default.
 
+    Note:
+        The number of decimals of a :class:`decimal.Decimal` *value* is that of the
+        result, so with ``Decimal('0')`` the server rounds 1.50 to 2. Without a value
+        the result is exact if the procedure declares the parameter as ``decimal`` or
+        ``numeric``. A ``money`` result is rounded to 2 decimals and a ``float`` result
+        to 6 digits then. For ``money`` pass ``Decimal('0.0000')`` to avoid that; the
+        procedure gets 0 instead of NULL. For ``float`` use ``output(float)``.
+
     Example:
         >>> cursor.callproc('CountPersons', ('John', pymssql.output(int)))
         ('John', 4)
@@ -155,7 +163,8 @@ class Connection(Generic[_Row]):
         it succeeds.
 
         Turning autocommit on rolls back the open transaction, so commit any
-        changes first. Turning it off starts a new transaction.
+        changes first. It also works if the server has already rolled the
+        transaction back. Turning autocommit off starts a new transaction.
 
         A pymssql extension to the DB-API 2.0.
 
@@ -187,7 +196,11 @@ class Connection(Generic[_Row]):
 
         Raises:
             InterfaceError: The connection is closed.
-            OperationalError: The transaction could not be committed.
+            OperationalError: The transaction could not be committed, or a new one
+                could not be started. The transaction may still be open, e.g. if the
+                error came from an earlier query. If the server had already rolled it
+                back, the changes made before that are lost, changes made after it are
+                already saved, and a new transaction is started.
         """
         ...
 
@@ -239,26 +252,50 @@ class Connection(Generic[_Row]):
 
         Identity columns keep the values you send (``BCPKEEPIDENTITY``) when they
         are among the target columns. :class:`str` values for ``nchar``,
-        ``nvarchar``, ``ntext`` and ``xml`` columns are sent as Unicode. Temporary
-        tables (``#t``, ``[#t]``, ``tempdb..#t``) are supported.
+        ``nvarchar``, ``ntext`` and ``xml`` columns are sent as Unicode.
+        *table_name* can be quoted or qualified and can name a temporary table or a
+        table in another database (``#t``, ``dbo.#t``, ``"#t"``,
+        ``otherdb.dbo.orders``). Double-quoted identifiers require
+        ``QUOTED_IDENTIFIER ON`` (the pymssql default).
+
+        Use :class:`datetime.date` only for ``DATE``. Use naive datetimes for
+        ``DATETIME`` (1/300-second precision), ``DATETIME2`` and ``SMALLDATETIME``
+        (whole minutes only). ``DATETIMEOFFSET`` requires an aware datetime.
+        ``DATETIME2`` and ``DATETIMEOFFSET`` preserve microseconds up to the
+        column's scale. Format dates as strings yourself for character columns.
 
         A pymssql extension to the DB-API 2.0.
+
+        Warning:
+            Dates and datetimes in sequences are checked before copying.
+            Iterators are checked as rows are sent. With autocommit enabled,
+            an error can leave earlier batches committed. The exception
+            does not report how many rows were inserted. Check the target table
+            before retrying to avoid duplicates.
+
+            A conversion error after rows have been sent can leave the connection
+            unusable. Close it and open a new one. Closing the connection rolls
+            back any uncommitted work, including earlier batches in the same
+            transaction.
 
         Args:
             table_name (str): The name of the target table.
             elements (Iterable[tuple]): The rows to insert.
-            column_ids (list[int]): The IDs of the target columns, one per value in
-                a row; the first column of a table has ID 1. When ``None``, the
-                n-th value goes to the n-th column.
-            batch_size (int): Commit the rows to the target table after every
-                *batch_size* rows.
+            column_ids (list[int]): 1-based positions in ``SELECT *`` order
+                (hidden columns excluded), one per value in a row. When ``None``,
+                the n-th value goes to the n-th visible column.
+            batch_size (int): Number of rows per batch. With autocommit enabled,
+                each batch is committed separately.
             tablock (bool): Set the ``TABLOCK`` hint.
             check_constraints (bool): Set the ``CHECK_CONSTRAINTS`` hint.
             fire_triggers (bool): Set the ``FIRE_TRIGGERS`` hint.
 
         Raises:
             InterfaceError: The connection is closed.
-            ValueError: A row has more values than *column_ids*.
+            TypeError: A date or datetime does not match its destination type.
+            ValueError: A temporal value is out of range or not a whole minute
+                for ``SMALLDATETIME``, or a row has more values than *column_ids*.
+            ProgrammingError: The columns of the table cannot be determined.
             _mssql.MSSQLDatabaseException: The server rejected the data.
 
         .. versionadded:: 2.2.0
@@ -310,9 +347,29 @@ class Cursor(Generic[_Row]):
     def returnvalue(self) -> int | None:
         """The return status of the stored procedure run by :meth:`callproc`.
 
-        ``None`` before :meth:`callproc` is called.
+        ``None`` if the last operation was not :meth:`callproc`. The server sends
+        the status after all result sets, so for a procedure that returns rows it is
+        ``None`` until :meth:`nextset` has returned ``None``.
 
         A pymssql extension to the DB-API 2.0.
+        """
+        ...
+
+    @property
+    def proc_params(self) -> TupleRow | None:
+        """tuple: The parameters of the last :meth:`callproc`, in order.
+
+        Output parameters have the values the procedure returned. The server sends
+        them after all result sets, so for a procedure that returns rows they keep
+        the values that were passed until :meth:`nextset` has returned ``None``. Do
+        not run another query, commit or roll back on the connection before that.
+        The attribute itself is ``None`` if the last operation was not
+        :meth:`callproc` or if the call failed, except because of a bad decimal
+        output parameter; see :meth:`callproc`.
+
+        A pymssql extension to the DB-API 2.0.
+
+        .. versionadded:: 2.4.9
         """
         ...
 
@@ -323,8 +380,8 @@ class Cursor(Generic[_Row]):
         It is the same counter as :attr:`rowcount`. Each row returned by iterating
         over the cursor increments it by one. :meth:`fetchone`, :meth:`fetchmany`
         and :meth:`fetchall` set it to the number of affected rows when they reach
-        the end of the result set. :meth:`execute` sets it to the number of rows
-        affected so far, and :meth:`nextset` sets it to 0.
+        the end of the result set. :meth:`execute` and :meth:`callproc` set it to
+        the number of rows affected so far, and :meth:`nextset` sets it to 0.
 
         A pymssql extension to the DB-API 2.0.
 
@@ -378,9 +435,11 @@ class Cursor(Generic[_Row]):
         """Call a stored procedure.
 
         Wrap a parameter in :class:`output` to bind it as an output parameter.
-        After the call, :attr:`returnvalue` holds the return status of the
-        procedure, and its first result set, if any, can be fetched as after
-        :meth:`execute`.
+        After the call the first result set of the procedure, if any, can be
+        fetched as after :meth:`execute`. The server sends the values of output
+        parameters and the return status after all result sets: when
+        :meth:`nextset` has returned ``None``, read them from :attr:`proc_params`
+        and :attr:`returnvalue`.
 
         Args:
             procname (str): The name of the procedure to call.
@@ -388,10 +447,15 @@ class Cursor(Generic[_Row]):
 
         Returns:
             tuple: The input *parameters*, with the values of output parameters
-            replaced by the values the procedure returned.
+            replaced by the values the procedure returned, if it returned no
+            rows.
 
         Raises:
-            InterfaceError: The cursor or its connection is closed.
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed, for example because of a parameter of an unsupported type.
+                If the value of a decimal output parameter is not a finite number,
+                it is ``None`` in :attr:`proc_params`, which has the other values,
+                and :attr:`returnvalue` is set.
             DatabaseError: The server reported an error.
         """
         ...
@@ -418,6 +482,8 @@ class Cursor(Generic[_Row]):
         If you call ``execute()`` with one argument, the ``%`` sign loses its
         special meaning, so you can use it as usual in your query, for example
         with the ``LIKE`` operator. See the :doc:`examples </pymssql_examples>`.
+        With *params*, placeholders inside string literals, quoted names and
+        comments are left alone, so ``LIKE '%summary%'`` works there too.
 
         You must call :meth:`Connection.commit` after ``execute()`` or your data
         will not be persisted in the database, unless autocommit is on (see
@@ -488,7 +554,7 @@ class Cursor(Generic[_Row]):
 
         Raises:
             InterfaceError: The cursor or its connection is closed, or the driver
-                failed.
+                failed. For a bad decimal output parameter see :meth:`callproc`.
             OperationalError: The server reported an error.
         """
         ...
@@ -592,6 +658,7 @@ def connect(
     tds_version: str | None = ...,
     use_datetime2: bool = ...,
     arraysize: int = ...,
+    packet_size: int | None = ...,
 ) -> Connection[TupleRow]:
     r"""Open a connection to the database.
 
@@ -609,7 +676,8 @@ def connect(
             :attr:`_mssql.MSSQLConnection.query_timeout`.
         login_timeout (int): Timeout for connection and login in seconds, default
             ``60``. See the warning below.
-        charset (str): Character set with which to connect to the database.
+        charset (str): Character set with which to connect to the database. An
+            empty value means ``UTF-8``.
         as_dict (bool): Whether rows are returned as dictionaries instead of
             tuples. You can then access columns by 0-based index or by name. See
             the :doc:`examples </pymssql_examples>`.
@@ -627,6 +695,8 @@ def connect(
             * ``'SQLHOST,5000'`` -- if you have set up an instance to listen on
               port 5000
             * ``'SQLHOST:5000'`` -- the same as above
+            * ``'::1'`` or ``'[::1]:1433'`` -- an IPv6 address; with a port or an
+              instance it needs the brackets
 
             ``'.'`` (the local host) is assumed if neither *host* nor *server* is
             given.
@@ -634,12 +704,17 @@ def connect(
         port (str): The TCP port to use to connect to the server.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt if available) and ``'require'`` (allow only
-            encrypted connections). ``'default'`` selects the FreeTDS default,
+            ``'request'`` (encrypt the login if the server supports it) and
+            ``'require'`` (encrypt everything, or fail to connect). With
+            ``'request'`` queries and results are **not** encrypted, unless the
+            server requires encryption. ``'default'`` selects the FreeTDS default,
             which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
             When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
             applies. The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
+            The certificate of the server is **not** checked, even with
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
+            :doc:`FAQ </faq>`.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
@@ -653,6 +728,15 @@ def connect(
             parameters are sent with microseconds, as ``DATETIME2`` accepts,
             instead of milliseconds, as ``DATETIME`` accepts. See
             :class:`_mssql.datetime2`.
+            ``DATETIME`` and ``SMALLDATETIME`` do not accept microseconds:
+            ``execute()`` then fails for every datetime sent to these types, and
+            ``callproc()`` for those that are not whole milliseconds.
+        packet_size (int): The network packet size to ask the server for, from
+            4096 to 32767 bytes. The server may use a smaller one, e.g. about 16 KB
+            on an encrypted connection. SQL Server limits a query to 65,535 packets,
+            so a larger packet size allows larger queries; see
+            :attr:`_mssql.MSSQLConnection.max_query_size`. When ``None`` (the default),
+            the size configured in FreeTDS is used, or 4096.
         arraysize (int): The number of rows that
             :meth:`Cursor.fetchmany` fetches at a time by default. See
             :attr:`Connection.arraysize`.
@@ -665,7 +749,8 @@ def connect(
             first transaction could not be started.
         InterfaceError: The driver failed, e.g. DB-Library could not set up the
             login, or the connection failed and the server gave no error message.
-        ValueError: *encryption* is not one of the supported values.
+        ValueError: *encryption* is not one of the supported values, or
+            *packet_size* is out of range.
 
     Warning:
         Setting *login_timeout* has a process-wide effect: FreeTDS DB-Library has
@@ -689,8 +774,14 @@ def connect(
         The default value of the *tds_version* parameter was changed to ``None``.
         In version 2.1.2 its default value was ``'7.1'``.
 
-    .. versionadded:: 2.2.8
-        The *encryption* and *read_only* parameters.
+    .. versionadded:: 2.2.11
+        The *encryption* parameter.
+
+    .. versionadded:: 2.3.0
+        The *read_only* parameter.
+
+    .. versionadded:: 2.4.9
+        The *packet_size* parameter.
     """
     ...
 
@@ -714,6 +805,7 @@ def connect(
     tds_version: str | None = ...,
     use_datetime2: bool = ...,
     arraysize: int = ...,
+    packet_size: int | None = ...,
 ) -> Connection[DictRow]: ...
 @overload
 def connect(
@@ -736,6 +828,7 @@ def connect(
     tds_version: str | None = ...,
     use_datetime2: bool = ...,
     arraysize: int = ...,
+    packet_size: int | None = ...,
 ) -> Connection[DictRow]: ...
 
 def get_max_connections() -> int:

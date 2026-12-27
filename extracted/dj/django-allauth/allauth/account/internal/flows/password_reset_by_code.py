@@ -11,7 +11,6 @@ from allauth.account.internal.flows import password_reset
 from allauth.account.internal.flows.code_verification import (
     AbstractCodeVerificationProcess,
 )
-from allauth.account.internal.flows.email_verification import verify_email_indirectly
 from allauth.account.internal.flows.signup import send_unknown_account_mail
 
 
@@ -52,8 +51,6 @@ class PasswordResetVerificationProcess(AbstractCodeVerificationProcess):
         self.state["code_confirmed"] = True
         self.state["at"] = time.time()
         self.persist()
-        assert self.user  # nosec
-        verify_email_indirectly(self.request, self.user, self.state["email"])
 
     def finish(self) -> HttpResponse | None:
         self.request.session.pop(PASSWORD_RESET_VERIFICATION_SESSION_KEY, None)

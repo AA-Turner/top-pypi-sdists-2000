@@ -6,6 +6,7 @@
 import os
 import re
 import sys
+import json
 import shutil
 import argparse
 from pathlib import Path
@@ -14,7 +15,6 @@ import urllib.request as url_request
 # local
 from base import *
 from _build_helpers import *
-import _pyodide as pyodide_utils
 from stl import cached_property, ArgparseCompatParser
 
 _CR_PREFIX = "https://chromium.googlesource.com/"
@@ -23,7 +23,7 @@ DEPS_URLS = dict(
     build      = _CR_PREFIX + "chromium/src/build",
     abseil     = _CR_PREFIX + "chromium/src/third_party/abseil-cpp",
     fast_float = _CR_PREFIX + "external/github.com/fastfloat/fast_float",
-    simdutf    = _CR_PREFIX + "chromium/src/third_party/simdutf",
+    dragonbox  = _CR_PREFIX + "external/github.com/jk-jeon/dragonbox",
     # vendorable dependencies
     icu         = _CR_PREFIX + "chromium/deps/icu",
     buildtools  = _CR_PREFIX + "chromium/src/buildtools",
@@ -36,9 +36,9 @@ DEPS_URLS = dict(
     libpng      = _CR_PREFIX + "chromium/src/third_party/libpng",
     zlib        = _CR_PREFIX + "chromium/src/third_party/zlib",
     harfbuzz    = _CR_PREFIX + "external/github.com/harfbuzz/harfbuzz",
-    dragonbox   = _CR_PREFIX + "external/github.com/jk-jeon/dragonbox",
-    highway     = _CR_PREFIX + "external/github.com/google/highway",
+    simdutf     = _CR_PREFIX + "chromium/src/third_party/simdutf",
     libyuv      = _CR_PREFIX + "libyuv/libyuv",
+    highway     = _CR_PREFIX + "external/github.com/google/highway",
     # unittests
     gtest      = _CR_PREFIX + "external/github.com/google/googletest",
     test_fonts = _CR_PREFIX + "chromium/src/third_party/test_fonts",
@@ -48,7 +48,6 @@ PDFIUM_DIR = SOURCES_DIR / "pdfium"
 PDFIUM_DIR_build = PDFIUM_DIR / "build"
 PDFIUM_3RDPARTY = PDFIUM_DIR / "third_party"
 CUSTOM_TOOLCHAIN_DIR = PDFIUM_DIR_build/"toolchain"/"linux"/"custom"
-LEGACY_GCC = bool(int(os.environ.get("LEGACY_GCC", 0)))  # GCC < 14
 
 DefaultConfig = {
     "is_debug": False,
@@ -99,12 +98,17 @@ gcc_toolchain("default") {
 
 class DepsFetcher:
     
-    def __init__(self, deps_info):
+    def __init__(self, deps_info, vendor_deps=None, may_force_repo=False):
         self.deps_info = deps_info
+        self.vendor_deps = vendor_deps
+        self.may_force_repo = may_force_repo
 
-    def fetch(self, name, target_dir, reset=False):
+    def fetch(self, name, target_dir, reset=False, force_repo=False):
         if target_dir.exists():
-            if reset:
+            if force_repo and not (target_dir/".git").exists():
+                # Directory exists but does not hold the repository. This may happen after unbundling (see below). In that case, delete the directory and proceed.
+                shutil.rmtree(target_dir)
+            elif reset:
                 log(f"{target_dir.name}: Discarding unstaged changes as per --reset option.")
                 run_cmd(["git", "restore", "."], cwd=target_dir)
                 return True
@@ -118,6 +122,20 @@ class DepsFetcher:
         run_cmd(["git", "fetch", "--depth=1", "origin", revision], cwd=target_dir)
         run_cmd(["git", "-c", "advice.detachedHead=false", "checkout", "FETCH_HEAD"], cwd=target_dir)
         return True
+    
+    def fetch_or_skip(self, name, target_dir, reset=False):
+        if name in self.vendor_deps:
+            return self.fetch(name, target_dir, reset=reset)
+
+    def fetch_or_unbundle(self, name, target_dir, reset=False, unbundle_dir=None):
+        if name in self.vendor_deps:
+            return self.fetch(name, target_dir, force_repo=self.may_force_repo, reset=reset)
+        else:
+            # unbundle (alternatively, we might call build/linux/unbundle/replace_gn_files.py --system-libraries ...)
+            target_dir.mkdir(exist_ok=True)
+            unbundle_dir = unbundle_dir or target_dir
+            shutil.copyfile(PDFIUM_DIR_build/"linux"/"unbundle"/f"{name}.gn", unbundle_dir/"BUILD.gn")
+            return False
 
 
 DEPS_RE = r"\s*'{key}': '(\w+)'"
@@ -148,15 +166,16 @@ class _DeferredDeps:
 
 def handle_deps(config, vendor_deps, with_tests):
     
-    deps_fields = ["build", "abseil", "fast_float", "simdutf", "dragonbox", "highway", "libyuv"]
+    deps_fields = ["build", "abseil", "fast_float", "dragonbox"]
+    
+    for dep in ("icu", "simdutf", "libyuv", "highway"):
+        if dep in vendor_deps:
+            deps_fields.append(dep)
     
     if "libc++" in vendor_deps:
         deps_fields += ("buildtools", "libcxx", "libcxxabi", "llvm_libc")
     else:
         config["use_custom_libcxx"] = False
-    
-    if "icu" in vendor_deps:
-        deps_fields.append("icu")
     
     if "freetype" in vendor_deps:
         deps_fields.append("freetype")
@@ -196,7 +215,8 @@ def handle_deps(config, vendor_deps, with_tests):
     
     return _DeferredDeps(deps_fields)
 
-VendorableDeps = ("libc++", "icu", "freetype", "libjpeg", "libpng", "zlib", "lcms2", "openjpeg", "libtiff", "harfbuzz")
+VendorByDefault = ("libyuv", "highway")
+VendorableDeps = ("libc++", "icu", "freetype", "libjpeg", "libpng", "zlib", "lcms2", "openjpeg", "libtiff", "harfbuzz", "simdutf", *VendorByDefault)
 
 
 _SHIMHEADERS_URL = "https://raw.githubusercontent.com/chromium/chromium/{rev}/tools/generate_shim_headers/generate_shim_headers.py"
@@ -213,21 +233,19 @@ def _get_shimheaders_tool(pdfium_dir, rev="main"):
         url_request.urlretrieve(shimheaders_url, shimheaders_file)
 
 
-def get_sources(deps_info, short_ver, with_tests, compiler, clang_ver, clang_path, no_libclang_rt, reset, vendor_deps, is_pyodide):
+def get_sources(deps_info, short_ver, with_tests, compiler, compiler_ver, clang_path, no_libclang_rt, reset, vendor_deps, is_pyodide):
     
-    assert not IGNORE_FULLVER
     full_ver, pdfium_rev, chromium_rev = handle_sbuild_vers(short_ver)
     
     # pass through reset only for the repositories we actually patch
     df = DepsFetcher({"pdfium": pdfium_rev})
-    do_patches = df.fetch("pdfium", PDFIUM_DIR, reset=reset)
-    if do_patches:
-        shared_autopatches(PDFIUM_DIR, nonstatic=(not is_pyodide))
-        bin_autopatch(PDFIUM_DIR)
+    patch_pdfium = df.fetch("pdfium", PDFIUM_DIR, reset=reset)
+    if patch_pdfium:
+        shared_autopatches(PDFIUM_DIR, nonstatic=(not is_pyodide), system_python=True)
         autopatch(
             PDFIUM_DIR/"testing"/"BUILD.gn",
             r'(\s*)("//third_party/test_fonts")', r"\1# \2",
-            is_regex=True, exp_count=1,
+            exp_count=1, strategy=re.subn
         )
         if sys.byteorder == "big":
             git_apply_patch(PatchDir/"bigendian.patch", cwd=PDFIUM_DIR)
@@ -235,13 +253,13 @@ def get_sources(deps_info, short_ver, with_tests, compiler, clang_ver, clang_pat
             git_apply_patch(PatchDir/"unknown_cpu.patch", cwd=PDFIUM_DIR)
             git_apply_patch(PatchDir/"wasm"/"pdfium.patch", cwd=PDFIUM_DIR)
     
-    df = DepsFetcher(deps_info)
+    df = DepsFetcher(deps_info, vendor_deps, may_force_repo=reset)
     do_patches = df.fetch("build", PDFIUM_DIR_build, reset=reset)
     # Create pseudo gclient config included by //build
-    (PDFIUM_DIR_build/"config"/"gclient_args.gni").write_text("""\
-build_with_chromium = false
-checkout_libpng = true\
-""")
+    (PDFIUM_DIR_build/"config"/"gclient_args.gni").write_text("\n".join((
+        "build_with_chromium = false",
+        "checkout_libpng = true",
+    )))
     if compiler is Compiler.gcc:  # regardless of do_patches
         # declare custom GCC toolchain
         mkdir(CUSTOM_TOOLCHAIN_DIR)
@@ -253,12 +271,12 @@ checkout_libpng = true\
         # > Extra flags to be appended when compiling both C and C++ files. "CPP" stands for "C PreProcessor" in this context, although it can be used for non-preprocessor flags as well. Not to be confused with "CXX" (which follows).
         env_append("CPPFLAGS", "-ffp-contract=off", " ")
     if do_patches:
-        git_apply_patch(PatchDir/"python38_build.patch", cwd=PDFIUM_DIR_build)
+        git_apply_patch(PatchDir/"legacy_python.patch", cwd=PDFIUM_DIR_build)
         if compiler is Compiler.gcc:
-            if LEGACY_GCC:
+            if compiler_ver < 14:
                 git_apply_patch(PatchDir/"legacy_gcc.patch", cwd=PDFIUM_DIR_build)
         elif compiler is Compiler.clang:
-            if clang_ver < 24 or is_pyodide:
+            if compiler_ver < 24 or is_pyodide:
                 git_apply_patch(PatchDir/"legacy_clang.patch", cwd=PDFIUM_DIR_build)
             if "libc++" not in vendor_deps:
                 # historically, https://crbug.com/410883044
@@ -266,7 +284,7 @@ checkout_libpng = true\
                     PDFIUM_DIR_build/"config"/"BUILDCONFIG.gn",
                     "use_libcxx_modules = is_clang",
                     "use_libcxx_modules = false",
-                    is_regex=False, exp_count=2,
+                    exp_count=2
                 )
         if is_pyodide:
             git_apply_patch(PatchDir/"wasm"/"build.patch", cwd=PDFIUM_DIR_build)
@@ -282,26 +300,18 @@ checkout_libpng = true\
             autopatch(
                 PDFIUM_DIR_build/"config"/"compiler"/"BUILD.gn",
                 'ldflags += [ "-fuse-ld=lld" ]',
-                f'ldflags += [ "-fuse-ld={lld_path}" ]',
-                is_regex=False, exp_count=1,
+                'ldflags += [ {} ]'.format(json.dumps(f"-fuse-ld={lld_path}")),
+                exp_count=1
             )
             if Host._libc_name == "musl":
                 n_subs = 0
                 for pattern in ("-unknown-linux-gnu", "-linux-gnu"):  # two-pass
                     n_subs += autopatch(
                         PDFIUM_DIR_build/"config"/"compiler_cpu_abi.gn",
-                        pattern, "-alpine-linux-musl",
-                        is_regex=False,
+                        pattern, "-alpine-linux-musl"
                     )
                 # confirm there have been a couple of substitutions
                 assert n_subs > 3  # probably more
-    
-    df.fetch("abseil", PDFIUM_3RDPARTY/"abseil-cpp")
-    df.fetch("fast_float", PDFIUM_3RDPARTY/"fast_float"/"src")
-    df.fetch("simdutf", PDFIUM_3RDPARTY/"simdutf")
-    df.fetch("dragonbox", PDFIUM_3RDPARTY/"dragonbox"/"src")
-    df.fetch("highway", PDFIUM_3RDPARTY/"highway"/"src")
-    df.fetch("libyuv", PDFIUM_3RDPARTY/"libyuv")
     
     if "libc++" in vendor_deps:
         df.fetch("buildtools", PDFIUM_DIR/"buildtools")
@@ -309,57 +319,57 @@ checkout_libpng = true\
         df.fetch("libcxxabi", PDFIUM_3RDPARTY/"libc++abi"/"src")
         df.fetch("llvm_libc", PDFIUM_3RDPARTY/"llvm-libc"/"src")
     
-    if "icu" in vendor_deps:
-        # NOTE If an unbundled build was made previously, need to manually remove //third_party/icu
-        df.fetch("icu", PDFIUM_3RDPARTY/"icu")
-    else:
-        # unbundle (alternatively, we could call build/linux/unbundle/replace_gn_files.py --system-libraries icu)
-        (PDFIUM_3RDPARTY/"icu").mkdir(exist_ok=True)
-        shutil.copyfile(PDFIUM_DIR_build/"linux"/"unbundle"/"icu.gn", PDFIUM_3RDPARTY/"icu"/"BUILD.gn")
-    
-    if "freetype" in vendor_deps:
-        df.fetch("freetype", PDFIUM_3RDPARTY/"freetype"/"src")
     if "libjpeg" in vendor_deps:
         df.fetch("jpeg_turbo", PDFIUM_3RDPARTY/"libjpeg_turbo")
         do_patches = df.fetch("nasm_source", PDFIUM_3RDPARTY/"nasm")
         if do_patches:
             git_apply_patch(PatchDir/"nasm_stdbool.patch", cwd=PDFIUM_3RDPARTY/"nasm")
-    if "libpng" in vendor_deps:
-        df.fetch("libpng", PDFIUM_3RDPARTY/"libpng")
-    if "zlib" in vendor_deps:
-        df.fetch("zlib", PDFIUM_3RDPARTY/"zlib")
-    if "harfbuzz" in vendor_deps:
-        df.fetch("harfbuzz", PDFIUM_3RDPARTY/"harfbuzz"/"src")
-    
+    elif patch_pdfium:
+        git_apply_patch(PatchDir/"system_libjpeg.patch", cwd=PDFIUM_DIR)
+
+    df.fetch("abseil", PDFIUM_3RDPARTY/"abseil-cpp")
+    df.fetch("fast_float", PDFIUM_3RDPARTY/"fast_float"/"src")
+    df.fetch("dragonbox", PDFIUM_3RDPARTY/"dragonbox"/"src")
+    df.fetch_or_skip("freetype", PDFIUM_3RDPARTY/"freetype"/"src")
+    df.fetch_or_skip("libpng", PDFIUM_3RDPARTY/"libpng")
+    df.fetch_or_skip("zlib", PDFIUM_3RDPARTY/"zlib")
+    df.fetch_or_skip("harfbuzz", PDFIUM_3RDPARTY/"harfbuzz"/"src")
+    df.fetch_or_unbundle("icu", PDFIUM_3RDPARTY/"icu")
+    df.fetch_or_unbundle("simdutf", PDFIUM_3RDPARTY/"simdutf")
+    df.fetch_or_unbundle("highway", PDFIUM_3RDPARTY/"highway"/"src", unbundle_dir=PDFIUM_3RDPARTY/"highway")
+    df.fetch_or_unbundle("libyuv", PDFIUM_3RDPARTY/"libyuv")
+
     if with_tests:
         df.fetch("gtest", PDFIUM_3RDPARTY/"googletest"/"src")
         df.fetch("test_fonts", PDFIUM_3RDPARTY/"test_fonts")
     
-    _get_shimheaders_tool(PDFIUM_DIR, rev=chromium_rev)
+    if "icu" not in vendor_deps:
+        assert not IGNORE_FULLVER, "Need to know the full version to get missing scripts from chromium"
+        _get_shimheaders_tool(PDFIUM_DIR, rev=chromium_rev)
     
     return full_ver
 
 
-def configure(config, compiler, clang_ver, clang_path, is_pyodide):
+def configure(config, compiler, compiler_ver, clang_path, is_pyodide):
     if compiler is Compiler.gcc:
         config["is_clang"] = False
         # this ought to match CUSTOM_TOOLCHAIN_DIR
         config["custom_toolchain"] = "//build/toolchain/linux/custom:default"
         config["host_toolchain"] = "//build/toolchain/linux/custom:default"
-        if LEGACY_GCC:
+        if Host._raw_machine == "aarch64":
             config["libyuv_use_sme"] = False
     elif compiler is Compiler.clang:
         assert clang_path, "Clang path must be set"
         config.update({
             "is_clang": True,
             "clang_base_path": str(clang_path),  # without trailing slash
-            "clang_version": clang_ver,
+            "clang_version": compiler_ver,
         })
     else:
         assert False, f"Unhandled compiler {compiler}"
     
     if is_pyodide:
-        pyodide_utils.configure(config, compiler)
+        pyodide_configure(config, compiler)
 
 
 _SysrootMap = sysroot_cpu = {
@@ -411,7 +421,7 @@ def build(build_dir, config_dict, with_tests, n_jobs, is_pyodide):
     run_cmd(["ninja", *ninja_args, "-C", str(build_dir_rel), *targets], cwd=PDFIUM_DIR)
     
     if is_pyodide:
-        pyodide_utils.link(build_dir)
+        pyodide_link(build_dir)
 
 
 def test(build_dir, vendor_deps, compiler, ignore_test_failure):
@@ -445,7 +455,7 @@ def main(build_ver=None, with_tests=False, ignore_test_failure=False, n_jobs=Non
         build_ver = PdfiumVer.get_latest()
     
     if vendor_deps is None:
-        vendor_deps = set()
+        vendor_deps = set(VendorByDefault)
     
     if compiler is None:
         if is_pyodide:
@@ -459,15 +469,17 @@ def main(build_ver=None, with_tests=False, ignore_test_failure=False, n_jobs=Non
         else:
             raise RuntimeError("Neither gcc nor clang installed.")
     
-    clang_ver = None
-    if compiler is Compiler.clang:
+    comp_ver = None
+    if compiler is Compiler.gcc:
+        comp_ver = get_gcc_version( os.environ.get("CC", "gcc") )
+    elif compiler is Compiler.clang:
         if clang_path is None:
             clang_path = Host.usr
-        clang_ver = get_clang_version(clang_path)
-        if clang_ver < 22 and not is_pyodide:
-            log("Warning: Clang below version 22 is not supported with upstream's clang config - implicitly switching to --clang-as-gcc mode. (If you mean to manually patch pdfium's //build for compatibility with older clang (possible, but no fun to maintain), feel free to disable this check.)")
+        comp_ver = get_clang_version(clang_path)
+        if comp_ver < 22 and not is_pyodide:
+            log("Warning: Clang below version 22 is not supported with upstream's clang config - implicitly switching to --clang-as-gcc mode. (If that's not what you want, manually patch pdfium's //build and take out this check.)")
             clang_as_gcc = True
-            clang_ver = None
+            comp_ver = NaN
         if clang_as_gcc:
             env_prepend("PATH", str(clang_path/"bin"), os.pathsep)
             set_envs(CC="clang", CXX="clang++", TOOLPREFIX="llvm-")
@@ -481,8 +493,8 @@ def main(build_ver=None, with_tests=False, ignore_test_failure=False, n_jobs=Non
     deps_info = handle_deps(config, vendor_deps, with_tests)
     
     mkdir(SOURCES_DIR)
-    full_ver = get_sources(deps_info, build_ver, with_tests, compiler, clang_ver, clang_path, no_libclang_rt, reset, vendor_deps, is_pyodide)
-    configure(config, compiler, clang_ver, clang_path, is_pyodide)
+    full_ver = get_sources(deps_info, build_ver, with_tests, compiler, comp_ver, clang_path, no_libclang_rt, reset, vendor_deps, is_pyodide)
+    configure(config, compiler, comp_ver, clang_path, is_pyodide)
     handle_sysroot(use_sysroot, config, compiler, vendor_deps)
     build(build_dir, config, with_tests, n_jobs, is_pyodide)
     if with_tests:
@@ -601,10 +613,15 @@ Some params take a default from an environment variable, for easy passthrough wi
         args.compiler = Compiler[args.compiler]
     if args.vendor_deps:
         if args.vendor_deps == ["all"]:
-            args.vendor_deps = VendorableDeps
-        args.vendor_deps = set(args.vendor_deps)
-        if args.no_vendor:
-            args.vendor_deps -= set(args.no_vendor)
+            args.vendor_deps = set(VendorableDeps)
+        else:
+            args.vendor_deps = set(args.vendor_deps)
+            # always vendor these unless explicitly in --no-vendor
+            args.vendor_deps.update(VendorByDefault)
+    else:
+        args.vendor_deps = set(VendorByDefault)
+    if args.no_vendor:
+        args.vendor_deps -= set(args.no_vendor)
     del args.no_vendor
     
     return args

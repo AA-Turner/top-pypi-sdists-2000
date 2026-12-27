@@ -9,6 +9,7 @@ import pypdfium2.raw as pdfium_c
 import pypdfium2.internal as pdfium_i
 from pypdfium2._helpers.misc import PdfiumError
 from pypdfium2._lazy import Lazy
+from pypdfium2.version import PDFIUM_INFO
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ class PdfBitmap (pdfium_i.AutoCloseable):
         **However, closing a foreign bitmap also frees (invalidates) the buffer, which is a potentially unsafe operation, in that it's down to the caller to ensure the memory represented by** :attr:`.buffer` **is not used after free**, whether directly or indirectly through wrapper objects (such as a numpy array or PIL image derived from the bitmap). In this case, the finalizer is attached to the buffer, so by default the underlying memory remains valid as long as the buffer object is held.
     
     .. versionchanged:: 3.14
-        ``FPDFBitmap_Destroy()`` is now unconditionally called on closing/finalization, including on native bitmaps, to release the ``FPDF_BITMAP`` shell itself. In prior versions, native bitmaps were not finalized and calling :meth:`.close` on a native bitmap was a no-op.
+        ``FPDFBitmap_Destroy()`` is now unconditionally called on closing/finalization, including on native bitmaps, to release the ``FPDF_BITMAP`` shell itself. (In prior versions, native bitmaps were not finalized and closing a native bitmap was a no-op.)
     
     .. _PIL Modes: https://pillow.readthedocs.io/en/stable/handbook/concepts.html#concept-modes
     
@@ -233,7 +234,7 @@ class PdfBitmap (pdfium_i.AutoCloseable):
         """
         c_color = pdfium_i.color_tohex(color, self.rev_byteorder)
         ok = pdfium_c.FPDFBitmap_FillRect(self, left, top, width, height, c_color)
-        if not ok:
+        if not ok and not PDFIUM_INFO.build < 6635:
             raise PdfiumError("Failed to fill bitmap rectangle.")
     
     # IMPORTANT: When a wrapper is constructed around a foreign bitmap without copying (i.e. as a view of the same memory), we rely on the assumption that the wrapper holds a reference to the input buffer object itself while the represented memory is used.

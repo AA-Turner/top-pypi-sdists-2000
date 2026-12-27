@@ -7,6 +7,7 @@ from peewee import Expression
 from peewee import FieldDatabaseHook
 from peewee import Node
 from peewee import NodeList
+from peewee import PostgresqlJSONMethods
 from peewee import Psycopg2Adapter
 from peewee import Psycopg3Adapter
 from peewee import SelectBase
@@ -250,12 +251,7 @@ class HStoreField(IndexedFieldMixin, Field):
         return Expression(self, HCONTAINS_ANY_KEY, AsIs(list(keys)))
 
 
-def _path_array(parts):
-    # Inline a Postgres `text[]` literal from a sequence of path components.
-    # Used by the jsonb_set/jsonb_insert wrappers on JSON lookups and fields.
-    parts = ['"%s"' % str(p).replace('\\', '\\\\').replace('"', '\\"')
-             for p in parts]
-    return SQL("'{%s}'::text[]" % ','.join(parts).replace("'", "''"))
+_path_array = PostgresqlJSONMethods._path_array
 
 
 class _JsonLookupBase(_LookupNode):
@@ -369,7 +365,9 @@ class _JsonLookupBase(_LookupNode):
         # RFC-7396), so this is just a shallow copy using '||'.
         field, parts = self._resolve_root()
         current = JsonPath(field, parts, as_json=True)
-        merged = Expression(current, OP.CONCAT, field._wrap_value(value))
+        value = field._wrap_value(value)
+        # A missing path is NULL, which would set the whole document to NULL.
+        merged = fn.COALESCE(Expression(current, OP.CONCAT, value), value)
         return fn.jsonb_set(field, _path_array(parts), merged, True)
 
     # SQL/JSON path expression operators applied to the value at this lookup.
@@ -424,7 +422,7 @@ class JsonPath(_JsonLookupBase):
         return (ctx
                 .sql(self.node)
                 .literal('#>' if self._as_json else '#>>')
-                .sql(ValueLiterals('{%s}' % ','.join(map(str, self.parts)))))
+                .sql(_path_array(self.parts)))
 
 
 class JSONField(FieldDatabaseHook, Field):
@@ -444,11 +442,9 @@ class JSONField(FieldDatabaseHook, Field):
     def _db_hook(self, database):
         if database is None or not hasattr(database, '_adapter'):
             self.json_type = Json
-            self.cast_json_case = True
         else:
             self.json_type = getattr(database._adapter,
                                      self._adapter_json_type)
-            self.cast_json_case = database._adapter.cast_json_case
 
         if self._dumps:
             dumps = self._dumps
@@ -463,13 +459,6 @@ class JSONField(FieldDatabaseHook, Field):
         return self.json_type(value)
 
     def to_value(self, value):
-        return self.db_value(value)
-
-    def case_value(self, value):
-        # CASE WHEN id = 123 THEN x.json_data fails because the expression is
-        # untyped, so we need an explicit cast with psycopg2.
-        if self.cast_json_case:
-            return Cast(self.json_type(value), self._json_datatype)
         return self.db_value(value)
 
     def __getitem__(self, value):

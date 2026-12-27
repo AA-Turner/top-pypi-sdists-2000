@@ -5,9 +5,11 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+from django.db import transaction
 from django.utils import timezone
 
 from oauthlib.common import Request
+from oauthlib.oauth2.rfc6749.errors import InvalidGrantError
 from oauthlib.oauth2.rfc8628.grant_types import DeviceCodeGrant
 from oauthlib.openid import RequestValidator
 
@@ -274,6 +276,10 @@ class OAuthLibRequestValidator(RequestValidator):
             return False
         return redirect_uri == code_token.get_redirect_uri()
 
+    # We delete the old refresh token before validating the requested resources.
+    # TokenView catches InvalidTargetError and commits its transaction, so we
+    # need a savepoint here to undo the deletion if validation fails.
+    @transaction.atomic
     def save_bearer_token(self, token: dict, request: Request, *args, **kwargs) -> None:
         """
         https://datatracker.ietf.org/doc/html/rfc6749#section-6
@@ -363,7 +369,9 @@ class OAuthLibRequestValidator(RequestValidator):
             assert (
                 app_settings.ROTATE_REFRESH_TOKEN or refresh_token_hash != rt.hash
             )  # nosec[assert_used]
-            rt.delete()
+            deleted, _ = rt.delete()
+            if not deleted:
+                raise InvalidGrantError
             rt = None
         else:
             resources = ctx.granted_resources
@@ -384,8 +392,7 @@ class OAuthLibRequestValidator(RequestValidator):
             new_rt.set_resources(resources)
         if grant_id is not None:
             new_rt.set_grant_id(grant_id)
-        rt = new_rt
-        return rt
+        return new_rt
 
     def invalidate_authorization_code(
         self, client_id, code, request: Request, *args, **kwargs
@@ -588,9 +595,10 @@ class OAuthLibRequestValidator(RequestValidator):
     def validate_refresh_token(
         self, refresh_token, client, request: Request, *args, **kwargs
     ) -> bool:
-        token = Token.objects.filter(client=client).lookup(
-            Token.Type.REFRESH_TOKEN, refresh_token
-        )
+        tokens = Token.objects.filter(client=client)
+        if app_settings.ROTATE_REFRESH_TOKEN:
+            tokens = tokens.select_for_update()
+        token = tokens.lookup(Token.Type.REFRESH_TOKEN, refresh_token)
         if not token or not token.user or not token.is_valid():
             return False
         request.user = token.user
@@ -678,15 +686,26 @@ class OAuthLibRequestValidator(RequestValidator):
         return False
 
     def validate_silent_authorization(self, request: Request) -> bool:
-        granted_scopes = set()
+        scopes = set(request.scopes)
+        emails: set[str | None] = set()
         tokens = Token.objects.valid().filter(
             user=context.request.user,
             client=request.client,
             type__in=[Token.Type.REFRESH_TOKEN, Token.Type.ACCESS_TOKEN],
         )
-        for token in tokens.iterator():
-            granted_scopes.update(token.get_scopes())
-        return set(request.scopes).issubset(granted_scopes)
+        for token in tokens.select_related("user").iterator():
+            if not scopes.issubset(token.get_scopes()) or not token.is_valid():
+                continue
+            if "email" not in scopes:
+                return True
+            emails.add(token.get_scope_email())
+            if len(emails) > 1:
+                # Matching grants disagree on which address to share.
+                return False
+        if not emails:
+            return False
+        get_validator_context().email = emails.pop()
+        return True
 
     def validate_jwt_bearer_token(self, token, scopes, request: Request) -> bool:
         payload = decode_jwt_token(token, verify_iss=True, verify_exp=True)

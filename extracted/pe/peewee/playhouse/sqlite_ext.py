@@ -278,6 +278,12 @@ class JSONBField(JSONField):
         return fn.jsonb_remove(self, *paths)
 
 
+def _fts_ref(model):
+    # The hidden column with the table's name. If the schema is included,
+    # sqlite reads it as table.column.
+    return Entity(model._meta.table_name)
+
+
 class SearchField(Field):
     def __init__(self, unindexed=False, column_name=None, **k):
         if k:
@@ -299,13 +305,13 @@ class SearchField(Field):
 
     def highlight(self, left, right):
         column_idx = self.fts_column_index
-        return fn.highlight(self.model._meta.entity, column_idx, left, right)
+        return fn.highlight(_fts_ref(self.model), column_idx, left, right)
 
     def snippet(self, left, right, over_length='...', max_tokens=16):
         if not (0 < max_tokens < 65):
             raise ValueError('max_tokens must be between 1 and 64 (inclusive)')
         column_idx = self.fts_column_index
-        return fn.snippet(self.model._meta.entity, column_idx, left, right,
+        return fn.snippet(_fts_ref(self.model), column_idx, left, right,
                           over_length, max_tokens)
 
 
@@ -422,10 +428,13 @@ class FTSModel(BaseFTSModel):
 
     @classmethod
     def _fts_cmd(cls, cmd):
-        tbl = cls._meta.table_name
-        res = cls._meta.database.execute_sql(
-            "INSERT INTO %s(%s) VALUES('%s');" % (tbl, tbl, cmd))
-        return res.fetchone()
+        query = NodeList((
+            SQL('INSERT INTO'),
+            cls._meta.entity,
+            EnclosedNodeList([_fts_ref(cls)]),
+            SQL('VALUES'),
+            EnclosedNodeList([cmd])))
+        return cls._meta.database.execute(query).fetchone()
 
     @classmethod
     def optimize(cls):
@@ -452,26 +461,26 @@ class FTSModel(BaseFTSModel):
         """
         Generate a `MATCH` expression appropriate for searching this table.
         """
-        return match(cls._meta.entity, term)
+        return match(_fts_ref(cls), term)
 
     @classmethod
     def rank(cls, *weights):
-        matchinfo = fn.matchinfo(cls._meta.entity, FTS3_MATCHINFO)
+        matchinfo = fn.matchinfo(_fts_ref(cls), FTS3_MATCHINFO)
         return fn.fts_rank(matchinfo, *weights)
 
     @classmethod
     def bm25(cls, *weights):
-        match_info = fn.matchinfo(cls._meta.entity, FTS4_MATCHINFO)
+        match_info = fn.matchinfo(_fts_ref(cls), FTS4_MATCHINFO)
         return fn.fts_bm25(match_info, *weights)
 
     @classmethod
     def bm25f(cls, *weights):
-        match_info = fn.matchinfo(cls._meta.entity, FTS4_MATCHINFO)
+        match_info = fn.matchinfo(_fts_ref(cls), FTS4_MATCHINFO)
         return fn.fts_bm25f(match_info, *weights)
 
     @classmethod
     def lucene(cls, *weights):
-        match_info = fn.matchinfo(cls._meta.entity, FTS4_MATCHINFO)
+        match_info = fn.matchinfo(_fts_ref(cls), FTS4_MATCHINFO)
         return fn.fts_lucene(match_info, *weights)
 
     @classmethod
@@ -725,7 +734,7 @@ class FTS5Model(BaseFTSModel):
         """
         Generate a `MATCH` expression appropriate for searching this table.
         """
-        return match(cls._meta.entity, term)
+        return match(_fts_ref(cls), term)
 
     @classmethod
     def rank(cls, *args):
@@ -733,7 +742,7 @@ class FTS5Model(BaseFTSModel):
 
     @classmethod
     def bm25(cls, *weights):
-        return fn.bm25(cls._meta.entity, *weights)
+        return fn.bm25(_fts_ref(cls), *weights)
 
     @classmethod
     def search(cls, term, weights=None, with_score=False, score_alias='score',
@@ -760,9 +769,9 @@ class FTS5Model(BaseFTSModel):
                 if isinstance(field, SearchField):
                     weight_args.append(
                         weights.get(field, weights.get(field.name, 1.0)))
-            rank = fn.bm25(cls._meta.entity, *weight_args)
+            rank = fn.bm25(_fts_ref(cls), *weight_args)
         else:
-            rank = fn.bm25(cls._meta.entity, *weights)
+            rank = fn.bm25(_fts_ref(cls), *weights)
 
         selection = ()
         order_by = rank
@@ -778,8 +787,7 @@ class FTS5Model(BaseFTSModel):
 
     @classmethod
     def _fts_cmd_sql(cls, cmd, **extra_params):
-        tbl = cls._meta.entity
-        columns = [tbl]
+        columns = [_fts_ref(cls)]
         values = [cmd]
         for key, value in extra_params.items():
             columns.append(Entity(key))
@@ -869,9 +877,10 @@ class FTS5Model(BaseFTSModel):
 
         class Meta:
             database = cls._meta.database
+            schema = cls._meta.schema
             table_name = table or cls._meta.table_name + suffix
             extension_module = fn.fts5vocab(
-                cls._meta.entity,
+                _fts_ref(cls),
                 SQL(table_type))
 
         if table_type == 'row':

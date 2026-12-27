@@ -3,7 +3,9 @@ import threading
 from peewee import *
 from peewee import Alias
 from peewee import CompoundSelectQuery
+from peewee import FieldAlias
 from peewee import Metadata
+from peewee import Node
 
 
 _clone_set = lambda s: set(s) if s else set()
@@ -25,7 +27,7 @@ def model_to_dict(model, recurse=True, backrefs=False, only=None,
         that should be included.
     :param SelectQuery fields_from_query: Query that was source of model. Take
         fields explicitly selected by the query and serialize them.
-    :param int max_depth: Maximum depth to recurse, value <= 0 means no max.
+    :param int max_depth: Maximum depth to recurse, None or < 0 means no max.
     :param bool manytomany: Process many-to-many fields.
     """
     max_depth = -1 if max_depth is None else max_depth
@@ -39,7 +41,10 @@ def model_to_dict(model, recurse=True, backrefs=False, only=None,
     if fields_from_query is not None:
         only.add('__sentinel__')  # Add a placeholder to make non-empty.
         for item in fields_from_query._returning:
-            if isinstance(item, Field):
+            if isinstance(item, FieldAlias) and \
+               item.source is fields_from_query.model:
+                only.add(item.field)
+            elif isinstance(item, Field):
                 only.add(item)
             elif isinstance(item, Alias):
                 extra_attrs.add(item._alias)
@@ -111,7 +116,8 @@ def update_model_from_dict(instance, data, ignore_unknown=False):
         elif key in backrefs:
             field = backrefs[key]
             is_backref = True
-        elif ignore_unknown:
+        elif ignore_unknown and key not in meta.manytomany:
+            # Assigning to a many-to-many would write to the database.
             setattr(instance, key, value)
             continue
         else:
@@ -123,15 +129,21 @@ def update_model_from_dict(instance, data, ignore_unknown=False):
         if not is_backref and is_foreign_key and isinstance(value, dict):
             rel_instance = instance.__rel__.get(field.name)
             if rel_instance is None:
-                rel_instance = field.rel_model()
+                rel_id = instance.__data__.get(field.name)
+                if rel_id is None:
+                    rel_instance = field.rel_model()
+                else:
+                    # The related row exists but is not loaded, keep its id.
+                    rel_instance = field.rel_model(__no_default__=True)
+                    setattr(rel_instance, field.rel_field.name, rel_id)
             setattr(
                 instance,
                 field.name,
                 update_model_from_dict(rel_instance, value, ignore_unknown))
-        elif is_backref and isinstance(value, (list, tuple)):
+        elif is_backref:
             instances = [
                 dict_to_model(field.model, row_data, ignore_unknown)
-                for row_data in value]
+                for row_data in value or ()]
             for rel_instance in instances:
                 setattr(rel_instance, field.name, instance)
             setattr(instance, field.backref, instances)
@@ -170,13 +182,21 @@ def insert_where(cls, data, where=None):
 
         res = iq.execute()
     """
+    data = {getattr(cls, key) if isinstance(key, str) else key: value
+            for key, value in data.items()}
     for field, default in cls._meta.defaults.items():
-        if field.name in data or field in data: continue
-        value = default() if callable(default) else default
-        data[field] = value
-    fields, values = zip(*data.items())
+        if field not in data:
+            data[field] = default() if callable(default) else default
+
+    # Convert values as a regular INSERT would.
+    values = []
+    for field, value in data.items():
+        is_fk = isinstance(field, ForeignKeyField)
+        if not isinstance(value, Node) or (is_fk and isinstance(value, Model)):
+            value = AsIs(value, getattr(field, 'db_value', None))
+        values.append(value)
     sq = Select(columns=values).where(where)
-    return cls.insert_from(sq, fields).as_rowcount()
+    return cls.insert_from(sq, list(data)).as_rowcount()
 
 
 class ReconnectMixin(object):
@@ -276,7 +296,7 @@ def resolve_multimodel_query(query, key='_model_identifier'):
         for row in query.dicts().iterator():
             identifier = row.pop(key)
             model = mapping[identifier]
-            yield model(**row)
+            yield model(__no_default__=True, **row)
 
     return wrapped_iterator()
 
@@ -291,9 +311,8 @@ class ThreadSafeDatabaseMetadata(Metadata):
             model_metadata_class = ThreadSafeDatabaseMetadata
     """
     def __init__(self, *args, **kwargs):
-        # The database attribute is stored in a thread-local.
+        # The database and table attributes are stored in a thread-local.
         self._database = None
-        self._table = None
         self._lock = threading.Lock()
         self._local = threading.local()
         super(ThreadSafeDatabaseMetadata, self).__init__(*args, **kwargs)
@@ -311,14 +330,8 @@ class ThreadSafeDatabaseMetadata(Metadata):
             return super(ThreadSafeDatabaseMetadata,
                          self).set_database(database)
 
-    @property
-    def table(self):
-        if getattr(self._local, 'table', None) is None:
-            self._local.table = super(ThreadSafeDatabaseMetadata, self).table
-        return self._local.table
-    @table.setter
-    def table(self, value):
-        raise AttributeError('Cannot set the "table".')
-    @table.deleter
-    def table(self):
-        self._local.table = None
+    def _get_table(self):
+        return getattr(self._local, 'table', None)
+    def _set_table(self, table):
+        self._local.table = table
+    _table = property(_get_table, _set_table)

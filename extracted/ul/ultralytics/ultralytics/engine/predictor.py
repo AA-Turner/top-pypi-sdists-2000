@@ -17,6 +17,7 @@ Usage - sources:
 Usage - formats:
     $ yolo predict model=yolo26n.pt                 # PyTorch
                          yolo26n.torchscript        # TorchScript
+                         yolo26n.pt2                # ExportedProgram
                          yolo26n.onnx               # ONNX Runtime or OpenCV DNN with dnn=True
                          yolo26n_openvino_model     # OpenVINO
                          yolo26n.engine             # TensorRT
@@ -259,7 +260,7 @@ class BasePredictor:
 
     def inference(self, im: torch.Tensor, *args, **kwargs):
         """Run inference on a given image using the specified model and arguments."""
-        embed = self.args.embed or getattr(self, "_embed", None)  # a tracker asks for Detect feature maps itself
+        embed = self.args.embed or (getattr(self, "_embed", None) if self.args.mode == "track" else None)
         skip = self.source_type.tensor or self.args.augment or self.args.embed  # unsupported with activation maps
         if self.args.visualize and getattr(self.model, "base_model", True) and not skip:
             return class_activation_map(

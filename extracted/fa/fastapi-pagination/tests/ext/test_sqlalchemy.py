@@ -3,13 +3,13 @@ from contextlib import closing
 from typing import Any
 
 import pytest
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.exc import InvalidRequestError, SADeprecationWarning, StatementError
 from sqlalchemy.orm import scoped_session, selectinload, sessionmaker
 
 from fastapi_pagination import Page, Params, set_page, set_params
-from fastapi_pagination.cursor import CursorPage, CursorParams
+from fastapi_pagination.cursor import CursorPage, CursorParams, encode_cursor
 from fastapi_pagination.customization import CustomizedPage, UseAdditionalFields, UseQuotedCursor
 from fastapi_pagination.ext.sqlalchemy import apaginate, create_count_query, paginate
 from tests.base import BasePaginationTestSuite, SuiteBuilder, async_sync_testsuite, sync_testsuite
@@ -275,6 +275,17 @@ def test_compound_select_cursor_order_by_column_attribute(sa_session, sa_user, e
                 break
 
     assert ids == sorted(entity.id + offset for offset in (0, 100000) for entity in entities)
+
+
+@pytest.mark.parametrize("cursor", ["garbage", ">i:1~i:2"], ids=["malformed", "wrong-columns-count"])
+def test_cursor_invalid_bookmark(sa_session, sa_user, cursor):
+    params = CursorParams(size=3, cursor=encode_cursor(cursor))
+
+    with closing(sa_session()) as session, set_page(CursorPage[Any]), pytest.raises(HTTPException) as exc_info:
+        paginate(session, select(sa_user).order_by(sa_user.id), params=params)
+
+    assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
+    assert exc_info.value.detail == "Invalid cursor value"
 
 
 @async_sync_testsuite
@@ -597,6 +608,34 @@ class TestSQLAlchemyBindParams:
             session_factory.remove()
 
         assert page.total == expected_total
+
+    @pytest.mark.parametrize("from_statement", [False, True], ids=["text", "from_statement"])
+    @pytest.mark.parametrize(
+        ("condition", "param"),
+        [
+            ("id <= :value", bindparam("value", 3)),
+            ("id IN :value", bindparam("value", [1, 2, 3], expanding=True)),
+        ],
+        ids=["scalar", "expanding"],
+    )
+    def test_text_with_bound_params(self, sa_session, sa_user, condition, param, from_statement):
+        query = text(f"SELECT id, name FROM users WHERE {condition} ORDER BY id").bindparams(param)  # noqa: S608
+        if from_statement:
+            query = select(sa_user).from_statement(query)
+
+        with closing(sa_session()) as session, set_page(Page[Any]):
+            page = paginate(session, query, params=Params(page=2, size=2))
+
+        assert page.total == 3
+        assert [item.id for item in page.items] == [3]
+
+    def test_text_bound_params_can_be_overridden(self, sa_session):
+        query = text("SELECT id, name FROM users WHERE id <= :value ORDER BY id").bindparams(value=3)
+
+        with closing(sa_session()) as session, set_page(Page[Any]):
+            page = paginate(session, query, params=Params(page=1, size=10), bind_params={"value": 1})
+
+        assert page.total == 1
 
     def test_missing_bind_params_raises(self, sa_session, bound_query):
         with closing(sa_session()) as session, set_page(Page[Any]), pytest.raises(StatementError):

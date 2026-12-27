@@ -16,6 +16,7 @@ from contextlib import suppress
 from functools import partial
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeAlias, TypeVar, TypeVarTuple, cast, overload
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import InvalidRequestError
@@ -94,11 +95,12 @@ else:
 
 
 try:
+    from sqlakeyset import InvalidPage, paging
     from sqlakeyset import asyncio as apaging
-    from sqlakeyset import paging
 except ImportError:  # pragma: no cover
     paging = None
     apaging = None
+    InvalidPage = ValueError
 
 
 _INLINE_COUNT_LABEL = "__pagination_inline_count__"
@@ -233,9 +235,14 @@ def _paginate_from_statement(
     return query
 
 
+def _replace_text(query: TextClause, new_text: str) -> TextClause:
+    # keep parameters that were set using text(...).bindparams(...)
+    return text(new_text).bindparams(*query._bindparams.values())
+
+
 def create_paginate_query(query: Selectable, params: AnyParams) -> Selectable:
     if isinstance(query, TextClause):
-        return text(_create_paginate_query_from_text(query.text, params))
+        return _replace_text(query, _create_paginate_query_from_text(query.text, params))
     if isinstance(query, FromStatement):
         return _paginate_from_statement(query, params)
 
@@ -244,7 +251,7 @@ def create_paginate_query(query: Selectable, params: AnyParams) -> Selectable:
 
 def create_count_query(query: Selectable, *, use_subquery: bool = True) -> Selectable:
     if isinstance(query, TextClause):
-        return text(_create_count_query_from_text(query.text))
+        return _replace_text(query, _create_count_query_from_text(query.text))
     if isinstance(query, FromStatement):
         return create_count_query(cast("Selectable", query.element))
 
@@ -498,13 +505,16 @@ def _cursor_flow(
 
     _select_page = apaging.select_page if is_async else paging.select_page
 
-    page = yield _select_page(
-        conn,  # type: ignore[ty:invalid-argument-type]
-        selectable=query,  # type: ignore[ty:invalid-argument-type]
-        unique=unique,
-        per_page=raw_params.size,
-        page=raw_params.cursor,  # type: ignore[ty:invalid-argument-type]
-    )
+    try:
+        page = yield _select_page(
+            conn,  # type: ignore[ty:invalid-argument-type]
+            selectable=query,  # type: ignore[ty:invalid-argument-type]
+            unique=unique,
+            per_page=raw_params.size,
+            page=raw_params.cursor,  # type: ignore[ty:invalid-argument-type]
+        )
+    except InvalidPage:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor value") from None
     items = [*page]
 
     data = {

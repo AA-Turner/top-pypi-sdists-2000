@@ -44,6 +44,16 @@ cdef extern from "sqlfront.h":
     ctypedef struct        DBDATETIME4:
         DBUSMALLINT days
         DBUSMALLINT minutes
+    ctypedef unsigned long long DBUBIGINT
+    # time_prec, has_time, has_date and has_offset are bitfields in sybdb.h.
+    ctypedef struct        DBDATETIMEALL:
+        DBUBIGINT time
+        DBINT date
+        DBSMALLINT offset
+        DBUSMALLINT time_prec
+        DBUSMALLINT has_time
+        DBUSMALLINT has_date
+        DBUSMALLINT has_offset
 
     ctypedef struct        DBCOL:
         DBINT SizeOfStruct
@@ -109,6 +119,7 @@ cdef extern from "sqlfront.h":
     int REG_ROW
     int DBNOERR
     int DBRPCRETURN
+    int DBRPCRESET
 
     ## Option Constants (dbsetopt/dbclropt) ##
     int DBSETTIME
@@ -136,6 +147,7 @@ cdef extern from "sqlfront.h":
     cdef enum:
         SYBBINARY
         SYBBIT
+        SYBBITN
         SYBCHAR
         SYBDATETIME
         SYBDATETIME4
@@ -155,6 +167,7 @@ cdef extern from "sqlfront.h":
         SYBNUMERIC
         SYBREAL
         SYBTEXT
+        SYBNTEXT
         SYBVARBINARY
         SYBVARCHAR
         SYBMSDATE
@@ -691,8 +704,9 @@ cdef extern from "sqlfront.h":
     #     dbproc    contains all information needed by db-lib to manage
     #               communications with the server.
     #     rpcname   name of the stored procedure to be run.
-    #     options   Only supported option would be DBRPCRECOMPILE, which causes
-    #               the stored procedure to be recompiled before executing.
+    #     options   DBRPCRECOMPILE causes the stored procedure to be recompiled
+    #               before executing. DBRPCRESET discards the calls that were
+    #               prepared but not sent, and ignores rpcname.
     #   Return values:
     #     SUCCEED   normal
     #     FAIL      on error
@@ -763,6 +777,7 @@ cdef extern from "sqlfront.h":
     #     SUCCEED   normal
     #     FAIL      on error
     RETCODE bcp_bind (DBPROCESS *, BYTE *, int, DBINT, BYTE *, int, int, int) nogil
+    RETCODE bcp_collen(DBPROCESS *, DBINT, int) nogil
 
     # Control a bulk-copy operation.
     RETCODE bcp_control (DBPROCESS *, int, DBINT) nogil
@@ -833,6 +848,7 @@ cdef extern from "sqlfront.h":
     RETCODE DBSETLDBNAME(LOGINREC *x, char *y)
     RETCODE DBSETLENCRYPT(LOGINREC *login, int x)
     RETCODE DBSETLREADONLY(LOGINREC *login, int x)
+    RETCODE DBSETLPACKET(LOGINREC *login, long x)
 
 
 cdef extern from *:

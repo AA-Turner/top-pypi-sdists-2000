@@ -135,6 +135,36 @@ def test_list_requires_single_type() -> None:
         runner.invoke(app, ["hello", "342"])
 
 
+@pytest.mark.parametrize(("cli_value", "expected"), [("1", 1), ("True", True)])
+def test_literal_equal_values_with_different_types(cli_value, expected):
+    app = typer.Typer()
+
+    @app.command()
+    def main(value: Literal[1, True]):
+        assert value == expected
+        assert type(value) is type(expected)
+
+    result = runner.invoke(app, [cli_value])
+    assert result.exit_code == 0
+
+
+def test_literal_list_and_tuple():
+    app = typer.Typer()
+
+    @app.command()
+    def main(
+        levels: list[Literal[1, 2]],
+        pair: Annotated[
+            tuple[Literal["A", "B"], int], typer.Option(case_sensitive=False)
+        ],
+    ):
+        print(levels, pair)
+
+    result = runner.invoke(app, ["1", "2", "--pair", "a", "3"])
+    assert result.exit_code == 0
+    assert result.stdout == "[1, 2] ('A', 3)\n"
+
+
 @pytest.mark.parametrize(
     "type_annotation",
     [
@@ -630,6 +660,17 @@ def test_argv_encoding_fallback(
             "<list[SomeEnum]>",
         ),
         pytest.param(Annotated[Literal["x", "y"], typer.Option(...)], "<x|y>"),
+        pytest.param(Annotated[Literal[1, True], typer.Option(...)], "<1|True>"),
+        pytest.param(
+            Annotated[
+                tuple[Literal["A", "B"], int], typer.Option(case_sensitive=False)
+            ],
+            "<a|b,int>...",
+        ),
+        pytest.param(
+            Annotated[tuple[Literal[1, 2], str], typer.Option(show_choices=False)],
+            "<int,str>...",
+        ),
         pytest.param(Annotated[typer.FileText, typer.Option(...)], "<FileText>"),
         pytest.param(Annotated[datetime, typer.Option(...)], "<datetime>"),
         pytest.param(

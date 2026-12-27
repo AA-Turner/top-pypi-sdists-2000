@@ -113,8 +113,7 @@ class _TdsStub:
                 target=self._serve_client, args=(client,), daemon=True
             ).start()
 
-    @staticmethod
-    def _serve_client(client):
+    def _serve_client(self, client):
         client.settimeout(15)
         batches = 0
         try:
@@ -126,6 +125,7 @@ class _TdsStub:
                 if packet_type == 0x12:
                     client.sendall(_prelogin_response())
                 elif packet_type == 0x10:
+                    self.login = body
                     client.sendall(_login_response(body[4:8]))
                 elif packet_type == 0x01:
                     batches += 1
@@ -259,6 +259,17 @@ def _timed_query(connection):
     with pytest.raises(pymssql.OperationalError):
         connection.cursor().execute("SELECT 1")
     return time.monotonic() - started
+
+
+@pytest.mark.timeout(30, method="thread")
+def test_query_timeout_when_server_stops_answering():
+    """The query timeout also works when the server goes silent (#821)."""
+    with _TdsStub() as server:
+        connection = _stub_connect(server, timeout=1)
+        try:
+            assert _timed_query(connection) < 3
+        finally:
+            connection.close()
 
 
 @pytest.mark.slow

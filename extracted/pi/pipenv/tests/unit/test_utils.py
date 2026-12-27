@@ -581,6 +581,56 @@ twine = "*"
 
     @pytest.mark.utils
     @pytest.mark.parametrize(
+        "toml_data, expected_msg",
+        [
+            # Blank lines inside a multiline basic string are content.
+            (
+                '[scripts]\nmsg = """line1\n\n\nline2"""\n',
+                "line1\n\n\nline2",
+            ),
+            # Same for a multiline literal string.
+            ("[scripts]\nmsg = '''line1\n\n\nline2'''\n", "line1\n\n\nline2"),
+            # A line starting with "[" inside the string is not a header:
+            # no blank line may be inserted before it.
+            (
+                '[scripts]\nmsg = """line1\n[not-a-header]\nline2"""\n',
+                "line1\n[not-a-header]\nline2",
+            ),
+            # Escaped quotes do not end a multiline basic string early.
+            (
+                '[scripts]\nmsg = """say \\"hi\\"\n\n\nbye"""\n',
+                'say "hi"\n\n\nbye',
+            ),
+        ],
+    )
+    def test_cleanup_toml_preserves_multiline_string_content(
+        self, toml_data, expected_msg
+    ):
+        import tomllib
+
+        result = toml.cleanup_toml(toml_data)
+        assert tomllib.loads(result)["scripts"]["msg"] == expected_msg
+
+    @pytest.mark.utils
+    def test_cleanup_toml_still_normalises_around_multiline_strings(self):
+        # A triple quote in a comment or an escaped triple quote in a
+        # single-line string must not switch cleanup into string mode:
+        # blank-line collapsing and header spacing still apply after them.
+        toml_data = (
+            "[scripts]\n"
+            '# a comment mentioning """ is not a string\n'
+            'msg = "escaped \\"\\"\\" quotes"\n'
+            "\n\n\n"
+            "[packages]\n"
+            'requests = "*"\n'
+        )
+        result = toml.cleanup_toml(toml_data)
+        assert "\n\n\n" not in result
+        lines = result.split("\n")
+        assert lines[lines.index("[packages]") - 1] == ""
+
+    @pytest.mark.utils
+    @pytest.mark.parametrize(
         "input_path, expected",
         [
             (
@@ -1208,6 +1258,20 @@ class TestPythonVersionMatchesRequired:
             ("2.7.18", "3", False),
             ("4.0.0", "3", False),
             ("2.7.18", "2", True),
+            # --- PEP 440 specifier cases ---
+            # "==" and "===" contain none of the range operators, so they
+            # used to fall through to the plain-version comparison and
+            # never match.
+            ("3.12.4", "==3.12.*", True),
+            ("3.13.0", "==3.12.*", False),
+            ("3.12.4", "==3.12.4", True),
+            ("3.12.5", "==3.12.4", False),
+            ("3.12.4", "===3.12.4", True),
+            ("3.12.4", "== 3.12.*", True),
+            ("3.12.4", ">=3.8,==3.12.*", True),
+            ("3.12.4", "~=3.12", True),
+            ("3.12.4", ">=3.8", True),
+            ("3.7.9", ">=3.8", False),
             # --- Edge / guard cases ---
             ("", "3.11", False),
             ("3.11.0", "", False),
@@ -1218,6 +1282,21 @@ class TestPythonVersionMatchesRequired:
         from pipenv.utils.project import _python_version_matches_required
 
         assert _python_version_matches_required(actual, required) is expected
+
+    @pytest.mark.parametrize("required", ["==3.12.*", "===3.12.4", "~=3.12", " >=3.8"])
+    def test_ensure_python_routes_specifier_to_finder(self, required):
+        # ensure_python must recognise every PEP 440 operator, not only
+        # the range ones, or it hands the specifier to the plain
+        # interpreter lookup, which cannot resolve it.
+        project = mock.MagicMock()
+        project.s.PIPENV_PYTHON = None
+        project.s.is_verbose.return_value = False
+        project.pipfile.required_python_version = required
+        with mock.patch.object(
+            virtualenv, "_find_python_for_specifier", return_value="/usr/bin/python3.12"
+        ) as finder:
+            assert virtualenv.ensure_python(project) == "/usr/bin/python3.12"
+        finder.assert_called_once()
 
 
 class TestPipfileVenvInProject:
@@ -2266,7 +2345,6 @@ class TestCreateBuiltinVenvCmd:
         project.s.PIPENV_VIRTUALENV_CREATOR = ""
         project.s.PIPENV_VIRTUALENV_COPIES = False
         venv_dest = str(tmp_path / "myproject-venv")
-        project.venv_locator.get_location.return_value = venv_dest
         return project, venv_dest
 
     @pytest.mark.utils
@@ -2274,9 +2352,9 @@ class TestCreateBuiltinVenvCmd:
         """The first element of the command must be the *target* python, not sys.executable."""
         from pipenv.utils.virtualenv import _create_builtin_venv_cmd
 
-        project, _ = self._make_project(tmp_path)
+        project, venv_dest = self._make_project(tmp_path)
         python = "/home/user/rustpython/target/release/rustpython"
-        cmd = _create_builtin_venv_cmd(project, python)
+        cmd = _create_builtin_venv_cmd(project, python, venv_dest)
         assert cmd[0] == python, (
             f"Expected target interpreter {python!r} as first arg, got {cmd[0]!r}"
         )
@@ -2286,8 +2364,8 @@ class TestCreateBuiltinVenvCmd:
         """The command must use ``-m venv``, not ``-m virtualenv``."""
         from pipenv.utils.virtualenv import _create_builtin_venv_cmd
 
-        project, _ = self._make_project(tmp_path)
-        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3")
+        project, venv_dest = self._make_project(tmp_path)
+        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3", venv_dest)
         assert "-m" in cmd
         assert "venv" in cmd
         assert "virtualenv" not in cmd
@@ -2297,8 +2375,8 @@ class TestCreateBuiltinVenvCmd:
         """The --prompt flag should be set to the project name."""
         from pipenv.utils.virtualenv import _create_builtin_venv_cmd
 
-        project, _ = self._make_project(tmp_path)
-        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3")
+        project, venv_dest = self._make_project(tmp_path)
+        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3", venv_dest)
         assert any("--prompt=myproject" == arg for arg in cmd)
 
     @pytest.mark.utils
@@ -2307,7 +2385,7 @@ class TestCreateBuiltinVenvCmd:
         from pipenv.utils.virtualenv import _create_builtin_venv_cmd
 
         project, venv_dest = self._make_project(tmp_path)
-        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3")
+        cmd = _create_builtin_venv_cmd(project, "/usr/bin/python3", venv_dest)
         assert cmd[-1] == venv_dest
 
     @pytest.mark.utils
@@ -2315,12 +2393,12 @@ class TestCreateBuiltinVenvCmd:
         """--system-site-packages is included only when site_packages=True."""
         from pipenv.utils.virtualenv import _create_builtin_venv_cmd
 
-        project, _ = self._make_project(tmp_path)
+        project, venv_dest = self._make_project(tmp_path)
         cmd_no = _create_builtin_venv_cmd(
-            project, "/usr/bin/python3", site_packages=False
+            project, "/usr/bin/python3", venv_dest, site_packages=False
         )
         cmd_yes = _create_builtin_venv_cmd(
-            project, "/usr/bin/python3", site_packages=True
+            project, "/usr/bin/python3", venv_dest, site_packages=True
         )
         assert "--system-site-packages" not in cmd_no
         assert "--system-site-packages" in cmd_yes

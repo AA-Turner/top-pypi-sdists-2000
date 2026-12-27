@@ -31,8 +31,8 @@ def test_normalize_hex(raw: str, normalized: str):
 
 @pytest.mark.parametrize(
     "hex_value",
-    ["0099cc", "#0000gg", "#0000", "#00000000"],
-    ids=["no-hash", "not-hex", "too-short", "too-long"],
+    ["0099cc", "#0000gg", "#0000", "#00000000", "#000000\n"],
+    ids=["no-hash", "not-hex", "too-short", "too-long", "trailing-newline"],
 )
 def test_normalize_hex_format(hex_value: str):
     """
@@ -76,8 +76,45 @@ def test_normalize_integer_triplet(
 
     """
     result = webcolors.normalize_integer_triplet(triplet)
-    assert isinstance(result, webcolors.IntegerRGB)
-    assert normalized == result
+    assert (result.red, result.green, result.blue) == normalized
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "50",
+        "%50",
+        "50%50%",
+        "50%%",
+        "50a%",
+        "50.a%",
+        "aaaa%",
+        "aa.bb%",
+        "5.%",
+        "1.0e%",
+        "1_00%",
+    ],
+    ids=[
+        "no-percent",
+        "no-ending-percent",
+        "multiple-percent",
+        "multiple-at-end",
+        "non-numeric",
+        "non-numeric-float",
+        "all-non-numeric",
+        "all-non-numeric-float",
+        "no-digits-after-dot",
+        "malformed-exponent",
+        "group-separator",
+    ],
+)
+def test_normalize_percent_rgb_invalid(value: str):
+    """
+    Invalid percentage values are rejected by percent normalization.
+
+    """
+    with pytest.raises(ValueError, match="not a valid percentage color value"):
+        webcolors._normalization._normalize_percent_rgb(value)
 
 
 @pytest.mark.parametrize(
@@ -90,6 +127,15 @@ def test_normalize_integer_triplet(
         ("250%", "100%"),
         ("85.49%", "85.49%"),
         ("-0%", "0%"),
+        ("+25%", "25%"),
+        ("50.3e5%", "100%"),
+        ("-1.0e3%", "0%"),
+        ("1e1%", "10%"),
+        ("1.0e1%", "10%"),
+        ("5e-1%", "0.5%"),
+        ("1e309%", "100%"),
+        ("10.000%", "10%"),
+        ("33.333333333333333333%", "33.333333333333333333%"),
     ],
     ids=[
         "min",
@@ -99,6 +145,15 @@ def test_normalize_integer_triplet(
         "clipped-to-max",
         "floating-point",
         "negative-zero",
+        "plus-sign",
+        "exponent-beyond-range",
+        "exponent-below-range",
+        "exponent-in-range-integer",
+        "exponent-in-range-float",
+        "negative-exponent-in-range",
+        "float-inf",
+        "integral-float",
+        "many-digits",
     ],
 )
 def test_normalize_percent_rgb(raw: str, normalized: str):
@@ -128,5 +183,4 @@ def test_normalize_percent_triplet(
 
     """
     result = webcolors.normalize_percent_triplet(triplet)
-    assert isinstance(result, webcolors.PercentRGB)
-    assert normalized == result
+    assert (result.red, result.green, result.blue) == normalized

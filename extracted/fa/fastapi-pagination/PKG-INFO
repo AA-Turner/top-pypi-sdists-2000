@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: fastapi-pagination
-Version: 0.17.0
+Version: 0.17.1
 Summary: FastAPI pagination
 Project-URL: Repository, https://github.com/uriyyo/fastapi-pagination
 Author-email: Yurii Karabas <1998uriyyo@gmail.com>
@@ -27,7 +27,7 @@ Requires-Dist: sqlalchemy>=1.3.20; extra == 'asyncpg'
 Provides-Extra: beanie
 Requires-Dist: beanie>=2.1.0; extra == 'beanie'
 Provides-Extra: django
-Requires-Dist: django<6.0.0; extra == 'django'
+Requires-Dist: django>=4.2; extra == 'django'
 Provides-Extra: elasticsearch
 Requires-Dist: elasticsearch>=8.18.0; extra == 'elasticsearch'
 Provides-Extra: firestore

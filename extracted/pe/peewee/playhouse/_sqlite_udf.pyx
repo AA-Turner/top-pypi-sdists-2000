@@ -3,7 +3,6 @@ from libc.stdlib cimport free, malloc
 from libc.math cimport log, sqrt
 
 from difflib import SequenceMatcher
-from random import randint
 
 
 # FTS ranking functions.
@@ -93,14 +92,17 @@ def peewee_lucene(py_match_info, *raw_weights):
             weight = weights[icol]
             if weight == 0:
                 continue
-            doc_length = match_info[L_O + icol]
             x = X_O + (3 * (icol + iphrase * ncol))
             term_frequency = match_info[x]  # f(qi)
+            if term_frequency == 0:
+                continue  # No hits, and the column may be empty.
+
+            doc_length = match_info[L_O + icol]
             docs_with_term = match_info[x + 2] or 1. # n(qi)
             idf = log(total_docs / (docs_with_term + 1.))
             tf = sqrt(term_frequency)
             fieldNorms = 1.0 / sqrt(doc_length)
-            score += (idf * tf * fieldNorms)
+            score += (idf * tf * fieldNorms * weight)
 
     free(weights)
     return -1 * score
@@ -205,9 +207,9 @@ def peewee_bm25f(py_match_info, *raw_weights):
         avg_length += match_info[A_O + icol]
         doc_length += match_info[L_O + icol]
 
-    epsilon = 1.0 / (total_docs * avg_length)
     if avg_length == 0:
         avg_length = 1
+    epsilon = 1.0 / (total_docs * avg_length)
     ratio = doc_length / avg_length
     weights = get_weights(ncol, raw_weights)
 
@@ -314,51 +316,15 @@ def str_dist(a, b):
 
 # Math Aggregate.
 cdef class median(object):
-    cdef:
-        int ct
-        list items
+    cdef list items
 
     def __init__(self):
-        self.ct = 0
         self.items = []
 
-    cdef selectKth(self, int k, int s=0, int e=-1):
-        cdef:
-            int idx
-        if e < 0:
-            e = len(self.items)
-        idx = randint(s, e-1)
-        idx = self.partition_k(idx, s, e)
-        if idx > k:
-            return self.selectKth(k, s, idx)
-        elif idx < k:
-            return self.selectKth(k, idx + 1, e)
-        else:
-            return self.items[idx]
-
-    cdef int partition_k(self, int pi, int s, int e):
-        cdef:
-            int i, x
-
-        val = self.items[pi]
-        # Swap pivot w/last item.
-        self.items[e - 1], self.items[pi] = self.items[pi], self.items[e - 1]
-        x = s
-        for i in range(s, e):
-            if self.items[i] < val:
-                self.items[i], self.items[x] = self.items[x], self.items[i]
-                x += 1
-        self.items[x], self.items[e-1] = self.items[e-1], self.items[x]
-        return x
-
     def step(self, item):
-        self.items.append(item)
-        self.ct += 1
+        if item is not None:
+            self.items.append(item)
 
     def finalize(self):
-        if self.ct == 0:
-            return None
-        elif self.ct < 3:
-            return self.items[0]
-        else:
-            return self.selectKth(self.ct // 2)
+        if self.items:
+            return sorted(self.items)[len(self.items) // 2]

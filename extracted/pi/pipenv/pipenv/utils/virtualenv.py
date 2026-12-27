@@ -80,7 +80,9 @@ def do_create_virtualenv(project, python=None, site_packages=None, pypi_mirror=N
     with console.status(
         "Creating virtual environment...", spinner=project.s.PIPENV_SPINNER
     ):
-        cmd = _create_virtualenv_cmd(project, python, site_packages=site_packages)
+        # A failed creator can leave files behind, changing the emptiness check.
+        dest = _virtualenv_dest(project)
+        cmd = _create_virtualenv_cmd(project, python, dest, site_packages=site_packages)
 
         # Issue: https://github.com/pypa/pipenv/issues/6568
         # Run virtualenv from an empty temporary directory so modules in the
@@ -107,7 +109,7 @@ def do_create_virtualenv(project, python=None, site_packages=None, pypi_mirror=N
                     "built-in venv module...[/yellow]"
                 )
                 fallback_cmd = _create_builtin_venv_cmd(
-                    project, python, site_packages=site_packages
+                    project, python, dest, site_packages=site_packages
                 )
                 c2 = subprocess_run(fallback_cmd, env=pip_config, cwd=temp_dir)
                 err.print(f"[cyan]{rich_escape(c2.stdout)}[/cyan]")
@@ -175,7 +177,23 @@ def do_create_virtualenv(project, python=None, site_packages=None, pypi_mirror=N
     do_where(project, virtualenv=True, bare=False)
 
 
-def _create_virtualenv_cmd(project, python, site_packages=False):
+def _virtualenv_dest(project):
+    """Return the path where the virtualenv has to be created.
+
+    That's ``venv_locator.location``, the path that is used afterwards, too.
+    ``get_location()`` can be a different one: it no longer knows about a
+    ``.venv`` that was just removed. It's only right if ``VIRTUAL_ENV`` points
+    to something that isn't a virtualenv, e.g. to /usr/local in a container.
+    """
+    # Resolve symlinks before ".." so the creator uses the directory we checked,
+    # even when started from a temporary working directory.
+    location = Path(project.venv_locator.location).resolve()
+    if location.exists() and not _is_empty_dir(location):
+        return project.venv_locator.get_location()
+    return location
+
+
+def _create_virtualenv_cmd(project, python, dest, site_packages=False):
     cmd = [
         Path(sys.executable).absolute().as_posix(),
         "-m",
@@ -185,7 +203,7 @@ def _create_virtualenv_cmd(project, python, site_packages=False):
         cmd.append(f"--creator={project.s.PIPENV_VIRTUALENV_CREATOR}")
     cmd.append(f"--prompt={project.pipfile.name}")
     cmd.append(f"--python={python}")
-    cmd.append(project.venv_locator.get_location())
+    cmd.append(dest)
     if project.s.PIPENV_VIRTUALENV_COPIES:
         cmd.append("--copies")
 
@@ -196,7 +214,7 @@ def _create_virtualenv_cmd(project, python, site_packages=False):
     return cmd
 
 
-def _create_builtin_venv_cmd(project, python, site_packages=False):
+def _create_builtin_venv_cmd(project, python, dest, site_packages=False):
     """Build a command that uses the *target* interpreter's own built-in venv
     module (``python -m venv``).
 
@@ -213,8 +231,30 @@ def _create_builtin_venv_cmd(project, python, site_packages=False):
     ]
     if site_packages:
         cmd.append("--system-site-packages")
-    cmd.append(project.venv_locator.get_location())
+    cmd.append(dest)
     return cmd
+
+
+def _is_same_python(path, other):
+    """Whether two paths lead to the same Python, for example a virtualenv's.
+
+    ``sys.version`` also names the implementation and the build, so a PyPy or a
+    free-threaded Python isn't mistaken for a CPython of the same version.
+    """
+    try:
+        # Ignore Python environment settings and site startup hooks. Their
+        # output could make identical interpreters look different.
+        first, second = (
+            subprocess_run([python, "-I", "-S", "-c", "import sys; print(sys.version)"])
+            for python in (path, other)
+        )
+    except OSError:
+        return False
+    return (
+        first.returncode == second.returncode == 0
+        and bool(first.stdout)
+        and first.stdout == second.stdout
+    )
 
 
 def ensure_virtualenv(project, python=None, site_packages=None, pypi_mirror=None):
@@ -257,6 +297,14 @@ def ensure_virtualenv(project, python=None, site_packages=None, pypi_mirror=None
             else:  # It's a Path object
                 python = python.as_posix()
 
+        # A name like "python3" or "pypy3.11" never equals the version of the
+        # virtualenv, although it can stand for the Python that is already used.
+        # venv_locator.python() would be pipenv's own Python if the virtualenv's
+        # is missing, and a broken virtualenv has to be replaced.
+        venv_python = str(project.venv_locator.scripts_location / "python")
+        if python and site_packages is None and _is_same_python(python, venv_python):
+            return
+
         err.print(
             "[bold yellow]Virtualenv already exists but Python version differs. "
             "Recreating virtualenv...[/bold yellow]"
@@ -269,8 +317,10 @@ def ensure_virtualenv(project, python=None, site_packages=None, pypi_mirror=None
             or Confirm.ask("Recreate existing virtualenv?", default=True)
         ):
             sys.exit(1)
-        # Remove the virtualenv.
-        cleanup_virtualenv(project, bare=True)
+        # Partial removal can delete the activation script, making exists
+        # false even though files from the old environment remain.
+        if not cleanup_virtualenv(project, bare=True):
+            sys.exit(1)
         # Call this function again.
         ensure_virtualenv(
             project,
@@ -280,8 +330,8 @@ def ensure_virtualenv(project, python=None, site_packages=None, pypi_mirror=None
         )
 
 
-def cleanup_virtualenv(project, bare=True):
-    """Removes the virtualenv directory from the system."""
+def cleanup_virtualenv(project, bare=True) -> bool:
+    """Remove the virtualenv directory and report whether removal succeeded."""
     if not bare:
         console.print("[red]Environment creation aborted.[/red]")
     try:
@@ -293,6 +343,17 @@ def cleanup_virtualenv(project, bare=True):
             f"[green]{rich_escape(str(project.venv_locator.location))}[/green]!"
         )
         err.print(f"[cyan]{rich_escape(str(e))}[/cyan]")
+        # A mounted volume stays, but a new virtualenv can be created in it once
+        # everything in it is removed.
+        return _is_empty_dir(project.venv_locator.location)
+    return True
+
+
+def _is_empty_dir(path):
+    try:
+        return not os.listdir(path)
+    except OSError:
+        return False
 
 
 def ensure_python(project, python=None):
@@ -313,7 +374,7 @@ def ensure_python(project, python=None):
     if not python:
         python = project.pipfile.required_python_version
         if python:
-            range_pattern = r"^[<>]=?|!="
+            range_pattern = r"^\s*(?:===|==|!=|<=|>=|~=|<|>)"
             if re.search(range_pattern, python):
                 # PEP 440 specifier like ">=3.8" — find the best installed match.
                 path_to_python = _find_python_for_specifier(

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: smart_open
-Version: 10.0.6
+Version: 10.1.0
 Summary: Utils for streaming large files (S3, HDFS, GCS, SFTP, Azure Blob Storage, gzip, bz2, zst...)
 Author-email: Radim Rehurek <me@radimrehurek.com>
 License-Expression: MIT
@@ -41,7 +41,7 @@ Provides-Extra: ssh
 Requires-Dist: paramiko>=3.2; extra == "ssh"
 Provides-Extra: dev
 Requires-Dist: smart_open[all]; extra == "dev"
-Requires-Dist: moto[server]; extra == "dev"
+Requires-Dist: moto[s3]; extra == "dev"
 Requires-Dist: responses; extra == "dev"
 Requires-Dist: pre-commit; extra == "dev"
 Requires-Dist: pytest<9.2; extra == "dev"
@@ -49,8 +49,6 @@ Requires-Dist: pytest-rerunfailures; extra == "dev"
 Requires-Dist: pytest_benchmark; extra == "dev"
 Requires-Dist: pytest-timeout; extra == "dev"
 Requires-Dist: pytest-xdist[psutil]; extra == "dev"
-Requires-Dist: awscli; extra == "dev"
-Requires-Dist: pyopenssl; extra == "dev"
 Requires-Dist: numpy; extra == "dev"
 Requires-Dist: boto3-stubs[s3]; extra == "dev"
 Requires-Dist: typing_extensions; extra == "dev"
@@ -64,7 +62,6 @@ Dynamic: license-file
 
 [![License](https://img.shields.io/pypi/l/smart_open.svg)](https://github.com/piskvorky/smart_open/blob/master/LICENSE)
 [![CI](https://github.com/piskvorky/smart_open/actions/workflows/python-package.yml/badge.svg?branch=develop&event=push)](https://github.com/piskvorky/smart_open/actions/workflows/python-package.yml)
-[![Coveralls](https://coveralls.io/repos/github/RaRe-Technologies/smart_open/badge.svg?branch=develop)](https://coveralls.io/github/RaRe-Technologies/smart_open?branch=HEAD)
 [![Version](https://img.shields.io/pypi/v/smart-open.svg?logo=pypi&logoColor=white)](https://pypi.org/project/smart-open/)
 [![Python](https://img.shields.io/pypi/pyversions/smart-open.svg?logo=python&logoColor=white)](https://pypi.org/project/smart-open/)
 [![Downloads](https://pepy.tech/badge/smart-open/month)](https://pypistats.org/packages/smart-open)

@@ -21,6 +21,7 @@
 
 import re
 from binascii import unhexlify
+from typing import TYPE_CHECKING, Union
 
 import pytest
 
@@ -33,6 +34,7 @@ from Crypto.Protocol.KDF import (
     HKDF,
     PBKDF1,
     PBKDF2,
+    HKDF_expand,
     SP800_108_Counter,
     _bcrypt_decode,
     bcrypt,
@@ -41,6 +43,9 @@ from Crypto.Protocol.KDF import (
 )
 from Crypto.SelfTest.loader import load_test_vectors, load_test_vectors_wycheproof, wycheproof_id
 from Crypto.SelfTest.st_common import mark_slow, wycheproof_warnings
+
+if TYPE_CHECKING:
+    from typing_extensions import assert_type
 
 
 def t2b(t):
@@ -487,6 +492,74 @@ class TestHKDF:
         # Same output, but this time split over 3 keys
         key1, key2, key3 = HKDF(b"XXXXXX", 4, b"YYYY", SHA1, 3)
         assert (ref[:4], ref[4:8], ref[8:]) == (key1, key2, key3)
+
+
+class TestHKDFExpand:
+    # The pseudorandom keys (PRK) from RFC5869, Appendix A,
+    # in the same order as TestHKDF._test_vector
+    _prk = (
+        "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+        "06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244",
+        "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04",
+        "9b6c18c432a7bf8f0e71c8eb88f4b30baa2ba243",
+        "8adae09a2a307059478d309b26c4115a224cfaf6",
+        "da8c8a73c7fa77288ec6f5e7c297786aa0d32d01",
+        "2adccada18779e7c2077ad2eb19d3f3e731385dd",
+    )
+
+    @pytest.mark.parametrize("tv, prk", list(zip(TestHKDF._test_vector, _prk)))
+    def test_rfc5869(self, tv, prk):
+        hashmod, info, key_len, exp = tv[0], t2b(tv[3]), tv[4], t2b(tv[5])
+
+        assert HKDF_expand(t2b(prk), key_len, hashmod=hashmod, num_keys=1, context=info) == exp
+        assert HKDF_expand(bytearray(t2b(prk)), key_len, hashmod=hashmod, context=info) == exp
+        assert HKDF_expand(memoryview(t2b(prk)), key_len, hashmod=hashmod, context=info) == exp
+
+    def test_same_as_hkdf(self):
+        master, salt = b"M" * 20, b"S" * 16
+        prk = HMAC.new(salt, master, digestmod=SHA256).digest()
+        for key_len, num_keys in ((16, 1), (32, 3), (100, 2)):
+            assert HKDF_expand(prk, key_len, hashmod=SHA256, num_keys=num_keys, context=b"ctx") == HKDF(
+                master, key_len, salt, SHA256, num_keys, b"ctx"
+            )
+
+    def test_context(self):
+        prk = b"P" * 32
+        ref = HKDF_expand(prk, 32, hashmod=SHA256)
+        assert HKDF_expand(prk, 32, hashmod=SHA256, context=b"") == ref
+        assert HKDF_expand(prk, 32, hashmod=SHA256, context=b"x") != ref
+
+    def test_multiple_keys(self):
+        prk = b"P" * 32
+        ref = HKDF_expand(prk, 12, hashmod=SHA256)
+        assert HKDF_expand(prk, 6, hashmod=SHA256, num_keys=2) == [ref[:6], ref[6:]]
+        assert HKDF_expand(prk, 4, hashmod=SHA256, num_keys=3) == [ref[:4], ref[4:8], ref[8:]]
+
+    def test_short_prk(self):
+        with pytest.raises(ValueError, match="at least 32 bytes"):
+            HKDF_expand(b"P" * 31, 16, hashmod=SHA256)
+        with pytest.raises(ValueError, match="at least 20 bytes"):
+            HKDF_expand(b"", 16, hashmod=SHA1)
+        # Longer keys are fine
+        assert len(HKDF_expand(b"P" * 100, 16, hashmod=SHA256)) == 16
+
+    def test_keyword_only(self):
+        prk = b"P" * 32
+        with pytest.raises(TypeError):
+            HKDF_expand(prk, 16, SHA256)
+        with pytest.raises(TypeError):
+            HKDF_expand(prk, 16, SHA256, 1, b"ctx")
+        with pytest.raises(TypeError):
+            HKDF_expand(prk, 16)
+
+    def test_output_limit(self):
+        prk = b"P" * 32
+        assert len(HKDF_expand(prk, 255 * 32, hashmod=SHA256)) == 255 * 32
+        assert len(HKDF_expand(prk, 255 * 16, hashmod=SHA256, num_keys=2)[1]) == 255 * 16
+        with pytest.raises(ValueError):
+            HKDF_expand(prk, 255 * 32 + 1, hashmod=SHA256)
+        with pytest.raises(ValueError):
+            HKDF_expand(prk, 128 * 32, hashmod=SHA256, num_keys=2)
 
 
 class TestScrypt:
@@ -1150,3 +1223,73 @@ class TestSP800_108_Counter:
         result = SP800_108_Counter(kin, len(kout), prf, 1, label, context)
         assert len(result) == len(kout)
         assert result == kout
+
+
+def _prf_sha256(s, x):
+    return HMAC.new(s, x, SHA256).digest()
+
+
+# The functions that derive one or more keys, called with (key_len, num_keys)
+_MULTI_KEY_KDFS = {
+    "HKDF": lambda key_len, num_keys: HKDF(b"M" * 32, key_len, None, SHA256, num_keys),
+    "HKDF_expand": lambda key_len, num_keys: HKDF_expand(
+        b"P" * 32, key_len, hashmod=SHA256, num_keys=num_keys
+    ),
+    "scrypt": lambda key_len, num_keys: scrypt(b"pw", b"salt", key_len, 16, 1, 1, num_keys),
+    "SP800_108_Counter": lambda key_len, num_keys: SP800_108_Counter(
+        b"K" * 32, key_len, _prf_sha256, num_keys
+    ),
+}
+
+
+class TestNumKeys:
+    @pytest.mark.parametrize("kdf", _MULTI_KEY_KDFS.values(), ids=_MULTI_KEY_KDFS.keys())
+    @pytest.mark.parametrize("key_len, num_keys", [(16, 0), (16, -1), (0, 1), (0, 2), (-4, 3)])
+    def test_not_positive(self, kdf, key_len, num_keys):
+        # No empty keys, and no empty list of keys
+        with pytest.raises(ValueError, match="at least 1"):
+            kdf(key_len, num_keys)
+
+    @pytest.mark.parametrize("kdf", _MULTI_KEY_KDFS.values(), ids=_MULTI_KEY_KDFS.keys())
+    def test_return_types(self, kdf):
+        # Same types at runtime as in the typing test below
+        assert isinstance(kdf(16, 1), bytes)
+        for num_keys in (2, 3, 4, 16, 17):
+            keys = kdf(4, num_keys)
+            assert isinstance(keys, list) and len(keys) == num_keys
+            assert all(isinstance(k, bytes) and len(k) == 4 for k in keys)
+
+    def test_static_types(self) -> None:
+        # Checked by mypy only: a literal count of 1 (or none) gives bytes,
+        # a literal count from 2 to 16 a list, and any other integer either of them
+        if TYPE_CHECKING:
+            n = int("3")
+            m, p, k = b"M" * 32, b"P" * 32, b"K" * 32
+
+            assert_type(HKDF(m, 16, None, SHA256), bytes)
+            assert_type(HKDF(m, 16, None, SHA256, 1), bytes)
+            assert_type(HKDF(m, 16, None, SHA256, 2), list[bytes])
+            assert_type(HKDF(m, 16, None, SHA256, 3), list[bytes])
+            assert_type(HKDF(m, 16, None, SHA256, 4), list[bytes])
+            assert_type(HKDF(m, 16, None, SHA256, n), Union[bytes, list[bytes]])
+
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256), bytes)
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256, num_keys=1), bytes)
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256, num_keys=2), list[bytes])
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256, num_keys=3), list[bytes])
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256, num_keys=4), list[bytes])
+            assert_type(HKDF_expand(p, 16, hashmod=SHA256, num_keys=n), Union[bytes, list[bytes]])
+
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1), bytes)
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1, 1), bytes)
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1, 2), list[bytes])
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1, 3), list[bytes])
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1, 4, threads=2), list[bytes])
+            assert_type(scrypt(b"pw", b"salt", 16, 16, 1, 1, n), Union[bytes, list[bytes]])
+
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256), bytes)
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256, 1), bytes)
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256, 2), list[bytes])
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256, 3), list[bytes])
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256, 4, b"label"), list[bytes])
+            assert_type(SP800_108_Counter(k, 16, _prf_sha256, n), Union[bytes, list[bytes]])

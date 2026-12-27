@@ -206,6 +206,39 @@ o4N+LZfQYcTxmdwlkWOrfzCjtHDix6EznPO/LlxTsV+zfTJ/ijTjeXk=
         key = _import_rfc5915_der(unhexlify(data_hex), None, "1.2.840.10045.3.1.7")
         assert key.d == 0x5C4E4320EF260F91ED9FC597AEE98C8236B60E0CED692CC7A057D5E45798A052
 
+    def test_import_private_rfc5915_curve_match(self):
+        # ECPrivateKey with a P256 private key, with [0] naming P-256 too
+        data_hex = "303102010104205c4e4320ef260f91ed9fc597aee98c8236b60e0ced692cc7a057d5e45798a052a00a06082a8648ce3d030107"
+        key = _import_rfc5915_der(unhexlify(data_hex), None, "1.2.840.10045.3.1.7")
+        assert key.d == 0x5C4E4320EF260F91ED9FC597AEE98C8236B60E0CED692CC7A057D5E45798A052
+
+    def test_import_private_rfc5915_curve_mismatch(self):
+        # ECPrivateKey with [0] naming secp256k1, while the caller says P-256
+        data_hex = (
+            "302e02010104205c4e4320ef260f91ed9fc597aee98c8236b60e0ced692cc7a057d5e45798a052a00706052b8104000a"
+        )
+        with pytest.raises(ValueError):
+            _import_rfc5915_der(unhexlify(data_hex), None, "1.2.840.10045.3.1.7")
+
+    def test_import_private_rfc5915_public_key_not_on_curve(self):
+        # ECPrivateKey with [1] carrying a point that is not on P-256
+        data_hex = "306b02010104205c4e4320ef260f91ed9fc597aee98c8236b60e0ced692cc7a057d5e45798a052a14403420004a40ad59a2050ebe92479bd5fb16bb2e45b6465eb3cb2b1effe423fabe6cb7424db8219ef0bab80acf26fd70595b61fe4760d33eed80dd03d2fd0dfb27b8ce75d"
+        with pytest.raises(ValueError):
+            _import_rfc5915_der(unhexlify(data_hex), None, "1.2.840.10045.3.1.7")
+
+    def test_import_private_rfc5915_unexpected_element(self):
+        # An unknown element (INTEGER 5) must not hide the optional fields after it:
+        # [0] naming secp256k1, and [1] carrying a point that is not on P-256
+        d_hex = "02010104205c4e4320ef260f91ed9fc597aee98c8236b60e0ced692cc7a057d5e45798a052"
+        for fields_hex in (
+            "020105a00706052b8104000a",
+            "020105a14403420004a40ad59a2050ebe92479bd5fb16bb2e45b6465eb3cb2b1effe423fabe6cb7424db8219ef0bab80acf26fd70595b61fe4760d33eed80dd03d2fd0dfb27b8ce75d",
+        ):
+            body = unhexlify(d_hex + fields_hex)
+            data = b"\x30" + bytes([len(body)]) + body
+            with pytest.raises(ValueError, match="Unexpected element"):
+                _import_rfc5915_der(data, None, "1.2.840.10045.3.1.7")
+
     @pytest.mark.parametrize(
         "curve_name,oid,size",
         [

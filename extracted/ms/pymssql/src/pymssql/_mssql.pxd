@@ -2,6 +2,7 @@ from cpython cimport bool
 from .sqlfront cimport DBPROCESS, BYTE
 
 cdef void log(char *, ...)
+cdef void validate_bcp_dates(object rows, object column_ids, dict column_types) except *
 
 cdef struct _mssql_parameter_node:
     _mssql_parameter_node *next
@@ -22,6 +23,17 @@ cdef class MSSQLConnection:
 
     # class internal variables
     cdef DBPROCESS *dbproc
+    # The dbtds() code of the TDS version negotiated at login, which is fixed for
+    # the life of the connection; 0 if not connected.
+    cdef int dbtds_version
+    # Whether that version is known and has no DATE, TIME, DATETIME2 and
+    # DATETIMEOFFSET types.
+    cdef bint before_tds_7_3
+    # The MSSQLStoredProcedure prepared last; only compared, never dereferenced.
+    cdef void *prepared_call
+    # Counts queries and procedure calls, to tell whose results are current.
+    # select_db() is not counted: it fails while results are pending and keeps them.
+    cdef unsigned long request_count
     cdef int last_msg_no
     cdef int last_msg_severity
     cdef int last_msg_state
@@ -35,10 +47,12 @@ cdef class MSSQLConnection:
     cdef char *last_msg_str
     cdef char *last_msg_srv
     cdef char *last_msg_proc
+    cdef list messages
     cdef tuple column_names
     cdef tuple column_types
 
     cdef object msghandler
+    cdef bint msghandler_takes_number
 
     cpdef cancel(self)
     cdef void clear_metadata(self)
@@ -62,7 +76,7 @@ cdef class MSSQLConnection:
     cdef bcp_keep_identity(self)
     cdef bcp_bind(self, object value, int is_none, int column_db_type, int position, BYTE **data)
     cdef bcp_batch(self)
-    cpdef bcp_sendrow(self, object element, object column_ids, object unicode_column_ids=?)
+    cpdef bcp_sendrow(self, object element, object column_ids, dict column_types, dict column_scales)
     cdef bcp_done(self)
 
 
@@ -77,5 +91,8 @@ cdef class MSSQLStoredProcedure:
     cdef int param_count
     cdef bool had_positional
     cdef list output_indexes
+    cdef set decimal_outputs
+    cdef readonly object _return_status
+    cdef unsigned long request_id
     cdef dict params
     cdef _mssql_parameter_node *params_list

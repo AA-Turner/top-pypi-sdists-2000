@@ -23,13 +23,15 @@ def _cursor_flow(
 ) -> CursorFlow:
     response: Any
     if not raw_params.cursor:
-        response = yield query.params(scroll="1m").extra(size=raw_params.size).execute()
-        items = response.hits
+        response = yield query.using(conn).params(scroll="1m").extra(size=raw_params.size).execute()
         next_ = response._scroll_id
+        # parsed ``Document`` hits drop empty fields
+        response = response.to_dict()
     else:
         response = yield conn.scroll(scroll_id=cast(str, raw_params.cursor), scroll="1m")
         next_ = response.get("_scroll_id")
-        items = [item.get("_source") for item in response["hits"]["hits"]]
+
+    items = [item.get("_source") for item in response["hits"]["hits"]]
 
     return items, {"next_": next_}
 

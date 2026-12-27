@@ -33,7 +33,7 @@ from mailparser.const import (
     COMPUTED_PARTS,
     EPILOGUE_DEFECTS,
 )
-from mailparser.dates import date_diagnostics, parse_mail_date
+from mailparser.dates import DateResult, date_diagnostics, parse_mail_date
 from mailparser.epilogue import (
     EpilogueFeedParser,
     EpilogueLimitError,
@@ -83,6 +83,7 @@ from mailparser.utils import (
     text_items,
     write_attachments,
 )
+from mailparser.uuencode import UuencodeRecovery
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +99,35 @@ _INCOMPLETE_MULTIPART = (
     errors.StartBoundaryNotFoundDefect,
     errors.CloseBoundaryNotFoundDefect,
 )
+
+
+def _attachment_entry(
+    filename,
+    payload,
+    *,
+    binary=True,
+    content_type="application/octet-stream",
+    content_id="",
+    disposition="",
+    charset=None,
+    transfer_encoding="base64",
+):
+    """Use the same filename checks for MIME and recovered files."""
+    try:
+        safe_filename = _safe_attachment_filename(filename)
+    except ValueError:
+        safe_filename = None
+    return {
+        "filename": filename,
+        "safe_filename": safe_filename,
+        "payload": payload,
+        "binary": binary,
+        "mail_content_type": content_type,
+        "content-id": content_id,
+        "content-disposition": disposition,
+        "charset": charset,
+        "content_transfer_encoding": transfer_encoding,
+    }
 
 
 def _declared_encoding(metadata):
@@ -464,6 +494,7 @@ _RESERVED_MAIL_KEYS = frozenset(
         "received_header_defects",
         "date_header_defects",
         "header_decoding_defects",
+        "payload_encoding_defects",
         "resource_limit_defects",
         "parser_error_defects",
     }
@@ -548,6 +579,19 @@ def parse_from_bytes(bt):
     return MailParser.from_bytes(bt)
 
 
+def get_timezone_offset_minutes(mail):
+    """Read the exact local UTC offset from the first Date field.
+
+    Args:
+        mail (MailParser): parsed message.
+
+    Returns:
+        int or None: signed minutes east of UTC, or None if the date
+        is unavailable or its local offset is unknown (e.g. -0000).
+    """
+    return mail._date_result.offset_minutes
+
+
 class MailParser:
     """
     MailParser package provides a standard parser that understands
@@ -567,6 +611,7 @@ class MailParser:
         # attribute — it resolves unknown names as headers instead of
         # raising AttributeError, which would recurse.
         self._header_index = {}
+        self._stored_headers = {}
         if message is not None:
             log.debug(
                 "All headers of emails: {}".format(", ".join(message.keys()))
@@ -762,6 +807,7 @@ class MailParser:
         """
         log.debug("Reset all variables")
 
+        self._date_result = DateResult()
         self._attachments = []
         self._text_plain = []
         self._text_html = []
@@ -773,6 +819,9 @@ class MailParser:
         self._mail_partial = {}
         self._decoded_headers = {}
         self._header_decoding_defects = []
+        self._payload_encoding_defects = []
+        self._uuencode = UuencodeRecovery()
+        self._recovered_attachments = {}
         self._resource_limit_defects = []
         self._parser_error_defects = []
         self._mime_tree = None
@@ -780,21 +829,12 @@ class MailParser:
         self._structural_parts = 0
         self._listed_subparts = set()
         self._part_defects = {}
-        self._header_index = self._build_header_index()
+        self._header_index, self._stored_headers = self._build_header_index()
         self._address_header_defects = []
         self._address_headers = {}
-        # The header index holds what ``Message.items()`` returns, and a
-        # value with surrogates comes back as an ``unknown-8bit`` Header
-        # that refuses to encode a lone surrogate parsed from a str. Read
-        # address headers from the raw values, as the Date and Received
-        # loops below do; ``get_addresses()`` decodes the octets itself.
-        raw_values = {}
-        for name, raw in text_items(self.message) if self.message else []:
-            header = name.lower()
-            if header in ADDRESSES_HEADERS:
-                raw_values.setdefault(header, []).append(raw)
         for header in sorted(ADDRESSES_HEADERS):
-            for occurrence, value in enumerate(raw_values.get(header, [])):
+            values = self._stored_headers.get(header, [])
+            for occurrence, value in enumerate(values):
                 diagnostics = []
                 addresses = []
                 with UnitGuard(
@@ -827,8 +867,6 @@ class MailParser:
                     ]
                 }
             )
-        self._date = None
-        self._timezone = 0
         self._date_header_defects = []
         occurrences = {}
         for name, raw in text_items(self.message) if self.message else []:
@@ -847,8 +885,7 @@ class MailParser:
                 result = parse_mail_date(raw)
                 diagnostics = date_diagnostics(result, raw, header, occurrence)
                 if header == "date" and occurrence == 0:
-                    self._date = result.value
-                    self._timezone = result.timezone
+                    self._date_result = result
                 self._date_header_defects.extend(diagnostics)
         self._received_header_defects = []
         self._received = receiveds_parsing(
@@ -941,7 +978,7 @@ class MailParser:
 
     def _build_header_index(self):
         """
-        Build a lowercased name -> list of raw values map of every header.
+        Index policy values and stored fields by lowercased name.
 
         ``Message.get_all()`` is a linear scan of the header list, so the
         one call per distinct header name made by ``_make_mail()`` and
@@ -957,16 +994,23 @@ class MailParser:
         reads such a value through ``RECOVERING_POLICY``, so that no
         reader of the index raises.
 
+        A policy may unfold, decode or replace octets. Keep stored
+        text for raw JSON and address parsing separate from the
+        policy values used for Received trust checks.
+
         Returns:
-            dict mapping a lowercased header name to its list of raw values
+            tuple: mappings to policy values and to stored text
         """
         index = {}
+        stored = {}
         if self.message:
             policy = self.message.policy
             for name, raw in self.message.raw_items():
+                key = name.lower()
                 value = fetch_header(policy, name, raw)
-                index.setdefault(name.lower(), []).append(value)
-        return index
+                index.setdefault(key, []).append(value)
+                stored.setdefault(key, []).append(stored_text(raw))
+        return index, stored
 
     def _header_value(self, name):
         """
@@ -1194,6 +1238,8 @@ class MailParser:
             mail["date_header_defects"] = self.date_header_defects
         if self.header_decoding_defects:
             mail["header_decoding_defects"] = self.header_decoding_defects
+        if self.payload_encoding_defects:
+            mail["payload_encoding_defects"] = self.payload_encoding_defects
         if self.resource_limit_defects:
             mail["resource_limit_defects"] = self.resource_limit_defects
 
@@ -1322,8 +1368,8 @@ class MailParser:
         Args:
             content_type (str): content type of the part
             part_index (int): position of the part in the MIME tree
-            subject (str): the code points and what is wrong with them
-            shown (str): how the published value shows them
+            subject (str): the encoding problem
+            shown (str): how the parser represents the payload
         """
         self._has_defects = True
         self._record_part_category(part_index, "PayloadEncodingDefect")
@@ -1394,6 +1440,62 @@ class MailParser:
                 f"{shown}, as the email package decodes them",
             )
 
+    def _recover_uuencode(self, view, index, primary):
+        """Publish independently decoded blocks once per source leaf."""
+        if not isinstance(view._payload, str):
+            return
+        result = self._uuencode.scan(view._payload)
+        if result is None:
+            return
+
+        first = len(self._attachments)
+        for filename, octets in result.files:
+            item = _attachment_entry(
+                literal_text(filename),
+                base64.b64encode(octets).decode("ascii"),
+            )
+            item.update(
+                recovered=True,
+                recovery_method="uuencode-additional-block",
+                source_part=index,
+            )
+            self._attachments.append(item)
+        if result.files:
+            self._recovered_attachments[index] = list(
+                range(first, len(self._attachments))
+            )
+            if primary is not None:
+                self._attachments[primary]["recovered"] = False
+
+        self._record_payload_defect(
+            view.get_content_type(),
+            index,
+            result.detail,
+            "transfer decoder output",
+        )
+        self._payload_encoding_defects.append(
+            {
+                "part": index,
+                "reason": (
+                    "uuencode-multiple-blocks"
+                    if result.blocks_found > 1
+                    else "uuencode-framing"
+                ),
+                "blocks_found": result.blocks_found,
+                "blocks_recovered": len(result.files),
+                "residual_text": literal_text("".join(result.excerpts)),
+                "truncated": result.truncated,
+                "recovered": bool(result.files),
+            }
+        )
+        if result.limited:
+            self._record_mime_limit(
+                index,
+                None,
+                "uuencode-recovery-limit",
+                "additional uuencode file or byte limit reached",
+            )
+
     @staticmethod
     def _embedded_headers(part):
         """Return the literal From, Subject and Date of an embedded message.
@@ -1459,6 +1561,8 @@ class MailParser:
             if unit.failed:
                 entry = self._minimal_entry(index, record, tree)
             tree.append(entry)
+        for index, positions in self._recovered_attachments.items():
+            tree[index]["recovered_attachments"] = positions
         return tree
 
     def _record_tree_failure(self, record):
@@ -2020,6 +2124,22 @@ class MailParser:
         record = self._tree_records[i]
         view = record.view
         metadata, metadata_defects = mime_header_view(view)
+        if (
+            p is not view
+            and not p.is_multipart()
+            and view.get_content_maintype() in ("multipart", "message")
+            and "content-type" in metadata
+            and not any(
+                isinstance(d, _INCOMPLETE_MULTIPART) for d in p.defects
+            )
+        ):
+            # A caller's parser may have read a container as a leaf.
+            # Keep its payload opaque. Existing boundary defects
+            # already describe an incomplete multipart.
+            metadata_defects.append(
+                "content-type[0]: incomplete-container; "
+                f"raw={metadata['content-type']!r}"
+            )
         filename_diagnostics = []
         filename = decode_header_part(
             mime_filename(metadata, defects=metadata_defects),
@@ -2173,24 +2293,18 @@ class MailParser:
                     binary = True
                     transfer_encoding = "base64"
 
-                try:
-                    safe_filename = _safe_attachment_filename(filename)
-                except ValueError:
-                    safe_filename = None
-
                 record.attachment = len(self._attachments)
                 self._attachments.append(
-                    {
-                        "filename": filename,
-                        "safe_filename": safe_filename,
-                        "payload": payload,
-                        "binary": binary,
-                        "mail_content_type": mail_content_type,
-                        "content-id": content_id,
-                        "content-disposition": content_disposition,
-                        "charset": charset_raw,
-                        "content_transfer_encoding": transfer_encoding,
-                    }
+                    _attachment_entry(
+                        filename,
+                        payload,
+                        binary=binary,
+                        content_type=mail_content_type,
+                        content_id=content_id,
+                        disposition=content_disposition,
+                        charset=charset_raw,
+                        transfer_encoding=transfer_encoding,
+                    )
                 )
 
             # Named inline text has both a body and an attachment view.
@@ -2214,6 +2328,14 @@ class MailParser:
                     else:
                         log.warning(f"Email content {subtype!r} not handled")
                         self._text_not_managed.append(payload)
+
+            if not p.is_multipart() and view.transfer_encoding().mechanism in (
+                "x-uuencode",
+                "uuencode",
+                "uue",
+                "x-uue",
+            ):
+                self._recover_uuencode(view, i, record.attachment)
 
     @_unexpected_errors_guarded
     def get_server_ipaddress(self, trust):
@@ -2381,12 +2503,10 @@ class MailParser:
             return json.dumps(getattr(self, name[:-5]), ensure_ascii=False)
 
         if name.endswith("_raw"):
-            raw = self._header_index.get(name[:-4].replace("_", "-")) or []
-            # Values are ``email.header.Header`` when the header carries
-            # 8-bit bytes (the from_bytes path); dumping one raises
-            # TypeError and kills the parse, so coerce to str first.
+            raw = self._stored_headers.get(name[:-4].replace("_", "-"), [])
+            # Keep folds, encoded words and the original normalization.
             return json.dumps(
-                [ported_string(i) for i in raw], ensure_ascii=False
+                [literal_text(i) for i in raw], ensure_ascii=False
             )
 
         return self._header_value(name.replace("_", "-"))
@@ -2529,14 +2649,14 @@ class MailParser:
         """
         Return the mail date in datetime.datetime format and UTC.
         """
-        return self._date
+        return self._date_result.value
 
     @property
     def timezone(self):
         """
         Return timezone. Offset from UTC.
         """
-        return self._timezone
+        return self._date_result.timezone
 
     @property
     def date_json(self):
@@ -2617,6 +2737,11 @@ class MailParser:
     def header_decoding_defects(self):
         """Return decoding evidence with part and occurrence context."""
         return self._header_decoding_defects
+
+    @property
+    def payload_encoding_defects(self):
+        """Return uuencode recovery counts and residual text by part."""
+        return self._payload_encoding_defects
 
     @property
     def resource_limit_defects(self):

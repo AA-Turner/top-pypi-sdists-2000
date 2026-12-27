@@ -12,6 +12,7 @@ import pypdfium2.internal as pdfium_i
 from pypdfium2.internal import bases
 from pypdfium2._helpers.misc import PdfiumError
 from pypdfium2_cfg.stl import cached_property
+from pypdfium2.version import PDFIUM_INFO
 
 logger = logging.getLogger(__name__)
 
@@ -210,6 +211,8 @@ class PdfSysfontBase (pdfium_i.AutoCastable):
         for child in self._iterkids():
             child._reusable = self._reusable
         
+        # Prior to pdfium commit a7fca8a4f3fbddc5a47d253ca44f10133acd409b, calling FPDF_SetSystemFontInfo() with NULL would crash, thus the version guard.
+        assert not PDFIUM_INFO.build < 6316
         pdfium_c.FPDF_SetSystemFontInfo(None)
         if self._destroyed:
             # Assuming pdfium's default impl was used. In the unlikely event that it was not used, this is a no-op.

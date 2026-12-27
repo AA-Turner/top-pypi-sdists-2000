@@ -106,6 +106,44 @@ class TestHPKE:
             HPKE.new(receiver_key=self.key1, aead_id=HPKE.AEAD.AES128_GCM)
         assert "'enc' required" in str(cm.value)
 
+    @pytest.mark.parametrize("curve", ["p256", "p384", "p521"])
+    def test_neg_enc_not_uncompressed(self, curve):
+        # RFC 9180, Section 7.1.1: DeserializePublicKey takes the uncompressed point only
+        receiver = ECC.generate(curve=curve)
+        eph = ECC.generate(curve=curve).public_key()
+
+        assert len(eph.export_key(format="raw")) == self.curves[curve]
+        for bad_enc in (
+            eph.export_key(format="raw", compress=True),
+            eph.export_key(format="DER"),
+            eph.export_key(format="PEM").encode(),
+            eph.export_key(format="OpenSSH").encode(),
+        ):
+            with pytest.raises(DeserializeError):
+                HPKE.new(receiver_key=receiver, aead_id=HPKE.AEAD.AES128_GCM, enc=bad_enc)
+
+        # The uncompressed point is still accepted
+        sender = HPKE.new(receiver_key=receiver.public_key(), aead_id=HPKE.AEAD.AES128_GCM)
+        ct = sender.seal(b"ABC")
+        decryptor = HPKE.new(receiver_key=receiver, aead_id=HPKE.AEAD.AES128_GCM, enc=sender.enc)
+        assert decryptor.unseal(ct) == b"ABC"
+
+    @pytest.mark.parametrize("curve", ["curve25519", "curve448", "p256", "p521"])
+    @pytest.mark.parametrize("wrap", [bytearray, memoryview])
+    def test_enc_buffer_types(self, curve, wrap):
+        # enc can be any bytes-like object; the context keeps it as bytes
+        receiver = ECC.generate(curve=curve)
+        sender = HPKE.new(receiver_key=receiver.public_key(), aead_id=HPKE.AEAD.AES128_GCM)
+        ct = sender.seal(b"ABC")
+        decryptor = HPKE.new(receiver_key=receiver, aead_id=HPKE.AEAD.AES128_GCM, enc=wrap(sender.enc))
+        assert decryptor.unseal(ct) == b"ABC"
+        assert type(decryptor.enc) is bytes and decryptor.enc == sender.enc
+
+    def test_neg_enc_not_buffer(self):
+        sender = HPKE.new(receiver_key=self.key1.public_key(), aead_id=HPKE.AEAD.AES128_GCM)
+        with pytest.raises(TypeError, match="'enc' must be"):
+            HPKE.new(receiver_key=self.key1, aead_id=HPKE.AEAD.AES128_GCM, enc=sender.enc.hex())
+
     def test_neg_unseal_wrong_ct(self):
         decryptor = HPKE.new(
             receiver_key=self.key1,
@@ -519,6 +557,15 @@ def pq_key(request):
 
 class TestHPKE_PQ:
     """HPKE with ML-KEM and with the hybrid KEMs (draft-ietf-hpke-pq)"""
+
+    @pytest.mark.parametrize("wrap", [bytearray, memoryview])
+    def test_enc_buffer_types(self, pq_key, wrap):
+        _, key = pq_key
+        sender = HPKE.new(receiver_key=key.public_key(), aead_id=HPKE.AEAD.AES128_GCM)
+        ct = sender.seal(b"ABC")
+        decryptor = HPKE.new(receiver_key=key, aead_id=HPKE.AEAD.AES128_GCM, enc=wrap(sender.enc))
+        assert decryptor.unseal(ct) == b"ABC"
+        assert type(decryptor.enc) is bytes
 
     @pytest.mark.parametrize("aead_id", [a for a in HPKE.AEAD if a != HPKE.AEAD.EXPORT_ONLY])
     def test_round_trip(self, pq_key, aead_id):

@@ -45,9 +45,9 @@ _HEIF_BRANDS = {
 
 _HEIF_IROT_TO_EXIF = {
     0: 1,
-    1: 6,
+    1: 8,
     2: 3,
-    3: 8,
+    3: 6,
 }
 
 _JPEG_NO_SOF_MARKERS = {0xc4, 0xc8, 0xcc}
@@ -560,8 +560,8 @@ def _parse_iprp(fhandle, box, properties, associations):
                     prefix = _read_box_prefix(fhandle, prop, 12)
                     value = struct.unpack('>LL', prefix[4:12])
                 elif prop.box_type == b'irot':
-                    prefix = _read_box_prefix(fhandle, prop, 5)
-                    value = _HEIF_IROT_TO_EXIF.get(prefix[4] & 0x03, -1)
+                    rotation = _read_box_prefix(fhandle, prop, 1)[0]
+                    value = _HEIF_IROT_TO_EXIF[rotation & 0x03]
                 properties.append((prop.box_type, value))
         elif child.box_type == b'ipma':
             _parse_ipma(fhandle, child, associations)
@@ -852,7 +852,8 @@ def _read_jpeg_metadata(fhandle, *, size, dpi, rotation, channels, head=None):
         if marker == 0xe0 and dpi:
             if len(payload) >= 12 and payload.startswith(b'JFIF\x00'):
                 unit, xdensity, ydensity = struct.unpack('>BHH', payload[7:12])
-                if unit in (0, 1):
+                # unit 0 with 1:1 is the JFIF default: an aspect ratio, no resolution
+                if unit == 1 or (unit == 0 and (xdensity, ydensity) != (1, 1)):
                     xdpi, ydpi = xdensity, ydensity
                 elif unit == 2:
                     xdpi = _convertToDPI(xdensity, _UNIT_CM)
@@ -905,7 +906,8 @@ def _read_jpeg_metadata(fhandle, *, size, dpi, rotation, channels, head=None):
             payload = fhandle.read(min(payload_size, 14))
             if len(payload) >= 12 and payload.startswith(b'JFIF\x00'):
                 unit, xdensity, ydensity = struct.unpack('>BHH', payload[7:12])
-                if unit in (0, 1):
+                # unit 0 with 1:1 is the JFIF default: an aspect ratio, no resolution
+                if unit == 1 or (unit == 0 and (xdensity, ydensity) != (1, 1)):
                     xdpi, ydpi = xdensity, ydensity
                 elif unit == 2:
                     xdpi = _convertToDPI(xdensity, _UNIT_CM)
@@ -1214,7 +1216,7 @@ def _read_image_metadata(fhandle, *, size=True, dpi=True, colors=True,
         xdpi, ydpi = _read_png_dpi(fhandle, head=head) if dpi else (-1, -1)
         return _ImageMetadata(width, height, -1, xdpi, ydpi, color_count, channel_count)
     if image_format == 'gif':
-        width, height = struct.unpack('<hh', head[6:10]) if size else (-1, -1)
+        width, height = struct.unpack('<HH', head[6:10]) if size else (-1, -1)
         color_count = -1
         if colors and len(head) >= 11 and head[10] & 0x80:
             color_count = 2 ** ((head[10] & 0x07) + 1)
