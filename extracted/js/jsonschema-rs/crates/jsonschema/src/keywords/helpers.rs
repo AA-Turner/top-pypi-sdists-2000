@@ -19,6 +19,23 @@ use crate::{
 use referencing::Uri;
 use std::sync::{Arc, OnceLock};
 
+/// The compilation error for a `keyword` whose value is not of the type it takes.
+pub(crate) fn keyword_type_error<'a, F: Json>(
+    ctx: &compiler::Context<F>,
+    keyword: &str,
+    value: &'a Value,
+    expected: JsonType,
+) -> ValidationError<'a> {
+    let location = ctx.location().join(keyword);
+    ValidationError::single_type_error(
+        location.clone(),
+        location,
+        Location::new(),
+        LazyInstance::Ready(Cow::Borrowed(value)),
+        expected,
+    )
+}
+
 /// A non-negative bound on a collection size, saturating at `u64::MAX`.
 ///
 /// Sizes are `usize`-bounded, so a bound at or past `u64::MAX` rules out nothing that `u64::MAX`
@@ -78,7 +95,7 @@ pub(crate) fn map_get_u64<'a, F: Json>(
     ctx: &compiler::Context<F>,
     keyword: &str,
 ) -> Option<Result<u64, ValidationError<'a>>> {
-    let schema_value = m.get(keyword)?;
+    let schema_value = ctx.built_in_keyword(m, keyword)?;
     Some(match size_limit(ctx, schema_value) {
         Some(limit) => Ok(limit),
         None => Err(fail_on_non_positive_integer(
@@ -132,6 +149,11 @@ impl SchemaSite {
             absolute_location: OnceLock::new(),
             schema_location: OnceLock::new(),
         }
+    }
+
+    /// The resource that the position is in.
+    pub(crate) fn base(&self) -> Option<&DeferredAbsoluteLocation> {
+        self.base.as_ref()
     }
 
     pub(crate) fn absolute_location(&self) -> Option<&Arc<Uri<String>>> {

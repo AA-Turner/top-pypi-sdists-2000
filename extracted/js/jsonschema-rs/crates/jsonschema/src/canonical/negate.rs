@@ -458,6 +458,7 @@ fn negate_finite_values(values: &[CanonicalJson], ctx: &CanonicalizationContext)
                 excluded_formats: Vec::new(),
                 content_media_types: Vec::new(),
                 content_encodings: Vec::new(),
+                encoded_contents: Vec::new(),
                 excluded: strings,
             },
             ctx,
@@ -526,10 +527,18 @@ fn negate_number_leaf(leaf: &NumberLeaf, ctx: &CanonicalizationContext) -> Optio
             .remove(JsonType::Integer),
     )];
     if let Some(minimum) = &leaf.minimum {
-        branches.push(number_window(None, Some(flipped(minimum)), ctx)?);
+        branches.push(number_window(
+            None,
+            Some(with_flipped_inclusivity(minimum)),
+            ctx,
+        )?);
     }
     if let Some(maximum) = &leaf.maximum {
-        branches.push(number_window(Some(flipped(maximum)), None, ctx)?);
+        branches.push(number_window(
+            Some(with_flipped_inclusivity(maximum)),
+            None,
+            ctx,
+        )?);
     }
     if leaf.excludes_integers {
         branches.push(type_set_schema(JsonTypeSet::from(JsonType::Integer)));
@@ -648,7 +657,7 @@ fn finite_strings(values: &[Arc<str>]) -> Schema {
 }
 
 /// The same limit with its inclusivity flipped.
-fn flipped(bound: &BoundNumber) -> BoundNumber {
+fn with_flipped_inclusivity(bound: &BoundNumber) -> BoundNumber {
     BoundNumber::new(&bound.to_number(), !bound.is_inclusive())
 }
 
@@ -697,7 +706,10 @@ fn negate_string_leaf(leaf: &StringLeaf, ctx: &CanonicalizationContext) -> Optio
         branches.push(negate_string_leaf(&positive, ctx)?);
         return Some(algebra::union(branches, ctx));
     }
-    if !leaf.content_media_types.is_empty() || !leaf.content_encodings.is_empty() {
+    if !leaf.content_media_types.is_empty()
+        || !leaf.content_encodings.is_empty()
+        || !leaf.encoded_contents.is_empty()
+    {
         return None;
     }
     let windows = length_windows(&leaf.lengths)?;
@@ -903,6 +915,16 @@ fn negate_object_leaf(
             ctx,
         ));
     }
+    // A leaf naming keys and nothing else breaks at one key at a time: take an object it accepts
+    // and break it at one key, and only that key's branch matches it. Once the branches breaking
+    // the same key merge, no branch is covered by the others and no pass of the union shrinks
+    // them. The object exists when every required value can be met, and a branch requiring a key
+    // exists when its violating value can be.
+    let mut irreducible = leaf.sizes.is_unbounded()
+        && leaf.property_names.is_none()
+        && leaf.additional.is_none()
+        && leaf.pattern_properties.is_empty()
+        && leaf.violations.is_empty();
     for key in leaf.required.iter() {
         let absent = PropertyMap::from_iter([(key.clone(), Schema::falsy())]);
         branches.push(object_branch(
@@ -914,6 +936,11 @@ fn negate_object_leaf(
     }
     for (key, schema) in &leaf.properties {
         let violating = negate_within(schema, walk, ctx)?;
+        irreducible &= if leaf.required.binary_search(key).is_ok() {
+            holds_a_value(schema)
+        } else {
+            matches!(violating.kind(), SchemaKind::False) || holds_a_value(&violating)
+        };
         let held = PropertyMap::from_iter([(key.clone(), violating)]);
         branches.push(object_branch(
             LengthBounds::default(),
@@ -1014,7 +1041,34 @@ fn negate_object_leaf(
             ctx,
         ));
     }
+    if irreducible {
+        return Some(algebra::union_of_irreducible_objects(branches, ctx));
+    }
     Some(algebra::union(branches, ctx))
+}
+
+/// Whether the schema accepts some value, as far as its own form says. A symbolic kind may name
+/// nothing.
+fn holds_a_value(schema: &Schema) -> bool {
+    match schema.kind() {
+        SchemaKind::AnyOf(branches) => branches.as_slice().iter().any(holds_a_value),
+        SchemaKind::False
+        | SchemaKind::Not(_)
+        | SchemaKind::AllOf(_)
+        | SchemaKind::OneOf(_)
+        | SchemaKind::Reference(_)
+        | SchemaKind::Raw(_) => false,
+        SchemaKind::True
+        | SchemaKind::MultiType(_)
+        | SchemaKind::TypedGroup { .. }
+        | SchemaKind::String(_)
+        | SchemaKind::Integer(_)
+        | SchemaKind::Number(_)
+        | SchemaKind::Array(_)
+        | SchemaKind::Object(_)
+        | SchemaKind::Const(_)
+        | SchemaKind::Enum(_) => true,
+    }
 }
 
 fn object_branch(

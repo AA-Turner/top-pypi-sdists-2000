@@ -72,7 +72,7 @@ impl<'a> Scanner<'a> {
                 self.class();
                 continue;
             }
-            let atom = self.atom();
+            let atom = self.atom(c);
             if atom.is_surrogate() {
                 self.edits.push((atom.span, Cow::Borrowed(NOTHING)));
             } else {
@@ -92,11 +92,14 @@ impl<'a> Scanner<'a> {
                 self.position += 1;
                 return;
             }
-            let start = self.atom();
-            let rest = &self.pattern[self.position..];
-            if rest.starts_with('-') && !rest[1..].starts_with(']') && rest.len() > 1 {
+            let start = self.atom(c);
+            let range_end = self.pattern[self.position..]
+                .strip_prefix('-')
+                .and_then(|rest| rest.chars().next())
+                .filter(|end| *end != ']');
+            if let Some(end) = range_end {
                 self.position += 1;
-                let end = self.atom();
+                let end = self.atom(end);
                 self.range(&start, &end);
             } else if start.is_surrogate() {
                 self.remove(start.span);
@@ -149,16 +152,9 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    /// The atom at the current position, a character or an escape.
-    fn atom(&mut self) -> Atom {
+    /// The atom at the current position, which holds `c`: a character or an escape.
+    fn atom(&mut self, c: char) -> Atom {
         let start = self.position;
-        let Some(c) = self.peek() else {
-            return Atom {
-                span: start..start,
-                value: None,
-                pair: false,
-            };
-        };
         self.position += c.len_utf8();
         if c != '\\' {
             return Atom {
@@ -248,6 +244,7 @@ mod tests {
     #[test_case(r"[\uD83D\uDE00-\u{1F64F}]", r"[\u{1F600}-\u{1F64F}]"; "surrogate pair as a range start")]
     #[test_case(r"[a\uD83D\uDE00]", r"[a\u{1F600}]"; "surrogate pair in a class")]
     #[test_case(r"\uD83D\u0041", r"[^\u{0}-\u{10FFFF}]\u0041"; "lead surrogate before a scalar value")]
+    #[test_case(r"\uD83D\u12", r"[^\u{0}-\u{10FFFF}]\u12"; "lead surrogate before an incomplete escape")]
     #[test_case(r"[\uD800-\u{1F600}]", r"[\u{E000}-\u{1F600}]"; "range from a surrogate to a braced escape")]
     #[test_case(r"[A-\uD83D\uDE00]", r"[A-\u{1F600}]"; "surrogate pair as a range end")]
     fn surrogate_escapes_are_written_as_what_they_match(pattern: &str, expected: &str) {
@@ -261,6 +258,8 @@ mod tests {
     #[test_case(r"\u{D800"; "unclosed braced escape")]
     #[test_case(r"a\\u"; "trailing escaped backslash")]
     #[test_case(r"a\"; "trailing backslash")]
+    #[test_case(r"\u0041\"; "trailing backslash after an escape")]
+    #[test_case(r"\uD83X"; "escape with a character that is not a hex digit")]
     fn other_patterns_are_unchanged(pattern: &str) {
         assert_eq!(rewrite_surrogate_escapes(pattern), pattern);
     }

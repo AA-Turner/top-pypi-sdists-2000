@@ -26,17 +26,19 @@ from typing import TYPE_CHECKING, Any
 from .._jsonrpc import error_response
 from .._sse import parse_sse_stream
 from ..exceptions import RequestError
+from ..meta import AGENT_METHODS
 from .protocol import (
     CONNECTION_ID_HEADER,
     CONTENT_TYPE_JSON,
     CONTENT_TYPE_SSE,
+    LOAD_SESSION_METHOD,
     SESSION_ATTACH_METHODS,
     SESSION_ID_HEADER,
     is_initialize_request,
     is_response_message,
     message_id_key,
-    method_requires_session_header,
     session_id_from_message,
+    session_id_from_params,
 )
 
 try:
@@ -85,6 +87,10 @@ class _HttpStreamTransport:
         self._session_streams: set[str] = set()
         # Pending session/load and session/resume requests, keyed by request id.
         self._pending_loads: dict[str, str] = {}
+        # Pending client->server requests expecting replies on a session SSE stream.
+        self._pending_session_requests: dict[str, tuple[Any, str]] = {}
+        # Incoming server->client requests with a sessionId, so responses echo Acp-Session-Id.
+        self._server_request_sessions: dict[str, str] = {}
 
     # -- Transport protocol -------------------------------------------------
 
@@ -94,15 +100,22 @@ class _HttpStreamTransport:
         if is_initialize_request(message):
             await self._send_initialize(message)
             return
-        key = message_id_key(message.get("id"))
+        key = None
         session_id = session_id_from_message(message)
-        if message.get("method") in SESSION_ATTACH_METHODS and key is not None and session_id is not None:
-            self._pending_loads[key] = session_id
+        method = message.get("method")
+        if session_id is not None and "id" in message and method is not None:
+            if method in SESSION_ATTACH_METHODS:
+                key = message_id_key(message["id"])
+                self._pending_loads[key] = session_id
+            elif method != AGENT_METHODS["session_fork"]:
+                key = message_id_key(message["id"])
+                self._pending_session_requests[key] = (message["id"], session_id)
         try:
             await self._send_post(message)
         except BaseException:
             if key is not None:
                 self._pending_loads.pop(key, None)
+                self._pending_session_requests.pop(key, None)
             raise
 
     async def receive(self) -> dict[str, Any] | None:
@@ -116,6 +129,8 @@ class _HttpStreamTransport:
             return
         self._closed = True
         self._pending_loads.clear()
+        self._pending_session_requests.clear()
+        self._server_request_sessions.clear()
         for task in list(self._stream_tasks):
             task.cancel()
         for task in list(self._stream_tasks):
@@ -156,9 +171,18 @@ class _HttpStreamTransport:
             raise ConnectionError("Cannot send before initialize established a connection id")
         headers = {"Content-Type": CONTENT_TYPE_JSON, CONNECTION_ID_HEADER: self._connection_id, **self._extra_headers}
         method = message.get("method")
-        session_id = session_id_from_message(message)
-        if method_requires_session_header(method) and session_id is not None:
+        if is_response_message(message):
+            session_id = self._server_request_sessions.pop(message_id_key(message["id"]), None)
+        else:
+            session_id = session_id_from_params(message.get("params"))
+        if session_id is not None:
             headers[SESSION_ID_HEADER] = session_id
+            # TypeScript and Rust HTTP servers route session-scoped replies
+            # (such as session/resume or session/delete on a fresh connection)
+            # to the session SSE stream; ensure it is open before POSTing.
+            # Keep session/load deferred so connection-stream replay finishes first.
+            if not is_response_message(message) and method != LOAD_SESSION_METHOD:
+                self._open_stream(session_id=session_id)
         response = await self._client.post(self._url, json=message, headers=headers)
         if response.status_code not in (200, 202):
             raise AcpHttpStatusError(response.status_code, f"POST {method} failed")
@@ -211,10 +235,21 @@ class _HttpStreamTransport:
         """
         if session_id is not None:
             self._session_streams.discard(session_id)
+            if not self._closed:
+                self._reject_pending_session_requests(session_id)
             return
         if not self._closed:
             self._pending_loads.clear()
+            self._pending_session_requests.clear()
+            self._server_request_sessions.clear()
             self._inbox.put_nowait(_EOF)
+
+    def _reject_pending_session_requests(self, session_id: str) -> None:
+        error = RequestError(-32603, "Session SSE stream closed", {"sessionId": session_id})
+        for key, (request_id, pending_session_id) in list(self._pending_session_requests.items()):
+            if pending_session_id == session_id:
+                self._pending_session_requests.pop(key, None)
+                self._inbox.put_nowait({"jsonrpc": "2.0", "id": request_id, "error": error.to_error_obj()})
 
     async def _send_protocol_error(self, error: RequestError) -> None:
         with contextlib.suppress(ConnectionError, httpx2.HTTPError, AcpHttpStatusError):
@@ -223,10 +258,15 @@ class _HttpStreamTransport:
     def _handle_incoming(self, message: dict[str, Any]) -> None:
         # Load and resume responses may omit sessionId; the ID is in the request.
         if is_response_message(message):
-            key = message_id_key(message.get("id"))
-            loaded = self._pending_loads.pop(key, None) if key is not None else None
+            key = message_id_key(message["id"])
+            self._pending_session_requests.pop(key, None)
+            loaded = self._pending_loads.pop(key, None)
             if loaded is not None and "result" in message:
                 self._open_stream(session_id=loaded)
+        elif "method" in message and "id" in message:
+            incoming_session = session_id_from_params(message.get("params"))
+            if incoming_session is not None:
+                self._server_request_sessions[message_id_key(message["id"])] = incoming_session
         session_id = session_id_from_message(message)
         # Replay stays on the connection stream until load succeeds. Avoid
         # opening a session GET that a failed load would immediately tear down.

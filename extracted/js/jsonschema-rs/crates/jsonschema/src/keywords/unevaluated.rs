@@ -16,7 +16,7 @@ use crate::{
     Json, ValidationError,
 };
 
-use super::{ref_, BuiltinKeyword};
+use super::{get_for_draft, ref_, BuiltinKeyword};
 
 /// Which result the marks feed. A failing `allOf` branch, `$ref` or taken `then`/`else` evaluates
 /// nothing but fails the schema, so the true/false result may count it.
@@ -91,7 +91,7 @@ impl<V> Clone for ReferenceTarget<V> {
 impl<V> ReferenceTarget<V> {
     pub(crate) fn get(&self) -> TargetValidators<'_, V> {
         match self {
-            ReferenceTarget::Owned(cell) => TargetValidators::Borrowed(initialized(cell)),
+            ReferenceTarget::Owned(cell) => TargetValidators::Borrowed(expect_initialized(cell)),
             ReferenceTarget::Cycle(cell) => TargetValidators::Upgraded(
                 cell.upgrade()
                     .expect("a schema outlives the references back into it"),
@@ -119,13 +119,13 @@ impl<V> Deref for TargetValidators<'_, V> {
     fn deref(&self) -> &V {
         match self {
             TargetValidators::Borrowed(validators) => validators,
-            TargetValidators::Upgraded(cell) => initialized(cell),
+            TargetValidators::Upgraded(cell) => expect_initialized(cell),
         }
     }
 }
 
 /// Every cell is initialized before compilation returns, so validation never sees an empty one.
-pub(crate) fn initialized<V>(cell: &OnceLock<V>) -> &V {
+pub(crate) fn expect_initialized<V>(cell: &OnceLock<V>) -> &V {
     cell.get()
         .expect("pending node is initialized before validation")
 }
@@ -171,6 +171,21 @@ impl<F: Json, V> Checked<F, V> {
     }
 }
 
+/// The value of `keyword` in `parent`, unless the draft or vocabularies of `parent` ignore it. An
+/// ignored keyword evaluates nothing.
+pub(crate) fn keyword<'a, F: Json>(
+    ctx: &compiler::Context<'_, F>,
+    parent: &'a Map<String, Value>,
+    keyword: &str,
+) -> Option<&'a Value> {
+    let value = parent.get(keyword)?;
+    // Drafts 4-7 ignore every keyword beside `$ref`
+    if keyword != "$ref" && !ctx.supports_adjacent_validation() && parent.contains_key("$ref") {
+        return None;
+    }
+    get_for_draft(ctx, parent, keyword).map(|_| value)
+}
+
 /// The reference keyword `keyword` of `parent` alone, which validates its target.
 pub(crate) fn reference<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
@@ -198,6 +213,7 @@ pub(crate) fn reference<'a, F: Json>(
         ctx,
         vec![(builtin.into(), validator)],
         None,
+        Vec::new(),
         None,
     )))
 }

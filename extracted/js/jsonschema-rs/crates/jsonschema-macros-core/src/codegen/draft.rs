@@ -1,5 +1,6 @@
 use crate::codegen::emit::ValueEmitter;
 use referencing::{Draft, Vocabulary};
+use serde_json::{Map, Value};
 
 use crate::context::CompileContext;
 
@@ -19,7 +20,6 @@ pub(crate) trait DraftExt {
     fn supports_draft7_plus_formats(self) -> bool;
     fn supports_draft201909_plus_formats(self) -> bool;
     fn supports_contains_keyword(self) -> bool;
-    fn supports_contains_bounds_keyword(self) -> bool;
 }
 
 impl DraftExt for Draft {
@@ -114,14 +114,6 @@ impl DraftExt for Draft {
     fn supports_contains_keyword(self) -> bool {
         !matches!(self, Draft::Draft4)
     }
-
-    #[inline]
-    fn supports_contains_bounds_keyword(self) -> bool {
-        matches!(
-            self,
-            Draft::Draft201909 | Draft::Draft202012 | Draft::Unknown
-        )
-    }
 }
 
 /// Vocabulary-gated availability: depends on the active meta-schema, not the draft alone.
@@ -172,15 +164,35 @@ impl<E: ValueEmitter> CompileContext<'_, E> {
             | "properties"
             | "propertyNames" => Vocabulary::Applicator,
             "const" | "dependentRequired" | "enum" | "exclusiveMaximum" | "exclusiveMinimum"
-            | "maxItems" | "maxLength" | "maxProperties" | "maximum" | "minItems" | "minLength"
-            | "minProperties" | "minimum" | "multipleOf" | "pattern" | "required" | "type"
-            | "uniqueItems" => Vocabulary::Validation,
+            | "maxContains" | "maxItems" | "maxLength" | "maxProperties" | "maximum"
+            | "minContains" | "minItems" | "minLength" | "minProperties" | "minimum"
+            | "multipleOf" | "pattern" | "required" | "type" | "uniqueItems" => {
+                Vocabulary::Validation
+            }
             "contentEncoding" | "contentMediaType" | "contentSchema" => Vocabulary::Content,
             "unevaluatedItems" => return self.supports_unevaluated_items(),
             "unevaluatedProperties" => return self.supports_unevaluated_properties(),
             _ => return true,
         };
         self.has_vocabulary(&vocabulary)
+    }
+
+    /// The value of `keyword` in `schema`, unless the draft or vocabularies of `schema` ignore it.
+    pub(crate) fn keyword<'s>(
+        &self,
+        schema: &'s Map<String, Value>,
+        keyword: &str,
+    ) -> Option<&'s Value> {
+        let value = schema.get(keyword)?;
+        // Drafts 4-7 ignore every keyword beside `$ref`
+        if keyword != "$ref"
+            && !self.draft.supports_adjacent_validation()
+            && schema.contains_key("$ref")
+        {
+            return None;
+        }
+        (self.draft.is_known_keyword(keyword) && self.keyword_in_vocabulary(keyword))
+            .then_some(value)
     }
 
     #[inline]

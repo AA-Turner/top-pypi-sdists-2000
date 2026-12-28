@@ -233,17 +233,17 @@ impl<'a> ProofInStep<'a> {
             }
             // Each requirement of `outer` holds for a value meeting one requirement of `inner`.
             (SchemaKind::AllOf(these), SchemaKind::AllOf(others)) => {
-                these.as_slice().iter().all(|conjunct| {
+                these.as_slice().iter().all(|branch| {
                     others
                         .as_slice()
                         .iter()
-                        .any(|counterpart| self.covers(conjunct, counterpart))
+                        .any(|counterpart| self.covers(branch, counterpart))
                 })
             }
             (SchemaKind::AllOf(these), _) => these
                 .as_slice()
                 .iter()
-                .all(|conjunct| self.covers(conjunct, inner)),
+                .all(|branch| self.covers(branch, inner)),
             (_, SchemaKind::AllOf(others)) => others
                 .as_slice()
                 .iter()
@@ -463,12 +463,12 @@ pub(crate) fn covers(outer: &Schema, inner: &Schema, ctx: &CanonicalizationConte
     let (SchemaKind::Reference(_), SchemaKind::Reference(_)) = (outer.kind(), inner.kind()) else {
         return verdict;
     };
-    let outer = algebra::resolved(outer.clone(), ctx);
-    let inner = algebra::resolved(inner.clone(), ctx);
+    let outer = algebra::follow_references(outer.clone(), ctx);
+    let inner = algebra::follow_references(inner.clone(), ctx);
     match (outer.kind(), inner.kind()) {
         // Skip a pair the intersection above already tried inside an enclosing proof.
         (SchemaKind::Reference(outer), SchemaKind::Reference(inner))
-            if !ctx.attempted(inner, outer) && contained_by_assumption(outer, inner, ctx) =>
+            if !ctx.was_attempted(inner, outer) && contained_by_assumption(outer, inner, ctx) =>
         {
             Verdict::Accepts
         }
@@ -480,11 +480,11 @@ pub(crate) fn covers(outer: &Schema, inner: &Schema, ctx: &CanonicalizationConte
 /// `outer` covers it without intersecting the two unions as wholes. `false` proves nothing: a
 /// branch may still be covered by several outer branches together.
 fn covers_branch_by_branch(outer: &Schema, inner: &Schema, ctx: &CanonicalizationContext) -> bool {
-    let inner = algebra::resolved(inner.clone(), ctx);
+    let inner = algebra::follow_references(inner.clone(), ctx);
     let Some(branches) = algebra::union_branches(&inner, ctx) else {
         return false;
     };
-    let outer = algebra::resolved(outer.clone(), ctx);
+    let outer = algebra::follow_references(outer.clone(), ctx);
     let candidates = algebra::union_branches(&outer, ctx).unwrap_or_else(|| vec![outer]);
     let count = candidates.len();
     branches.iter().enumerate().all(|(index, branch)| {
@@ -500,10 +500,79 @@ fn covers_branch_by_branch(outer: &Schema, inner: &Schema, ctx: &Canonicalizatio
 }
 
 fn covers_as_written(outer: &Schema, inner: &Schema, ctx: &CanonicalizationContext) -> Verdict {
-    match intersected(outer, inner, ctx) {
+    match intersection_and_inner(outer, inner, ctx) {
         Some((intersection, inner)) if intersection == inner => Verdict::Accepts,
         _ => Verdict::Unknown,
     }
+}
+
+/// [`covers`] for a `piece` cut from an object, one of many the caller asks about once each. The
+/// piece has every key `outer` requires.
+pub(crate) fn covers_piece(outer: &Schema, piece: &Schema, ctx: &CanonicalizationContext) -> bool {
+    if let (SchemaKind::Object(this), SchemaKind::Object(other)) = (outer.kind(), piece.kind()) {
+        if is_plain(this.get()) && is_plain(other.get()) {
+            // The pair costs what intersecting it would, so the walk over the pieces gives up at
+            // the same size either way.
+            return ctx.take_intersection()
+                && intersection_keeps_object(this.get(), other.get(), ctx);
+        }
+    }
+    covers(outer, piece, ctx) == Verdict::Accepts
+}
+
+/// Whether the object holds no keyword but `required`, `properties` and the size bounds.
+fn is_plain(leaf: &ObjectLeaf) -> bool {
+    leaf.property_names.is_none()
+        && leaf.pattern_properties.is_empty()
+        && leaf.additional.is_none()
+        && leaf.violations.is_empty()
+}
+
+/// Whether intersecting the two plain objects gives `inner` back, decided part by part: `inner` may
+/// be one of many cut from a wide object, and each intersection would be another copy of it.
+// e.g.  outer {"properties": {"a": {"type": "string"}}}
+//       inner {"properties": {"a": {"const": "x"}, "b": {"type": "null"}}, "required": ["b"]}
+//       =>  true: "a" keeps its entry, and `outer` says nothing about the rest
+fn intersection_keeps_object(
+    outer: &ObjectLeaf,
+    inner: &ObjectLeaf,
+    ctx: &CanonicalizationContext,
+) -> bool {
+    let is_required = |key: &Arc<str>| inner.required.binary_search(key).is_ok();
+    debug_assert!(
+        outer.required.iter().all(is_required),
+        "a piece missing a key the other object requires is passed over before the two are compared"
+    );
+    // A minimum the required keys already reach is dropped from the intersection.
+    let sizes = inner.sizes.clone().intersect(outer.sizes.clone());
+    let required_count = inner.required_count();
+    if sizes.maximum != inner.sizes.maximum
+        || (sizes.minimum != inner.sizes.minimum
+            && sizes
+                .minimum
+                .as_ref()
+                .is_some_and(|minimum| *minimum > required_count))
+    {
+        return false;
+    }
+    // Required keys filling `maxProperties` leave no other key an object could hold.
+    let holds_required_alone = sizes.maximum == Some(required_count);
+    // An entry only `outer` has is new to `inner`, which takes no intersection to see.
+    if outer.properties.keys().any(|key| {
+        !inner.properties.contains_key(key) && (!holds_required_alone || is_required(key))
+    }) {
+        return false;
+    }
+    algebra::computed_exactly(ctx, || {
+        outer.properties.iter().all(|(key, entry)| {
+            inner.properties.get(key).is_none_or(|held| {
+                entry == held
+                    || matches!(held.kind(), SchemaKind::False)
+                    || algebra::intersect(entry.clone(), held.clone(), ctx) == *held
+            })
+        })
+    })
+    .unwrap_or(false)
 }
 
 /// [`covers`] with every pointer read as the target it names, so a pointer and a copy of its
@@ -522,7 +591,7 @@ pub(crate) fn covers_through_pointers(
     if rename::replace_references(outer, &targets) == rename::replace_references(inner, &targets) {
         return Verdict::Accepts;
     }
-    let Some((intersection, inner)) = intersected(outer, inner, ctx) else {
+    let Some((intersection, inner)) = intersection_and_inner(outer, inner, ctx) else {
         return Verdict::Unknown;
     };
     if rename::replace_references(&intersection, &targets)
@@ -546,22 +615,18 @@ pub(crate) fn read_through_pointers(schema: &Schema, ctx: &CanonicalizationConte
 
 /// The intersection of the two beside `inner`, each read through the pointer it is; getting
 /// `inner` back proves `outer` covers it. `None` where the intersection proves nothing.
-fn intersected(
+fn intersection_and_inner(
     outer: &Schema,
     inner: &Schema,
     ctx: &CanonicalizationContext,
 ) -> Option<(Schema, Schema)> {
-    // A keyword no checker covers reads here as satisfied, so the equality would prove a
-    // containment a validator with that checker does not have - unless `inner` has those keywords
-    // too, so its own values satisfy them.
-    let unchecked = algebra::uncheckable_string_keywords(outer, ctx);
-    if !unchecked.is_empty()
-        && !unchecked.is_subset(&algebra::uncheckable_string_keywords(inner, ctx))
-    {
+    let ((intersection, inexact), unchecked) =
+        ctx.probe_unchecked(|| ctx.probe(|| algebra::intersect(outer.clone(), inner.clone(), ctx)));
+    // A keyword no checker covers read as satisfied would prove a containment a validator with
+    // that checker does not have.
+    if unchecked {
         return None;
     }
-    let (intersection, inexact) =
-        ctx.probe(|| algebra::intersect(outer.clone(), inner.clone(), ctx));
     // An intersection this call could only approximate may be wider than the real one, which would
     // make the equality prove nothing.
     if inexact {
@@ -569,9 +634,9 @@ fn intersected(
     }
     // Both sides are compared through what their pointers name, or a pointer would never be found
     // to cover what it names - itself included.
-    let inner = algebra::resolved(inner.clone(), ctx);
+    let inner = algebra::follow_references(inner.clone(), ctx);
     Some((
-        algebra::resolved(intersection, ctx),
+        algebra::follow_references(intersection, ctx),
         algebra::disjoint_one_of(&inner, ctx).unwrap_or(inner),
     ))
 }

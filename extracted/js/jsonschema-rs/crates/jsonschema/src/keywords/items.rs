@@ -397,8 +397,9 @@ impl<T: ItemType> ItemsTypeValidator<T> {
 }
 
 impl<T: ItemType, F: Json> ItemsTypeValidator<T, F> {
-    /// The node `SchemaNode::evaluate_instance_below` builds for the subschema at one element.
-    fn evaluate_item(
+    /// The node `SchemaNode::evaluate_instance_below` builds for the subschema at one element of
+    /// another type.
+    fn evaluate_mismatch(
         &self,
         item: &F::Node<'_>,
         location: &LazyLocation,
@@ -407,69 +408,29 @@ impl<T: ItemType, F: Json> ItemsTypeValidator<T, F> {
     ) -> EvaluationNode {
         let instance_location = ctx.instance_position_below(location);
         let keyword_location = crate::paths::evaluation_path(tracker, &self.items.location, ctx);
-        // A matching element passes `type` with no annotations, so its keyword node needs no call.
-        let type_result = if T::matches::<F>(item) {
-            EvaluationResult::valid_empty()
-        } else {
-            let previous = ctx.enter_instance_location(instance_location);
-            let result = self.type_validator.evaluate_with_location(
-                item,
-                location,
-                instance_location,
-                tracker,
-                ctx,
-            );
-            ctx.leave_instance_location(previous);
-            result
+        let errors = match self.type_validator.evaluate(item, location, tracker, ctx) {
+            EvaluationResult::Invalid { errors, .. } => errors,
+            EvaluationResult::Valid { .. } => Vec::new(),
         };
-        let type_node = match type_result {
-            EvaluationResult::Valid {
-                annotations,
-                children,
-            } => EvaluationNode::valid(
-                crate::paths::evaluation_path(tracker, &self.type_.location, ctx),
-                self.type_.absolute_location().cloned(),
-                self.type_.schema_location(),
-                instance_location,
-                annotations,
-                children,
-            ),
-            EvaluationResult::Invalid {
-                errors,
-                children,
-                annotations,
-            } => EvaluationNode::invalid(
-                crate::paths::evaluation_path(tracker, &self.type_.location, ctx),
-                self.type_.absolute_location().cloned(),
-                self.type_.schema_location(),
-                instance_location,
-                annotations,
-                errors,
-                children,
-            ),
-        };
-        let valid = type_node.valid;
+        let type_node = EvaluationNode::invalid(
+            crate::paths::evaluation_path(tracker, &self.type_.location, ctx),
+            self.type_.absolute_location().cloned(),
+            self.type_.schema_location(),
+            instance_location,
+            None,
+            errors,
+            ChildList::default(),
+        );
         let children = ChildList::of(ctx.arena(), type_node);
-        if valid {
-            EvaluationNode::valid(
-                keyword_location,
-                self.items.absolute_location().cloned(),
-                self.items.schema_location(),
-                instance_location,
-                None,
-                children,
-            )
-        } else {
-            EvaluationNode::invalid(
-                keyword_location,
-                self.items.absolute_location().cloned(),
-                self.items.schema_location(),
-                instance_location,
-                None,
-                Vec::new(),
-                children,
-            )
-        }
+        EvaluationNode::invalid(
+            keyword_location,
+            self.items.absolute_location().cloned(),
+            self.items.schema_location(),
+            instance_location,
+            None,
+            Vec::new(),
+            children,
+        )
     }
 }
 
@@ -559,7 +520,7 @@ impl<T: ItemType, F: Json> Validate<F> for ItemsTypeValidator<T, F> {
                 run.add(idx);
             } else {
                 self.end_run(&mut run, &mut units, parent, &mut children, tracker, ctx);
-                let child = self.evaluate_item(&item, &location.push(idx), tracker, ctx);
+                let child = self.evaluate_mismatch(&item, &location.push(idx), tracker, ctx);
                 children.push(ctx.arena(), child);
             }
         }
@@ -682,25 +643,25 @@ pub(crate) struct ArrayShapeValidator<F: Json = SerdeJson> {
     /// `maxItems`, or `u64::MAX` without one.
     max_items: u64,
     /// Shared with the schema node, which reports these keywords as their own output units.
-    absorbed: Arc<AbsorbedKeywords>,
+    array_shape_keywords: Arc<ArrayShapeKeywords>,
 }
 
 /// `type`, `minItems` and `maxItems` beside a fused `items`, with the locations their errors and
 /// output units report.
-pub(crate) struct AbsorbedKeywords {
+pub(crate) struct ArrayShapeKeywords {
     type_: SchemaSite,
     min_items: Option<CountConstraint>,
     max_items: Option<CountConstraint>,
 }
 
 impl ArrayShapeValidator {
-    /// Also returns the absorbed keywords, which the schema node reports as their own units.
+    /// Also returns the keywords beside `items`, which the schema node reports as their own units.
     #[inline]
     pub(crate) fn compile<'a, F: Json>(
         ctx: &compiler::Context<F>,
         parent: &'a Map<String, Value>,
         items: &'a Value,
-    ) -> Result<(BoxedValidator<F>, Arc<AbsorbedKeywords>), ValidationError<'a>> {
+    ) -> Result<(BoxedValidator<F>, Arc<ArrayShapeKeywords>), ValidationError<'a>> {
         let items = FusedItems::compile(ctx, items)?;
         let constraint = |key: &str| -> Option<CountConstraint> {
             Some(CountConstraint {
@@ -708,22 +669,28 @@ impl ArrayShapeValidator {
                 site: SchemaSite::new(ctx, ctx.location().join(key)),
             })
         };
-        let absorbed = Arc::new(AbsorbedKeywords {
+        let array_shape_keywords = Arc::new(ArrayShapeKeywords {
             type_: SchemaSite::new(ctx, ctx.location().join("type")),
             min_items: constraint("minItems"),
             max_items: constraint("maxItems"),
         });
         let validator = Box::new(ArrayShapeValidator {
             items,
-            min_items: absorbed.min_items.as_ref().map_or(0, |c| c.limit),
-            max_items: absorbed.max_items.as_ref().map_or(u64::MAX, |c| c.limit),
-            absorbed: Arc::clone(&absorbed),
+            min_items: array_shape_keywords
+                .min_items
+                .as_ref()
+                .map_or(0, |c| c.limit),
+            max_items: array_shape_keywords
+                .max_items
+                .as_ref()
+                .map_or(u64::MAX, |c| c.limit),
+            array_shape_keywords: Arc::clone(&array_shape_keywords),
         });
-        Ok((validator, absorbed))
+        Ok((validator, array_shape_keywords))
     }
 }
 
-impl AbsorbedKeywords {
+impl ArrayShapeKeywords {
     #[cold]
     #[inline(never)]
     fn type_error<'i, F: Json>(
@@ -883,17 +850,19 @@ impl<F: Json> Validate<F> for ArrayShapeValidator<F> {
         ctx: &mut ValidationContext,
     ) -> Result<(), ValidationError<'i>> {
         let Some(array) = instance.as_array() else {
-            return Err(self.absorbed.type_error::<F>(instance, location, tracker));
+            return Err(self
+                .array_shape_keywords
+                .type_error::<F>(instance, location, tracker));
         };
         let count = array.len() as u64;
         if count < self.min_items {
             return Err(self
-                .absorbed
+                .array_shape_keywords
                 .min_items_error::<F>(instance, location, tracker));
         }
         if count > self.max_items {
             return Err(self
-                .absorbed
+                .array_shape_keywords
                 .max_items_error::<F>(instance, location, tracker));
         }
         match &self.items {
@@ -922,19 +891,22 @@ impl<F: Json> Validate<F> for ArrayShapeValidator<F> {
         errors: &mut Vec<ValidationError<'i>>,
     ) {
         let Some(array) = instance.as_array() else {
-            errors.push(self.absorbed.type_error::<F>(instance, location, tracker));
+            errors.push(
+                self.array_shape_keywords
+                    .type_error::<F>(instance, location, tracker),
+            );
             return;
         };
         let count = array.len() as u64;
         if count < self.min_items {
             errors.push(
-                self.absorbed
+                self.array_shape_keywords
                     .min_items_error::<F>(instance, location, tracker),
             );
         }
         if count > self.max_items {
             errors.push(
-                self.absorbed
+                self.array_shape_keywords
                     .max_items_error::<F>(instance, location, tracker),
             );
         }
@@ -954,7 +926,7 @@ impl<F: Json> Validate<F> for ArrayShapeValidator<F> {
         }
     }
 
-    /// Evaluates `items` alone: the schema node reports the [`AbsorbedKeywords`] as their own
+    /// Evaluates `items` alone: the schema node reports the [`ArrayShapeKeywords`] as their own
     /// units, as they would be without the fusion.
     fn evaluate(
         &self,
@@ -1073,7 +1045,7 @@ pub(crate) fn compile<'a, F: Json>(
 ) -> Option<CompilationResult<'a, F>> {
     match schema {
         Value::Array(items) => Some(ItemsArrayValidator::compile(ctx, items)),
-        Value::Object(_) | Value::Bool(false) => {
+        Value::Object(_) | Value::Bool(_) => {
             // `prefixItems` arrived in 2020-12; an earlier draft reads it as an unknown keyword,
             // leaving no prefix for schema-form `items` to skip.
             if ctx.draft().is_known_keyword("prefixItems") {
@@ -1104,7 +1076,7 @@ pub(crate) fn compile<'a, F: Json>(
 
 #[cfg(test)]
 mod tests {
-    use crate::tests_util;
+    use crate::tests_util::{self, parse_json};
     use referencing::Draft;
     use serde_json::{json, Value};
     use test_case::test_case;
@@ -1462,28 +1434,18 @@ mod tests {
     #[test_case(&json!({"type": "array", "items": {"type": "null"}}), &json!([null, null]), true; "null items valid")]
     #[test_case(&json!({"type": "array", "items": {"type": "null"}}), &json!([null, 1]), false; "null items bad element")]
     fn array_shape_is_valid(schema: &Value, instance: &Value, expected: bool) {
-        let validator = crate::validator_for(schema).unwrap();
-        assert_eq!(validator.is_valid(instance), expected);
-        // `is_valid`, `validate`, `iter_errors`, and `evaluate` must agree on the verdict.
-        assert_eq!(validator.validate(instance).is_ok(), expected);
-        assert_eq!(validator.iter_errors(instance).next().is_none(), expected);
-        assert_eq!(validator.evaluate(instance).flag().valid, expected);
+        tests_util::assert_validity(schema, instance, expected);
     }
-
     // Draft 4 integer element semantics (1.0 is not an integer) route through the fused validator.
     #[test_case(&json!([1, 2]), true; "d4 integers valid")]
     #[test_case(&json!([1, 1.0]), false; "d4 float not integer")]
     #[test_case(&json!([1, "x"]), false; "d4 non-integer element")]
     fn array_shape_integer_draft4(instance: &Value, expected: bool) {
         let schema = json!({"type": "array", "items": {"type": "integer"}});
-        if expected {
-            tests_util::is_valid_with_draft4(&schema, instance);
-        } else {
-            tests_util::is_not_valid_with_draft4(&schema, instance);
-        }
+        tests_util::assert_validity_with_draft4(&schema, instance, expected);
     }
 
-    // Absorbed keywords keep their own schema location in errors.
+    // `type`, `minItems` and `maxItems` keep their own schema location in errors.
     #[test_case(&json!({"type": "array", "items": {"type": "number"}}), &json!("x"), "/type"; "type location")]
     #[test_case(&json!({"type": "array", "minItems": 2, "items": {"type": "number"}}), &json!([1]), "/minItems"; "min location")]
     #[test_case(&json!({"type": "array", "maxItems": 1, "items": {"type": "number"}}), &json!([1, 2]), "/maxItems"; "max location")]
@@ -1492,11 +1454,16 @@ mod tests {
         tests_util::assert_schema_location(schema, instance, expected);
     }
 
-    // A non-integer length keyword blocks fusion so the standalone validator still reports it.
-    #[test]
-    fn array_shape_invalid_length_keeps_error() {
-        let schema = json!({"type": "array", "minItems": 1.5, "items": {"type": "number"}});
-        assert!(crate::validator_for(&schema).is_err());
+    // A malformed length keyword blocks fusion so the standalone validator still reports it.
+    #[test_case("minItems", &json!(1.5), "1.5 is not of type \"integer\""; "fractional minItems")]
+    #[test_case("maxItems", &json!("2"), "\"2\" is not of type \"integer\""; "string maxItems")]
+    #[test_case("maxItems", &json!(-1), "-1 is less than the minimum of 0"; "negative maxItems")]
+    fn array_shape_invalid_length_keeps_error(keyword: &str, limit: &Value, message: &str) {
+        tests_util::assert_compile_error(
+            &json!({"type": "array", "items": {"type": "number"}, keyword: limit}),
+            message,
+            &format!("/{keyword}"),
+        );
     }
 
     #[test]
@@ -1592,87 +1559,46 @@ mod tests {
         assert_eq!(verdicts, [(false, false), (false, false), (true, true)]);
     }
 
-    fn parse_json(s: &str) -> Value {
-        serde_json::from_str(s).unwrap()
-    }
-
-    // Specialized string type validator tests
-    #[test_case(r#"{"items": {"type": "string"}}"#, r#"["a", "b", "c"]"#, true; "all strings valid")]
-    #[test_case(r#"{"items": {"type": "string"}}"#, r#"["a", 1, "c"]"#, false; "mixed with number invalid")]
-    #[test_case(r#"{"items": {"type": "string"}}"#, r"[]", true; "empty array valid")]
-    #[test_case(r#"{"items": {"type": "string"}}"#, r#"[""]"#, true; "empty string valid")]
-    #[test_case(r#"{"items": {"type": "string"}}"#, r"[null]", false; "null invalid")]
-    #[test_case(r#"{"items": {"type": "string"}}"#, r"[true]", false; "boolean invalid")]
-    fn items_string_type(schema_json: &str, instance_json: &str, expected: bool) {
+    // Integers follow Draft 6 and later: `1.0` is an integer
+    #[test_case(r#"{"items": {"type": "string"}}"#, r#"["a", "b", "c"]"#, true; "string: all strings valid")]
+    #[test_case(r#"{"items": {"type": "string"}}"#, r#"["a", 1, "c"]"#, false; "string: mixed with number invalid")]
+    #[test_case(r#"{"items": {"type": "string"}}"#, r"[]", true; "string: empty array valid")]
+    #[test_case(r#"{"items": {"type": "string"}}"#, r#"[""]"#, true; "string: empty string valid")]
+    #[test_case(r#"{"items": {"type": "string"}}"#, r"[null]", false; "string: null invalid")]
+    #[test_case(r#"{"items": {"type": "string"}}"#, r"[true]", false; "string: boolean invalid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[1, 2.5, -3]", true; "number: all numbers valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r#"[1, "2", 3]"#, false; "number: mixed with string invalid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[]", true; "number: empty array valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[0]", true; "number: zero valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[1.0]", true; "number: float valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[null]", false; "number: null invalid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[9223372036854775807]", true; "number: i64 max valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[-9223372036854775808]", true; "number: i64 min valid")]
+    #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551615]", true; "number: u64 max valid")]
+    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[true, false]", true; "boolean: all booleans valid")]
+    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[true, 1]", false; "boolean: mixed with number invalid")]
+    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[]", true; "boolean: empty array valid")]
+    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[null]", false; "boolean: null invalid")]
+    #[test_case(r#"{"items": {"type": "boolean"}}"#, r#"["true"]"#, false; "boolean: string true invalid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1, 2, 3]", true; "integer: all integers valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1, 2.5, 3]", false; "integer: float invalid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[]", true; "integer: empty array valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[0]", true; "integer: zero valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-42]", true; "integer: negative valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1.0]", true; "integer: 1.0 is integer")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[42.0]", true; "integer: 42.0 is integer")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-42.0]", true; "integer: neg 42.0 is integer")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[null]", false; "integer: null invalid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r#"["1"]"#, false; "integer: string invalid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[9223372036854775807]", true; "integer: i64 max valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-9223372036854775808]", true; "integer: i64 min valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[18446744073709551615]", true; "integer: u64 max valid")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e10]", true; "integer: scientific notation integer")]
+    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e-10]", false; "integer: scientific small not integer")]
+    fn items_of_one_type(schema_json: &str, instance_json: &str, expected: bool) {
         let schema = parse_json(schema_json);
         let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid(&schema, &instance);
-        } else {
-            tests_util::is_not_valid(&schema, &instance);
-        }
-    }
-
-    // Specialized number type validator tests
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[1, 2.5, -3]", true; "all numbers valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r#"[1, "2", 3]"#, false; "mixed with string invalid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[]", true; "empty array valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[0]", true; "zero valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[1.0]", true; "float valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[null]", false; "null invalid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[9223372036854775807]", true; "i64 max valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[-9223372036854775808]", true; "i64 min valid")]
-    #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551615]", true; "u64 max valid")]
-    fn items_number_type(schema_json: &str, instance_json: &str, expected: bool) {
-        let schema = parse_json(schema_json);
-        let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid(&schema, &instance);
-        } else {
-            tests_util::is_not_valid(&schema, &instance);
-        }
-    }
-
-    // Specialized boolean type validator tests
-    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[true, false]", true; "all booleans valid")]
-    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[true, 1]", false; "mixed with number invalid")]
-    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[]", true; "empty array valid")]
-    #[test_case(r#"{"items": {"type": "boolean"}}"#, r"[null]", false; "null invalid")]
-    #[test_case(r#"{"items": {"type": "boolean"}}"#, r#"["true"]"#, false; "string true invalid")]
-    fn items_boolean_type(schema_json: &str, instance_json: &str, expected: bool) {
-        let schema = parse_json(schema_json);
-        let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid(&schema, &instance);
-        } else {
-            tests_util::is_not_valid(&schema, &instance);
-        }
-    }
-
-    // Specialized integer type validator tests (Draft 7+ semantics: 1.0 is integer)
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1, 2, 3]", true; "d7 all integers valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1, 2.5, 3]", false; "d7 float invalid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[]", true; "d7 empty array valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[0]", true; "d7 zero valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-42]", true; "d7 negative valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1.0]", true; "d7 1.0 is integer")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[42.0]", true; "d7 42.0 is integer")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-42.0]", true; "d7 neg 42.0 is integer")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[null]", false; "d7 null invalid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r#"["1"]"#, false; "d7 string invalid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[9223372036854775807]", true; "d7 i64 max valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-9223372036854775808]", true; "d7 i64 min valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[18446744073709551615]", true; "d7 u64 max valid")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e10]", true; "d7 scientific notation integer")]
-    #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e-10]", false; "d7 scientific small not integer")]
-    fn items_integer_type_draft7(schema_json: &str, instance_json: &str, expected: bool) {
-        let schema = parse_json(schema_json);
-        let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid(&schema, &instance);
-        } else {
-            tests_util::is_not_valid(&schema, &instance);
-        }
+        tests_util::assert_validity(&schema, &instance, expected);
     }
 
     // Draft 4 integer semantics: 1.0 is NOT an integer
@@ -1688,24 +1614,15 @@ mod tests {
     fn items_integer_type_draft4(schema_json: &str, instance_json: &str, expected: bool) {
         let schema = parse_json(schema_json);
         let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid_with_draft4(&schema, &instance);
-        } else {
-            tests_util::is_not_valid_with_draft4(&schema, &instance);
-        }
+        tests_util::assert_validity_with_draft4(&schema, &instance, expected);
     }
 
     #[cfg(feature = "arbitrary-precision")]
     mod arbitrary_precision {
-        use crate::tests_util;
-        use serde_json::Value;
+        use crate::tests_util::{self, parse_json};
         use test_case::test_case;
 
-        fn parse_json(s: &str) -> Value {
-            serde_json::from_str(s).unwrap()
-        }
-
-        // Draft 7+ with huge integers
+        // Draft 6 and later
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[18446744073709551616]", true; "u64 max plus 1")]
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[18446744073709551616.0]", true; "u64 max plus 1 with .0")]
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[99999999999999999999]", true; "huge plain integer")]
@@ -1717,14 +1634,14 @@ mod tests {
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e1000]", true; "huge scientific notation")]
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[1e1000001]", true; "past digit budget positive")]
         #[test_case(r#"{"items": {"type": "integer"}}"#, r"[-1e1000001]", true; "past digit budget negative")]
-        fn items_integer_huge_draft7(schema_json: &str, instance_json: &str, expected: bool) {
+        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616]", true; "huge int valid as number")]
+        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616.0]", true; "huge .0 valid as number")]
+        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616.5]", true; "huge float valid as number")]
+        #[test_case(r#"{"items": {"type": "number"}}"#, r"[1e10000]", true; "infinity valid as number")]
+        fn items_huge(schema_json: &str, instance_json: &str, expected: bool) {
             let schema = parse_json(schema_json);
             let instance = parse_json(instance_json);
-            if expected {
-                tests_util::is_valid(&schema, &instance);
-            } else {
-                tests_util::is_not_valid(&schema, &instance);
-            }
+            tests_util::assert_validity(&schema, &instance, expected);
         }
 
         // Draft 4 with huge integers (stricter: .0 is NOT integer)
@@ -1740,26 +1657,7 @@ mod tests {
         fn items_integer_huge_draft4(schema_json: &str, instance_json: &str, expected: bool) {
             let schema = parse_json(schema_json);
             let instance = parse_json(instance_json);
-            if expected {
-                tests_util::is_valid_with_draft4(&schema, &instance);
-            } else {
-                tests_util::is_not_valid_with_draft4(&schema, &instance);
-            }
-        }
-
-        // Huge numbers for number type (all should be valid)
-        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616]", true; "huge int valid as number")]
-        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616.0]", true; "huge .0 valid as number")]
-        #[test_case(r#"{"items": {"type": "number"}}"#, r"[18446744073709551616.5]", true; "huge float valid as number")]
-        #[test_case(r#"{"items": {"type": "number"}}"#, r"[1e10000]", true; "infinity valid as number")]
-        fn items_number_huge(schema_json: &str, instance_json: &str, expected: bool) {
-            let schema = parse_json(schema_json);
-            let instance = parse_json(instance_json);
-            if expected {
-                tests_util::is_valid(&schema, &instance);
-            } else {
-                tests_util::is_not_valid(&schema, &instance);
-            }
+            tests_util::assert_validity_with_draft4(&schema, &instance, expected);
         }
     }
 

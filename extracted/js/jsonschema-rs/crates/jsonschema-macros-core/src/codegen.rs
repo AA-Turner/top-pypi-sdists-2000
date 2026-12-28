@@ -13,7 +13,6 @@ use self::{
         get_or_create_key_eval_fn,
     },
     numeric::value_as_u64,
-    object_schema::resource_base_uri,
     regex::{analyze_pattern, compile_regex_match, translate_and_validate_regex, RegexSite},
 };
 use crate::context::{CodegenConfig, CompileContext, RefResultsKey};
@@ -38,7 +37,7 @@ mod refs;
 mod regex;
 mod stack_emit;
 
-pub(crate) use expr::CompiledExpr;
+pub(crate) use expr::{counting_nesting, reads_level, CompiledExpr};
 pub(crate) use helpers::DynamicAnchorBinding;
 pub(crate) use keywords::unevaluated::EvaluatedBound;
 
@@ -58,17 +57,18 @@ pub(crate) fn generate_from_config<E: ValueEmitter>(
     let ref_cycles = ref_revisits::ref_cycles(&mut ctx);
     ctx.revisited_ref_targets = ref_cycles.revisited;
     ctx.same_instance_ref_targets = ref_cycles.same_instance;
+    ctx.endless_ref_targets = ref_cycles.endless;
     if ref_cycles.through_scope {
         ctx.ref_results_key = RefResultsKey::InstanceAndScope { calls: 0 };
     }
     let validation_expr = if let Some(pointer) = &config.pointer {
         keywords::ref_::compile_pointer(&mut ctx, pointer)
     } else {
-        // A `$ref` to `#` runs the root's code. On a cycle back to the root's instance, the root
-        // compiles as that target, so references back to it take the target's cycle guard and
+        // A `$ref` to `#` runs the root's code. On a cycle that can be endless, the root compiles
+        // as that target, so references back to it take the target's cycle guard and
         // the root's own `$ref: "#"` applies nothing.
-        let root = root_reference_target(&mut ctx, &config.schema);
-        if ctx.closes_same_instance_cycle(&root.location) {
+        let root = refs::resolve_ref(&mut ctx, "#").expect("the root resolves");
+        if ctx.endless_ref_targets.contains(&root.location) {
             get_or_create_is_valid_fn(
                 &mut ctx,
                 &root.location,
@@ -104,13 +104,7 @@ pub(crate) fn generate_from_config<E: ValueEmitter>(
         && !is_openapi_document(config);
     // An anchored root enters the dynamic scope as the code a `$recursiveRef` in it names.
     let root_recursive_target = root_recursive_anchor.then(|| {
-        let root_base = config.schema.as_object().map_or_else(
-            || config.base_uri.clone(),
-            |root| resource_base_uri(&ctx, root),
-        );
-        let root = ctx
-            .with_base_uri_scope(root_base, |ctx| refs::resolve_ref(ctx, "#"))
-            .expect("the root resolves");
+        let root = refs::resolve_ref(&mut ctx, "#").expect("the root resolves");
         format_ident!(
             "{}",
             get_or_create_is_valid_fn(
@@ -183,19 +177,6 @@ fn is_openapi_document(config: &CodegenConfig) -> bool {
     resolver
         .lookup("")
         .is_ok_and(|root| resolver.is_openapi_document(root.contents()))
-}
-
-/// The target of a `$ref` naming the root by `#` from within it.
-fn root_reference_target<'cfg, E: ValueEmitter>(
-    ctx: &mut CompileContext<'cfg, E>,
-    root: &Value,
-) -> refs::ResolvedRef<'cfg> {
-    let base = root.as_object().map_or_else(
-        || ctx.config.base_uri.clone(),
-        |root| resource_base_uri(ctx, root),
-    );
-    ctx.with_base_uri_scope(base, |ctx| refs::resolve_ref(ctx, "#"))
-        .expect("the root resolves")
 }
 
 // Draft 4 does not treat integer-valued floats like `-2.0` as integers.

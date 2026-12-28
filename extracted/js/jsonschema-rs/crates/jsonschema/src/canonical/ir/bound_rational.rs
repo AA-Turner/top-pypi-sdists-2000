@@ -48,30 +48,16 @@ impl Rational {
         }
     }
 
-    /// The number a JSON number literal writes, `None` for anything else.
-    fn parse_decimal(text: &str) -> Option<Self> {
-        let (mantissa, exponent) = match text.find(['e', 'E']) {
-            Some(position) => (&text[..position], text[position + 1..].parse::<i32>().ok()?),
-            None => (text, 0),
-        };
-        let (negative, mantissa) = match mantissa.strip_prefix('-') {
-            Some(rest) => (true, rest),
-            None => (false, mantissa),
-        };
+    /// The number a fractional `f64` prints as with `{:e}`, `None` for anything else.
+    fn parse_scientific(text: &str) -> Option<Self> {
+        let (mantissa, exponent) = text.split_once('e')?;
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-        let digits = BigUint::parse_bytes(format!("{whole}{fraction}").as_bytes(), 10)?;
-        let exponent = exponent.checked_sub(i32::try_from(fraction.len()).ok()?)?;
-        let ten = BigUint::from(10_u8);
-        let (numerator, denominator) = if exponent >= 0 {
-            (digits * ten.pow(exponent.unsigned_abs()), BigUint::one())
-        } else {
-            (digits, ten.pow(exponent.unsigned_abs()))
-        };
-        let sign = if negative { Sign::Minus } else { Sign::Plus };
-        Some(Self::new(
-            BigInt::from_biguint(sign, numerator),
-            denominator,
-        ))
+        let numerator = format!("{whole}{fraction}").parse::<BigInt>().ok()?;
+        let places = i32::try_from(fraction.len())
+            .ok()?
+            .checked_sub(exponent.parse().ok()?)?;
+        let denominator = BigUint::from(10_u8).pow(u32::try_from(places).ok()?);
+        Some(Self::new(numerator, denominator))
     }
 
     #[cfg(feature = "arbitrary-precision")]
@@ -124,7 +110,7 @@ impl BoundRational {
     pub(crate) fn new(limit: &Number) -> Option<Self> {
         let limit = normalized_number(limit);
         limit.as_f64()?;
-        let value = denoted(&limit);
+        let value = exact_rational(&limit);
         Some(Self { limit, value })
     }
 
@@ -214,8 +200,8 @@ impl BoundRational {
         // An end no rational this build round-trips to is not the end the validator compares
         // against, so the interval is left holding a multiple rather than called empty.
         let (Some(low), Some((maximum, high))) = (
-            minimum.and_then(|bound| denoted(&bound.to_number())),
-            maximum.and_then(|bound| Some((bound, denoted(&bound.to_number())?))),
+            minimum.and_then(|bound| exact_rational(&bound.to_number())),
+            maximum.and_then(|bound| Some((bound, exact_rational(&bound.to_number())?))),
         ) else {
             return true;
         };
@@ -273,7 +259,7 @@ impl BoundRational {
         direction: super::Round,
     ) -> Option<super::BoundNumber> {
         let step = self.exact_value()?;
-        let limit = denoted(&bound.to_number())?;
+        let limit = exact_rational(&bound.to_number())?;
         let mut index = step_index(&limit, step, direction)?;
         let mut candidate = grid_point(step, &index)?;
         // An end the interval excludes cannot keep a multiple sitting on it. One step along the grid
@@ -287,7 +273,7 @@ impl BoundRational {
         }
         let snapped = decimal(&candidate)?;
         // A text the validator reads as a different number would move the end, not pin it.
-        (exact(&snapped).as_ref() == Some(&candidate))
+        (nearest_rational(&snapped).as_ref() == Some(&candidate))
             .then(|| super::BoundNumber::new(&snapped, true))
     }
 
@@ -387,15 +373,15 @@ fn grid_point(divisor: &Rational, index: &BigInt) -> Option<Rational> {
 }
 
 /// The rational a JSON number denotes, when this build reads one that round-trips to its text.
-/// Exact arithmetic may only stand in for a text it reproduces: past `f64` precision `exact`
-/// rounds, and the rounded value is not what the validator compares against.
-fn denoted(number: &Number) -> Option<Rational> {
-    exact(number).filter(|value| decimal(value).as_ref() == Some(number))
+/// Exact arithmetic may only stand in for a text it reproduces: past `f64` precision
+/// `nearest_rational` rounds, and the rounded value is not what the validator compares against.
+fn exact_rational(number: &Number) -> Option<Rational> {
+    nearest_rational(number).filter(|value| decimal(value).as_ref() == Some(number))
 }
 
 /// The rational this build reads a JSON number as, which past `f64` precision is a rounded one:
 /// a whole `f64` is the integer it holds, and a fractional one the decimal it prints as.
-fn exact(number: &Number) -> Option<Rational> {
+fn nearest_rational(number: &Number) -> Option<Rational> {
     #[cfg(feature = "arbitrary-precision")]
     {
         if let Some(value) = jsonschema_value::numeric::bignum::try_parse_bigint(number) {
@@ -409,7 +395,7 @@ fn exact(number: &Number) -> Option<Rational> {
     if value.fract() == 0.0 {
         return BigInt::from_f64(value).map(Rational::whole);
     }
-    Rational::parse_decimal(&format!("{value:e}"))
+    Rational::parse_scientific(&format!("{value:e}"))
 }
 
 /// `value` written as a decimal JSON number, or `None` when no finite decimal writes it.

@@ -33,7 +33,11 @@ class _WebSocketTransport:
     async def send(self, message: dict[str, Any]) -> None:
         if self._ws.client_state == WebSocketState.DISCONNECTED:
             raise ConnectionError("Transport closed")
-        await self._ws.send_json(message)
+        try:
+            await self._ws.send_json(message)
+        except (WebSocketDisconnect, RuntimeError) as exc:
+            # Starlette and uvicorn raise RuntimeError for a send after the close.
+            raise ConnectionError("Transport closed") from exc
 
     async def receive(self) -> dict[str, Any] | None:
         while self._ws.client_state != WebSocketState.DISCONNECTED:
@@ -52,7 +56,7 @@ class _WebSocketTransport:
             except RequestError as error:
                 # A failed write must not discard valid messages buffered by ASGI.
                 if self._ws.application_state == WebSocketState.CONNECTED:
-                    with contextlib.suppress(WebSocketDisconnect):
+                    with contextlib.suppress(ConnectionError):
                         await self.send(error_response(error))
         return None
 
@@ -61,7 +65,12 @@ class _WebSocketTransport:
             await self._ws.close()
 
 
-async def handle_websocket(agent_factory: AgentFactory | AgentProtocolRouter, websocket: WebSocket) -> None:
+async def handle_websocket(
+    agent_factory: AgentFactory | AgentProtocolRouter,
+    websocket: WebSocket,
+    *,
+    use_unstable_protocol: bool = False,
+) -> None:
     """Run one agent for the lifetime of the socket; disconnect cancels its work."""
     await websocket.accept(headers=[(CONNECTION_ID_HEADER.lower().encode(), uuid.uuid4().hex.encode())])
     transport = _WebSocketTransport(websocket)
@@ -70,7 +79,12 @@ async def handle_websocket(agent_factory: AgentFactory | AgentProtocolRouter, we
     if isinstance(agent_factory, AgentProtocolRouter):
         conn = agent_factory.connect(transport, listening=False)
     else:
-        conn = AgentSideConnection(agent_factory, transport, listening=False)
+        conn = AgentSideConnection(
+            agent_factory,
+            transport,
+            listening=False,
+            use_unstable_protocol=use_unstable_protocol,
+        )
     try:
         await conn.listen()
     finally:

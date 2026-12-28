@@ -23,25 +23,19 @@ fn cycle_guarded_is_valid(node_address: &TokenStream, call: &TokenStream) -> Tok
     shared_cycle_guarded_is_valid(&mark_expr, call)
 }
 
-fn shared_cycle_guarded_is_valid(mark_expr: &TokenStream, call: &TokenStream) -> TokenStream {
+pub(super) fn shared_cycle_guarded_is_valid(
+    mark_expr: &TokenStream,
+    call: &TokenStream,
+) -> TokenStream {
     quote! {
         {
             let __mark = #mark_expr;
-            let __reentered = __JSONSCHEMA_VALIDATE_MARK.with(|__marks| {
-                let mut __marks = __marks.borrow_mut();
-                if __marks.contains(&__mark) {
-                    true
-                } else {
-                    __marks.push(__mark);
-                    false
-                }
-            });
-            if __reentered {
-                true
-            } else {
+            if __JSONSCHEMA_VALIDATE_MARK.enter(__mark) {
                 let __valid = #call;
-                __JSONSCHEMA_VALIDATE_MARK.with(|__marks| __marks.borrow_mut().pop());
+                __JSONSCHEMA_VALIDATE_MARK.pop(1);
                 __valid
+            } else {
+                true
             }
         }
     }
@@ -57,18 +51,9 @@ fn shared_cycle_guarded_errors(mark_expr: &TokenStream, call: &TokenStream) -> T
     quote! {
         {
             let __mark = #mark_expr;
-            let __reentered = __JSONSCHEMA_VALIDATE_MARK.with(|__marks| {
-                let mut __marks = __marks.borrow_mut();
-                if __marks.contains(&__mark) {
-                    true
-                } else {
-                    __marks.push(__mark);
-                    false
-                }
-            });
-            if !__reentered {
+            if __JSONSCHEMA_VALIDATE_MARK.enter(__mark) {
                 let __stop = #call;
-                __JSONSCHEMA_VALIDATE_MARK.with(|__marks| __marks.borrow_mut().pop());
+                __JSONSCHEMA_VALIDATE_MARK.pop(1);
                 if __stop {
                     return true;
                 }
@@ -77,10 +62,38 @@ fn shared_cycle_guarded_errors(mark_expr: &TokenStream, call: &TokenStream) -> T
     }
 }
 
+/// `call`, under the cycle guard in an exact run; a re-entry results in `reentered`.
+fn cycle_guarded_in_exact_run(
+    mark: &TokenStream,
+    call: &TokenStream,
+    reentered: bool,
+) -> TokenStream {
+    quote! {
+        if __exact {
+            if __nesting::mark(&__JSONSCHEMA_VALIDATE_MARK, #mark) {
+                let __result = #call;
+                __nesting::unmark(&__JSONSCHEMA_VALIDATE_MARK);
+                __result
+            } else {
+                #reentered
+            }
+        } else {
+            #call
+        }
+    }
+}
+
+/// Same for the error-reporting dispatch, which counts the nesting itself; a re-entry reports
+/// nothing.
+fn cycle_guarded_errors_in_exact_run(mark: &TokenStream, call: &TokenStream) -> TokenStream {
+    let call = cycle_guarded_in_exact_run(mark, call, false);
+    call_errors(&quote! { __level.nested(false, |__exact| #call) })
+}
+
 /// The cycle guard mark of a `$ref` target on the instance, by its `is_valid` function in both
 /// dispatches. The dynamic scope stays out of it: a re-entry stops in any scope, as the runtime's
 /// guard on the target does.
-fn ref_mark(
+pub(super) fn ref_mark(
     node: &TokenStream,
     node_address: &TokenStream,
     func_ident: &proc_macro2::Ident,
@@ -117,7 +130,7 @@ fn ref_call<E: ValueEmitter>(
     location: &str,
 ) -> TokenStream {
     if !ctx.revisited_ref_targets.contains(location) {
-        return quote! { #func_ident(instance) };
+        return ctx.is_valid_call(func_ident, location);
     }
     let json = E::json_representation();
     match &mut ctx.ref_results_key {
@@ -240,7 +253,11 @@ fn compile_target<E: ValueEmitter>(
     // A target still compiling closes a cycle, and gets its error function once it compiles.
     let cycle = ctx.is_valid_fns.is_compiling(&resolved.location);
     let same_instance_cycle = cycle && ctx.closes_same_instance_cycle(&resolved.location);
-    if same_instance_cycle {
+    // Only a value that contains itself never ends such a cycle, so it takes the guard once the
+    // nesting is past what other values have.
+    let nesting_cycle =
+        cycle && !same_instance_cycle && ctx.endless_ref_targets.contains(&resolved.location);
+    if same_instance_cycle || nesting_cycle {
         ctx.uses_ref_cycle = true;
     }
     let call = ref_call(ctx, &func_ident, &resolved.location);
@@ -274,6 +291,12 @@ fn compile_target<E: ValueEmitter>(
                     shared_cycle_guarded_is_valid(&mark, &is_valid),
                     shared_cycle_guarded_errors(&mark, &quote! { { #scoped_errors __stop } }),
                 )
+            } else if nesting_cycle {
+                let mark = ref_mark(&node, &node_address, &func_ident);
+                ref_check(
+                    ctx.count_nesting(cycle_guarded_in_exact_run(&mark, &is_valid, true)),
+                    cycle_guarded_errors_in_exact_run(&mark, &quote! { { #scoped_errors __stop } }),
+                )
             } else {
                 ref_check(
                     is_valid,
@@ -300,6 +323,15 @@ fn compile_target<E: ValueEmitter>(
             ref_check(
                 shared_cycle_guarded_is_valid(&mark, &is_valid),
                 shared_cycle_guarded_errors(
+                    &mark,
+                    &quote! { #errors_ident(instance, __path, __errors, #site) },
+                ),
+            )
+        } else if nesting_cycle {
+            let mark = ref_mark(&node, &node_address, &func_ident);
+            ref_check(
+                ctx.count_nesting(cycle_guarded_in_exact_run(&mark, &is_valid, true)),
+                cycle_guarded_errors_in_exact_run(
                     &mark,
                     &quote! { #errors_ident(instance, __path, __errors, #site) },
                 ),
@@ -412,7 +444,6 @@ impl BoundEntry {
         let selects = &self.selects;
         quote! {
             #stack.with(|stack| {
-                let stack = stack.borrow();
                 let mut selected = None;
                 for #pattern in stack.iter() {
                     if #selects {
@@ -454,7 +485,7 @@ fn through_dynamic_scope<E: ValueEmitter>(
     let lookup = bound.lookup(&bound.is_valid_stack, &static_target);
     let fallback_is_valid = fallback.is_valid_token_stream();
     let site = ctx.schema_path_for_keyword(keyword);
-    let (landed_is_valid, landed_errors) = if caller.is_empty() {
+    let (dynamic_is_valid, dynamic_errors) = if caller.is_empty() {
         (
             quote! { target(instance) },
             quote! { target_errors(instance, __path, __errors, #site) },
@@ -483,7 +514,7 @@ fn through_dynamic_scope<E: ValueEmitter>(
             }},
         )
     };
-    let guarded_is_valid = cycle_guarded_is_valid(&node_address, &landed_is_valid);
+    let guarded_is_valid = cycle_guarded_is_valid(&node_address, &dynamic_is_valid);
     let is_valid = quote! {
         {
             let __dynamic_target = #lookup;
@@ -503,7 +534,7 @@ fn through_dynamic_scope<E: ValueEmitter>(
         ErrorsBlock::Expr(expr) => expr.clone(),
         ErrorsBlock::AlwaysValid => quote! {},
     };
-    let guarded_errors = cycle_guarded_errors(&node_address, &landed_errors);
+    let guarded_errors = cycle_guarded_errors(&node_address, &dynamic_errors);
     CompiledExpr::with_errors(
         is_valid,
         quote! {

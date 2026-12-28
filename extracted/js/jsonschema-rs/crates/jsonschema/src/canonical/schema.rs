@@ -16,7 +16,7 @@ use strum::{IntoStaticStr, VariantArray};
 use crate::{
     canonical::{
         algebra, candidates, containment,
-        context::{CanonicalizationContext, IntegerRule},
+        context::{CanonicalizationContext, FormatSettings, IntegerRule},
         draft4, emit, emptiness,
         error::OperandMismatch,
         ir::{
@@ -208,7 +208,7 @@ fn single_restrictions(
     ctx: &CanonicalizationContext,
     depth: usize,
 ) -> Vec<Schema> {
-    let resolved = algebra::resolved(schema.clone(), ctx);
+    let resolved = algebra::follow_references(schema.clone(), ctx);
     let SchemaKind::Object(leaf) = resolved.kind() else {
         return Vec::new();
     };
@@ -261,8 +261,8 @@ fn restrictions_where_differing(
     if covering == covered {
         return Vec::new();
     }
-    let this = algebra::resolved(covering.clone(), ctx);
-    let other = algebra::resolved(covered.clone(), ctx);
+    let this = algebra::follow_references(covering.clone(), ctx);
+    let other = algebra::follow_references(covered.clone(), ctx);
     if this == other {
         return Vec::new();
     }
@@ -313,21 +313,21 @@ fn restrictions_where_differing(
             // What both sides require alike stays beside each restriction, unless it names a
             // target: negating a whole target costs more than the restriction saves.
             let shared: Vec<&Schema> = pairs()
-                .filter(|(conjunct, counterpart)| {
-                    conjunct == counterpart && !algebra::contains_reference(conjunct)
+                .filter(|(branch, counterpart)| {
+                    branch == counterpart && !algebra::contains_reference(branch)
                 })
-                .map(|(conjunct, _)| conjunct)
+                .map(|(branch, _)| branch)
                 .collect();
-            for (conjunct, counterpart) in pairs() {
-                if conjunct == counterpart {
+            for (branch, counterpart) in pairs() {
+                if branch == counterpart {
                     continue;
                 }
-                for nested in restrictions_where_differing(conjunct, counterpart, ctx, depth) {
-                    if nested == *conjunct && matches!(conjunct.kind(), SchemaKind::Reference(_)) {
+                for nested in restrictions_where_differing(branch, counterpart, ctx, depth) {
+                    if nested == *branch && matches!(branch.kind(), SchemaKind::Reference(_)) {
                         continue;
                     }
-                    restrictions.push(shared.iter().fold(nested, |restriction, conjunct| {
-                        algebra::intersect(restriction, (*conjunct).clone(), ctx)
+                    restrictions.push(shared.iter().fold(nested, |restriction, shared_branch| {
+                        algebra::intersect(restriction, (*shared_branch).clone(), ctx)
                     }));
                 }
             }
@@ -351,13 +351,13 @@ fn restrictions_where_differing(
                     }
                     // A branch the other side shares keeps what it requires without naming a
                     // target.
-                    let SchemaKind::AllOf(conjuncts) = branch.kind() else {
+                    let SchemaKind::AllOf(all_of_branches) = branch.kind() else {
                         return branch.clone();
                     };
-                    conjuncts
+                    all_of_branches
                         .as_slice()
                         .iter()
-                        .filter(|conjunct| !algebra::contains_reference(conjunct))
+                        .filter(|all_of_branch| !algebra::contains_reference(all_of_branch))
                         .cloned()
                         .reduce(|left, right| algebra::intersect(left, right, ctx))
                         .unwrap_or_else(|| branch.clone())
@@ -409,6 +409,15 @@ fn document_slice(schema: &Schema, document: &Document) -> (Option<Schema>, Defi
     (root, targets)
 }
 
+/// How a schema that is its own document root is written once the root moves under a key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RootWritten {
+    /// A pointer to the key, so a proof over the two roots compares them by name.
+    AsPointer,
+    /// The root's body, so the restrictions it holds are read where it is compared.
+    AsBody,
+}
+
 /// What a handle's pointers name: `#` its root, every other pointer an entry of its map. The two
 /// travel together, or a handle read on its own binds `#` to itself.
 #[derive(Clone, Debug, Eq)]
@@ -439,20 +448,6 @@ impl PartialEq for Document {
     }
 }
 
-impl Ord for Document {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.definitions
-            .cmp(&other.definitions)
-            .then_with(|| self.root.cmp(&other.root))
-    }
-}
-
-impl PartialOrd for Document {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 /// A canonicalized schema, with the document its references resolve through.
 #[derive(Clone, Debug)]
 pub struct CanonicalSchema {
@@ -463,7 +458,7 @@ pub struct CanonicalSchema {
     integers: IntegerRule,
     pattern_options: PatternEngineOptions,
     validate_formats: bool,
-    ignore_unknown_formats: bool,
+    formats: FormatSettings,
     /// Shared with every child handle.
     document: Document,
 }
@@ -475,7 +470,7 @@ impl PartialEq for CanonicalSchema {
         self.draft == other.draft
             && self.integers == other.integers
             && self.validate_formats == other.validate_formats
-            && self.ignore_unknown_formats == other.ignore_unknown_formats
+            && self.formats == other.formats
             && self.pattern_options == other.pattern_options
             && self.inner == other.inner
             && self.reads_same_document_as(other)
@@ -497,10 +492,7 @@ impl Ord for CanonicalSchema {
             .then_with(|| self.draft.cmp(&other.draft))
             .then_with(|| self.integers.cmp(&other.integers))
             .then_with(|| self.validate_formats.cmp(&other.validate_formats))
-            .then_with(|| {
-                self.ignore_unknown_formats
-                    .cmp(&other.ignore_unknown_formats)
-            })
+            .then_with(|| self.formats.cmp(&other.formats))
             .then_with(|| self.pattern_options.cmp(&other.pattern_options))
             // A node is told apart by the part of its document it can read, so two written the same
             // way and reading the same bodies are one schema whichever documents they came out of.
@@ -522,7 +514,7 @@ impl Hash for CanonicalSchema {
         self.draft.hash(state);
         self.integers.hash(state);
         self.validate_formats.hash(state);
-        self.ignore_unknown_formats.hash(state);
+        self.formats.hash(state);
         self.pattern_options.hash(state);
     }
 }
@@ -535,7 +527,7 @@ impl CanonicalSchema {
         integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
-        ignore_unknown_formats: bool,
+        formats: FormatSettings,
         definitions: Arc<DefinitionMap>,
         local: Arc<BTreeSet<Arc<str>>>,
     ) -> Self {
@@ -550,7 +542,7 @@ impl CanonicalSchema {
             integers,
             pattern_options,
             validate_formats,
-            ignore_unknown_formats,
+            formats,
             document,
         }
     }
@@ -562,7 +554,7 @@ impl CanonicalSchema {
         integers: IntegerRule,
         pattern_options: PatternEngineOptions,
         validate_formats: bool,
-        ignore_unknown_formats: bool,
+        formats: FormatSettings,
         document: Document,
     ) -> Self {
         Self {
@@ -571,14 +563,14 @@ impl CanonicalSchema {
             integers,
             pattern_options,
             validate_formats,
-            ignore_unknown_formats,
+            formats,
             document,
         }
     }
 
     /// This schema reading its document root under a definition key in place of `#`, a key neither
     /// its own map nor `taken` holds. It accepts the same values.
-    fn with_root_under_a_key(&self, taken: &DefinitionMap) -> Self {
+    fn with_root_under_a_key(&self, taken: &DefinitionMap, written: RootWritten) -> Self {
         let definitions = &self.document.definitions;
         // One more suffix than there are keys in play always leaves one free.
         let key = (0..=taken.len() + definitions.len())
@@ -587,7 +579,7 @@ impl CanonicalSchema {
             .expect("more suffixes than keys to avoid");
         let renames = AHashMap::from_iter([(Arc::from(ROOT_DEFINITION_KEY), Arc::clone(&key))]);
         let root = rename::rename_references(&self.document.root, &renames);
-        let inner = if self.inner == self.document.root {
+        let inner = if written == RootWritten::AsPointer && self.inner == self.document.root {
             Schema::new(SchemaKind::Reference(Arc::clone(&key)))
         } else {
             rename::rename_references(&self.inner, &renames)
@@ -602,7 +594,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
-            self.ignore_unknown_formats,
+            self.formats.clone(),
             Document {
                 root,
                 definitions: Arc::new(definitions),
@@ -640,7 +632,7 @@ impl CanonicalSchema {
     #[must_use]
     pub fn satisfiability(&self) -> Satisfiability {
         let mut walked = Vec::new();
-        let Some(node) = self.followed(&self.inner, &mut walked) else {
+        let Some(node) = self.follow_references(&self.inner, &mut walked) else {
             return Satisfiability::Unknown(UnknownSatisfiabilityReason::ExampleNotFound);
         };
         match Self::held_outright(node) {
@@ -668,7 +660,7 @@ impl CanonicalSchema {
             }
         }
         let required_only = Cell::new(candidates::NODES);
-        if self.exhibited(node, &context, &required_only) {
+        if self.has_accepted_candidate(node, &context, &required_only) {
             return Satisfiability::Yes;
         }
         // A key a schema declares without requiring it is what tells two objects apart where only
@@ -693,7 +685,7 @@ impl CanonicalSchema {
     /// The schema `node` stands for once every pointer is followed, with the pointers followed
     /// added to `walked`. `None` where a pointer names nothing or the chain returns to a pointer
     /// in `walked`, which would not terminate.
-    fn followed<'a>(
+    fn follow_references<'a>(
         &'a self,
         mut node: &'a Schema,
         walked: &mut Vec<&'a Arc<str>>,
@@ -743,6 +735,7 @@ impl CanonicalSchema {
                         && leaf.excluded_formats.is_empty()
                         && leaf.content_media_types.is_empty()
                         && leaf.content_encodings.is_empty()
+                        && leaf.encoded_contents.is_empty()
                         && leaf.excluded.is_empty(),
                 )
             }
@@ -854,18 +847,18 @@ impl CanonicalSchema {
         };
         budget.set(left);
         let followed = walked.len();
-        let held = self.followed(node, walked).is_some_and(|node| {
+        let held = self.follow_references(node, walked).is_some_and(|node| {
             match (Self::held_outright(node), node.kind()) {
                 (Some(held), _) => held,
                 (None, SchemaKind::Object(leaf)) => {
                     self.holds_required(leaf.get(), walked, depth, context, budget)
-                        || self.exhibited(node, context, budget)
+                        || self.has_accepted_candidate(node, context, budget)
                 }
                 (None, SchemaKind::Array(leaf)) => {
                     self.holds_elements(leaf.get(), walked, depth, context, budget)
-                        || self.exhibited(node, context, budget)
+                        || self.has_accepted_candidate(node, context, budget)
                 }
-                (None, _) => self.exhibited(node, context, budget),
+                (None, _) => self.has_accepted_candidate(node, context, budget),
             }
         });
         // Only the pointers on the way down to this key can lead back to it.
@@ -874,7 +867,7 @@ impl CanonicalSchema {
     }
 
     /// Whether a value built for `node` is one it accepts.
-    fn exhibited(
+    fn has_accepted_candidate(
         &self,
         node: &Schema,
         context: &CanonicalizationContext,
@@ -994,7 +987,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
-            self.ignore_unknown_formats,
+            self.formats.clone(),
             self.document.clone(),
         )
     }
@@ -1095,10 +1088,11 @@ impl CanonicalSchema {
         let merged = self.merged_definitions(other)?;
         let reachable = merged.reachable();
         let cyclic = emptiness::cyclic_definition_keys(&merged.definitions, &reachable);
-        let difference = self.combined(&merged, cyclic.clone(), |left, right, ctx, definitions| {
-            let same_document = self.document.definitions.as_ref() == definitions;
-            Self::difference(left, right, ctx, definitions, same_document)
-        });
+        let difference =
+            self.combine_merged(&merged, cyclic.clone(), |left, right, ctx, definitions| {
+                let same_document = self.document.definitions.as_ref() == definitions;
+                Self::difference(left, right, ctx, definitions, same_document)
+            });
         match &difference {
             Ok(found) if !matches!(found.schema_kind(), SchemaKind::False) => {}
             Err(CanonicalizationError::UnsupportedResult) => {}
@@ -1128,7 +1122,7 @@ impl CanonicalSchema {
             && !context.saw_inexact_intersection()
             && !context.outgrew_distribution();
         if covered {
-            return self.combined(&merged, cyclic, |_, _, _, _| Some(Schema::falsy()));
+            return self.combine_merged(&merged, cyclic, |_, _, _, _| Some(Schema::falsy()));
         }
         difference
     }
@@ -1213,12 +1207,12 @@ impl CanonicalSchema {
         self.check_operands(other)?;
         let merged = self.merged_definitions(other)?;
         let cyclic = emptiness::cyclic_definition_keys(&merged.definitions, &merged.reachable());
-        self.combined(&merged, cyclic, op)
+        self.combine_merged(&merged, cyclic, op)
     }
 
     /// [`Self::combine`] over operands already merged, `cyclic` being the keys on a cycle among
     /// those they reach.
-    fn combined(
+    fn combine_merged(
         &self,
         merged: &Combined,
         cyclic: BTreeSet<Arc<str>>,
@@ -1235,13 +1229,9 @@ impl CanonicalSchema {
             return Err(CanonicalizationError::UnsupportedResult);
         }
         let document = Self::combined_document(merged, &inner, definitions);
-        // Formats two resources read under different drafts may have met on one string, which
-        // no single draft asserting them reads as the string holds them.
-        if !self.validate_formats
-            && !iter::once(&inner)
-                .chain(document.definitions.values())
-                .all(emit::formats_have_an_asserting_draft)
-        {
+        // Formats and content keywords two resources read under different drafts may have met on one
+        // string, which no single draft asserting them reads as the string holds them.
+        if !self.can_write_strings_of(&inner, &document.definitions) {
             return Err(CanonicalizationError::UnsupportedResult);
         }
         let inner = if merged.root_as_pointer && is_root_pointer(&inner) {
@@ -1263,7 +1253,7 @@ impl CanonicalSchema {
             self.integers,
             self.pattern_options,
             self.validate_formats,
-            self.ignore_unknown_formats,
+            self.formats.clone(),
             document,
         ))
     }
@@ -1286,15 +1276,36 @@ impl CanonicalSchema {
             return this.covers(&other);
         }
         self.check_operands(other)?;
-        // The result names no target, so where both sides read a root of their own, each reads
-        // its root under a key instead: a containment proof assumes keys, and `#` is none.
-        if self.document != other.document
-            && reads_document_root(&self.inner, &self.document.definitions)
-            && reads_document_root(&other.inner, &other.document.definitions)
-        {
-            let receiver = self.with_root_under_a_key(&other.document.definitions);
-            let argument = other.with_root_under_a_key(&receiver.document.definitions);
-            return receiver.covers(&argument);
+        // The result names no target, so where a side reads a root of its own, it reads its root
+        // under a key instead: a containment proof assumes keys, and a value is read through a key
+        // only, `#` being none.
+        if self.document != other.document {
+            match (
+                reads_document_root(&self.inner, &self.document.definitions),
+                reads_document_root(&other.inner, &other.document.definitions),
+            ) {
+                (true, true) => {
+                    let receiver = self
+                        .with_root_under_a_key(&other.document.definitions, RootWritten::AsPointer);
+                    let argument = other.with_root_under_a_key(
+                        &receiver.document.definitions,
+                        RootWritten::AsPointer,
+                    );
+                    return receiver.covers(&argument);
+                }
+                (true, false) => {
+                    return self
+                        .with_root_under_a_key(&other.document.definitions, RootWritten::AsBody)
+                        .covers(other);
+                }
+                (false, true) => {
+                    return self.covers(
+                        &other
+                            .with_root_under_a_key(&self.document.definitions, RootWritten::AsBody),
+                    );
+                }
+                (false, false) => {}
+            }
         }
         // References resolve through one map, so distinct maps make the two sides incomparable for
         // the same reason they cannot be intersected.
@@ -1445,7 +1456,7 @@ impl CanonicalSchema {
                 self.integers,
                 self.pattern_options,
                 self.validate_formats,
-                self.ignore_unknown_formats,
+                self.formats.clone(),
                 document,
             );
             match left_over.satisfiability() {
@@ -1548,14 +1559,18 @@ impl CanonicalSchema {
         // would emit unreferenced definitions and block combination with other documents.
         let mut definitions = (*self.document.definitions).clone();
         parse::prune_unreachable_definitions(&inner, &mut definitions);
-        let local = narrowed(&self.document.local, &definitions);
+        // The formats of two branches read under different drafts meet on one string here.
+        if !self.can_write_strings_of(&inner, &definitions) {
+            return Err(CanonicalizationError::UnsupportedResult);
+        }
+        let local = retained_private_names(&self.document.local, &definitions);
         Ok(Self::new(
             inner,
             self.draft,
             self.integers,
             self.pattern_options,
             self.validate_formats,
-            self.ignore_unknown_formats,
+            self.formats.clone(),
             Arc::new(definitions),
             local,
         ))
@@ -1590,7 +1605,7 @@ impl CanonicalSchema {
             );
         }
         Document {
-            local: narrowed(&other.local, &retained),
+            local: retained_private_names(&other.local, &retained),
             definitions: Arc::new(retained),
             root,
         }
@@ -1637,8 +1652,15 @@ impl CanonicalSchema {
     ) -> CanonicalizationContext {
         CanonicalizationContext::new(self.draft, self.pattern_options, self.validate_formats)
             .reading_integers(self.integers)
-            .ignoring_unknown_formats(self.ignore_unknown_formats)
+            .reading_formats(self.formats.clone())
             .resolving(Arc::clone(definitions), cyclic)
+    }
+
+    /// Whether a form of this schema's draft can write each string of `inner` and `definitions`.
+    fn can_write_strings_of(&self, inner: &Schema, definitions: &DefinitionMap) -> bool {
+        iter::once(inner).chain(definitions.values()).all(|schema| {
+            emit::strings_have_an_asserting_draft(schema, self.draft, self.validate_formats)
+        })
     }
 
     /// Whether this schema's draft has a keyword for everything the schema and the definitions it
@@ -1688,7 +1710,7 @@ impl CanonicalSchema {
         }
         let context = CanonicalizationContext::new(draft, self.pattern_options, validate_formats)
             .reading_integers(integers)
-            .ignoring_unknown_formats(self.ignore_unknown_formats);
+            .reading_formats(self.formats.clone());
         let read = |schema: &Schema| draft4::under_draft4(schema, &context);
         Self {
             inner: read(&self.inner),
@@ -1696,7 +1718,7 @@ impl CanonicalSchema {
             integers,
             pattern_options: self.pattern_options,
             validate_formats,
-            ignore_unknown_formats: self.ignore_unknown_formats,
+            formats: self.formats.clone(),
             document: Document {
                 root: read(&self.document.root),
                 definitions: Arc::new(
@@ -1726,8 +1748,10 @@ impl CanonicalSchema {
             }
         } else if self.validate_formats != other.validate_formats {
             OperandMismatch::FormatAssertions
-        } else if self.ignore_unknown_formats != other.ignore_unknown_formats {
+        } else if self.formats.ignores_unknown != other.formats.ignores_unknown {
             OperandMismatch::UnknownFormats
+        } else if self.formats != other.formats {
+            OperandMismatch::CustomFormats
         } else if self.pattern_options != other.pattern_options {
             OperandMismatch::PatternEngine
         } else {
@@ -1772,12 +1796,12 @@ impl CanonicalSchema {
         // Both sides' private names travel with the result whichever map it keeps, or the operand
         // order would decide which of them a later operation may rename apart.
         if Arc::ptr_eq(ours, theirs) || theirs.is_empty() {
-            combined.local = united(&self.document.local, &other.document.local);
+            combined.local = merged_private_names(&self.document.local, &other.document.local);
             return Ok(combined);
         }
         if ours.is_empty() {
             combined.definitions = Arc::clone(theirs);
-            combined.local = united(&self.document.local, &other.document.local);
+            combined.local = merged_private_names(&self.document.local, &other.document.local);
             return Ok(combined);
         }
         // A key both maps hold under a different body cannot resolve two ways, so one side takes a
@@ -1809,7 +1833,7 @@ impl CanonicalSchema {
             )
         };
         if renames.is_empty() {
-            combined.local = united(&self.document.local, &other.document.local);
+            combined.local = merged_private_names(&self.document.local, &other.document.local);
         }
         combined.definitions = if theirs.keys().all(|uri| ours.contains_key(uri)) {
             ours
@@ -1839,7 +1863,7 @@ fn is_root_pointer(schema: &Schema) -> bool {
 /// The private names a pruned map still holds. A marker outliving its body would let a later
 /// operation adopt a retrieved resource under that name and rename it apart, where the two
 /// documents reading that resource differently must refuse instead.
-fn narrowed(
+fn retained_private_names(
     local: &Arc<BTreeSet<Arc<str>>>,
     definitions: &DefinitionMap,
 ) -> Arc<BTreeSet<Arc<str>>> {
@@ -1856,7 +1880,7 @@ fn narrowed(
 }
 
 /// Both sets of private names.
-fn united(
+fn merged_private_names(
     ours: &Arc<BTreeSet<Arc<str>>>,
     theirs: &Arc<BTreeSet<Arc<str>>>,
 ) -> Arc<BTreeSet<Arc<str>>> {

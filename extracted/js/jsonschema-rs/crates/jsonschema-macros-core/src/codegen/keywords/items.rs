@@ -12,11 +12,13 @@ pub(crate) fn compile<E: ValueEmitter>(
     value: &Value,
     prefix_len: Option<usize>,
 ) -> CompiledExpr {
-    if let Some(prefix_len) = prefix_len {
-        compile_with_prefix(ctx, value, prefix_len)
-    } else {
-        compile_plain(ctx, value)
-    }
+    ctx.counting_items_once(|ctx| {
+        if let Some(prefix_len) = prefix_len {
+            compile_with_prefix(ctx, value, prefix_len)
+        } else {
+            compile_plain(ctx, value)
+        }
+    })
 }
 
 fn compile_plain<E: ValueEmitter>(ctx: &mut CompileContext<'_, E>, value: &Value) -> CompiledExpr {
@@ -26,9 +28,8 @@ fn compile_plain<E: ValueEmitter>(ctx: &mut CompileContext<'_, E>, value: &Value
             .iter()
             .enumerate()
             .map(|(idx, schema)| {
-                let idx_str = idx.to_string();
                 let compiled = ctx.with_schema_path_segment("items", |ctx| {
-                    ctx.with_schema_path_segment(&idx_str, |ctx| compile_schema(ctx, schema))
+                    ctx.with_schema_path_index(idx, |ctx| compile_schema(ctx, schema))
                 });
                 if compiled.is_trivially_true() {
                     return CompiledExpr::always_true();

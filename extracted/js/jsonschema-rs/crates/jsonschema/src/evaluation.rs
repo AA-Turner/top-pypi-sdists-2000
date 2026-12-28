@@ -283,6 +283,10 @@ fn to_u32(position: usize) -> u32 {
 /// Formats into a stack buffer first, so a message that fits `MESSAGE_BUFFER` is allocated once
 /// at its final length instead of growing through every power of two below it.
 fn render_message(error: &ValidationError<'_>) -> (String, Masked) {
+    // The message is the nested error's, whose instance is the name.
+    if let ValidationErrorKind::PropertyNames { error } = error.kind() {
+        return render_message(error);
+    }
     let written = Cell::new(0);
     let span = Cell::new(None);
     let mut writer = MessageWriter {
@@ -451,7 +455,8 @@ enum PositionSegment {
         end: u32,
     },
     Index(usize),
-    /// An index into `InstancePositions::prerendered`, for positions whose parent is unknown.
+    /// An index into `InstancePositions::prerendered`, for positions whose parent is unknown. They
+    /// are recorded below the root.
     Rendered(u32),
 }
 
@@ -504,10 +509,7 @@ impl InstancePositions {
             let mut rendered: Vec<Location> = Vec::with_capacity(self.len + 1);
             rendered.push(Location::new());
             for entry in self.entries.iter().flatten() {
-                let location = match entry.segment {
-                    PositionSegment::Rendered(index) => self.prerendered[index as usize].clone(),
-                    segment => self.below(&rendered[entry.parent as usize], segment),
-                };
+                let location = self.below(&rendered[entry.parent as usize], entry.segment);
                 rendered.push(location);
             }
             rendered.into_boxed_slice()
@@ -522,10 +524,7 @@ impl InstancePositions {
         }
         let index = position.0 as usize - 1;
         let entry = self.entries[index / POSITION_CHUNK][index % POSITION_CHUNK];
-        match entry.segment {
-            PositionSegment::Rendered(index) => self.prerendered[index as usize].clone(),
-            segment => self.below(&self.render(InstancePosition(entry.parent)), segment),
-        }
+        self.below(&self.render(InstancePosition(entry.parent)), entry.segment)
     }
 }
 
@@ -644,7 +643,7 @@ impl EvaluationArena {
             .expect("evaluation exceeded u32 positions");
         self.positions.prerendered.push(location);
         self.positions.push(Position {
-            parent: NO_NODE,
+            parent: InstancePosition::ROOT.0,
             segment: PositionSegment::Rendered(index),
         })
     }
@@ -1062,6 +1061,57 @@ impl Evaluation {
     pub(crate) fn with_root(mut arena: EvaluationArena, root: EvaluationNode) -> Self {
         let root = arena.push(root);
         Evaluation::new(arena, root)
+    }
+
+    /// Adds the units of `parts`, each the evaluation of the value at a location in this instance,
+    /// after the root's own children.
+    pub(crate) fn with_parts(
+        mut self,
+        parts: impl IntoIterator<Item = (Location, Evaluation)>,
+    ) -> Self {
+        let mut last = self.arena.child_indices(self.root).last();
+        for (location, part) in parts {
+            let node = self.copy_unit(&location, part.root());
+            let valid = node.valid;
+            let index = self.arena.push(node);
+            match last {
+                Some(last) => self.arena.set_next_sibling(last, index),
+                None => self.arena.node_mut(self.root).first_child = index,
+            }
+            last = Some(index);
+            let root = self.arena.node_mut(self.root);
+            if !valid && root.valid {
+                root.valid = false;
+                root.dropped_annotations = root.annotations.take();
+            }
+        }
+        self
+    }
+
+    /// A copy of `unit` and those below it, whose instance is at `location` in this one.
+    fn copy_unit(&mut self, location: &Location, unit: OutputUnit<'_>) -> EvaluationNode {
+        let mut children = ChildList::default();
+        for child in unit.children() {
+            let child = self.copy_unit(location, child);
+            children.push(&mut self.arena, child);
+        }
+        EvaluationNode {
+            keyword_location: unit.evaluation_path().clone(),
+            absolute_keyword_location: match unit.unit {
+                Unit::Node(index) => unit.arena.node(index).absolute_keyword_location.clone(),
+                Unit::RunItem { .. } => None,
+            },
+            schema_location: Arc::from(unit.schema_location()),
+            instance_location: self
+                .arena
+                .rendered_position(location.join_location(unit.instance_location())),
+            valid: unit.valid(),
+            annotations: unit.annotations().cloned(),
+            dropped_annotations: unit.dropped_annotations().cloned(),
+            errors: unit.errors().to_vec(),
+            first_child: children.first,
+            next_sibling: NO_NODE,
+        }
     }
 
     fn root_node(&self) -> &EvaluationNode {
@@ -1665,7 +1715,7 @@ impl<'a> OutputUnit<'a> {
 
     /// The shared unit at `unit` of run `run`.
     #[inline]
-    fn shared(&self, run: u32, unit: u32) -> &'a RunUnit {
+    fn shared_unit(&self, run: u32, unit: u32) -> &'a RunUnit {
         let arena = self.arena;
         &arena.shared_units(arena.run(run).units)[unit as usize]
     }
@@ -1684,7 +1734,7 @@ impl<'a> OutputUnit<'a> {
     pub fn evaluation_path(&self) -> &'a Location {
         match self.unit {
             Unit::Node(index) => &self.arena.node(index).keyword_location,
-            Unit::RunItem { run, unit, .. } => &self.shared(run, unit).evaluation_path,
+            Unit::RunItem { run, unit, .. } => &self.shared_unit(run, unit).evaluation_path,
         }
     }
     /// The keyword's absolute URI when it has one, otherwise its JSON Pointer (`schemaLocation`).
@@ -1693,7 +1743,7 @@ impl<'a> OutputUnit<'a> {
     pub fn schema_location(&self) -> &'a str {
         match self.unit {
             Unit::Node(index) => &self.arena.node(index).schema_location,
-            Unit::RunItem { run, unit, .. } => &self.shared(run, unit).schema_location,
+            Unit::RunItem { run, unit, .. } => &self.shared_unit(run, unit).schema_location,
         }
     }
     /// The location in the instance this unit evaluated (`instanceLocation`).
@@ -2336,9 +2386,10 @@ pub mod generated {
         RunUnits,
     };
     use crate::{
+        __private::stacks::Stack,
         compiler::resolve_absolute_location,
         error::ValidationErrorKind,
-        json::Array,
+        json::{Array, NodeIdentity},
         paths::{capture_evaluation_path, write_location, LazyLocation, Location},
         properties::{scan_members, HASHMAP_THRESHOLD},
         validator::EVALUATION_PATH_CACHE_THRESHOLD,
@@ -2353,7 +2404,6 @@ pub mod generated {
         cell::{Cell, RefCell},
         collections::hash_map::Entry,
         sync::{Arc, OnceLock},
-        thread::LocalKey,
     };
 
     /// The locations a generated `evaluate` reports at, as the generator writes them in JSON: one
@@ -2483,22 +2533,12 @@ pub mod generated {
     /// already: the instance is being validated against the target. Without, pops the last mark.
     /// The generated code's own references to the target share its mark.
     #[must_use]
-    pub fn guard(
-        marks: &'static LocalKey<RefCell<Vec<(usize, usize)>>>,
-        mark: (usize, usize),
-        enter: bool,
-    ) -> bool {
-        marks.with_borrow_mut(|marks| {
-            if !enter {
-                marks.pop();
-                false
-            } else if marks.contains(&mark) {
-                true
-            } else {
-                marks.push(mark);
-                false
-            }
-        })
+    pub fn guard(marks: &Stack<(usize, usize)>, mark: (usize, usize), enter: bool) -> bool {
+        if enter {
+            return !marks.enter(mark);
+        }
+        marks.pop(1);
+        false
     }
 
     /// The `minContains` and `maxContains` beside a `contains`.
@@ -2619,28 +2659,32 @@ pub mod generated {
             .base
             .map(|base| Uri::parse(base).expect("the generator writes a URI base"));
         let mut buffer = uri::EncodedBuffer::new();
-        let mut locate =
-            |base: Option<&Uri<String>>, pointer: &str, at: &str, annotations: Option<Value>| {
-                let keyword = Location::from_escaped(pointer);
-                let absolute =
-                    base.map(|base| Arc::new(resolve_absolute_location(base, at, &mut buffer)));
-                UnitLocation {
-                    schema: format_keyword_location(&keyword, absolute.as_ref()),
-                    keyword,
-                    absolute,
-                    aliases: Vec::new(),
-                    site: 0,
-                    annotations: annotations.map(Annotations::new),
-                    reference: Reference::default(),
-                }
-            };
+        let mut locate = |base: Option<&Uri<String>>,
+                          keyword: Location,
+                          start: usize,
+                          annotations: Option<Value>| {
+            let absolute = base.map(|base| {
+                let pointer = &keyword.as_str()[start..];
+                Arc::new(resolve_absolute_location(base, pointer, &mut buffer))
+            });
+            UnitLocation {
+                schema: format_keyword_location(&keyword, absolute.as_ref()),
+                keyword,
+                absolute,
+                aliases: Vec::new(),
+                site: 0,
+                annotations: annotations.map(Annotations::new),
+                reference: Reference::default(),
+            }
+        };
         let mut units: Vec<Option<UnitLocation>> = tables.units.iter().map(|_| None).collect();
         let mut unit_tables: Vec<Option<UnitTable>> = tables.units.into_iter().map(Some).collect();
         let mut schema_units = Vec::with_capacity(tables.schemas.len());
         let mut schemas = Vec::with_capacity(tables.schemas.len());
         for schema in tables.schemas {
-            let pointer = &schema.pointer;
-            let at = schema.at.as_deref().unwrap_or(pointer);
+            let location = Location::from_generated(&schema.pointer);
+            // Where the resource the schema sits in starts.
+            let start = schema.at.map_or(0, |at| location.as_str().len() - at.len());
             let own = schema
                 .base
                 .map(|base| Uri::parse(base).expect("the generator writes a URI base"));
@@ -2678,21 +2722,13 @@ pub mod generated {
                     ),
                 };
                 units[index] = Some(UnitLocation {
-                    aliases: aliases
-                        .iter()
-                        .map(|alias| Location::from_escaped(&format!("{pointer}/{alias}")))
-                        .collect(),
+                    aliases: aliases.iter().map(|alias| location.join(alias)).collect(),
                     reference,
-                    ..locate(
-                        base,
-                        &format!("{pointer}/{keyword}"),
-                        &format!("{at}/{keyword}"),
-                        strings,
-                    )
+                    ..locate(base, location.join(&keyword), start, strings)
                 });
             }
             schema_units.push((schema.first, schema.count));
-            schemas.push(locate(base, pointer, at, schema.annotations));
+            schemas.push(locate(base, location, start, schema.annotations));
         }
         let mut units: Box<[UnitLocation]> = units
             .into_iter()
@@ -2755,9 +2791,9 @@ pub mod generated {
         errors: &[&'e ValidationError<'_>],
         paths: &[&'e str],
     ) -> (Vec<bool>, Visits<'e>) {
-        let mut reported = Vec::new();
+        let mut site_has_errors = Vec::new();
         if !errors.is_empty() {
-            reported.resize(built.units.len() + built.schemas.len(), false);
+            site_has_errors.resize(built.units.len() + built.schemas.len(), false);
         }
         let visits = errors
             .iter()
@@ -2774,22 +2810,22 @@ pub mod generated {
                 .into_iter()
                 .flatten()
             {
-                reported[site] = true;
+                site_has_errors[site] = true;
             }
         }
         if errors.len() <= VISIT_SCAN {
-            return (reported, Visits::Scan(visits.collect()));
+            return (site_has_errors, Visits::Scan(visits.collect()));
         }
-        let mut by_visit: AHashMap<Visit<'_>, Reported> = AHashMap::with_capacity(errors.len());
+        let mut by_visit: AHashMap<Visit<'_>, ErrorIndices> = AHashMap::with_capacity(errors.len());
         for (index, visit) in visits.enumerate() {
             match by_visit.entry(visit) {
                 Entry::Occupied(mut entry) => entry.get_mut().push(index),
                 Entry::Vacant(entry) => {
-                    entry.insert(Reported::One(index));
+                    entry.insert(ErrorIndices::One(index));
                 }
             }
         }
-        (reported, Visits::Keyed(by_visit))
+        (site_has_errors, Visits::Keyed(by_visit))
     }
 
     /// Up to this many errors are scanned; more go into a map keyed by visit.
@@ -2800,7 +2836,7 @@ pub mod generated {
         /// In report order.
         Scan(Vec<Visit<'e>>),
         /// Indices into `Evaluator::errors` by visit.
-        Keyed(AHashMap<Visit<'e>, Reported>),
+        Keyed(AHashMap<Visit<'e>, ErrorIndices>),
     }
 
     /// `errors`, with the errors nested in a failing `anyOf`, a `oneOf` with no valid branch, or a
@@ -2835,23 +2871,23 @@ pub mod generated {
 
     /// The errors one visit reports, as indices into `errors` in report order. Most visits report
     /// one, which needs no allocation.
-    enum Reported {
+    enum ErrorIndices {
         One(usize),
         Many(Vec<usize>),
     }
 
-    impl Reported {
+    impl ErrorIndices {
         fn push(&mut self, index: usize) {
             match self {
-                Reported::One(first) => *self = Reported::Many(vec![*first, index]),
-                Reported::Many(all) => all.push(index),
+                ErrorIndices::One(first) => *self = ErrorIndices::Many(vec![*first, index]),
+                ErrorIndices::Many(all) => all.push(index),
             }
         }
 
         fn as_slice(&self) -> &[usize] {
             match self {
-                Reported::One(index) => std::slice::from_ref(index),
-                Reported::Many(all) => all,
+                ErrorIndices::One(index) => std::slice::from_ref(index),
+                ErrorIndices::Many(all) => all,
             }
         }
     }
@@ -2899,7 +2935,7 @@ pub mod generated {
         errors: Vec<&'e ValidationError<'i>>,
         /// Whether each site, by `UnitLocation::site`, has errors at one of its schema locations, so
         /// one without builds no visit key; empty without errors.
-        reported: Vec<bool>,
+        site_has_errors: Vec<bool>,
         /// Indices into `errors` by the visit that reports them.
         by_visit: Visits<'e>,
         arena: EvaluationArena,
@@ -2909,9 +2945,8 @@ pub mod generated {
         /// `$ref` target's, `Built::root_function` at the root, `None` below a reference through
         /// the dynamic scope.
         function: Option<usize>,
-        /// Each schema a reference through the dynamic scope entered, with the address of its
-        /// instance location.
-        active: Vec<(usize, usize)>,
+        /// Each schema a reference through the dynamic scope entered, with its instance.
+        active: Vec<(usize, Option<NodeIdentity>)>,
         /// The dynamic scope, outermost first: each resource a reference left, and each resource
         /// enclosing an embedded one the evaluation entered.
         scope: Vec<usize>,
@@ -2926,7 +2961,7 @@ pub mod generated {
 
     /// The schemas references through the dynamic scope entered, set aside while a name is
     /// evaluated at its object's location.
-    pub struct ActiveTargets(Vec<(usize, usize)>);
+    pub struct ActiveTargets(Vec<(usize, Option<NodeIdentity>)>);
 
     impl<'e, 'i> Evaluator<'e, 'i> {
         fn new(
@@ -2940,7 +2975,7 @@ pub mod generated {
                 .iter()
                 .map(|error| error.evaluation_path().as_str())
                 .collect();
-            let (reported, by_visit) = index(built, &errors, &paths);
+            let (site_has_errors, by_visit) = index(built, &errors, &paths);
             // A root inside its document reports its units by their pointers below it.
             let rebases = match built.schemas[0].keyword.as_str().len() {
                 0 => Vec::new(),
@@ -2957,7 +2992,7 @@ pub mod generated {
                 reporting,
                 stacks,
                 errors,
-                reported,
+                site_has_errors,
                 by_visit,
                 arena: EvaluationArena::default(),
                 rebases,
@@ -3050,7 +3085,7 @@ pub mod generated {
         /// `annotated`.
         #[cfg_attr(debug_assertions, inline)]
         #[must_use]
-        pub fn checked<'a, F: Json>(
+        pub fn checked_leaf<'a, F: Json>(
             &mut self,
             units: ChildList,
             unit: usize,
@@ -3074,7 +3109,7 @@ pub mod generated {
         /// `annotated`.
         #[inline]
         #[must_use]
-        pub fn reported<F: Json>(
+        pub fn reported_leaf<F: Json>(
             &mut self,
             units: ChildList,
             unit: usize,
@@ -3085,6 +3120,25 @@ pub mod generated {
         ) -> ChildList {
             let errors = self.errors_at::<F>(&self.built.units[unit], instance, location);
             self.leaf(units, unit, errors, annotated, position)
+        }
+
+        /// `units` with one node added for the `contentEncoding` unit at `encoding` and the
+        /// `contentMediaType` unit after it: the former when the content cannot be decoded.
+        #[must_use]
+        pub fn reported_content<F: Json>(
+            &mut self,
+            units: ChildList,
+            encoding: usize,
+            instance: &F::Node<'_>,
+            location: &LazyLocation,
+            position: InstancePosition,
+        ) -> ChildList {
+            let errors = self.unit_errors::<F>(encoding, instance, location);
+            if errors.is_empty() {
+                self.reported_leaf::<F>(units, encoding + 1, instance, location, false, position)
+            } else {
+                self.leaf(units, encoding, errors, false, position)
+            }
         }
 
         /// `units` with the node of the unit at `unit`, over `children`, added.
@@ -3163,7 +3217,7 @@ pub mod generated {
 
         /// The `false` subschema at `schema` failing for `value` at `location`.
         #[must_use]
-        pub fn rejected<F: Json>(
+        pub fn false_schema_node<F: Json>(
             &self,
             schema: usize,
             value: &F::Node<'_>,
@@ -3238,7 +3292,7 @@ pub mod generated {
         ) -> ChildList {
             let reference = self.built.units[unit].reference;
             let pushed = if self.built.keeps_scope {
-                self.pushed(reference.leaves, reference.caller)
+                self.resource_to_push(reference.leaves, reference.caller)
             } else {
                 None
             };
@@ -3334,7 +3388,7 @@ pub mod generated {
                 target, function, ..
             } = self.built.units[unit].reference;
             self.enter_reference(unit, target, pushed);
-            let guarded = guard.filter(|_| self.compiling(function));
+            let guarded = guard.filter(|_| self.is_inside_function(function));
             let node = if guarded.is_some_and(|guard| guard(&instance, true)) {
                 self.reentered(target, position)
             } else {
@@ -3354,9 +3408,9 @@ pub mod generated {
             node
         }
 
-        /// The node of the reference unit at `unit` landing on `landed` through the dynamic scope,
-        /// `pushed` joining it.
-        pub fn landed<'a, F: Json>(
+        /// The node of the reference unit at `unit` entering `landed`, which it resolved to
+        /// through the dynamic scope, `pushed` joining the scope.
+        pub fn dynamic_reference_node<'a, F: Json>(
             &mut self,
             unit: usize,
             landed: usize,
@@ -3367,8 +3421,7 @@ pub mod generated {
             position: InstancePosition,
         ) -> EvaluationNode {
             self.enter_reference(unit, landed, pushed);
-            // In-place applicators pass the same location on, so its address identifies it.
-            let entry = (landed, std::ptr::from_ref(location).addr());
+            let entry = (landed, instance.identity());
             let node = if self.active.contains(&entry) {
                 self.reentered(landed, position)
             } else {
@@ -3489,7 +3542,7 @@ pub mod generated {
 
         /// Whether the evaluation is in code the generator emitted inside the code at `function`,
         /// so that code guards its references to it.
-        fn compiling(&self, function: usize) -> bool {
+        fn is_inside_function(&self, function: usize) -> bool {
             let mut current = self.function;
             while let Some(index) = current {
                 if index == function {
@@ -3515,7 +3568,7 @@ pub mod generated {
         /// The resource a static reference in the resource `caller` adds to the dynamic scope: the
         /// caller's, when the scope is empty or the reference `leaves` it.
         #[inline]
-        fn pushed(&self, leaves: bool, caller: usize) -> Option<usize> {
+        fn resource_to_push(&self, leaves: bool, caller: usize) -> Option<usize> {
             (self.scope.is_empty() || leaves).then_some(caller)
         }
 
@@ -3523,7 +3576,7 @@ pub mod generated {
         /// by `anchor` or under `$recursiveRef` when `recursive`, and the resource following it
         /// adds to the dynamic scope.
         #[must_use]
-        pub fn resolve(&self, unit: usize, anchor: Option<&str>, recursive: bool) -> Landing {
+        pub fn resolve(&self, unit: usize, anchor: Option<&str>, recursive: bool) -> DynamicTarget {
             let Reference {
                 target,
                 leaves,
@@ -3533,7 +3586,7 @@ pub mod generated {
             let resources = &self.built.resources;
             if recursive {
                 // The outermost resource in the scope whose root has `$recursiveAnchor: true`.
-                let landed = match self
+                let (schema, resource) = match self
                     .scope
                     .iter()
                     .find(|&&resource| resources[resource].recursive)
@@ -3546,16 +3599,13 @@ pub mod generated {
                     ),
                     None => (target, caller),
                 };
-                let pushed = (self.scope.is_empty() || landed.1 != caller).then_some(caller);
-                return Landing {
-                    schema: landed.0,
-                    pushed,
-                };
+                let pushed = (self.scope.is_empty() || resource != caller).then_some(caller);
+                return DynamicTarget { schema, pushed };
             }
             let Some(name) = anchor else {
-                return Landing {
+                return DynamicTarget {
                     schema: target,
-                    pushed: self.pushed(leaves, caller),
+                    pushed: self.resource_to_push(leaves, caller),
                 };
             };
             // The outermost resource with that anchor in the scope or the caller's. Landing in
@@ -3572,13 +3622,13 @@ pub mod generated {
                         .map(|&(_, schema)| (schema, resource))
                 });
             match found {
-                Some((schema, resource)) => Landing {
+                Some((schema, resource)) => DynamicTarget {
                     schema,
-                    pushed: self.pushed(resource != caller, caller),
+                    pushed: self.resource_to_push(resource != caller, caller),
                 },
-                None => Landing {
+                None => DynamicTarget {
                     schema: target,
-                    pushed: self.pushed(leaves, caller),
+                    pushed: self.resource_to_push(leaves, caller),
                 },
             }
         }
@@ -3639,14 +3689,14 @@ pub mod generated {
         #[must_use]
         pub fn nest<'n, 'm>(&mut self, errors: &'n NestedErrors<'_, 'm>) -> Evaluator<'n, 'm> {
             let paths: Vec<&str> = errors.paths.iter().map(AsRef::as_ref).collect();
-            let (reported, by_visit) = index(self.built, &errors.errors, &paths);
+            let (site_has_errors, by_visit) = index(self.built, &errors.errors, &paths);
             Evaluator {
                 built: self.built,
                 checks: self.checks,
                 reporting: self.reporting,
                 stacks: self.stacks,
                 errors: errors.errors.clone(),
-                reported,
+                site_has_errors,
                 by_visit,
                 arena: std::mem::take(&mut self.arena),
                 rebases: self.rebases.clone(),
@@ -3682,9 +3732,10 @@ pub mod generated {
         fn rebased_path(&self, site: &UnitLocation) -> Location {
             let rebase = self.rebases.last().expect("a rebase below a `$ref`");
             let build = || {
+                let keyword = &site.keyword;
                 rebase
                     .prefix
-                    .join_raw_suffix(&site.keyword.as_str()[rebase.strip..])
+                    .join_suffix(keyword, &keyword.as_str()[rebase.strip..])
             };
             let calls = self.rebased_calls.get();
             if calls < EVALUATION_PATH_CACHE_THRESHOLD {
@@ -3747,7 +3798,12 @@ pub mod generated {
             instance: &F::Node<'_>,
             location: &LazyLocation,
         ) -> Vec<ErrorDescription> {
-            if self.reported.get(site.site).copied().unwrap_or(false) {
+            if self
+                .site_has_errors
+                .get(site.site)
+                .copied()
+                .unwrap_or(false)
+            {
                 self.reported_errors_at::<F>(site, instance, location)
             } else {
                 Vec::new()
@@ -3849,8 +3905,8 @@ pub mod generated {
         paths: Vec<Cow<'n, str>>,
     }
 
-    /// Where a reference through the dynamic scope lands.
-    pub struct Landing {
+    /// The schema a reference resolves to through the dynamic scope.
+    pub struct DynamicTarget {
         /// The schema's index.
         pub schema: usize,
         /// The resource following the reference adds to the dynamic scope.
@@ -5239,8 +5295,13 @@ mod tests {
         json!([1,"a"]),
         &[
             r#"[true,"","",""]"#,
+            r#"  [true,"/items","/items","",{"annotations":true}]"#,
+            r#"    [true,"/items","/items","/0"]"#,
+            r#"    [true,"/items","/items","/1"]"#,
         ],
-        &[],
+        &[
+            r#"["/items",null,"",true]"#,
+        ],
         &[];
         "true subschema"
     )]

@@ -113,6 +113,12 @@ impl VocabularySet {
         Self::default()
     }
 
+    /// Whether these are the `known` vocabularies, without custom ones.
+    #[inline]
+    pub(crate) fn is_only(&self, known: u16) -> bool {
+        self.known == known && self.custom.is_empty()
+    }
+
     pub(crate) fn from_known(known: u16) -> Self {
         Self {
             known,
@@ -311,6 +317,21 @@ mod tests {
         }),
         "Some([\"core\", \"format-assertion\"])"
         ; "optional format-assertion dialect"
+    )]
+    #[test_case(
+        &serde_json::json!({
+            "$id": "https://example.com/2019-09-dialect",
+            "$vocabulary": {
+                "https://json-schema.org/draft/2019-09/vocab/core": true,
+                "https://json-schema.org/draft/2019-09/vocab/applicator": true,
+                "https://json-schema.org/draft/2019-09/vocab/validation": true,
+                "https://json-schema.org/draft/2019-09/vocab/meta-data": true,
+                "https://json-schema.org/draft/2019-09/vocab/format": true,
+                "https://json-schema.org/draft/2019-09/vocab/content": true,
+            }
+        }),
+        "Some([\"core\", \"applicator\", \"validation\", \"meta-data\", \"format\", \"content\"])"
+        ; "dialect with every 2019-09 vocabulary"
     )]
     #[test_case(
         &serde_json::json!({

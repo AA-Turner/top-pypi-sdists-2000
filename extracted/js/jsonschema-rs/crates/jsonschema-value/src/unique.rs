@@ -30,12 +30,9 @@ fn hash_nested<H: Hasher>(value: &Value, state: &mut H, depth: u32) {
         Value::Null => state.write_u32(3_221_225_473), // chosen randomly
         Value::Bool(item) => item.hash(state),
         Value::Number(item) => {
+            // `None` only for a number past `f64`.
             if let Some(number) = item.as_f64() {
                 number_bits(number).hash(state);
-            } else if let Some(number) = item.as_u64() {
-                number.hash(state);
-            } else if let Some(number) = item.as_i64() {
-                number.hash(state);
             }
         }
         Value::String(item) => item.hash(state),
@@ -232,6 +229,17 @@ mod tests {
     #[test_case(&[json!({"a": 0}), json!({"a": 1}), json!({"a": 2}), json!({"a": 3}), json!({"a": 4}), json!({"a": 5}), json!({"a": 6}), json!({"a": 7}), json!({"a": 8}), json!({"a": 9}), json!({"a": 10}), json!({"a": 11}), json!({"a": 12}), json!({"a": 13}), json!({"a": 14}), json!({"a": 15}), json!({"a": -0.0})] => false; "zero and negative zero inside objects beyond the pairwise threshold")]
     fn test_is_unique(items: &[Value]) -> bool {
         is_unique(items)
+    }
+
+    #[cfg(feature = "arbitrary-precision")]
+    #[test_case("1e400", "10e399" => false; "one value written two ways")]
+    #[test_case("1e400", "2e400" => true; "different values")]
+    fn numbers_past_f64_beyond_the_pairwise_threshold(first: &str, second: &str) -> bool {
+        let mut items: Vec<Value> = (0..=ITEMS_SIZE_THRESHOLD).map(|i| json!(i)).collect();
+        items.extend(
+            [first, second].map(|text| Value::Number(text.parse().expect("a JSON number"))),
+        );
+        is_unique(&items)
     }
 
     #[test_case(ITEMS_SIZE_THRESHOLD => true; "small array unique")]

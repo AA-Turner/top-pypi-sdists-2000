@@ -7,9 +7,8 @@ from typing import Any, Literal, cast, final
 
 from .._transport import Transport
 from ..connection import Connection
-from ..exceptions import RequestError
 from ..interfaces import Agent, Client
-from ..meta import AGENT_METHODS, CLIENT_METHODS
+from ..meta import AGENT_METHODS
 from ..router import _resolve_handler, _warn_legacy_handler
 from ..schema import (
     AcpMcpServer,
@@ -52,6 +51,8 @@ from ..schema import (
     NewSessionResponse,
     PromptRequest,
     PromptResponse,
+    QuotaStatusRequest,
+    QuotaStatusResponse,
     ResourceContentBlock,
     ResumeSessionRequest,
     ResumeSessionResponse,
@@ -88,7 +89,7 @@ class _SessionUpdateTracker:
     def __init__(self, client: Client) -> None:
         self._client = client
         self._session_update, self._session_update_attr, self._legacy_session_update = _resolve_handler(
-            client, "session_update"
+            client, "session_update", stub=Client.session_update
         )
         self._pending: dict[str, set[asyncio.Future[None]]] = {}
         self._current_update: ContextVar[asyncio.Future[None] | None] = ContextVar(
@@ -96,13 +97,13 @@ class _SessionUpdateTracker:
         )
 
     async def session_update(self, session_id: str, update: Any, **kwargs: Any) -> None:
+        if self._session_update is None:
+            return
         completed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         pending = self._pending.setdefault(session_id, set())
         pending.add(completed)
         token = self._current_update.set(completed)
         try:
-            if self._session_update is None:
-                raise RequestError.method_not_found(CLIENT_METHODS["session_update"])
             if self._legacy_session_update:
                 _warn_legacy_handler(self._client, self._session_update_attr)
                 notification = SessionNotification(session_id=session_id, update=update, field_meta=kwargs or None)
@@ -143,6 +144,7 @@ class ClientSideConnection:
         output_stream: Any = None,
         *,
         use_unstable_protocol: bool = False,
+        listening: bool = True,
         **connection_kwargs: Any,
     ) -> None:
         client = to_client(self) if callable(to_client) else to_client
@@ -151,15 +153,17 @@ class ClientSideConnection:
         if isinstance(input_stream, Transport):
             if output_stream is not None:
                 raise TypeError(_CLIENT_CONNECTION_ERROR)
-            self._conn = Connection(handler, input_stream, **connection_kwargs)
+            self._conn = Connection(handler, input_stream, listening=False, **connection_kwargs)
         else:
             if not isinstance(input_stream, asyncio.StreamWriter) or not isinstance(
                 output_stream, asyncio.StreamReader
             ):
                 raise TypeError(_CLIENT_CONNECTION_ERROR)
-            self._conn = Connection(handler, input_stream, output_stream, **connection_kwargs)
+            self._conn = Connection(handler, input_stream, output_stream, listening=False, **connection_kwargs)
         if on_connect := getattr(client, "on_connect", None):
             on_connect(self)
+        if listening:
+            self._conn.start_listening()
 
     @param_model(InitializeRequest)
     async def initialize(
@@ -445,6 +449,15 @@ class ClientSideConnection:
             AGENT_METHODS["auth_status"],
             AuthStatusRequest(field_meta=kwargs or None),
             AuthStatusResponse,
+        )
+
+    @param_model(QuotaStatusRequest)
+    async def quota_status(self, **kwargs: Any) -> QuotaStatusResponse:
+        return await request_model(
+            self._conn,
+            AGENT_METHODS["quota_status"],
+            QuotaStatusRequest(field_meta=kwargs or None),
+            QuotaStatusResponse,
         )
 
     @param_model(ListProvidersRequest)

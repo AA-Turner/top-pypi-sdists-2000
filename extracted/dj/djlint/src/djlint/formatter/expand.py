@@ -6,8 +6,9 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from functools import cache, partial
+from itertools import accumulate
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,8 @@ from djlint.helpers import (
     RE_FLAGS_IX,
     breaks_an_ignored_block,
     ends_inside_html_attribute,
+    ignored_block_kind,
+    ignored_block_spans,
     inside_html_attribute,
     inside_ignored_block,
     inside_template_block,
@@ -35,7 +38,7 @@ from djlint.helpers import (
 from djlint.patterns import compile_pattern
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from typing import Final
 
     from djlint.formatter.tokenizer import TagToken
@@ -203,6 +206,28 @@ def _sub_tags(pattern: str, repl: Callable[[re.Match[str]], str], html: str) -> 
     return substituted[: len(substituted) - len(tail)] + tail
 
 
+def _without_html_tags(value: str, tokens: Iterable[TagToken]) -> str:
+    output: list[str] = []
+    previous_end = 0
+    for token in tokens:
+        output.append(value[previous_end : token.start])
+        previous_end = token.end
+    output.append(value[previous_end:])
+    return "".join(output)
+
+
+def has_rendered_text(value: str) -> bool:
+    """Whether anything is left of the value without its html and template tags.
+
+    A line with a template tag and such text is left as written.
+    """
+    value = _COMMENT_TEMPLATE_BLOCK_PATTERN.sub("", value)
+    value = _TRIMMED_TRANSLATION_BLOCK_PATTERN.sub("", value)
+    value = _without_html_tags(value, tokenize_tags(value))
+    value = _NON_RENDERING_TEMPLATE_TAG_PATTERN.sub("", value)
+    return bool(value.strip(COLLAPSIBLE_WHITESPACE))
+
+
 def expand_html(html: str, config: Config) -> str:
     """Split single line html into many lines based on tags."""
 
@@ -221,27 +246,11 @@ def expand_html(html: str, config: Config) -> str:
             for name, tokens in grouped.items()
         }
 
-    def without_html_tags(value: str) -> str:
-        output: list[str] = []
-        previous_end = 0
-        for token in html_tokens(value):
-            output.append(value[previous_end : token.start])
-            previous_end = token.end
-        output.append(value[previous_end:])
-        return "".join(output)
-
     marker_prefix = "__DJLINT_WS_LINE_"
     while marker_prefix in html:
         marker_prefix = f"_{marker_prefix}"
 
     protected_lines: list[str] = []
-
-    def has_rendered_text(value: str) -> bool:
-        value = _COMMENT_TEMPLATE_BLOCK_PATTERN.sub("", value)
-        value = _TRIMMED_TRANSLATION_BLOCK_PATTERN.sub("", value)
-        value = without_html_tags(value)
-        value = _NON_RENDERING_TEMPLATE_TAG_PATTERN.sub("", value)
-        return bool(value.strip(COLLAPSIBLE_WHITESPACE))
 
     def has_template_block_tag(line: str) -> bool:
         return ("{%" in line and "%}" in line) or ("{{#" in line and "}}" in line)
@@ -259,11 +268,10 @@ def expand_html(html: str, config: Config) -> str:
 
         return inside_trimmed_translation or bool(open_match)
 
-    def protect_line(line: str, scanned: str, *, inside_trimmed_translation: bool) -> str:
+    def is_protected_line(scanned: str, *, inside_trimmed_translation: bool) -> bool:
         stripped = scanned.strip()
-        if (
-            not has_template_block_tag(scanned)
-            or (
+        return has_template_block_tag(scanned) and not (
+            (
                 stripped.startswith("<")
                 and stripped.endswith(">")
                 and "</" not in stripped
@@ -273,18 +281,18 @@ def expand_html(html: str, config: Config) -> str:
                 scanned, inside_trimmed_translation=inside_trimmed_translation
             )
             or not (has_rendered_text(scanned) or _VERBATIM_SET_BLOCK_PATTERN.search(scanned))
-        ):
-            return line
+        )
 
+    def protect(text: str) -> str:
         marker = f"{marker_prefix}{len(protected_lines)}__"
-        protected_lines.append(line)
+        protected_lines.append(text)
         return marker
 
-    lines: list[str] = []
+    protected: list[bool] = []
     inside_trimmed_translation = False
-    for line, scanned in zip(html.split("\n"), mask_raw_text_bodies(html).split("\n"), strict=True):
-        lines.append(
-            protect_line(line, scanned, inside_trimmed_translation=inside_trimmed_translation)
+    for scanned in mask_raw_text_bodies(html).split("\n"):
+        protected.append(
+            is_protected_line(scanned, inside_trimmed_translation=inside_trimmed_translation)
         )
         if _TRIMMED_TRANSLATION_OPEN_PATTERN.search(
             scanned
@@ -292,7 +300,29 @@ def expand_html(html: str, config: Config) -> str:
             inside_trimmed_translation = True
         if _TRIMMED_TRANSLATION_CLOSE_PATTERN.search(scanned):
             inside_trimmed_translation = False
-    html = "\n".join(lines)
+
+    if any(protected):
+        lines = html.split("\n")
+        line_starts = [0, *accumulate(len(line) + 1 for line in lines[:-1])]
+        # Behind a marker, a line may hide where an ignored block starts or ends, so
+        # what other lines hold of that block goes behind markers too.
+        for start, end in reversed(ignored_block_spans(config, html)):
+            first = bisect_right(line_starts, start) - 1
+            last = bisect_left(line_starts, end) - 1
+            if first == last or not any(protected[first : last + 1]):
+                continue
+            for index in range(first, last + 1):
+                line = lines[index]
+                from_column = max(start - line_starts[index], 0)
+                to_column = min(end - line_starts[index], len(line))
+                if not protected[index] and from_column < to_column:
+                    lines[index] = (
+                        line[:from_column] + protect(line[from_column:to_column]) + line[to_column:]
+                    )
+        html = "\n".join(
+            protect(line) if is_protected else line
+            for line, is_protected in zip(lines, protected, strict=True)
+        )
 
     html_tags = config.break_html_tags
     optional_single_line_tag_pattern = config.optional_single_line_html_pattern
@@ -357,7 +387,7 @@ def expand_html(html: str, config: Config) -> str:
         if tag_name in body_tags:
             return False
 
-        if not without_html_tags(body).strip(COLLAPSIBLE_WHITESPACE):
+        if not _without_html_tags(body, html_tokens(body)).strip(COLLAPSIBLE_WHITESPACE):
             return False
 
         for body_tag in body_tags:
@@ -398,7 +428,7 @@ def expand_html(html: str, config: Config) -> str:
                 return False
             body = line[match_end : close_match.start()]
 
-        body_without_html = without_html_tags(body)
+        body_without_html = _without_html_tags(body, html_tokens(body))
         if _BODY_TEMPLATE_TAG_PATTERN.search(body_without_html):
             return False
 
@@ -542,6 +572,15 @@ def expand_html(html: str, config: Config) -> str:
         if inside_ignored_block(config, html, match):
             return match.group(1)
 
+        # What comes after a tag that opens such a block is in the block. One on a
+        # single line is kept with it by protect_line().
+        if (
+            out_format == _BREAK_AFTER_TAG
+            and "\n" in match.group(1)
+            and ignored_block_kind(config, match.group(1))
+        ):
+            return match.group(1)
+
         if inside_html_attribute(html, match):
             return match.group(1)
 
@@ -586,12 +625,12 @@ def expand_html(html: str, config: Config) -> str:
             break_char
             + r"\K((?:{%|{{\#)[ ]*?(?:"
             + config.break_template_tags
-            + r")(?:(?!\{[{%])[^}])+?[%}]})",
+            + r")(?:(?!\{[{%])[^}])*?[%}]})",
             RE_FLAGS_IMX,
         ).sub(break_before_template_tag, html)
 
         html = compile_pattern(
-            rf"((?:{{%|{{{{\#)[ ]*?(?:{config.break_template_tags})(?>{config.template_tags}|(?!\{{[{{%])[^}}])+?[%}}]}})(?=[^\n])",
+            rf"((?:{{%|{{{{\#)[ ]*?(?:{config.break_template_tags})(?>{config.template_tags}|(?!\{{[{{%])[^}}])*?[%}}]}})(?=[^\n])",
             RE_FLAGS_IMX,
         ).sub(break_after_template_tag, html)
         if html == before_template_breaks:

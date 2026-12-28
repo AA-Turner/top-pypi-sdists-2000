@@ -1,8 +1,10 @@
 //! `oneOf` / `anyOf` branches that fix one property to their own strings or integers via `const`
 //! or `enum`. Against an object holding that property only the branches listing its value, and
 //! those that do not fix it, can pass.
+use std::sync::Arc;
+
 use ahash::{AHashMap, AHashSet};
-use referencing::{Draft, Resolver, Vocabulary};
+use referencing::{Draft, Resolver, Uri, Vocabulary};
 use serde_json::{Map, Value};
 
 use crate::{compiler, json::JsonNumber, Json, Node, Object};
@@ -72,7 +74,7 @@ impl<F: Json> Discriminator<F> {
             (pins.iter().flatten().filter(|pin| !pin.negated).count() >= 2).then_some(pins)
         };
         // Required names first: they also reject objects lacking them, and there are few of them.
-        let required = ranked(
+        let required = repeated_names(
             branches
                 .iter()
                 .flatten()
@@ -82,7 +84,7 @@ impl<F: Json> Discriminator<F> {
             .into_iter()
             .find_map(|name| Some((name, pins_of(name)?)))
             .or_else(|| {
-                ranked(branches.iter().flatten().flat_map(Pins::names))
+                repeated_names(branches.iter().flatten().flat_map(Pins::names))
                     .into_iter()
                     .find_map(|name| Some((name, pins_of(name)?)))
             })?;
@@ -240,6 +242,16 @@ struct Pins<'a> {
     rejects_objects: bool,
     required: AHashSet<&'a str>,
     properties: Vec<(&'a Map<String, Value>, Resolver<'a>, Draft)>,
+    // The smallest depth each `$ref` target was read at. Read again at the same depth or a greater
+    // one, a target adds nothing.
+    depths: AHashMap<Target, usize>,
+}
+
+/// A `$ref` target: the address of its schema and the URI its own references resolve against.
+#[derive(PartialEq, Eq, Hash)]
+struct Target {
+    schema: usize,
+    base_uri: Arc<Uri<String>>,
 }
 
 impl<'a> Pins<'a> {
@@ -257,7 +269,9 @@ impl<'a> Pins<'a> {
         }
         if let Some(Value::String(reference)) = map.get("$ref") {
             if let Some((contents, resolver)) = resolve(resolver, draft, reference) {
-                self.collect(&resolver, draft, contents, depth + 1);
+                if self.is_new_at(&resolver, contents, depth + 1) {
+                    self.collect(&resolver, draft, contents, depth + 1);
+                }
             }
             // Drafts 4 to 7 ignore everything next to `$ref`.
             if matches!(draft, Draft::Draft4 | Draft::Draft6 | Draft::Draft7) {
@@ -283,6 +297,20 @@ impl<'a> Pins<'a> {
                 }
             }
         }
+    }
+
+    /// Whether the `$ref` target `schema` was not read at `depth` or a smaller one yet.
+    fn is_new_at(&mut self, resolver: &Resolver<'a>, schema: &'a Value, depth: usize) -> bool {
+        let target = Target {
+            schema: std::ptr::from_ref(schema) as usize,
+            base_uri: resolver.base_uri(),
+        };
+        let smallest = self.depths.entry(target).or_insert(usize::MAX);
+        if depth >= *smallest {
+            return false;
+        }
+        *smallest = depth;
+        true
     }
 
     fn names(&self) -> AHashSet<&'a str> {
@@ -313,7 +341,7 @@ impl<'a> Pins<'a> {
 }
 
 /// Names seen in two or more branches, most frequent first.
-fn ranked<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+fn repeated_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     let mut counts: AHashMap<&str, usize> = AHashMap::new();
     for name in names {
         *counts.entry(name).or_default() += 1;
@@ -433,19 +461,38 @@ fn exact_values<'a>(
 /// The resolver inside `schema`, whose own id, if any, rebases the references it holds. Targets
 /// `resolve` returns are already entered.
 fn enter<'a>(resolver: &Resolver<'a>, draft: Draft, schema: &'a Value) -> Option<Resolver<'a>> {
+    if schema.get("$schema").is_some()
+        && !is_read_alike(
+            resolver,
+            draft,
+            resolver.detect_draft(draft, schema),
+            schema,
+        )
+    {
+        return None;
+    }
     resolver
         .in_subresource(draft.create_resource_ref(schema))
         .ok()
 }
 
-// A target under another draft reads keywords differently, so it contributes nothing.
 fn resolve<'a>(
     resolver: &Resolver<'a>,
     draft: Draft,
     reference: &str,
 ) -> Option<(&'a Value, Resolver<'a>)> {
     let (contents, resolver, target_draft) = resolver.lookup(reference).ok()?.into_inner();
-    (target_draft == draft).then_some((contents, resolver))
+    is_read_alike(&resolver, draft, target_draft, contents).then_some((contents, resolver))
+}
+
+/// Whether the keywords of `schema`, written in `own_draft`, mean what they do beside the union.
+/// A schema in another dialect contributes nothing.
+fn is_read_alike(resolver: &Resolver, draft: Draft, own_draft: Draft, schema: &Value) -> bool {
+    if own_draft != draft || draft < Draft::Draft201909 {
+        return own_draft == draft;
+    }
+    let vocabularies = resolver.find_vocabularies(draft, schema);
+    vocabularies.contains(&Vocabulary::Validation) && vocabularies.contains(&Vocabulary::Applicator)
 }
 
 #[cfg(test)]
@@ -458,7 +505,16 @@ mod tests {
     use serde_json::{json, Map, Value};
     use test_case::test_case;
 
-    use crate::{error::ValidationErrorKind, Draft, Keyword, ValidationError, Validator};
+    use crate::{
+        error::ValidationErrorKind, tests_util::Documents, Draft, Keyword, ValidationError,
+        Validator,
+    };
+
+    const DRAFT4: &str = "http://json-schema.org/draft-04/schema#";
+    const DRAFT7: &str = "http://json-schema.org/draft-07/schema#";
+    const DRAFT202012: &str = "https://json-schema.org/draft/2020-12/schema";
+    const APPLICATOR: &str = "json-schema:///applicator";
+    const VALIDATION: &str = "json-schema:///validation";
 
     // Counts the branches evaluated: members are visited in key order, so `aaa`, and the probe under
     // it, comes before the `kind` that rejects a branch.
@@ -709,6 +765,28 @@ mod tests {
         let (validator, _) = build(&schema, Draft::Draft202012);
         assert!(!validator.is_valid(&json!({"kind": "b"})));
         assert!(validator.is_valid(&json!({"kind": "z"})));
+    }
+
+    // Every definition refers to all the others, so the paths through them multiply at each step.
+    #[test_case(&json!({}), true; "object")]
+    #[test_case(&json!(1), false; "number")]
+    fn branches_referring_to_each_other(instance: &Value, expected: bool) {
+        let reference = |idx: usize| json!({"$ref": format!("#/$defs/{idx}")});
+        let definitions: Map<String, Value> = (0..12)
+            .map(|idx| {
+                let others: Vec<Value> = (0..12)
+                    .filter(|other| *other != idx)
+                    .map(reference)
+                    .collect();
+                (idx.to_string(), json!({"type": "object", "allOf": others}))
+            })
+            .collect();
+        let schema = json!({
+            "$defs": definitions,
+            "anyOf": [reference(0), reference(1), reference(2)]
+        });
+        let (validator, _) = build(&schema, Draft::Draft202012);
+        assert_eq!(validator.is_valid(instance), expected);
     }
 
     // Draft 4 has no `const`; a one-item `enum` pins instead.
@@ -1006,5 +1084,64 @@ mod tests {
     fn draft4_const_does_not_pin(keyword: &str, expected: bool) {
         let (validator, _) = build(&union(keyword), Draft::Draft4);
         assert_eq!(validator.is_valid(&json!({"kind": "z"})), expected);
+    }
+
+    fn pinned_in(dialect: &str) -> Value {
+        json!({"$schema": dialect, "required": ["kind"], "properties": {"kind": {"const": "a"}}})
+    }
+
+    // The first branch accepts any `kind`: its dialect has no `const`, no `type`, or ignores what is
+    // beside `$ref`.
+    #[test_case(DRAFT202012, &pinned_in(DRAFT4); "draft 4")]
+    #[test_case(DRAFT202012, &json!({"allOf": [pinned_in(DRAFT4)]}); "draft 4 in allOf")]
+    #[test_case(
+        DRAFT202012,
+        &json!({"required": ["kind"], "properties": {"kind": {"$schema": DRAFT4, "const": "a"}}});
+        "draft 4 property"
+    )]
+    #[test_case(
+        DRAFT202012,
+        &json!({
+            "$schema": DRAFT7, "$ref": "#/$defs/open",
+            "required": ["kind"], "properties": {"kind": {"const": "a"}}
+        });
+        "beside a draft 7 reference"
+    )]
+    #[test_case(DRAFT202012, &pinned_in(APPLICATOR); "without the validation vocabulary")]
+    #[test_case(
+        DRAFT202012,
+        &json!({"$schema": APPLICATOR, "type": "string"});
+        "type without the validation vocabulary"
+    )]
+    #[test_case(
+        VALIDATION,
+        &json!({"$ref": "json-schema:///pinned"});
+        "reference to a document with another custom meta-schema"
+    )]
+    fn branch_in_another_dialect_does_not_pin(dialect: &str, first: &Value) {
+        let core = "https://json-schema.org/draft/2020-12/vocab/core";
+        let applicator = "https://json-schema.org/draft/2020-12/vocab/applicator";
+        let validation = "https://json-schema.org/draft/2020-12/vocab/validation";
+        let documents = Documents(json!({
+            APPLICATOR: {
+                "$schema": DRAFT202012, "$id": APPLICATOR,
+                "$vocabulary": {core: true, applicator: true}
+            },
+            VALIDATION: {
+                "$schema": DRAFT202012, "$id": VALIDATION,
+                "$vocabulary": {core: true, applicator: true, validation: true}
+            },
+            "json-schema:///pinned": pinned_in(APPLICATOR)
+        }));
+        let schema = json!({
+            "$schema": dialect,
+            "$defs": {"open": {}},
+            "anyOf": [first, pinned_by(&json!({"const": "b"})), pinned_by(&json!({"const": "c"}))]
+        });
+        let validator = crate::options()
+            .with_retriever(documents)
+            .build(&schema)
+            .expect("schema builds");
+        assert!(validator.is_valid(&json!({"kind": "z"})));
     }
 }

@@ -1,17 +1,18 @@
 use crate::{
     compiler::{Context, DeferredAbsoluteLocation},
     evaluation::{Annotations, ChildList, EvaluationNode, InstancePosition},
-    keywords::{items::AbsorbedKeywords, BoxedValidator, BuiltinKeyword, Keyword},
+    keywords::{items::ArrayShapeKeywords, BoxedValidator, BuiltinKeyword, Keyword},
     paths::{LazyLocation, Location, RefTracker},
     types::{JsonType, JsonTypeSet},
-    validator::{EvaluationResult, MemoScope, Validate, ValidationContext},
+    validator::{EvaluationResult, MemoKey, MemoScope, Validate, ValidationContext},
     Array, Json, Node, SerdeJson, ValidationError,
 };
 use referencing::Uri;
 use std::{
-    fmt,
+    fmt, iter,
+    ops::Range,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
         Arc, OnceLock, Weak,
     },
 };
@@ -24,13 +25,29 @@ struct SchemaNodeInner<F: Json> {
     /// What this node's absolute locations resolve against; `None` without a base URI.
     absolute_base: Option<DeferredAbsoluteLocation>,
     schema_location: OnceLock<SchemaLocation>,
-    /// One validation can reach this `$ref` target more than once on one instance, so `$ref`s
-    /// keep its results for the run. Set once the whole schema is compiled.
-    memoized: AtomicBool,
+    /// The [`KeptResults`] of this `$ref` target. Set once the whole schema is compiled.
+    kept_results: AtomicU8,
 }
 
 #[cfg(all(target_arch = "x86_64", target_pointer_width = "64"))]
-const _: () = assert!(std::mem::size_of::<SchemaNodeInner<SerdeJson>>() == 128);
+const _: () = assert!(std::mem::size_of::<SchemaNodeInner<SerdeJson>>() == 120);
+
+/// How `$ref`s keep the results of their target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum KeptResults {
+    None,
+    /// For the run: one validation can reach the target more than once on one instance.
+    ForRun,
+    /// The target is on a [`Positive`](jsonschema_graph::SameInstanceCycle::Positive) cycle, so
+    /// results also depend on the targets the cycle guard holds.
+    PositiveCycle,
+    /// The same on an [`Inverting`](jsonschema_graph::SameInstanceCycle::Inverting) cycle.
+    InvertingCycle,
+    /// The same in a schema with such a cycle and `unevaluatedProperties` or `unevaluatedItems`,
+    /// whose errors do not always follow from `is_valid`.
+    EvaluatingCycle,
+}
 
 /// The `schemaLocation` an evaluation reports for a subschema, and its absolute location.
 struct SchemaLocation {
@@ -116,12 +133,6 @@ impl<F: Json> Clone for PendingSchemaNode<F> {
     }
 }
 
-impl<F: Json> fmt::Debug for PendingSchemaNode<F> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PendingSchemaNode").finish_non_exhaustive()
-    }
-}
-
 enum PendingTarget<F: Json> {
     /// Owns a target no `$ref` cycle passes through.
     Strong(SchemaNode<F>),
@@ -141,15 +152,10 @@ enum NodeValidators<F: Json> {
     },
     /// The result of compiling a schema which is composed of keywords (almost all schemas)
     Keyword(KeywordValidators<F>),
-    /// The result of compiling a schema which is "array valued", e.g the "dependencies" keyword of
-    /// draft 7 which can take values which are an array of other property names
-    Array {
-        validators: Vec<ArrayValidatorEntry<F>>,
-    },
 }
 
 #[cfg(all(target_arch = "x86_64", target_pointer_width = "64"))]
-const _: () = assert!(std::mem::size_of::<NodeValidators<SerdeJson>>() == 72);
+const _: () = assert!(std::mem::size_of::<NodeValidators<SerdeJson>>() == 64);
 
 impl<F: Json> NodeValidators<F> {
     #[allow(clippy::inline_always)]
@@ -167,9 +173,6 @@ impl<F: Json> NodeValidators<F> {
                     true
                 }
             },
-            NodeValidators::Array { validators } => validators
-                .iter()
-                .all(|entry| entry.validator.is_valid(instance, ctx)),
             NodeValidators::Boolean { validator: Some(_) } => false,
             NodeValidators::Boolean { validator: None } => true,
         }
@@ -181,7 +184,6 @@ impl<F: Json> fmt::Debug for NodeValidators<F> {
         match self {
             Self::Boolean { .. } => f.debug_struct("Boolean").finish(),
             Self::Keyword(_) => f.debug_tuple("Keyword").finish(),
-            Self::Array { .. } => f.debug_struct("Array").finish(),
         }
     }
 }
@@ -193,13 +195,28 @@ struct KeywordValidators<F: Json> {
     /// Per-validator data only error and evaluation paths read, kept apart so `is_valid` walks
     /// densely packed validators.
     metadata: Vec<KeywordMetadata>,
-    absorbed: Option<AbsorbedUnits>,
+    unlisted: Option<Box<UnlistedKeywords<F>>>,
+}
+
+/// Keywords without an entry in `validators`, which `evaluate` reports with their own units.
+struct UnlistedKeywords<F: Json> {
+    array_shape_units: Option<ArrayShapeUnits>,
+    /// In priority order.
+    evaluate_only: Vec<EvaluateOnlyKeyword<F>>,
+}
+
+/// A keyword that accepts every instance, so only `evaluate` runs it.
+struct EvaluateOnlyKeyword<F: Json> {
+    /// How many of the node's validators run before it.
+    position: usize,
+    entry: KeywordValidator<F>,
+    metadata: KeywordMetadata,
 }
 
 /// Keywords a fused validator checks on its own. `evaluate` reports them as their own units, so
 /// the output lists the same units as without the fusion.
-struct AbsorbedUnits {
-    keywords: Arc<AbsorbedKeywords>,
+struct ArrayShapeUnits {
+    keywords: Arc<ArrayShapeKeywords>,
     /// How many of the node's validators run before `minItems` and `maxItems`; `type` runs first.
     counts_at: usize,
 }
@@ -268,6 +285,15 @@ impl<F: Json> EntryParts<'_, F> {
 }
 
 impl KeywordMetadata {
+    fn new(keyword: Keyword) -> Self {
+        KeywordMetadata {
+            keyword,
+            location: OnceLock::new(),
+            absolute_location: OnceLock::new(),
+            schema_location: OnceLock::new(),
+        }
+    }
+
     fn location(&self, node: &Location) -> &Location {
         self.location.get_or_init(|| node.join(&self.keyword))
     }
@@ -302,20 +328,42 @@ impl KeywordMetadata {
     }
 }
 
-struct ArrayValidatorEntry<F: Json> {
-    validator: BoxedValidator<F>,
-    location: Location,
-    absolute_location: OnceLock<Arc<Uri<String>>>,
-    schema_location: OnceLock<SchemaLocation>,
-}
-
-impl<F: Json> ArrayValidatorEntry<F> {
-    #[inline]
-    fn absolute_location(
-        &self,
-        base: Option<&DeferredAbsoluteLocation>,
-    ) -> Option<&Arc<Uri<String>>> {
-        absolute_location(base, &self.absolute_location, &self.location)
+impl<F: Json> UnlistedKeywords<F> {
+    /// Places the keywords among the sorted `validators`; `None` without any.
+    fn new(
+        array_shape_keywords: Option<Arc<ArrayShapeKeywords>>,
+        mut evaluate_only: Vec<(Keyword, BoxedValidator<F>)>,
+        validators: &[(Keyword, BoxedValidator<F>)],
+    ) -> Option<Box<Self>> {
+        if array_shape_keywords.is_none() && evaluate_only.is_empty() {
+            return None;
+        }
+        let position = |keyword: &Keyword| {
+            let priority = crate::keywords::keyword_priority(keyword);
+            validators.partition_point(|(keyword, _)| {
+                crate::keywords::keyword_priority(keyword) < priority
+            })
+        };
+        evaluate_only.sort_by_key(|(keyword, _)| crate::keywords::keyword_priority(keyword));
+        Some(Box::new(UnlistedKeywords {
+            array_shape_units: array_shape_keywords.map(|keywords| ArrayShapeUnits {
+                keywords,
+                // Nothing sorts between `minItems` and `maxItems`, and nothing before `type`.
+                counts_at: position(&BuiltinKeyword::MinItems.into()),
+            }),
+            evaluate_only: evaluate_only
+                .into_iter()
+                .map(|(keyword, validator)| EvaluateOnlyKeyword {
+                    position: position(&keyword),
+                    entry: KeywordValidator {
+                        validator,
+                        is_leaf: false,
+                        reports_units: false,
+                    },
+                    metadata: KeywordMetadata::new(keyword),
+                })
+                .collect(),
+        }))
     }
 }
 
@@ -376,10 +424,9 @@ impl<F: Json> WeakTarget<F> {
     }
 }
 
-/// `is_valid` of a memoized target, through the results kept for the run. A memoized target
-/// neither sits on nor leads to a cycle that stays on one instance, so where no value contains
-/// itself, no cycle guard cuts its walk short, and its results do not depend on where it is
-/// entered from.
+/// `is_valid` of a memoized target, through the results kept for the run. A memoized target is on
+/// no cycle that stays on one instance, so where no value contains itself, its results do not
+/// depend on where it is entered from.
 #[inline(never)]
 fn memoized_is_valid<F: Json>(
     node: &SchemaNode<F>,
@@ -413,9 +460,11 @@ fn memoized_validate<'i, F: Json>(
     let result = match scope.key.filter(|_| F::ACYCLIC) {
         Some(key) if ctx.reports_nothing(node_id, key) => Ok(()),
         Some(key) => {
-            let visit = ctx.start_errors_visit();
+            let visits = ctx.count_ref_visit();
             let result = node.validate(instance, location, tracker, ctx);
-            ctx.finish_errors_visit(visit, node_id, key, result.is_ok());
+            if result.is_ok() {
+                ctx.record_nothing_reported(node_id, key, visits);
+            }
             result
         }
         None => node.validate(instance, location, tracker, ctx),
@@ -438,14 +487,213 @@ fn memoized_collect_errors<'i, F: Json>(
     match scope.key.filter(|_| F::ACYCLIC) {
         Some(key) if ctx.reports_nothing(node_id, key) => {}
         Some(key) => {
-            let visit = ctx.start_errors_visit();
+            let visits = ctx.count_ref_visit();
             let reported = errors.len();
             node.collect_errors(instance, location, tracker, ctx, errors);
-            ctx.finish_errors_visit(visit, node_id, key, errors.len() == reported);
+            if errors.len() == reported {
+                ctx.record_nothing_reported(node_id, key, visits);
+            }
         }
         None => node.collect_errors(instance, location, tracker, ctx, errors),
     }
     ctx.end_memo_scope(scope);
+}
+
+impl<F: Json> SchemaNodeInner<F> {
+    #[inline]
+    fn kept_results(&self) -> KeptResults {
+        match self.kept_results.load(Ordering::Relaxed) {
+            kept if kept == KeptResults::None as u8 => KeptResults::None,
+            kept if kept == KeptResults::ForRun as u8 => KeptResults::ForRun,
+            kept if kept == KeptResults::PositiveCycle as u8 => KeptResults::PositiveCycle,
+            kept if kept == KeptResults::InvertingCycle as u8 => KeptResults::InvertingCycle,
+            _ => KeptResults::EvaluatingCycle,
+        }
+    }
+
+    #[inline]
+    fn is_on_cycle(&self) -> bool {
+        self.kept_results.load(Ordering::Relaxed) >= KeptResults::PositiveCycle as u8
+    }
+
+    fn address(&self) -> usize {
+        std::ptr::from_ref(self) as usize
+    }
+
+    /// The key of the target's results where the cycle guard holds nothing for the instance but
+    /// the target's own entry, if it is `guarded`. On an inverting cycle that entry makes a
+    /// difference. Addresses are aligned, so no other target has the key.
+    fn unentered_key(&self, guarded: bool) -> usize {
+        if guarded || self.kept_results() == KeptResults::PositiveCycle {
+            self.address() | 1
+        } else {
+            self.address() | 2
+        }
+    }
+
+    /// `is_valid` of a target on a cycle that stays on one instance. `guarded` tells whether its
+    /// guard entry is on top.
+    #[inline]
+    fn is_valid_on_cycle(
+        &self,
+        guarded: bool,
+        instance: &F::Node<'_>,
+        ctx: &mut ValidationContext,
+    ) -> bool {
+        if ctx.is_short_revisit(instance.identity()) {
+            return self.validators.is_valid(instance, ctx);
+        }
+        self.is_valid_through_walk(guarded, instance, ctx)
+    }
+
+    #[inline(never)]
+    fn is_valid_through_walk(
+        &self,
+        guarded: bool,
+        instance: &F::Node<'_>,
+        ctx: &mut ValidationContext,
+    ) -> bool {
+        let Some(identity) = instance.identity() else {
+            return self.validators.is_valid(instance, ctx);
+        };
+        let Some(interrupted) = ctx.start_cycle_walk(identity) else {
+            ctx.count_ref_visit();
+            ctx.revisit_cycle();
+            return self.kept_is_valid(guarded, instance, ctx);
+        };
+        let visit = ctx.start_ref_visit();
+        let container = instance.container_identity();
+        let key = container
+            .filter(|_| !ctx.is_marking(identity))
+            .map(MemoKey::Container);
+        let node_id = self.unentered_key(guarded);
+        let (result, computed) = if let Some(cached) = ctx.get_cached_result(node_id, key) {
+            (cached, false)
+        } else {
+            (self.validators.is_valid(instance, ctx), true)
+        };
+        ctx.end_cycle_walk::<F>(interrupted, container);
+        ctx.cache_result(node_id, key.filter(|_| computed), result, visit);
+        result
+    }
+
+    /// `is_valid` through the results the instance's walk keeps.
+    fn kept_is_valid(
+        &self,
+        guarded: bool,
+        instance: &F::Node<'_>,
+        ctx: &mut ValidationContext,
+    ) -> bool {
+        let inverting = self.kept_results() != KeptResults::PositiveCycle;
+        match ctx.kept_cycle_result(self.address(), guarded, inverting) {
+            Ok(result) => result,
+            Err(target) => {
+                let result = self.validators.is_valid(instance, ctx);
+                ctx.keep_cycle_result(&target, result);
+                result
+            }
+        }
+    }
+
+    /// Runs `report` unless the results the instance's walk keeps tell that it reports nothing.
+    fn report_through_walk<T: Default>(
+        &self,
+        guarded: bool,
+        instance: &F::Node<'_>,
+        ctx: &mut ValidationContext,
+        report: impl FnOnce(&mut ValidationContext) -> (T, bool),
+    ) -> (T, bool) {
+        if self.kept_results() != KeptResults::EvaluatingCycle {
+            if self.kept_is_valid(guarded, instance, ctx) {
+                return (T::default(), true);
+            }
+            return report(ctx);
+        }
+        match ctx.kept_cycle_report(self.address(), guarded) {
+            Ok(()) => (T::default(), true),
+            Err(target) => {
+                let (result, nothing) = report(ctx);
+                ctx.keep_cycle_result(&target, nothing);
+                (result, nothing)
+            }
+        }
+    }
+
+    /// Runs `report`, the errors path of a target on a cycle that stays on one instance, unless
+    /// it is known to report nothing. `report` tells whether it reported nothing.
+    fn report_on_cycle<T: Default>(
+        &self,
+        guarded: bool,
+        instance: &F::Node<'_>,
+        ctx: &mut ValidationContext,
+        report: impl FnOnce(&mut ValidationContext) -> (T, bool),
+    ) -> T {
+        let Some(identity) = instance.identity() else {
+            return report(ctx).0;
+        };
+        let visits = ctx.count_ref_visit();
+        let Some(interrupted) = ctx.start_cycle_walk(identity) else {
+            ctx.revisit_cycle();
+            return self.report_through_walk(guarded, instance, ctx, report).0;
+        };
+        let container = instance.container_identity();
+        let key = container
+            .filter(|_| !ctx.is_marking(identity))
+            .map(MemoKey::Container);
+        let node_id = self.unentered_key(guarded);
+        let result = if key.is_some_and(|key| ctx.reports_nothing(node_id, key)) {
+            T::default()
+        } else {
+            let (result, nothing) = report(ctx);
+            if let Some(key) = key.filter(|_| nothing) {
+                ctx.record_nothing_reported(node_id, key, visits);
+            }
+            result
+        };
+        ctx.end_cycle_walk::<F>(interrupted, container);
+        result
+    }
+}
+
+#[inline(never)]
+fn validate_on_cycle<'i, F: Json>(
+    node: &SchemaNode<F>,
+    guarded: bool,
+    instance: &F::Node<'i>,
+    location: &LazyLocation,
+    tracker: Option<&RefTracker>,
+    ctx: &mut ValidationContext,
+) -> Result<(), ValidationError<'i>> {
+    if ctx.is_short_revisit(instance.identity()) {
+        return node.validate(instance, location, tracker, ctx);
+    }
+    node.inner
+        .report_on_cycle(guarded, instance, ctx, |ctx| {
+            let error = node.validate(instance, location, tracker, ctx).err();
+            let nothing = error.is_none();
+            (error, nothing)
+        })
+        .map_or(Ok(()), Err)
+}
+
+#[inline(never)]
+fn collect_errors_on_cycle<'i, F: Json>(
+    node: &SchemaNode<F>,
+    guarded: bool,
+    instance: &F::Node<'i>,
+    location: &LazyLocation,
+    tracker: Option<&RefTracker>,
+    ctx: &mut ValidationContext,
+    errors: &mut Vec<ValidationError<'i>>,
+) {
+    if ctx.is_short_revisit(instance.identity()) {
+        return node.collect_errors(instance, location, tracker, ctx, errors);
+    }
+    node.inner.report_on_cycle(guarded, instance, ctx, |ctx| {
+        let reported = errors.len();
+        node.collect_errors(instance, location, tracker, ctx, errors);
+        ((), errors.len() == reported)
+    });
 }
 
 /// What a `$ref` validates through: its target node, or a node pointing at it.
@@ -474,10 +722,11 @@ impl<F: Json> ReferenceTarget<F> for SchemaNode<F> {
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn is_valid_by_reference(&self, instance: &F::Node<'_>, ctx: &mut ValidationContext) -> bool {
-        if self.is_memoized() {
-            return memoized_is_valid(self, instance, ctx);
+        match self.inner.kept_results() {
+            KeptResults::None => self.is_valid(instance, ctx),
+            KeptResults::ForRun => memoized_is_valid(self, instance, ctx),
+            _ => self.inner.is_valid_on_cycle(false, instance, ctx),
         }
-        self.is_valid(instance, ctx)
     }
 
     #[allow(clippy::inline_always)]
@@ -489,10 +738,11 @@ impl<F: Json> ReferenceTarget<F> for SchemaNode<F> {
         tracker: Option<&RefTracker>,
         ctx: &mut ValidationContext,
     ) -> Result<(), ValidationError<'i>> {
-        if self.is_memoized() {
-            return memoized_validate(self, instance, location, tracker, ctx);
+        match self.inner.kept_results() {
+            KeptResults::None => self.validate(instance, location, tracker, ctx),
+            KeptResults::ForRun => memoized_validate(self, instance, location, tracker, ctx),
+            _ => validate_on_cycle(self, false, instance, location, tracker, ctx),
         }
-        self.validate(instance, location, tracker, ctx)
     }
 
     #[allow(clippy::inline_always)]
@@ -505,10 +755,15 @@ impl<F: Json> ReferenceTarget<F> for SchemaNode<F> {
         ctx: &mut ValidationContext,
         errors: &mut Vec<ValidationError<'i>>,
     ) {
-        if self.is_memoized() {
-            return memoized_collect_errors(self, instance, location, tracker, ctx, errors);
+        match self.inner.kept_results() {
+            KeptResults::None => self.collect_errors(instance, location, tracker, ctx, errors),
+            KeptResults::ForRun => {
+                memoized_collect_errors(self, instance, location, tracker, ctx, errors);
+            }
+            _ => {
+                collect_errors_on_cycle(self, false, instance, location, tracker, ctx, errors);
+            }
         }
-        self.collect_errors(instance, location, tracker, ctx, errors);
     }
 }
 
@@ -566,18 +821,24 @@ impl<F: Json> Validate<F> for PendingSchemaNode<F> {
         // The cycle guard comes first: while this node sits on the stack the cycle answer is the
         // one the other modes reach, and a cached value would override it here alone.
         if ctx.enter::<F>(node_id, identity) {
+            ctx.record_cut(node_id, identity);
             return true; // Cycle detected
+        }
+        // Only the validators run; the location and absolute path stay unshared.
+        let inner = target
+            .inner
+            .upgrade()
+            .expect("pending schema target dropped");
+        if inner.is_on_cycle() {
+            let result = inner.is_valid_on_cycle(true, instance, ctx);
+            ctx.exit::<F>(node_id, identity);
+            return result;
         }
         let scope = MemoScope::container::<F>(instance);
         let result = if let Some(cached) = ctx.get_cached_result(node_id, scope.key) {
             cached
         } else {
             let visit = ctx.start_ref_visit();
-            // Only the validators run; the location and absolute path stay unshared.
-            let inner = target
-                .inner
-                .upgrade()
-                .expect("pending schema target dropped");
             let computed = inner.validators.is_valid(instance, ctx);
             ctx.cache_result(node_id, scope.key, computed, visit);
             computed
@@ -603,7 +864,14 @@ impl<F: Json> Validate<F> for PendingSchemaNode<F> {
         let node_id = target.node_id();
         let identity = instance.identity();
         if ctx.enter::<F>(node_id, identity) {
+            ctx.record_cut(node_id, identity);
             return Ok(());
+        }
+        let node = target.materialize();
+        if node.inner.is_on_cycle() {
+            let result = validate_on_cycle(&node, true, instance, location, tracker, ctx);
+            ctx.exit::<F>(node_id, identity);
+            return result;
         }
         let scope = MemoScope::container::<F>(instance);
         let result = match scope.key.filter(|_| F::ACYCLIC) {
@@ -611,17 +879,15 @@ impl<F: Json> Validate<F> for PendingSchemaNode<F> {
                 if ctx.reports_nothing(node_id, key) {
                     Ok(())
                 } else {
-                    let visit = ctx.start_errors_visit();
-                    let result = target
-                        .materialize()
-                        .validate(instance, location, tracker, ctx);
-                    ctx.finish_errors_visit(visit, node_id, key, result.is_ok());
+                    let visits = ctx.count_ref_visit();
+                    let result = node.validate(instance, location, tracker, ctx);
+                    if result.is_ok() {
+                        ctx.record_nothing_reported(node_id, key, visits);
+                    }
                     result
                 }
             }
-            None => target
-                .materialize()
-                .validate(instance, location, tracker, ctx),
+            None => node.validate(instance, location, tracker, ctx),
         };
         ctx.end_memo_scope(scope);
         ctx.exit::<F>(node_id, identity);
@@ -645,23 +911,28 @@ impl<F: Json> Validate<F> for PendingSchemaNode<F> {
         let node_id = target.node_id();
         let identity = instance.identity();
         if ctx.enter::<F>(node_id, identity) {
+            ctx.record_cut(node_id, identity);
+            return;
+        }
+        let node = target.materialize();
+        if node.inner.is_on_cycle() {
+            collect_errors_on_cycle(&node, true, instance, location, tracker, ctx, errors);
+            ctx.exit::<F>(node_id, identity);
             return;
         }
         let scope = MemoScope::container::<F>(instance);
         match scope.key.filter(|_| F::ACYCLIC) {
             Some(key) => {
                 if !ctx.reports_nothing(node_id, key) {
-                    let visit = ctx.start_errors_visit();
+                    let visits = ctx.count_ref_visit();
                     let reported = errors.len();
-                    target
-                        .materialize()
-                        .collect_errors(instance, location, tracker, ctx, errors);
-                    ctx.finish_errors_visit(visit, node_id, key, errors.len() == reported);
+                    node.collect_errors(instance, location, tracker, ctx, errors);
+                    if errors.len() == reported {
+                        ctx.record_nothing_reported(node_id, key, visits);
+                    }
                 }
             }
-            None => target
-                .materialize()
-                .collect_errors(instance, location, tracker, ctx, errors),
+            None => node.collect_errors(instance, location, tracker, ctx, errors),
         }
         ctx.end_memo_scope(scope);
         ctx.exit::<F>(node_id, identity);
@@ -691,13 +962,16 @@ impl<F: Json> Validate<F> for PendingSchemaNode<F> {
         if ctx.enter::<F>(target.node_id(), identity) {
             return EvaluationResult::valid_empty();
         }
-        let result = target.materialize().evaluate_with_location(
-            instance,
-            location,
-            instance_location,
-            tracker,
-            ctx,
-        );
+        let node = target.materialize();
+        // `is_valid` in it depends on the entry this target now has
+        let interrupted = identity
+            .filter(|_| node.inner.is_on_cycle())
+            .and_then(|identity| ctx.start_cycle_walk(identity));
+        let result =
+            node.evaluate_with_location(instance, location, instance_location, tracker, ctx);
+        if let Some(interrupted) = interrupted {
+            ctx.end_cycle_walk::<F>(interrupted, instance.container_identity());
+        }
         ctx.exit::<F>(target.node_id(), identity);
         result
     }
@@ -710,14 +984,9 @@ impl<F: Json> SchemaNode<F> {
         Arc::as_ptr(&self.inner) as usize
     }
 
-    #[inline]
-    fn is_memoized(&self) -> bool {
-        self.inner.memoized.load(Ordering::Relaxed)
-    }
-
-    /// Keep this `$ref` target's results for each validation run.
-    pub(crate) fn memoize(&self) {
-        self.inner.memoized.store(true, Ordering::Relaxed);
+    /// Keep this `$ref` target's results in each validation run as `kept` says.
+    pub(crate) fn keep_results(&self, kept: KeptResults) {
+        self.inner.kept_results.store(kept as u8, Ordering::Relaxed);
     }
 
     /// The validator of `keyword` in this node.
@@ -769,17 +1038,19 @@ impl<F: Json> SchemaNode<F> {
                 validators: NodeValidators::Boolean { validator },
                 absolute_base: ctx.deferred_absolute_location(),
                 schema_location: OnceLock::new(),
-                memoized: AtomicBool::new(false),
+                kept_results: AtomicU8::new(KeptResults::None as u8),
             }),
             location: ctx.location().clone(),
         }
     }
 
-    /// `absorbed` holds the keywords a fused validator in `validators` checks on its own.
+    /// `array_shape_keywords` holds the keywords a fused validator in `validators` checks on its
+    /// own, and `evaluate_only` those that accept every instance.
     pub(crate) fn from_keywords<V>(
         ctx: &Context<'_, F>,
         mut validators: V,
-        absorbed: Option<Arc<AbsorbedKeywords>>,
+        array_shape_keywords: Option<Arc<ArrayShapeKeywords>>,
+        evaluate_only: Vec<(Keyword, BoxedValidator<F>)>,
         unmatched_keywords: Option<Annotations>,
     ) -> SchemaNode<F>
     where
@@ -791,16 +1062,7 @@ impl<F: Json> SchemaNode<F> {
         // This enables "fail fast" by running cheap validators (type, const)
         // before expensive ones (allOf, $ref).
         sorted.sort_by_key(|(keyword, _)| crate::keywords::keyword_priority(keyword));
-        let absorbed = absorbed.map(|keywords| {
-            // Nothing sorts between `minItems` and `maxItems`, and nothing before `type`.
-            let priority = crate::keywords::keyword_priority(&BuiltinKeyword::MinItems.into());
-            AbsorbedUnits {
-                keywords,
-                counts_at: sorted.partition_point(|(keyword, _)| {
-                    crate::keywords::keyword_priority(keyword) < priority
-                }),
-            }
-        });
+        let unlisted = UnlistedKeywords::new(array_shape_keywords, evaluate_only, sorted);
         let count = sorted.len();
 
         let mut metadata = Vec::with_capacity(count);
@@ -811,8 +1073,7 @@ impl<F: Json> SchemaNode<F> {
                     keyword,
                     crate::keywords::Keyword::Builtin(crate::keywords::BuiltinKeyword::Required)
                 ) || validator.is_valid_alone());
-            // Only `minLength`, `properties`, `additionalProperties` and `if` check sibling
-            // keywords; asking every validator costs a call each.
+            // Only these keywords check sibling keywords; asking every validator costs a call each.
             let reports_units = matches!(
                 keyword,
                 crate::keywords::Keyword::Builtin(
@@ -820,14 +1081,10 @@ impl<F: Json> SchemaNode<F> {
                         | crate::keywords::BuiltinKeyword::Properties
                         | crate::keywords::BuiltinKeyword::AdditionalProperties
                         | crate::keywords::BuiltinKeyword::If
+                        | crate::keywords::BuiltinKeyword::ContentMediaType
                 )
             ) && validator.reports_units();
-            metadata.push(KeywordMetadata {
-                keyword,
-                location: OnceLock::new(),
-                absolute_location: OnceLock::new(),
-                schema_location: OnceLock::new(),
-            });
+            metadata.push(KeywordMetadata::new(keyword));
             KeywordValidator {
                 validator,
                 is_leaf,
@@ -853,36 +1110,11 @@ impl<F: Json> SchemaNode<F> {
                     unmatched_keywords,
                     validators,
                     metadata,
-                    absorbed,
+                    unlisted,
                 }),
                 absolute_base: ctx.deferred_absolute_location(),
                 schema_location: OnceLock::new(),
-                memoized: AtomicBool::new(false),
-            }),
-            location: ctx.location().clone(),
-        }
-    }
-
-    pub(crate) fn from_array(
-        ctx: &Context<'_, F>,
-        validators: Vec<BoxedValidator<F>>,
-    ) -> SchemaNode<F> {
-        let validators = validators
-            .into_iter()
-            .map(|validator| ArrayValidatorEntry {
-                validator,
-                location: ctx.location().clone(),
-                absolute_location: OnceLock::new(),
-                schema_location: OnceLock::new(),
-            })
-            .collect();
-        SchemaNode {
-            inner: Arc::new(SchemaNodeInner {
-                accepted_types: None,
-                validators: NodeValidators::Array { validators },
-                absolute_base: ctx.deferred_absolute_location(),
-                schema_location: OnceLock::new(),
-                memoized: AtomicBool::new(false),
+                kept_results: AtomicU8::new(KeptResults::None as u8),
             }),
             location: ctx.location().clone(),
         }
@@ -899,9 +1131,6 @@ impl<F: Json> SchemaNode<F> {
             }
             NodeValidators::Keyword(kvals) => {
                 NodeValidatorsIter::KeywordValidators(kvals.validators.as_slice().iter())
-            }
-            NodeValidators::Array { validators } => {
-                NodeValidatorsIter::ArrayValidators(validators.iter())
             }
         }
     }
@@ -1008,59 +1237,87 @@ impl<F: Json> SchemaNode<F> {
         Self::keyword_result(children, invalid, annotations)
     }
 
-    /// Evaluates the node's keywords, reporting `absorbed` beside them in priority order.
+    /// Evaluates the node's keywords, reporting `unlisted` beside them in priority order.
     ///
     /// Kept out of line so the common path in `evaluate_at` compiles as without it.
     #[allow(clippy::too_many_arguments)]
     #[inline(never)]
-    fn evaluate_with_absorbed(
+    fn evaluate_with_unlisted(
+        &self,
         instance: &F::Node<'_>,
         location: &LazyLocation,
         instance_loc: InstancePosition,
         tracker: Option<&RefTracker>,
-        validators: &[KeywordValidator<F>],
-        metadata: &[KeywordMetadata],
-        node_location: &Location,
-        absolute_base: Option<&DeferredAbsoluteLocation>,
-        absorbed: &AbsorbedUnits,
-        annotations: Option<Annotations>,
+        keywords: &KeywordValidators<F>,
+        unlisted: &UnlistedKeywords<F>,
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
-        let count = instance.as_array().map(|array| array.len() as u64);
-        let keywords = &*absorbed.keywords;
+        let absolute_base = self.inner.absolute_base.as_ref();
+        let validators = keywords.validators.as_slice();
+        let parts = |range: Range<usize>| {
+            keywords.metadata[range.clone()]
+                .iter()
+                .zip(&validators[range])
+                .map(|(m, v)| m.parts(&self.location, v, absolute_base))
+        };
         let mut children = ChildList::default();
-        let node =
-            keywords.evaluate_type::<F>(instance, count.is_some(), instance_loc, tracker, ctx);
-        children.push(ctx.arena(), node);
-        let (before, after) = validators.split_at(absorbed.counts_at);
-        let (metadata_before, metadata_after) = metadata.split_at(absorbed.counts_at);
+        let mut start = 0;
+        if let Some(array_shape_units) = &unlisted.array_shape_units {
+            let count = instance.as_array().map(|array| array.len() as u64);
+            let node = array_shape_units.keywords.evaluate_type::<F>(
+                instance,
+                count.is_some(),
+                instance_loc,
+                tracker,
+                ctx,
+            );
+            children.push(ctx.arena(), node);
+            Self::push_subschemas(
+                instance,
+                location,
+                instance_loc,
+                tracker,
+                parts(0..array_shape_units.counts_at),
+                &mut children,
+                ctx,
+            );
+            array_shape_units.keywords.evaluate_counts::<F>(
+                instance,
+                count,
+                instance_loc,
+                tracker,
+                ctx,
+                &mut children,
+            );
+            start = array_shape_units.counts_at;
+        }
+        // Each sorts after `maxItems`
+        for keyword in &unlisted.evaluate_only {
+            let unit = keyword
+                .metadata
+                .parts(&self.location, &keyword.entry, absolute_base);
+            Self::push_subschemas(
+                instance,
+                location,
+                instance_loc,
+                tracker,
+                parts(start..keyword.position).chain(iter::once(unit)),
+                &mut children,
+                ctx,
+            );
+            start = keyword.position;
+        }
         Self::push_subschemas(
             instance,
             location,
             instance_loc,
             tracker,
-            metadata_before
-                .iter()
-                .zip(before)
-                .map(|(m, v)| m.parts(node_location, v, absolute_base)),
-            &mut children,
-            ctx,
-        );
-        keywords.evaluate_counts::<F>(instance, count, instance_loc, tracker, ctx, &mut children);
-        Self::push_subschemas(
-            instance,
-            location,
-            instance_loc,
-            tracker,
-            metadata_after
-                .iter()
-                .zip(after)
-                .map(|(m, v)| m.parts(node_location, v, absolute_base)),
+            parts(start..validators.len()),
             &mut children,
             ctx,
         );
         let invalid = !children.all_valid();
-        Self::keyword_result(children, invalid, annotations)
+        Self::keyword_result(children, invalid, keywords.unmatched_keywords.clone())
     }
 
     fn keyword_result(
@@ -1168,6 +1425,11 @@ impl<F: Json> SchemaNode<F> {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
 
+    /// The `schemaLocation` an evaluation reports for this subschema.
+    pub(crate) fn formatted_location(&self) -> Arc<str> {
+        Arc::clone(&self.schema_location().formatted)
+    }
+
     #[inline]
     fn schema_location(&self) -> &SchemaLocation {
         self.inner.schema_location.get_or_init(|| {
@@ -1222,7 +1484,7 @@ impl<F: Json> SchemaNode<F> {
 
     #[cold]
     #[inline(never)]
-    fn false_schema_error<'i>(
+    pub(crate) fn false_schema_error<'i>(
         &self,
         instance: &F::Node<'i>,
         location: &LazyLocation,
@@ -1326,20 +1588,6 @@ impl<F: Json> Validate<F> for SchemaNode<F> {
                         })?;
                 }
             }
-            NodeValidators::Array { validators } => {
-                for entry in validators {
-                    entry
-                        .validator
-                        .validate(instance, location, tracker, ctx)
-                        .map_err(|e| {
-                            e.with_absolute_keyword_location(
-                                entry
-                                    .absolute_location(self.inner.absolute_base.as_ref())
-                                    .cloned(),
-                            )
-                        })?;
-                }
-            }
             NodeValidators::Boolean { validator: Some(_) } => {
                 return Err(self.false_schema_error(instance, location, tracker));
             }
@@ -1389,17 +1637,6 @@ impl<F: Json> Validate<F> for SchemaNode<F> {
             NodeValidators::Boolean {
                 validator: None, ..
             } => {}
-            NodeValidators::Array { validators } => {
-                for entry in validators {
-                    let start = errors.len();
-                    entry
-                        .validator
-                        .collect_errors(instance, location, tracker, ctx, errors);
-                    stamp_absolute_location(&mut errors[start..], || {
-                        entry.absolute_location(self.inner.absolute_base.as_ref())
-                    });
-                }
-            }
         }
     }
 
@@ -1426,23 +1663,7 @@ impl<F: Json> SchemaNode<F> {
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
         match &self.inner.validators {
-            NodeValidators::Array { ref validators } => Self::evaluate_subschemas(
-                instance,
-                location,
-                instance_loc,
-                tracker,
-                validators.iter().map(|entry| EntryParts {
-                    location: &entry.location,
-                    absolute_base: self.inner.absolute_base.as_ref(),
-                    absolute_location: &entry.absolute_location,
-                    schema_location: &entry.schema_location,
-                    validator: &entry.validator,
-                    reports_units: false,
-                }),
-                None,
-                ctx,
-            ),
-            NodeValidators::Boolean { ref validator } => {
+            NodeValidators::Boolean { validator } => {
                 if let Some(validator) = validator {
                     validator.evaluate(instance, location, tracker, ctx)
                 } else {
@@ -1452,44 +1673,32 @@ impl<F: Json> SchemaNode<F> {
                     }
                 }
             }
-            NodeValidators::Keyword(ref kvals) => {
-                let KeywordValidators {
-                    ref unmatched_keywords,
-                    ref validators,
-                    ref metadata,
-                    ref absorbed,
-                } = *kvals;
-                let validators = validators.as_slice();
-                let absolute_base = self.inner.absolute_base.as_ref();
-                let annotations: Option<Annotations> = unmatched_keywords.clone();
-                if let Some(absorbed) = absorbed {
-                    Self::evaluate_with_absorbed(
+            NodeValidators::Keyword(kvals) => {
+                if let Some(unlisted) = &kvals.unlisted {
+                    return self.evaluate_with_unlisted(
                         instance,
                         location,
                         instance_loc,
                         tracker,
-                        validators,
-                        metadata,
-                        &self.location,
-                        absolute_base,
-                        absorbed,
-                        annotations,
+                        kvals,
+                        unlisted,
                         ctx,
-                    )
-                } else {
-                    Self::evaluate_subschemas(
-                        instance,
-                        location,
-                        instance_loc,
-                        tracker,
-                        metadata
-                            .iter()
-                            .zip(validators)
-                            .map(|(m, v)| m.parts(&self.location, v, absolute_base)),
-                        annotations,
-                        ctx,
-                    )
+                    );
                 }
+                let absolute_base = self.inner.absolute_base.as_ref();
+                Self::evaluate_subschemas(
+                    instance,
+                    location,
+                    instance_loc,
+                    tracker,
+                    kvals
+                        .metadata
+                        .iter()
+                        .zip(kvals.validators.as_slice())
+                        .map(|(m, v)| m.parts(&self.location, v, absolute_base)),
+                    kvals.unmatched_keywords.clone(),
+                    ctx,
+                )
             }
         }
     }
@@ -1499,7 +1708,6 @@ enum NodeValidatorsIter<'a, F: Json> {
     NoValidator,
     BooleanValidators(std::iter::Once<&'a BoxedValidator<F>>),
     KeywordValidators(std::slice::Iter<'a, KeywordValidator<F>>),
-    ArrayValidators(std::slice::Iter<'a, ArrayValidatorEntry<F>>),
 }
 
 impl<'a, F: Json> Iterator for NodeValidatorsIter<'a, F> {
@@ -1510,7 +1718,6 @@ impl<'a, F: Json> Iterator for NodeValidatorsIter<'a, F> {
             Self::NoValidator => None,
             Self::BooleanValidators(i) => i.next(),
             Self::KeywordValidators(v) => v.next().map(|entry| &entry.validator),
-            Self::ArrayValidators(v) => v.next().map(|entry| &entry.validator),
         }
     }
 
@@ -1523,7 +1730,6 @@ impl<'a, F: Json> Iterator for NodeValidatorsIter<'a, F> {
             Self::NoValidator => true,
             Self::BooleanValidators(i) => i.all(f),
             Self::KeywordValidators(v) => v.all(|entry| f(&entry.validator)),
-            Self::ArrayValidators(v) => v.all(|entry| f(&entry.validator)),
         }
     }
 }
@@ -1534,7 +1740,6 @@ impl<F: Json> ExactSizeIterator for NodeValidatorsIter<'_, F> {
             Self::NoValidator => 0,
             Self::BooleanValidators(..) => 1,
             Self::KeywordValidators(v) => v.len(),
-            Self::ArrayValidators(v) => v.len(),
         }
     }
 }

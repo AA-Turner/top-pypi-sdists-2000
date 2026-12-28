@@ -45,10 +45,12 @@ pub(crate) use verdict::{NumberForm, UncheckableKeyword, Verdict};
 
 /// A format name kept inline for the built-in set and shared only when the draft does not recognize
 /// it. Canonicalization preserves the latter because it cannot decide its assertion semantics.
+/// `Custom` names a check of the caller's own, which reads the name alike in every draft.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum StringFormat {
     Builtin(BuiltinFormat),
     Unknown(Arc<str>),
+    Custom(Arc<str>),
 }
 
 impl StringFormat {
@@ -61,7 +63,7 @@ impl StringFormat {
     pub(crate) fn as_str(&self) -> &str {
         match self {
             Self::Builtin(format) => format.as_str(),
-            Self::Unknown(name) => name,
+            Self::Unknown(name) | Self::Custom(name) => name,
         }
     }
 
@@ -69,7 +71,7 @@ impl StringFormat {
     pub(crate) fn length_window(&self) -> Option<(u64, u64)> {
         match self {
             Self::Builtin(format) => format.length_window(),
-            Self::Unknown(_) => None,
+            Self::Unknown(_) | Self::Custom(_) => None,
         }
     }
 
@@ -78,7 +80,7 @@ impl StringFormat {
     pub(crate) fn example(&self) -> Option<&'static str> {
         match self {
             Self::Builtin(format) => Some(format.example()),
-            Self::Unknown(_) => None,
+            Self::Unknown(_) | Self::Custom(_) => None,
         }
     }
 
@@ -86,7 +88,7 @@ impl StringFormat {
     pub(crate) fn is_valid(&self, text: &str) -> Option<bool> {
         match self {
             Self::Builtin(format) => Some(format.is_valid(text)),
-            Self::Unknown(_) => None,
+            Self::Unknown(_) | Self::Custom(_) => None,
         }
     }
 
@@ -106,9 +108,17 @@ impl PartialOrd for StringFormat {
     }
 }
 
+// Two drafts may check one name differently, or only one of them check it.
 impl Ord for StringFormat {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+        let check = |format: &Self| match format {
+            Self::Unknown(_) => (0, None),
+            Self::Builtin(format) => (1, Some(*format)),
+            Self::Custom(_) => (2, None),
+        };
+        self.as_str()
+            .cmp(other.as_str())
+            .then_with(|| check(self).cmp(&check(other)))
     }
 }
 
@@ -119,7 +129,7 @@ pub(crate) struct CanonicalJson(Arc<Value>);
 impl CanonicalJson {
     #[must_use]
     pub(crate) fn from_value(value: &Value) -> Self {
-        Self(Arc::new(normalized(value)))
+        Self(Arc::new(normalized_value(value)))
     }
 
     #[must_use]
@@ -170,13 +180,13 @@ impl Hash for CanonicalJson {
 }
 
 /// One form per JSON value: integer-valued numbers become integers everywhere in the tree.
-fn normalized(value: &Value) -> Value {
+fn normalized_value(value: &Value) -> Value {
     match value {
         Value::Number(number) => Value::Number(normalized_number(number)),
-        Value::Array(items) => Value::Array(items.iter().map(normalized).collect()),
+        Value::Array(items) => Value::Array(items.iter().map(normalized_value).collect()),
         Value::Object(map) => Value::Object(
             map.iter()
-                .map(|(key, item)| (key.clone(), normalized(item)))
+                .map(|(key, item)| (key.clone(), normalized_value(item)))
                 .collect(),
         ),
         other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other.clone(),
@@ -253,13 +263,16 @@ impl Schema {
     /// no two mentions of it differ.
     #[must_use]
     pub(crate) fn truthy() -> Self {
-        TRUE.with(Clone::clone)
+        TRUE.try_with(Clone::clone)
+            .unwrap_or_else(|_| Self::new(SchemaKind::True))
     }
 
     /// Matches no value, shared for the same reason as [`Schema::truthy`].
     #[must_use]
     pub(crate) fn falsy() -> Self {
-        FALSE.with(Clone::clone)
+        FALSE
+            .try_with(Clone::clone)
+            .unwrap_or_else(|_| Self::new(SchemaKind::False))
     }
 
     #[inline]
@@ -574,26 +587,38 @@ impl MaybeEmpty for ObjectLeaf {
     }
 }
 
+/// `contentMediaType` beside `contentEncoding` in one schema object: the media type is that of the
+/// decoded string.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct EncodedContent {
+    pub(crate) encoding: Arc<str>,
+    pub(crate) media_type: Arc<str>,
+}
+
 /// The constraints a [`SchemaKind::String`] places on a string value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub(crate) struct StringLeaf {
     pub(crate) lengths: LengthBounds,
     /// Sorted, deduplicated. A string must match every pattern.
     pub(crate) patterns: Vec<Arc<str>>,
-    /// Sorted, deduplicated. A string must match none of these patterns. Only syntactic equality
-    /// against `patterns` is decided, so a leaf can be built and still accept nothing.
+    /// Sorted, deduplicated. A string must match none of these patterns. A leaf can be built and
+    /// still accept nothing where no inclusion between its patterns is decided.
     pub(crate) excluded_patterns: Vec<Arc<str>>,
     /// Sorted, deduplicated. A string must satisfy every format. Empty unless formats assert.
     pub(crate) formats: Vec<StringFormat>,
     /// Sorted, deduplicated. A string must satisfy none of these formats. Empty unless formats
     /// assert.
     pub(crate) excluded_formats: Vec<StringFormat>,
-    /// Sorted, deduplicated. A string must satisfy every media type. Empty outside Draft 7, the
-    /// only draft that asserts `contentMediaType`.
+    /// Sorted, deduplicated. A string must satisfy every media type. Only Draft 7 schemas assert
+    /// `contentMediaType`, whichever draft the document around them is written in.
     pub(crate) content_media_types: Vec<Arc<str>>,
-    /// Sorted, deduplicated. A string must satisfy every encoding. Empty outside Draft 7, the only
-    /// draft that asserts `contentEncoding`.
+    /// Sorted, deduplicated. A string must satisfy every encoding. Only Draft 7 schemas assert
+    /// `contentEncoding`, whichever draft the document around them is written in.
     pub(crate) content_encodings: Vec<Arc<str>>,
+    /// Sorted, deduplicated. A string must satisfy every one of these, and `content_encodings`
+    /// leaves out the encodings they name: only an encoded string decodes. Only Draft 7 schemas
+    /// assert them, whichever draft the document around them is written in.
+    pub(crate) encoded_contents: Vec<EncodedContent>,
     /// Sorted, deduplicated. A string must differ from every member. Members the rest of the leaf
     /// already rejects are dropped, so one value set has one form.
     pub(crate) excluded: Vec<Arc<str>>,

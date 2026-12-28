@@ -51,6 +51,7 @@ from datamodel_code_generator.imports import (
     IMPORT_ANNOTATIONS,
     IMPORT_LITERAL,
     IMPORT_TYPE_ALIAS_TYPE,
+    IMPORT_UNION,
     Import,
     _aliased_name,
     _import_bindings,
@@ -61,9 +62,12 @@ from datamodel_code_generator.imports import (
 from datamodel_code_generator.model._decisions.assignment import requires_value
 from datamodel_code_generator.model._decisions.enum_kind import enum_member_kinds, literal_value_kind
 from datamodel_code_generator.model._decisions.msgspec_str_like import (
-    MSGSPEC_STR_LIKE_TYPES,
+    STR,
+    StrLikeCount,
     merged_str_like_union_message,
     msgspec_custom_class,
+    msgspec_refuses_str_like,
+    msgspec_str_like_count,
     msgspec_str_like_leaf,
 )
 from datamodel_code_generator.model._decisions.tag_value import struct_union_refusal
@@ -80,6 +84,7 @@ from datamodel_code_generator.model.base import (
     _read_by_msgspec,
 )
 from datamodel_code_generator.model.enum import Enum, Member, get_raw_enum_member_value
+from datamodel_code_generator.model.imports import IMPORT_MSGSPEC_UNSETTYPE
 from datamodel_code_generator.model.output import (
     _inherited_field_name_collisions,
     _model_field_name_collisions,
@@ -259,7 +264,7 @@ class RunContextView(Protocol):
 
     @property
     def header_may_bind_annotated(self) -> bool:
-        """Whether the custom file header, which every module writes, may bind ``Annotated``."""
+        """Whether the custom file header, which every module writes, may bind a name only the written types hold."""
 
     @property
     def preserve_circular_root_models(self) -> bool:
@@ -1016,7 +1021,7 @@ def _msgspec_enum_clashes(
     others: set[str] = set()
     refused: set[str] = set()
     read, reads_any = _msgspec_read_union(data_types, target_version, known_imports)
-    for member, leaf, _ in read:
+    for member, leaf, slots in read:
         if isinstance(source := leaf.reference.source if leaf.reference else None, Enum):
             if (kinds := _msgspec_enum_kinds(source)) in ({"str"}, {"int"}):
                 enums[kind := next(iter(kinds))].add(key := model_key_of(source.reference))
@@ -1024,7 +1029,7 @@ def _msgspec_enum_clashes(
                 if key not in literal_enum_ids:
                     classes[kind].add(key)
         elif source is None and not leaf.data_types and not leaf.enum_member_literals and not reads_any:
-            if leaf.type in MSGSPEC_STR_LIKE_TYPES:
+            if any(isinstance(count, StrLikeCount) and count.imported != STR for _, count in slots):
                 refused.add("str")
             for kind in (
                 {literal_value_kind(literal) for literal in leaf.literals} or {leaf.type or ""}
@@ -1173,15 +1178,11 @@ _TYPING_ANY_PATH: Final = "typing.Any"
 
 
 _MSGSPEC_ANNOTATION_KINDS: Final[Mapping[str, str]] = {
-    **{
-        name: "dict" if slot in MAPPINGS.slots else "array"
-        for slot, written in SLOT_CLASSES.items()
-        for name in (written.name, written.typing_name)
-    },
-    **dict.fromkeys(("str", *MSGSPEC_STR_LIKE_TYPES), "str"),
+    name: "dict" if slot in MAPPINGS.slots else "array"
+    for slot, written in SLOT_CLASSES.items()
+    for name in (written.name, written.typing_name)
 }
-"""The kind that msgspec counts of each class a Python type annotation writes, by its name: the container classes
-(``SLOT_CLASSES``), str and the other str-like types."""
+"""The kind that msgspec counts of each container class (``SLOT_CLASSES``) a Python type annotation writes, by name."""
 
 
 def _msgspec_path_kind(
@@ -1207,8 +1208,8 @@ def _msgspec_annotation_slots(
     """Yield the kind msgspec counts of each member a Python type annotation writes, and the member it counts as.
 
     The items of a union annotation are members of their own; ``typing.Any`` counts as ``any`` and a class msgspec has
-    no decoder for as ``custom`` (``_msgspec_path_kind``), another class by its name
-    (``_MSGSPEC_ANNOTATION_KINDS``), a container as its written type and a str-like type as its name.
+    no decoder for as ``custom`` (``_msgspec_path_kind``), a container (``_MSGSPEC_ANNOTATION_KINDS``) as its written
+    type and a str-like type as ``msgspec_str_like_count`` says.
     """
     from datamodel_code_generator._python_type_annotation import (  # noqa: PLC0415
         is_union_python_type_expr,
@@ -1220,10 +1221,12 @@ def _msgspec_annotation_slots(
     if is_union_python_type_expr(expression):
         for item in python_type_expr_arguments(expression):
             yield from _msgspec_annotation_slots(item, target_version, known_imports)
-    elif kind := _msgspec_path_kind(_qualified_type_path(expression, target_version), target_version, known_imports):
+        return
+    path, name = _qualified_type_path(expression, target_version), python_type_expr_base_name(expression)
+    if kind := _msgspec_path_kind(path, target_version, known_imports) or _MSGSPEC_ANNOTATION_KINDS.get(name):
         yield kind, render_python_type_expr(expression)
-    elif (kind := _MSGSPEC_ANNOTATION_KINDS.get(name := python_type_expr_base_name(expression))) is not None:
-        yield kind, name if kind == "str" else render_python_type_expr(expression)
+    elif (counted := msgspec_str_like_count(name, path)) is not None:
+        yield "str", counted
 
 
 def _msgspec_member_slots(
@@ -1250,7 +1253,7 @@ def _msgspec_member_slots(
     elif (source := leaf.reference.source if leaf.reference else None) is not None:
         if isinstance(source, Enum):
             if _msgspec_enum_kinds(source) == {"str"}:
-                slot = "str", model_key_of(source.reference)
+                slot = "str", StrLikeCount(key := model_key_of(source.reference), key)
         elif isinstance(source, DataModel) and source.REQUIRES_TAGGED_UNION_DISCRIMINATOR:
             slot = "dict", None
     elif leaf in MAPPINGS:
@@ -1348,10 +1351,13 @@ def _msgspec_kind_clashes(
         for kind, counted_as in leaf_slots:
             if not reads_any or (kind in _MSGSPEC_READ_REFUSED_KINDS and counted_as is not None):
                 slots[kind][counted_as] = None
-                names[kind][str(counted_as) if _annotation_union(member) else member.type_hint] = None
+                name = counted_as.written or counted_as.imported if isinstance(counted_as, StrLikeCount) else counted_as
+                names[kind][str(name) if _annotation_union(member) else member.type_hint] = None
     covered = {clash[0] for clash in enum_clashes}
     if "int" in slots["number"]:
         covered.add("number")
+    if not msgspec_refuses_str_like(slots["str"]):
+        covered.add("str")
     return tuple(
         (kind, (*names[kind],))
         for kind, counted in slots.items()
@@ -2319,17 +2325,18 @@ def remove_unused_models(parser: ImportsHost[Any], state: _FinalizeState[Any]) -
     writes; the list the module structure recorded may be an earlier one. A model that stays written keeps its imports;
     ``remove_unused_imports`` takes those no written model names.
     """
+    builder = parser._graph_builder
     with cast("RenderReady", RENDER_READY.get()).import_view():
         for unused_model, module, models, written in unused_model_lists(parser, state):
             if unused_model in models:  # pragma: no branch
-                parser._graph_builder.set_module_models(models, [m for m in models if m is not unused_model])
+                builder.set_module_models(models, [m for m in models if m is not unused_model])
                 if written:
                     parser._import_ledger.remove(
                         state.module_to_import[module],
                         state.model_imports.get(unused_model, unused_model.imports),
                         ImportProducer("unused-models", unused_model),
                     )
-                    parser._graph_builder.retire_model(unused_model)
+                    builder.retire_model(unused_model)
 
 
 def validate_explicit_field_aliases(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
@@ -2341,14 +2348,24 @@ def validate_explicit_field_aliases(parser: ImportsHost[Any], state: _FinalizeSt
 
 
 def remove_unused_imports(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
-    """Drop the imports no model uses, then import the ``Annotated`` that only the types of dataclass fields write.
+    """Drop the imports no model uses, then import the names that only the written types hold.
 
-    Such a field leaves it out where it assigns its metadata. Pydantic reads no class variable or ``init_var`` field. A
-    class that a custom template writes is left as it is: the template may write the import itself.
+    A dataclass field leaves the ``Annotated`` of its type out where it assigns its metadata; Pydantic reads no class
+    variable or ``init_var`` field. The model of a msgspec alias takes the ``UnsetType`` and ``Union`` it writes around
+    its type only here: classes named like an import of a model take other names, and a released class keeps its name.
+    A name that a class, the header or a shared import binds is left as it is, and so is a class or alias that a custom
+    template writes: the template may write the import itself.
     """
     ledger = parser._import_ledger
     name = IMPORT_ANNOTATED.import_
-    bound = parser.run_context.header_may_bind_annotated or name in shared_import_bindings(parser.imports)
+    shared = shared_import_bindings(parser.imports)
+    header_binds = parser.run_context.header_may_bind_annotated
+    bound = header_binds or name in shared
+    alias_imports = [
+        import_
+        for import_ in (IMPORT_UNION, IMPORT_MSGSPEC_UNSETTYPE)
+        if not header_binds and _read_by_msgspec(parser.data_model_type) and import_.import_ not in shared
+    ]
     for ctx in state.contexts:
         used_names = parser._collect_used_names_from_models(ctx.models, state.model_imports)
         ledger.remove_unused(ctx.imports, used_names, _REMOVE_UNUSED)
@@ -2371,6 +2388,22 @@ def remove_unused_imports(parser: ImportsHost[Any], state: _FinalizeState[Any]) 
             )
         ):
             ledger.append(ctx.imports, IMPORT_ANNOTATED, _REMOVE_UNUSED)
+        if not alias_imports:
+            continue
+        taken = {binding: key for key, binding in _import_bindings(ctx.imports)}
+        taken |= dict.fromkeys(model.class_name for model in ctx.models)
+        free = {i.import_: i for i in alias_imports if taken.get(i.import_, _import_key(i)) == _import_key(i)}
+        for model in ctx.models:
+            if model.IS_ALIAS and model.template_file_path.as_posix() == model.TEMPLATE_FILE_PATH:
+                loads = {
+                    name
+                    for field in model.fields
+                    if (text := field.annotated) and any(name in text for name in free)
+                    for name in _bare_loads_of(text, free)
+                }
+                for name in sorted(loads):
+                    parser._graph_builder.add_model_import(model, free[name])
+                    ledger.append(ctx.imports, free[name], _REMOVE_UNUSED)
 
 
 def resolve_module_import_conflicts(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
@@ -2931,7 +2964,9 @@ def import_models_of_hidden_submodules(parser: ImportsHost[Any], state: _Finaliz
     such as ``collections.Counter`` beside a model ``Counter``, and the shared ones are kept off as for a module named
     like a shared import (``ReferenceImportTarget.reserve_name``); a name that a shared ``__future__`` import binds is
     left out with them, as released, though that keeps no import off it. The use keeps an expression, the class name
-    where the import binds it, as the field render plans froze it written.
+    where the import binds it, as the field render plans froze it written. The name of a collapsed root model, which
+    ``extra_items`` keeps and no module writes, stays with the module import. What a module writes is read from the
+    models it holds, as the subclass that reuse writes in place of a duplicate does not know its module.
     """
     _alias_imports_hidden_by_loaded_submodules(parser, state)
     by_packages = submodules_hidden_by_packages(
@@ -2946,11 +2981,20 @@ def import_models_of_hidden_submodules(parser: ImportsHost[Any], state: _Finaliz
     ):
         return
     ledger, module_names = parser._import_ledger, state.model_path_to_module_name
+    written = {
+        (*written_module_name(ctx.module, treat_dot_as_module=parser.treat_dot_as_module).split("."), model.class_name)
+        for ctx in state.contexts
+        for model in ctx.models
+    }
     for ctx in state.contexts:
         if not (modules := hidden.get(ctx.module)):
             continue
         imports = ctx.imports
-        users = [user[:4] for user in _module_import_users(ctx, module_names) if user[4] in modules]
+        users = [
+            user[:4]
+            for user in _module_import_users(ctx, module_names)
+            if user[4] in modules and (*user[4], user[2].short_name) in written
+        ]
         if not users:
             continue
         for model, *_, stale in users:
@@ -3007,8 +3051,9 @@ def write_collapsed_extra_items(
 
     The layout and imports of the modules are final, so the type is written only where the class statement can evaluate
     it with the classes and imports of its module, and where no written or overridden class has its name. It takes the
-    null of the name and the one that collapse keeps for a field (``keep_root_null``). Every ``extra_items`` then names
-    its classes, as the pass that aliases the builtins a submodule hides reads the text.
+    null of the name and the one that collapse keeps for a field (``keep_root_null``). Each name it replaces drops its
+    use of the root model's import, as in a field (``collapse_root_models``). Every ``extra_items`` then names its
+    classes, as the pass that aliases the builtins a submodule hides reads the text.
     """
     keeps_null = host.config.keep_reference_null_on_collapsed_root_models
     taken = {model.class_name for ctx in state.contexts for model in ctx.models}.union(host.config.type_overrides or ())
@@ -3039,6 +3084,10 @@ def write_collapsed_extra_items(
             binds = binds and all(type_.type_hint and (type_.import_ or not type_.alias) for type_ in nested)
             if binds and _binds_named_classes(model, typed, positions):
                 builder.replace_additional_properties_type(model, typed)
+                producer = ImportProducer("collapse-root-models", model)
+                for type_ in extras.all_data_types:
+                    if id(type_) in types and (reference := type_.reference):
+                        host._import_ledger.remove_referenced_imports(ctx.imports, reference.path, producer)
     name_final_classes_of_additional_properties(state)
 
 
@@ -3165,9 +3214,8 @@ def decide_config_items(state: _FinalizeState[Any]) -> None:
 def remap_import_overrides(parser: ImportsHost[Any], state: _FinalizeState[Any]) -> None:
     """Route the shared and module imports through the modules ``--import-overrides`` names."""
     overrides = cast("Mapping[str, str]", parser._import_overrides)
-    _remap_imports(parser._import_ledger, parser.imports, overrides)
-    for ctx in state.contexts:
-        _remap_imports(parser._import_ledger, ctx.imports, overrides)
+    for imports in (parser.imports, *(ctx.imports for ctx in state.contexts)):
+        _remap_imports(parser._import_ledger, imports, overrides)
 
 
 def record_generated_class_names(parser: FinishHost, run: FinishRun[Any, ModuleContextView, Any]) -> None:

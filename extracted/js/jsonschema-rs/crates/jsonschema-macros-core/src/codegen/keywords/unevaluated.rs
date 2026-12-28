@@ -25,26 +25,30 @@ use super::super::{
 
 /// Break a self-referential eval-tracking cycle under an unevaluated keyword: a re-entry on
 /// the same (helper fn pointer, instance pointer) evaluates nothing, as the runtime's marking does.
-fn cycle_guarded_dispatch(node_address: &TokenStream, call: &TokenStream) -> TokenStream {
+fn cycle_guarded_dispatch(
+    target: &TokenStream,
+    node_address: &TokenStream,
+    call: &TokenStream,
+) -> TokenStream {
     quote! {
         {
-            let __mark = (target as usize, #node_address);
-            if __JSONSCHEMA_EVAL_MARK.with(|__marks| __marks.borrow().contains(&__mark)) {
+            let __mark = (#target as usize, #node_address);
+            if __JSONSCHEMA_EVAL_MARK.enter(__mark) {
+                let __evaluated = #call;
+                __JSONSCHEMA_EVAL_MARK.pop(1);
+                __evaluated
+            } else {
                 __ref_memo::cut();
                 false
-            } else {
-                __JSONSCHEMA_EVAL_MARK.with(|__marks| __marks.borrow_mut().push(__mark));
-                let __evaluated = #call;
-                __JSONSCHEMA_EVAL_MARK.with(|__marks| __marks.borrow_mut().pop());
-                __evaluated
             }
         }
     }
 }
 
 /// Branch validity guard for unevaluated* evaluation tracking. Non-trivial subschemas become
-/// shared helper fns keyed by (base URI, draft, schema content) so guards compose from further
-/// guard calls instead of re-inlining subtrees (which grows code quadratically with nesting depth).
+/// shared helper fns keyed by (base URI, draft, vocabularies, schema content) so guards compose
+/// from further guard calls instead of re-inlining subtrees (which grows code quadratically with
+/// nesting depth).
 fn compile_branch_guard<E: ValueEmitter>(
     ctx: &mut CompileContext<'_, E>,
     subschema: &Value,
@@ -56,11 +60,13 @@ fn compile_branch_guard<E: ValueEmitter>(
     if obj.len() <= 1 && !has_composable_applicators(ctx, obj) {
         return compile_schema(ctx, subschema);
     }
-    let base_uri = resource_base_uri(ctx, obj);
+    let dialect = ctx.dialect_of(subschema);
+    let base_uri = ctx.with_dialect_of(obj, |ctx| resource_base_uri(ctx, obj));
     let location = format!(
-        "json-schema-guard:{}|{:?}|{}",
+        "json-schema-guard:{}|{:?}|{:?}|{}",
         base_uri,
-        ctx.draft,
+        dialect.draft,
+        dialect.vocabularies,
         serde_json::to_string(subschema).expect("schema is valid JSON"),
     );
     let func_name = get_or_create_is_valid_fn_with(
@@ -69,22 +75,31 @@ fn compile_branch_guard<E: ValueEmitter>(
         0,
         subschema,
         base_uri,
-        ctx.dialect_of(subschema),
+        dialect,
         compile_guard_validity,
     );
     let func_ident = format_ident!("{}", func_name);
-    CompiledExpr::from_bool_expr(quote! { #func_ident(instance) }, "", &err_instance)
+    let mut call = quote! { #func_ident(instance) };
+    // A guard still compiling closes a cycle, as a `$ref` to a target still compiling does.
+    if ctx.is_valid_fns.is_compiling(&location) && !ctx.same_instance_ref_targets.is_empty() {
+        ctx.uses_ref_cycle = true;
+        let mark = super::ref_::ref_mark(
+            &E::node_param(None),
+            &E::node_address(format_ident!("instance")),
+            &func_ident,
+        );
+        call = super::ref_::shared_cycle_guarded_is_valid(&mark, &call);
+    }
+    CompiledExpr::from_bool_expr(call, "", &err_instance)
 }
 
 fn has_composable_applicators<E: ValueEmitter>(
     ctx: &CompileContext<'_, E>,
     obj: &Map<String, Value>,
 ) -> bool {
-    obj.contains_key("allOf")
-        || obj.contains_key("anyOf")
-        || obj.contains_key("oneOf")
-        || obj.contains_key("not")
-        || (ctx.draft.supports_if_then_else_keyword() && obj.contains_key("if"))
+    ["allOf", "anyOf", "oneOf", "not", "if"]
+        .into_iter()
+        .any(|keyword| ctx.keyword(obj, keyword).is_some())
 }
 
 /// Validity-only compilation that emits applicator branches as guard-helper
@@ -110,6 +125,8 @@ fn compile_guard_validity<E: ValueEmitter>(
     for key in ["allOf", "anyOf", "oneOf", "not", "if", "then", "else"] {
         rest.remove(key);
     }
+    // The base URI includes it, and `rest` is another value than the schema that was entered
+    rest.remove(ctx.draft.id_keyword());
 
     let mut result = if rest.is_empty() {
         CompiledExpr::always_true()
@@ -117,12 +134,12 @@ fn compile_guard_validity<E: ValueEmitter>(
         compile_schema(ctx, &Value::Object(rest))
     };
 
-    if let Some(all_of) = obj.get("allOf").and_then(Value::as_array) {
+    if let Some(all_of) = ctx.keyword(obj, "allOf").and_then(Value::as_array) {
         for branch in all_of {
             result = result.and(compile_branch_guard(ctx, branch));
         }
     }
-    if let Some(any_of) = obj.get("anyOf").and_then(Value::as_array) {
+    if let Some(any_of) = ctx.keyword(obj, "anyOf").and_then(Value::as_array) {
         let calls: Vec<_> = any_of
             .iter()
             .map(|branch| compile_branch_guard(ctx, branch).is_valid_token_stream())
@@ -133,7 +150,7 @@ fn compile_guard_validity<E: ValueEmitter>(
             &err_instance,
         ));
     }
-    if let Some(one_of) = obj.get("oneOf").and_then(Value::as_array) {
+    if let Some(one_of) = ctx.keyword(obj, "oneOf").and_then(Value::as_array) {
         let calls: Vec<_> = one_of
             .iter()
             .map(|branch| compile_branch_guard(ctx, branch).is_valid_token_stream())
@@ -150,7 +167,7 @@ fn compile_guard_validity<E: ValueEmitter>(
             &err_instance,
         ));
     }
-    if let Some(not_schema) = obj.get("not") {
+    if let Some(not_schema) = ctx.keyword(obj, "not") {
         let call = compile_branch_guard(ctx, not_schema).is_valid_token_stream();
         result = result.and(CompiledExpr::from_bool_expr(
             quote! { !(#call) },
@@ -158,7 +175,7 @@ fn compile_guard_validity<E: ValueEmitter>(
             &err_instance,
         ));
     }
-    if let Some(if_schema) = obj.get("if") {
+    if let Some(if_schema) = ctx.keyword(obj, "if") {
         let if_call = compile_branch_guard(ctx, if_schema).is_valid_token_stream();
         let then_call = obj.get("then").map_or(quote! { true }, |s| {
             compile_branch_guard(ctx, s).is_valid_token_stream()
@@ -358,9 +375,8 @@ fn compile_if_then_else_evaluated(
 fn compile_pattern_coverage_for_key<E: ValueEmitter>(
     ctx: &mut CompileContext<'_, E>,
     patterns: Option<&Value>,
-    located: bool,
 ) -> Option<TokenStream> {
-    let coverage = match super::pattern_coverage::build_pattern_coverage(ctx, patterns, located) {
+    let coverage = match super::pattern_coverage::build_pattern_coverage(ctx, patterns) {
         Ok(coverage) => coverage,
         Err(error_expr) => return Some(error_expr.into_token_stream()),
     };
@@ -412,14 +428,14 @@ impl EvalKind {
     }
 
     /// A bound holding no member or item.
-    fn nothing(self) -> EvaluatedBound {
+    fn empty_bound(self) -> EvaluatedBound {
         match self {
             EvalKind::Key => EvaluatedBound::Names(BTreeSet::new()),
             EvalKind::Item => EvaluatedBound::Prefix(0),
         }
     }
 
-    fn bounds<'a, E: ValueEmitter>(
+    fn evaluated_bounds<'a, E: ValueEmitter>(
         self,
         ctx: &'a mut CompileContext<'_, E>,
     ) -> &'a mut HashMap<String, EvaluatedBound> {
@@ -440,12 +456,39 @@ impl EvalKind {
         let json = E::json_representation();
         match self {
             EvalKind::Key => quote! {
-                __ref_memo::key_evaluated::<#json, _>(#target, instance, obj, key_str, __evaluation_scope())
+                __ref_memo::key_evaluated::<#json, _>(#target, instance, obj, key_str, __evaluation_scope)
             },
             EvalKind::Item => quote! {
-                __ref_memo::item_evaluated::<#json, _>(#target, instance, arr, idx, item, __evaluation_scope())
+                __ref_memo::item_evaluated::<#json, _>(#target, instance, arr, idx, item, __evaluation_scope)
             },
         }
+    }
+
+    /// Whether the evaluation-tracking helper of `resolved` evaluates a member or an item; `None`
+    /// when a reference re-enters it on the instance it holds, which evaluates nothing.
+    fn reference_call<E: ValueEmitter>(
+        self,
+        ctx: &mut CompileContext<'_, E>,
+        resolved: &ResolvedRef,
+    ) -> Option<TokenStream> {
+        let reentered = self.is_compiling(ctx, &resolved.location);
+        if reentered && ctx.closes_same_instance_cycle(&resolved.location) {
+            return None;
+        }
+        let func_ident = self.create_eval_fn(ctx, resolved);
+        let call = self.kept_call(ctx, &quote! { #func_ident });
+        // Only a value that contains itself comes back to the instance.
+        Some(
+            if reentered && ctx.endless_ref_targets.contains(&resolved.location) {
+                cycle_guarded_dispatch(
+                    &quote! { #func_ident as *const () },
+                    &E::node_address(format_ident!("instance")),
+                    &call,
+                )
+            } else {
+                call
+            },
+        )
     }
 
     fn create_eval_fn<E: ValueEmitter>(
@@ -484,7 +527,7 @@ pub(crate) enum EvaluatedBound {
 }
 
 impl EvaluatedBound {
-    fn is_nothing(&self) -> bool {
+    fn is_empty(&self) -> bool {
         match self {
             EvaluatedBound::Names(names) => names.is_empty(),
             EvaluatedBound::Prefix(length) => *length == 0,
@@ -541,10 +584,10 @@ fn evaluated_bound<'cfg, E: ValueEmitter>(
     resolved: &ResolvedRef<'cfg>,
     kind: EvalKind,
 ) -> EvaluatedBound {
-    if let Some(bound) = kind.bounds(ctx).get(&resolved.location) {
+    if let Some(bound) = kind.evaluated_bounds(ctx).get(&resolved.location) {
         return bound.clone();
     }
-    let mut bound = kind.nothing();
+    let mut bound = kind.empty_bound();
     let mut visited = HashSet::from([resolved.location.clone()]);
     let mut pending = vec![PendingSubschema {
         schema: resolved.schema,
@@ -555,65 +598,71 @@ fn evaluated_bound<'cfg, E: ValueEmitter>(
         let Value::Object(schema) = subschema.schema else {
             continue;
         };
-        let dialect = subschema.dialect.clone();
-        let evaluates_any = ctx.with_schema_env(subschema.base_uri, subschema.dialect, |ctx| {
-            if own_evaluated(ctx, schema, kind, &mut bound) {
-                return true;
-            }
-            let in_place = ["allOf", "anyOf", "oneOf"]
-                .into_iter()
-                .filter_map(|keyword| schema.get(keyword).and_then(Value::as_array))
-                .flatten()
-                .chain(
-                    ["if", "then", "else"]
-                        .into_iter()
-                        .filter_map(|keyword| schema.get(keyword)),
-                )
-                .chain(
-                    ["dependentSchemas", "dependencies"]
-                        .into_iter()
-                        .filter_map(|keyword| schema.get(keyword).and_then(Value::as_object))
-                        .flat_map(Map::values),
-                );
-            for nested in in_place {
-                if let Value::Object(nested_object) = nested {
+        let evaluates_any = ctx.with_schema_env(
+            subschema.schema,
+            subschema.base_uri,
+            subschema.dialect,
+            |ctx| {
+                if collect_own_evaluated(ctx, schema, kind, &mut bound) {
+                    return true;
+                }
+                let in_place = ["allOf", "anyOf", "oneOf"]
+                    .into_iter()
+                    .filter_map(|keyword| schema.get(keyword).and_then(Value::as_array))
+                    .flatten()
+                    .chain(
+                        ["if", "then", "else"]
+                            .into_iter()
+                            .filter_map(|keyword| schema.get(keyword)),
+                    )
+                    .chain(
+                        ["dependentSchemas", "dependencies"]
+                            .into_iter()
+                            .filter_map(|keyword| schema.get(keyword).and_then(Value::as_object))
+                            .flat_map(Map::values),
+                    );
+                for nested in in_place {
+                    if let Value::Object(nested_object) = nested {
+                        pending.push(PendingSubschema {
+                            schema: nested,
+                            base_uri: ctx.with_dialect_of(nested_object, |ctx| {
+                                resource_base_uri(ctx, nested_object)
+                            }),
+                            dialect: ctx.dialect_of(nested),
+                        });
+                    }
+                }
+                let Some(Value::String(reference)) = schema.get("$ref") else {
+                    return false;
+                };
+                let Ok(referenced) = resolve_ref(ctx, reference) else {
+                    return false;
+                };
+                if let Some(known) = kind.evaluated_bounds(ctx).get(&referenced.location) {
+                    bound.extend(known);
+                } else if visited.insert(referenced.location) {
                     pending.push(PendingSubschema {
-                        schema: nested,
-                        base_uri: resource_base_uri(ctx, nested_object),
-                        dialect: dialect.clone(),
+                        schema: referenced.schema,
+                        base_uri: referenced.base_uri,
+                        dialect: referenced.dialect,
                     });
                 }
-            }
-            let Some(Value::String(reference)) = schema.get("$ref") else {
-                return false;
-            };
-            let Ok(referenced) = resolve_ref(ctx, reference) else {
-                return false;
-            };
-            if let Some(known) = kind.bounds(ctx).get(&referenced.location) {
-                bound.extend(known);
-            } else if visited.insert(referenced.location) {
-                pending.push(PendingSubschema {
-                    schema: referenced.schema,
-                    base_uri: referenced.base_uri,
-                    dialect: referenced.dialect,
-                });
-            }
-            false
-        });
+                false
+            },
+        );
         if evaluates_any {
             bound = EvaluatedBound::Any;
             break;
         }
     }
-    kind.bounds(ctx)
+    kind.evaluated_bounds(ctx)
         .insert(resolved.location.clone(), bound.clone());
     bound
 }
 
 /// Whether `schema` itself can evaluate any member or item; otherwise adds what it evaluates to
 /// `bound`.
-fn own_evaluated<E: ValueEmitter>(
+fn collect_own_evaluated<E: ValueEmitter>(
     ctx: &CompileContext<'_, E>,
     schema: &Map<String, Value>,
     kind: EvalKind,
@@ -668,17 +717,19 @@ fn own_evaluated<E: ValueEmitter>(
     false
 }
 
-/// The code `f` gives in the resource `schema` is in. A subschema with an `$id` is a resource of
-/// its own, which that code enters into the dynamic scope of the `kind` stacks.
+/// The code `f` gives in the dialect and the resource `schema` is in. A subschema with an `$id` is
+/// a resource of its own, which that code enters into the dynamic scope of the `kind` stacks.
 fn in_resource_of<'cfg, E: ValueEmitter>(
     ctx: &mut CompileContext<'cfg, E>,
     schema: &Map<String, Value>,
     kind: EvalKind,
     f: impl FnOnce(&mut CompileContext<'cfg, E>) -> TokenStream,
 ) -> TokenStream {
-    let base_uri = resource_base_uri(ctx, schema);
+    let (base_uri, evaluated) = ctx.with_dialect_of(schema, |ctx| {
+        let base_uri = resource_base_uri(ctx, schema);
+        (base_uri.clone(), ctx.with_base_uri_scope(base_uri, f))
+    });
     let enters = base_uri.as_str() != ctx.current_base_uri.as_str();
-    let evaluated = ctx.with_base_uri_scope(base_uri.clone(), f);
     if !enters || !ctx.uses_dynamic_ref {
         return evaluated;
     }
@@ -704,7 +755,7 @@ fn recurse_eval<E: ValueEmitter>(
     hoist: &mut GuardHoist,
 ) -> TokenStream {
     in_resource_of(ctx, schema, kind, |ctx| match kind {
-        EvalKind::Key => compile_key_evaluated_expr(ctx, schema, true, false, None),
+        EvalKind::Key => compile_key_evaluated_expr(ctx, schema, true, None),
         EvalKind::Item => compile_index_evaluated_expr(ctx, schema, hoist, None),
     })
 }
@@ -721,7 +772,7 @@ fn push_applicator_eval<E: ValueEmitter>(
     hoist: &mut GuardHoist,
     report: &mut Option<&mut ReportGuards>,
 ) {
-    if let Some(all_of) = schema.get("allOf").and_then(Value::as_array) {
+    if let Some(all_of) = ctx.keyword(schema, "allOf").and_then(Value::as_array) {
         for subschema in all_of {
             if let Value::Object(subschema_obj) = subschema {
                 let sub_eval = recurse_eval(ctx, subschema_obj, kind, hoist);
@@ -731,7 +782,7 @@ fn push_applicator_eval<E: ValueEmitter>(
             }
         }
     }
-    if let Some(any_of) = schema.get("anyOf").and_then(Value::as_array) {
+    if let Some(any_of) = ctx.keyword(schema, "anyOf").and_then(Value::as_array) {
         for subschema in any_of {
             if let Value::Object(subschema_obj) = subschema {
                 let sub_eval = recurse_eval(ctx, subschema_obj, kind, hoist);
@@ -740,7 +791,7 @@ fn push_applicator_eval<E: ValueEmitter>(
             }
         }
     }
-    if let Some(one_of) = schema.get("oneOf").and_then(Value::as_array) {
+    if let Some(one_of) = ctx.keyword(schema, "oneOf").and_then(Value::as_array) {
         let cases: Vec<_> = one_of
             .iter()
             .filter_map(|subschema| {
@@ -756,7 +807,7 @@ fn push_applicator_eval<E: ValueEmitter>(
             parts.push(one_of_eval);
         }
     }
-    if let Some(if_schema) = schema.get("if") {
+    if let Some(if_schema) = ctx.keyword(schema, "if") {
         let if_valid = compile_branch_guard(ctx, if_schema);
         let if_eval = if let Value::Object(if_obj) = if_schema {
             recurse_eval(ctx, if_obj, kind, hoist)
@@ -789,11 +840,9 @@ fn push_ref_dispatch<E: ValueEmitter>(
 ) {
     if let Some(value @ Value::String(reference)) = schema.get("$ref") {
         if let Ok(resolved) = resolve_ref(ctx, reference) {
-            if !kind.is_compiling(ctx, &resolved.location) {
-                let bound = evaluated_bound(ctx, &resolved, kind);
-                if !bound.is_nothing() {
-                    let func_ident = kind.create_eval_fn(ctx, &resolved);
-                    let call = kind.kept_call(ctx, &quote! { #func_ident });
+            let bound = evaluated_bound(ctx, &resolved, kind);
+            if !bound.is_empty() {
+                if let Some(call) = kind.reference_call(ctx, &resolved) {
                     parts.push(report_guarded(ctx, report, bound.filter(call), |ctx| {
                         super::ref_::compile(ctx, value)
                     }));
@@ -810,12 +859,9 @@ fn push_ref_dispatch<E: ValueEmitter>(
                     .and_then(|obj| obj.get("$recursiveAnchor"))
                     .and_then(Value::as_bool)
                     == Some(true);
-                let fallback = if kind.is_compiling(ctx, &resolved.location) {
-                    quote! { false }
-                } else {
-                    let func_ident = kind.create_eval_fn(ctx, &resolved);
-                    kind.kept_call(ctx, &quote! { #func_ident })
-                };
+                let fallback = kind
+                    .reference_call(ctx, &resolved)
+                    .unwrap_or_else(|| quote! { false });
                 if target_has_recursive_anchor {
                     // Ensure the recursive stack infrastructure is emitted even if
                     // `$recursiveRef` in the same schema hasn't been compiled yet.
@@ -823,12 +869,14 @@ fn push_ref_dispatch<E: ValueEmitter>(
                     let stack = kind.recursive_stack();
                     ctx.looked_up_stacks.insert(stack.to_string());
                     let call = kind.kept_call(ctx, &quote! { target });
-                    let guarded =
-                        cycle_guarded_dispatch(&E::node_address(format_ident!("instance")), &call);
+                    let guarded = cycle_guarded_dispatch(
+                        &quote! { target },
+                        &E::node_address(format_ident!("instance")),
+                        &call,
+                    );
                     let eval = quote! {
                         {
                             let __recursive_target = #stack.with(|stack| {
-                                let stack = stack.borrow();
                                 let mut selected = None;
                                 for (validate, is_anchor) in stack.iter() {
                                     if *is_anchor {
@@ -859,23 +907,22 @@ fn push_ref_dispatch<E: ValueEmitter>(
     if ctx.draft.supports_dynamic_ref_keyword() {
         if let Some(value @ Value::String(reference)) = schema.get("$dynamicRef") {
             if let Ok(resolved) = resolve_ref(ctx, reference) {
-                let fallback = if kind.is_compiling(ctx, &resolved.location) {
-                    quote! { false }
-                } else {
-                    let func_ident = kind.create_eval_fn(ctx, &resolved);
-                    kind.kept_call(ctx, &quote! { #func_ident })
-                };
+                let fallback = kind
+                    .reference_call(ctx, &resolved)
+                    .unwrap_or_else(|| quote! { false });
                 if let Some(anchor_name) = dynamic_ref_anchor_name(reference, resolved.schema) {
                     ctx.uses_dynamic_ref = true;
                     let stack = kind.dynamic_stack();
                     ctx.looked_up_stacks.insert(stack.to_string());
                     let call = kind.kept_call(ctx, &quote! { target });
-                    let guarded =
-                        cycle_guarded_dispatch(&E::node_address(format_ident!("instance")), &call);
+                    let guarded = cycle_guarded_dispatch(
+                        &quote! { target },
+                        &E::node_address(format_ident!("instance")),
+                        &call,
+                    );
                     let eval = quote! {
                         {
                             let __dynamic_target = #stack.with(|stack| {
-                                let stack = stack.borrow();
                                 let mut selected = None;
                                 for (dynamic_anchor, validate) in stack.iter().rev() {
                                     if *dynamic_anchor == #anchor_name {
@@ -904,29 +951,23 @@ fn push_ref_dispatch<E: ValueEmitter>(
     }
 }
 
-/// `located` emits the expression into `validate` code, where `__path` is the object's location;
 /// `report` guards what it reports as evaluated, for the schema with the keyword.
 pub(crate) fn compile_key_evaluated_expr<E: ValueEmitter>(
     ctx: &mut CompileContext<'_, E>,
     schema: &Map<String, Value>,
     include_own_unevaluated: bool,
-    located: bool,
     mut report: Option<&mut ReportGuards>,
 ) -> TokenStream {
     let mut parts = Vec::new();
     let applicator_vocab_enabled = ctx.supports_applicator_vocabulary();
     let node = E::node_param(None);
 
-    if applicator_vocab_enabled
-        && schema
-            .get("additionalProperties")
-            .is_some_and(|additional| additional.as_bool() != Some(false))
-    {
+    if applicator_vocab_enabled && ctx.keyword(schema, "additionalProperties").is_some() {
         return quote! { true };
     }
 
     let properties_obj = if applicator_vocab_enabled {
-        schema.get("properties").and_then(Value::as_object)
+        ctx.keyword(schema, "properties").and_then(Value::as_object)
     } else {
         None
     };
@@ -941,7 +982,7 @@ pub(crate) fn compile_key_evaluated_expr<E: ValueEmitter>(
 
     if applicator_vocab_enabled {
         if let Some(pattern_expr) =
-            compile_pattern_coverage_for_key(ctx, schema.get("patternProperties"), located)
+            compile_pattern_coverage_for_key(ctx, ctx.keyword(schema, "patternProperties"))
         {
             parts.push(pattern_expr);
         }
@@ -952,7 +993,7 @@ pub(crate) fn compile_key_evaluated_expr<E: ValueEmitter>(
             for (property, subschema) in dependent_schemas {
                 if let Value::Object(subschema_obj) = subschema {
                     let sub_eval = in_resource_of(ctx, subschema_obj, EvalKind::Key, |ctx| {
-                        compile_key_evaluated_expr(ctx, subschema_obj, true, located, None)
+                        compile_key_evaluated_expr(ctx, subschema_obj, true, None)
                     });
                     let sub_eval = report_guarded(ctx, &mut report, sub_eval, |ctx| {
                         compile_branch_guard(ctx, subschema)
@@ -1015,7 +1056,7 @@ pub(crate) fn compile_index_evaluated_expr<E: ValueEmitter>(
     let node = E::node_param(None);
 
     if applicator_vocab_enabled {
-        if let Some(items_schema) = schema.get("items") {
+        if let Some(items_schema) = ctx.keyword(schema, "items") {
             match (ctx.draft, items_schema) {
                 (Draft::Draft202012 | Draft::Unknown, _) => {
                     parts.push(quote! { true });

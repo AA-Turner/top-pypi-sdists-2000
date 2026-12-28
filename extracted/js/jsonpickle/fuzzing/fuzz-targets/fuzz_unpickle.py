@@ -1,3 +1,4 @@
+import os
 import sys
 from json import JSONDecodeError
 
@@ -50,6 +51,8 @@ expected_errors = {
     ],
 }
 
+debug_mode = os.environ.get("JSONPICKLE_DEBUG_OSSFUZZ", "") == "1"
+
 
 def TestOneInput(data):
     fdp = atheris.FuzzedDataProvider(data)
@@ -64,7 +67,7 @@ def TestOneInput(data):
     except Exception as e:
         if is_expected_error(e, expected_errors):
             return 0
-        raise e
+        raise
 
 
 def main():

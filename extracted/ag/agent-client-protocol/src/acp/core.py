@@ -8,6 +8,7 @@ from ``acp.core``. Keep the surface API stable by forwarding to the new homes.
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from typing import Any
 
 from .agent.connection import AgentSideConnection
@@ -52,28 +53,34 @@ async def run_agent(
 
     Args:
         agent: The agent implementation to run.
-        input_stream: The (client) input stream to write to (defaults: ``sys.stdin``).
-        output_stream: The (client) output stream to read from (defaults: ``sys.stdout``).
+        input_stream: The (client) input stream to write to (defaults: ``sys.stdout``).
+        output_stream: The (client) output stream to read from (defaults: ``sys.stdin``).
         use_unstable_protocol: Whether to enable unstable protocol features.
+        stdio_buffer_limit_bytes: Buffer limit for the stdin reader, used only when both
+            streams are omitted (defaults: ``DEFAULT_STDIO_BUFFER_LIMIT_BYTES``, 50 MiB).
         **connection_kwargs: Additional keyword arguments to pass to the
             :class:`AgentSideConnection` constructor.
     """
-    from .stdio import stdio_streams
+    from .stdio import _owned_stdio_streams
 
-    if input_stream is None and output_stream is None:
-        output_stream, input_stream = await stdio_streams(limit=stdio_buffer_limit_bytes)
-    conn = AgentSideConnection(
-        agent,
-        input_stream,
-        output_stream,
-        listening=False,
-        use_unstable_protocol=use_unstable_protocol,
-        **connection_kwargs,
+    streams = (
+        _owned_stdio_streams(stdio_buffer_limit_bytes)
+        if input_stream is None and output_stream is None
+        else nullcontext((output_stream, input_stream))
     )
-    try:
-        await conn.listen()
-    finally:
-        await asyncio.shield(conn.close())
+    async with streams as (reader, writer):
+        conn = AgentSideConnection(
+            agent,
+            writer,
+            reader,
+            listening=False,
+            use_unstable_protocol=use_unstable_protocol,
+            **connection_kwargs,
+        )
+        try:
+            await conn.listen()
+        finally:
+            await asyncio.shield(conn.close())
 
 
 def connect_to_agent(

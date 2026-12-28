@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from acp.contrib.session_state import SessionAccumulator
+from acp.contrib.session_state import SessionAccumulator, SessionSnapshot
 from acp.schema import (
     AgentMessageChunk,
     AgentPlanUpdate,
@@ -82,15 +82,39 @@ def test_raw_snapshot_mutation_does_not_change_other_snapshots_or_state(
     assert update.raw_output == {"result": {"lines": ["original"]}}
 
 
+def test_subscriber_changes_do_not_leak_to_other_subscribers_or_caller(
+    raw_tool_notification: SessionNotification,
+) -> None:
+    acc = SessionAccumulator()
+    observed: list[tuple[SessionSnapshot, SessionNotification]] = []
+
+    def redact(snapshot: SessionSnapshot, event: SessionNotification) -> None:
+        snapshot.tool_calls.clear()
+        assert isinstance(event.update, ToolCallStart | ToolCallProgress)
+        assert event.update.raw_input is not None
+        event.update.raw_input["options"]["paths"].clear()
+
+    acc.subscribe(redact)
+    acc.subscribe(lambda snapshot, event: observed.append((snapshot, event)))
+    result = acc.apply(raw_tool_notification)
+
+    assert result == acc.snapshot()
+    assert observed == [(result, raw_tool_notification)]
+    assert isinstance(raw_tool_notification.update, ToolCallStart | ToolCallProgress)
+    assert raw_tool_notification.update.raw_input == {"options": {"paths": ["input.txt"]}}
+
+
 def test_session_accumulator_merges_tool_calls():
     acc = SessionAccumulator()
     start = ToolCallStart(
         session_update="tool_call",
         tool_call_id="call-1",
         title="Read file",
+        name="read_file",
         status="in_progress",
     )
-    acc.apply(notification("s", start))
+    first_snapshot = acc.apply(notification("s", start))
+    assert first_snapshot.tool_calls["call-1"].name == "read_file"
     progress = ToolCallProgress(
         session_update="tool_call_update",
         tool_call_id="call-1",
@@ -106,7 +130,20 @@ def test_session_accumulator_merges_tool_calls():
     tool = snapshot.tool_calls["call-1"]
     assert tool.status == "completed"
     assert tool.title == "Read file"
+    assert tool.name == "read_file"
     assert tool.content and tool.content[0].content.text == "Done"
+
+
+def test_session_accumulator_updates_tool_name_from_progress():
+    acc = SessionAccumulator()
+    first = acc.apply(notification("s", ToolCallProgress(tool_call_id="call-1", name="read_file")))
+    assert first.tool_calls["call-1"].name == "read_file"
+
+    updated = acc.apply(notification("s", ToolCallProgress(tool_call_id="call-1", name="read_resource")))
+    assert updated.tool_calls["call-1"].name == "read_resource"
+
+    unchanged = acc.apply(notification("s", ToolCallProgress(tool_call_id="call-1", name=None)))
+    assert unchanged.tool_calls["call-1"].name == "read_resource"
 
 
 def test_session_accumulator_records_plan_and_mode():

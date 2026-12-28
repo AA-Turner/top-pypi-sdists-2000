@@ -1,32 +1,38 @@
 import warnings
 import zlib
+from collections.abc import Hashable
 from io import StringIO
+from types import ModuleType
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
 
 from .. import decode, encode
-from ..handlers import BaseHandler, register, unregister
+from ..handlers import BaseHandler, RestoreType, register, unregister
 from ..tags_pd import REVERSE_TYPE_MAP, TYPE_MAP
 from ..util import b64decode, b64encode
 from .numpy import register_handlers as register_numpy_handlers
 from .numpy import unregister_handlers as unregister_numpy_handlers
 
-__all__ = ['register_handlers', 'unregister_handlers']
+__all__ = ["register_handlers", "unregister_handlers"]
 
 
-def pd_encode(obj, **kwargs):
+# unused, TODO deprecate then remove
+# it's suggested that this return str instead of Any, but i'm not sure bc of obj.item()
+def pd_encode(obj: Any, **kwargs: dict[str, Any]) -> Any:
     if isinstance(obj, np.generic):
         # convert pandas/numpy scalar to native Python type
         return obj.item()
-    return encode(obj, **kwargs)
+    return encode(obj, **kwargs)  # type: ignore[arg-type]
 
 
-def pd_decode(s, **kwargs):
-    return decode(s, **kwargs)
+# unused, TODO deprecate then remove
+def pd_decode(s: str, **kwargs: dict[str, Any]) -> Any:
+    return decode(s, **kwargs)  # type: ignore[arg-type]
 
 
-def rle_encode(types_list):
+def rle_encode(types_list: list[str]) -> list[list[object]]:
     """
     Encodes a list of type codes using Run-Length Encoding (RLE). This allows for object columns in dataframes to contain items of different types without massively bloating the encoded representation.
     """
@@ -49,7 +55,7 @@ def rle_encode(types_list):
     return encoded
 
 
-def rle_decode(encoded_list):
+def rle_decode(encoded_list: list[tuple[str, int]]) -> list[str]:
     """
     Decodes a Run-Length Encoded (RLE) list back into the original list of type codes.
     """
@@ -60,7 +66,9 @@ def rle_decode(encoded_list):
 
 
 class PandasProcessor:
-    def __init__(self, size_threshold=500, compression=zlib):
+    def __init__(
+        self, size_threshold: int = 500, compression: ModuleType = zlib
+    ) -> None:
         """
         :param size_threshold: nonnegative int or None
             valid values for 'size_threshold' are all nonnegative
@@ -73,37 +81,43 @@ class PandasProcessor:
         self.size_threshold = size_threshold
         self.compression = compression
 
-    def flatten_pandas(self, buf, data, meta=None):
+    def flatten_pandas(
+        self, buf: str, data: dict[str, Any], meta: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         if self.size_threshold is not None and len(buf) > self.size_threshold:
             if self.compression:
                 buf = self.compression.compress(buf.encode())
-                data['comp'] = True
-            data['values'] = b64encode(buf)
-            data['txt'] = False
+                data["comp"] = True
+            # we have a mypy error here, not sure what the fix is so i'm silencing it temporarily
+            data["values"] = b64encode(buf)  # type: ignore[arg-type]
+            data["txt"] = False
         else:
-            data['values'] = buf
-            data['txt'] = True
+            data["values"] = buf
+            data["txt"] = True
 
-        data['meta'] = meta
+        data["meta"] = meta
         return data
 
-    def restore_pandas(self, data):
-        if data.get('txt', True):
+    def restore_pandas(self, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        if data.get("txt", True):
             # It's just text...
-            buf = data['values']
+            buf = data["values"]
         else:
-            buf = b64decode(data['values'])
-            if data.get('comp', False):
+            buf = b64decode(data["values"])
+            if data.get("comp", False):
                 buf = self.compression.decompress(buf).decode()
-        meta = data.get('meta', {})
+        meta = data.get("meta", {})
         return (buf, meta)
 
 
-def make_read_csv_params(meta, context):
-    meta_dtypes = context.restore(meta.get('dtypes', {}), reset=False)
+def make_read_csv_params(
+    meta: dict[str, Any],
+    context: RestoreType,
+) -> tuple[dict[str, Any], list[str], dict[str, str]]:
+    meta_dtypes = context.restore(meta.get("dtypes", {}), reset=False)
     # The header is used to select the rows of the csv from which
     # the columns names are retrieved
-    header = meta.get('header', [0])
+    header = meta.get("header", [0])
     parse_dates = []
     converters = {}
     timedeltas = []
@@ -111,35 +125,96 @@ def make_read_csv_params(meta, context):
     parse_datetime_v2 = {}
     dtype = {}
     for k, v in meta_dtypes.items():
-        if v.startswith('datetime'):
+        if v.startswith("datetime"):
             parse_dates.append(k)
             parse_datetime_v2[k] = v
-        elif v.startswith('complex'):
+        elif v.startswith("complex"):
             converters[k] = complex
-        elif v.startswith('timedelta'):
+        elif v.startswith("timedelta"):
             timedeltas.append(k)
-            dtype[k] = 'object'
+            dtype[k] = "object"
         else:
             dtype[k] = v
 
     return (
-        dict(
-            dtype=dtype, header=header, parse_dates=parse_dates, converters=converters
-        ),
+        {
+            "dtype": dtype,
+            "header": header,
+            "parse_dates": parse_dates,
+            "converters": converters,
+        },
         timedeltas,
         parse_datetime_v2,
     )
 
 
-class PandasDfHandler(BaseHandler):
-    pp = PandasProcessor()
+# pandas_dtype() is slow (extension dtypes try every registered dtype), so
+# each dtype string is parsed once and cached
+_PANDAS_DTYPES: dict[str, Any] = {}
 
-    def flatten(self, obj, data):
+
+def _pandas_dtype(dtype_str: str) -> Any:
+    try:
+        return _PANDAS_DTYPES[dtype_str]
+    except KeyError:
+        pass
+    dtype = pd.api.types.pandas_dtype(dtype_str)
+    # categoricals get their categories from data, string dtypes depend on pandas' options,
+    # and structured dtypes can be renamed in place. because of that, we can't cache them
+    if not (
+        isinstance(dtype, (pd.CategoricalDtype, pd.StringDtype))
+        or dtype.kind == "U"
+        or getattr(dtype, "names", None)
+    ):
+        # 256 is an arbitrary choice, might make it configurable later if needed
+        if len(_PANDAS_DTYPES) >= 256:
+            # documents choose these strings, so don't grow without bound
+            _PANDAS_DTYPES.clear()
+        _PANDAS_DTYPES[dtype_str] = dtype
+    return dtype
+
+
+def _apply_column_dtypes(df: pd.DataFrame, dtypes: dict[Any, str]) -> None:
+    """
+    Cast each column of the df to its saved dtype, skipping no-op casts.
+    Categorical columns are always cast, since an unparameterised
+    CategoricalDType compares equal to any categorical dtype.
+    """
+    current = df.dtypes.tolist()
+    for position, col in enumerate(df.columns):
+        dtype_str = dtypes.get(col, "object")
+        try:
+            dtype = _pandas_dtype(dtype_str)
+            existing = current[position]
+            if (
+                type(existing) is type(dtype)
+                and existing == dtype
+                and not isinstance(dtype, pd.CategoricalDtype)
+            ):
+                continue
+            df[col] = df[col].astype(dtype)
+        except Exception:  # ruff: ignore[BLE001]
+            msg = (
+                f"jsonpickle was unable to properly deserialize "
+                f"the column {col} into its inferred dtype. "
+                f"Please file a bug report! "
+            )
+            warnings.warn(msg)
+
+
+class PandasDfHandler(BaseHandler):
+    pp: PandasProcessor = PandasProcessor()
+
+    def flatten(self, obj: pd.DataFrame, data: dict[str, Any]) -> dict[str, Any]:
         pp = PandasProcessor()
         # handle multiindex columns
         if isinstance(obj.columns, pd.MultiIndex):
-            columns = [tuple(col) for col in obj.columns]
-            column_names = obj.columns.names
+            columns: list[tuple[Any, ...]] | list[str] = [
+                tuple(col) for col in obj.columns
+            ]
+            column_names: list[list[object]] | list[Hashable] | list[str] | Hashable = (
+                obj.columns.names
+            )
             is_multicolumns = True
         else:
             columns = obj.columns.tolist()
@@ -149,7 +224,7 @@ class PandasDfHandler(BaseHandler):
         # handle multiindex index
         if isinstance(obj.index, pd.MultiIndex):
             index_values = [tuple(idx) for idx in obj.index.values]
-            index_names = obj.index.names
+            index_names: list[Hashable] | list[str] | Hashable = obj.index.names
             is_multiindex = True
         else:
             index_values = obj.index.tolist()
@@ -202,11 +277,11 @@ class PandasDfHandler(BaseHandler):
         data = pp.flatten_pandas(data_encoded, data, meta)
         return data
 
-    def restore(self, obj):
+    def restore(self, obj: dict[str, Any]) -> pd.DataFrame:
         data_encoded, meta = self.pp.restore_pandas(obj)
         try:
             data_columns = decode(data_encoded, keys=True)
-        except Exception:
+        except Exception:  # ruff: ignore[BLE001]
             # this may be a specific type of jsondecode error for pre-v3.4 encoding schemes, but also might not be
             warnings.warn(
                 (
@@ -257,23 +332,13 @@ class PandasDfHandler(BaseHandler):
                 dtype_str = REVERSE_TYPE_MAP.get(type_code, "object")
                 dtypes[col] = dtype_str
 
-        # turn dict into df
-        df = pd.DataFrame(df_data)
+        # turn dict into df. we key by position so pandas doesn't build
+        # an index from labels that get replaced right after
+        df = pd.DataFrame(dict(enumerate(df_data.values())), copy=False)
         df.columns = columns
 
         # apply dtypes
-        for col in df.columns:
-            dtype_str = dtypes.get(col, "object")
-            try:
-                dtype = np.dtype(dtype_str)
-                df[col] = df[col].astype(dtype)
-            except Exception:
-                msg = (
-                    f"jsonpickle was unable to properly deserialize "
-                    f"the column {col} into its inferred dtype. "
-                    f"Please file a bugreport on the jsonpickle GitHub! "
-                )
-                warnings.warn(msg)
+        _apply_column_dtypes(df, dtypes)
 
         # decode and set the index
         index_values = decode(meta["index"], keys=True)
@@ -288,13 +353,14 @@ class PandasDfHandler(BaseHandler):
         # restore column names for easy readability
         if "column_names" in meta:
             if meta.get("is_multicolumns", False):
-                df.columns.names = meta.get("column_names")
+                names: Any = meta.get("column_names")
+                df.columns.names = names
             else:
                 df.columns.name = meta.get("column_names")
 
         return df
 
-    def restore_v3_3(self, data):
+    def restore_v3_3(self, data: dict[str, Any]) -> pd.DataFrame:
         csv, meta = self.pp.restore_pandas(data)
         params, timedeltas, parse_datetime_v2 = make_read_csv_params(meta, self.context)
         # None makes it compatible with objects serialized before
@@ -313,122 +379,129 @@ class PandasDfHandler(BaseHandler):
         # restore the column level(s) name(s)
         if column_level_names:
             df.columns.names = column_level_names
-        return df
+        # here we cast before returning. this has a small runtime perf cost
+        # in the tens of nanoseconds, but it only runs once per decode so it's fine
+        return cast(pd.DataFrame, df)
 
 
 class PandasSeriesHandler(BaseHandler):
-    pp = PandasProcessor()
+    pp: PandasProcessor = PandasProcessor()
 
-    def flatten(self, obj, data):
+    def flatten(self, obj: pd.Series, data: dict[str, Any]) -> dict[str, Any]:
         """Flatten the index and values for reconstruction"""
-        data['name'] = obj.name
+        data["name"] = obj.name
         # This relies on the numpy handlers for the inner guts.
-        data['index'] = self.context.flatten(obj.index, reset=False)
-        data['values'] = self.context.flatten(obj.values, reset=False)
+        data["index"] = self.context.flatten(obj.index, reset=False)
+        data["values"] = self.context.flatten(obj.values, reset=False)
         return data
 
-    def restore(self, data):
+    def restore(self, data: dict[str, Any]) -> pd.Series:
         """Restore the flattened data"""
-        name = data['name']
-        index = self.context.restore(data['index'], reset=False)
-        values = self.context.restore(data['values'], reset=False)
+        name = data["name"]
+        index = self.context.restore(data["index"], reset=False)
+        values = self.context.restore(data["values"], reset=False)
         return pd.Series(values, index=index, name=name)
 
 
 class PandasIndexHandler(BaseHandler):
-    pp = PandasProcessor()
-    index_constructor = pd.Index
+    pp: PandasProcessor = PandasProcessor()
+    index_constructor: type[pd.Index] = pd.Index
 
-    def name_bundler(self, obj):
-        return {'name': obj.name}
+    def name_bundler(self, obj: pd.Index) -> dict[str, Any]:
+        return {"name": obj.name}
 
-    def flatten(self, obj, data):
+    def flatten(self, obj: pd.Index, data: dict[str, Any]) -> dict[str, Any]:
         name_bundle = self.name_bundler(obj)
         meta = dict(dtype=str(obj.dtype), **name_bundle)
         buf = encode(obj.tolist())
         data = self.pp.flatten_pandas(buf, data, meta)
         return data
 
-    def restore(self, data):
+    def restore(self, data: dict[str, Any]) -> pd.Index:
         buf, meta = self.pp.restore_pandas(data)
-        dtype = meta.get('dtype', None)
+        dtype = meta.get("dtype", None)
         name_bundle = {
-            'name': (tuple if v is not None else lambda x: x)(v)
+            "name": tuple(v) if isinstance(v, list) else v  # ruff: ignore[B035]
             for k, v in meta.items()
-            if k in {'name', 'names'}
+            if k in {"name", "names"}
         }
-        idx = self.index_constructor(decode(buf), dtype=dtype, **name_bundle)
+        values = decode(buf)
+        if isinstance(dtype, str):
+            dtype = _pandas_dtype(dtype)
+        idx = self.index_constructor(values, dtype=dtype, **name_bundle)  # type: ignore[arg-type]
         return idx
 
 
 class PandasPeriodIndexHandler(PandasIndexHandler):
-    index_constructor = pd.PeriodIndex
+    index_constructor: type[pd.PeriodIndex] = pd.PeriodIndex
 
 
 class PandasMultiIndexHandler(PandasIndexHandler):
-    def name_bundler(self, obj):
-        return {'names': obj.names}
+    def name_bundler(self, obj: pd.Index) -> dict[str, Any]:
+        if not isinstance(obj, pd.MultiIndex):
+            return super().name_bundler(obj)
+        return {"names": obj.names}
 
 
 class PandasTimestampHandler(BaseHandler):
-    pp = PandasProcessor()
+    pp: PandasProcessor = PandasProcessor()
 
-    def flatten(self, obj, data):
-        meta = {'isoformat': obj.isoformat()}
-        buf = ''
+    def flatten(self, obj: pd.Timestamp, data: dict[str, Any]) -> dict[str, Any]:
+        meta = {"isoformat": obj.isoformat()}
+        buf = ""
         data = self.pp.flatten_pandas(buf, data, meta)
         return data
 
-    def restore(self, data):
+    def restore(self, data: dict[str, Any]) -> pd.Timestamp:
         _, meta = self.pp.restore_pandas(data)
-        isoformat = meta['isoformat']
+        isoformat = meta["isoformat"]
         obj = pd.Timestamp(isoformat)
         return obj
 
 
 class PandasPeriodHandler(BaseHandler):
-    pp = PandasProcessor()
+    pp: PandasProcessor = PandasProcessor()
 
-    def flatten(self, obj, data):
+    def flatten(self, obj: pd.Period, data: dict[str, Any]) -> dict[str, Any]:
         meta = {
-            'start_time': encode(obj.start_time),
-            'freqstr': obj.freqstr,
+            "start_time": encode(obj.start_time),
+            "freqstr": obj.freqstr,
         }
-        buf = ''
+        buf = ""
         data = self.pp.flatten_pandas(buf, data, meta)
         return data
 
-    def restore(self, data):
+    def restore(self, data: dict[str, Any]) -> pd.Period:
         _, meta = self.pp.restore_pandas(data)
-        start_time = decode(meta['start_time'])
-        freqstr = meta['freqstr']
+        start_time = decode(meta["start_time"])
+        freqstr = meta["freqstr"]
         obj = pd.Period(start_time, freqstr)
         return obj
 
 
 class PandasIntervalHandler(BaseHandler):
-    pp = PandasProcessor()
+    pp: PandasProcessor = PandasProcessor()
 
-    def flatten(self, obj, data):
+    def flatten(self, obj: pd.Interval, data: dict[str, Any]) -> dict[str, Any]:
         meta = {
-            'left': encode(obj.left),
-            'right': encode(obj.right),
-            'closed': obj.closed,
+            "left": encode(obj.left),
+            "right": encode(obj.right),
+            "closed": obj.closed,
         }
-        buf = ''
+        buf = ""
         data = self.pp.flatten_pandas(buf, data, meta)
         return data
 
-    def restore(self, data):
+    def restore(self, data: dict[str, Any]) -> pd.Interval:
         _, meta = self.pp.restore_pandas(data)
-        left = decode(meta['left'])
-        right = decode(meta['right'])
-        closed = str(meta['closed'])
+        left = decode(meta["left"])
+        right = decode(meta["right"])
+        closed: Literal["both", "neither", "left", "right"] = str(meta["closed"])  # type: ignore[assignment]
         obj = pd.Interval(left, right, closed=closed)
         return obj
 
 
-def register_handlers():
+def register_handlers() -> None:
     register_numpy_handlers()
     register(pd.DataFrame, PandasDfHandler, base=True)
     register(pd.Series, PandasSeriesHandler, base=True)
@@ -440,7 +513,7 @@ def register_handlers():
     register(pd.Interval, PandasIntervalHandler, base=True)
 
 
-def unregister_handlers():
+def unregister_handlers() -> None:
     unregister_numpy_handlers()
     unregister(pd.DataFrame)
     unregister(pd.Series)

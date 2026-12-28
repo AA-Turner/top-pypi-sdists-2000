@@ -8,17 +8,19 @@ use fluent_uri::Uri;
 use serde_json::Value;
 
 use crate::{
-    cache::{SharedUriCache, UriCache},
+    cache::{SharedIds, SharedUriCache, UriCache},
     meta, uri,
     vocabularies::{self, VocabularySet},
     Anchor, DefaultRetriever, Draft, Error, Resolver, ResourceRef, Retrieve,
 };
 
 mod build;
+pub(crate) use build::declared_meta_schema;
 use build::{KnownResources, ResourceStore, StoredResource};
 
+mod equivalence;
 mod index;
-use index::{Index, IndexedAnchor, IndexedResource};
+use index::{Index, IndexedAnchor, IndexedResource, NamedBy};
 
 mod input;
 #[cfg(feature = "retrieve-async")]
@@ -228,8 +230,10 @@ impl<'a> RegistryBuilder<'a> {
     /// # Errors
     ///
     /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, a custom
-    /// `$schema` is not in the registry, or an Open API document and a different resource have
-    /// one URI.
+    /// `$schema` is not in the registry or leads to meta-schemas that name each other in a circle,
+    /// or an Open API document and a different resource have one URI. Two different documents may
+    /// share an `$id`, or one may have the URI of the other as its `$id`, unless a reference in
+    /// another document names that URI.
     pub fn prepare(self) -> Result<Registry<'a>, Error> {
         // When extending an existing registry, seed known resources from the baseline so the
         // retriever skips URIs already owned by the parent.
@@ -238,7 +242,7 @@ impl<'a> RegistryBuilder<'a> {
             .map(|b| b.known_resources.clone())
             .unwrap_or_default();
         let mut documents = ResourceStore::new();
-        let mut resolution_cache = UriCache::new();
+        let mut resolution_cache = UriCache::new(self.shared_ids());
         let (custom_metaschemas, index_data) = build::index_resources(
             self.pending,
             self.references,
@@ -271,9 +275,12 @@ impl<'a> RegistryBuilder<'a> {
     /// # Errors
     ///
     /// Returns an error if a URI is invalid, a `$ref` target cannot be retrieved, a custom
-    /// `$schema` is not in the registry, or an Open API document and a different resource have
-    /// one URI.
+    /// `$schema` is not in the registry or leads to meta-schemas that name each other in a circle,
+    /// or an Open API document and a different resource have one URI. Two different documents may
+    /// share an `$id`, or one may have the URI of the other as its `$id`, unless a reference in
+    /// another document names that URI.
     pub async fn async_prepare(self) -> Result<Registry<'a>, Error> {
+        let mut resolution_cache = UriCache::new(self.shared_ids());
         let retriever = self
             .async_retriever
             .unwrap_or_else(|| Arc::new(DefaultRetriever));
@@ -282,7 +289,6 @@ impl<'a> RegistryBuilder<'a> {
             .map(|b| b.known_resources.clone())
             .unwrap_or_default();
         let mut documents = ResourceStore::new();
-        let mut resolution_cache = UriCache::new();
         let (custom_metaschemas, index_data) = build::index_resources_async(
             self.pending,
             self.references,
@@ -307,6 +313,21 @@ impl<'a> RegistryBuilder<'a> {
                     .is_some_and(|baseline| baseline.has_openapi_documents),
             index: index_data,
         })
+    }
+}
+
+impl RegistryBuilder<'_> {
+    /// The shared `$id`s of the registry being extended, without those of documents that an added
+    /// one replaces.
+    fn shared_ids(&self) -> SharedIds {
+        let Some(baseline) = self.baseline else {
+            return SharedIds::default();
+        };
+        let mut shared_ids = baseline.resolution_cache.shared_ids().clone();
+        for uri in self.pending.keys() {
+            shared_ids.remove(uri);
+        }
+        shared_ids
     }
 }
 
@@ -389,7 +410,14 @@ impl<'a> Registry<'a> {
     ///
     /// The returned resolver borrows from this registry and cannot outlive it.
     #[must_use]
-    pub fn resolver(&self, base_uri: Uri<String>) -> Resolver<'_> {
+    pub fn resolver(&self, mut base_uri: Uri<String>) -> Resolver<'_> {
+        // Resources are stored without an empty fragment
+        if base_uri
+            .fragment()
+            .is_some_and(|fragment| fragment.as_str().is_empty())
+        {
+            base_uri.set_fragment(None);
+        }
         Resolver::new(self, Arc::new(base_uri))
     }
 
@@ -427,7 +455,7 @@ impl<'a> Registry<'a> {
                         }
                     }
                 }
-                Draft::Unknown.default_vocabularies()
+                draft.default_vocabularies()
             }
             _ => draft.default_vocabularies(),
         }
@@ -444,14 +472,42 @@ impl<'a> Registry<'a> {
         self.resolution_cache.resolve_against(base, uri)
     }
 
-    /// The `$id` of `resource`, found under `uri`. An Open API document has its base URI there in
-    /// its place, when that is another URI.
+    /// The base URI that `id`, the `$id` of a schema which `base` encloses, sets.
+    pub(crate) fn enter_id(
+        &self,
+        base: &Arc<Uri<String>>,
+        id: &str,
+    ) -> Result<Arc<Uri<String>>, Error> {
+        // A relative `$id` of the document does not resolve against the URI it sets
+        if self.has_shared_id(base)
+            && self
+                .resource_by_uri(base)
+                .is_some_and(|document| document.id() == Some(id))
+        {
+            return Ok(Arc::clone(base));
+        }
+        self.resolve_uri(&base.borrow(), id)
+    }
+
+    /// Whether the document stored under `uri` shares its `$id` with a different one, so `uri` is
+    /// its base URI.
+    #[inline]
+    pub(crate) fn has_shared_id(&self, uri: &Uri<String>) -> bool {
+        self.resolution_cache.shared_ids().contains(uri)
+    }
+
+    /// The `$id` of `resource`, found under `uri`, `None` when it is shared with a different
+    /// document. An Open API document has its base URI there in its place, when that is another
+    /// URI.
     #[inline]
     pub(crate) fn id_of<'s>(
         &'s self,
         uri: &Uri<String>,
         resource: ResourceRef<'s>,
     ) -> Option<&'s str> {
+        if self.has_shared_id(uri) {
+            return None;
+        }
         if self.has_openapi_documents {
             return self.id_among_openapi_documents(uri, resource);
         }
@@ -497,6 +553,13 @@ impl<'a> Registry<'a> {
                 .is_some_and(|baseline| baseline.openapi_documents_contain(contents))
     }
 
+    /// Whether [`nested_dialect`](Self::nested_dialect) finds a `$schema` for any subschema.
+    #[inline]
+    pub(crate) fn has_nested_dialects(&self) -> bool {
+        !self.index.nested_dialects.is_empty()
+            || self.baseline.is_some_and(Self::has_nested_dialects)
+    }
+
     #[inline]
     /// The `$schema` above `contents` its vocabularies come from, when its resource root does not
     /// decide them.
@@ -510,6 +573,39 @@ impl<'a> Registry<'a> {
             .and_then(|baseline| baseline.nested_dialect(contents))
     }
 
+    /// The draft of `schema`, which a schema in `draft` encloses. A custom meta-schema stands for
+    /// the draft it builds on.
+    #[doc(hidden)]
+    #[must_use]
+    #[inline]
+    pub fn detect_draft(&self, draft: Draft, schema: &Value) -> Draft {
+        match draft.detect(schema) {
+            Draft::Unknown => self.custom_draft(schema),
+            draft => draft,
+        }
+    }
+
+    #[cold]
+    fn custom_draft(&self, schema: &Value) -> Draft {
+        let Some(declared) = build::declared_meta_schema(schema) else {
+            return Draft::Unknown;
+        };
+        if let Some(draft) = meta::bundled_meta_schema_draft(declared) {
+            return draft;
+        }
+        let Some(uri) = build::meta_schema_uri(declared) else {
+            return Draft::Unknown;
+        };
+        let mut registry = Some(self);
+        while let Some(current) = registry {
+            if let Some(Some(draft)) = current.index.custom_drafts.get(&uri) {
+                return *draft;
+            }
+            registry = current.baseline;
+        }
+        Draft::Unknown
+    }
+
     pub(crate) fn resource_by_uri(&self, uri: &Uri<String>) -> Option<ResourceRef<'_>> {
         self.index
             .resources
@@ -519,6 +615,56 @@ impl<'a> Registry<'a> {
                 self.baseline
                     .and_then(|baseline| baseline.resource_by_uri(uri))
             })
+    }
+
+    /// The URIs of the documents with the `$id` `id` that are stored under another URI.
+    fn documents_with_id(&self, id: &Uri<String>) -> Vec<&Arc<Uri<String>>> {
+        let mut documents = self
+            .baseline
+            .map(|baseline| baseline.documents_with_id(id))
+            .unwrap_or_default();
+        documents.retain(|uri| !self.stores_document(uri));
+        documents.extend(self.index.documents_by_id.get(id).into_iter().flatten());
+        documents
+    }
+
+    /// Whether a document was added or retrieved under `uri` in this registry, and not one below it.
+    fn stores_document(&self, uri: &Uri<String>) -> bool {
+        self.index
+            .resources
+            .get(uri)
+            .is_some_and(|resource| !resource.is_named_by_id())
+    }
+
+    /// The document stored under `uri` in this registry or one below it.
+    fn stored_document(&self, uri: &Uri<String>) -> Option<ResourceRef<'_>> {
+        match self.index.resources.get(uri) {
+            Some(resource) if !resource.is_named_by_id() => resource.resolve(),
+            _ => self.baseline?.stored_document(uri),
+        }
+    }
+
+    /// Where the references to `uri` in this registry and those below it are.
+    fn named_by(&self, uri: &Uri<String>) -> Option<NamedBy> {
+        let named_by = self.index.named_uris.get(uri).cloned();
+        let below = self.baseline.and_then(|baseline| baseline.named_by(uri));
+        named_by
+            .into_iter()
+            .chain(below)
+            .reduce(|here, below| here.and(&below))
+    }
+
+    /// Whether `uri` is the `$id` URI of the resource there, and not the URI it was added or
+    /// retrieved under.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_named_by_id(&self, uri: &Uri<String>) -> bool {
+        match self.index.resources.get(uri) {
+            Some(resource) => resource.is_named_by_id(),
+            None => self
+                .baseline
+                .is_some_and(|baseline| baseline.is_named_by_id(uri)),
+        }
     }
 
     pub(crate) fn anchor(&self, uri: &Uri<String>, name: &str) -> Result<Anchor<'_>, Error> {
@@ -540,6 +686,25 @@ impl<'a> Registry<'a> {
         } else {
             Err(Error::no_such_anchor(name.to_string()))
         }
+    }
+
+    /// Whether a resource has a `$dynamicAnchor` or `$recursiveAnchor: true`, so that where a
+    /// reference leads can depend on the dynamic scope.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn has_dynamic_anchors(&self) -> bool {
+        let mut has_anchor = self
+            .index
+            .resources
+            .keys()
+            .filter_map(|uri| self.resource_by_uri(uri))
+            .any(|resource| {
+                resource.contents().get("$recursiveAnchor") == Some(&Value::Bool(true))
+            });
+        for uri in self.index.anchors.keys() {
+            self.for_each_dynamic_anchor(uri, |_| has_anchor = true);
+        }
+        has_anchor || self.baseline.is_some_and(Self::has_dynamic_anchors)
     }
 
     /// Visit the name of every `$dynamicAnchor` that [`Registry::anchor`] finds at `uri`.

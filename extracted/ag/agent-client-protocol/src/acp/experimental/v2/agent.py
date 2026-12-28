@@ -2,19 +2,23 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import Any
+from contextlib import nullcontext
+from functools import partial
+from typing import Any, Literal, cast
 
 from pydantic import AnyUrl, BaseModel
 
 from acp.connection import Connection, MethodHandler
+from acp.exceptions import RequestError
 from acp.utils import param_model
 
 from . import schema
 from ._connection import open_connection
 from ._initialization import InitializationState
-from ._methods import CLIENT_REQUESTS_BY_METHOD
+from ._methods import CLIENT_REQUESTS_BY_METHOD, RequestSpec
 from ._params import build_elicitation_request, build_request
 from ._router import MethodRouter
+from ._schema_base import WIRE_VALIDATION_CONTEXT
 from .interfaces import Agent, CreateElicitationRequest, CreateElicitationResponse
 from .meta import CLIENT_METHODS
 
@@ -29,21 +33,16 @@ class _AgentRouter:
     def __init__(self, agent: object, state: InitializationState) -> None:
         self._router = MethodRouter(agent, Agent)
         self._state = state
+        self._initialize = cast("RequestSpec", self._router.request_spec("initialize"))
 
     async def __call__(self, method: str, params: Any | None, is_notification: bool) -> Any:
-        initialize = self._router.request_spec("initialize")
-        if not is_notification and initialize is not None and method == initialize.method:
-            request: schema.InitializeRequest = initialize.request.validate_python(params)
-            self._state.begin(request)
-            try:
-                response: schema.InitializeResponse = await self._router.handle_request(initialize, params)
-                self._state.complete(response)
-            except BaseException as error:
-                self._state.fail(error)
-                raise
-            return response
-
-        await self._state.require(method)
+        if not is_notification and method == self._initialize.method:
+            return await self._state.initialize_agent(params, partial(self._router.handle_request, self._initialize))
+        if not self._state._initialized_once:
+            if is_notification:
+                return None
+            raise RequestError.invalid_request({"details": "The first ACP request must be initialize"})
+        await self._state.require(method, lock=not is_notification)
         return await self._router(method, params, is_notification)
 
 
@@ -55,8 +54,7 @@ class AgentSideConnection:
         agent: object,
         input_stream: Any,
         output_stream: Any = None,
-        *,
-        _listening: bool = True,
+        listening: bool = True,
         **connection_kwargs: Any,
     ) -> None:
         self._state = InitializationState()
@@ -65,11 +63,13 @@ class AgentSideConnection:
             router,
             input_stream,
             output_stream,
-            listening=_listening,
+            listening=False,
             **connection_kwargs,
         )
         if on_connect := getattr(agent, "on_connect", None):
             on_connect(self)
+        if listening:
+            self._conn.start_listening()
 
     @classmethod
     def attach(
@@ -87,7 +87,8 @@ class AgentSideConnection:
         router = _AgentRouter(agent, self._state)
         return self, router
 
-    async def _listen(self) -> None:
+    async def listen(self) -> None:
+        """Start listening for incoming messages."""
         await self._conn.main_loop()
 
     @param_model(schema.RequestPermissionRequest)
@@ -119,39 +120,7 @@ class AgentSideConnection:
         )
 
     @param_model(schema.UpdateSessionNotification)
-    async def session_update(
-        self,
-        session_id: str,
-        update: schema.UserMessageChunk
-        | schema.UserMessageUpdate
-        | schema.AgentMessageChunk
-        | schema.AgentMessageUpdate
-        | schema.AgentThoughtChunk
-        | schema.AgentThoughtUpdate
-        | schema.ToolCallContentChunkUpdate
-        | schema.SessionToolCallUpdate
-        | schema.SessionTerminalUpdate
-        | schema.SessionTerminalOutputChunk
-        | schema.SessionPlanUpdate
-        | schema.SessionPlanRemovedUpdate
-        | schema.AvailableCommandsUpdate
-        | schema.ConfigOptionUpdate
-        | schema.SessionInfoUpdate
-        | schema.UsageUpdate
-        | schema.SessionNotice
-        | schema.SessionCompactionUpdate
-        | schema.SessionCompactionSummaryChunk
-        | schema.SessionSubagentUpdate
-        | schema.SessionMessageUpdate
-        | schema.SessionMessageChunkUpdate
-        | schema.OtherSessionUpdate
-        | schema.RunningSessionStateUpdate
-        | schema.IdleSessionStateUpdate
-        | schema.RequiresActionSessionStateUpdate
-        | schema.UnknownSessionStateUpdate
-        | schema.OtherSessionStateUpdate,
-        **kwargs: Any,
-    ) -> None:
+    async def session_update(self, session_id: str, update: schema.SessionUpdate, **kwargs: Any) -> None:
         await self._notify(
             CLIENT_METHODS["session_update"],
             build_request(schema.UpdateSessionNotification, {"session_id": session_id, "update": update}, kwargs),
@@ -159,13 +128,27 @@ class AgentSideConnection:
 
     @param_model(schema.MessageMcpRequest)
     async def mcp_message(
-        self, server_id: str, request_id: str, method: str, params: dict[str, Any] | None = None, **kwargs: Any
+        self,
+        server_id: str,
+        request_id: str,
+        method: str,
+        params: dict[str, Any] | None = None,
+        session_id: str | None = None,
+        tool_call_id: str | None = None,
+        **kwargs: Any,
     ) -> schema.MessageMcpResponse:
         return await self._request(
             CLIENT_METHODS["mcp_message"],
             build_request(
                 schema.MessageMcpRequest,
-                {"server_id": server_id, "request_id": request_id, "method": method, "params": params},
+                {
+                    "server_id": server_id,
+                    "request_id": request_id,
+                    "method": method,
+                    "params": params,
+                    "session_id": session_id,
+                    "tool_call_id": tool_call_id,
+                },
                 kwargs,
             ),
         )
@@ -204,27 +187,54 @@ class AgentSideConnection:
             build_request(schema.CompleteElicitationNotification, {"elicitation_id": elicitation_id}, kwargs),
         )
 
-    async def send_extension_request(self, method: str, params: Any = None) -> Any:
-        await self._state.require(method)
-        return await self._conn.send_request(_extension_method(method), params)
+    @param_model(schema.AuthStatusUpdateNotification)
+    async def auth_status_update(
+        self,
+        state: Literal["authenticated"]
+        | Literal["unauthenticated"]
+        | Literal["not_required"]
+        | Literal["unknown"]
+        | str,
+        accounts: list[schema.AuthAccount] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        await self._notify(
+            CLIENT_METHODS["auth_status_update"],
+            build_request(schema.AuthStatusUpdateNotification, {"state": state, "accounts": accounts}, kwargs),
+        )
 
-    async def send_extension_notification(self, method: str, params: Any = None) -> None:
-        await self._state.require(method)
-        await self._conn.send_notification(_extension_method(method), params)
+    @param_model(schema.QuotaStatusUpdateNotification)
+    async def quota_status_update(self, pools: list[schema.QuotaPool], **kwargs: Any) -> None:
+        await self._notify(
+            CLIENT_METHODS["quota_status_update"],
+            build_request(schema.QuotaStatusUpdateNotification, {"pools": pools}, kwargs),
+        )
+
+    async def ext_method(self, method: str, params: Any = None) -> Any:
+        self._require_initialized(method)
+        return await self._conn.send_request(f"_{method}", params)
+
+    async def ext_notification(self, method: str, params: Any = None) -> None:
+        self._require_initialized(method)
+        await self._conn.send_notification(f"_{method}", params)
 
     async def close(self) -> None:
         await self._conn.close()
 
+    def _require_initialized(self, method: str) -> None:
+        if not self._state._initialized_once or self._state.phase == "failed":
+            raise RequestError.invalid_request({"details": f"ACP v2 connection must be initialized before {method!r}"})
+
     async def _request(self, method: str, request: BaseModel) -> Any:
-        await self._state.require(method)
+        self._require_initialized(method)
         spec = CLIENT_REQUESTS_BY_METHOD[method]
         response = await self._conn.send_request(method, _dump(request))
         if response is None and spec.empty_response:
             response = {}
-        return spec.response.validate_python(response)
+        return spec.response.validate_python(response, context=WIRE_VALIDATION_CONTEXT)
 
     async def _notify(self, method: str, notification: BaseModel) -> None:
-        await self._state.require(method)
+        self._require_initialized(method)
         await self._conn.send_notification(method, _dump(notification))
 
     async def __aenter__(self) -> AgentSideConnection:
@@ -232,12 +242,6 @@ class AgentSideConnection:
 
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         await self.close()
-
-
-def _extension_method(method: str) -> str:
-    if not method.startswith("_"):
-        raise ValueError("ACP extension methods must start with '_'")
-    return method
 
 
 async def run_agent(
@@ -248,18 +252,22 @@ async def run_agent(
     stdio_buffer_limit_bytes: int = 50 * 1024 * 1024,
     **connection_kwargs: Any,
 ) -> None:
-    if input_stream is None and output_stream is None:
-        from acp.stdio import stdio_streams
+    from acp.stdio import _owned_stdio_streams
 
-        output_stream, input_stream = await stdio_streams(limit=stdio_buffer_limit_bytes)
-    connection = AgentSideConnection(
-        agent,
-        input_stream,
-        output_stream,
-        _listening=False,
-        **connection_kwargs,
+    streams = (
+        _owned_stdio_streams(stdio_buffer_limit_bytes)
+        if input_stream is None and output_stream is None
+        else nullcontext((output_stream, input_stream))
     )
-    try:
-        await connection._listen()
-    finally:
-        await asyncio.shield(connection.close())
+    async with streams as (reader, writer):
+        connection = AgentSideConnection(
+            agent,
+            writer,
+            reader,
+            listening=False,
+            **connection_kwargs,
+        )
+        try:
+            await connection.listen()
+        finally:
+            await asyncio.shield(connection.close())

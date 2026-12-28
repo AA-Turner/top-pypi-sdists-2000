@@ -63,7 +63,7 @@ __all__ = ["Texttable", "ArraySizeError"]
 
 __author__ = 'Gerome Fournier <jef(at)foutaise.org>'
 __license__ = 'MIT'
-__version__ = '1.7.6'
+__version__ = '1.7.7'
 __credits__ = """\
 Jeff Kowalczyk:
     - textwrap improved import
@@ -472,7 +472,10 @@ class Texttable:
             except ValueError:
                 pass
         try:
-            return str(int(round(cls._to_float(x))))
+            n = str(int(round(cls._to_float(x))))
+            if hasattr(x, '__int__') and int(x) == x:
+                return str(int(x))
+            return str(n)
         except (ValueError, OverflowError):
             raise FallbackToText()
 

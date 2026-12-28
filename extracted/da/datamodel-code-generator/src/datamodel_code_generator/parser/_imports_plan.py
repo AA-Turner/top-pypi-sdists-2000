@@ -107,7 +107,8 @@ ImportPass: TypeAlias = Literal[
 * ``change-from-import``: ``change_from_import`` (L5 prepare), the imports of each model and the models of other
   modules that it references.
 * ``collapse-root-models``: ``collapse_root_models_in_scope`` and ``reimport_module_references`` (L5), the
-  imports of inlined root types and of the inner models that holders are redirected to, without those of the roots.
+  imports of inlined root types and of the inner models that holders are redirected to, without those of the roots;
+  ``write_collapsed_extra_items`` drops those of the roots that ``extra_items`` named.
 * ``discriminator``: ``apply_discriminator_type`` (L5), the imports of tag fields.
 * ``const-narrowed-values``: ``__type_const_narrowed_values`` (L5), the imports of the types a const gives its values.
 * ``type-dict-keys-by-root-types``: ``__type_dict_keys_by_root_types`` (L5), the imports of the root types that
@@ -133,7 +134,7 @@ ImportPass: TypeAlias = Literal[
 * ``unused-models``: ``_finalize_modules``, drops the imports of the models that collapse left unused.
 * ``schema-validators``, ``runtime-expressions``: ``_sync_schema_runtime_validation_module_imports`` and
   ``_merge_runtime_expression_imports``, imports that module code and runtime default expressions add.
-* ``remove-unused``: ``_finalize_modules``, drops the imports no model uses and adds a missing ``Annotated``.
+* ``remove-unused``: ``_finalize_modules``, drops the imports no model uses and adds those only the written types need.
 * ``import-conflicts``: the output model's ``resolve_module_import_conflicts``, recorded through ``external``.
 * ``builtin-module-bindings``: ``alias_builtin_shadowing_module_imports``, aliases of module imports named like a
   builtin that their module also writes bare.

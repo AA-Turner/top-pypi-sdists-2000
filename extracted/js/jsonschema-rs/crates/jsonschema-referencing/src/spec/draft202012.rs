@@ -24,6 +24,7 @@ pub(crate) fn children(key: &str, _value: &Value) -> Children {
         "$defs" | "definitions" | "dependentSchemas" | "patternProperties" | "properties" => {
             Children::Object
         }
+        "dependencies" => Children::ObjectOfObjects,
         _ => Children::None,
     }
 }
@@ -63,11 +64,9 @@ impl<'a> Iterator for ChildIterInner<'a> {
     type Item = &'a Value;
     fn next(&mut self) -> Option<Self::Item> {
         match self {
-            ChildIterInner::Once(_) => {
-                let ChildIterInner::Once(value) = std::mem::replace(self, ChildIterInner::Empty)
-                else {
-                    unreachable!()
-                };
+            ChildIterInner::Once(value) => {
+                let value = *value;
+                *self = ChildIterInner::Empty;
                 Some(value)
             }
             ChildIterInner::Array(iter) => iter.next(),
@@ -113,6 +112,13 @@ pub(crate) fn object_iter<'a>((key, value): (&'a String, &'a Value)) -> ChildIte
                 ChildIterInner::Empty
             }
         }
+        "dependencies" => {
+            if let Some(obj) = value.as_object() {
+                ChildIterInner::FilteredObject(obj.values())
+            } else {
+                ChildIterInner::Empty
+            }
+        }
         _ => ChildIterInner::Empty,
     }
 }
@@ -138,37 +144,26 @@ pub(crate) fn is_subschema(segments: &Segments) -> bool {
         "prefixItems",
         "$defs",
         "definitions",
+        "dependencies",
         "dependentSchemas",
         "patternProperties",
         "properties",
     ];
 
-    let mut iter = segments.iter();
-    while let Some(segment) = iter.next() {
-        if let Segment::Key(key) = segment {
-            if !IN_VALUE.contains(&key.as_ref())
-                && (!IN_CHILD.contains(&key.as_ref()) || iter.next().is_none())
-            {
-                return false;
-            }
-        }
-    }
-    true
+    leads_to_subschema(segments, IN_VALUE, IN_CHILD)
 }
 
+/// Whether every step of `segments` enters a subschema. The value of an `in_value` keyword is a
+/// schema or an array of schemas; an `in_child` keyword holds schemas under names or indexes.
 #[inline]
-pub(crate) fn is_subschema_with_items_and_dependencies(
+pub(crate) fn leads_to_subschema(
     segments: &Segments,
-    contents: &Value,
     in_value: &[&str],
     in_child: &[&str],
 ) -> bool {
     let mut iter = segments.iter();
     while let Some(segment) = iter.next() {
         if let Segment::Key(key) = segment {
-            if (*key == "items" || *key == "dependencies") && contents.is_object() {
-                return true;
-            }
             if !in_value.contains(&key.as_ref())
                 && (!in_child.contains(&key.as_ref()) || iter.next().is_none())
             {

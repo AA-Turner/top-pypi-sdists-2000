@@ -1,5 +1,7 @@
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
+from ._deserialize import WIRE_VALIDATION_CONTEXT
 from .core import (
     Agent,
     Client,
@@ -94,6 +96,11 @@ from .schema import (
 from .stdio import spawn_agent_process, spawn_client_process, spawn_stdio_connection, stdio_streams
 from .transports import default_environment, spawn_stdio_transport
 
+try:
+    __version__ = version("agent-client-protocol")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
+
 _DEPRECATED_NAMES = [
     (
         "AgentSideConnection",
@@ -109,9 +116,11 @@ _DEPRECATED_NAMES = [
 
 __all__ = [  # noqa: RUF022
     # constants
+    "__version__",
     "PROTOCOL_VERSION",
     "AGENT_METHODS",
     "CLIENT_METHODS",
+    "WIRE_VALIDATION_CONTEXT",
     # types
     "DeleteSessionRequest",
     "DeleteSessionResponse",

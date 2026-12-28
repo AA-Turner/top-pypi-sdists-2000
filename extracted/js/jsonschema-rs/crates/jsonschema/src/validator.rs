@@ -3,6 +3,7 @@
 use std::{collections::hash_map::Entry, mem::ManuallyDrop, sync::Arc};
 
 use crate::{
+    cycle_results::{CycleTarget, CycleWalk, KeptCycleResults, CYCLE_MIN_VISITS},
     error::ErrorIterator,
     evaluation::{
         Annotations, ChildList, ErrorDescription, Evaluation, EvaluationArena, EvaluationNode,
@@ -61,6 +62,14 @@ impl EvaluationPathCache {
     }
 }
 
+/// The lower of two entries of `marking`, each counted from 1 with 0 for none.
+#[inline]
+fn lowest_mark(left: u32, right: u32) -> u32 {
+    left.wrapping_sub(1)
+        .min(right.wrapping_sub(1))
+        .wrapping_add(1)
+}
+
 /// Validation state for cycle detection and memoization.
 #[derive(Default)]
 pub struct ValidationContext {
@@ -74,12 +83,12 @@ pub struct ValidationContext {
     is_valid_cache: Option<AHashMap<(usize, NodeIdentity), bool>>,
     /// Visits to `$ref` targets so far; a visit's share of it decides whether its result is cached.
     ref_visits: u32,
-    /// Targets entered under the cycle guard so far.
-    guarded_entries: u32,
-    /// The lowest guard entry whose walk depends on more than its target and instance, among the
-    /// entries above the innermost errors-path visit, which starts it at `usize::MAX`.
-    lowest_entangled: usize,
+    /// The lowest entry of `marking`, counted from 1, that the innermost visit to a `$ref` target
+    /// assumed to be accepted, or 0.
+    assumed_mark: u32,
     evaluation_path_calls: u32,
+    /// The walk of the instance that `$ref` targets on a cycle run on.
+    cycle: CycleWalk,
     /// Instance location of the node being evaluated; only the `evaluate` path sets it.
     instance_location: Option<InstancePosition>,
     /// State most `is_valid` and `validate` calls never create, behind one pointer: each call
@@ -91,22 +100,14 @@ pub struct ValidationContext {
 }
 
 #[cfg(all(target_arch = "x86_64", target_pointer_width = "64"))]
-const _: () = assert!(std::mem::size_of::<ValidationContext>() == 160);
-
-/// An errors-path visit of a `$ref` target, from [`ValidationContext::start_errors_visit`] to
-/// [`ValidationContext::finish_errors_visit`].
-#[derive(Clone, Copy)]
-pub(crate) struct ErrorsVisit {
-    visit: RefVisit,
-    outer_entangled: usize,
-}
+const _: () = assert!(std::mem::size_of::<ValidationContext>() == 176);
 
 /// A visit to a `$ref` target, from [`ValidationContext::start_ref_visit`] to
 /// [`ValidationContext::cache_result`].
 #[derive(Clone, Copy)]
 pub(crate) struct RefVisit {
     visits: u32,
-    guarded_entries: u32,
+    outer_assumed_mark: u32,
 }
 
 /// What a `$ref` target's results for one instance are kept under.
@@ -205,10 +206,10 @@ struct LazyState {
     arena: EvaluationArena,
     /// Cycle-guard entries per instance, for representations whose nodes can repeat on their own
     /// path: from when the guard outgrows `SCANNED_GUARD_ENTRIES` until it shrinks to
-    /// `COUNTED_GUARD_FLOOR`.
+    /// `DROP_COUNTS_AT_ENTRIES`.
     guarded_instances: Option<AHashMap<NodeIdentity, u32>>,
-    /// `$ref` targets and containers for which `validate` and `iter_errors` report nothing,
-    /// wherever the target is entered from.
+    cycle_results: KeptCycleResults,
+    /// `$ref` targets and containers for which `validate` and `iter_errors` report nothing.
     reports_nothing: Option<AHashSet<(usize, MemoKey)>>,
     /// `is_valid_cache` for scalars, by the scope of each.
     scalar_results: Option<AHashMap<(usize, u64), bool>>,
@@ -249,7 +250,7 @@ const SCANNED_GUARD_ENTRIES: usize = 64;
 
 /// Counts outlive the scan until the guard shrinks to this many entries, so each rebuild is paid
 /// for by the entries pushed since the previous one.
-const COUNTED_GUARD_FLOOR: usize = SCANNED_GUARD_ENTRIES / 2;
+const DROP_COUNTS_AT_ENTRIES: usize = SCANNED_GUARD_ENTRIES / 2;
 
 impl ValidationContext {
     pub(crate) fn new() -> Self {
@@ -308,6 +309,12 @@ impl ValidationContext {
         self.matches
             .get_or_insert_with(Box::default)
             .resolve(subject, error, site)
+    }
+
+    /// The outcomes this run assumes, once one reached an unfinished match.
+    #[inline]
+    pub(crate) fn matches(&mut self) -> Option<&mut MatchAssumptions> {
+        self.matches.as_deref_mut()
     }
 
     #[inline]
@@ -376,7 +383,6 @@ impl ValidationContext {
         let Some(identity) = instance_identity else {
             return false;
         };
-        self.guarded_entries = self.guarded_entries.wrapping_add(1);
         let key = (node_id, identity);
         if F::ACYCLIC {
             // Validation only descends, so the entries for this instance are the topmost.
@@ -386,11 +392,10 @@ impl ValidationContext {
                     if entered == node_id {
                         return true;
                     }
-                    let cycle = entries
+                    if entries
                         .take_while(|entry| entry.1 == identity)
-                        .any(|entry| entry.0 == node_id);
-                    self.entangle_top();
-                    if cycle {
+                        .any(|entry| entry.0 == node_id)
+                    {
                         return true;
                     }
                 }
@@ -399,7 +404,7 @@ impl ValidationContext {
             return false;
         }
         if self.validating.len() > SCANNED_GUARD_ENTRIES
-            || (self.validating.len() > COUNTED_GUARD_FLOOR && self.has_guard_counts())
+            || (self.validating.len() > DROP_COUNTS_AT_ENTRIES && self.has_guard_counts())
         {
             return self.enter_counted(key);
         }
@@ -411,13 +416,6 @@ impl ValidationContext {
             self.count_guarded_instances();
         }
         false
-    }
-
-    /// The top entry's walk enters another target at its own instance.
-    #[inline]
-    fn entangle_top(&mut self) {
-        let top = self.validating.len() - 1;
-        self.lowest_entangled = self.lowest_entangled.min(top);
     }
 
     /// How many entries on top of the guard hold `key`'s instance, or `None` if one of them is
@@ -499,7 +497,8 @@ impl ValidationContext {
             Some((node_id, identity)),
             "ValidationContext::exit called out of order"
         );
-        if !F::ACYCLIC && self.validating.len() >= COUNTED_GUARD_FLOOR && self.has_guard_counts() {
+        if !F::ACYCLIC && self.validating.len() >= DROP_COUNTS_AT_ENTRIES && self.has_guard_counts()
+        {
             self.exit_counted(identity);
         }
     }
@@ -507,7 +506,7 @@ impl ValidationContext {
     #[cold]
     #[inline(never)]
     fn exit_counted(&mut self, identity: NodeIdentity) {
-        if self.validating.len() == COUNTED_GUARD_FLOOR {
+        if self.validating.len() == DROP_COUNTS_AT_ENTRIES {
             self.lazy().guarded_instances = None;
         } else if let Entry::Occupied(mut count) = self.guarded_instances().entry(identity) {
             if *count.get() == 1 {
@@ -529,7 +528,9 @@ impl ValidationContext {
             return false;
         };
         let key = (validators_id, identity);
-        if self.marking.contains(&key) {
+        let cycle = self.marking.contains(&key);
+        self.record_marking(validators_id, identity, cycle);
+        if cycle {
             return true;
         }
         self.marking.push(key);
@@ -537,8 +538,72 @@ impl ValidationContext {
     }
 
     #[inline]
+    fn record_marking(&mut self, validators_id: usize, identity: NodeIdentity, cycle: bool) {
+        if self.cycle.keeps_results() {
+            self.keep_marking(validators_id, identity, cycle);
+        }
+    }
+
+    #[inline(never)]
+    fn keep_marking(&mut self, validators_id: usize, identity: NodeIdentity, cycle: bool) {
+        if self.cycle.instance == identity {
+            self.lazy()
+                .cycle_results
+                .innermost()
+                .record_marking(validators_id, cycle);
+        }
+    }
+
+    #[inline(never)]
+    fn keep_marking_end(&mut self, validators_id: usize, identity: NodeIdentity) {
+        if self.cycle.instance == identity {
+            self.lazy()
+                .cycle_results
+                .innermost()
+                .end_marking(validators_id);
+        }
+    }
+
+    /// Whether what `validators_id` evaluates in the instance is being marked. The result of the
+    /// walk around this then assumes that it accepts the instance.
+    #[inline]
+    pub(crate) fn assume_marking<F: Json>(
+        &mut self,
+        validators_id: usize,
+        instance: &F::Node<'_>,
+    ) -> bool {
+        (!self.marking.is_empty() || self.cycle.keeps_results())
+            && self.assume_mark(validators_id, instance.identity())
+    }
+
+    fn assume_mark(&mut self, validators_id: usize, identity: Option<NodeIdentity>) -> bool {
+        let Some(identity) = identity else {
+            return false;
+        };
+        let Some(index) = self
+            .marking
+            .iter()
+            .position(|&entry| entry == (validators_id, identity))
+        else {
+            // The keyword accepts the instance wherever it is being marked
+            self.record_marking(validators_id, identity, false);
+            return false;
+        };
+        let mark = u32::try_from(index + 1).expect("marks nest fewer than u32::MAX deep");
+        self.assumed_mark = lowest_mark(self.assumed_mark, mark);
+        self.record_marking(validators_id, identity, true);
+        true
+    }
+
+    #[inline]
     pub(crate) fn exit_marking(&mut self) {
-        self.marking.pop();
+        let (validators_id, identity) = self.marking.pop().expect("a keyword is collecting");
+        if self.cycle.keeps_results() {
+            self.keep_marking_end(validators_id, identity);
+        }
+        if self.assumed_mark as usize > self.marking.len() {
+            self.assumed_mark = 0;
+        }
     }
 
     /// The key `instance`'s results are kept under while a kept target walks it; the scope ends
@@ -599,14 +664,146 @@ impl ValidationContext {
             .copied()
     }
 
-    /// Counts a visit to a `$ref` target; the returned mark goes to `cache_result`.
+    /// Starts the walk of `instance` through targets on cycles, unless it runs already. The walk
+    /// it interrupts goes to [`Self::end_cycle_walk`].
     #[inline]
-    pub(crate) fn start_ref_visit(&mut self) -> RefVisit {
+    pub(crate) fn start_cycle_walk(&mut self, instance: NodeIdentity) -> Option<CycleWalk> {
+        if self.cycle.is_on(instance) {
+            return None;
+        }
+        let walk = CycleWalk {
+            instance,
+            visits: 1,
+        };
+        Some(std::mem::replace(&mut self.cycle, walk))
+    }
+
+    /// `container` identifies the instance if it keeps its identity for the whole run.
+    #[inline]
+    pub(crate) fn end_cycle_walk<F: Json>(
+        &mut self,
+        interrupted: CycleWalk,
+        container: Option<NodeIdentity>,
+    ) {
+        if self.cycle.keeps_results() {
+            // An instance that contains itself can be walked below one whose members are being
+            // marked, and its results do not record that mark.
+            let container = container.filter(|_| F::ACYCLIC || self.assumed_mark == 0);
+            self.lazy().cycle_results.end(container);
+        }
+        self.cycle = interrupted;
+    }
+
+    /// Counts a visit to a target on a cycle if the walk of `instance` runs and is too short for
+    /// kept results.
+    #[inline]
+    pub(crate) fn is_short_revisit(&mut self, instance: Option<NodeIdentity>) -> bool {
+        let short = (1..CYCLE_MIN_VISITS).contains(&self.cycle.visits)
+            && instance == Some(self.cycle.instance);
+        if short {
+            self.cycle.visits += 1;
+            self.ref_visits = self.ref_visits.wrapping_add(1);
+        }
+        short
+    }
+
+    /// Counts a visit to a target past those [`Self::is_short_revisit`] counts, from which on the
+    /// walk keeps results.
+    #[inline]
+    pub(crate) fn revisit_cycle(&mut self) {
+        if self.cycle.visits == CYCLE_MIN_VISITS {
+            self.cycle.visits += 1;
+            let instance = self.cycle.instance;
+            self.lazy().cycle_results.start(instance);
+        }
+    }
+
+    /// Whether a keyword is collecting the evaluated members of `instance`.
+    #[inline]
+    pub(crate) fn is_marking(&self, instance: NodeIdentity) -> bool {
+        self.marking.iter().any(|entry| entry.1 == instance)
+    }
+
+    /// The guard cut short a target entered again on `instance`.
+    #[inline]
+    pub(crate) fn record_cut(&mut self, node_id: usize, instance: Option<NodeIdentity>) {
+        if self.cycle.keeps_results() && instance == Some(self.cycle.instance) {
+            self.record_kept_cut(node_id);
+        }
+    }
+
+    #[inline(never)]
+    fn record_kept_cut(&mut self, node_id: usize) {
+        let entry = self
+            .validating
+            .iter()
+            .rposition(|&entered| entered == (node_id, self.cycle.instance))
+            .expect("the guard holds the target");
+        self.lazy()
+            .cycle_results
+            .innermost()
+            .record_cut(node_id, entry);
+    }
+
+    /// The kept `is_valid` of `node_id` on the instance of the running walk, or the target to
+    /// give [`Self::keep_cycle_result`]. `guarded` tells whether its guard entry is on top.
+    pub(crate) fn kept_cycle_result(
+        &mut self,
+        node_id: usize,
+        guarded: bool,
+        inverting: bool,
+    ) -> Result<bool, CycleTarget> {
+        let state = self.lazy.0.as_mut().expect("the walk keeps its results");
+        state.cycle_results.innermost().get(
+            node_id,
+            guarded,
+            inverting,
+            self.cycle.instance,
+            &self.validating,
+            &self.marking,
+        )
+    }
+
+    /// Whether the errors path of `node_id` is known to report nothing on the instance of the
+    /// running walk, or the target to give [`Self::keep_cycle_result`].
+    pub(crate) fn kept_cycle_report(
+        &mut self,
+        node_id: usize,
+        guarded: bool,
+    ) -> Result<(), CycleTarget> {
+        let state = self.lazy.0.as_mut().expect("the walk keeps its results");
+        state.cycle_results.innermost().reports_nothing(
+            node_id,
+            guarded,
+            self.cycle.instance,
+            &self.validating,
+            &self.marking,
+        )
+    }
+
+    pub(crate) fn keep_cycle_result(&mut self, target: &CycleTarget, accepts: bool) {
+        let guard_len = self.validating.len();
+        self.lazy()
+            .cycle_results
+            .innermost()
+            .keep(target, accepts, guard_len);
+    }
+
+    /// Counts a visit to a `$ref` target, returning the count before it.
+    #[inline]
+    pub(crate) fn count_ref_visit(&mut self) -> u32 {
         let visits = self.ref_visits;
         self.ref_visits = visits.wrapping_add(1);
+        visits
+    }
+
+    /// Starts an `is_valid` visit to a `$ref` target, which goes to [`Self::cache_result`].
+    #[inline]
+    pub(crate) fn start_ref_visit(&mut self) -> RefVisit {
+        let visits = self.count_ref_visit();
         RefVisit {
             visits,
-            guarded_entries: self.guarded_entries,
+            outer_assumed_mark: std::mem::take(&mut self.assumed_mark),
         }
     }
 
@@ -619,17 +816,12 @@ impl ValidationContext {
         result: bool,
         visit: RefVisit,
     ) {
+        let assumed_mark = self.assumed_mark;
+        self.assumed_mark = lowest_mark(visit.outer_assumed_mark, assumed_mark);
         let Some(key) = key else {
             return;
         };
-        if self.ref_visits.wrapping_sub(visit.visits) < MEMO_MIN_VISITS {
-            // A walk that entered no target under the cycle guard cut no cycle short, so walking
-            // it again anywhere gives the same result.
-            if self.guarded_entries != visit.guarded_entries {
-                // Another context may cache this result later, and a repeated walk would read
-                // that one instead, so no errors-path visit around this one records.
-                self.lowest_entangled = 0;
-            }
+        if assumed_mark != 0 || self.ref_visits.wrapping_sub(visit.visits) < MEMO_MIN_VISITS {
             return;
         }
         match key {
@@ -650,8 +842,7 @@ impl ValidationContext {
             .insert((node_id, scope), result);
     }
 
-    /// Whether an earlier errors-path visit of `node_id` showed it reports nothing for the
-    /// instance, wherever it is entered from.
+    /// Whether an earlier errors-path visit of `node_id` reported nothing for the instance.
     #[inline]
     pub(crate) fn reports_nothing(&self, node_id: usize, key: MemoKey) -> bool {
         self.lazy
@@ -661,42 +852,23 @@ impl ValidationContext {
             .is_some_and(|targets| targets.contains(&(node_id, key)))
     }
 
-    /// Starts an errors-path visit of a `$ref` target whose guard entry is on top.
+    /// Records that the errors-path visit of `node_id` that [`Self::count_ref_visit`] returned
+    /// `visits` for reported nothing.
     #[inline]
-    pub(crate) fn start_errors_visit(&mut self) -> ErrorsVisit {
-        ErrorsVisit {
-            visit: self.start_ref_visit(),
-            outer_entangled: std::mem::replace(&mut self.lowest_entangled, usize::MAX),
+    pub(crate) fn record_nothing_reported(&mut self, node_id: usize, key: MemoKey, visits: u32) {
+        if self.ref_visits.wrapping_sub(visits) >= MEMO_MIN_VISITS {
+            self.keep_nothing_reported(node_id, key);
         }
     }
 
-    /// Ends `visit`, whose guard entry is back on top, recording a walk that reported nothing.
-    ///
-    /// Only for representations where no node is its own descendant: there a walk reaches guard
-    /// entries only at its own instance, so one that entered no other target there neither
-    /// depended on the entries it was entered under nor reaches any it is entered under later.
-    /// Every container result it took from `is_valid` stays cached, so walking it again reads
-    /// the same ones.
-    #[inline]
-    pub(crate) fn finish_errors_visit(
-        &mut self,
-        visit: ErrorsVisit,
-        node_id: usize,
-        key: MemoKey,
-        reported_nothing: bool,
-    ) {
-        let isolated = self.lowest_entangled >= self.validating.len();
-        self.lowest_entangled = visit.outer_entangled;
-        if reported_nothing
-            && isolated
-            && self.ref_visits.wrapping_sub(visit.visit.visits) >= MEMO_MIN_VISITS
-        {
-            self.lazy()
-                .reports_nothing
-                .get_or_insert_with(AHashSet::default)
-                .insert((node_id, key));
-        }
+    #[inline(never)]
+    fn keep_nothing_reported(&mut self, node_id: usize, key: MemoKey) {
+        self.lazy()
+            .reports_nothing
+            .get_or_insert_with(AHashSet::default)
+            .insert((node_id, key));
     }
+
     /// Evaluation path for `location` under `tracker`, cached across instance nodes.
     ///
     /// Keying on addresses is sound because none of them can be freed and reused mid-run: keyword
@@ -1152,6 +1324,9 @@ impl<F: Json> Validator<F> {
         first: MatchAssumptions,
     ) -> Vec<ValidationError<'i>> {
         let entry = self.entry();
+        let root = self
+            .root
+            .false_schema_error(instance, &LazyLocation::new(), entry.as_ref());
         let outcomes = assume_each_outcome(
             |matches| {
                 in_context(matches, |ctx| {
@@ -1168,7 +1343,7 @@ impl<F: Json> Validator<F> {
             },
             first,
         );
-        unfinished_matches::errors(outcomes, || instance.lazy_value())
+        unfinished_matches::errors(outcomes, root)
     }
     /// Evaluate the schema and expose structured output formats.
     #[must_use]
@@ -1188,16 +1363,18 @@ impl<F: Json> Validator<F> {
             // What the instance evaluates to depends on the unfinished matches; only the errors
             // shared by every outcome are known.
             Some(first) => Self::evaluation_from_errors(
-                self.root.location(),
-                self.errors_under_every_outcome(&instance, *first),
+                self.root.formatted_location(),
+                &self.errors_under_every_outcome(&instance, *first),
             ),
         }
     }
 
-    /// A root at `location` with one child per error and no annotations.
+    /// A root at `root_location` with one child per error and no annotations.
     #[cold]
-    fn evaluation_from_errors(location: &Location, errors: Vec<ValidationError<'_>>) -> Evaluation {
-        let root_location = crate::evaluation::format_keyword_location(location, None);
+    pub(crate) fn evaluation_from_errors(
+        root_location: Arc<str>,
+        errors: &[ValidationError<'_>],
+    ) -> Evaluation {
         let mut arena = EvaluationArena::default();
         let root = arena.rendered_position(Location::new());
         if errors.is_empty() {
@@ -1214,14 +1391,17 @@ impl<F: Json> Validator<F> {
             );
         }
         let mut children = ChildList::default();
-        for error in &errors {
+        for error in errors {
             let position = arena.rendered_position(error.instance_path().clone());
             children.push(
                 &mut arena,
                 EvaluationNode::invalid(
                     error.evaluation_path().clone(),
                     None,
-                    crate::evaluation::format_keyword_location(error.schema_path(), None),
+                    crate::evaluation::format_keyword_location(
+                        error.schema_path(),
+                        error.absolute_keyword_location_uri(),
+                    ),
                     position,
                     None,
                     vec![ErrorDescription::from_validation_error(error)],
@@ -1327,14 +1507,104 @@ impl<F: Json> std::ops::Index<&str> for ValidatorMap<F> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        error::ValidationError, keywords::custom::Keyword, paths::Location, Draft, PatternOptions,
-        Validator, ValidatorMap,
+        canonical, error::ValidationError, keywords::custom::Keyword, paths::Location,
+        tests_util::before_and_at_thread_exit, Draft, PatternOptions, PatternSyntax, Validator,
+        ValidatorMap,
     };
+    #[cfg(feature = "jsonb")]
+    use crate::{json::jsonb::take_pending_error, json::Jsonb};
     use fancy_regex::Regex;
+    #[cfg(feature = "jsonb")]
+    use jsonschema_value::jsonb::encode::{encode, encode_nested_arrays};
     use jsonschema_value::num_cmp::NumCmp;
     use serde_json::{json, Map, Value};
     use std::sync::LazyLock;
     use test_case::test_case;
+
+    #[test_case(&json!({"properties": {"a": {"type": "string"}}}), json!({"a": 1}) ; "nested error")]
+    #[test_case(&json!({"propertyNames": {"minLength": 2}}), json!({"a": 1}) ; "property names")]
+    #[test_case(&json!({"format": "regex"}), json!("(?<=a)b") ; "regex format")]
+    #[test_case(&json!({"$defs": {"known": {"properties": {"a": true}}}, "$ref": "#/$defs/known", "unevaluatedProperties": false}), json!({"a": 1, "b": 1}) ; "unevaluated properties")]
+    #[test_case(&json!({"$defs": {"known": {"prefixItems": [true]}}, "$ref": "#/$defs/known", "unevaluatedItems": false}), json!([1, 2]) ; "unevaluated items")]
+    #[cfg_attr(target_arch = "wasm32", ignore = "wasm targets have no threads")]
+    fn results_at_thread_exit(schema: &Value, instance: Value) {
+        let validator = crate::options()
+            .with_pattern_options(PatternOptions::regex().syntax(PatternSyntax::Engine))
+            .should_validate_formats(true)
+            .build(schema)
+            .expect("valid schema");
+        let report = move || {
+            let error_report = |error: &ValidationError<'_>| {
+                json!([
+                    error.to_string(),
+                    error.schema_path().as_str(),
+                    error.instance_path().as_str()
+                ])
+            };
+            let errors: Vec<_> = validator.iter_errors(&instance).collect();
+            json!([
+                validator.is_valid(&instance),
+                validator
+                    .validate(&instance)
+                    .err()
+                    .as_ref()
+                    .map(error_report),
+                errors.iter().map(error_report).collect::<Vec<_>>(),
+                validator.evaluate(&instance).hierarchical(),
+            ])
+        };
+        let expected = report();
+        assert_eq!(expected[0], json!(false));
+        assert_eq!(
+            before_and_at_thread_exit(report),
+            [expected.clone(), expected]
+        );
+    }
+
+    #[test_case(json!({"allOf": [true, {"properties": {"a": true}}]}), json!({"$schema": "https://json-schema.org/draft/2020-12/schema"}) ; "accepts everything")]
+    #[test_case(json!({"allOf": [false, {"type": "string"}]}), json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "not": {}}) ; "rejects everything")]
+    #[cfg_attr(target_arch = "wasm32", ignore = "wasm targets have no threads")]
+    fn canonicalize_at_thread_exit(schema: Value, expected: Value) {
+        let canonicalize = move || {
+            canonical::options()
+                .canonicalize(&schema)
+                .expect("canonicalizes")
+                .to_json_schema()
+        };
+        assert_eq!(
+            before_and_at_thread_exit(canonicalize),
+            [expected.clone(), expected]
+        );
+    }
+
+    #[cfg(feature = "jsonb")]
+    #[test]
+    #[cfg_attr(target_arch = "wasm32", ignore = "wasm targets have no threads")]
+    fn jsonb_results_at_thread_exit() {
+        let validator = crate::options_for::<Jsonb>()
+            .build(&json!({"type": "object", "propertyNames": {"minLength": 2}}))
+            .expect("valid schema");
+        let report = move || {
+            let instance = encode(&json!({"a": 1}));
+            let nested = encode_nested_arrays(200);
+            let error = validator
+                .validate(Jsonb::root(&nested))
+                .expect_err("an array is not an object");
+            let _ = error.instance();
+            (
+                validator.is_valid(Jsonb::root(&instance)),
+                take_pending_error(),
+            )
+        };
+        let expected = (
+            false,
+            Some("Exceeded maximum nesting depth (128)".to_owned()),
+        );
+        assert_eq!(
+            before_and_at_thread_exit(report),
+            [expected.clone(), expected]
+        );
+    }
 
     #[test]
     fn evaluation_paths_match_across_cache_threshold() {
@@ -1521,6 +1791,30 @@ mod tests {
         let validator = crate::options()
             .with_registry(&registry)
             .build(&schema)
+            .expect("Valid schema");
+        assert_eq!(validator.draft(), Draft::Draft7);
+    }
+
+    #[cfg(all(feature = "resolve-async", not(target_family = "wasm")))]
+    #[tokio::test]
+    async fn async_custom_meta_schema_reports_the_draft_it_builds_on() {
+        let registry = crate::Registry::new()
+            .add(
+                "https://example.com/meta",
+                json!({"$schema": "https://example.com/base-meta"}),
+            )
+            .expect("Valid resource")
+            .add(
+                "https://example.com/base-meta",
+                json!({"$schema": "http://json-schema.org/draft-07/schema#"}),
+            )
+            .expect("Valid resource")
+            .prepare()
+            .expect("Valid registry");
+        let validator = crate::async_options()
+            .with_registry(&registry)
+            .build(&schema_declaring(Some("https://example.com/meta")))
+            .await
             .expect("Valid schema");
         assert_eq!(validator.draft(), Draft::Draft7);
     }
@@ -2005,27 +2299,56 @@ mod tests {
     }
 
     #[test]
-    fn custom_keyword_forwards_nested_error_kind() {
-        struct Delegate(Validator);
-
-        impl<'i> Keyword<'i> for Delegate {
-            fn validate(&self, instance: &'i Value) -> Result<(), ValidationError<'i>> {
-                self.0.validate(instance)
-            }
-            fn is_valid(&self, instance: &'i Value) -> bool {
-                self.0.is_valid(instance)
-            }
-        }
-
-        fn delegate<'a>(
+    fn custom_keyword_factory_forwards_nested_build_error() {
+        fn failing_factory<'a>(
             _: &'a Map<String, Value>,
             value: &'a Value,
             _: Location,
         ) -> Result<Box<dyn for<'i> Keyword<'i>>, ValidationError<'a>> {
-            let validator = crate::validator_for(value).map_err(ValidationError::to_owned)?;
-            Ok(Box::new(Delegate(validator)))
+            Err(crate::validator_for(value).expect_err("Invalid subschema"))
         }
 
+        let schema = json!({"properties": {"a": {"inner": {"minLength": "1"}}}});
+        let error = crate::options()
+            .with_keyword("inner", failing_factory)
+            .build(&schema)
+            .expect_err("Should fail");
+        assert_eq!(
+            (
+                error.to_string(),
+                error.kind().keyword(),
+                error.schema_path().as_str(),
+            ),
+            (
+                r#"{"minLength":"1"} is not of type "integer""#.to_string(),
+                "type",
+                "/properties/a/inner",
+            )
+        );
+    }
+
+    struct Delegate(Validator);
+
+    impl<'i> Keyword<'i> for Delegate {
+        fn validate(&self, instance: &'i Value) -> Result<(), ValidationError<'i>> {
+            self.0.validate(instance)
+        }
+        fn is_valid(&self, instance: &'i Value) -> bool {
+            self.0.is_valid(instance)
+        }
+    }
+
+    fn delegate<'a>(
+        _: &'a Map<String, Value>,
+        value: &'a Value,
+        _: Location,
+    ) -> Result<Box<dyn for<'i> Keyword<'i>>, ValidationError<'a>> {
+        let validator = crate::validator_for(value).map_err(ValidationError::to_owned)?;
+        Ok(Box::new(Delegate(validator)))
+    }
+
+    #[test]
+    fn custom_keyword_forwards_nested_error_kind() {
         let validator = crate::options()
             .with_keyword("inner", delegate)
             .build(&json!({"properties": {"a": {"inner": {"minimum": 3}}}}))
@@ -2049,6 +2372,38 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn custom_keyword_masks_forwarded_property_names_error() {
+        let validator = crate::options()
+            .with_keyword("inner", delegate)
+            .build(&json!({"inner": {"propertyNames": {"maxLength": 3}}}))
+            .expect("Valid schema");
+        let instance = json!({"secret": 1});
+        let error = validator.validate(&instance).expect_err("Should fail");
+        let evaluation = validator.evaluate(&instance);
+        let entry = evaluation.iter_errors().next().expect("One error");
+        assert_eq!(
+            entry.error.to_string(),
+            r#""secret" is longer than 3 characters"#
+        );
+        let expected = "[REDACTED] is longer than 3 characters";
+        assert_eq!(error.masked_with("[REDACTED]").to_string(), expected);
+        assert_eq!(entry.error.masked_with("[REDACTED]").to_string(), expected);
+    }
+
+    struct RejectAny;
+
+    impl<'i> Keyword<'i> for RejectAny {
+        fn validate(&self, _: &'i Value) -> Result<(), ValidationError<'i>> {
+            Err(ValidationError::custom("rejected"))
+        }
+
+        fn is_valid(&self, _: &'i Value) -> bool {
+            false
+        }
+    }
+
     struct AcceptAny;
 
     impl<'i> Keyword<'i> for AcceptAny {
@@ -2071,6 +2426,13 @@ mod tests {
         r#"{"properties": {"a": {"type": "integer"}}, "additionalProperties": {"type": "string"}}"#;
     const PATTERN_PROPERTIES_CLOSED: &str =
         r#"{"patternProperties": {"^a": {"type": "integer"}}, "additionalProperties": false}"#;
+    const EXCLUSIVE_BOUNDS: &str = r#"{"$schema": "http://json-schema.org/draft-04/schema#", "minimum": 1, "exclusiveMinimum": true, "maximum": 3, "exclusiveMaximum": true}"#;
+    const ENCODED_JSON: &str = r#"{"$schema": "http://json-schema.org/draft-07/schema#", "contentMediaType": "application/json", "contentEncoding": "base64"}"#;
+    const CONTAINS_TWO: &str =
+        r#"{"contains": {"type": "integer"}, "minContains": 2, "maxContains": 2}"#;
+    const CONTAINS_OPTIONAL: &str = r#"{"contains": {"type": "integer"}, "minContains": 0}"#;
+    const CONDITIONAL: &str =
+        r#"{"if": {"type": "integer"}, "then": {"minimum": 2}, "else": {"minLength": 2}}"#;
 
     #[test_case(ARRAY_SHAPE, "type", &json!("abc"), true; "array shape: custom type replaces the type check")]
     #[test_case(ARRAY_SHAPE, "minItems", &json!([1]), true; "array shape: custom minItems replaces the lower bound")]
@@ -2094,6 +2456,24 @@ mod tests {
     #[test_case(PROPERTIES_ADDITIONAL_SCHEMA, "additionalProperties", &json!({"a": "x"}), false; "additionalProperties schema: custom additionalProperties keeps properties")]
     #[test_case(PATTERN_PROPERTIES_CLOSED, "additionalProperties", &json!({"zz": 1}), true; "closed patterns: custom additionalProperties accepts unmatched keys")]
     #[test_case(PATTERN_PROPERTIES_CLOSED, "additionalProperties", &json!({"ab": "x"}), false; "closed patterns: custom additionalProperties keeps patternProperties")]
+    #[test_case(EXCLUSIVE_BOUNDS, "exclusiveMinimum", &json!(1), true; "exclusive bounds: custom exclusiveMinimum accepts the lower bound")]
+    #[test_case(EXCLUSIVE_BOUNDS, "exclusiveMinimum", &json!(0), false; "exclusive bounds: custom exclusiveMinimum keeps minimum")]
+    #[test_case(EXCLUSIVE_BOUNDS, "exclusiveMinimum", &json!(3), false; "exclusive bounds: custom exclusiveMinimum keeps exclusiveMaximum")]
+    #[test_case(EXCLUSIVE_BOUNDS, "exclusiveMaximum", &json!(3), true; "exclusive bounds: custom exclusiveMaximum accepts the upper bound")]
+    #[test_case(EXCLUSIVE_BOUNDS, "exclusiveMaximum", &json!(4), false; "exclusive bounds: custom exclusiveMaximum keeps maximum")]
+    #[test_case(ENCODED_JSON, "contentEncoding", &json!("{}"), true; "encoded JSON: custom contentEncoding replaces the decoding")]
+    #[test_case(ENCODED_JSON, "contentEncoding", &json!("{"), false; "encoded JSON: custom contentEncoding keeps contentMediaType")]
+    #[test_case(ENCODED_JSON, "contentMediaType", &json!("ew=="), true; "encoded JSON: custom contentMediaType replaces the JSON check")]
+    #[test_case(ENCODED_JSON, "contentMediaType", &json!("{"), false; "encoded JSON: custom contentMediaType keeps contentEncoding")]
+    #[test_case(CONTAINS_TWO, "minContains", &json!([1]), true; "contains: custom minContains replaces the lower bound")]
+    #[test_case(CONTAINS_TWO, "minContains", &json!([1, 2, 3]), false; "contains: custom minContains keeps maxContains")]
+    #[test_case(CONTAINS_TWO, "maxContains", &json!([1, 2, 3]), true; "contains: custom maxContains replaces the upper bound")]
+    #[test_case(CONTAINS_TWO, "maxContains", &json!([1]), false; "contains: custom maxContains keeps minContains")]
+    #[test_case(CONTAINS_OPTIONAL, "minContains", &json!([]), false; "contains: custom minContains keeps contains")]
+    #[test_case(CONDITIONAL, "then", &json!(1), true; "conditional: custom then replaces the subschema")]
+    #[test_case(CONDITIONAL, "then", &json!("a"), false; "conditional: custom then keeps else")]
+    #[test_case(CONDITIONAL, "else", &json!("a"), true; "conditional: custom else replaces the subschema")]
+    #[test_case(CONDITIONAL, "else", &json!(1), false; "conditional: custom else keeps then")]
     fn fused_validators_yield_to_custom_keywords(
         schema: &str,
         keyword: &str,
@@ -2108,6 +2488,57 @@ mod tests {
         assert_eq!(validator.is_valid(instance), expected);
         assert_eq!(validator.validate(instance).is_ok(), expected);
         assert_eq!(validator.iter_errors(instance).count() == 0, expected);
+    }
+
+    #[test_case("exclusiveMinimum", &json!(0), "/minimum")]
+    #[test_case("exclusiveMaximum", &json!(4), "/maximum")]
+    fn custom_exclusive_bound_keeps_the_location_of_the_limit(
+        keyword: &str,
+        instance: &Value,
+        expected: &str,
+    ) {
+        let schema = serde_json::from_str(EXCLUSIVE_BOUNDS).expect("Invalid JSON");
+        let validator = crate::options()
+            .with_keyword(keyword, |_, _, _| Ok(Box::new(AcceptAny)))
+            .build(&schema)
+            .expect("Invalid schema");
+        let error = validator
+            .validate(instance)
+            .expect_err("the limit rejects it");
+        assert_eq!(error.schema_path().as_str(), expected);
+        let evaluation = validator.evaluate(instance);
+        let locations: Vec<_> = evaluation
+            .iter_errors()
+            .map(|entry| entry.schema_location)
+            .collect();
+        assert_eq!(locations, [expected]);
+    }
+
+    #[test_case("unevaluatedProperties"; "unevaluatedProperties")]
+    #[test_case("unevaluatedItems"; "unevaluatedItems")]
+    fn custom_keyword_replaces_unevaluated_with_true(keyword: &str) {
+        let schema = json!({keyword: true});
+        let validator = crate::options()
+            .with_keyword(keyword, |_, _, _| Ok(Box::new(RejectAny)))
+            .build(&schema)
+            .expect("Invalid schema");
+        assert!(!validator.is_valid(&json!(1)));
+        assert_eq!(
+            serde_json::to_value(validator.evaluate(&json!(1)).list()).expect("list output"),
+            json!({
+                "valid": false,
+                "details": [
+                    {"valid": false, "evaluationPath": "", "schemaLocation": "", "instanceLocation": ""},
+                    {
+                        "valid": false,
+                        "evaluationPath": format!("/{keyword}"),
+                        "schemaLocation": format!("/{keyword}"),
+                        "instanceLocation": "",
+                        "errors": {keyword: "rejected"}
+                    }
+                ]
+            })
+        );
     }
 
     #[test]
@@ -2157,7 +2588,7 @@ mod tests {
     #[test_case(&["name", "age"]; "two names")]
     #[test_case(&["name", "age", "email"]; "three names")]
     #[test_case(&["n00", "n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n09", "n10", "n11", "n12", "n13", "n14", "n15", "n16", "n17", "n18", "n19"]; "many names")]
-    fn required_errors_under_ref_carry_its_evaluation_path(names: &[&str]) {
+    fn required_errors_under_ref_have_its_evaluation_path(names: &[&str]) {
         let schema = json!({
             "$defs": {
                 "Person": {
@@ -2240,6 +2671,34 @@ mod tests {
     }
 
     #[test]
+    fn test_validator_map_entry_vocabularies() {
+        const DRAFT202012: &str = "https://json-schema.org/draft/2020-12/schema";
+        let meta_schema = json!({
+            "$id": "http://x/meta",
+            "$schema": DRAFT202012,
+            "$vocabulary": {
+                "https://json-schema.org/draft/2020-12/vocab/core": true,
+                "https://json-schema.org/draft/2020-12/vocab/applicator": true
+            }
+        });
+        let registry = crate::Registry::new()
+            .add("http://x/meta", &meta_schema)
+            .expect("Valid resource")
+            .prepare()
+            .expect("Valid registry");
+        let schema = json!({
+            "$schema": "http://x/meta",
+            "allOf": [{"$id": "http://x/nested.json", "$schema": DRAFT202012, "type": "boolean"}]
+        });
+        let map = crate::options()
+            .with_registry(&registry)
+            .build_map(&schema)
+            .expect("Valid schema");
+        assert!(map["#/allOf/0"].is_valid(&json!(true)));
+        assert!(!map["#/allOf/0"].is_valid(&json!(1)));
+    }
+
+    #[test]
     fn test_validator_map_index() {
         let schema = json!({"$defs": {"Bar": {"type": "integer"}}});
         let map = crate::validator_map_for(&schema).unwrap();
@@ -2260,6 +2719,42 @@ mod tests {
         let schema = json!({"$defs": {"S": {"type": "string"}}});
         let map = crate::options().build_map(&schema).unwrap();
         assert!(map.get("#/$defs/S").unwrap().is_valid(&json!("hello")));
+    }
+
+    // The definition compiles, and the root fails as it does in `validator_for`
+    #[test_case(&json!({"$ref": "#/$defs/missing", "$defs": {"a": {}}}); "missing definition")]
+    #[test_case(&json!({"$ref": "#missing", "$defs": {"a": {}}}); "missing anchor")]
+    #[test_case(&json!({"$ref": "#/x/a", "x": {"a": {"type": "nope"}}, "$defs": {"a": {}}}); "invalid target")]
+    fn test_validator_map_root_error(schema: &Value) {
+        let error = crate::validator_map_for(schema).expect_err("the root does not compile");
+        let expected = crate::validator_for(schema).expect_err("the root does not compile");
+        assert_eq!(error.to_string(), expected.to_string());
+        assert_eq!(error.schema_path(), expected.schema_path());
+        assert_eq!(error.instance_path(), expected.instance_path());
+    }
+
+    // Draft 4 has no `const`, so it accepts any value
+    #[test_case(&json!({"$schema": DRAFT202012, "const": 1}), "#"; "root")]
+    #[test_case(&json!({"$schema": DRAFT202012, "$defs": {"a": {"const": 1}}}), "#/$defs/a"; "definition")]
+    fn test_validator_map_with_draft(schema: &Value, pointer: &str) {
+        let options = crate::options().with_draft(Draft::Draft4);
+        let map = options.build_map(schema).expect("Valid schema");
+        assert_eq!(map[pointer].draft(), Draft::Draft4);
+        assert!(map[pointer].is_valid(&json!(2)));
+    }
+
+    #[test_case("#", Draft::Draft202012; "root")]
+    #[test_case("#/$defs/a", Draft::Draft7; "own")]
+    #[test_case("#/$defs/a/definitions/b", Draft::Draft7; "of the schema around it")]
+    #[test_case("#/$defs/c", Draft::Draft202012; "of the root")]
+    #[test_case("#/x/a", Draft::Draft7; "own under an unknown keyword")]
+    fn test_validator_map_entry_draft(pointer: &str, expected: Draft) {
+        let schema = json!({"$schema": DRAFT202012, "$defs": {
+            "a": {"$schema": DRAFT7, "definitions": {"b": {"type": "string"}}},
+            "c": {"type": "string"}
+        }, "x": {"a": {"$schema": DRAFT7, "type": "string"}}});
+        let map = crate::validator_map_for(&schema).expect("Valid schema");
+        assert_eq!(map[pointer].draft(), expected);
     }
 
     // A validator outlives the map it is taken from, with `$ref` cycles through other entries
@@ -2305,6 +2800,92 @@ mod tests {
         let validator = &map["#/x-schemas/Valid/properties/self"];
         assert!(validator.is_valid(&json!({"self": {"self": {}}})));
         assert!(!validator.is_valid(&json!({"self": {"self": 1}})));
+    }
+
+    // `Rejected` compiles first and fails after both targets, so the other entries compile them again
+    #[test]
+    fn test_validator_map_entries_sharing_targets_with_an_invalid_subschema() {
+        let schema = json!({"x-schemas": {
+            "ClosedList": {"$ref": "#/x-schemas/List", "unevaluatedItems": false},
+            "ClosedObject": {"$ref": "#/x-schemas/Object", "unevaluatedProperties": false},
+            "List": {"prefixItems": [{"$ref": "#/x-schemas/ClosedList"}]},
+            "Object": {"properties": {"child": {"$ref": "#/x-schemas/ClosedObject"}}},
+            "Rejected": {"allOf": [
+                {"$ref": "#/x-schemas/ClosedList"},
+                {"$ref": "#/x-schemas/ClosedObject"},
+                {"type": "nope"}
+            ]}
+        }});
+        let map = crate::validator_map_for(&schema).expect("Valid schema");
+        assert!(!map.contains_key("#/x-schemas/Rejected"));
+        let errors = |pointer: &str, instance: &Value| {
+            map[pointer]
+                .iter_errors(instance)
+                .map(|error| (error.schema_path().to_string(), error.to_string()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            errors("#/x-schemas/ClosedList", &json!([[], 1])),
+            vec![(
+                "/x-schemas/ClosedList/unevaluatedItems".to_owned(),
+                "Unevaluated items are not allowed ('1' was unexpected)".to_owned()
+            )]
+        );
+        assert_eq!(
+            errors(
+                "#/x-schemas/ClosedObject",
+                &json!({"child": {}, "extra": 1})
+            ),
+            vec![(
+                "/x-schemas/ClosedObject/unevaluatedProperties".to_owned(),
+                "Unevaluated properties are not allowed ('extra' was unexpected)".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn test_validator_map_entry_with_recursive_reference_to_the_root() {
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "$recursiveAnchor": true,
+            "type": "object",
+            "properties": {"child": {"$recursiveRef": "#"}}
+        });
+        let map = crate::validator_map_for(&schema).expect("Valid schema");
+        let instance = json!({"child": {"child": 1}});
+        let errors: Vec<_> = map["#/properties/child"]
+            .iter_errors(&instance)
+            .map(|error| {
+                (
+                    error.to_string(),
+                    error.instance_path().to_string(),
+                    error.schema_path().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            vec![(
+                r#"1 is not of type "object""#.to_owned(),
+                "/child/child".to_owned(),
+                "/type".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn test_validator_map_with_registry_and_unretrievable_reference() {
+        let registry = crate::Registry::new()
+            .prepare()
+            .expect("registry build failed");
+        let error = crate::options()
+            .with_registry(&registry)
+            .build_map(&json!({"$defs": {"A": {"$ref": "htt://example.com/a.json"}}}))
+            .expect_err("the reference does not resolve");
+        assert_eq!(
+            error.to_string(),
+            "Resource 'htt://example.com/a.json' is not present in a registry and retrieving it failed: Unknown scheme htt"
+        );
     }
 
     #[cfg(all(feature = "resolve-async", not(target_family = "wasm")))]
@@ -2882,6 +3463,22 @@ mod tests {
                 "False schema does not allow [REDACTED]",
             ]
         );
+    }
+
+    #[test_case(&json!({"unevaluatedItems": false}), &json!(["a"]); "masked message reworded")]
+    #[test_case(&json!({"items": {"maxLength": 1}}), &json!(["ab"]); "masked value inside the message")]
+    fn evaluate_message_into_inner_leaves_out_the_masked_message(schema: &Value, instance: &Value) {
+        let validator = crate::validator_for(schema).expect("Valid schema");
+        let evaluation = validator.evaluate(instance);
+        let messages: Vec<_> = evaluation
+            .iter_errors()
+            .map(|entry| entry.error.clone().into_inner())
+            .collect();
+        let displayed: Vec<_> = evaluation
+            .iter_errors()
+            .map(|entry| entry.error.to_string())
+            .collect();
+        assert_eq!(messages, displayed);
     }
 
     #[test_case(|evaluation: &crate::Evaluation| serde_json::to_string(&evaluation.list()).expect("List output"), |evaluation: &crate::Evaluation| serde_json::to_string(&evaluation.list().masked_with("[REDACTED]")).expect("List output"); "list")]

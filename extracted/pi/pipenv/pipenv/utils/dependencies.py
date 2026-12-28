@@ -1008,20 +1008,86 @@ def parse_pkginfo_file(content: str):
     return None
 
 
+def _setup_string(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _update_setup_dict(values, mapping):
+    """Keep only string values still known after a dictionary update."""
+    if not isinstance(mapping, ast.Dict):
+        values.clear()
+        return
+    for key, value in zip(mapping.keys, mapping.values, strict=True):
+        name = _setup_string(key)
+        if name is None:  # An unpack or computed key can replace any earlier value.
+            values.clear()
+        else:
+            values[name] = _setup_string(value)
+
+
 def parse_setup_file(content):
-    # A dictionary to store variable names and their values
     variables = {}
+    dict_variables = {}
     try:
         tree = ast.parse(content)
-        for node in ast.walk(tree):
-            # Extract variable assignments and store them
-            if isinstance(node, ast.Assign):
-                for target in node.targets:
+        # ast.walk is breadth-first. A later assignment must not precede an
+        # earlier update() or setup() call just because it is less nested.
+        nodes = (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Assign, ast.Delete, ast.AugAssign, ast.Call))
+        )
+        for node in sorted(nodes, key=lambda n: (n.lineno, n.col_offset)):
+            if isinstance(node, (ast.Assign, ast.Delete, ast.AugAssign)):
+                value = node.value if isinstance(node, ast.Assign) else None
+                targets = (
+                    [node.target] if isinstance(node, ast.AugAssign) else node.targets
+                )
+                for target in targets:
                     if isinstance(target, ast.Name):
-                        if isinstance(node.value, ast.Constant) and isinstance(
-                            node.value.value, str
-                        ):
-                            variables[target.id] = node.value.value
+                        variables.pop(target.id, None)
+                        dict_variables.pop(target.id, None)
+                        if isinstance(value, ast.Dict):
+                            _update_setup_dict(
+                                dict_variables.setdefault(target.id, {}), value
+                            )
+                        elif (literal := _setup_string(value)) is not None:
+                            variables[target.id] = literal
+                    elif isinstance(target, ast.Subscript) and isinstance(
+                        target.value, ast.Name
+                    ):
+                        values = dict_variables.setdefault(target.value.id, {})
+                        key = _setup_string(target.slice)
+                        if key is None:
+                            values.clear()
+                        else:
+                            values[key] = _setup_string(value)
+
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in dict_variables
+            ):
+                values = dict_variables[node.func.value.id]
+                if node.func.attr == "update":
+                    for arg in node.args:
+                        _update_setup_dict(values, arg)
+                    for kw in node.keywords:
+                        if kw.arg is None:
+                            _update_setup_dict(values, kw.value)
+                        else:
+                            values[kw.arg] = _setup_string(kw.value)
+                elif node.func.attr == "pop" and node.args:
+                    key = _setup_string(node.args[0])
+                    if key is None:
+                        values.clear()
+                    else:
+                        values.pop(key, None)
+                elif node.func.attr in ("clear", "popitem"):
+                    values.clear()
 
             # Check function calls to extract the 'name' attribute from the setup function
             if isinstance(node, ast.Call):
@@ -1043,15 +1109,22 @@ def parse_setup_file(content):
                                 keyword.value.value, str
                             ):
                                 return keyword.value.value
-                            # Handle name=about["__title__"] style definitions
+                            # Handle name=about["__title__"] style definitions:
+                            # resolve the key against a statically known dict.
+                            # The usual exec()-filled about dict is not
+                            # statically known, so the name stays undetermined
+                            # (None) rather than the literal key "__title__".
                             elif isinstance(keyword.value, ast.Subscript):
                                 if (
                                     isinstance(keyword.value.value, ast.Name)
                                     and isinstance(keyword.value.slice, ast.Constant)
-                                    and keyword.value.value.id == "about"
+                                    and isinstance(keyword.value.slice.value, str)
                                 ):
-                                    if isinstance(keyword.value.slice.value, str):
-                                        return keyword.value.slice.value
+                                    name = dict_variables.get(
+                                        keyword.value.value.id, {}
+                                    ).get(keyword.value.slice.value)
+                                    if name:
+                                        return name
     except (ValueError, SyntaxError):
         pass  # We will not exec unsafe code to determine the name pre-resolver
 
@@ -2308,7 +2381,8 @@ def import_requirements(
                 package.index = primary_index_name
             if package.link is not None:
                 if package.editable:
-                    package_string = f"-e {package.link}"
+                    # str(link) would use pip's redaction, which also hides "git@".
+                    package_string = f"-e {redact_auth_from_url(package.link.url)}"
                 else:
                     package_string = unquote(
                         redact_auth_from_url(package.original_link.url)

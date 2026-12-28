@@ -1,4 +1,5 @@
-import warnings
+from types import ModuleType
+from typing import Any
 
 
 class JSONBackend:
@@ -12,13 +13,15 @@ class JSONBackend:
 
     """
 
-    def _verify(self):
+    def _verify(self) -> None:
         """Ensures that we've loaded at least one JSON backend."""
         if self._verified:
             return
-        raise AssertionError('jsonpickle could not load any json modules')
+        raise AssertionError("jsonpickle could not load any json modules")
 
-    def encode(self, obj, indent=None, separators=None):
+    def encode(
+        self, obj: Any, indent: int | None = None, separators: Any | None = None
+    ) -> str:
         """
         Attempt to encode an object into JSON.
 
@@ -37,14 +40,14 @@ class JSONBackend:
                 return self.backend_encode(
                     name, obj, indent=indent, separators=separators
                 )
-            except Exception as e:
+            except Exception:
                 if idx == len(self._backend_names) - 1:
-                    raise e
+                    raise
 
     # def dumps
     dumps = encode
 
-    def decode(self, string):
+    def decode(self, string: str) -> Any:
         """
         Attempt to decode an object from a JSON string.
 
@@ -61,16 +64,16 @@ class JSONBackend:
         for idx, name in enumerate(self._backend_names):
             try:
                 return self.backend_decode(name, string)
-            except self._decoder_exceptions[name] as e:
+            except self._decoder_exceptions[name]:
                 if idx == len(self._backend_names) - 1:
-                    raise e
+                    raise
                 else:
                     pass  # and try a more forgiving encoder
 
     # def loads
     loads = decode
 
-    def __init__(self, fallthrough=True):
+    def __init__(self, fallthrough: bool = True) -> None:
         # Whether we should fallthrough to the next backend
         self._fallthrough = fallthrough
         # The names of backends that have been successfully imported
@@ -92,26 +95,20 @@ class JSONBackend:
         # Whether we've loaded any backends successfully
         self._verified = False
 
-        self.load_backend('simplejson')
-        self.load_backend('json')
-        self.load_backend('ujson')
-        # TODO: remove default registration of the YAML backend in v5.0.0.
-        # Any later explicit load_backend('yaml') call, such as the one made by
-        # jsonpickle.ext.yaml.register(), resets this flag and silences the warning
-        self._yaml_registered_by_default = self.load_backend(
-            'yaml', dumps='dump', loads='safe_load', loads_exc='YAMLError'
-        )
+        self.load_backend("simplejson")
+        self.load_backend("json")
+        self.load_backend("ujson")
 
         # Defaults for various encoders
-        json_opts = ((), {'sort_keys': False})
+        json_opts = ((), {"sort_keys": False})
         self._encoder_options = {
-            'ujson': ((), {'sort_keys': False, 'escape_forward_slashes': False}),
-            'json': json_opts,
-            'simplejson': json_opts,
-            'django.util.simplejson': json_opts,
+            "ujson": ((), {"sort_keys": False, "escape_forward_slashes": False}),
+            "json": json_opts,
+            "simplejson": json_opts,
+            "django.util.simplejson": json_opts,
         }
 
-    def enable_fallthrough(self, enable):
+    def enable_fallthrough(self, enable: bool) -> None:
         """
         Disable jsonpickle's fallthrough-on-error behavior
 
@@ -128,7 +125,9 @@ class JSONBackend:
         """
         self._fallthrough = enable
 
-    def _store(self, dct, backend, obj, name):
+    def _store(
+        self, dct: dict[str, Any], backend: str, obj: ModuleType, name: str
+    ) -> bool:
         try:
             dct[backend] = getattr(obj, name)
         except AttributeError:
@@ -136,7 +135,13 @@ class JSONBackend:
             return False
         return True
 
-    def load_backend(self, name, dumps='dumps', loads='loads', loads_exc=ValueError):
+    def load_backend(
+        self,
+        name: str,
+        dumps: str = "dumps",
+        loads: str = "loads",
+        loads_exc: str | type[Exception] = ValueError,
+    ) -> bool:
         """Load a JSON backend by name.
 
         This method loads a backend and sets up references to that
@@ -157,9 +162,6 @@ class JSONBackend:
         :rtype bool: True on success, False if the backend could not be loaded.
 
         """
-        if name == 'yaml':
-            self._yaml_registered_by_default = False
-
         try:
             # Load the JSON backend
             mod = __import__(name)
@@ -168,7 +170,7 @@ class JSONBackend:
 
         # Handle submodules, e.g. django.utils.simplejson
         try:
-            for attr in name.split('.')[1:]:
+            for attr in name.split(".")[1:]:
                 mod = getattr(mod, attr)
         except AttributeError:
             return False
@@ -187,18 +189,17 @@ class JSONBackend:
             self._decoder_exceptions[name] = loads_exc
 
         # Setup the default args and kwargs for this encoder/decoder
-        self._encoder_options.setdefault(name, ([], {}))
+        self._encoder_options.setdefault(name, ([], {}))  # type: ignore
         self._decoder_options.setdefault(name, ([], {}))
 
         # Add this backend to the list of candidate backends
-        if name not in self._backend_names:
-            self._backend_names.append(name)
+        self._backend_names.append(name)
 
         # Indicate that we successfully loaded a JSON backend
         self._verified = True
         return True
 
-    def remove_backend(self, name):
+    def remove_backend(self, name: str) -> None:
         """Remove all entries for a particular backend."""
         self._encoders.pop(name, None)
         self._decoders.pop(name, None)
@@ -209,35 +210,28 @@ class JSONBackend:
             self._backend_names.remove(name)
         self._verified = bool(self._backend_names)
 
-    def _warn_if_default_yaml(self, name):
-        if name == 'yaml' and self._yaml_registered_by_default:
-            # stacklevel=5 points at the caller of jsonpickle.encode/decode
-            warnings.warn(
-                "The yaml backend will no longer be registered by default in "
-                "jsonpickle 5.0.0, call jsonpickle.ext.yaml.register() to keep "
-                "using it",
-                DeprecationWarning,
-                stacklevel=5,
-            )
-
-    def backend_encode(self, name, obj, indent=None, separators=None):
-        self._warn_if_default_yaml(name)
+    def backend_encode(
+        self,
+        name: str,
+        obj: Any,
+        indent: int | None = None,
+        separators: str | None = None,
+    ) -> str:
         optargs, optkwargs = self._encoder_options.get(name, ([], {}))
         encoder_kwargs = optkwargs.copy()
         if indent is not None:
-            encoder_kwargs['indent'] = indent
+            encoder_kwargs["indent"] = indent  # type: ignore[assignment]
         if separators is not None:
-            encoder_kwargs['separators'] = separators
+            encoder_kwargs["separators"] = separators  # type: ignore[assignment]
         encoder_args = (obj,) + tuple(optargs)
-        return self._encoders[name](*encoder_args, **encoder_kwargs)
+        return self._encoders[name](*encoder_args, **encoder_kwargs)  # type: ignore[no-any-return]
 
-    def backend_decode(self, name, string):
-        self._warn_if_default_yaml(name)
+    def backend_decode(self, name: str, string: str) -> Any:
         optargs, optkwargs = self._decoder_options.get(name, ((), {}))
         decoder_kwargs = optkwargs.copy()
         return self._decoders[name](string, *optargs, **decoder_kwargs)
 
-    def set_preferred_backend(self, name):
+    def set_preferred_backend(self, name: str) -> None:
         """
         Set the preferred json backend.
 
@@ -259,10 +253,10 @@ class JSONBackend:
             self._backend_names.remove(name)
             self._backend_names.insert(0, name)
         else:
-            errmsg = 'The "%s" backend has not been loaded.' % name
+            errmsg = 'The "%s" backend has not been loaded.' % name  # ruff: ignore[UP031]
             raise AssertionError(errmsg)
 
-    def set_encoder_options(self, name, *args, **kwargs):
+    def set_encoder_options(self, name: str, *args: Any, **kwargs: Any) -> None:
         """
         Associate encoder-specific options with an encoder.
 
@@ -283,7 +277,7 @@ class JSONBackend:
         """
         self._encoder_options[name] = (args, kwargs)
 
-    def set_decoder_options(self, name, *args, **kwargs):
+    def set_decoder_options(self, name: str, *args: Any, **kwargs: Any) -> None:
         """
         Associate decoder-specific options with a decoder.
 

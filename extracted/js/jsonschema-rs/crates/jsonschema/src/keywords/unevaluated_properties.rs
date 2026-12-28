@@ -10,7 +10,7 @@ use std::{
 
 use crate::{
     compiler,
-    evaluation::{ChildList, ErrorDescription},
+    evaluation::{Annotations, ChildList, ErrorDescription},
     node::SchemaNode,
     paths::{LazyLocation, Location, RefTracker},
     properties::NameSet,
@@ -24,7 +24,7 @@ use super::{
     pattern_properties::invalid_regex,
     properties::{checked_by_unevaluated, SmallPropertiesValidator},
     ref_,
-    unevaluated::{self, initialized, Checked, Marking, ReferenceTarget},
+    unevaluated::{self, expect_initialized, Checked, Marking, ReferenceTarget},
     CompilationResult,
 };
 
@@ -79,25 +79,19 @@ impl StaticEvaluated {
     }
 
     #[inline]
-    fn covers(
-        &self,
-        property: &str,
-        ctx: &mut ValidationContext,
-        site: impl Fn(&Location) -> MatchSite,
-    ) -> bool {
-        self.lookup.contains(property) || self.patterns.is_match(property, ctx, site)
+    fn covers(&self, property: &str, ctx: &mut ValidationContext) -> bool {
+        self.lookup.contains(property) || self.patterns.is_match(property, ctx)
     }
 }
 
 impl<F: Json> Contributions<F> {
     /// The properties of `object` these contributions evaluate. Each part's conditions are
     /// checked at most once, and only for a property no other source evaluates.
-    fn evaluated<'i>(
+    fn evaluated_properties<'i>(
         &self,
         instance: &F::Node<'i>,
         object: &<F::Node<'i> as Node<'i, F>>::Object,
         ctx: &mut ValidationContext,
-        site: impl Fn(&Location) -> MatchSite + Copy,
     ) -> Evaluated {
         let mut evaluated = Evaluated::new(object.len());
         if self.base.saturated {
@@ -108,14 +102,14 @@ impl<F: Json> Contributions<F> {
         let mut holding = 0u64;
         for (index, (property, _)) in object.members().enumerate() {
             let property = property.as_ref();
-            if self.base.covers(property, ctx, site) {
+            if self.base.covers(property, ctx) {
                 evaluated.insert(index);
                 continue;
             }
             for (position, part) in self.parts.iter().enumerate() {
                 let bit = 1u64 << position;
                 if (checked & bit != 0 && holding & bit == 0)
-                    || !(part.evaluated.saturated || part.evaluated.covers(property, ctx, site))
+                    || !(part.evaluated.saturated || part.evaluated.covers(property, ctx))
                 {
                     continue;
                 }
@@ -233,7 +227,7 @@ impl<F: Json> Collected<F> {
     }
 
     /// Drops the branches found since `start` that `out` contains: `out` holds wherever they apply.
-    fn settle_within(&mut self, start: usize, out: &StaticEvaluated) {
+    fn drop_branches_within(&mut self, start: usize, out: &StaticEvaluated) {
         let mut index = start;
         while index < self.within_base.len() {
             if self.within_base[index].is_within(out) {
@@ -278,9 +272,8 @@ struct Walk<F: Json> {
     path: Vec<usize>,
     /// A cycle was cut below the schema collecting now, so what it contributes depends on the path.
     cut: bool,
-    /// Contributions of schemas reached along several paths, `None` if they depend on the instance
-    /// in a way parts cannot express.
-    done: AHashMap<usize, Option<Relative<F>>>,
+    /// Contributions of schemas reached along several paths.
+    done: AHashMap<usize, Relative<F>>,
 }
 
 impl<F: Json> Walk<F> {
@@ -304,7 +297,7 @@ const MAX_COLLECTED_PARTS: usize = MAX_PARTS * 4;
 /// `patternProperties` regexes built with the configured engine, as `patternProperties` builds them.
 /// One list per engine keeps the engine choice out of the per-pattern loop.
 #[derive(Clone, Default)]
-struct Patterns {
+pub(crate) struct Patterns {
     literal: Vec<Pattern<LiteralMatcher>>,
     sequence: Vec<Pattern<SequenceMatcher<LazyRegex>>>,
     fancy: Vec<Pattern<Compiled<fancy_regex::Regex>>>,
@@ -330,7 +323,11 @@ impl<R> Clone for Pattern<R> {
 }
 
 impl Patterns {
-    fn push<F: Json>(&mut self, ctx: &compiler::Context<'_, F>, pattern: &str) -> Result<(), ()> {
+    pub(crate) fn push<F: Json>(
+        &mut self,
+        ctx: &compiler::Context<'_, F>,
+        pattern: &str,
+    ) -> Result<(), ()> {
         if let Some(optimization) = ctx.analyze_pattern(pattern) {
             self.literal.push(Pattern {
                 regex: Arc::new(LiteralMatcher::from(optimization)),
@@ -390,27 +387,22 @@ impl Patterns {
     }
 
     #[inline]
-    fn is_match(
-        &self,
-        property: &str,
-        ctx: &mut ValidationContext,
-        site: impl Fn(&Location) -> MatchSite,
-    ) -> bool {
+    pub(crate) fn is_match(&self, property: &str, ctx: &mut ValidationContext) -> bool {
         self.literal
             .iter()
-            .any(|pattern| ctx.is_match(&*pattern.regex, property, || site(&pattern.location)))
+            .any(|pattern| ctx.is_match(&*pattern.regex, property, || MatchSite::Unlocated))
             || self
                 .sequence
                 .iter()
-                .any(|pattern| ctx.is_match(&*pattern.regex, property, || site(&pattern.location)))
+                .any(|pattern| ctx.is_match(&*pattern.regex, property, || MatchSite::Unlocated))
             || self
                 .fancy
                 .iter()
-                .any(|pattern| ctx.is_match(&*pattern.regex, property, || site(&pattern.location)))
+                .any(|pattern| ctx.is_match(&*pattern.regex, property, || MatchSite::Unlocated))
             || self
                 .standard
                 .iter()
-                .any(|pattern| ctx.is_match(&*pattern.regex, property, || site(&pattern.location)))
+                .any(|pattern| ctx.is_match(&*pattern.regex, property, || MatchSite::Unlocated))
     }
 }
 
@@ -419,6 +411,7 @@ struct Evaluated {
     first: u64,
     rest: Vec<u64>,
     count: usize,
+    members: usize,
     /// `$ref` targets already marked into this set: marking one again adds nothing.
     marked: AHashSet<usize>,
 }
@@ -429,6 +422,7 @@ impl Evaluated {
             first: 0,
             rest: vec![0; members.saturating_sub(1) / 64],
             count: 0,
+            members,
             marked: AHashSet::new(),
         }
     }
@@ -463,6 +457,12 @@ impl Evaluated {
 
     fn count(&self) -> usize {
         self.count
+    }
+
+    /// Whether every member is evaluated, so that no other schema can add one.
+    #[inline]
+    fn is_complete(&self) -> bool {
+        self.count == self.members
     }
 }
 
@@ -542,13 +542,6 @@ impl<F: Json> Clone for ConditionalValidators<F> {
     }
 }
 
-impl<F: Json> fmt::Debug for ConditionalValidators<F> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ConditionalValidators")
-            .finish_non_exhaustive()
-    }
-}
-
 impl<F: Json> PropertyValidators<F> {
     /// Collects what this schema evaluates into `out` and, under `conditions`, into parts;
     /// `false` if the set depends on the instance in a way the parts cannot express.
@@ -580,7 +573,7 @@ impl<F: Json> PropertyValidators<F> {
             && collected.parts.len() <= MAX_COLLECTED_PARTS
             && collected.within_base.len() <= MAX_COLLECTED_PARTS;
         walk.path.pop();
-        collected.settle_within(branches, out);
+        collected.drop_branches_within(branches, out);
         collected_all
     }
 
@@ -595,14 +588,9 @@ impl<F: Json> PropertyValidators<F> {
         walk: &mut Walk<F>,
     ) -> bool {
         let id = std::ptr::from_ref(self) as usize;
-        if let Some(done) = walk.done.get(&id) {
-            return match done {
-                Some(relative) => {
-                    relative.add_to(out, conditions, collected);
-                    true
-                }
-                None => false,
-            };
+        if let Some(relative) = walk.done.get(&id) {
+            relative.add_to(out, conditions, collected);
+            return true;
         }
         let mut relative = Relative {
             evaluated: StaticEvaluated::default(),
@@ -621,9 +609,9 @@ impl<F: Json> PropertyValidators<F> {
         walk.cut |= cut;
         if collected_all {
             relative.add_to(out, conditions, collected);
-        }
-        if !cut {
-            walk.done.insert(id, collected_all.then_some(relative));
+            if !cut {
+                walk.done.insert(id, relative);
+            }
         }
         collected_all
     }
@@ -818,46 +806,6 @@ impl<F: Json> PropertyValidators<F> {
         true
     }
 
-    /// Collects evaluated properties into `out`; `false` if any applicator makes the set
-    /// instance-dependent. `root` skips the `unevaluatedProperties` being optimized.
-    fn collect_static(
-        &self,
-        root: bool,
-        out: &mut StaticEvaluated,
-        visited: &mut Vec<usize>,
-    ) -> bool {
-        if !self.any_of.is_empty()
-            || !self.one_of.is_empty()
-            || !self.dependent.is_empty()
-            || self.conditional.is_some()
-            || self.dynamic_ref.is_some()
-            || self.recursive_ref.is_some()
-            || (!root && self.unevaluated.is_some())
-        {
-            return false;
-        }
-        // A cycle returns to a node already folded into `out`.
-        let id = std::ptr::from_ref(self) as usize;
-        if visited.contains(&id) {
-            return true;
-        }
-        visited.push(id);
-
-        out.names.extend(self.properties.iter().cloned());
-        out.patterns.extend(&self.pattern_properties);
-        out.saturated |= self.additional.is_some();
-
-        for (_, branch) in &self.all_of {
-            if !branch.collect_static(false, out, visited) {
-                return false;
-            }
-        }
-        match &self.ref_ {
-            Some(ref_) => ref_.validators.get().collect_static(false, out, visited),
-            None => true,
-        }
-    }
-
     /// Core implementation for marking evaluated properties.
     ///
     /// When `include_unevaluated` is `true` (used by `is_valid`/`validate`), also marks
@@ -903,6 +851,9 @@ impl<F: Json> PropertyValidators<F> {
             .into_iter()
             .flatten()
         {
+            if properties.is_complete() {
+                return;
+            }
             if reference.counts(instance, ctx, marking) {
                 let target = reference.validators.get();
                 // A `$ref` target is reached along many paths, which would otherwise repeat its walk
@@ -928,10 +879,7 @@ impl<F: Json> PropertyValidators<F> {
                     if properties.contains(index) {
                         continue; // Already marked by "properties"
                     }
-                    if self
-                        .pattern_properties
-                        .is_match(property.as_ref(), ctx, MatchSite::schema)
-                    {
+                    if self.pattern_properties.is_match(property.as_ref(), ctx) {
                         properties.insert(index);
                     }
                 }
@@ -971,20 +919,25 @@ impl<F: Json> PropertyValidators<F> {
             }
         }
 
+        if properties.is_complete() {
+            return;
+        }
+
         if let Some(conditional) = &self.conditional {
             conditional.mark_evaluated_properties(instance, properties, ctx, marking);
         }
 
-        for (node, validators) in &self.all_of {
+        for (node, validators) in self.all_of.iter().chain(&self.any_of) {
+            if properties.is_complete() {
+                return;
+            }
             if node.is_valid(instance, ctx) {
                 validators.mark_evaluated_properties(instance, properties, ctx, Marking::Verdict);
             }
         }
 
-        for (node, validators) in &self.any_of {
-            if node.is_valid(instance, ctx) {
-                validators.mark_evaluated_properties(instance, properties, ctx, Marking::Verdict);
-            }
+        if properties.is_complete() {
+            return;
         }
 
         // Handle "oneOf" keyword - only if exactly one matches
@@ -1077,7 +1030,7 @@ fn compile_property_validators<'a, F: Json>(
     ctx.compile_deferred_property_targets(deferred)?;
     // References back into this schema hold the cell weakly, so the copy keeps it for them
     if Arc::weak_count(&pending) > 0 {
-        let mut validators = initialized(&pending).clone();
+        let mut validators = expect_initialized(&pending).clone();
         validators.referenced = Some(pending);
         return Ok(validators);
     }
@@ -1169,10 +1122,10 @@ fn fill_property_validators<'a, F: Json>(
 }
 
 fn compile_properties<'a, F: Json>(
-    _ctx: &compiler::Context<'_, F>,
+    ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<AHashSet<String>, ValidationError<'a>> {
-    let Some(Value::Object(map)) = parent.get("properties") else {
+    let Some(Value::Object(map)) = unevaluated::keyword(ctx, parent, "properties") else {
         return Ok(AHashSet::new());
     };
     // Only need property names for evaluation tracking, not the validators
@@ -1183,7 +1136,7 @@ fn compile_additional<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<SchemaNode<F>>, ValidationError<'a>> {
-    let Some(subschema) = parent.get("additionalProperties") else {
+    let Some(subschema) = unevaluated::keyword(ctx, parent, "additionalProperties") else {
         return Ok(None);
     };
 
@@ -1197,7 +1150,8 @@ fn compile_pattern_properties<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Patterns, ValidationError<'a>> {
-    let Some(Value::Object(patterns)) = parent.get("patternProperties") else {
+    let Some(Value::Object(patterns)) = unevaluated::keyword(ctx, parent, "patternProperties")
+    else {
         return Ok(Patterns::default());
     };
 
@@ -1220,7 +1174,7 @@ fn compile_unevaluated<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<SchemaNode<F>>, ValidationError<'a>> {
-    let Some(subschema) = parent.get("unevaluatedProperties") else {
+    let Some(subschema) = unevaluated::keyword(ctx, parent, "unevaluatedProperties") else {
         return Ok(None);
     };
 
@@ -1236,7 +1190,8 @@ fn compile_all_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<CompiledPropertySubschemas<F>, ValidationError<'a>> {
-    let Some(Some(subschemas)) = parent.get("allOf").map(Value::as_array) else {
+    let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "allOf").map(Value::as_array)
+    else {
         return Ok(Vec::new());
     };
 
@@ -1250,9 +1205,7 @@ fn compile_all_of<'a, F: Json>(
             compiler::compile(&subschema_ctx, resource).map_err(ValidationError::to_owned)?;
 
         if let Value::Object(obj) = subschema {
-            let inner_ctx = subschema_ctx
-                .in_subresource(resource)
-                .map_err(ValidationError::from)?;
+            let inner_ctx = subschema_ctx.in_subresource(resource)?;
             let validators = compile_property_validators(&inner_ctx, obj, false)?;
             result.push((node, validators));
         }
@@ -1265,7 +1218,8 @@ fn compile_any_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<CompiledPropertySubschemas<F>, ValidationError<'a>> {
-    let Some(Some(subschemas)) = parent.get("anyOf").map(Value::as_array) else {
+    let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "anyOf").map(Value::as_array)
+    else {
         return Ok(Vec::new());
     };
 
@@ -1279,9 +1233,7 @@ fn compile_any_of<'a, F: Json>(
             compiler::compile(&subschema_ctx, resource).map_err(ValidationError::to_owned)?;
 
         if let Value::Object(obj) = subschema {
-            let inner_ctx = subschema_ctx
-                .in_subresource(resource)
-                .map_err(ValidationError::from)?;
+            let inner_ctx = subschema_ctx.in_subresource(resource)?;
             let validators = compile_property_validators(&inner_ctx, obj, false)?;
             result.push((node, validators));
         }
@@ -1294,7 +1246,8 @@ fn compile_one_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<CompiledPropertySubschemas<F>, ValidationError<'a>> {
-    let Some(Some(subschemas)) = parent.get("oneOf").map(Value::as_array) else {
+    let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "oneOf").map(Value::as_array)
+    else {
         return Ok(Vec::new());
     };
 
@@ -1308,9 +1261,7 @@ fn compile_one_of<'a, F: Json>(
             compiler::compile(&subschema_ctx, resource).map_err(ValidationError::to_owned)?;
 
         if let Value::Object(obj) = subschema {
-            let inner_ctx = subschema_ctx
-                .in_subresource(resource)
-                .map_err(ValidationError::from)?;
+            let inner_ctx = subschema_ctx.in_subresource(resource)?;
             let validators = compile_property_validators(&inner_ctx, obj, false)?;
             result.push((node, validators));
         }
@@ -1334,9 +1285,7 @@ fn compile_branch<'a, F: Json>(
         return Ok(None);
     };
     let branch_ctx = ctx.new_at_location(keyword);
-    let inner_ctx = branch_ctx
-        .in_subresource(branch_ctx.as_resource_ref(value))
-        .map_err(ValidationError::from)?;
+    let inner_ctx = branch_ctx.in_subresource(branch_ctx.as_resource_ref(value))?;
     let check = if root {
         Some(unevaluated::subschema(&branch_ctx, value).map_err(ValidationError::to_owned)?)
     } else {
@@ -1353,16 +1302,16 @@ fn compile_conditional<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<Option<Box<ConditionalValidators<F>>>, ValidationError<'a>> {
-    let Some(if_value @ (Value::Object(_) | Value::Bool(_))) = parent.get("if") else {
+    let Some(if_value @ (Value::Object(_) | Value::Bool(_))) =
+        unevaluated::keyword(ctx, parent, "if")
+    else {
         return Ok(None);
     };
     let if_ctx = ctx.new_at_location("if");
     let if_resource = if_ctx.as_resource_ref(if_value);
     let condition = compiler::compile(&if_ctx, if_resource).map_err(ValidationError::to_owned)?;
     let if_ = if let Value::Object(if_schema) = if_value {
-        let if_inner_ctx = if_ctx
-            .in_subresource(if_resource)
-            .map_err(ValidationError::from)?;
+        let if_inner_ctx = if_ctx.in_subresource(if_resource)?;
         Some(compile_property_validators(
             &if_inner_ctx,
             if_schema,
@@ -1388,7 +1337,7 @@ fn compile_ref<'a, F: Json>(
     parent: &Map<String, Value>,
     root: bool,
 ) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$ref") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$ref") else {
         return Ok(None);
     };
 
@@ -1422,7 +1371,7 @@ fn compile_dynamic_ref<'a, F: Json>(
     parent: &Map<String, Value>,
     root: bool,
 ) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$dynamicRef") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$dynamicRef") else {
         return Ok(None);
     };
 
@@ -1458,7 +1407,7 @@ fn compile_recursive_ref<'a, F: Json>(
     parent: &Map<String, Value>,
     root: bool,
 ) -> Result<Option<PropertyReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$recursiveRef") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$recursiveRef") else {
         return Ok(None);
     };
 
@@ -1502,7 +1451,7 @@ fn compile_dependent<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<Vec<DependentEntry<F>>, ValidationError<'a>> {
-    let Some(Value::Object(map)) = parent.get("dependentSchemas") else {
+    let Some(Value::Object(map)) = unevaluated::keyword(ctx, parent, "dependentSchemas") else {
         return Ok(Vec::new());
     };
 
@@ -1512,9 +1461,7 @@ fn compile_dependent<'a, F: Json>(
     for (property, subschema) in map {
         if let Value::Object(obj) = subschema {
             let property_ctx = dependent_ctx.new_at_location(property.as_str());
-            let inner_ctx = property_ctx
-                .in_subresource(property_ctx.as_resource_ref(subschema))
-                .map_err(ValidationError::from)?;
+            let inner_ctx = property_ctx.in_subresource(property_ctx.as_resource_ref(subschema))?;
             let check = if root {
                 Some(unevaluated::subschema(&property_ctx, subschema)?)
             } else {
@@ -1537,8 +1484,9 @@ pub(crate) struct UnevaluatedPropertiesValidator<F: Json = SerdeJson> {
     validators: PropertyValidators<F>,
     /// The sibling `properties`, which `is_valid` checks in its own walk instead of `properties`.
     own: Option<SmallPropertiesValidator<F>>,
+    /// The subschema is `false`, which leaves no name to annotate.
+    closed: bool,
     /// Filled on first use: `$ref` targets are wired up only after compilation.
-    static_evaluated: OnceLock<Option<StaticEvaluated>>,
     contributions: OnceLock<Option<Contributions<F>>>,
     report_contributions: OnceLock<Option<Contributions<F>>>,
 }
@@ -1557,18 +1505,6 @@ impl<F: Json> UnevaluatedPropertiesValidator<F> {
 
     /// Only for callers that need the true/false result. A failing `allOf` branch fails the
     /// schema anyway, so including it cannot change that result, but it can drop errors.
-    fn static_evaluated(&self) -> Option<&StaticEvaluated> {
-        self.static_evaluated
-            .get_or_init(|| {
-                let mut evaluated = StaticEvaluated::default();
-                self.validators
-                    .collect_static(true, &mut evaluated, &mut Vec::new())
-                    .then(|| evaluated.freeze())
-            })
-            .as_ref()
-    }
-
-    /// Only for callers that need the true/false result, as [`Self::static_evaluated`].
     fn contributions(&self) -> Option<&Contributions<F>> {
         self.contributions
             .get_or_init(|| self.collect_contributions(Marking::Verdict))
@@ -1585,18 +1521,14 @@ impl<F: Json> UnevaluatedPropertiesValidator<F> {
 
     /// The properties keywords other than `unevaluatedProperties` evaluate, as errors and
     /// `evaluate()` report them.
-    fn reported<'i>(
+    fn evaluated_properties_for_report<'i>(
         &self,
         instance: &F::Node<'i>,
         object: &<F::Node<'i> as Node<'i, F>>::Object,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
         ctx: &mut ValidationContext,
     ) -> Evaluated {
         if let Some(contributions) = self.report_contributions() {
-            return contributions.evaluated(instance, object, ctx, |schema_path| {
-                MatchSite::located(schema_path, tracker, location)
-            });
+            return contributions.evaluated_properties(instance, object, ctx);
         }
         let mut evaluated = Evaluated::new(object.len());
         self.validators
@@ -1653,7 +1585,7 @@ impl UnevaluatedPropertiesValidator {
             location: ctx.location().join("unevaluatedProperties"),
             validators,
             own,
-            static_evaluated: OnceLock::new(),
+            closed: parent.get("unevaluatedProperties") == Some(&Value::Bool(false)),
             contributions: OnceLock::new(),
             report_contributions: OnceLock::new(),
         }))
@@ -1669,7 +1601,7 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
         ctx: &mut ValidationContext,
     ) -> Result<(), ValidationError<'i>> {
         if let Some(object) = instance.as_object() {
-            let evaluated = self.reported(instance, &object, location, tracker, ctx);
+            let evaluated = self.evaluated_properties_for_report(instance, &object, ctx);
 
             // Early return if all properties are evaluated
             if evaluated.count() == object.len() {
@@ -1705,6 +1637,11 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
 
     fn is_valid(&self, instance: &F::Node<'_>, ctx: &mut ValidationContext) -> bool {
         if let Some(object) = instance.as_object() {
+            // A branch checked to see what it evaluates reached this keyword again, and the outer
+            // check decides for both.
+            if ctx.assume_marking::<F>(std::ptr::from_ref(&self.validators) as usize, instance) {
+                return true;
+            }
             if let Some(contributions) = self.contributions() {
                 if contributions.base.saturated {
                     return self.own_valid(instance, ctx);
@@ -1730,34 +1667,11 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
                         }
                         continue;
                     }
-                    if contributions.base.covers(property, ctx, MatchSite::schema)
+                    if contributions.base.covers(property, ctx)
                         || contributions.parts.iter().enumerate().any(|(index, part)| {
-                            active & (1 << index) != 0
-                                && part.evaluated.covers(property, ctx, MatchSite::schema)
+                            active & (1 << index) != 0 && part.evaluated.covers(property, ctx)
                         })
                     {
-                        continue;
-                    }
-                    match &self.validators.unevaluated {
-                        Some(schema) if schema.is_valid(&value, ctx) => {}
-                        _ => return false,
-                    }
-                }
-                return true;
-            }
-            if let Some(evaluated) = self.static_evaluated() {
-                if evaluated.saturated {
-                    return self.own_valid(instance, ctx);
-                }
-                for (property, value) in object.members() {
-                    let property = property.as_ref();
-                    if let Some(node) = self.own_node(property) {
-                        if !node.is_valid_child(&value, ctx) {
-                            return false;
-                        }
-                        continue;
-                    }
-                    if evaluated.covers(property, ctx, MatchSite::schema) {
                         continue;
                     }
                     match &self.validators.unevaluated {
@@ -1805,8 +1719,9 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
         if let Some(object) = instance.as_object() {
-            let evaluated = self.reported(instance, &object, location, tracker, ctx);
+            let evaluated = self.evaluated_properties_for_report(instance, &object, ctx);
             let mut children = ChildList::default();
+            let mut names = Vec::new();
             let mut unevaluated = Vec::new();
             let mut invalid = false;
 
@@ -1825,6 +1740,9 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
                         invalid = true;
                         unevaluated.push(property.as_ref().to_owned());
                     }
+                    if !self.closed {
+                        names.push(Value::String(property.as_ref().to_owned()));
+                    }
                     children.push(ctx.arena(), child);
                 }
             }
@@ -1842,15 +1760,16 @@ impl<F: Json> Validate<F> for UnevaluatedPropertiesValidator<F> {
                 ));
             }
 
+            let annotations = (!self.closed).then(|| Annotations::new(Value::Array(names)));
             if invalid {
                 EvaluationResult::Invalid {
                     errors,
                     children,
-                    annotations: None,
+                    annotations,
                 }
             } else {
                 EvaluationResult::Valid {
-                    annotations: None,
+                    annotations,
                     children,
                 }
             }
@@ -1865,11 +1784,10 @@ pub(crate) fn compile<'a, F: Json>(
     parent: &'a Map<String, Value>,
     schema: &'a Value,
 ) -> Option<CompilationResult<'a, F>> {
-    // unevaluatedProperties: true is a no-op
-    if let Some(true) = schema.as_bool() {
-        return None;
+    // Only `evaluate` runs `true`; the results the other methods keep don't depend on it
+    if *schema != Value::Bool(true) {
+        ctx.record_unevaluated();
     }
-    ctx.record_unevaluated();
     Some(UnevaluatedPropertiesValidator::compile(ctx, parent))
 }
 
@@ -1918,12 +1836,14 @@ mod tests {
     #[test_case(&declaring_conditionally(&["parameters", LONG]), &json!({LONG: 1}), false; "condition fails")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveRef": "#foo", "properties": {"a": {}}, "unevaluatedProperties": false}), &json!({"a": 1}), true; "named recursive reference, declared")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveRef": "#foo", "properties": {"a": {}}, "unevaluatedProperties": false}), &json!({"b": 1}), false; "named recursive reference, undeclared")]
+    #[test_case(&json!({"anyOf": [{"properties": {"a": {}}, "patternProperties": {"^a": {}}}], "unevaluatedProperties": false}), &json!({"a": 1, "ab": 1}), true; "branch with patterns, declared and matching")]
+    #[test_case(&json!({"anyOf": [{"properties": {"a": {}}, "patternProperties": {"^a": {}}}], "unevaluatedProperties": false}), &json!({"a": 1, "b": 1}), false; "branch with patterns, undeclared beside a name both keywords match")]
+    #[test_case(&json!({"$defs": {"c": {"properties": {"c": {}}}}, "$ref": "#/$defs/c", "allOf": [{"$ref": "#"}], "unevaluatedProperties": false}), &json!({"c": 1}), true; "reference beside a cycle, declared")]
+    #[test_case(&json!({"$defs": {"c": {"properties": {"c": {}}}}, "$ref": "#/$defs/c", "allOf": [{"$ref": "#"}], "unevaluatedProperties": false}), &json!({"d": 1}), false; "reference beside a cycle, undeclared")]
+    #[test_case(&json!({"$defs": {"a": {"$ref": "#/$defs/a"}}, "allOf": [{"$ref": "#/$defs/a"}, {"anyOf": [{"properties": {"b": {}}}]}], "unevaluatedProperties": false}), &json!({"b": 1}), true; "self recursive definition beside anyOf, declared")]
+    #[test_case(&json!({"$defs": {"a": {"$ref": "#/$defs/a"}}, "allOf": [{"$ref": "#/$defs/a"}, {"anyOf": [{"properties": {"b": {}}}]}], "unevaluatedProperties": false}), &json!({"c": 1}), false; "self recursive definition beside anyOf, undeclared")]
     fn names_evaluated_by_properties(schema: &Value, instance: &Value, valid: bool) {
-        if valid {
-            tests_util::is_valid(schema, instance);
-        } else {
-            tests_util::is_not_valid(schema, instance);
-        }
+        tests_util::assert_validity(schema, instance, valid);
     }
 
     // Declared properties stay checked where something else evaluates every name
@@ -2059,6 +1979,7 @@ mod tests {
     #[test_case(&json!({"dependentSchemas": {"a": {"properties": {"a": {}}}, "b": true}}), &[]; "dependentSchemas object and true")]
     #[test_case(&json!({"not": false}), A_UNEXPECTED; "not false")]
     #[test_case(&json!({"$defs": {"t": true}, "$ref": "#/$defs/t"}), A_UNEXPECTED; "ref to true")]
+    #[test_case(&json!({"$defs": {"t": true}, "$dynamicRef": "#/$defs/t"}), A_UNEXPECTED; "dynamic ref to true")]
     #[test_case(&json!({"properties": {"a": true}}), &[]; "properties true")]
     #[test_case(&json!({"patternProperties": {"^a": true}}), &[]; "patternProperties true")]
     #[test_case(&json!({"additionalProperties": true}), &[]; "additionalProperties true")]
@@ -2286,6 +2207,58 @@ mod tests {
 
         assert!(validator.is_valid(&json!({"child": {"child": {}}})));
         assert!(!validator.is_valid(&json!({"child": {"other": 1}})));
+    }
+
+    // Checking what `extended` evaluates leads back to `extended` on the same instance
+    #[test_case(&json!({"allOf": [{"$ref": "#/$defs/base"}]}); "all_of")]
+    #[test_case(&json!({"anyOf": [{"$ref": "#/$defs/base"}]}); "any_of")]
+    #[test_case(&json!({"oneOf": [{"$ref": "#/$defs/base"}]}); "one_of")]
+    #[test_case(&json!({"if": {"$ref": "#/$defs/base"}}); "if_")]
+    fn mutual_references_evaluate_what_both_schemas_evaluate(applicator: &Value) {
+        let mut extended = applicator.clone();
+        extended["unevaluatedProperties"] = json!(false);
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/base",
+            "$defs": {
+                "base": {"properties": {"a": true}, "allOf": [{"$ref": "#/$defs/extended"}]},
+                "extended": extended
+            }
+        });
+
+        let validator = crate::validator_for(&schema).expect("schema compiles");
+
+        let valid = json!({"a": 1});
+        assert!(validator.is_valid(&valid));
+        assert!(validator.validate(&valid).is_ok());
+        assert!(validator.evaluate(&valid).flag().valid);
+        let invalid = json!({"a": 1, "b": 1});
+        assert!(!validator.is_valid(&invalid));
+        assert!(validator.validate(&invalid).is_err());
+        assert!(!validator.evaluate(&invalid).flag().valid);
+    }
+
+    // `closed` rejects the instance, so no result that assumed otherwise is kept for `open`
+    #[test]
+    fn rejected_mutual_reference_stays_rejected_in_a_later_branch() {
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/open",
+            "$defs": {
+                "open": {"anyOf": [{"$ref": "#/$defs/closed"}, {"$ref": "#/$defs/closed"}]},
+                "members": {
+                    "properties": {"b": {"$ref": "#/$defs/open"}},
+                    "anyOf": [{"$ref": "#/$defs/members"}],
+                    "allOf": [{"$ref": "#/$defs/open"}]
+                },
+                "closed": {"$ref": "#/$defs/members", "unevaluatedProperties": false}
+            }
+        });
+
+        let validator = crate::validator_for(&schema).expect("schema compiles");
+
+        assert!(validator.is_valid(&json!({"b": {}})));
+        assert!(!validator.is_valid(&json!({"a": 1, "b": {}})));
     }
 
     #[test]
@@ -2726,5 +2699,189 @@ mod tests {
         .expect("schema compiles");
         assert_eq!(validator.is_valid(instance), expected);
         assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    // The target's draft does not read the keyword that would evaluate `x`
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"$ref": "#/$defs/any", "properties": {"x": true}}); "properties beside ref in draft 7")]
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"$ref": "#/$defs/any", "allOf": [{"properties": {"x": true}}]}); "allOf beside ref in draft 7")]
+    #[test_case("http://json-schema.org/draft-06/schema#", &json!({"if": {"properties": {"x": true}}}); "if in draft 6")]
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"dependentSchemas": {"x": {"properties": {"x": true}}}}); "dependentSchemas in draft 7")]
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"unevaluatedProperties": true}); "unevaluatedProperties in draft 7")]
+    #[test_case("https://json-schema.org/draft/2019-09/schema", &json!({"$dynamicRef": "#/$defs/x"}); "dynamicRef in draft 2019-09")]
+    fn keywords_the_draft_does_not_read_evaluate_nothing(dialect: &str, target: &Value) {
+        let mut target = target.clone();
+        target["$schema"] = json!(dialect);
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/target",
+            "$defs": {"target": target, "any": {}, "x": {"properties": {"x": true}}},
+            "unevaluatedProperties": false
+        });
+        tests_util::is_valid(&schema, &json!({}));
+        tests_util::is_not_valid(&schema, &json!({"x": 1}));
+    }
+
+    #[test]
+    fn recursive_ref_evaluates_nothing_in_draft_2020_12() {
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {"a": true, "b": {"$recursiveRef": "#", "unevaluatedProperties": false}}
+        });
+        tests_util::is_valid(&schema, &json!({"b": {}}));
+        tests_util::is_not_valid(&schema, &json!({"b": {"a": 1}}));
+    }
+
+    // Annotated with the names the keyword applies to; the subschema `true` evaluates as `{}`.
+    #[test_case(
+        &json!({"unevaluatedProperties": {"type": "integer"}}),
+        &json!({"a": 1}),
+        &[
+            " @ ok",
+            "  /unevaluatedProperties @ ok ann=[\"a\"]",
+            "    /unevaluatedProperties @/a ok",
+            "      /unevaluatedProperties/type @/a ok",
+        ] ; "schema"
+    )]
+    #[test_case(
+        &json!({"unevaluatedProperties": {"type": "integer"}}),
+        &json!({"a": 1, "b": "x"}),
+        &[
+            " @ FAIL",
+            "  /unevaluatedProperties @ FAIL dropped=[\"a\",\"b\"] err=unevaluatedProperties",
+            "    /unevaluatedProperties @/a ok",
+            "      /unevaluatedProperties/type @/a ok",
+            "    /unevaluatedProperties @/b FAIL",
+            "      /unevaluatedProperties/type @/b FAIL err=type",
+        ] ; "rejected name"
+    )]
+    #[test_case(
+        &json!({"properties": {"a": {}}, "unevaluatedProperties": true}),
+        &json!({"a": 1, "b": 2, "c": 3}),
+        &[
+            " @ ok",
+            "  /properties @ ok ann=[\"a\"]",
+            "    /properties/a @/a ok",
+            "  /unevaluatedProperties @ ok ann=[\"b\",\"c\"]",
+            "    /unevaluatedProperties @/b ok",
+            "    /unevaluatedProperties @/c ok",
+        ] ; "true beside properties"
+    )]
+    #[test_case(
+        &json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "patternProperties": {"^a": {}}, "unevaluatedProperties": true}),
+        &json!({"a": 1, "b": 2}),
+        &[
+            " @ ok",
+            "  /patternProperties @ ok ann=[\"a\"]",
+            "    /patternProperties/^a @/a ok",
+            "  /unevaluatedProperties @ ok ann=[\"b\"]",
+            "    /unevaluatedProperties @/b ok",
+        ] ; "true in 2019-09"
+    )]
+    #[test_case(
+        &json!({"additionalProperties": {}, "unevaluatedProperties": true}),
+        &json!({"a": 1}),
+        &[
+            " @ ok",
+            "  /additionalProperties @ ok ann=[\"a\"]",
+            "    /additionalProperties @/a ok",
+            "  /unevaluatedProperties @ ok ann=[]",
+        ] ; "no name left"
+    )]
+    #[test_case(
+        &json!({"properties": {"a": {}}, "unevaluatedProperties": false}),
+        &json!({"a": 1}),
+        &[
+            " @ ok",
+            "  /properties @ ok ann=[\"a\"]",
+            "    /properties/a @/a ok",
+            "  /unevaluatedProperties @ ok",
+        ] ; "false"
+    )]
+    #[test_case(
+        &json!({"unevaluatedProperties": false}),
+        &json!({"a": 1}),
+        &[
+            " @ FAIL",
+            "  /unevaluatedProperties @ FAIL err=unevaluatedProperties",
+            "    /unevaluatedProperties @/a FAIL err=falseSchema",
+        ] ; "false with a name left"
+    )]
+    #[test_case(
+        &json!({"allOf": [{"unevaluatedProperties": true}], "unevaluatedProperties": {}}),
+        &json!({"a": 1}),
+        &[
+            " @ ok",
+            "  /allOf @ ok",
+            "    /allOf/0 @ ok",
+            "      /allOf/0/unevaluatedProperties @ ok ann=[\"a\"]",
+            "        /allOf/0/unevaluatedProperties @/a ok",
+            "  /unevaluatedProperties @ ok ann=[]",
+        ] ; "evaluated by an inner keyword"
+    )]
+    #[test_case(
+        &json!({"anyOf": [{"unevaluatedProperties": true, "required": ["b"]}, {}], "unevaluatedProperties": true}),
+        &json!({"a": 1}),
+        &[
+            " @ ok",
+            "  /anyOf @ ok",
+            "    /anyOf/1 @ ok",
+            "  /unevaluatedProperties @ ok ann=[\"a\"]",
+            "    /unevaluatedProperties @/a ok",
+        ] ; "inner keyword in a failing branch"
+    )]
+    #[test_case(
+        &json!({"$ref": "#/$defs/a", "type": "object", "unevaluatedProperties": true, "unevaluatedItems": {}, "$defs": {"a": {"properties": {"a": {}}}}}),
+        &json!({"a": 1, "b": 2}),
+        &[
+            " @ ok",
+            "  /type @ ok",
+            "  /unevaluatedProperties @ ok ann=[\"b\"]",
+            "    /unevaluatedProperties @/b ok",
+            "  /unevaluatedItems @ ok",
+            "  /$ref @ ok",
+            "    /$ref/properties @ ok ann=[\"a\"]",
+            "      /$ref/properties/a @/a ok",
+        ] ; "true among other keywords"
+    )]
+    #[test_case(
+        &json!({"type": "array", "minItems": 1, "items": {"type": "integer"}, "unevaluatedProperties": true}),
+        &json!([1]),
+        &[
+            " @ ok",
+            "  /type @ ok",
+            "  /minItems @ ok",
+            "  /items @ ok ann=true",
+            "    /items @/0 ok",
+            "      /items/type @/0 ok",
+            "  /unevaluatedProperties @ ok",
+        ] ; "true and an array"
+    )]
+    #[test_case(
+        &json!({"$schema": "http://json-schema.org/draft-07/schema#", "unevaluatedProperties": true}),
+        &json!({"a": 1}),
+        &[" @ ok ann={\"unevaluatedProperties\":true}"] ; "unknown in Draft 7"
+    )]
+    #[test_case(
+        &json!({"$ref": "#/$defs/a", "$defs": {"a": {"unevaluatedProperties": true}}}),
+        &json!({"x": 1}),
+        &[
+            " @ ok",
+            "  /$ref @ ok",
+            "    /$ref/unevaluatedProperties @ ok ann=[\"x\"]",
+            "      /$ref/unevaluatedProperties @/x ok",
+        ] ; "true behind a reference"
+    )]
+    #[test_case(
+        &json!({"$dynamicRef": "#a", "$defs": {"a": {"$dynamicAnchor": "a", "unevaluatedProperties": true}}}),
+        &json!({"x": 1}),
+        &[
+            " @ ok",
+            "  /$dynamicRef @ ok",
+            "    /$dynamicRef/unevaluatedProperties @ ok ann=[\"x\"]",
+            "      /$dynamicRef/unevaluatedProperties @/x ok",
+        ] ; "true behind a dynamic reference"
+    )]
+    fn evaluate_units(schema: &Value, instance: &Value, expected: &[&str]) {
+        assert_eq!(tests_util::evaluation_outline(schema, instance), expected);
     }
 }

@@ -84,6 +84,7 @@ from datamodel_code_generator.util import camel_to_snake, last_camel_word
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
     from collections.abc import Set as AbstractSet
+    from contextlib import AbstractContextManager
     from typing import Literal, TypeAlias
 
     from datamodel_code_generator._singular_noun import SingularNoun
@@ -877,6 +878,15 @@ class FieldNameResolver:
         )
 
 
+_REFUSED_MEMBER_NAME: Final = re.compile(
+    r"_(?!repr_|(?:add_alias|add_value_alias|create_pseudo_member|generate_next_value|ignore"
+    r"|iter_member(?:_by_def|_by_value)?|missing|numeric_repr)_$)[^_](?:.*[^_])?_"
+)
+"""``_x_``, which Enum refuses when the module is imported (``_order_`` too, unless it lists the members). The names it
+takes on some Python (``_missing_``) are left out, as are ``__x__`` and, from Python 3.11, ``__x_``: a module with one
+of them imports, so its text stays."""
+
+
 class EnumFieldNameResolver(FieldNameResolver):
     """Field name resolver for enum members with special handling for reserved names."""
 
@@ -889,10 +899,10 @@ class EnumFieldNameResolver(FieldNameResolver):
 
     @override
     def _validate_field_name(self, field_name: str) -> bool:
-        """Check field name doesn't conflict with subclass enum base type attributes."""
-        if not self.use_subclass_enum:
-            return True
-        return field_name not in self._builtin_type_attributes
+        """Check that Enum takes the name and it doesn't conflict with subclass enum base type attributes."""
+        if _REFUSED_MEMBER_NAME.fullmatch(field_name):
+            return False
+        return not self.use_subclass_enum or field_name not in self._builtin_type_attributes
 
     @override
     def get_valid_name(
@@ -1162,6 +1172,14 @@ def unmatched_model_name_keys_unreported() -> Generator[None, None, None]:
     """
     with context_values({_UNMATCHED_MODEL_NAME_KEYS_REPORTED: False}):
         yield
+
+
+_URL_ABOVE_INPUT: ContextVar[str] = ContextVar("url_above_input", default="relative-path")
+
+
+def _refuse_urls_above() -> AbstractContextManager[None]:
+    """Raise a ValueError inside for a URL that names a file above the input, as released, for readers that go on."""
+    return context_values({_URL_ABOVE_INPUT: "legacy-refuse-url-above-input"})
 
 
 class ModelResolver:  # noqa: PLR0904
@@ -1991,7 +2009,10 @@ class ModelResolver:  # noqa: PLR0904
                     / target_url_path.name
                 )
                 if target_path.exists():
-                    return f"{target_path.resolve().relative_to(self._resolved_base_path())}#{path_part}"
+                    base, file = self._resolved_base_path(), target_path.resolve()
+                    if _URL_ABOVE_INPUT.get() == "legacy-refuse-url-above-input" or file.is_relative_to(base):
+                        return f"{file.relative_to(base)}#{path_part}"
+                    return f"{get_relative_path(base, file).as_posix()}#{path_part}"
 
         return ref
 

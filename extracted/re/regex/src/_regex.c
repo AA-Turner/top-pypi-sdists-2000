@@ -373,6 +373,7 @@ typedef struct RE_CallRefInfo {
 /* Info about a repeat. */
 typedef struct RE_RepeatInfo {
     RE_STATUS_T status;
+    bool body_uses_groups; /* Whether the body refers to or calls a group. */
 } RE_RepeatInfo;
 
 /* Info about a string argument. */
@@ -597,6 +598,7 @@ typedef struct PatternObject {
     RE_Node* req_string; /* The required string. */
     bool is_fuzzy; /* Whether it's a fuzzy pattern. */
     bool has_group_refs; /* Whether there's a reference to a capture group. */
+    size_t group_use_count; /* The number of references to and calls of groups. */
     bool do_search_start; /* Whether to do an initial search. */
     #if defined(Py_GIL_DISABLED)
     PyMutex mutex;
@@ -622,6 +624,9 @@ typedef struct MatchObject {
     size_t fuzzy_counts[RE_FUZZY_COUNT];
     RE_FuzzyChange* fuzzy_changes;
     bool partial; /* Whether it's a partial match. */
+    #if defined(Py_GIL_DISABLED)
+    PyMutex mutex;
+    #endif
 } MatchObject;
 
 /* The ScannerObject. */
@@ -9704,6 +9709,9 @@ Py_LOCAL_INLINE(bool) guard_repeat_range(RE_State* state, size_t index,
 }
 
 /* Checks whether a position is guarded against further matching for a repeat.
+ *
+ * If there's a reference to a group, a guard can't be relied on because the
+ * result could be different when the group has matched something else.
  */
 Py_LOCAL_INLINE(bool) is_repeat_guarded(RE_State* state, size_t index,
   Py_ssize_t text_pos, RE_STATUS_T guard_type) {
@@ -9711,7 +9719,7 @@ Py_LOCAL_INLINE(bool) is_repeat_guarded(RE_State* state, size_t index,
 
     /* Is a guard active here? */
     if (!(state->pattern->repeat_info[index].status & guard_type) ||
-      state->is_fuzzy)
+      state->is_fuzzy || state->pattern->has_group_refs)
         return false;
 
     /* Which guard list? */
@@ -9721,6 +9729,24 @@ Py_LOCAL_INLINE(bool) is_repeat_guarded(RE_State* state, size_t index,
         guard_list = &get_repeat_data(state, index)->tail_guard_list;
 
     return is_guarded(guard_list, text_pos);
+}
+
+/* Checks whether anything has changed since the start of an iteration of a
+ * repeat that could let another iteration do something different.
+ *
+ * If the repeat is unlimited and the iteration has matched an empty string, a
+ * change to a capture group matters only if the body refers to a group.
+ */
+Py_LOCAL_INLINE(bool) iteration_changed(RE_State* state, RE_Node* node,
+  RE_RepeatData* rp_data) {
+    if (state->text_pos != rp_data->start)
+        return true;
+
+    if (rp_data->capture_change == state->capture_change)
+        return false;
+
+    return ~node->values[2] != 0 || state->is_fuzzy ||
+      state->pattern->repeat_info[node->values[0]].body_uses_groups;
 }
 
 /* Checks whether the body of an unlimited repeat could repeat indefinitely
@@ -12807,8 +12833,7 @@ advance:
 
             /* Have we advanced through the text or has a capture group change?
              */
-            changed = rp_data->capture_change != state->capture_change ||
-              state->text_pos != rp_data->start;
+            changed = iteration_changed(state, node, rp_data);
 
             /* Additional checks are needed if there's fuzzy matching. */
             if (changed && state->is_fuzzy && rp_data->count >=
@@ -12823,17 +12848,11 @@ advance:
             TRACE(("    min is %u, max is %u, count is %" PY_FORMAT_SIZE_T "u\n",
               node->values[1], node->values[2], rp_data->count))
 
-            /* Could the body or tail match?
-             *
-             * If there's a reference to a group, a guard can't be relied on
-             * because the result could be different when the group has matched
-             * something else.
-             */
+            /* Could the body or tail match? */
             partial_body = false;
             try_body = changed && (rp_data->count < node->values[2] ||
-              ~node->values[2] == 0) && (state->pattern->has_group_refs ||
-              !is_repeat_guarded(state, index, state->text_pos,
-              RE_STATUS_BODY));
+              ~node->values[2] == 0) && !is_repeat_guarded(state, index,
+              state->text_pos, RE_STATUS_BODY);
             if (try_body) {
                 body_status = try_match(state, &node->next_1, state->text_pos,
                   &next_body_position);
@@ -13061,8 +13080,7 @@ advance:
 
             /* Have we advanced through the text or has a capture group change?
              */
-            changed = rp_data->capture_change != state->capture_change ||
-              state->text_pos != rp_data->start;
+            changed = iteration_changed(state, node, rp_data);
 
             /* Additional checks are needed if there's fuzzy matching. */
             if (changed && state->is_fuzzy && rp_data->count >=
@@ -13621,9 +13639,8 @@ advance:
                     /* The number of repeats is below the minimum. */
                     break;
 
-                if (state->pattern->has_group_refs || !is_repeat_guarded(state,
-                  index, state->text_pos + (Py_ssize_t)count * node->step,
-                  RE_STATUS_TAIL)) {
+                if (!is_repeat_guarded(state, index, state->text_pos +
+                  (Py_ssize_t)count * node->step, RE_STATUS_TAIL)) {
                     /* It's not guarded at this position. */
                     match = true;
                     break;
@@ -16611,9 +16628,9 @@ backtrack:
                         if (status < 0)
                             return status;
 
-                        if (state->pattern->has_group_refs || (status ==
-                          RE_ERROR_SUCCESS && !is_repeat_guarded(state, index,
-                          pos, RE_STATUS_TAIL))) {
+                        if (status == RE_ERROR_SUCCESS &&
+                          !is_repeat_guarded(state, index, pos,
+                          RE_STATUS_TAIL)) {
                             match = true;
                             break;
                         }
@@ -19663,9 +19680,14 @@ Py_LOCAL_INLINE(PyObject*) get_by_arg(MatchObject* self, PyObject* index,
 static PyObject* match_group(MatchObject* self, PyObject* args) {
     Py_ssize_t size;
     PyObject* result;
+    PyObject* list = NULL;
+    int status;
     Py_ssize_t i;
 
     size = PyTuple_Size(args);
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
 
     switch (size) {
     case 0:
@@ -19678,41 +19700,42 @@ static PyObject* match_group(MatchObject* self, PyObject* args) {
           false);
         break;
     default:
-    {
-        PyObject* list;
-        int status;
-
         /* group(x, y, z, ...) */
         /* Fetch multiple items. */
         list = PyList_New(0);
         if (!list)
-            return NULL;
+            goto error;
 
         for (i = 0; i < size; i++) {
             PyObject* item;
 
             item = match_get_group(self, PyTuple_GetItem(args, i), Py_None,
               false);
-            if (!item) {
-                Py_DECREF(list);
-                return NULL;
-            }
+            if (!item)
+                goto error;
 
             status = PyList_Append(list, item);
             Py_DECREF(item);
-            if (status != 0) {
-                Py_DECREF(list);
-                return NULL;
-            }
+            if (status != 0)
+                goto error;
         }
 
         result = PyList_AsTuple(list);
         Py_DECREF(list);
         break;
     }
-    }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     return result;
+
+error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    Py_XDECREF(list);
+    return NULL;
 }
 
 /* Generic method for getting info from a MatchObject. */
@@ -19723,6 +19746,9 @@ Py_LOCAL_INLINE(PyObject*) get_from_match(MatchObject* self, PyObject* args,
     Py_ssize_t i;
 
     size = PyTuple_Size(args);
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
 
     switch (size) {
     case 0:
@@ -19738,7 +19764,7 @@ Py_LOCAL_INLINE(PyObject*) get_from_match(MatchObject* self, PyObject* args,
         /* Fetch multiple items. */
         result = PyTuple_New(size);
         if (!result)
-            return NULL;
+            goto error;
 
         for (i = 0; i < size; i++) {
             PyObject* item;
@@ -19747,7 +19773,7 @@ Py_LOCAL_INLINE(PyObject*) get_from_match(MatchObject* self, PyObject* args,
             item = get_by_arg(self, PyTuple_GetItem(args, i), get_by_index);
             if (!item) {
                 Py_DECREF(result);
-                return NULL;
+                goto error;
             }
 
             /* PyTuple_SET_ITEM borrows the reference. */
@@ -19756,7 +19782,16 @@ Py_LOCAL_INLINE(PyObject*) get_from_match(MatchObject* self, PyObject* args,
         break;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     return result;
+
+error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    return NULL;
 }
 
 /* MatchObject's 'start' method. */
@@ -19799,6 +19834,10 @@ static PyObject* match_allspans(MatchObject* self) {
     if (!list)
         return NULL;
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
     /* Include all the groups, including group 0 (the whole match). */
     for (i = 0; i <= self->group_count; i++) {
         PyObject* span;
@@ -19814,11 +19853,17 @@ static PyObject* match_allspans(MatchObject* self) {
             goto error;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     result = PyList_AsTuple(list);
     Py_DECREF(list);
     return result;
 
 error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(list);
     return NULL;
 }
@@ -19838,6 +19883,10 @@ static PyObject* match_allcaptures(MatchObject* self) {
     if (!list)
         return NULL;
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
     /* Include all the groups, including group 0 (the whole match). */
     for (i = 0; i <= self->group_count; i++) {
         PyObject* span;
@@ -19853,11 +19902,17 @@ static PyObject* match_allcaptures(MatchObject* self) {
             goto error;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     result = PyList_AsTuple(list);
     Py_DECREF(list);
     return result;
 
 error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(list);
     return NULL;
 }
@@ -19877,6 +19932,10 @@ static PyObject* match_groups(MatchObject* self, PyObject* args, PyObject*
     if (!result)
         return NULL;
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
     /* Group 0 is the entire matched portion of the string. */
     for (g = 0; g < self->group_count; g++) {
         PyObject* item;
@@ -19889,9 +19948,15 @@ static PyObject* match_groups(MatchObject* self, PyObject* args, PyObject*
         PyTuple_SET_ITEM(result, g, item);
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     return result;
 
 error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(result);
     return NULL;
 }
@@ -19912,6 +19977,10 @@ static PyObject* match_groupdict(MatchObject* self, PyObject* args, PyObject*
     result = PyDict_New();
     if (!result || !self->pattern->groupindex)
         return result;
+
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
 
     keys = PyMapping_Keys(self->pattern->groupindex);
     if (!keys)
@@ -19937,11 +20006,16 @@ static PyObject* match_groupdict(MatchObject* self, PyObject* args, PyObject*
             goto failed;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(keys);
-
     return result;
 
 failed:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_XDECREF(keys);
     Py_DECREF(result);
     return NULL;
@@ -19956,6 +20030,10 @@ static PyObject* match_capturesdict(MatchObject* self) {
     result = PyDict_New();
     if (!result || !self->pattern->groupindex)
         return result;
+
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
 
     keys = PyMapping_Keys(self->pattern->groupindex);
     if (!keys)
@@ -19986,11 +20064,16 @@ static PyObject* match_capturesdict(MatchObject* self) {
             goto failed;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(keys);
-
     return result;
 
 failed:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_XDECREF(keys);
     Py_DECREF(result);
     return NULL;
@@ -20324,6 +20407,9 @@ static PyObject* match_expand(MatchObject* self, PyObject* str_template) {
         return NULL;
 
     init_join_list(&join_info, false, PyUnicode_Check(self->substring));
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
 
     /* Add each part of the template to the list. */
     size = PyList_Size(replacement);
@@ -20350,12 +20436,18 @@ static PyObject* match_expand(MatchObject* self, PyObject* str_template) {
         }
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(replacement);
 
     /* Convert the list to a single string (also cleans up join_info). */
     return join_list_info(&join_info);
 
 error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     clear_join_list(&join_info);
     Py_DECREF(replacement);
     return NULL;
@@ -20466,6 +20558,10 @@ static PyObject* match_expandf(MatchObject* self, PyObject* str_template) {
     if (!format_func)
         return NULL;
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
     list = PyList_New(0);
     if (!list)
         goto error;
@@ -20494,14 +20590,18 @@ static PyObject* match_expandf(MatchObject* self, PyObject* str_template) {
         goto error;
 
     result = PyObject_Call(format_func, args, kwargs);
-
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_DECREF(kwargs);
     Py_DECREF(args);
     Py_DECREF(format_func);
-
     return result;
 
 error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_XDECREF(args);
     Py_XDECREF(list);
     Py_DECREF(format_func);
@@ -20633,10 +20733,21 @@ Py_LOCAL_INLINE(Py_ssize_t) match_length(MatchObject* self) {
 
 /* MatchObject's '__getitem__' method. */
 static PyObject* match_getitem(MatchObject* self, PyObject* item) {
-    if (PySlice_Check(item))
-        return match_get_group_slice(self, item);
+    PyObject* result;
 
-    return match_get_group(self, item, Py_None, true);
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
+    if (PySlice_Check(item))
+        result = match_get_group_slice(self, item);
+    else
+        result = match_get_group(self, item, Py_None, true);
+
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    return result;
 }
 
 /* Determines the portion of the target string which is covered by the group
@@ -20674,16 +20785,25 @@ Py_LOCAL_INLINE(void) determine_target_substring(MatchObject* match,
 
 /* MatchObject's 'detach_string' method. */
 static PyObject* match_detach_string(MatchObject* self, PyObject* unused) {
-    if (self->string) {
-        Py_ssize_t start;
-        Py_ssize_t end;
-        PyObject* substring;
+    Py_ssize_t start;
+    Py_ssize_t end;
+    PyObject* substring;
 
+    /* Has it been detached already? */
+    if (!self->string)
+        Py_RETURN_NONE;
+
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
+    /* Check again in case of a race condition. */
+    if (self->string) {
         determine_target_substring(self, &start, &end);
 
         substring = get_slice(self->string, start, end);
         if (!substring)
-            return NULL;
+            goto error;
 
         Py_XDECREF(self->substring);
         self->substring = substring;
@@ -20693,7 +20813,16 @@ static PyObject* match_detach_string(MatchObject* self, PyObject* unused) {
         self->string = NULL;
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     Py_RETURN_NONE;
+
+error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    return NULL;
 }
 
 /* The documentation of a MatchObject. */
@@ -20893,14 +21022,19 @@ static PyObject* match_lastgroup(PyObject* self_, void* unused) {
 /* MatchObject's 'string' attribute. */
 static PyObject* match_string(PyObject* self_, void* unused) {
     MatchObject* self;
+    PyObject* string;
 
     self = (MatchObject*)self_;
 
-    if (self->string) {
-        Py_INCREF(self->string);
-        return self->string;
-    } else
-        Py_RETURN_NONE;
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+    string = self->string ? self->string : Py_None;
+    Py_INCREF(string);
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    return string;
 }
 
 /* MatchObject's 'fuzzy_counts' attribute. */
@@ -21088,10 +21222,17 @@ Py_LOCAL_INLINE(RE_GroupData*) copy_groups(RE_GroupData* groups, size_t
 Py_LOCAL_INLINE(PyObject*) make_match_copy(MatchObject* self) {
     MatchObject* match;
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Lock(&self->mutex);
+    #endif
+
     if (!self->string) {
         /* The target string has been detached, so the MatchObject is now
          * immutable.
          */
+        #if defined(Py_GIL_DISABLED)
+        PyMutex_Unlock(&self->mutex);
+        #endif
         Py_INCREF(self);
         return (PyObject*)self;
     }
@@ -21099,7 +21240,7 @@ Py_LOCAL_INLINE(PyObject*) make_match_copy(MatchObject* self) {
     /* Create a MatchObject. */
     match = PyObject_NEW(MatchObject, &Match_Type);
     if (!match)
-        return NULL;
+        goto error;
 
     match->string = self->string;
     match->substring = self->substring;
@@ -21118,6 +21259,9 @@ Py_LOCAL_INLINE(PyObject*) make_match_copy(MatchObject* self) {
       sizeof(self->fuzzy_counts));
     match->fuzzy_changes = NULL; /* Copy them later. */
     match->partial = self->partial;
+    #if defined(Py_GIL_DISABLED)
+    memset(&match->mutex, 0, sizeof(match->mutex));
+    #endif
     Py_INCREF(match->string);
     Py_INCREF(match->substring);
     Py_INCREF(match->pattern);
@@ -21126,10 +21270,8 @@ Py_LOCAL_INLINE(PyObject*) make_match_copy(MatchObject* self) {
     /* Copy the groups to the MatchObject. */
     if (self->group_count > 0) {
         match->groups = copy_groups(self->groups, self->group_count);
-        if (!match->groups) {
-            Py_DECREF(match);
-            return NULL;
-        }
+        if (!match->groups)
+            goto error;
     }
 
     /* Copy the fuzzy changes to the MatchObject. */
@@ -21141,14 +21283,23 @@ Py_LOCAL_INLINE(PyObject*) make_match_copy(MatchObject* self) {
           self->fuzzy_counts[RE_FUZZY_INS] + self->fuzzy_counts[RE_FUZZY_DEL];
         size = (size_t)total_changes * sizeof(RE_FuzzyChange);
         match->fuzzy_changes = (RE_FuzzyChange*)re_alloc(size);
-        if (!match->fuzzy_changes) {
-            Py_DECREF(match);
-            return NULL;
-        }
+        if (!match->fuzzy_changes)
+            goto error;
+
         Py_MEMCPY(match->fuzzy_changes, self->fuzzy_changes, size);
     }
 
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
     return (PyObject*)match;
+
+error:
+    #if defined(Py_GIL_DISABLED)
+    PyMutex_Unlock(&self->mutex);
+    #endif
+    Py_XDECREF(match);
+    return NULL;
 }
 
 /* Creates a new MatchObject. */
@@ -21220,6 +21371,9 @@ Py_LOCAL_INLINE(PyObject*) pattern_new_match(PatternObject* pattern, RE_State*
         match->lastindex = state->lastindex;
         match->lastgroup = state->lastgroup;
 
+        #if defined(Py_GIL_DISABLED)
+        memset(&match->mutex, 0, sizeof(match->mutex));
+        #endif
         return (PyObject*)match;
     } else if (status == 0) {
         /* No match. */
@@ -24543,6 +24697,7 @@ Py_LOCAL_INLINE(bool) record_ref_group(PatternObject* pattern, size_t group) {
 
     pattern->group_info[group - 1].referenced = true;
     pattern->has_group_refs = true;
+    ++pattern->group_use_count;
 
     return true;
 }
@@ -25366,6 +25521,8 @@ Py_LOCAL_INLINE(int) build_GROUP_CALL(RE_CompileArgs* args) {
     if (!record_call_ref_used(args->pattern, call_ref))
         return RE_ERROR_MEMORY;
 
+    ++args->pattern->group_use_count;
+
     /* Append the node. */
     add_node(args->end, node);
     args->end = node;
@@ -25680,6 +25837,7 @@ Py_LOCAL_INLINE(int) build_REPEAT(RE_CompileArgs* args) {
          */
         size_t index;
         RE_Node* repeat_node;
+        size_t group_use_count;
         RE_CompileArgs subargs;
 
         if (min_count > 0) {
@@ -25741,12 +25899,17 @@ Py_LOCAL_INLINE(int) build_REPEAT(RE_CompileArgs* args) {
 
             /* Compile the 'body' and check that we've reached the end of it.
              */
+            group_use_count = args->pattern->group_use_count;
+
             subargs = *args;
             subargs.visible_captures = true;
             ++subargs.repeat_depth;
             status = build_sequence(&subargs);
             if (status != RE_ERROR_SUCCESS)
                 return status;
+
+            args->pattern->repeat_info[index].body_uses_groups =
+              args->pattern->group_use_count != group_use_count;
 
             if (subargs.code[0] != RE_OP_END)
                 return RE_ERROR_ILLEGAL;
@@ -26615,6 +26778,7 @@ static PyObject* re_compile(PyObject* self_, PyObject* args) {
     self->group_info_capacity = 0;
     self->group_info = NULL;
     self->has_group_refs = false;
+    self->group_use_count = 0;
     self->call_ref_info_capacity = 0;
     self->call_ref_info_count = 0;
     self->call_ref_info = NULL;

@@ -40,6 +40,15 @@ from acp.schema import (
     RequestPermissionResponse,
     ResourceContentBlock,
     SessionInfoUpdate,
+    SessionUpdateCompactionSummaryChunk,
+    SessionUpdateCompactionUpdate,
+    SessionUpdateCursorUpdate,
+    SessionUpdateNotice,
+    SessionUpdatePromptSuggestionsUpdate,
+    SessionUpdateSessionMessage,
+    SessionUpdateSessionMessageChunk,
+    SessionUpdateSubagentUpdate,
+    SessionUpdateTokenUsage,
     TerminalOutputResponse,
     TextContentBlock,
     ToolCallProgress,
@@ -118,7 +127,16 @@ class ExampleClient(Client):
         | CurrentModeUpdate
         | ConfigOptionUpdate
         | SessionInfoUpdate
-        | UsageUpdate,
+        | UsageUpdate
+        | SessionUpdateNotice
+        | SessionUpdateCompactionUpdate
+        | SessionUpdateCompactionSummaryChunk
+        | SessionUpdatePromptSuggestionsUpdate
+        | SessionUpdateCursorUpdate
+        | SessionUpdateTokenUsage
+        | SessionUpdateSubagentUpdate
+        | SessionUpdateSessionMessage
+        | SessionUpdateSessionMessageChunk,
         **kwargs: Any,
     ) -> None:
         if not isinstance(update, AgentMessageChunk):

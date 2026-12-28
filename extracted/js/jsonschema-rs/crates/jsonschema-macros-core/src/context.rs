@@ -6,10 +6,14 @@ use std::{
 
 use indexmap::IndexMap;
 use proc_macro2::{Ident, Span, TokenStream};
-use quote::format_ident;
-use referencing::{write_escaped_str, Draft, Registry, Uri, VocabularySet};
+use quote::{format_ident, quote};
+use referencing::{
+    parse_index, write_escaped_str, write_index, Draft, Registry, Uri, VocabularySet,
+};
 
-use crate::codegen::{emit::ValueEmitter, EvaluatedBound};
+use crate::codegen::{
+    counting_nesting, emit::ValueEmitter, reads_level, CompiledExpr, EvaluatedBound,
+};
 
 /// `Deref`/`DerefMut` to `CompileContext` for a scope guard holding `ctx: &mut CompileContext`.
 macro_rules! impl_scope_guard {
@@ -213,6 +217,7 @@ pub(crate) struct CodegenConfig {
     /// Escaped JSON Pointer of the schema to generate code for, where it is not `schema` itself.
     pub(crate) pointer: Option<String>,
     pub(crate) registry: Registry<'static>,
+    /// The base URI of `schema`, its `$id` included, see [`root_base_uri`].
     pub(crate) base_uri: Arc<Uri<String>>,
     pub(crate) draft: Draft,
     /// Vocabularies the caller declares support for, normalized.
@@ -289,6 +294,9 @@ pub(crate) struct CompileContext<'cfg, E: ValueEmitter> {
     pub(crate) compiling_stack: Vec<String>,
     pub(crate) schema_depth: usize,
     pub(crate) helper_root_depths: Vec<usize>,
+    /// Address of the schema `current_base_uri` and the dialect were resolved for. The base URI
+    /// already includes its `$id`.
+    entered_schema: Option<usize>,
     pub(crate) uses_recursive_ref: bool,
     pub(crate) uses_dynamic_ref: bool,
     pub(crate) uses_ref_cycle: bool,
@@ -305,6 +313,12 @@ pub(crate) struct CompileContext<'cfg, E: ValueEmitter> {
     pub(crate) target_locations: HashMap<usize, Vec<String>>,
     /// `$ref` targets in cycles that come back to the instance they hold.
     pub(crate) same_instance_ref_targets: HashSet<String>,
+    /// `$ref` targets in cycles that some value never ends.
+    pub(crate) endless_ref_targets: HashSet<String>,
+    /// Inside code that counts the nesting once for all `$ref`s in it: whether one relies on it.
+    nesting_scope: Option<bool>,
+    /// `is_valid` functions of `$ref` targets that take the nesting level.
+    pub(crate) nested_fns: HashSet<String>,
     /// The location of the `$ref` target the root's code is, when a cycle through the root comes
     /// back to the instance it holds.
     pub(crate) root_target: Option<String>,
@@ -318,8 +332,21 @@ pub(crate) struct CompileContext<'cfg, E: ValueEmitter> {
     pub(crate) schema_path: String,
 }
 
+/// How generated code uses the functions holding one `anyOf` or `oneOf` branch.
+pub(crate) struct BranchHelper {
+    /// The call checking `instance` against the branch.
+    pub(crate) is_valid: TokenStream,
+    /// The function collecting the errors of the branch.
+    pub(crate) collect_errors: Ident,
+}
+
+/// The variant of an `is_valid` function that takes the nesting level.
+pub(crate) fn nested_fn(function: &Ident) -> Ident {
+    format_ident!("{}_nested", function)
+}
+
 /// The draft a schema is written in and the vocabularies in effect for it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Dialect {
     pub(crate) draft: Draft,
     pub(crate) vocabularies: VocabularySet,
@@ -346,6 +373,34 @@ fn undeclared_vocabulary(config: &CodegenConfig, vocabularies: &VocabularySet) -
 }
 
 impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
+    /// Whether the code compiled so far has regexes, matched by the engine that can stop early.
+    pub(crate) fn may_leave_matches_unfinished(&self) -> bool {
+        !self.regex_helpers.is_empty() && self.regex_engine_can_stop_early()
+    }
+
+    /// Whether the code compiled so far may run such regexes, its own or those of a reference
+    /// target that is not compiled yet.
+    pub(crate) fn may_reach_unfinished_matches(&self) -> bool {
+        let calls_compiling_target = || {
+            self.reentered_targets
+                .iter()
+                .any(|location| self.is_valid_fns.is_compiling(location))
+        };
+        self.regex_engine_can_stop_early()
+            && (!self.regex_helpers.is_empty()
+                // The dynamic scope may lead to any target.
+                || self.uses_dynamic_ref
+                || self.uses_recursive_ref
+                || calls_compiling_target())
+    }
+
+    fn regex_engine_can_stop_early(&self) -> bool {
+        matches!(
+            self.config.pattern_options,
+            PatternEngineConfig::FancyRegex { .. }
+        )
+    }
+
     /// Whether the generated code keeps any results for the run.
     pub(crate) fn uses_ref_memo(&self) -> bool {
         self.keeps_ref_results() || self.kept_evaluation_calls > 0
@@ -391,6 +446,7 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
             compiling_stack: Vec::new(),
             schema_depth: 0,
             helper_root_depths: Vec::new(),
+            entered_schema: config.schema.as_object().map(address),
             uses_recursive_ref: false,
             uses_dynamic_ref: false,
             uses_ref_cycle: false,
@@ -400,6 +456,9 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
             reentered_targets: HashSet::new(),
             target_locations: HashMap::new(),
             same_instance_ref_targets: HashSet::new(),
+            endless_ref_targets: HashSet::new(),
+            nesting_scope: None,
+            nested_fns: HashSet::new(),
             root_target: None,
             ref_results_key: RefResultsKey::Instance,
             looked_up_stacks: BTreeSet::new(),
@@ -411,18 +470,21 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
     /// The helper running `is_valid` and `errors` for one branch, shared by every branch
     /// compiling to the same code: `evaluate` compiles each branch again for its validity, which
     /// would otherwise copy every helper below it once per enclosing branch.
-    pub(crate) fn register_branch_helper(
-        &mut self,
-        is_valid: TokenStream,
-        errors: TokenStream,
-    ) -> usize {
+    pub(crate) fn register_branch_helper(&mut self, branch: &CompiledExpr) -> BranchHelper {
+        let is_valid = branch.is_valid_token_stream();
+        let errors = branch.errors.as_token_stream();
+        let level = self.reads_level(&is_valid).then(|| quote! { , __level });
         let key = format!("{is_valid}\u{0}{errors}");
         let next = self.branch_helpers.len();
         let idx = *self.branch_helper_ids.entry(key).or_insert(next);
         if idx == next {
             self.branch_helpers.push((is_valid, errors));
         }
-        idx
+        let is_valid_ident = format_ident!("is_branch_valid_{}", idx);
+        BranchHelper {
+            is_valid: quote! { #is_valid_ident(instance #level) },
+            collect_errors: format_ident!("collect_branch_errors_{}", idx),
+        }
     }
 
     /// The helper reporting errors for arrays of the schema behind `ref_name`, with `body` building
@@ -501,9 +563,10 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         f(&mut scope)
     }
 
-    /// `f` in the resource at `schema_base_uri` and the `dialect` its schema is written in.
+    /// [`Self::at_schema`], noting a vocabulary the dialect requires and nothing declares.
     pub(crate) fn with_schema_env<T>(
         &mut self,
+        schema: &serde_json::Value,
         schema_base_uri: Arc<Uri<String>>,
         dialect: Dialect,
         f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
@@ -511,17 +574,37 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         if self.undeclared_vocabulary.is_none() {
             self.undeclared_vocabulary = undeclared_vocabulary(self.config, &dialect.vocabularies);
         }
+        self.at_schema(schema, schema_base_uri, dialect, f)
+    }
+
+    /// `f` at `schema`, whose references resolve against `schema_base_uri`, in the `dialect` it is
+    /// written in.
+    pub(crate) fn at_schema<T>(
+        &mut self,
+        schema: &serde_json::Value,
+        schema_base_uri: Arc<Uri<String>>,
+        dialect: Dialect,
+        f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
+    ) -> T {
         let prev_base_uri = std::mem::replace(&mut self.current_base_uri, schema_base_uri);
         let prev_draft = std::mem::replace(&mut self.draft, dialect.draft);
         let prev_vocabularies = std::mem::replace(&mut self.vocabularies, dialect.vocabularies);
+        let prev_entered_schema =
+            std::mem::replace(&mut self.entered_schema, schema.as_object().map(address));
 
         let mut scope = SchemaEnvGuard {
             ctx: self,
             prev_base_uri,
             prev_draft,
             prev_vocabularies,
+            prev_entered_schema,
         };
         f(&mut scope)
+    }
+
+    /// Whether `current_base_uri` already includes the `$id` of `schema`.
+    pub(crate) fn has_entered(&self, schema: &serde_json::Map<String, serde_json::Value>) -> bool {
+        self.entered_schema == Some(address(schema))
     }
 
     /// The dialect in effect here.
@@ -541,11 +624,16 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         {
             return self.dialect();
         }
-        let draft = self.draft.detect(schema);
+        let draft = self.config.registry.detect_draft(self.draft, schema);
         Dialect {
             draft,
             vocabularies: self.config.registry.find_vocabularies(draft, schema),
         }
+    }
+
+    /// Whether the keywords of `schema` mean what they do in the dialect in effect here.
+    pub(crate) fn is_in_dialect(&self, schema: &serde_json::Value) -> bool {
+        schema.get("$schema").is_none() || self.dialect_of(schema) == self.dialect()
     }
 
     /// `f` in the draft and vocabularies `schema`'s `$schema` names.
@@ -554,18 +642,17 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         schema: &serde_json::Map<String, serde_json::Value>,
         f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
     ) -> T {
+        // The registry knows the draft a custom meta-schema of an entered resource builds on
+        if self.has_entered(schema) {
+            return f(self);
+        }
         let Some(dialect) = schema.get("$schema").and_then(serde_json::Value::as_str) else {
             return f(self);
         };
-        let draft = Draft::from_schema_uri(dialect);
-        if draft == self.draft {
-            return f(self);
-        }
-        let (vocabularies, undeclared_vocabulary) = find_vocabularies(
-            self.config,
-            draft,
-            &serde_json::json!({ "$schema": dialect }),
-        );
+        let declaration = serde_json::json!({ "$schema": dialect });
+        let draft = self.config.registry.detect_draft(self.draft, &declaration);
+        let (vocabularies, undeclared_vocabulary) =
+            find_vocabularies(self.config, draft, &declaration);
         if self.undeclared_vocabulary.is_none() {
             self.undeclared_vocabulary = undeclared_vocabulary;
         }
@@ -599,7 +686,7 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
             ctx: self,
             location: location.to_string(),
         };
-        f(&mut scope)
+        scope.in_own_function(f)
     }
 
     /// Runs `f` as if inside the code of each reference target in `locations`, entered on the same
@@ -625,6 +712,89 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         self.same_instance_ref_targets.contains(location)
     }
 
+    /// Whether the generated code counts how deep `$ref` cycles nest. Those that come back to the
+    /// instance they hold are guarded without it.
+    pub(crate) fn counts_nesting(&self) -> bool {
+        !self
+            .endless_ref_targets
+            .is_subset(&self.same_instance_ref_targets)
+    }
+
+    /// Whether `code` reads the nesting level.
+    pub(crate) fn reads_level(&self, code: &TokenStream) -> bool {
+        self.counts_nesting() && reads_level(code)
+    }
+
+    /// `body` of a function without the nesting level among its parameters.
+    pub(crate) fn with_level(&self, body: TokenStream) -> TokenStream {
+        if self.reads_level(&body) {
+            quote! { __nesting::with(|__level| { #body }) }
+        } else {
+            body
+        }
+    }
+
+    /// Compiles a check applying a subschema to every item of an array, counting the nesting once
+    /// for all of them unless the code around it does.
+    pub(crate) fn counting_items_once(
+        &mut self,
+        f: impl FnOnce(&mut CompileContext<'cfg, E>) -> CompiledExpr,
+    ) -> CompiledExpr {
+        if self.nesting_scope.is_some() {
+            f(self)
+        } else {
+            self.counting_nesting_once(f)
+        }
+    }
+
+    /// Compiles a subschema that applies to one member of an object. The nesting is counted once
+    /// for the `$ref` cycles in it, however many values under the member they apply to.
+    pub(crate) fn counting_nesting_once(
+        &mut self,
+        f: impl FnOnce(&mut CompileContext<'cfg, E>) -> CompiledExpr,
+    ) -> CompiledExpr {
+        let outer = self.nesting_scope.replace(false);
+        let compiled = f(self);
+        if std::mem::replace(&mut self.nesting_scope, outer) == Some(true) {
+            compiled.counting_nesting()
+        } else {
+            compiled
+        }
+    }
+
+    /// Compiles code that moves to a function of its own, out of the count around it.
+    pub(crate) fn in_own_function<T>(
+        &mut self,
+        f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
+    ) -> T {
+        let outer = self.nesting_scope.take();
+        let compiled = f(self);
+        self.nesting_scope = outer;
+        compiled
+    }
+
+    /// The call validating `instance` with `function`, the code of the `$ref` target at `location`.
+    pub(crate) fn is_valid_call(&mut self, function: &Ident, location: &str) -> TokenStream {
+        if self.counts_nesting() && self.endless_ref_targets.contains(location) {
+            self.nested_fns.insert(function.to_string());
+            let nested = nested_fn(function);
+            quote! { #nested(instance, __level) }
+        } else {
+            quote! { #function(instance) }
+        }
+    }
+
+    /// `is_valid`, which reads `__exact`, with the nesting counted around it unless the code
+    /// holding it counts already.
+    pub(crate) fn count_nesting(&mut self, is_valid: TokenStream) -> TokenStream {
+        if let Some(used) = &mut self.nesting_scope {
+            *used = true;
+            is_valid
+        } else {
+            counting_nesting(&is_valid)
+        }
+    }
+
     pub(crate) fn with_key_eval_scope<T>(
         &mut self,
         location: &str,
@@ -635,7 +805,7 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
             ctx: self,
             location: location.to_string(),
         };
-        f(&mut scope)
+        scope.in_own_function(f)
     }
 
     pub(crate) fn with_item_eval_scope<T>(
@@ -648,7 +818,7 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
             ctx: self,
             location: location.to_string(),
         };
-        f(&mut scope)
+        scope.in_own_function(f)
     }
 
     pub(crate) fn with_dynamic_anchor_bindings_scope<T>(
@@ -689,8 +859,7 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
     ) -> T {
         let prev_len = self.schema_path.len();
-        self.schema_path.push('/');
-        write_escaped_str(&mut self.schema_path, segment);
+        write_name(&mut self.schema_path, segment);
         let mut scope = SchemaPathScopeGuard {
             ctx: self,
             prev_len,
@@ -698,7 +867,23 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
         f(&mut scope)
     }
 
-    /// Returns the current schema path as a JSON Pointer string.
+    /// [`Self::with_schema_path_segment`] for the subschema at `index` of an array.
+    pub(crate) fn with_schema_path_index<T>(
+        &mut self,
+        index: usize,
+        f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
+    ) -> T {
+        let prev_len = self.schema_path.len();
+        self.schema_path.push('/');
+        write_index(&mut self.schema_path, index);
+        let mut scope = SchemaPathScopeGuard {
+            ctx: self,
+            prev_len,
+        };
+        f(&mut scope)
+    }
+
+    /// Returns the current schema path, as [`write_name`] writes it.
     pub(crate) fn current_schema_path(&self) -> &str {
         &self.schema_path
     }
@@ -706,10 +891,32 @@ impl<'cfg, E: ValueEmitter> CompileContext<'cfg, E> {
     /// Returns the path to `keyword` relative to the current schema position.
     pub(crate) fn schema_path_for_keyword(&self, keyword: &str) -> String {
         let mut path = self.schema_path.clone();
-        path.push('/');
-        write_escaped_str(&mut path, keyword);
+        write_name(&mut path, keyword);
         path
     }
+}
+
+/// Appends a property name to a schema path. A name that reads as an index gets a `~` at its end,
+/// which no JSON Pointer has there: the text alone does not tell it from an index.
+pub(crate) fn write_name(path: &mut String, name: &str) {
+    path.push('/');
+    write_escaped_str(path, name);
+    if parse_index(name).is_some() {
+        path.push('~');
+    }
+}
+
+/// The JSON Pointer of a schema path that [`write_name`] wrote.
+pub(crate) fn json_pointer(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            segment
+                .strip_suffix('~')
+                .filter(|name| parse_index(name).is_some())
+                .unwrap_or(segment)
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 struct DiscriminatorAssumption {
@@ -756,11 +963,24 @@ impl<E: ValueEmitter> Drop for BaseUriGuard<'_, '_, E> {
     }
 }
 
+/// The URI references in the document added under `uri` resolve against.
+pub(crate) fn root_base_uri(
+    registry: &Registry<'_>,
+    uri: Uri<String>,
+) -> Result<Arc<Uri<String>>, referencing::Error> {
+    Ok(registry.resolver(uri).lookup("")?.resolver().base_uri())
+}
+
+fn address(schema: &serde_json::Map<String, serde_json::Value>) -> usize {
+    std::ptr::from_ref(schema).addr()
+}
+
 pub(crate) struct SchemaEnvGuard<'a, 'cfg, E: ValueEmitter> {
     ctx: &'a mut CompileContext<'cfg, E>,
     prev_base_uri: Arc<Uri<String>>,
     prev_draft: Draft,
     prev_vocabularies: VocabularySet,
+    prev_entered_schema: Option<usize>,
 }
 
 impl_scope_guard!(SchemaEnvGuard);
@@ -770,6 +990,7 @@ impl<E: ValueEmitter> Drop for SchemaEnvGuard<'_, '_, E> {
         self.ctx.current_base_uri = self.prev_base_uri.clone();
         self.ctx.draft = self.prev_draft;
         self.ctx.vocabularies = self.prev_vocabularies.clone();
+        self.ctx.entered_schema = self.prev_entered_schema;
     }
 }
 

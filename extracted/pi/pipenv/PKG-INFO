@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pipenv
-Version: 2026.18.0
+Version: 2026.19.0
 Summary: Python Development Workflow for Humans.
 Author-email: Pipenv maintainer team <matteius@gmail.com>
 License: MIT License (MIT)
@@ -22,8 +22,11 @@ Description-Content-Type: text/markdown
 License-File: LICENSE
 License-File: NOTICES
 Requires-Dist: certifi
+Requires-Dist: cyclonedx-python-lib<12,>=11
 Requires-Dist: filelock>=4.2.1
 Requires-Dist: virtualenv>=21.14.9
+Provides-Extra: attest
+Requires-Dist: sigstore<4,>=3; extra == "attest"
 Provides-Extra: completion
 Requires-Dist: argcomplete>=3.1; extra == "completion"
 Provides-Extra: dev
@@ -31,16 +34,18 @@ Requires-Dist: beautifulsoup4; extra == "dev"
 Requires-Dist: invoke; extra == "dev"
 Requires-Dist: parver; extra == "dev"
 Requires-Dist: ruff==0.17.8; extra == "dev"
-Requires-Dist: sphinx; extra == "dev"
+Requires-Dist: sphinx>=9.2; python_version >= "3.13" and extra == "dev"
 Requires-Dist: towncrier; extra == "dev"
 Provides-Extra: safety
 Requires-Dist: safety>=3.0.0; extra == "safety"
 Provides-Extra: tests
+Requires-Dist: cyclonedx-python-lib[json-validation]<12,>=11; extra == "tests"
 Requires-Dist: mock; extra == "tests"
 Requires-Dist: pytest>=5; extra == "tests"
 Requires-Dist: pytest-rerunfailures; extra == "tests"
 Requires-Dist: pytest-timeout; extra == "tests"
 Requires-Dist: pytest-xdist; extra == "tests"
+Requires-Dist: sigstore<4,>=3; extra == "tests"
 Dynamic: license-file
 
 Pipenv: Python Development Workflow for Humans
@@ -162,7 +167,7 @@ Features
 -   Automatically adds/removes packages to a `Pipfile` when they are installed/uninstalled.
 -   Automatically loads `.env` files, if they exist.
 
-For command reference, see [Commands](https://pipenv.pypa.io/en/latest/commands/).
+For command reference, see [Commands](https://pipenv.pypa.io/en/latest/commands.html).
 
 ### Basic Concepts
 

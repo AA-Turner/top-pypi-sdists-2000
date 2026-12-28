@@ -7,36 +7,43 @@ these custom key names to identify dictionaries
 that need to be specially handled.
 """
 
-BYTES = 'py/bytes'
-B64 = 'py/b64'
-B85 = 'py/b85'
-FUNCTION = 'py/function'
-ID = 'py/id'
-INITARGS = 'py/initargs'
-ITERATOR = 'py/iterator'
-JSON_KEY = 'json://'
-MODULE = 'py/mod'
-NEWARGS = 'py/newargs'
-NEWARGSEX = 'py/newargsex'
-NEWOBJ = 'py/newobj'
-OBJECT = 'py/object'
-PROPERTY = 'py/property'
-REDUCE = 'py/reduce'
-REF = 'py/ref'
-REPR = 'py/repr'
-SEQ = 'py/seq'
-SET = 'py/set'
-STATE = 'py/state'
-TUPLE = 'py/tuple'
-TYPE = 'py/type'
+BYTES: str = "py/bytes"
+BYTEARRAY: str = "py/bytea"
+B64: str = "py/b64"
+B85: str = "py/b85"
+FUNCTION: str = "py/function"
+ID: str = "py/id"
+INITARGS: str = "py/initargs"
+ITERATOR: str = "py/iterator"
+JSON_KEY: str = "json://"
+MEMORYVIEW: str = "py/memoryview"
+MODULE: str = "py/mod"
+NEWARGS: str = "py/newargs"
+NEWARGSEX: str = "py/newargsex"
+NEWOBJ: str = "py/newobj"
+OBJECT: str = "py/object"
+PROPERTY: str = "py/property"
+REDUCE: str = "py/reduce"
+DEFAULT_FACTORY: str = "py/default_factory"
+REF: str = "py/ref"
+REPR: str = "py/repr"
+SEQ: str = "py/seq"
+SET: str = "py/set"
+STATE: str = "py/state"
+TUPLE: str = "py/tuple"
+TYPE: str = "py/type"
 
 # All reserved tag names
-RESERVED = {
+RESERVED: set[str] = {
+    B64,
+    B85,
     BYTES,
+    BYTEARRAY,
     FUNCTION,
     ID,
     INITARGS,
     ITERATOR,
+    MEMORYVIEW,
     MODULE,
     NEWARGS,
     NEWARGSEX,
@@ -44,6 +51,7 @@ RESERVED = {
     OBJECT,
     PROPERTY,
     REDUCE,
+    DEFAULT_FACTORY,
     REF,
     REPR,
     SEQ,

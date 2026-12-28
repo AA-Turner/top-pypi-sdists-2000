@@ -37,6 +37,10 @@ pub enum Error {
     OpenApiDocumentInBundle { uri: String },
     /// A JSON Pointer leads to a part of an Open API document that is not in a Schema Object.
     OutsideSchemaObjects { pointer: String },
+    /// Dereferencing would write more than `limit` JSON values.
+    DereferencedSchemaTooLarge { limit: usize },
+    /// Dereferencing would nest objects and arrays more than `limit` levels deep.
+    DereferencedSchemaTooDeep { limit: usize },
 }
 
 impl Error {
@@ -109,14 +113,6 @@ impl Error {
         }
     }
 
-    pub(crate) fn uri_parsing_error(uri: impl Into<String>, error: ParseError) -> Error {
-        Error::InvalidUri(UriError::Parse {
-            uri: uri.into(),
-            is_reference: false,
-            error,
-        })
-    }
-
     pub(crate) fn uri_reference_parsing_error(uri: impl Into<String>, error: ParseError) -> Error {
         Error::InvalidUri(UriError::Parse {
             uri: uri.into(),
@@ -177,6 +173,18 @@ impl fmt::Display for Error {
             }
             Error::OutsideSchemaObjects { pointer } => {
                 write!(f, "Pointer '{pointer}' is not in a Schema Object")
+            }
+            Error::DereferencedSchemaTooLarge { limit } => {
+                write!(
+                    f,
+                    "Dereferenced schema is larger than the limit of {limit} JSON values"
+                )
+            }
+            Error::DereferencedSchemaTooDeep { limit } => {
+                write!(
+                    f,
+                    "Dereferenced schema is nested deeper than the limit of {limit} levels"
+                )
             }
         }
     }

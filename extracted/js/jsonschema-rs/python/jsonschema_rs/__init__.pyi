@@ -194,8 +194,8 @@ class HttpOptions:
         ... )
 
     Args:
-        timeout: Total request timeout in seconds (default: None - no timeout)
-        connect_timeout: Connection timeout in seconds (default: None - no timeout)
+        timeout: Total request timeout in seconds (default: None - 30 for the response to start, then 30 to read it)
+        connect_timeout: Connection timeout in seconds (default: None - no separate timeout)
         tls_verify: Whether to verify TLS certificates (default: True)
         ca_cert: Path to a custom CA certificate file in PEM format (default: None)
 
@@ -865,14 +865,18 @@ def bundle(
 ) -> _SchemaT:
     """Bundle a JSON Schema into a Compound Schema Document.
 
-    All externally-referenced schemas reachable via $ref are embedded in a
+    All externally-referenced schemas reachable via $ref or $dynamicRef are embedded in a
     draft-appropriate container (definitions for Draft 4/6/7, $defs for
     Draft 2019-09/2020-12).
     A $ref stays as written, except one that names a resource by a URI other than its $id:
     it points at that $id.
+    An embedded Draft 4, 6 or 7 document that is a $ref holds it, with the keywords beside it,
+    under allOf, and references to those keywords point there.
+    The root gets base_uri as its $id when a reference needs it to resolve.
+    The custom meta-schemas that schemas in the bundle name in $schema are embedded too.
 
     :raises ReferencingError: if a referenced document cannot be retrieved.
-    :raises ValueError: for any other `$ref` that cannot be resolved.
+    :raises ValueError: for any other external reference that cannot be resolved.
     """
     ...
 
@@ -897,16 +901,23 @@ def dereference(
     :param draft: Optional draft version (e.g. ``jsonschema_rs.Draft202012``).
     :param base_uri: Optional base URI for the root schema.
     :raises ReferencingError: if a referenced document cannot be retrieved.
-    :raises ValueError: for any other `$ref` that cannot be resolved.
+    :raises ValueError: for any other `$ref` that cannot be resolved, or if the output is too large or nested too deep.
 
         >>> result = dereference({"$defs": {"t": {"type": "string"}}, "properties": {"x": {"$ref": "#/$defs/t"}}})
     """
     ...
 
-def validator_cls_for(schema: _Schema | str) -> type[Validator]:
+def validator_cls_for(schema: _Schema | str, registry: Registry | None = None) -> type[Validator]:
     """Detect the JSON Schema draft for a schema and return the corresponding validator class.
 
-    Draft is detected automatically from the $schema field. Defaults to Draft202012Validator.
+    Draft is detected automatically from the `$schema` field. Without it, the class is Draft202012Validator.
+    Schemas with unknown `$schema` values raise `jsonschema_rs.ReferencingError`.
+
+    For custom meta-schemas, provide a registry:
+
+        >>> custom_meta = {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object"}
+        >>> registry = Registry([("http://example.com/meta", custom_meta)])
+        >>> cls = validator_cls_for({"$schema": "http://example.com/meta"}, registry=registry)
     """
     ...
 
@@ -1082,6 +1093,7 @@ def canonicalize(
     /,
     *,
     draft: int | None = None,
+    formats: dict[str, _FormatFunc] | None = None,
     validate_formats: bool | None = None,
     ignore_unknown_formats: bool | None = None,
     pattern_options: PatternOptionsType | None = None,

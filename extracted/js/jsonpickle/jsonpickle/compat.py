@@ -7,12 +7,12 @@ from collections.abc import Iterator as abc_iterator  # noqa
 PY_MAJOR = sys.version_info[0]
 
 class_types = (type,)
-iterator_types = (type(iter('')),)
+iterator_types = (type(iter("")),)
 
 string_types = (str,)
 numeric_types = (int, float)
 ustr = str
 
 
-def iterator(class_):
+def iterator(class_):  # type: ignore[no-untyped-def]
     return class_

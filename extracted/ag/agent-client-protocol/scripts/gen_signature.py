@@ -4,6 +4,7 @@ import inspect
 import sys
 import types
 import typing as t
+from collections import defaultdict
 from pathlib import Path
 
 from pydantic import AnyUrl, BaseModel
@@ -41,6 +42,17 @@ class NodeTransformer(ast.NodeTransformer):
         self._literals = {
             name: value for name, value in self._schema.__dict__.items() if t.get_origin(value) is t.Literal
         }
+        union_aliases: dict[frozenset[t.Any], list[str]] = defaultdict(list)
+        for name, value in self._schema.__dict__.items():
+            if name.startswith("_"):
+                continue
+            while t.get_origin(value) is t.Annotated:
+                value = t.get_args(value)[0]
+            if t.get_origin(value) in (t.Union, types.UnionType):
+                members = frozenset(t.get_args(value))
+                if type(None) not in members:
+                    union_aliases[members].append(name)
+        self._unions = {members: names[0] for members, names in union_aliases.items() if len(names) == 1}
         self._current_model_name: str | None = None
         self._type_aliases: dict[str, ast.expr] = {}
         self._schema_names: dict[str, str] = {}
@@ -77,11 +89,11 @@ class NodeTransformer(ast.NodeTransformer):
         with source_file.open("r", encoding="utf-8") as f:
             source_code = f.read()
         tree = ast.parse(source_code)
-        before = ast.dump(tree, include_attributes=False)
+        before = ast.unparse(tree)
         self.visit(tree)
-        if ast.dump(tree, include_attributes=False) != before:
+        new_code = ast.unparse(tree)
+        if new_code != before:
             print("Rewriting signatures in", source_file)
-            new_code = ast.unparse(tree)
             with source_file.open("w", encoding="utf-8") as f:
                 f.write(new_code)
 
@@ -160,9 +172,9 @@ class NodeTransformer(ast.NodeTransformer):
             param_defaults = [
                 self._to_param_def(name, field) for name, field in model.model_fields.items() if name != "field_meta"
             ]
+            param_defaults.sort(key=lambda parameter: parameter[1] is not None)
         finally:
             self._current_model_name = None
-        param_defaults.sort(key=lambda x: x[1] is not None)
         node.args.args[1:] = [param for param, _ in param_defaults]
         node.args.defaults = [default for _, default in param_defaults if default is not None]
         if "field_meta" in model.model_fields:
@@ -180,7 +192,9 @@ class NodeTransformer(ast.NodeTransformer):
         else:
             if field.default is PydanticUndefined:
                 default = None
-            elif isinstance(field.default, dict | BaseModel):
+            elif isinstance(field.default, dict | list | BaseModel):
+                if ann is not None and not _allows_none(ann):
+                    ann = ann | None
                 default = ast.Constant(None)
             else:
                 default = ast.Constant(value=field.default)
@@ -193,7 +207,16 @@ class NodeTransformer(ast.NodeTransformer):
         if origin is t.Annotated:
             return self._format_annotation(t.get_args(annotation)[0])
         if origin in (t.Union, types.UnionType):
-            first, *rest = t.get_args(annotation)
+            args = t.get_args(annotation)
+            has_none = type(None) in args
+            members = tuple(arg for arg in args if arg is not type(None))
+            if alias_name := self._unions.get(frozenset(members)):
+                self._add_schema_import(alias_name)
+                reference = self._schema_reference(alias_name)
+                if has_none:
+                    return ast.BinOp(left=reference, op=ast.BitOr(), right=ast.Constant(value=None))
+                return reference
+            first, *rest = args
             formatted = self._format_annotation(first)
             for argument in rest:
                 formatted = ast.BinOp(left=formatted, op=ast.BitOr(), right=self._format_annotation(argument))
@@ -250,6 +273,16 @@ class NodeTransformer(ast.NodeTransformer):
             slice=values[0] if len(values) == 1 else ast.Tuple(elts=values, ctx=ast.Load()),
             ctx=ast.Load(),
         )
+
+
+def _allows_none(annotation: t.Any) -> bool:
+    while t.get_origin(annotation) is t.Annotated:
+        annotation = t.get_args(annotation)[0]
+    if annotation is None or annotation is type(None):
+        return True
+    if t.get_origin(annotation) in (t.Union, types.UnionType):
+        return any(_allows_none(arg) for arg in t.get_args(annotation))
+    return False
 
 
 def gen_signature(source_dir: Path, *, protocol_version: int = 1) -> None:

@@ -332,6 +332,10 @@ def fmt_placeholder_node(node, l2tobj):
     return _do_fmt_placeholder_node(name, l2tobj)
 
 
+# Cells of a matrix that are wider than this don't take part in the alignment of
+# the columns, see fmt_matrix_environment_node().
+_matrix_max_aligned_cell_width = 80
+
 def fmt_matrix_environment_node(node, l2tobj):
     r"""
     This function can be used as a callable in :py:class:`EnvironmentTextSpec`
@@ -339,6 +343,13 @@ def fmt_matrix_environment_node(node, l2tobj):
 
     The contents is parsed by separating columns with ``&``'s and rows with
     ``\\``'s, and is rendered in the form ``[  a11  a12  ;  a21  a22  ]``.
+
+    The cells are padded with spaces to the width of the widest cell.  Cells that
+    are wider than 80 characters are ignored for determining this width, and are
+    written out without any padding.  This bounds the size of the output: if all
+    cells were always padded to the width of the widest one, then a matrix inside
+    of a cell of another matrix, and so on, would multiply the length of the text
+    at each level, and a short input could use up all of the memory.
 
     .. versionadded:: 2.8
 
@@ -383,7 +394,9 @@ def fmt_matrix_environment_node(node, l2tobj):
     state.new_row() # finish the last row
 
     # now format the contents as array --
-    max_char_width = max( ( len(x)  for row in state.matrix_rows  for x in row ) )
+    aligned_widths = [ len(x)  for row in state.matrix_rows  for x in row
+                       if len(x) <= _matrix_max_aligned_cell_width ]
+    max_char_width = max(aligned_widths) if aligned_widths else 0
     matrix_contents = "; ".join( (
         " ".join( (
             x.rjust(max_char_width, ' ')
@@ -937,6 +950,11 @@ class LatexNodes2Text(object):
         a subtree of the reference input directory (after canonicalizing the
         paths and resolving all symlinks).
 
+        If there is no file of the given name, then the extensions '.tex' and
+        '.latex' are tried, in this order.  The check of `strict_input=True`
+        applies to each of these names, i.e., also to the file that is read in
+        the end.
+
         If `set_tex_input_directory()` was not called, or if it was called with
         a value of `None`, then no file system access is attempted an an empty
         string is returned.
@@ -954,23 +972,44 @@ class LatexNodes2Text(object):
         if self.tex_input_directory is None:
             return ''
 
-        fnfull = os.path.realpath(os.path.join(self.tex_input_directory, fn))
-        if self.strict_input:
-            # make sure that the input file is strictly within dirfull, and
-            # didn't escape with '../..' tricks or via symlinks.
-            dirfull = os.path.realpath(self.tex_input_directory)
-            if not fnfull.startswith(dirfull):
-                logger.warning(
-                    "Can't access path '%s' leading outside of mandated directory "
-                    "[strict input mode]",
-                    fn
-                )
-                return ''
+        dirfull = os.path.realpath(self.tex_input_directory)
 
-        if not os.path.exists(fnfull) and os.path.exists(fnfull + '.tex'):
-            fnfull = fnfull + '.tex'
-        if not os.path.exists(fnfull) and os.path.exists(fnfull + '.latex'):
-            fnfull = fnfull + '.latex'
+        # Try the name as given, then with an extension added.  Each name is
+        # resolved and checked separately: 'link.tex' can be a symlink leading
+        # out of the directory even if 'link' looks harmless because it doesn't
+        # exist.  The check comes before testing whether the file exists, so
+        # that a symlink leading out of the directory is refused no matter
+        # whether there is a file at the place it points to.
+        for ext in ('', '.tex', '.latex'):
+
+            fnfull = os.path.realpath(os.path.join(self.tex_input_directory, fn + ext))
+
+            if self.strict_input:
+                # make sure that the input file is strictly within dirfull, and
+                # didn't escape with '../..' tricks or via symlinks.
+                #
+                # Compare with a trailing path separator (os.path.join() adds it
+                # if needed), otherwise "/some/dir-other" would be considered to
+                # be inside of "/some/dir".
+                #
+                # Resolve the path once more to see that nothing is left to
+                # resolve: if there is a symlink that points to itself, then
+                # several python versions don't resolve the rest of the path, so
+                # that 'loop/../link.tex' gives the path of the symlink
+                # 'link.tex' and not that of the file it points to.
+                if ( (fnfull != dirfull
+                      and not fnfull.startswith(os.path.join(dirfull, '')))
+                     or os.path.realpath(fnfull) != fnfull ):
+                    logger.warning(
+                        "Can't access path '%s' leading outside of mandated directory "
+                        "[strict input mode]",
+                        fn
+                    )
+                    return ''
+
+            if os.path.exists(fnfull):
+                break
+
         if not os.path.isfile(fnfull):
             logger.warning(u"Error, file doesn't exist: '%s'", fn)
             return ''

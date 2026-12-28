@@ -1,55 +1,31 @@
+"""Schema-driven and unit tests for HTTP/WS protocol routing helpers."""
+
 from __future__ import annotations
 
-from acp.http.protocol import (
-    INITIALIZE_METHOD,
-    is_initialize_request,
-    is_response_message,
-    message_id_key,
-    method_requires_session_header,
-    session_id_from_message,
-    session_id_from_params,
-    session_id_from_result,
+import json
+from pathlib import Path
+
+import pytest
+
+from acp.http.protocol import method_requires_session_header
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize(
+    "schema_path",
+    [
+        REPO_ROOT / "schema" / "schema.json",
+        REPO_ROOT / "schema" / "v2" / "schema.json",
+    ],
+    ids=["v1", "v2"],
 )
-
-
-def test_is_initialize_request() -> None:
-    assert is_initialize_request({"method": INITIALIZE_METHOD, "id": 1, "params": {}})
-    assert not is_initialize_request({"method": "session/new", "id": 2})
-    # A notification (no id) is not a request.
-    assert not is_initialize_request({"method": INITIALIZE_METHOD})
-
-
-def test_is_response_message() -> None:
-    assert is_response_message({"id": 1, "result": {}})
-    assert is_response_message({"id": 1, "error": {"code": -1, "message": "x"}})
-    assert not is_response_message({"id": 1, "method": "session/prompt"})
-    assert not is_response_message({"method": "session/update", "params": {}})
-
-
-def test_method_requires_session_header() -> None:
-    assert method_requires_session_header("session/prompt")
-    assert method_requires_session_header("session/cancel")
-    assert method_requires_session_header("session/set_mode")
-    # Connection-level methods (and session-establishing ones) do not require the header.
-    assert not method_requires_session_header("initialize")
-    assert not method_requires_session_header("session/new")
-    assert not method_requires_session_header("session/load")
-    assert not method_requires_session_header("session/list")
-    assert not method_requires_session_header(None)
-
-
-def test_message_id_key_normalizes_int_and_str() -> None:
-    assert message_id_key(1) == "1"
-    assert message_id_key("1") == "1"
-    assert message_id_key(1) == message_id_key("1")
-    assert message_id_key(None) is None
-
-
-def test_session_id_extraction() -> None:
-    assert session_id_from_params({"sessionId": "s1"}) == "s1"
-    assert session_id_from_params({}) is None
-    assert session_id_from_params(None) is None
-    assert session_id_from_result({"sessionId": "s2"}) == "s2"
-    assert session_id_from_message({"params": {"sessionId": "s3"}}) == "s3"
-    assert session_id_from_message({"result": {"sessionId": "s4"}}) == "s4"
-    assert session_id_from_message({"result": {}}) is None
+def test_method_requires_session_header_matches_schema_required_session_id(schema_path: Path) -> None:
+    """Every Agent request/notification whose params require sessionId requires Acp-Session-Id."""
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    for name, definition in schema["$defs"].items():
+        method = definition.get("x-method")
+        if definition.get("x-side") != "agent" or not method or name.endswith("Response"):
+            continue
+        requires_session_id = "sessionId" in definition.get("required", [])
+        assert method_requires_session_header(method) is requires_session_id, f"{schema_path.name}: {method} ({name})"

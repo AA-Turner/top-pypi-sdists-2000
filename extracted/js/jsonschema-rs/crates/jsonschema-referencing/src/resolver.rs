@@ -70,6 +70,27 @@ impl<'r> Resolver<'r> {
         let target = self.lookup_target(reference)?;
         Ok(self.enter(&target))
     }
+    /// Enter the resource at `uri`, a base URI of some resolver, as a reference to it does.
+    ///
+    /// The base URI of a document that shares its `$id` with a different one does not tell where
+    /// that `$id` leads as a reference.
+    ///
+    /// # Errors
+    ///
+    /// If there is no resource at `uri`.
+    #[doc(hidden)]
+    pub fn enter_resource(&self, uri: &Arc<Uri<String>>) -> Result<Resolved<'r>, Error> {
+        let target = match uri.as_str().rsplit_once('#') {
+            // A resolver can start at a URI with a fragment
+            Some((_, anchor)) => {
+                let mut document = (**uri).clone();
+                document.set_fragment(None);
+                self.target_in(Arc::new(document), anchor)?
+            }
+            None => self.target_in(Arc::clone(uri), "")?,
+        };
+        Ok(self.enter(&target))
+    }
     /// Resolve a `$dynamicRef` to the resource it points to.
     ///
     /// A fragment naming a `$dynamicAnchor` resolves to the outermost resource with a
@@ -108,7 +129,10 @@ impl<'r> Resolver<'r> {
             let uri = self.registry.resolve_uri(&self.base_uri.borrow(), uri)?;
             (uri, fragment)
         };
-
+        self.target_in(uri, fragment)
+    }
+    /// The target of `fragment` in the resource at `uri`.
+    fn target_in(&self, uri: Arc<Uri<String>>, fragment: &str) -> Result<Target<'r>, Error> {
         let Some(retrieved) = self.registry.resource_by_uri(&uri) else {
             return Err(Error::unretrievable(
                 uri.as_str(),
@@ -228,7 +252,7 @@ impl<'r> Resolver<'r> {
             } => {
                 // A pointer that lands in an embedded resource also leaves the current one.
                 let leaves = target.document != self.base_uri || *base_uri != target.document;
-                let resolver = self.moved(Arc::clone(base_uri), leaves);
+                let resolver = self.with_base_uri(Arc::clone(base_uri), leaves);
                 Resolved::new(contents, resolver, *draft)
             }
             TargetKind::DynamicAnchor { resource, .. } => Resolved::new(
@@ -271,15 +295,23 @@ impl<'r> Resolver<'r> {
     /// This method can return any error that [`Resolver::lookup`] can return.
     pub fn lookup_recursive_ref(&self) -> Result<Resolved<'r>, Error> {
         let mut resolved = self.lookup("#")?;
-        if self.has_recursive_anchor(resolved.contents) {
-            for uri in &self.dynamic_scope() {
-                let next = self.lookup(uri.as_str())?;
-                if self.has_recursive_anchor(next.contents) {
+        if self.has_recursive_anchor(resolved.draft, resolved.contents) {
+            for uri in self.scopes.iter_shared() {
+                let next = self.enter_resource(uri)?;
+                if self.has_recursive_anchor(next.draft, next.contents) {
                     resolved = next;
                 }
             }
         }
         Ok(resolved)
+    }
+
+    /// Whether the base URI is that of a document in place of its `$id`, which is also the URI of a
+    /// different document.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn has_shared_id(&self) -> bool {
+        self.registry.has_shared_id(&self.base_uri)
     }
 
     /// Whether `contents` is an Open API document of the registry.
@@ -289,12 +321,14 @@ impl<'r> Resolver<'r> {
         self.registry.is_openapi_document(contents)
     }
 
-    /// Whether `contents`, the root of a resource, has `$recursiveAnchor: true`. An Open API
-    /// document is not a schema, so it has none.
+    /// Whether `contents`, the root of a resource in `draft`, has `$recursiveAnchor: true`. An Open
+    /// API document is not a schema, so it has none.
     #[doc(hidden)]
     #[must_use]
-    pub fn has_recursive_anchor(&self, contents: &Value) -> bool {
-        contents.get("$recursiveAnchor").and_then(Value::as_bool) == Some(true)
+    pub fn has_recursive_anchor(&self, draft: Draft, contents: &Value) -> bool {
+        // A custom meta-schema may build on Draft 2019-09, the only one with the keyword
+        matches!(draft, Draft::Draft201909 | Draft::Unknown)
+            && contents.get("$recursiveAnchor").and_then(Value::as_bool) == Some(true)
             && !self.registry.is_openapi_document(contents)
     }
 
@@ -315,7 +349,7 @@ impl<'r> Resolver<'r> {
     #[inline]
     pub fn in_subresource(&self, subresource: ResourceRef<'_>) -> Result<Self, Error> {
         if let Some(id) = subresource.id() {
-            let base_uri = self.registry.resolve_uri(&self.base_uri.borrow(), id)?;
+            let base_uri = self.registry.enter_id(&self.base_uri, id)?;
             Ok(Resolver {
                 registry: self.registry,
                 base_uri,
@@ -337,7 +371,7 @@ impl<'r> Resolver<'r> {
         let Some(id) = subresource.id() else {
             return Ok(self.clone());
         };
-        let base_uri = self.registry.resolve_uri(&self.base_uri.borrow(), id)?;
+        let base_uri = self.registry.enter_id(&self.base_uri, id)?;
         // `moved` pushes this resource onto an empty scope for a reference that stays in it.
         let scopes = if base_uri == self.base_uri
             || self.scopes.iter().next() == Some(self.base_uri.as_ref())
@@ -380,7 +414,7 @@ impl<'r> Resolver<'r> {
     /// which matters only when it declares a `$dynamicAnchor` no resource in the scope declares.
     pub(crate) fn dynamic_ref_lands_in(&self, landed: Arc<Uri<String>>) -> Self {
         let leaves = landed != self.base_uri && self.adds_dynamic_anchors();
-        self.moved(landed, leaves)
+        self.with_base_uri(landed, leaves)
     }
     /// Whether the resource at the base URI declares a `$dynamicAnchor` no resource in the dynamic
     /// scope declares.
@@ -402,8 +436,9 @@ impl<'r> Resolver<'r> {
     pub fn dynamic_scope(&self) -> List<Uri<String>> {
         self.scopes.clone()
     }
-    /// Whether every `$dynamicRef` resolves alike in the dynamic scope `outer` and in this one,
-    /// also after both extend by the same resources; `false` unless this scope extends `outer`.
+    /// Whether every `$dynamicRef` and `$recursiveRef` resolves alike in the dynamic scope `outer`
+    /// and in this one, also after both extend by the same resources; `false` unless this scope
+    /// extends `outer`.
     ///
     /// A `$dynamicRef` resolves to the outermost resource in the scope with a `$dynamicAnchor` of
     /// its name, so the resources this scope adds change only names no resource in `outer`
@@ -414,15 +449,33 @@ impl<'r> Resolver<'r> {
         let Some(mut added) = self.scopes.prefix_before(outer) else {
             return false;
         };
-        added.all(|uri| {
-            outer.iter().any(|resource| resource == uri) || {
-                let mut declared = true;
-                self.registry.for_each_dynamic_anchor(uri, |name| {
-                    declared = declared && self.declares_dynamic_anchor(outer, name);
-                });
-                declared
-            }
-        })
+        self.binds_recursive_anchor_like(outer)
+            && added.all(|uri| {
+                outer.iter().any(|resource| resource == uri) || {
+                    let mut declared = true;
+                    self.registry.for_each_dynamic_anchor(uri, |name| {
+                        declared = declared && self.declares_dynamic_anchor(outer, name);
+                    });
+                    declared
+                }
+            })
+    }
+    /// Whether `$recursiveRef` resolves alike in `outer` and in this scope, which extends it.
+    ///
+    /// It resolves to the outermost resource with `$recursiveAnchor: true`. The current resource
+    /// is the next to join both scopes.
+    fn binds_recursive_anchor_like(&self, outer: &List<Uri<String>>) -> bool {
+        let has_anchor = |uri: &&Uri<String>| {
+            self.registry.resource_by_uri(uri).is_some_and(|resource| {
+                self.has_recursive_anchor(resource.draft(), resource.contents())
+            })
+        };
+        self.scopes
+            .prefix_before(outer)
+            .and_then(|added| added.filter(has_anchor).last())
+            .is_none_or(|outermost| {
+                *outermost == *self.base_uri || outer.iter().any(|uri| has_anchor(&uri))
+            })
     }
     /// Whether a resource in `scope` declares a `$dynamicAnchor` called `name`.
     fn declares_dynamic_anchor(&self, scope: &List<Uri<String>>, name: &str) -> bool {
@@ -433,12 +486,12 @@ impl<'r> Resolver<'r> {
     #[inline]
     fn evolve(&self, base_uri: Arc<Uri<String>>) -> Resolver<'r> {
         let leaves = base_uri != self.base_uri;
-        self.moved(base_uri, leaves)
+        self.with_base_uri(base_uri, leaves)
     }
     /// This resolver based at `base_uri`; the current resource joins the dynamic scope when the
     /// scope is empty or `leaves` is set.
     #[inline]
-    fn moved(&self, base_uri: Arc<Uri<String>>, leaves: bool) -> Resolver<'r> {
+    fn with_base_uri(&self, base_uri: Arc<Uri<String>>, leaves: bool) -> Resolver<'r> {
         if !self.base_uri.as_str().is_empty() && (self.scopes.is_empty() || leaves) {
             Resolver {
                 registry: self.registry,
@@ -453,6 +506,14 @@ impl<'r> Resolver<'r> {
             }
         }
     }
+    /// The draft of `schema`, which a schema in `draft` encloses. A custom meta-schema stands for
+    /// the draft it builds on.
+    #[doc(hidden)]
+    #[must_use]
+    #[inline]
+    pub fn detect_draft(&self, draft: Draft, schema: &Value) -> Draft {
+        self.registry.detect_draft(draft, schema)
+    }
     /// Resolve a reference against a base.
     ///
     /// # Errors
@@ -463,26 +524,39 @@ impl<'r> Resolver<'r> {
         self.registry.resolve_uri(base, uri)
     }
 
-    /// Vocabulary of `contents` when it declares `$schema`; otherwise of the `$schema` above it
-    /// that its resource root does not decide, or of the containing resource root (the resolver's
-    /// base URI), so a `$schema`-less subschema inherits it.
+    /// The vocabularies of [`dialect`](Self::dialect), or those of `draft` without one.
     #[must_use]
     pub fn find_vocabularies(&self, draft: Draft, contents: &Value) -> VocabularySet {
-        if contents.get("$schema").is_some() {
-            return self.registry.find_vocabularies(draft, contents);
+        self.registry
+            .vocabularies_declared(draft, self.dialect(contents))
+    }
+
+    /// Whether some subschema takes its [`dialect`](Self::dialect) from a `$schema` that its resource
+    /// root does not decide.
+    #[inline]
+    #[must_use]
+    pub fn has_nested_dialects(&self) -> bool {
+        self.registry.has_nested_dialects()
+    }
+
+    /// The `$schema` that `contents` declares; otherwise the `$schema` above it that its resource
+    /// root does not decide, or that of the containing resource root (the resolver's base URI), so
+    /// a subschema without `$schema` inherits it.
+    #[must_use]
+    pub fn dialect<'a>(&'a self, contents: &'a Value) -> Option<&'a str> {
+        if let Some(declared) = contents.get("$schema") {
+            return declared.as_str();
         }
         if let Some(declared) = self.registry.nested_dialect(contents) {
-            return self.registry.vocabularies_declared(draft, Some(declared));
+            return Some(declared);
         }
         // An Open API document is not a schema, so it declares no `$schema`.
-        if let Some(resource) = self
-            .registry
+        self.registry
             .resource_by_uri(self.base_uri.as_ref())
-            .filter(|resource| !self.registry.is_openapi_document(resource.contents()))
-        {
-            return self.registry.find_vocabularies(draft, resource.contents());
-        }
-        self.registry.find_vocabularies(draft, contents)
+            .filter(|resource| !self.registry.is_openapi_document(resource.contents()))?
+            .contents()
+            .get("$schema")?
+            .as_str()
     }
 }
 

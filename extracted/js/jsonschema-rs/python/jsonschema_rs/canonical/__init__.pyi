@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Any, TypeAlias, final
 
-from .. import CanonicalSchema, JsonValue, PatternOptionsType, Registry, RetrieverProtocol
+from .. import CanonicalSchema, JsonValue, PatternOptionsType, Registry, RetrieverProtocol, _FormatFunc
 from . import json as json
 from . import schema as schema
 
@@ -139,6 +139,7 @@ class StringView:
         "content_media_types",
         "content_encodings",
         "excluded",
+        "encoded_contents",
     )
     @property
     def min_length(self) -> int | None: ...
@@ -158,6 +159,18 @@ class StringView:
     def content_encodings(self) -> list[str]: ...
     @property
     def excluded(self) -> list[str]: ...
+    @property
+    def encoded_contents(self) -> list[EncodedContentView]: ...
+
+@final
+class EncodedContentView:
+    """The string decodes from ``encoding`` to a string of ``media_type``."""
+
+    __match_args__ = ("encoding", "media_type")
+    @property
+    def encoding(self) -> str: ...
+    @property
+    def media_type(self) -> str: ...
 
 @final
 class NumberView:
@@ -373,7 +386,7 @@ class Cause:
         ...
     @property
     def keywords(self) -> list[str]:
-        """Keywords of one family present at ``pointer``; empty for a whole subschema."""
+        """Keywords of one family that constrain values at ``pointer``; empty for a whole subschema."""
         ...
 
 class UnsatisfiableReason:
@@ -404,11 +417,56 @@ class UnsatisfiableReason:
         @property
         def causes(self) -> list[Cause]: ...
 
+@final
+class AlwaysValid:
+    """The subschemas and keywords of a document that accept every value, by JSON Pointer.
+
+    The pointer of a keyword holding one subschema names both: in ``{"not": False}`` the keyword
+    ``/not`` accepts every value and the subschema ``/not`` none.
+    """
+
+    __match_args__ = ("subschemas", "keywords")
+    @property
+    def subschemas(self) -> frozenset[str]:
+        """Subschemas, each read with all its keywords."""
+        ...
+    @property
+    def keywords(self) -> frozenset[str]:
+        """Keywords, each read without the ones beside it except those it depends on.
+
+        Only keywords that can reject a value count: ``title``, ``$defs`` and ``if`` do not.
+        """
+        ...
+
+def find_always_valid(
+    schema: bool | dict[str, Any],
+    /,
+    *,
+    draft: int | None = None,
+    formats: dict[str, _FormatFunc] | None = None,
+    validate_formats: bool | None = None,
+    ignore_unknown_formats: bool | None = None,
+    pattern_options: PatternOptionsType | None = None,
+    retriever: RetrieverProtocol | None = None,
+    registry: Registry | None = None,
+    base_uri: str | None = None,
+    offline: bool | None = None,
+) -> AlwaysValid:
+    """Find the subschemas and keywords that accept every value.
+
+    A pointer left out is not proven to reject a value.
+
+    Raises :class:`ValidationError` when the schema fails meta-schema validation and
+    :class:`CanonicalizationError` when the root is not a boolean or an object.
+    """
+    ...
+
 def find_unsatisfiable(
     schema: bool | dict[str, Any],
     /,
     *,
     draft: int | None = None,
+    formats: dict[str, _FormatFunc] | None = None,
     validate_formats: bool | None = None,
     ignore_unknown_formats: bool | None = None,
     pattern_options: PatternOptionsType | None = None,
@@ -421,6 +479,33 @@ def find_unsatisfiable(
 
     A pointer left out is not proven satisfiable: for a document the canonical form does not model,
     the map is empty and ``satisfiability()`` returns ``UnknownSatisfiabilityReason.UNSUPPORTED_SCHEMA``.
+
+    Raises :class:`ValidationError` when the schema fails meta-schema validation and
+    :class:`CanonicalizationError` when the root is not a boolean or an object.
+    """
+    ...
+
+def find_unsatisfiable_branches(
+    schema: bool | dict[str, Any],
+    /,
+    *,
+    draft: int | None = None,
+    formats: dict[str, _FormatFunc] | None = None,
+    validate_formats: bool | None = None,
+    ignore_unknown_formats: bool | None = None,
+    pattern_options: PatternOptionsType | None = None,
+    retriever: RetrieverProtocol | None = None,
+    registry: Registry | None = None,
+    base_uri: str | None = None,
+    offline: bool | None = None,
+) -> dict[str, dict[str, UnsatisfiableReason]]:
+    """Find why each branch of an ``anyOf`` or ``oneOf`` accepts no value.
+
+    Maps the JSON Pointer of each subschema that accepts no value because of one to the reasons its
+    branches fail, by the pointer of the branch.
+
+    ``Empty`` naming the branch itself means the branch accepts no value anywhere and
+    :func:`find_unsatisfiable` reports it too. A branch left out is not proven to fail.
 
     Raises :class:`ValidationError` when the schema fails meta-schema validation and
     :class:`CanonicalizationError` when the root is not a boolean or an object.
@@ -470,6 +555,7 @@ class UnsupportedResult(CanonicalizationError):
 
 __all__ = [
     "AllOfView",
+    "AlwaysValid",
     "AnyOfView",
     "ArrayView",
     "CanonicalViewType",
@@ -480,6 +566,7 @@ __all__ = [
     "ConstView",
     "ContainsView",
     "Distinctness",
+    "EncodedContentView",
     "EnumView",
     "FalseView",
     "IncompatibleOperands",
@@ -506,7 +593,9 @@ __all__ = [
     "UnsatisfiableReason",
     "UnsupportedOperand",
     "UnsupportedResult",
+    "find_always_valid",
     "find_unsatisfiable",
+    "find_unsatisfiable_branches",
     "json",
     "schema",
 ]

@@ -24,7 +24,7 @@ const CANONICAL_REFERENCE_SEGMENT: &percent_encoding::AsciiSet =
 
 /// The one-key object `{key: value}`. `json!` would re-copy an already-built `Value` through
 /// `to_value` at every level of the recursion.
-fn keyed(key: &str, value: Value) -> Value {
+fn single_key_object(key: &str, value: Value) -> Value {
     let mut map = Map::new();
     map.insert(key.to_owned(), value);
     Value::Object(map)
@@ -144,24 +144,26 @@ impl OtherDrafts {
     /// A draft after 4 means the same by both, and its own documents say `integer`.
     // e.g.  2020-12: {"type": "number", "multipleOf": 1, "minimum": 0}
     //       =>  {"type": "integer", "minimum": 0}
-    fn naming_integers(&self, written: Value, leaf: &NumberLeaf, draft: Draft) -> Value {
+    fn naming_integers(
+        &self,
+        mut written: Map<String, Value>,
+        leaf: &NumberLeaf,
+        draft: Draft,
+    ) -> Value {
         let whole_only = leaf
             .multiple_of
             .sole()
             .is_some_and(BoundRational::accepts_only_whole);
-        let Value::Object(mut map) = written else {
-            return written;
-        };
         if !matches!(draft, Draft::Draft4)
             && self.integers == IntegerRule::WrittenWithoutFraction
             && whole_only
         {
-            map.insert("type".into(), Value::String("integer".into()));
-            if map.get("multipleOf").and_then(Value::as_u64) == Some(1) {
-                map.remove("multipleOf");
+            written.insert("type".into(), Value::String("integer".into()));
+            if written.get("multipleOf").and_then(Value::as_u64) == Some(1) {
+                written.remove("multipleOf");
             }
         }
-        Value::Object(map)
+        Value::Object(written)
     }
 
     /// `kind` as a Draft 4 resource where it tells `1` from `1.0` and the draft around it cannot.
@@ -188,48 +190,85 @@ impl OtherDrafts {
         }
     }
 
-    /// `written`, the keywords of `leaf`, as a resource of a draft that asserts the formats it
-    /// holds, where the draft around it reads `format` as an annotation.
+    /// `written`, the keywords of `leaf`, as a resource of a draft that asserts the formats and
+    /// content keywords it holds, where `draft`, the one around it, reads them as annotations.
     // e.g.  2020-12: {"type": "string", "format": "ipv4"}
     //       =>  {"$id": "urn:jsonschema:asserted-format:0",
     //            "$schema": "http://json-schema.org/draft-07/schema#",
     //            "type": "string", "format": "ipv4"}
-    fn asserting(&self, written: Value, leaf: &StringLeaf) -> Value {
-        if self.asserted || (leaf.formats.is_empty() && leaf.excluded_formats.is_empty()) {
-            return written;
+    fn asserting(&self, written: Map<String, Value>, leaf: &StringLeaf, draft: Draft) -> Value {
+        if asserts_keywords_of(leaf, draft, self.asserted) {
+            return Value::Object(written);
         }
-        let Value::Object(map) = written else {
-            return written;
-        };
-        let draft = asserting_draft(leaf);
+        let asserting = asserting_draft(leaf);
         debug_assert!(
-            draft.is_some(),
+            asserting.is_some(),
             "a document whose strings no asserting draft reads alike stays unmodeled"
         );
-        self.resource(map, ASSERTED_FORMAT_PREFIX, draft.unwrap_or(Draft::Draft7))
+        let prefix = if has_content_keywords(leaf) {
+            ASSERTED_CONTENT_PREFIX
+        } else {
+            ASSERTED_FORMAT_PREFIX
+        };
+        self.resource(written, prefix, asserting.unwrap_or(Draft::Draft7))
     }
 }
 
-/// The draft asserting `format` by default that reads every format of `leaf` as the leaf holds
-/// it. A name one draft checks may be unknown to another, or checked differently.
-fn asserting_draft(leaf: &StringLeaf) -> Option<Draft> {
-    [Draft::Draft7, Draft::Draft6, Draft::Draft4]
-        .into_iter()
-        .find(|draft| {
-            leaf.formats
-                .iter()
-                .chain(&leaf.excluded_formats)
-                .all(|format| StringFormat::from_name(*draft, format.as_str()) == *format)
+fn has_content_keywords(leaf: &StringLeaf) -> bool {
+    !leaf.content_media_types.is_empty()
+        || !leaf.content_encodings.is_empty()
+        || !leaf.encoded_contents.is_empty()
+}
+
+/// Whether `draft` reads every format of `leaf` as the leaf holds it. A name one draft checks may
+/// be unknown to another, or checked differently.
+fn reads_formats_of(leaf: &StringLeaf, draft: Draft) -> bool {
+    leaf.formats
+        .iter()
+        .chain(&leaf.excluded_formats)
+        .all(|format| {
+            matches!(format, StringFormat::Custom(_))
+                || StringFormat::from_name(draft, format.as_str()) == *format
         })
 }
 
-/// Whether each string at or below `schema` holds only formats that one draft asserting `format`
-/// reads as the string does, so a form whose own draft does not assert them can write it.
-pub(crate) fn formats_have_an_asserting_draft(schema: &Schema) -> bool {
+/// Whether a form written in `draft` asserts every keyword `leaf` holds. `asserts_formats` says
+/// whether that form asserts `format`.
+fn asserts_keywords_of(leaf: &StringLeaf, draft: Draft, asserts_formats: bool) -> bool {
+    let asserts_content = matches!(draft, Draft::Draft7);
+    let holds_formats = !leaf.formats.is_empty() || !leaf.excluded_formats.is_empty();
+    (!holds_formats || (asserts_formats && reads_formats_of(leaf, draft)))
+        && (asserts_content || !has_content_keywords(leaf))
+}
+
+/// The draft asserting `format` by default that reads every format of `leaf` as the leaf holds
+/// it. Only Draft 7 asserts the content keywords.
+fn asserting_draft(leaf: &StringLeaf) -> Option<Draft> {
+    let candidates: &[Draft] = if has_content_keywords(leaf) {
+        &[Draft::Draft7]
+    } else {
+        &[Draft::Draft7, Draft::Draft6, Draft::Draft4]
+    };
+    candidates
+        .iter()
+        .copied()
+        .find(|draft| reads_formats_of(leaf, *draft))
+}
+
+/// Whether a form written in `draft` can write each string at or below `schema`: in that draft
+/// where it asserts every keyword the string holds, else in one that asserts them all and reads
+/// them as the string does. `asserts_formats` says whether the form asserts `format`.
+pub(crate) fn strings_have_an_asserting_draft(
+    schema: &Schema,
+    draft: Draft,
+    asserts_formats: bool,
+) -> bool {
     let mut pending = vec![schema];
     while let Some(schema) = pending.pop() {
         if let SchemaKind::String(leaf) = schema.kind() {
-            if asserting_draft(leaf.get()).is_none() {
+            let leaf = leaf.get();
+            if !asserts_keywords_of(leaf, draft, asserts_formats) && asserting_draft(leaf).is_none()
+            {
                 return false;
             }
         }
@@ -244,6 +283,10 @@ const DRAFT4_INTEGER_PREFIX: &str = "urn:jsonschema:draft4-integer:";
 /// Starts the `$id` of a string written as a resource of a draft that asserts `format`.
 const ASSERTED_FORMAT_PREFIX: &str = "urn:jsonschema:asserted-format:";
 
+/// Starts the `$id` of a string written as a resource of the draft that asserts `contentEncoding`
+/// and `contentMediaType`.
+const ASSERTED_CONTENT_PREFIX: &str = "urn:jsonschema:asserted-content:";
+
 pub(crate) fn to_json_schema(
     root: &Schema,
     draft: Draft,
@@ -254,12 +297,8 @@ pub(crate) fn to_json_schema(
     if matches!(root.kind(), SchemaKind::Raw(_)) {
         return value;
     }
-    // The root takes the `$schema` of the form, so a resource of another draft goes below it.
-    let value = if value.get("$schema").is_some() {
-        keyed("allOf", Value::Array(vec![value]))
-    } else {
-        value
-    };
+    // The root takes the `$schema` of the form.
+    let value = with_resource_below(value);
     let value = attach_definitions(value, definitions, draft, resources);
     match schema_uri(draft) {
         Some(uri) => with_schema_uri(value, uri),
@@ -441,11 +480,11 @@ fn emit_holder(
         // `{"const": null}` is identical to `{"type": "null"}` - prefer the type form.
         SchemaKind::Const(value) if value.as_value().is_null() => json!({"type": "null"}),
         SchemaKind::Const(value) if matches!(draft, Draft::Draft4) => {
-            keyed("enum", Value::Array(vec![value.to_value()]))
+            single_key_object("enum", Value::Array(vec![value.to_value()]))
         }
-        SchemaKind::Const(value) => keyed("const", value.to_value()),
+        SchemaKind::Const(value) => single_key_object("const", value.to_value()),
         SchemaKind::Enum(values) => emit_enum(values.as_slice()),
-        SchemaKind::String(leaf) => resources.asserting(emit_string(leaf.get()), leaf.get()),
+        SchemaKind::String(leaf) => resources.asserting(emit_string(leaf.get()), leaf.get(), draft),
         SchemaKind::Integer(leaf) => emit_integer(leaf.get()),
         SchemaKind::Number(leaf) => {
             resources.naming_integers(emit_number(leaf.get(), draft), leaf.get(), draft)
@@ -467,14 +506,16 @@ fn emit_holder(
             map.insert("type".into(), Value::String(ty.to_string()));
             Value::Object(map)
         }
-        SchemaKind::Not(schema) => keyed("not", subschemas.take(schema)),
+        SchemaKind::Not(schema) => single_key_object("not", subschemas.take(schema)),
         SchemaKind::AllOf(branches) => {
-            keyed("allOf", emit_branches(branches.as_slice(), subschemas))
+            single_key_object("allOf", emit_branches(branches.as_slice(), subschemas))
         }
         SchemaKind::AnyOf(branches) => {
-            keyed("anyOf", emit_branches(branches.as_slice(), subschemas))
+            single_key_object("anyOf", emit_branches(branches.as_slice(), subschemas))
         }
-        SchemaKind::OneOf(branches) => keyed("oneOf", emit_branches(branches, subschemas)),
+        SchemaKind::OneOf(branches) => {
+            single_key_object("oneOf", emit_branches(branches, subschemas))
+        }
         SchemaKind::Reference(uri) => emit_reference(uri, draft),
         SchemaKind::Raw(value) => value.get().clone(),
     }
@@ -491,7 +532,7 @@ fn emit_branches(branches: &[Schema], subschemas: &mut Subschemas<'_, '_>) -> Va
 
 fn emit_reference(uri: &str, draft: Draft) -> Value {
     if !uri.starts_with(CANONICAL_REFERENCE_PREFIX) {
-        return keyed("$ref", Value::String(uri.to_owned()));
+        return single_key_object("$ref", Value::String(uri.to_owned()));
     }
     let mut reference = format!("#/{}/", definition_keyword(draft));
     let mut segment = String::with_capacity(uri.len());
@@ -500,7 +541,19 @@ fn emit_reference(uri: &str, draft: Draft) -> Value {
         &segment,
         CANONICAL_REFERENCE_SEGMENT,
     ));
-    keyed("$ref", Value::String(reference))
+    single_key_object("$ref", Value::String(reference))
+}
+
+/// `value`, with a resource of another draft moved into an `allOf` branch, for a place that cannot
+/// hold the `$schema` of that resource.
+// e.g.  {"$id": "...", "$schema": "...", "type": "integer"}
+//       =>  {"allOf": [{"$id": "...", "$schema": "...", "type": "integer"}]}
+fn with_resource_below(value: Value) -> Value {
+    if value.get("$schema").is_some() {
+        single_key_object("allOf", Value::Array(vec![value]))
+    } else {
+        value
+    }
 }
 
 fn attach_definitions(
@@ -517,11 +570,20 @@ fn attach_definitions(
     };
     let generated_keyword = definition_keyword(draft);
     for (keyword, prefix) in [("$defs", "#/$defs/"), ("definitions", "#/definitions/")] {
+        // JSON Schema leaves a `$ref` undefined where no keyword of the draft leads to its target,
+        // so a `$schema` goes below a keyword there.
+        let reads_schema_uri = draft.is_known_keyword(keyword);
         let mut entries: Map<_, _> = definitions
             .iter()
             .filter_map(|(uri, schema)| {
-                definition_name(uri, prefix)
-                    .map(|name| (name, emit(schema.kind(), draft, resources)))
+                let name = definition_name(uri, prefix)?;
+                let value = emit(schema.kind(), draft, resources);
+                let value = if reads_schema_uri {
+                    value
+                } else {
+                    with_resource_below(value)
+                };
+                Some((name, value))
             })
             .collect();
         if keyword == generated_keyword {
@@ -572,7 +634,7 @@ pub(crate) fn rebind_document_root(
         if let Some(Value::Object(entries)) = map.get_mut(keyword) {
             entries.insert(name, body);
         } else {
-            map.insert(keyword.to_owned(), keyed(&name, body));
+            map.insert(keyword.to_owned(), single_key_object(&name, body));
         }
     }
     value
@@ -652,7 +714,7 @@ const fn definition_keyword(draft: Draft) -> &'static str {
 /// Emit a string leaf as `{"type":"string"}` plus its length bounds and keywords. A single pattern
 /// or format is inline; the rest become `allOf` branches, since one leaf holds only one `pattern`,
 /// one `format`, and one `not`.
-fn emit_string(leaf: &StringLeaf) -> Value {
+fn emit_string(leaf: &StringLeaf) -> Map<String, Value> {
     debug_assert!(
         leaf.excluded_formats
             .iter()
@@ -679,69 +741,53 @@ fn emit_string(leaf: &StringLeaf) -> Value {
         [pattern] => {
             map.insert("pattern".into(), Value::String(pattern.as_ref().to_owned()));
         }
-        patterns => all_of.extend(
-            patterns
-                .iter()
-                .map(|pattern| keyed("pattern", Value::String(pattern.as_ref().to_owned()))),
-        ),
+        patterns => all_of.extend(patterns.iter().map(|pattern| {
+            single_key_object("pattern", Value::String(pattern.as_ref().to_owned()))
+        })),
     }
     match leaf.formats.as_slice() {
         [] => {}
         [format] => {
             map.insert("format".into(), Value::String(format.as_str().to_owned()));
         }
-        formats => all_of.extend(
-            formats
-                .iter()
-                .map(|format| keyed("format", Value::String(format.as_str().to_owned()))),
-        ),
+        formats => {
+            all_of.extend(formats.iter().map(|format| {
+                single_key_object("format", Value::String(format.as_str().to_owned()))
+            }));
+        }
     }
     // Every excluded keyword goes into its own `allOf` branch: the main object already says what a
     // string must satisfy, and one `not` slot cannot hold several of them.
     all_of.extend(leaf.excluded_formats.iter().map(|format| {
         let mut inner = Map::new();
         inner.insert("format".into(), Value::String(format.as_str().to_owned()));
-        keyed("not", Value::Object(inner))
+        single_key_object("not", Value::Object(inner))
     }));
     all_of.extend(leaf.excluded_patterns.iter().map(|pattern| {
         let mut inner = Map::new();
         inner.insert("pattern".into(), Value::String(pattern.as_ref().to_owned()));
-        keyed("not", Value::Object(inner))
+        single_key_object("not", Value::Object(inner))
     }));
-    // Beside `contentEncoding`, `contentMediaType` checks the decoded string (`compile_media_type`
-    // reads its sibling), which the leaf's independent keywords do not mean, so when both are
-    // present each value goes into its own `allOf` branch instead of beside `type`.
-    let both_content_keywords_present =
-        !leaf.content_media_types.is_empty() && !leaf.content_encodings.is_empty();
-    match leaf.content_media_types.as_slice() {
-        [] => {}
-        [media_type] if !both_content_keywords_present => {
-            map.insert(
-                "contentMediaType".into(),
-                Value::String(media_type.as_ref().to_owned()),
-            );
-        }
-        media_types => all_of.extend(media_types.iter().map(|media_type| {
-            keyed(
-                "contentMediaType",
-                Value::String(media_type.as_ref().to_owned()),
+    // In one object, `contentMediaType` checks the string decoded from the `contentEncoding` beside
+    // it. So a single content constraint goes beside `type`, and several each go into their own
+    // `allOf` branch.
+    let mut contents: Vec<Map<String, Value>> =
+        leaf.content_media_types
+            .iter()
+            .map(|media_type| content_keywords(Some(media_type), None))
+            .chain(
+                leaf.content_encodings
+                    .iter()
+                    .map(|encoding| content_keywords(None, Some(encoding))),
             )
-        })),
-    }
-    match leaf.content_encodings.as_slice() {
-        [] => {}
-        [encoding] if !both_content_keywords_present => {
-            map.insert(
-                "contentEncoding".into(),
-                Value::String(encoding.as_ref().to_owned()),
-            );
-        }
-        encodings => all_of.extend(encodings.iter().map(|encoding| {
-            keyed(
-                "contentEncoding",
-                Value::String(encoding.as_ref().to_owned()),
-            )
-        })),
+            .chain(leaf.encoded_contents.iter().map(|content| {
+                content_keywords(Some(&content.media_type), Some(&content.encoding))
+            }))
+            .collect();
+    if contents.len() == 1 {
+        map.extend(contents.remove(0));
+    } else {
+        all_of.extend(contents.into_iter().map(Value::Object));
     }
     // `enum` in every draft, so one form covers Draft 4 as well.
     if !leaf.excluded.is_empty() {
@@ -758,12 +804,27 @@ fn emit_string(leaf: &StringLeaf) -> Value {
     if !all_of.is_empty() {
         map.insert("allOf".into(), Value::Array(all_of));
     }
-    Value::Object(map)
+    map
+}
+
+fn content_keywords(
+    media_type: Option<&Arc<str>>,
+    encoding: Option<&Arc<str>>,
+) -> Map<String, Value> {
+    [
+        ("contentMediaType", media_type),
+        ("contentEncoding", encoding),
+    ]
+    .into_iter()
+    .filter_map(|(keyword, name)| {
+        Some((keyword.to_owned(), Value::String(name?.as_ref().to_owned())))
+    })
+    .collect()
 }
 
 /// Emit a number leaf as `{"type":"number"}` plus its interval bounds, using the exclusive keyword
 /// for an endpoint the interval excludes.
-fn emit_number(leaf: &NumberLeaf, draft: Draft) -> Value {
+fn emit_number(leaf: &NumberLeaf, draft: Draft) -> Map<String, Value> {
     debug_assert!(
         !leaf.excludes_integers || matches!(draft, Draft::Draft4),
         "the integer exclusion survives normalization only under Draft 4"
@@ -796,7 +857,7 @@ fn emit_number(leaf: &NumberLeaf, draft: Draft) -> Value {
         &leaf.not_multiple_of,
         leaf.excludes_integers,
     );
-    Value::Object(map)
+    map
 }
 
 /// Emit an array leaf as `{"type":"array"}` plus its length bounds, distinctness and element schemas.
@@ -905,7 +966,10 @@ fn insert_contains(
             entry.maximum.is_none(),
             "a Draft 4 `contains` has no `maxContains`"
         );
-        map.insert("not".into(), keyed("items", keyed("not", schema)));
+        map.insert(
+            "not".into(),
+            single_key_object("items", single_key_object("not", schema)),
+        );
         return;
     }
     map.insert("contains".into(), schema);
@@ -975,7 +1039,7 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft, subschemas: &mut Subschemas<'_, 
         .iter()
         .map(|violation| match violation {
             ObjectViolation::NameFails(violated) => {
-                keyed("not", emit_every_key_holds(violated, draft, subschemas))
+                single_key_object("not", emit_every_key_holds(violated, draft, subschemas))
             }
             ObjectViolation::UndeclaredValueFails {
                 names,
@@ -1006,11 +1070,11 @@ fn emit_object(leaf: &ObjectLeaf, draft: Draft, subschemas: &mut Subschemas<'_, 
                     );
                 }
                 inner.insert("additionalProperties".into(), subschemas.take(additional));
-                keyed("not", Value::Object(inner))
+                single_key_object("not", Value::Object(inner))
             }
-            ObjectViolation::PatternValueFails { pattern, schema } => keyed(
+            ObjectViolation::PatternValueFails { pattern, schema } => single_key_object(
                 "not",
-                keyed(
+                single_key_object(
                     "patternProperties",
                     Value::Object(
                         [(pattern.as_ref().to_owned(), subschemas.take(schema))]
@@ -1150,7 +1214,7 @@ fn emit_every_key_holds(
             !matches!(draft, Draft::Draft4),
             "a Draft 4 key constraint reached emit without a closed-map form"
         );
-        return keyed("propertyNames", subschemas.take(names));
+        return single_key_object("propertyNames", subschemas.take(names));
     };
     debug_assert!(
         !clauses.is_empty(),
@@ -1158,7 +1222,7 @@ fn emit_every_key_holds(
     );
     match clauses.as_slice() {
         [clause] => emit_closed_clause(clause),
-        several => keyed(
+        several => single_key_object(
             "allOf",
             Value::Array(several.iter().map(emit_closed_clause).collect()),
         ),
@@ -1342,14 +1406,18 @@ fn emit_divisors(
     }
     let mut negated: Vec<Value> = Vec::new();
     if excludes_integers {
-        negated.push(keyed("type", Value::String("integer".into())));
+        negated.push(single_key_object("type", Value::String("integer".into())));
     }
     negated.extend(excluded.as_slice().iter().map(step_object));
     match <[Value; 1]>::try_from(negated) {
         Ok([sole]) => {
             map.insert("not".into(), sole);
         }
-        Err(negated) => all_of.extend(negated.into_iter().map(|inner| keyed("not", inner))),
+        Err(negated) => all_of.extend(
+            negated
+                .into_iter()
+                .map(|inner| single_key_object("not", inner)),
+        ),
     }
     if !all_of.is_empty() {
         map.insert("allOf".into(), Value::Array(all_of));
@@ -1361,7 +1429,7 @@ fn emit_enum(values: &[CanonicalJson]) -> Value {
     if let Some(set) = SchemaKind::finite_values_saturated_domain(values) {
         return emit_multi_type(set);
     }
-    keyed(
+    single_key_object(
         "enum",
         Value::Array(values.iter().map(CanonicalJson::to_value).collect()),
     )
@@ -1372,7 +1440,7 @@ fn emit_multi_type(set: JsonTypeSet) -> Value {
     // `set.iter()` yields in canonical order (null, boolean, integer, ...).
     let mut names = set.iter().map(|ty| ty.to_string());
     match (names.next(), names.next()) {
-        (Some(only), None) => keyed("type", Value::String(only)),
+        (Some(only), None) => single_key_object("type", Value::String(only)),
         (first, second) => {
             let names: Vec<Value> = first
                 .into_iter()
@@ -1380,7 +1448,7 @@ fn emit_multi_type(set: JsonTypeSet) -> Value {
                 .chain(names)
                 .map(Value::String)
                 .collect();
-            keyed("type", Value::Array(names))
+            single_key_object("type", Value::Array(names))
         }
     }
 }

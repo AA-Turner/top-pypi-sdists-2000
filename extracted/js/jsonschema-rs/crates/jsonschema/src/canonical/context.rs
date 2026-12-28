@@ -3,7 +3,7 @@ use std::{
     borrow::Cow,
     cell::{Cell, OnceCell, RefCell},
     cmp::Ordering,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     mem,
     sync::{
         atomic::{AtomicU64, Ordering as AtomicOrdering},
@@ -13,7 +13,7 @@ use std::{
 
 use ahash::{AHashMap, AHashSet};
 
-use jsonschema_regex::SearchLengths;
+use jsonschema_regex::{SearchLengths, StringSearch};
 use referencing::Draft;
 
 use crate::{
@@ -23,6 +23,7 @@ use crate::{
         schema::DefinitionMap,
         ROOT_DEFINITION_KEY,
     },
+    compiler::formats_are_assertions_by_default,
     keywords::format::BuiltinFormat,
     options::{PatternEngineOptions, PatternSyntax},
     regex::{Compiled, RegexEngine},
@@ -79,11 +80,49 @@ impl IntegerRule {
     }
 }
 
+/// The values a custom `format` check reads; others pass it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum CheckedValues {
+    Strings,
+    Numbers,
+}
+
+/// How formats without a built-in check are read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct FormatSettings {
+    /// Whether a format without a check asserts nothing.
+    pub(crate) ignores_unknown: bool,
+    /// The formats that a check of the caller's own decides. `None` where there are none.
+    custom: Option<Arc<BTreeMap<String, CheckedValues>>>,
+}
+
+impl FormatSettings {
+    pub(crate) fn add_custom(&mut self, name: String, checked: CheckedValues) {
+        Arc::make_mut(self.custom.get_or_insert_default()).insert(name, checked);
+    }
+}
+
 /// The draft a resource is written in and whether its `format` is an assertion.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Dialect {
     pub(crate) draft: Draft,
     pub(crate) asserts_formats: bool,
+}
+
+impl Dialect {
+    /// The dialect of a resource written in `draft` inside a document of this one.
+    /// `format_assertion` is what the caller said about asserting `format`, which holds in every
+    /// resource.
+    pub(crate) fn of_resource(self, draft: Draft, format_assertion: Option<bool>) -> Self {
+        if draft == self.draft {
+            return self;
+        }
+        Self {
+            draft,
+            asserts_formats: format_assertion
+                .unwrap_or_else(|| formats_are_assertions_by_default(draft)),
+        }
+    }
 }
 
 /// The next value [`CanonicalizationContext::generation`] hands out; zero is never one.
@@ -105,8 +144,7 @@ pub(crate) struct CanonicalizationContext {
     /// Whether the caller said to assert `format` or not, which then holds in every resource.
     /// `None` leaves it to each resource's draft.
     format_assertion: Option<bool>,
-    /// Whether a format without a checker asserts nothing.
-    ignore_unknown_formats: bool,
+    formats: FormatSettings,
     /// The draft of the resource the schema this run reads belongs to, where the run reads a
     /// schema selected out of a document rather than the document.
     selected_from: Option<Draft>,
@@ -117,6 +155,9 @@ pub(crate) struct CanonicalizationContext {
     shared_regexes: Option<SharedRegexes>,
     /// `None` caches a pattern no lengths are derived for.
     pattern_lengths: RefCell<AHashMap<Arc<str>, Option<SearchLengths>>>,
+    /// Whether every string the first pattern finds a match in the second one finds one in too,
+    /// `false` where undecided.
+    pattern_inclusions: RefCell<AHashMap<PatternPair, bool>>,
     /// An `allOf` over unions takes the product of their branches, which reaches the same pair
     /// of nodes many times.
     intersections: RefCell<AHashMap<(Schema, Schema), Remembered>>,
@@ -129,6 +170,9 @@ pub(crate) struct CanonicalizationContext {
     /// An intersection reached during this run that the canonical form cannot express exactly.
     /// Nodes built around it may already be wrong, so the whole run is discarded rather than the site.
     inexact_intersection: Cell<bool>,
+    /// A string was read as satisfying a keyword no checker covers, which a validator with that
+    /// checker may not agree with. Nothing proven through such a reading holds.
+    unchecked_reading: Cell<bool>,
     /// The targets an intersection may read through. Absent while a document is being canonicalized,
     /// where bodies are still arriving.
     definitions: Option<Arc<DefinitionMap>>,
@@ -177,6 +221,36 @@ const INTERSECTION_BUDGET: u64 = 1_000_000;
 /// Variants the conditional splits of one run may produce before the document stays `Raw`.
 const VARIANT_BUDGET: u64 = 4096;
 
+/// What a run may still spend, and what it gave up on so far.
+#[derive(Clone, Copy)]
+pub(crate) struct Allowance {
+    intersections_left: u64,
+    variants_left: u64,
+    outgrew_cases: bool,
+    inexact_intersection: bool,
+}
+
+impl Allowance {
+    /// What a run starts with.
+    pub(crate) fn whole_run() -> Self {
+        Self::of(INTERSECTION_BUDGET)
+    }
+
+    pub(crate) fn of(intersections: u64) -> Self {
+        Self {
+            intersections_left: intersections,
+            variants_left: VARIANT_BUDGET,
+            outgrew_cases: false,
+            inexact_intersection: false,
+        }
+    }
+
+    /// Whether what the run built is exact: it approximated nothing and did not run out.
+    pub(crate) fn is_exact(&self) -> bool {
+        !self.inexact_intersection && self.intersections_left > 0
+    }
+}
+
 impl CanonicalizationContext {
     pub(crate) fn new(
         draft: Draft,
@@ -190,15 +264,17 @@ impl CanonicalizationContext {
             pattern_options,
             validate_formats,
             format_assertion: None,
-            ignore_unknown_formats: false,
+            formats: FormatSettings::default(),
             selected_from: None,
             regex_cache: RefCell::new(AHashMap::new()),
             shared_regexes: None,
             pattern_lengths: RefCell::new(AHashMap::new()),
+            pattern_inclusions: RefCell::new(AHashMap::new()),
             intersections: RefCell::new(AHashMap::new()),
             one_of_unions: RefCell::new(AHashMap::new()),
             uncheckable_keywords: RefCell::new(AHashMap::new()),
             inexact_intersection: Cell::new(false),
+            unchecked_reading: Cell::new(false),
             intersections_left: Cell::new(INTERSECTION_BUDGET),
             variants_left: Cell::new(VARIANT_BUDGET),
             #[cfg(test)]
@@ -410,7 +486,7 @@ impl CanonicalizationContext {
     /// Note that a nested proof of `inner` inside `outer` starts under the assumptions in force.
     pub(crate) fn note_attempt(&self, inner: &Arc<str>, outer: &Arc<str>) {
         debug_assert!(self.assumes_any(), "nested proofs start inside a proof");
-        if !self.attempted(inner, outer) {
+        if !self.was_attempted(inner, outer) {
             self.attempted
                 .borrow_mut()
                 .push((Arc::clone(inner), Arc::clone(outer)));
@@ -418,7 +494,7 @@ impl CanonicalizationContext {
     }
 
     /// Whether a nested proof of `inner` inside `outer` already ran under the assumptions in force.
-    pub(crate) fn attempted(&self, inner: &Arc<str>, outer: &Arc<str>) -> bool {
+    pub(crate) fn was_attempted(&self, inner: &Arc<str>, outer: &Arc<str>) -> bool {
         self.assumes_any()
             && self
                 .attempted
@@ -545,20 +621,29 @@ impl CanonicalizationContext {
         Self::new(self.draft, self.pattern_options, self.validate_formats)
             .reading_integers(self.integers)
             .asserting_formats_as_told(self.format_assertion)
-            .ignoring_unknown_formats(self.ignore_unknown_formats)
+            .reading_formats(self.formats.clone())
     }
 
-    /// The same context reading a format without a checker as asserting nothing when `ignored`.
+    /// The same context reading formats without a built-in check as `formats` says.
     #[must_use]
-    pub(crate) fn ignoring_unknown_formats(mut self, ignored: bool) -> Self {
-        self.ignore_unknown_formats = ignored;
+    pub(crate) fn reading_formats(mut self, formats: FormatSettings) -> Self {
+        self.formats = formats;
         self.generation = next_generation();
         self
     }
 
     /// Whether `format` asserts nothing: it has no checker and the caller said none will check it.
     pub(crate) fn ignores_format(&self, format: &StringFormat) -> bool {
-        self.ignore_unknown_formats && format.is_valid("").is_none()
+        self.formats.ignores_unknown && matches!(format, StringFormat::Unknown(_))
+    }
+
+    pub(crate) fn has_custom_formats(&self) -> bool {
+        self.formats.custom.is_some()
+    }
+
+    /// The values a check of the caller's own reads under the format `name`, if there is one.
+    pub(crate) fn custom_format(&self, name: &str) -> Option<CheckedValues> {
+        self.formats.custom.as_ref()?.get(name).copied()
     }
 
     #[must_use]
@@ -597,6 +682,33 @@ impl CanonicalizationContext {
         let result = probe();
         let inexact = self.inexact_intersection.replace(before);
         (result, inexact)
+    }
+
+    pub(crate) fn record_unchecked_reading(&self) {
+        self.unchecked_reading.set(true);
+    }
+
+    /// Run `probe`, reporting whether it read a string as satisfying a keyword no checker covers.
+    /// The flag is left as it was.
+    pub(crate) fn probe_unchecked<T>(&self, probe: impl FnOnce() -> T) -> (T, bool) {
+        let before = self.unchecked_reading.replace(false);
+        let result = probe();
+        let unchecked = self.unchecked_reading.replace(before);
+        (result, unchecked)
+    }
+
+    /// Go on with `allowance`, handing back the one in force.
+    pub(crate) fn replace_allowance(&self, allowance: Allowance) -> Allowance {
+        Allowance {
+            intersections_left: self
+                .intersections_left
+                .replace(allowance.intersections_left),
+            variants_left: self.variants_left.replace(allowance.variants_left),
+            outgrew_cases: self.outgrew_cases.replace(allowance.outgrew_cases),
+            inexact_intersection: self
+                .inexact_intersection
+                .replace(allowance.inexact_intersection),
+        }
     }
 
     /// Take one intersection from what this run may still spend, reporting whether it had any. Once
@@ -648,14 +760,18 @@ impl CanonicalizationContext {
         (result, left == 0)
     }
 
-    /// Run `work` without letting it change the run: the budget it spends is given back and the
+    /// Run `work` without letting it change the run: the budgets it spends are given back and the
     /// inexactness it reaches is forgotten. A recording parse must spend exactly what the plain
     /// parse spends. What it remembers stays: a pair the probe could only approximate had less
     /// budget than any later computation of the same pair, so the run reads the same result.
     pub(crate) fn speculate<T>(&self, work: impl FnOnce() -> T) -> T {
         let budget = self.intersections_left.get();
+        let variants = self.variants_left.get();
+        let outgrew_cases = self.outgrew_cases.get();
         let (result, _) = self.probe(work);
         self.intersections_left.set(budget);
+        self.variants_left.set(variants);
+        self.outgrew_cases.set(outgrew_cases);
         result
     }
 
@@ -735,8 +851,6 @@ impl CanonicalizationContext {
         compiled
     }
 
-    /// How long a string matching `pattern` is, or `None` where no lengths are derived. Derived
-    /// once per run and cached.
     /// Whether every string holds a match of `pattern`.
     pub(crate) fn pattern_matches_every_string(&self, pattern: &str) -> bool {
         pattern.is_empty()
@@ -744,6 +858,8 @@ impl CanonicalizationContext {
                 .is_some_and(|translated| jsonschema_regex::matches_every_string(&translated))
     }
 
+    /// How long a string matching `pattern` is, or `None` where no lengths are derived. Derived
+    /// once per run and cached.
     pub(crate) fn pattern_lengths(&self, pattern: &Arc<str>) -> Option<SearchLengths> {
         if let Some(cached) = self.pattern_lengths.borrow().get(pattern) {
             return *cached;
@@ -753,6 +869,42 @@ impl CanonicalizationContext {
             .borrow_mut()
             .insert(Arc::clone(pattern), lengths);
         lengths
+    }
+
+    /// Whether every string `narrow` finds a match in, `wide` finds one in too. `false` where
+    /// undecided. Decided once per run and cached.
+    pub(crate) fn pattern_within(&self, narrow: &Arc<str>, wide: &Arc<str>) -> bool {
+        let key = PatternPair {
+            narrow: Arc::clone(narrow),
+            wide: Arc::clone(wide),
+        };
+        if let Some(cached) = self.pattern_inclusions.borrow().get(&key) {
+            return *cached;
+        }
+        let within = self.pattern_string(&[narrow], &[wide]) == StringSearch::NoString;
+        self.pattern_inclusions.borrow_mut().insert(key, within);
+        within
+    }
+
+    /// A shortest string every pattern of `matching` finds a match in and no pattern of `failing`
+    /// does, read in the syntax this run's engine reads.
+    pub(crate) fn pattern_string(
+        &self,
+        matching: &[&Arc<str>],
+        failing: &[&Arc<str>],
+    ) -> StringSearch {
+        let translate = |patterns: &[&Arc<str>]| {
+            patterns
+                .iter()
+                .map(|pattern| in_regex_syntax(self.pattern_options, pattern).map(Cow::into_owned))
+                .collect::<Option<Vec<String>>>()
+        };
+        let (Some(matching), Some(failing)) = (translate(matching), translate(failing)) else {
+            return StringSearch::Undecided;
+        };
+        let matching: Vec<&str> = matching.iter().map(String::as_str).collect();
+        let failing: Vec<&str> = failing.iter().map(String::as_str).collect();
+        jsonschema_regex::string_matching(&matching, &failing)
     }
 
     /// The keywords of `schema` no checker covers, walking the node the first time it is asked
@@ -782,16 +934,21 @@ impl CanonicalizationContext {
         if remembered.inexact {
             self.record_inexact_intersection();
         }
+        if remembered.unchecked {
+            self.record_unchecked_reading();
+        }
         Some(remembered.result)
     }
 
-    /// Remember this pair's intersection, and whether taking it approximated.
+    /// Remember this pair's intersection, whether taking it approximated, and whether it rests on
+    /// a keyword no checker covers.
     pub(crate) fn remember_intersection(
         &self,
         left: Schema,
         right: Schema,
         result: &Schema,
         inexact: bool,
+        unchecked: bool,
     ) {
         let mut intersections = self.intersections.borrow_mut();
         if intersections.len() < INTERSECTION_CACHE_CAPACITY {
@@ -800,17 +957,27 @@ impl CanonicalizationContext {
                 Remembered {
                     result: result.clone(),
                     inexact,
+                    unchecked,
                 },
             );
         }
     }
 }
 
-/// One pair's intersection, beside whether the form could only approximate it.
+/// Two patterns asked about: whether every string `narrow` finds a match in, `wide` does too.
+#[derive(PartialEq, Eq, Hash)]
+struct PatternPair {
+    narrow: Arc<str>,
+    wide: Arc<str>,
+}
+
+/// One pair's intersection, beside whether the form could only approximate it and whether it rests
+/// on a keyword no checker covers.
 #[derive(Clone)]
 struct Remembered {
     result: Schema,
     inexact: bool,
+    unchecked: bool,
 }
 
 /// An assumption in force. Dropping it releases the assumption and what was remembered under it, on
@@ -872,7 +1039,7 @@ fn intersection_key(left: Schema, right: Schema) -> (Schema, Schema) {
 fn compile(options: PatternEngineOptions, pattern: &str) -> Option<CompiledMatcher> {
     let syntax = options.syntax();
     let translated = match syntax {
-        PatternSyntax::Ecma262 => jsonschema_regex::to_rust_regex(pattern).ok()?,
+        PatternSyntax::Ecma262 => options.translate(pattern).ok()?,
         PatternSyntax::Engine => Cow::Borrowed(pattern),
     };
     match options {
@@ -910,7 +1077,7 @@ fn compile(options: PatternEngineOptions, pattern: &str) -> Option<CompiledMatch
 /// The pattern in the `regex` syntax, or `None` where it has no such form.
 fn in_regex_syntax(options: PatternEngineOptions, pattern: &str) -> Option<Cow<'_, str>> {
     match (options.syntax(), options) {
-        (PatternSyntax::Ecma262, _) => jsonschema_regex::to_rust_regex(pattern).ok(),
+        (PatternSyntax::Ecma262, _) => options.translate(pattern).ok(),
         (PatternSyntax::Engine, PatternEngineOptions::Regex { .. }) => Some(Cow::Borrowed(pattern)),
         // fancy-regex parses a syntax of its own.
         (PatternSyntax::Engine, PatternEngineOptions::FancyRegex { .. }) => None,

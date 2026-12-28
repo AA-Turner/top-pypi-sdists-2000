@@ -5,6 +5,7 @@ and adapted to work with asyncio and pytest
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from functools import partial
 from unittest import TestCase, mock
+from urllib.parse import urlsplit
 
 import botocore.exceptions
 import pytest
@@ -2102,6 +2104,156 @@ async def test_refreshablecredentials_refresh_returns_partial(
         await creds.get_frozen_credentials()
 
 
+async def test_refreshablecredentials_refresh_needed(refreshable_creds):
+    # The expiry time was set for 30 minutes ago, so if we say the current
+    # time is now(), then we should need a refresh.
+    creds = refreshable_creds(mock_time_return_value=datetime.now(tzlocal()))
+
+    assert creds.refresh_needed()
+    # We should refresh creds if we try to get any of the cred vars.
+    assert await creds.get_access_key() == 'NEW-ACCESS'
+    assert await creds.get_secret_key() == 'NEW-SECRET'
+    assert await creds.get_token() == 'NEW-TOKEN'
+
+
+async def test_refreshablecredentials_no_expiration():
+    creds = credentials.AioRefreshableCredentials(
+        'ORIGINAL-ACCESS',
+        'ORIGINAL-SECRET',
+        'ORIGINAL-TOKEN',
+        None,
+        mock.AsyncMock(),
+        'iam-role',
+        time_fetcher=mock.Mock(),
+    )
+
+    assert not creds.refresh_needed()
+
+
+async def test_refreshablecredentials_no_refresh_needed(refreshable_creds):
+    # The expiry time was 30 minutes ago, let's say it's an hour ago
+    # currently. That would mean we don't need a refresh.
+    creds = refreshable_creds(
+        mock_time_return_value=(
+            datetime.now(tzlocal()) - timedelta(minutes=60)
+        )
+    )
+
+    assert not creds.refresh_needed()
+
+    assert await creds.get_access_key() == 'ORIGINAL-ACCESS'
+    assert await creds.get_secret_key() == 'ORIGINAL-SECRET'
+    assert await creds.get_token() == 'ORIGINAL-TOKEN'
+    creds._refresh_using.assert_not_called()
+
+
+# Adapted from
+# TestRefreshableCredentials.test_concurrent_reader_gets_refreshed_frozen_credentials
+# Upstream pauses inside the synchronous ``_publish_refresh`` using threads.
+# That method has no await point in aiobotocore, so no other task can run
+# during it; pause inside the (async) refresher instead.
+async def test_refreshablecredentials_concurrent_reader_gets_refreshed_frozen_credentials(
+    refreshable_creds,
+):
+    creds = refreshable_creds(
+        mock_time_return_value=datetime.now(tzlocal()) + timedelta(hours=1)
+    )
+    refresh_started = asyncio.Event()
+    resume_refresh = asyncio.Event()
+    metadata = creds._refresh_using.return_value
+
+    async def refresher():
+        refresh_started.set()
+        await asyncio.wait_for(resume_refresh.wait(), timeout=1)
+        return metadata
+
+    creds._refresh_using = mock.AsyncMock(side_effect=refresher)
+    expected_credentials = credentials.ReadOnlyCredentials(
+        'NEW-ACCESS',
+        'NEW-SECRET',
+        'NEW-TOKEN',
+        None,
+    )
+
+    refresh = asyncio.create_task(creds.get_frozen_credentials())
+    try:
+        await asyncio.wait_for(refresh_started.wait(), timeout=1)
+        reader = asyncio.create_task(creds.get_frozen_credentials())
+        await asyncio.sleep(0)
+        assert creds.refresh_needed()
+    finally:
+        resume_refresh.set()
+
+    assert await asyncio.wait_for(refresh, timeout=1) == expected_credentials
+    assert await asyncio.wait_for(reader, timeout=1) == expected_credentials
+    assert creds._refresh_using.call_count == 1
+
+
+async def test_refreshablecredentials_staged_expiry_time_cleared_on_success(
+    refreshable_creds,
+):
+    creds = refreshable_creds(mock_time_return_value=datetime.now(tzlocal()))
+
+    await creds.get_frozen_credentials()
+
+    assert creds._staged_expiry_time is None
+    assert creds._expiry_time is not None
+
+
+async def test_refreshablecredentials_staged_expiry_time_cleared_on_set_from_data_failure(
+    refreshable_creds,
+):
+    creds = refreshable_creds(
+        mock_time_return_value=datetime.now(tzlocal()),
+        refresher_return_value={'access_key': 'akid'},
+    )
+
+    with pytest.raises(botocore.exceptions.CredentialRetrievalError):
+        await creds.get_frozen_credentials()
+
+    assert creds._staged_expiry_time is None
+
+
+async def test_refreshablecredentials_staged_expiry_time_cleared_on_publish_failure(
+    refreshable_creds,
+):
+    now = datetime.now(tzlocal())
+    creds = refreshable_creds(mock_time_return_value=now)
+    original_expiry_time = creds._expiry_time
+    metadata = creds._refresh_using.return_value
+    publish_refresh = creds._publish_refresh
+
+    # Fail once after ``_set_from_data()`` staged the new expiry time, then
+    # behave normally.
+    def failing_publish_refresh():
+        assert creds._staged_expiry_time is not None
+        creds._publish_refresh = publish_refresh
+        raise RuntimeError('publish failed')
+
+    creds._publish_refresh = failing_publish_refresh
+
+    with pytest.raises(RuntimeError, match='publish failed'):
+        await creds.get_frozen_credentials()
+
+    # The staged value must not leak into a later publish, and the expiry
+    # time must not have been advanced by the failed refresh.
+    assert creds._staged_expiry_time is None
+    assert creds._expiry_time == original_expiry_time
+    assert creds.refresh_needed()
+
+    # A later refresh recovers.
+    frozen = await creds.get_frozen_credentials()
+
+    assert frozen.access_key == 'NEW-ACCESS'
+    assert frozen.secret_key == 'NEW-SECRET'
+    assert frozen.token == 'NEW-TOKEN'
+    assert creds._staged_expiry_time is None
+    assert creds._expiry_time == datetime.fromisoformat(
+        metadata['expiry_time']
+    )
+    assert creds._refresh_using.call_count == 2
+
+
 async def test_deferrablecredentials_get_credentials_set(deferrable_creds):
     creds = deferrable_creds()
 
@@ -2635,6 +2787,148 @@ async def test_login_credential_fetcher_access_denied_errors(
 
     with pytest.raises(expected_exception):
         await fetcher.refresh_credentials()
+
+
+def _make_expired_login_token(**extra):
+    token = {
+        'clientId': 'test-client',
+        'refreshToken': 'test-refresh-token',
+        'dpopKey': SAMPLE_SIGN_IN_DPOP_PEM,
+        'accessToken': {
+            'accessKeyId': 'old-akid',
+            'secretAccessKey': 'old-secret',
+            'sessionToken': 'old-session-token',
+            'accountId': '123456789012',
+            'expiresAt': '2020-01-01T00:00:00Z',
+        },
+    }
+    token.update(extra)
+    return token
+
+
+def _make_login_refresh_client():
+    client = mock.AsyncMock()
+    client.__aenter__.return_value = client
+    client.meta = mock.MagicMock()
+    client.exceptions.AccessDeniedException = ClientError
+    client.create_oauth2_token.return_value = {
+        'tokenOutput': {
+            'accessToken': {
+                'accessKeyId': 'new-akid',
+                'secretAccessKey': 'new-secret',
+                'sessionToken': 'new-session-token',
+            },
+            'refreshToken': 'new-refresh-token',
+            'expiresIn': 900,
+        }
+    }
+    return client
+
+
+@requires_crt()
+async def test_login_credential_fetcher_uses_sign_in_region():
+    token_loader = mock.Mock()
+    token_loader.load_token.return_value = _make_expired_login_token(
+        signInRegion='eu-west-2'
+    )
+    client_creator = mock.Mock(return_value=_make_login_refresh_client())
+
+    fetcher = credentials.AioLoginCredentialFetcher(
+        session_name='test-session',
+        token_loader=token_loader,
+        client_creator=client_creator,
+    )
+    creds = await fetcher.refresh_credentials()
+
+    assert creds['access_key'] == 'new-akid'
+    client_creator.assert_called_once_with(
+        'signin', config=mock.ANY, region_name='eu-west-2'
+    )
+    saved_token = token_loader.save_token.call_args[0][1]
+    assert saved_token['signInRegion'] == 'eu-west-2'
+
+
+@requires_crt()
+@pytest.mark.parametrize(
+    'extra',
+    [{}, {'signInRegion': ''}],
+    ids=['missing', 'empty'],
+)
+async def test_login_credential_fetcher_without_sign_in_region(extra):
+    token_loader = mock.Mock()
+    token_loader.load_token.return_value = _make_expired_login_token(**extra)
+    client_creator = mock.Mock(return_value=_make_login_refresh_client())
+
+    fetcher = credentials.AioLoginCredentialFetcher(
+        session_name='test-session',
+        token_loader=token_loader,
+        client_creator=client_creator,
+    )
+    await fetcher.refresh_credentials()
+
+    client_creator.assert_called_once_with('signin', config=mock.ANY)
+    assert 'region_name' not in client_creator.call_args.kwargs
+    saved_token = token_loader.save_token.call_args[0][1]
+    if extra:
+        assert saved_token['signInRegion'] == ''
+    else:
+        assert 'signInRegion' not in saved_token
+
+
+class _CapturedLoginRefresh(Exception):
+    pass
+
+
+@requires_crt()
+async def test_login_refresh_request_targets_sign_in_region(tmp_path):
+    from botocore.utils import JSONFileCache, LoginTokenLoader
+
+    session_name = 'arn:aws:iam::123456789012:user/tester'
+    cache_dir = tmp_path / 'login-cache'
+    cache_dir.mkdir()
+    config_file = tmp_path / 'config'
+    config_file.write_text(
+        f'[default]\nregion = us-east-1\nlogin_session = {session_name}\n'
+    )
+    LoginTokenLoader(JSONFileCache(str(cache_dir))).save_token(
+        session_name, _make_expired_login_token(signInRegion='eu-west-2')
+    )
+
+    captured = {}
+
+    def before_send(request, **kwargs):
+        captured['url'] = request.url
+        captured['dpop'] = request.headers['DPoP']
+        raise _CapturedLoginRefresh()
+
+    environ = {
+        'AWS_CONFIG_FILE': str(config_file),
+        'AWS_SHARED_CREDENTIALS_FILE': str(tmp_path / 'credentials'),
+        'AWS_LOGIN_CACHE_DIRECTORY': str(cache_dir),
+        'AWS_DEFAULT_REGION': 'us-east-1',
+        'AWS_EC2_METADATA_DISABLED': 'true',
+    }
+    with mock.patch.dict(os.environ, environ):
+        for var in list(os.environ):
+            if var.startswith('AWS_') and var not in environ:
+                del os.environ[var]  # pragma: no cover
+        session = AioSession()
+        session.register('before-send.signin.CreateOAuth2Token', before_send)
+        creds = await session.get_credentials()
+        assert creds.method == 'login'
+        with pytest.raises(_CapturedLoginRefresh):
+            await creds.get_frozen_credentials()
+
+    url = captured['url']
+    host = urlsplit(url).hostname
+    assert 'eu-west-2' in host
+    assert 'us-east-1' not in host
+    if isinstance(captured['dpop'], bytes):
+        captured['dpop'] = captured['dpop'].decode()
+    payload = json.loads(
+        base64.urlsafe_b64decode(captured['dpop'].split('.')[1] + '==')
+    )
+    assert payload['htu'] == url
 
 
 @skip_if_crt()

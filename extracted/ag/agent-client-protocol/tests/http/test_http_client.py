@@ -9,7 +9,6 @@ from typing import Any
 import httpx2
 import pytest
 
-from acp._sse import serialize_sse_event
 from acp.connection import Connection
 from acp.http.client import AcpHttpStatusError, create_http_stream
 from acp.http.protocol import CONNECTION_ID_HEADER, CONTENT_TYPE_JSON, SESSION_ID_HEADER
@@ -22,6 +21,7 @@ class FakeServer:
 
     def __init__(self) -> None:
         self.posts: list[dict[str, Any]] = []
+        self.post_headers: list[dict[str, str]] = []
         self.deleted = False
         # Queues feeding the connection-scoped and session-scoped SSE streams.
         self.conn_stream: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -40,6 +40,7 @@ class FakeServer:
     def _handle_post(self, request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
         self.posts.append(body)
+        self.post_headers.append({k.lower(): v for k, v in request.headers.items()})
         if body.get("method") == "initialize":
             return httpx2.Response(
                 200,
@@ -65,11 +66,11 @@ class FakeServer:
         return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, stream=_AsyncByteStream(body()))
 
     def push_conn(self, message: dict[str, Any]) -> None:
-        self.conn_stream.put_nowait(serialize_sse_event(message))
+        self.conn_stream.put_nowait(f"data: {json.dumps(message)}\n\n".encode())
 
     def push_session(self, session_id: str, message: dict[str, Any]) -> None:
         queue = self.session_streams.setdefault(session_id, asyncio.Queue())
-        queue.put_nowait(serialize_sse_event(message))
+        queue.put_nowait(f"data: {json.dumps(message)}\n\n".encode())
 
 
 class _AsyncByteStream(httpx2.AsyncByteStream):
@@ -137,7 +138,7 @@ async def test_connection_scoped_sse_delivers_new_session_result() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("payload", [b"[]", b'"text"', b"42"])
+@pytest.mark.parametrize("payload", [b"[]", b'[{"id":2}]', b'"text"', b"42", b"true", b"false", b"null"])
 async def test_connection_scoped_sse_skips_non_object_json(payload: bytes) -> None:
     server = FakeServer()
     transport, client = _make_transport(server)
@@ -319,6 +320,50 @@ async def test_load_opens_session_stream_from_request_id(result: Any) -> None:
         await client.aclose()
 
 
+class _StringId(str):
+    pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("load_id", "resume_id"),
+    [(1, "1"), (None, "None"), (1, _StringId("1"))],
+    ids=["integer", "null", "string-subclass"],
+)
+async def test_load_and_resume_open_their_own_session_streams(load_id: int | None, resume_id: str) -> None:
+    server = FakeServer()
+    transport, client = _make_transport(server)
+    try:
+        await transport.send({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}})
+        await asyncio.wait_for(transport.receive(), timeout=1)
+        for method, request_id, session_id in (
+            ("session/load", load_id, "loaded"),
+            ("session/resume", resume_id, "resumed"),
+        ):
+            await transport.send({
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "method": method,
+                "params": {"sessionId": session_id, "cwd": "/", "mcpServers": []},
+            })
+        # Omitting id must not replace the pending load with an explicit null id.
+        await transport.send({
+            "jsonrpc": "2.0",
+            "method": "session/load",
+            "params": {"sessionId": "without-id", "cwd": "/", "mcpServers": []},
+        })
+        for request_id, session_id in ((resume_id, "resumed"), (load_id, "loaded")):
+            response = {"jsonrpc": "2.0", "id": request_id, "result": {}}
+            server.push_conn(response)
+            assert await asyncio.wait_for(transport.receive(), timeout=1) == response
+            live = {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session_id}}
+            server.push_session(session_id, live)
+            assert await asyncio.wait_for(transport.receive(), timeout=1) == live
+    finally:
+        await transport.close()
+        await client.aclose()
+
+
 @pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
 @pytest.mark.asyncio
 async def test_connection_sse_accepts_standard_line_endings(line_ending: str) -> None:
@@ -337,7 +382,7 @@ async def test_connection_sse_accepts_standard_line_endings(line_ending: str) ->
         await client.aclose()
 
 
-@pytest.mark.parametrize("layout", ["cr", "crlf-split", "mixed", "bytewise"])
+@pytest.mark.parametrize("layout", ["cr", "crlf-split", "mixed", "bytewise", "trailing-eof"])
 @pytest.mark.asyncio
 async def test_connection_sse_preserves_split_and_multiline_events(layout: str) -> None:
     """CRLF split across reads is one ending, including before a second data field."""
@@ -345,7 +390,7 @@ async def test_connection_sse_preserves_split_and_multiline_events(layout: str) 
     transport, client = _make_transport(server)
     first = {"jsonrpc": "2.0", "method": "_test/update", "params": {"text": "\u4e2d\u6587\u0085\u2028"}}
     second = {"jsonrpc": "2.0", "method": "_test/done"}
-    head = 'data: {"jsonrpc":"2.0",'
+    head = ': keepalive\nevent: message\ndata: {"jsonrpc":"2.0",'
     tail = 'data: "method":"_test/update","params":{"text":"\u4e2d\u6587\u0085\u2028"}}'
     last = "data: " + json.dumps(second)
     if layout == "cr":
@@ -362,7 +407,10 @@ async def test_connection_sse_preserves_split_and_multiline_events(layout: str) 
         ]
     elif layout == "mixed":
         chunks = [(head + "\r" + tail + "\n\r\n" + last + "\r\r").encode()]
+    elif layout == "trailing-eof":
+        chunks = [(head + "\n" + tail + "\n\n" + last + "\n").encode(), None]
     else:
+        # The byte-by-byte layout splits multibyte UTF-8 characters across reads.
         data = (head + "\r\n" + tail + "\r\r" + last + "\n\n").encode()
         chunks = [data[index : index + 1] for index in range(len(data))]
     try:
@@ -372,6 +420,48 @@ async def test_connection_sse_preserves_split_and_multiline_events(layout: str) 
             server.conn_stream.put_nowait(chunk)
         assert await asyncio.wait_for(transport.receive(), timeout=1) == first
         assert await asyncio.wait_for(transport.receive(), timeout=1) == second
+    finally:
+        await transport.close()
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_client_sends_session_header_for_all_session_params_and_responses() -> None:
+    server = FakeServer()
+    transport, client = _make_transport(server)
+    try:
+        await transport.send({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}})
+        await asyncio.wait_for(transport.receive(), timeout=1)
+
+        # Requests with params.sessionId (including load, set_title, rewind, options) carry Acp-Session-Id.
+        for request_id, method, params in (
+            (1, "session/load", {"sessionId": "s-load", "cwd": "/", "mcpServers": []}),
+            (2, "session/set_title", {"sessionId": "s-1", "title": "Hello"}),
+            (3, "session/rewind", {"sessionId": "s-1", "cursorId": "c-1"}),
+            (4, "session/options", {"cwd": "/", "sessionId": "s-1"}),
+            (5, "session/options", {"cwd": "/"}),
+        ):
+            await transport.send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+
+        posted = server.post_headers[1:]
+        assert posted[0].get(SESSION_ID_HEADER.lower()) == "s-load"
+        assert posted[1].get(SESSION_ID_HEADER.lower()) == "s-1"
+        assert posted[2].get(SESSION_ID_HEADER.lower()) == "s-1"
+        assert posted[3].get(SESSION_ID_HEADER.lower()) == "s-1"
+        assert SESSION_ID_HEADER.lower() not in posted[4]
+
+        # A client response to a session-scoped server request echoes Acp-Session-Id.
+        perm_req = {
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "session/request_permission",
+            "params": {"sessionId": "s-perm", "toolCall": {"toolCallId": "t1"}, "options": []},
+        }
+        server.push_conn(perm_req)
+        assert await asyncio.wait_for(transport.receive(), timeout=1) == perm_req
+
+        await transport.send({"jsonrpc": "2.0", "id": 99, "result": {"outcome": {"outcome": "cancelled"}}})
+        assert server.post_headers[-1].get(SESSION_ID_HEADER.lower()) == "s-perm"
     finally:
         await transport.close()
         await client.aclose()

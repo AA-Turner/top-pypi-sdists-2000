@@ -3,7 +3,7 @@ use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 use std::collections::BTreeSet;
 
-use crate::context::{CompileContext, PatternEngineConfig, RefResultsKey};
+use crate::context::{nested_fn, CompileContext, PatternEngineConfig, RefResultsKey};
 
 use super::{
     helpers::DynamicAnchorBinding,
@@ -58,11 +58,60 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
     let ref_memo_import = ctx
         .uses_ref_memo()
         .then(|| quote! { use jsonschema::__private::ref_memo as __ref_memo; });
+    let nesting_import = ctx
+        .counts_nesting()
+        .then(|| quote! { use jsonschema::__private::nesting as __nesting; });
+    // A run that nests too deep starts over with exact guards
+    let run = |body: TokenStream| {
+        if ctx.counts_nesting() {
+            quote! { __nesting::run(|| { #body }) }
+        } else {
+            body
+        }
+    };
+    let base = &ctx.config.base_uri;
+    // `None` for the internal default base, which locates nothing
+    let root_base = if base.scheme().as_str() == "json-schema" {
+        quote! { None }
+    } else {
+        let base = base.as_str();
+        quote! { Some(#base) }
+    };
+    let err_instance = E::err_instance(format_ident!("instance"));
+    let regex_used = ctx.may_leave_matches_unfinished();
     let evaluate_fn = evaluation_body.map(|body| {
+        if !regex_used {
+            let body = run(body.clone());
+            return quote! {
+                pub(super) fn evaluate(instance: #node) -> jsonschema::Evaluation {
+                    #recompile_trigger
+                    #body
+                }
+            };
+        }
+        let entry = run(quote! {
+            let reached_before = __unfinished::reached_unfinished_match();
+            let evaluation = evaluate_once(instance);
+            if !__unfinished::reached_unfinished_match() {
+                return evaluation;
+            }
+            __unfinished::evaluate(
+                reached_before,
+                || ::core::convert::Into::into(#err_instance),
+                #root_base,
+                evaluate_once,
+                errors,
+                instance,
+            )
+        });
         quote! {
-            pub(super) fn evaluate(instance: #node) -> jsonschema::Evaluation {
+            fn evaluate_once(instance: #node) -> jsonschema::Evaluation {
                 #recompile_trigger
                 #body
+            }
+
+            pub(super) fn evaluate(instance: #node) -> jsonschema::Evaluation {
+                #entry
             }
         }
     });
@@ -168,18 +217,11 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         uri_cache_wrappers.push(quote! {
             #[inline]
             fn #wrapper_ident(s: &str) -> bool {
-                #static_ident.with_borrow_mut(|cache| {
-                    if let Some(&valid) = cache.get(s) {
-                        return valid;
-                    }
-                    let valid = __fmt::#format_fn(s);
-                    cache.insert(Box::from(s), valid);
-                    valid
-                })
+                __fmt::cached(&#static_ident, s, __fmt::#format_fn)
             }
         });
         run_clears.push(quote! {
-            #static_ident.with_borrow_mut(|cache| cache.clear());
+            __fmt::clear(&#static_ident);
         });
     }
     let uri_cache_defs = if uri_cache_statics.is_empty() {
@@ -213,7 +255,8 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
                 .is_valid_fns
                 .get_errors_body(fname)
                 .expect("every is_valid fn stores an errors body");
-            let (entry, errors_body) = (&errors.entry, &errors.body);
+            let entry = &errors.entry;
+            let errors_body = ctx.with_level(errors.body.clone());
             let body_ident = format_ident!("{}_errors_body", fname);
             let errors_fn = emit_errors.then(|| {
                 quote! {
@@ -241,6 +284,20 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
                     }
                 }
             });
+            if ctx.nested_fns.contains(fname) {
+                let nested_ident = nested_fn(&func_ident);
+                return quote! {
+                    fn #func_ident(instance: #node) -> bool {
+                        __nesting::with(|__level| #nested_ident(instance, __level))
+                    }
+                    fn #nested_ident(instance: #node, __level: &__nesting::Level) -> bool {
+                        #function_prelude
+                        #body
+                    }
+                    #errors_fn
+                };
+            }
+            let body = ctx.with_level(body.clone());
             quote! {
                 fn #func_ident(instance: #node) -> bool { #function_prelude #body }
                 #errors_fn
@@ -256,6 +313,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
             let is_valid_ident = format_ident!("is_branch_valid_{}", idx);
             let collect_ident = format_ident!("collect_branch_errors_{}", idx);
             let collect_fn = emit_errors.then(|| {
+                let errors = ctx.with_level(quote! { #errors false });
                 quote! {
                     #[cold]
                     #[inline(never)]
@@ -266,12 +324,14 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
                     ) -> bool {
                         #function_prelude
                         #errors
-                        false
                     }
                 }
             });
+            let level = ctx
+                .reads_level(is_valid)
+                .then(|| quote! { , __level: &__nesting::Level });
             quote! {
-                fn #is_valid_ident(instance: #node) -> bool {
+                fn #is_valid_ident(instance: #node #level) -> bool {
                     #function_prelude
                     #is_valid
                 }
@@ -309,6 +369,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         .iter_bodies()
         .map(|(fname, body)| {
             let func_ident = format_ident!("{}", fname);
+            let body = ctx.with_level(body.clone());
             quote! {
                 #[inline]
                 fn #func_ident(
@@ -325,6 +386,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         .iter_bodies()
         .map(|(fname, body)| {
             let func_ident = format_ident!("{}", fname);
+            let body = ctx.with_level(body.clone());
             quote! {
                 #[inline]
                 fn #func_ident(
@@ -337,70 +399,60 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         })
         .collect();
 
-    let recursive_stack_defs = if recursive_stack_needed {
-        quote! {
-            static __JSONSCHEMA_RECURSIVE_STACK: std::cell::RefCell<Vec<(fn(#node) -> bool, bool)>> =
-                std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_RECURSIVE_KEY_EVAL_STACK: std::cell::RefCell<
-                Vec<(fn(#node, #map, &str) -> bool, bool)>
-            > = std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_RECURSIVE_ITEM_EVAL_STACK: std::cell::RefCell<
-                Vec<(fn(#node, #array, usize, #node) -> bool, bool)>
-            > = std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_RECURSIVE_ERRORS_STACK: std::cell::RefCell<
-                Vec<(for<'__r, '__a, '__b, '__c> fn(#reborrowed_node, &'__c __paths::LazyLocation<'__a, '__b>, &mut __err::Errors<'__r>, &str) -> bool, bool)>
-            > = std::cell::RefCell::new(Vec::new());
-        }
-    } else {
-        quote! {}
-    };
-    let dynamic_stack_defs = if dynamic_stack_needed {
-        quote! {
-            static __JSONSCHEMA_DYNAMIC_STACK: std::cell::RefCell<
-                Vec<(&'static str, fn(#node) -> bool)>
-            > = std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_DYNAMIC_KEY_EVAL_STACK: std::cell::RefCell<
-                Vec<(
-                    &'static str,
-                    fn(#node, #map, &str) -> bool,
-                )>
-            > = std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_DYNAMIC_ITEM_EVAL_STACK: std::cell::RefCell<
-                Vec<(
-                    &'static str,
-                    fn(#node, #array, usize, #node) -> bool,
-                )>
-            > = std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_DYNAMIC_ERRORS_STACK: std::cell::RefCell<
-                Vec<(&'static str, for<'__r, '__a, '__b, '__c> fn(#reborrowed_node, &'__c __paths::LazyLocation<'__a, '__b>, &mut __err::Errors<'__r>, &str) -> bool)>
-            > = std::cell::RefCell::new(Vec::new());
-        }
-    } else {
-        quote! {}
-    };
+    let recursive_stack_defs = recursive_stack_needed.then(|| {
+        [
+            stack(
+                "__JSONSCHEMA_RECURSIVE_STACK",
+                &quote! { (fn(#node) -> bool, bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_RECURSIVE_KEY_EVAL_STACK",
+                &quote! { (fn(#node, #map, &str) -> bool, bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_RECURSIVE_ITEM_EVAL_STACK",
+                &quote! { (fn(#node, #array, usize, #node) -> bool, bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_RECURSIVE_ERRORS_STACK",
+                &quote! { (for<'__r, '__a, '__b, '__c> fn(#reborrowed_node, &'__c __paths::LazyLocation<'__a, '__b>, &mut __err::Errors<'__r>, &str) -> bool, bool) },
+            ),
+        ]
+    });
+    let dynamic_stack_defs = dynamic_stack_needed.then(|| {
+        [
+            stack(
+                "__JSONSCHEMA_DYNAMIC_STACK",
+                &quote! { (&'static str, fn(#node) -> bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_DYNAMIC_KEY_EVAL_STACK",
+                &quote! { (&'static str, fn(#node, #map, &str) -> bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_DYNAMIC_ITEM_EVAL_STACK",
+                &quote! { (&'static str, fn(#node, #array, usize, #node) -> bool) },
+            ),
+            stack(
+                "__JSONSCHEMA_DYNAMIC_ERRORS_STACK",
+                &quote! { (&'static str, for<'__r, '__a, '__b, '__c> fn(#reborrowed_node, &'__c __paths::LazyLocation<'__a, '__b>, &mut __err::Errors<'__r>, &str) -> bool) },
+            ),
+        ]
+    });
     // Cycle guards for `$ref`, `$dynamicRef` and `$recursiveRef` re-entries, keyed by
     // (helper fn pointer, instance pointer); `unevaluated*` tracking has its own stack.
-    let mark_defs = if recursive_stack_needed || dynamic_stack_needed || ref_cycle_needed {
-        quote! {
-            static __JSONSCHEMA_VALIDATE_MARK: std::cell::RefCell<Vec<(usize, usize)>> =
-                std::cell::RefCell::new(Vec::new());
-            static __JSONSCHEMA_EVAL_MARK: std::cell::RefCell<Vec<(usize, usize)>> =
-                std::cell::RefCell::new(Vec::new());
-        }
-    } else {
-        quote! {}
-    };
-    let recursive_stack = if recursive_stack_needed || dynamic_stack_needed || ref_cycle_needed {
-        quote! {
-            std::thread_local! {
-                #recursive_stack_defs
-                #dynamic_stack_defs
-                #mark_defs
-            }
-        }
-    } else {
-        quote! {}
-    };
+    let mark_defs =
+        (recursive_stack_needed || dynamic_stack_needed || ref_cycle_needed).then(|| {
+            [
+                stack("__JSONSCHEMA_VALIDATE_MARK", &quote! { (usize, usize) }),
+                stack("__JSONSCHEMA_EVAL_MARK", &quote! { (usize, usize) }),
+            ]
+        });
+    let stacks = recursive_stack_defs
+        .into_iter()
+        .flatten()
+        .chain(dynamic_stack_defs.into_iter().flatten())
+        .chain(mark_defs.into_iter().flatten());
     // A kept evaluation result depends on the dynamic scope once any code looks a target up in it.
     let keeps_evaluated_results = ctx.kept_evaluation_calls > 0;
     let evaluation_in_scope = keeps_evaluated_results && !ctx.looked_up_stacks.is_empty();
@@ -527,6 +579,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
     } else {
         quote! { #validation_expr }
     };
+    let is_valid_body = ctx.with_level(is_valid_body);
 
     let errors_stmts = validation_expr.errors.as_token_stream();
 
@@ -585,10 +638,11 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
             quote! {
                 let __start = __errors.mark();
                 let __stop = (|| -> bool { #errors_body })();
-                __errors.within(__start, Some(#base), 0);
+                __errors.locate_in(__start, Some(#base), 0);
                 __stop
             }
         };
+        let errors_body = ctx.with_level(errors_body);
         let errors_at = (recursive_stack_needed && !root_recursive_anchor).then(|| {
             quote! {
                 fn errors_at<'__i>(
@@ -599,7 +653,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
                 ) -> bool {
                     let __start = __errors.mark();
                     let __stop = errors(instance, __path, __errors);
-                    __errors.reached(__start, "", None, 0, __site);
+                    __errors.place_below_reference(__start, "", None, 0, __site);
                     __stop
                 }
             }
@@ -620,24 +674,19 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
 
     // Entry points resolve regex matches the engine cannot finish; recursive calls must not, so
     // they keep calling `is_valid` and `errors` directly.
-    let err_instance = E::err_instance(format_ident!("instance"));
-    // Only `fancy-regex` can leave a match unfinished.
-    let regex_used = !ctx.regex_helpers.is_empty()
-        && matches!(
-            ctx.config.pattern_options,
-            PatternEngineConfig::FancyRegex { .. }
-        );
     let run_is_valid_body = if regex_used {
         quote! {
+            let reached_before = __unfinished::reached_unfinished_match();
             let valid = is_valid(instance);
             if !__unfinished::reached_unfinished_match() {
                 return valid;
             }
-            __unfinished::is_valid(is_valid, instance)
+            __unfinished::is_valid(reached_before, is_valid, instance)
         }
     } else {
         quote! { is_valid(instance) }
     };
+    let run_is_valid_body = run(run_is_valid_body);
     let run_validate_fn = methods.validate.then(|| {
         let first = quote! {
             let mut __errors = __err::Errors::new(true);
@@ -646,12 +695,15 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         };
         let body = if regex_used {
             quote! {
+                let reached_before = __unfinished::reached_unfinished_match();
                 let error = { #first };
                 if !__unfinished::reached_unfinished_match() {
                     return error;
                 }
                 __unfinished::validate(
+                    reached_before,
                     || ::core::convert::Into::into(#err_instance),
+                    #root_base,
                     errors,
                     instance,
                 )
@@ -659,6 +711,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         } else {
             first
         };
+        let body = run(body);
         quote! {
             pub(super) fn run_validate<'__i>(instance: #borrowed_node) -> Option<__VE<'__i>> {
                 #function_prelude
@@ -674,12 +727,15 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         };
         let body = if regex_used {
             quote! {
+                let reached_before = __unfinished::reached_unfinished_match();
                 let found = { #all };
                 if !__unfinished::reached_unfinished_match() {
                     return found;
                 }
                 __unfinished::collect_errors(
+                    reached_before,
                     || ::core::convert::Into::into(#err_instance),
+                    #root_base,
                     errors,
                     instance,
                 )
@@ -687,6 +743,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         } else {
             all
         };
+        let body = run(body);
         quote! {
             pub(super) fn run_collect_errors<'__i>(instance: #borrowed_node) -> Vec<__VE<'__i>> {
                 #function_prelude
@@ -709,6 +766,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
             use jsonschema::__private::fancy_regex as __fancy;
             use jsonschema::__private::format as __fmt;
             use jsonschema::__private::numeric as __num;
+            #nesting_import
             #ref_memo_import
             use jsonschema::__private::regex as __re;
             use jsonschema::__private::serde_json as __sj;
@@ -723,7 +781,7 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
             use jsonschema::ValidationError as __VE;
             #module_prelude
 
-            #recursive_stack
+            #(#stacks)*
             #dynamic_scope
             #evaluation_scope
             #uri_cache_defs
@@ -756,5 +814,21 @@ pub(super) fn emit_root_module<E: ValueEmitter>(
         impl #name {
             #entry_points
         }
+    }
+}
+
+/// A stack of `item`s generated code keeps on each thread.
+fn stack(name: &str, item: &TokenStream) -> TokenStream {
+    let name = format_ident!("{}", name);
+    quote! {
+        static #name: jsonschema::__private::stacks::Stack<#item> = {
+            std::thread_local! {
+                static ITEMS: std::cell::RefCell<Vec<#item>> =
+                    const { std::cell::RefCell::new(Vec::new()) };
+                static AT_EXIT: std::cell::RefCell<std::mem::ManuallyDrop<Vec<#item>>> =
+                    const { std::cell::RefCell::new(std::mem::ManuallyDrop::new(Vec::new())) };
+            }
+            jsonschema::__private::stacks::Stack::new(&ITEMS, &AT_EXIT)
+        };
     }
 }

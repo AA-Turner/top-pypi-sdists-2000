@@ -253,12 +253,12 @@ fn expand<'h>(items: &[&'h Hir]) -> Option<Vec<Vec<&'h Hir>>> {
             HirKind::Alternation(alternatives) => {
                 let mut tails = Vec::new();
                 for alternative in alternatives {
-                    tails.extend(expand(&flattened(alternative))?);
+                    tails.extend(expand(&flattened_items(alternative))?);
                 }
                 tails
             }
             HirKind::Repetition(repetition) if !is_atom(&repetition.sub) => {
-                let group = flattened(&repetition.sub);
+                let group = flattened_items(&repetition.sub);
                 match (repetition.min, repetition.max) {
                     // A run of varying length inside marks long subjects, which the engine scans
                     // faster.
@@ -296,7 +296,7 @@ fn expand<'h>(items: &[&'h Hir]) -> Option<Vec<Vec<&'h Hir>>> {
     Some(branches)
 }
 
-fn flattened(hir: &Hir) -> Vec<&Hir> {
+fn flattened_items(hir: &Hir) -> Vec<&Hir> {
     let mut items = Vec::new();
     flatten(hir, &mut items);
     items
@@ -477,9 +477,6 @@ fn parallel(branches: &[Vec<Atom>], anchored_end: bool) -> Option<Form> {
                 }
             }
         }
-        if layout.slots > MAX_SLOTS {
-            return None;
-        }
         accept |= 1 << layout.slots;
         layout.slots += 1;
     }
@@ -579,6 +576,9 @@ mod tests {
     #[test_case(r"^[Ee][Ss]2016(\.[Aa][Rr][Rr][Aa][Yy])?$", "ES2016.Array", Some(true); "optional group taken")]
     #[test_case(r"^[Ee][Ss]2016(\.[Aa][Rr][Rr][Aa][Yy])?$", "es2016", Some(true); "optional group skipped")]
     #[test_case(r"^[Ee][Ss]2016(\.[Aa][Rr][Rr][Aa][Yy])?$", "es2016.", Some(false); "optional group cut short")]
+    #[test_case(r"^x(?:([ab]c){2})?$", "xacbc", Some(true); "optional repeated group taken")]
+    #[test_case(r"^x(?:([ab]c){2})?$", "x", Some(true); "optional repeated group skipped")]
+    #[test_case(r"^x(?:([ab]c){2})?$", "xac", Some(false); "optional repeated group cut short")]
     #[test_case(GUID_OR_VERSION, "4.27", Some(true); "leading group, first branch")]
     #[test_case(GUID_OR_VERSION, "{0123ABCD-0123-4567-89AB-0123456789AB}", Some(true); "leading group, second branch")]
     #[test_case(GUID_OR_VERSION, "{0123ABCD-0123-4567-0123456789AB}", Some(false); "leading group, repeat short")]
@@ -596,11 +596,13 @@ mod tests {
     #[test_case(r"^(ab){1,3}$"; "group repeated a range of times")]
     #[test_case(r"^.*\.(?:txt|trie)(?:\.gz)?$"; "wide unbounded class across branches")]
     #[test_case(r"^\d{2}(?:\.\d+)?Z$"; "optional group of varying length")]
+    #[test_case(r"^\d{2}(?:(\.\d+){2})?Z$"; "optional repeated group of varying length")]
     #[test_case(r"^(?:\.[a-z]+)*$"; "quantified sequence group")]
     #[test_case(r"a^b"; "anchor in the middle")]
     #[test_case(r"^(a)+$"; "quantified group around one class")]
     #[test_case(r"^[a-z]{1,63}x$"; "62 optional slots in a row")]
     #[test_case(r"^a{32}b{32}$"; "64 slots")]
+    #[test_case(r"^(?:a{63}|b)$"; "branch after 63 slots")]
     #[test_case(r"^*abc"; "quantified start anchor")]
     #[test_case(r"^a\b*c$"; "quantified assertion")]
     #[test_case(r"^(?-u)[a-z]+$"; "byte class")]

@@ -20,6 +20,7 @@ NumberView = _canonical.NumberView
 IntegerView = _canonical.IntegerView
 ArrayView = _canonical.ArrayView
 ContainsView = _canonical.ContainsView
+EncodedContentView = _canonical.EncodedContentView
 ObjectView = _canonical.ObjectView
 NameFailsView = _canonical.NameFailsView
 UndeclaredValueFailsView = _canonical.UndeclaredValueFailsView
@@ -32,9 +33,12 @@ ReferenceView = _canonical.ReferenceView
 ConstView = _canonical.ConstView
 EnumView = _canonical.EnumView
 RawView = _canonical.RawView
+AlwaysValid = _canonical.AlwaysValid
 Cause = _canonical.Cause
 UnsatisfiableReason = _canonical.UnsatisfiableReason
+find_always_valid = _canonical.find_always_valid
 find_unsatisfiable = _canonical.find_unsatisfiable
+find_unsatisfiable_branches = _canonical.find_unsatisfiable_branches
 
 CanonicalViewType = (
     TrueView
@@ -98,6 +102,7 @@ class UnsupportedResult(CanonicalizationError):
 
 __all__ = [
     "AllOfView",
+    "AlwaysValid",
     "AnyOfView",
     "ArrayView",
     "CanonicalViewType",
@@ -108,6 +113,7 @@ __all__ = [
     "ConstView",
     "ContainsView",
     "Distinctness",
+    "EncodedContentView",
     "EnumView",
     "FalseView",
     "IncompatibleOperands",
@@ -134,7 +140,9 @@ __all__ = [
     "UnsatisfiableReason",
     "UnsupportedOperand",
     "UnsupportedResult",
+    "find_always_valid",
     "find_unsatisfiable",
+    "find_unsatisfiable_branches",
     "json",
     "schema",
 ]

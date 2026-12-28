@@ -23,9 +23,9 @@
 //! # }
 //! ```
 //!
-//! Masked messages replace instance values with the placeholder and keep limits, types and
-//! property names, including the instance's own names in `additionalProperties` and
-//! `unevaluatedProperties` errors.
+//! Masked messages replace instance values, and names that `propertyNames` rejects, with the
+//! placeholder. They keep limits, types and other property names, including the instance's own
+//! names in `additionalProperties` and `unevaluatedProperties` errors.
 //!
 //! Original error:
 //! ```text
@@ -72,7 +72,10 @@ struct ValidationErrorRepr<'a> {
     /// Evaluation path, including `$ref` traversals.
     tracker: LazyEvaluationPath,
     absolute_keyword_location: AbsoluteKeywordLocation,
+    source: Option<ErrorSource>,
 }
+
+type ErrorSource = Box<dyn error::Error + Send + Sync>;
 
 /// Where the schema node that ran the failing keyword located it.
 #[derive(Clone)]
@@ -426,6 +429,8 @@ pub struct ValidationErrorParts<'a> {
     pub schema_path: Location,
     pub evaluation_path: Location,
     pub absolute_keyword_location: Option<Arc<Uri<String>>>,
+    /// See [`ValidationError::with_source`].
+    pub source: Option<Box<dyn error::Error + Send + Sync>>,
 }
 
 impl<'a> ValidationError<'a> {
@@ -447,8 +452,32 @@ impl<'a> ValidationError<'a> {
                 schema_path,
                 tracker: tracker.into(),
                 absolute_keyword_location: AbsoluteKeywordLocation::Unlocated,
+                source: None,
             }),
         }
+    }
+
+    /// Attach the error that led to this one, for [`source`](std::error::Error::source) to return.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use jsonschema::ValidationError;
+    ///
+    /// fn validate_port(value: &str) -> Result<(), ValidationError<'static>> {
+    ///     match value.parse::<u16>() {
+    ///         Ok(_) => Ok(()),
+    ///         Err(error) => Err(ValidationError::custom("not a port number").with_source(error)),
+    ///     }
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_source(
+        mut self,
+        source: impl Into<Box<dyn error::Error + Send + Sync>>,
+    ) -> ValidationError<'a> {
+        self.repr.source = Some(source.into());
+        self
     }
 
     /// Returns a reference to the instance that failed validation.
@@ -505,6 +534,11 @@ impl<'a> ValidationError<'a> {
         self.repr.absolute_keyword_location.uri().map(Arc::as_ref)
     }
 
+    /// [`Self::absolute_keyword_location`], shared.
+    pub(crate) fn absolute_keyword_location_uri(&self) -> Option<&Arc<Uri<String>>> {
+        self.repr.absolute_keyword_location.uri()
+    }
+
     /// Locates the error at `uri`, or under the default base for `None`, unless a node closer to
     /// the failing keyword located it already: an enclosing node's keyword is another one.
     #[inline]
@@ -541,9 +575,10 @@ impl<'a> ValidationError<'a> {
     /// Replaces the evaluation path: `prefix`, then the path past `strip`.
     #[cfg(feature = "macros")]
     pub(crate) fn move_evaluation_path(&mut self, strip: &str, prefix: &str) {
-        let path = self.evaluation_path().as_str();
-        let rest = path.strip_prefix(strip).unwrap_or(path);
-        self.repr.tracker = LazyEvaluationPath::Computed(Location::concat(prefix, rest));
+        let path = self.evaluation_path();
+        let rest = path.as_str().strip_prefix(strip).unwrap_or(path.as_str());
+        let moved = Location::below_generated(prefix, path, rest);
+        self.repr.tracker = LazyEvaluationPath::Computed(moved);
     }
 
     /// Places the error below `site`. Its schema path moves too unless a reference moved its
@@ -552,7 +587,8 @@ impl<'a> ValidationError<'a> {
     #[cfg(feature = "macros")]
     pub(crate) fn nest_under(&mut self, site: &str) {
         if matches!(self.repr.tracker, LazyEvaluationPath::SameAsSchemaPath) {
-            self.repr.schema_path = Location::concat(site, self.repr.schema_path.as_str());
+            let path = &self.repr.schema_path;
+            self.repr.schema_path = Location::below_generated(site, path, path.as_str());
         } else {
             self.move_evaluation_path("", site);
         }
@@ -590,7 +626,7 @@ impl<'a> ValidationError<'a> {
 
     /// Place the instance location under `prefix`, for an error raised on a part of a document.
     pub(crate) fn with_instance_path_prefix(mut self, prefix: &Location) -> Self {
-        self.repr.instance_path = prefix.join_raw_suffix(self.repr.instance_path.as_str());
+        self.repr.instance_path = prefix.join_location(&self.repr.instance_path);
         self
     }
 
@@ -607,6 +643,32 @@ impl<'a> ValidationError<'a> {
         }
     }
 
+    /// This error of the whole instance at the keyword and the instance path of `site`.
+    pub(crate) fn moved_to(mut self, site: ValidationError<'static>) -> Self {
+        let site = *site.repr;
+        let path = site.instance_path.as_str();
+        self.repr.instance = LazyInstance::Ready(match self.repr.instance.into_cow() {
+            Cow::Borrowed(root) => root
+                .pointer(path)
+                .map_or(Cow::Borrowed(root), Cow::Borrowed),
+            Cow::Owned(mut root) => {
+                Cow::Owned(root.pointer_mut(path).map(Value::take).unwrap_or(root))
+            }
+        });
+        self.repr.instance_path = site.instance_path;
+        self.repr.schema_path = site.schema_path;
+        self.repr.tracker = site.tracker;
+        self.repr.absolute_keyword_location = site.absolute_keyword_location;
+        self
+    }
+
+    /// Reports that the regex engine stopped with `error` instead, at the same places.
+    pub(crate) fn into_unfinished_match(mut self, error: fancy_regex::Error) -> Self {
+        self.repr.kind = ValidationErrorKind::BacktrackLimitExceeded { error };
+        self.repr.source = None;
+        self
+    }
+
     /// Decomposes the error into its owned parts.
     #[inline]
     #[must_use]
@@ -620,6 +682,7 @@ impl<'a> ValidationError<'a> {
             schema_path: repr.schema_path,
             evaluation_path,
             absolute_keyword_location: repr.absolute_keyword_location.into_uri(),
+            source: repr.source,
         }
     }
 
@@ -665,6 +728,7 @@ impl<'a> ValidationError<'a> {
                 // errors whose evaluation path no `$ref` moved.
                 tracker: repr.tracker,
                 absolute_keyword_location: repr.absolute_keyword_location,
+                source: repr.source,
             }),
         }
     }
@@ -673,14 +737,16 @@ impl<'a> ValidationError<'a> {
     /// to compile is where the problem sits in it.
     pub(crate) fn into_build_error(self) -> ValidationError<'static> {
         let parts = self.into_parts();
-        ValidationError::new(
+        let mut error = ValidationError::new(
             LazyInstance::Ready(Cow::Owned(parts.instance.into_owned())),
             parts.kind,
             parts.schema_path.clone(),
             parts.schema_path,
             parts.evaluation_path,
         )
-        .with_absolute_keyword_location(parts.absolute_keyword_location)
+        .with_absolute_keyword_location(parts.absolute_keyword_location);
+        error.repr.source = parts.source;
+        error
     }
 
     pub(crate) fn additional_items(
@@ -728,21 +794,6 @@ impl<'a> ValidationError<'a> {
         Self::borrowed(
             instance,
             ValidationErrorKind::AnyOf { context },
-            instance_path,
-            schema_path,
-            tracker,
-        )
-    }
-    pub(crate) fn backtrack_limit(
-        schema_path: Location,
-        tracker: impl Into<LazyEvaluationPath>,
-        instance_path: Location,
-        instance: LazyInstance<'a>,
-        error: fancy_regex::Error,
-    ) -> ValidationError<'a> {
-        Self::borrowed(
-            instance,
-            ValidationErrorKind::BacktrackLimitExceeded { error },
             instance_path,
             schema_path,
             tracker,
@@ -1315,6 +1366,19 @@ impl<'a> ValidationError<'a> {
         )
     }
 
+    /// The kind and the source of an error that `keyword` returned.
+    fn into_keyword_error(self, keyword: &str) -> (ValidationErrorKind, Option<ErrorSource>) {
+        let repr = *self.repr;
+        let kind = match repr.kind {
+            ValidationErrorKind::Custom { message, .. } => ValidationErrorKind::Custom {
+                keyword: keyword.to_string(),
+                message,
+            },
+            other => other,
+        };
+        (kind, repr.source)
+    }
+
     /// Fill in context for a placeholder validation error from a custom keyword.
     pub(crate) fn with_context<'i>(
         self,
@@ -1324,20 +1388,16 @@ impl<'a> ValidationError<'a> {
         evaluation_path: LazyEvaluationPath,
         keyword: &str,
     ) -> ValidationError<'i> {
-        let kind = match self.repr.kind {
-            ValidationErrorKind::Custom { message, .. } => ValidationErrorKind::Custom {
-                keyword: keyword.to_string(),
-                message,
-            },
-            other => other,
-        };
-        ValidationError::new(
+        let (kind, source) = self.into_keyword_error(keyword);
+        let mut error = ValidationError::new(
             LazyInstance::Ready(Cow::Borrowed(instance)),
             kind,
             instance_path.into(),
             schema_path.clone(),
             evaluation_path,
-        )
+        );
+        error.repr.source = source;
+        error
     }
 
     /// [`Self::with_context`] variant for macro-generated code, which tracks the instance path as an owned [`Location`].
@@ -1351,20 +1411,16 @@ impl<'a> ValidationError<'a> {
         schema_path: Location,
         keyword: &str,
     ) -> ValidationError<'i> {
-        let kind = match self.repr.kind {
-            ValidationErrorKind::Custom { message, .. } => ValidationErrorKind::Custom {
-                keyword: keyword.to_string(),
-                message,
-            },
-            other => other,
-        };
-        ValidationError::new(
+        let (kind, source) = self.into_keyword_error(keyword);
+        let mut error = ValidationError::new(
             LazyInstance::Ready(instance),
             kind,
             instance_path,
             schema_path,
             LazyEvaluationPath::SameAsSchemaPath,
-        )
+        );
+        error.repr.source = source;
+        error
     }
 
     /// Fill in context for a placeholder schema error (used in keyword factories).
@@ -1374,20 +1430,16 @@ impl<'a> ValidationError<'a> {
         schema_path: Location,
         keyword: &str,
     ) -> ValidationError<'s> {
-        let kind = match self.repr.kind {
-            ValidationErrorKind::Custom { message, .. } => ValidationErrorKind::Custom {
-                keyword: keyword.into(),
-                message,
-            },
-            other => other,
-        };
-        ValidationError::new(
+        let (kind, source) = self.into_keyword_error(keyword);
+        let mut error = ValidationError::new(
             LazyInstance::Ready(Cow::Borrowed(schema_value)),
             kind,
             Location::new(),
             schema_path.clone(),
             schema_path,
-        )
+        );
+        error.repr.source = source;
+        error
     }
 
     pub(crate) fn compile_error(
@@ -1410,7 +1462,14 @@ impl<'a> ValidationError<'a> {
     }
 }
 
-impl error::Error for ValidationError<'_> {}
+impl error::Error for ValidationError<'_> {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match &self.repr.source {
+            Some(source) => Some(&**source),
+            None => None,
+        }
+    }
+}
 impl From<referencing::Error> for ValidationError<'_> {
     #[inline]
     fn from(err: referencing::Error) -> Self {
@@ -1674,6 +1733,10 @@ pub(crate) fn write_message(
         ValidationErrorKind::Pattern { pattern } => {
             write!(f, r#"{value} does not match "{pattern}""#)
         }
+        ValidationErrorKind::PropertyNames { error } if masked => {
+            write_message(error, f, value, masked)
+        }
+        // The nested error's instance is the name, while `value` is the object.
         ValidationErrorKind::PropertyNames { error } => fmt::Display::fmt(error, f),
         ValidationErrorKind::Required { property } => {
             write!(f, "{property} is a required property")
@@ -2107,7 +2170,8 @@ mod tests {
     #[test_case(&json!({"minProperties": 1}), &json!({}), "minProperties", "[REDACTED] has less than 1 property"; "min properties singular")]
     #[test_case(&json!({"minProperties": 2}), &json!({"a": 1}), "minProperties", "[REDACTED] has less than 2 properties"; "min properties plural")]
     #[test_case(&json!({"not": {"type": "integer"}}), &json!(1), "not", "{\"type\":\"integer\"} is not allowed for [REDACTED]"; "not")]
-    #[test_case(&json!({"propertyNames": {"maxLength": 1}}), &json!({"ab": 1}), "propertyNames", "\"ab\" is longer than 1 character"; "property names")]
+    #[test_case(&json!({"propertyNames": {"maxLength": 1}}), &json!({"ab": 1}), "propertyNames", "[REDACTED] is longer than 1 character"; "property names")]
+    #[test_case(&json!({"propertyNames": {"anyOf": [{"maxLength": 1}, {"pattern": "^x"}]}}), &json!({"ab": 1}), "propertyNames", "[REDACTED] is not valid under any of the schemas listed in the 'anyOf' keyword"; "property names any of")]
     #[test_case(&json!({"required": ["a"]}), &json!({}), "required", "\"a\" is a required property"; "required")]
     #[test_case(&json!({"multipleOf": 2}), &json!(3), "multipleOf", "[REDACTED] is not a multiple of 2"; "multiple of")]
     #[test_case(&json!({"properties": {"a": {}}, "unevaluatedProperties": false}), &json!({"a": 1, "b": 2}), "unevaluatedProperties", "Unevaluated properties are not allowed ('b' was unexpected)"; "unevaluated properties")]

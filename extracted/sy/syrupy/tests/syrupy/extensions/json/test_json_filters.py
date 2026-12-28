@@ -1,10 +1,13 @@
 import datetime
+from collections import namedtuple
+from types import MappingProxyType
 
 import pytest
 
 from syrupy.extensions.json import JSONSnapshotExtension
 from syrupy.filters import (
     paths,
+    paths_include,
     props,
 )
 
@@ -84,3 +87,36 @@ def test_exclude_in_json_with_empty_values(snapshot_json):
         "empty_list": [],
     }
     assert snapshot_json(exclude=props("foo")) == content
+
+
+def test_exclude_namedtuple_field(snapshot_json):
+    Event = namedtuple("Event", "name created_at")
+    content = Event("signup", "__SHOULD_BE_REMOVED_FROM_JSON__")
+    assert snapshot_json(exclude=paths("created_at")) == content
+
+
+def test_exclude_mappingproxy_key(snapshot_json):
+    content = {
+        "config": MappingProxyType(
+            {"b": 1, "a": 2, "token": "__SHOULD_BE_REMOVED_FROM_JSON__"}
+        )
+    }
+    assert snapshot_json(exclude=paths("config.token")) == content
+
+
+def test_mappingproxy_serializes_like_dict():
+    content = {"b": [1.5, None], "a": {"nested": True}}
+    extension = JSONSnapshotExtension()
+    assert extension.serialize(MappingProxyType(content)) == extension.serialize(
+        content
+    )
+
+
+def test_exclude_list_item(snapshot_json):
+    content = {"rows": ["header", "__SHOULD_BE_REMOVED_FROM_JSON__"]}
+    assert snapshot_json(exclude=paths("rows.1")) == content
+
+
+def test_include_list_item(snapshot_json):
+    content = {"a": [{"v": 2}, {"v": "__SHOULD_BE_REMOVED_FROM_JSON__"}]}
+    assert snapshot_json(include=paths_include(["a", "0", "v"])) == content

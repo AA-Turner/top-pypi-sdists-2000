@@ -13,7 +13,6 @@ from starlette.websockets import WebSocket
 from websockets.asyncio.server import serve
 from websockets.protocol import State
 
-from acp.connection import Connection
 from acp.http.protocol import CONNECTION_ID_HEADER
 from acp.schema import NewSessionResponse, PromptResponse
 from acp.ws.client import create_websocket_stream
@@ -76,6 +75,54 @@ async def test_client_transport_receive_returns_none_on_close() -> None:
 
 
 @pytest.mark.asyncio
+async def test_client_transport_send_raises_connection_error_after_server_close() -> None:
+    async def close_immediately(ws: Any) -> None:
+        await ws.close()
+
+    async with serve(close_immediately, "localhost", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        transport = await create_websocket_stream(f"ws://localhost:{port}")
+        try:
+            assert await asyncio.wait_for(transport.receive(), timeout=1) is None
+            with pytest.raises(ConnectionError):
+                await transport.send({"jsonrpc": "2.0", "method": "ping", "params": {}})
+        finally:
+            await transport.close()
+
+
+@pytest.mark.asyncio
+async def test_client_drops_response_quietly_when_server_closed_during_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from acp.connection import Connection
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def handler(method: str, params: Any, is_notification: bool) -> dict[str, Any]:
+        started.set()
+        await release.wait()
+        return {}
+
+    async def request_then_close(ws: Any) -> None:
+        await ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "probe", "params": {}}))
+        await started.wait()
+        await ws.close()
+
+    async with serve(request_then_close, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        transport = await create_websocket_stream(f"ws://127.0.0.1:{port}")
+        async with Connection(handler, transport) as conn:
+            await asyncio.wait_for(conn.main_loop(), timeout=1)
+            with caplog.at_level(logging.ERROR, logger="acp.connection"):
+                release.set()
+                for _ in range(10):
+                    await asyncio.sleep(0)
+
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+@pytest.mark.asyncio
 async def test_client_transport_ignores_binary_frames() -> None:
     async def send_binary_then_text(ws: Any) -> None:
         await ws.send(b"\x00\x01")
@@ -110,26 +157,6 @@ async def test_client_transport_receives_valid_message_after_invalid_frame(frame
             assert await asyncio.wait_for(transport.receive(), timeout=1) is None
         finally:
             await transport.close()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("frame", ["null", "[]", "{}"])
-async def test_client_connection_recovers_after_invalid_frame(frame: str) -> None:
-    async def respond(ws: Any) -> None:
-        request = json.loads(await ws.recv())
-        await ws.send(frame)
-        await ws.send(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {"protocolVersion": 1}}))
-        await ws.wait_closed()
-
-    async def handler(method: str, params: Any, is_notification: bool) -> None:
-        pass
-
-    async with serve(respond, "127.0.0.1", 0) as server:
-        port = server.sockets[0].getsockname()[1]
-        transport = await create_websocket_stream(f"ws://127.0.0.1:{port}")
-        async with Connection(handler, transport) as conn:
-            result = await asyncio.wait_for(conn.send_request("initialize", {"protocolVersion": 1}), timeout=1)
-            assert result == {"protocolVersion": 1}
 
 
 @pytest.mark.asyncio
@@ -384,6 +411,35 @@ async def test_asgi_websocket_delivers_notification_after_error_reply_fails() ->
     )
     try:
         await asyncio.wait_for(received.wait(), timeout=1)
+    finally:
+        socket.client_disconnect()
+        await asyncio.wait_for(handler, timeout=1)
+
+
+@pytest.mark.asyncio
+async def test_asgi_websocket_session_update_raises_connection_error_after_peer_is_gone() -> None:
+    connected: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+
+    class Agent(_Agent):
+        def on_connect(self, conn: Any) -> None:
+            connected.set_result(conn)
+
+    async def failed_send(message: dict[str, Any]) -> None:
+        if message["type"] == "websocket.send":
+            raise OSError("Peer closed")
+
+    socket = _FakeAsgiSocket()
+    socket.client_connect()
+    handler = asyncio.create_task(
+        handle_websocket(lambda conn: Agent(), WebSocket({"type": "websocket"}, socket.receive, failed_send))
+    )
+    update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "yo"}}
+    try:
+        conn = await asyncio.wait_for(connected, timeout=1)
+        # Starlette raises WebSocketDisconnect for the first send and RuntimeError for the next.
+        for _ in range(2):
+            with pytest.raises(ConnectionError):
+                await conn.session_update(session_id="sess-ws", update=update)
     finally:
         socket.client_disconnect()
         await asyncio.wait_for(handler, timeout=1)

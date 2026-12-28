@@ -3797,6 +3797,20 @@ class a later rename moves off its name keeps its name.""",
             [("pkg.api", "Order", _ITEM_PAYLOADS)],
             id="empty-package",
         ),
+        pytest.param(
+            "module_named_annotations_files",
+            "pydantic_v2.BaseModel",
+            "3.13",
+            ["--reuse-model"],
+            [
+                (
+                    "shop.order",
+                    "Order",
+                    ['{"ship_to": {"city": "a"}, "bill_to": {"city": "b"}}', '{"ship_to": {"city": 1}}'],
+                )
+            ],
+            id="future-reused-model",
+        ),
         *(
             pytest.param(
                 "module_named_like_package_import.json",
@@ -4050,7 +4064,8 @@ def test_main_jsonschema_submodule_hidden_by_package(
     ``from __future__ import annotations``, the shared import or on Python 3.14 its own, and ``from . import Warn`` the
     class ``Warn`` that ``pkg/__init__.py`` defines (#6009). The ``__init__.py`` keeps its own import of ``pkg.Warn``,
     which runs before the class is defined and keeps the class bound once ``pkg.api`` imports the submodule, and a
-    package whose ``__init__.py`` writes no model binds no such name. An enum member literal names its enum through the
+    package whose ``__init__.py`` writes no model binds no such name. The class that --reuse-model writes for the second
+    of two equal schemas is imported like the first. An enum member literal names its enum through the
     new import too (``Literal[Kind.book]``, not ``Literal[annotations.Kind.book]``, #6069), a const beside the enum and
     a tag of ``--use-enum-values-in-discriminator`` alike, without the module import the type it replaced counted;
     msgspec writes such tags as values and imports nothing for them. Under ``--all-exports-scope`` the export imports of
@@ -20299,6 +20314,112 @@ def test_main_jsonschema_reuse_scope_tree_same_name_references(extra_args: list[
     )
 
 
+_SPLIT_CARRIER_PAYLOADS = ("carrier", "Carrier", ['"b"', '"a carrier of 24 letters."', "1"])
+_SPLIT_LABEL_PAYLOADS = [("shipment", "Shipment", ['{"label": "a", "carrier": "b"}']), _SPLIT_CARRIER_PAYLOADS]
+_SPLIT_ADDRESS_PAYLOADS = [
+    ("shipment", "Shipment", ['{"carrier": "b", "bill_to": {"street": "c"}}', '{"bill_to": {}}']),
+    _SPLIT_CARRIER_PAYLOADS,
+]
+
+
+@pytest.mark.parametrize(
+    ("schema", "options", "output_model_type", "decoded"),
+    [
+        *(
+            pytest.param(
+                "split_shared_root_models.json",
+                ("--module-split-mode", "single", *options),
+                output_model_type,
+                _SPLIT_LABEL_PAYLOADS,
+                id=case,
+            )
+            for case, output_model_type, options in (
+                ("base-model", "pydantic_v2.BaseModel", ()),
+                ("dataclass", "dataclasses.dataclass", ()),
+                ("type-alias", "pydantic_v2.BaseModel", ("--use-type-alias",)),
+                ("preset", "pydantic_v2.BaseModel", ("--preset", "standard-py311-20261225")),
+                ("exports", "pydantic_v2.BaseModel", ("--all-exports-scope", "recursive")),
+            )
+        ),
+        pytest.param(
+            "split_shared_object_and_root_models.json",
+            ("--module-split-mode", "single"),
+            "pydantic_v2.BaseModel",
+            _SPLIT_ADDRESS_PAYLOADS,
+            id="beside-shared-object",
+        ),
+        pytest.param(
+            "split_shared_object_and_root_models.json",
+            ("--module-split-mode", "single", "--collapse-root-models-name-strategy", "parent"),
+            "pydantic_v2.BaseModel",
+            _SPLIT_ADDRESS_PAYLOADS,
+            id="replaced-by-inner-model",
+        ),
+        pytest.param(
+            "split_shared_root_models.json",
+            ("--use-type-alias",),
+            "pydantic_v2.BaseModel",
+            [("", "Shipment", ['{"label": "a", "carrier": "b"}', '{"carrier": "a carrier of 24 letters."}'])],
+            id="unsplit-type-alias",
+        ),
+    ],
+)
+def test_main_jsonschema_reuse_scope_tree_keeps_inherited_roots(
+    output_dir: Path,
+    schema: str,
+    options: tuple[str, ...],
+    output_model_type: str,
+    decoded: list[tuple[str, str, list[str]]],
+) -> None:
+    """Write a shared root model that collapsing inlines into every field as long as a class inherits it (#8554).
+
+    With one file per model the shared module lost the root model, or was not written at all, and the module of the
+    class that inherits it could not be imported. A root model that its inner model replaces still leaves: the class
+    inherits the inner model by the same name. Without the split the shared module had the root model before.
+    """
+    _run_jsonschema(
+        output_dir,
+        schema,
+        "--output-model-type",
+        output_model_type,
+        "--reuse-model",
+        "--reuse-scope",
+        "tree",
+        "--collapse-root-models",
+        *options,
+        *_BUILTIN_NO_TS,
+        force_exec_validation=True,
+    )
+    assert_output(_decoded_package_verdicts(output_dir, output_model_type, decoded), name="payloads")
+
+
+def test_main_jsonschema_reuse_scope_tree_exported_name_of_inherited_root(
+    output_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """End with the name collision error where a package exports a class named as an inherited shared root (#8554).
+
+    ``billing.Reference`` inherits the shared ``Label`` and no field names either. Without the shared module only the
+    ``billing`` package could not be imported.
+    """
+    _run_jsonschema(
+        output_dir,
+        "split_shared_root_model_exported_name.json",
+        *_PYDANTIC_V2,
+        "--module-split-mode",
+        "single",
+        "--reuse-model",
+        "--reuse-scope",
+        "tree",
+        "--collapse-root-models",
+        "--all-exports-scope",
+        "children",
+        *_BUILTIN_NO_TS,
+        expected_exit=Exit.ERROR,
+        file_should_not_exist=output_dir / "__init__.py",
+    )
+    assert_output(capsys.readouterr().err, name="stderr")
+
+
 def test_main_jsonschema_reuse_model_same_name_references(output_dir: Path) -> None:
     _run_jsonschema(
         output_dir,
@@ -20367,6 +20488,153 @@ def test_main_jsonschema_reused_model_moved_into_internal(output_dir: Path, outp
     )
     decoded = [("blog", "Post", ['{"labels": [{"name": "a"}]}', '{"labels": [{"name": 1}]}'])]
     assert_output(_decoded_package_verdicts(output_dir, output_model_type, decoded), name="payloads")
+
+
+_ORDER_PAYLOADS = ("order", "Order", ['{"payment": {"iban": "DE02"}, "ship_to": 3}', '{"payment": {}}'])
+_DOCUMENT_PAYLOADS = (
+    "",
+    "Document",
+    ['{"sections": [{"title": "a", "author": {"name": "b"}}]}', '{"sections": [{"author": {"name": 1}}]}'],
+)
+_ACCOUNT_PAYLOADS = ("shop", "Account", ['{"Currency": "EUR", "BaseCurrency": "USD"}', '{"BaseCurrency": "EURO"}'])
+
+
+@pytest.mark.parametrize(
+    ("schema", "options", "decoded"),
+    [
+        pytest.param(
+            "split_unions_of_inline_classes.json", ("--module-split-mode", "single"), _ORDER_PAYLOADS, id="split"
+        ),
+        pytest.param(
+            "split_unions_of_inline_classes.json",
+            ("--module-split-mode", "single", "--output-model-type", "dataclasses.dataclass"),
+            _ORDER_PAYLOADS,
+            id="split-dataclass",
+        ),
+        pytest.param(
+            "reused_model_in_module_cycle.json",
+            ("--reuse-model", "--disable-future-imports", "--target-python-version", "3.11"),
+            _DOCUMENT_PAYLOADS,
+            id="reuse",
+        ),
+        pytest.param(
+            "renamed_type_as_base_and_field.json",
+            ("--field-type-collision-strategy", "rename-type"),
+            ("web", "Office", ['{"street": "a", "floor": 1}', '{"street": 1}']),
+            id="rename-type",
+        ),
+        pytest.param(
+            "collapsed_root_named_like_its_property.json",
+            ("--preset", "standard-py311-20261222"),
+            _ACCOUNT_PAYLOADS,
+            id="collapse",
+        ),
+        pytest.param(
+            "collapsed_root_named_like_its_property.json",
+            ("--preset", "standard-py311-20261222", "--output-model-type", "msgspec.Struct"),
+            _ACCOUNT_PAYLOADS,
+            id="collapse-msgspec",
+        ),
+    ],
+)
+def test_main_jsonschema_moved_model_named_by_its_place(
+    output_dir: Path, schema: str, options: tuple[str, ...], decoded: tuple[str, str, list[str]]
+) -> None:
+    """Import and name a model where a pass left it: split, reused, renamed or collapsed.
+
+    Each package failed at import or as soon as it validated a value: a class named like the root of another module
+    was read as that root (#8483), a reuse subclass kept the module it was made for (#8491), a base class kept its old
+    name beside a field of the same class (#8489), and an import used twice was forgotten with its first use (#8485).
+    """
+    _run_jsonschema(output_dir, schema, *options, *_BUILTIN_NO_TS, force_exec_validation=True)
+    backend = options[options.index("--output-model-type") + 1] if "--output-model-type" in options else ""
+    assert_output(_decoded_package_verdicts(output_dir, backend, [decoded]), name="payloads")
+
+
+_DEFAULT_ROLE_PAYLOADS = [
+    ("team", "Account", ["{}", '{"role": "admin"}', '{"role": "owner"}']),
+    ("crew", "Crew", ["{}", '{"roles": ["guide"]}', '{"roles": ["owner"]}']),
+]
+_DEFAULT_USER_PAYLOADS = [("", "User", ["{}", '{"teams": [{"members": [{"role": "admin"}]}]}', '{"role": "owner"}'])]
+
+
+@pytest.mark.parametrize(
+    ("schema", "options", "decoded"),
+    [
+        pytest.param(
+            "reused_root_as_type_alias.json",
+            ("--output-model-type", "pydantic_v2.BaseModel", "--reuse-model", "--use-root-model-type-alias"),
+            [("shop", "Item", ['{"sku": "a", "code": "b"}', '{"code": "abcdef"}'])],
+            id="reused-root-alias",
+        ),
+        *(
+            pytest.param(
+                schema,
+                ("--output-model-type", output_model_type, "--set-default-enum-member", *options),
+                payloads,
+                id=f"{case}-{output_model_type}",
+            )
+            for case, schema, options, payloads in (
+                ("keep-order", "enum_default_above_its_enum.json", ("--keep-model-order",), _DEFAULT_ROLE_PAYLOADS),
+                ("module-cycle", "enum_default_in_module_cycle.json", (), _DEFAULT_USER_PAYLOADS),
+            )
+            for output_model_type in ("pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct")
+        ),
+    ],
+)
+def test_main_jsonschema_class_body_names_are_defined(
+    output_dir: Path, schema: str, options: tuple[str, ...], decoded: list[tuple[str, str, list[str]]]
+) -> None:
+    """Define each name that a class body reads before the class.
+
+    Each package had a module that could not be imported: the second of two equal roots was written as ``RootModel[]``
+    (#8488), and an enum default stood above its enum (#8484). The default of a required field is not written, so the
+    module ``invite`` keeps its order, and so does ``crew`` where a factory returns the list of members.
+    """
+    _run_jsonschema(output_dir, schema, *options, *_BUILTIN_NO_TS, force_exec_validation=True)
+    assert_output(_decoded_package_verdicts(output_dir, options[1], decoded), name="payloads")
+
+
+@pytest.mark.parametrize(
+    ("schema", "options", "decoded"),
+    [
+        pytest.param(
+            "enum_default_named_like_its_enum.json",
+            ("--output-model-type", "dataclasses.dataclass"),
+            ("", "User", ["{}", '{"Teams": [{"Members": [{"Role": "admin"}]}]}', '{"Role": "owner"}']),
+            id="factory-default",
+        ),
+        pytest.param(
+            "enum_default_in_module_cycle.json",
+            (
+                *("--output-model-type", "typing.TypedDict", "--set-default-enum-member"),
+                *("--enum-field-as-literal", "none"),
+            ),
+            ("", "User", ["{}", '{"teams": [{"members": [{"role": "admin"}]}]}', '{"role": "owner"}']),
+            id="unwritten-default",
+            marks=needs("typed-dict-validation"),
+        ),
+        *(
+            pytest.param(
+                "enum_default_beside_same_named_enum.json",
+                ("--output-model-type", output_model_type, "--set-default-enum-member", "--keep-model-order"),
+                ("billing", "Invoice", ["{}", '{"order_status": "closed"}', '{"order_status": "paid"}']),
+                id=f"enum-of-another-module-{output_model_type}",
+            )
+            for output_model_type in ("pydantic_v2.BaseModel", "dataclasses.dataclass", "msgspec.Struct")
+        ),
+    ],
+)
+def test_main_jsonschema_defined_class_body_names_stay(
+    output_dir: Path, schema: str, options: tuple[str, ...], decoded: tuple[str, str, list[str]]
+) -> None:
+    """Keep the class order of modules whose class bodies find each name they read.
+
+    A factory returns the default of a field named like its enum, a TypedDict writes no default, and a default that
+    names ``orders.Status`` does not wait for ``billing.Status``.
+    """
+    _run_jsonschema(output_dir, schema, *options, *_BUILTIN_NO_TS, force_exec_validation=True)
+    assert_output(_decoded_package_verdicts(output_dir, options[1], [decoded]), name="payloads")
 
 
 def test_main_jsonschema_reuse_scope_tree_enum(output_dir: Path) -> None:
@@ -22662,6 +22930,267 @@ def test_main_use_default_factory_for_optional_nested_models_with_dict(output_mo
             output_model,
             "--use-default-factory-for-optional-nested-models",
         )
+
+
+@pytest.mark.parametrize("preset", ["standard-py311-20261222", "standard-py311-20261225"])
+@pytest.mark.parametrize(
+    "output_model",
+    [DataModelType.PydanticV2BaseModel, DataModelType.PydanticV2Dataclass],
+    ids=["base-model", "pydantic-dataclass"],
+)
+def test_main_nested_model_factories_beside_shared_list_items(
+    output_model: DataModelType, preset: str, output_dir: Path
+) -> None:
+    """A root model in the shared module that every field inlined takes its place in the factories' order (#8493)."""
+    _run_jsonschema(
+        output_dir,
+        "default_factory_shared_list_items.json",
+        "--output-model-type",
+        output_model.value,
+        "--preset",
+        preset,
+        "--reuse-model",
+        "--reuse-scope",
+        "tree",
+        "--use-default-factory-for-optional-nested-models",
+        *_NO_TS_BUILTIN,
+        force_exec_validation=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("output_model", "options"),
+    [
+        pytest.param(DataModelType.PydanticV2BaseModel, [], id="base-model"),
+        pytest.param(DataModelType.PydanticV2BaseModel, ["--collapse-root-models"], id="base-model-collapse"),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel, ["--preset", "standard-py311-20261225"], id="base-model-preset"
+        ),
+        pytest.param(
+            DataModelType.PydanticV2Dataclass, ["--preset", "standard-py311-20261225"], id="pydantic-dataclass-preset"
+        ),
+        pytest.param(DataModelType.DataclassesDataclass, ["--collapse-root-models"], id="dataclass-collapse"),
+        pytest.param(DataModelType.MsgspecStruct, ["--collapse-root-models"], id="msgspec-collapse"),
+    ],
+)
+def test_main_nested_model_factories_of_shared_models(
+    output_model: DataModelType, options: list[str], output_dir: Path
+) -> None:
+    """Optional fields build the models of the shared module, which refer to each other, beside inlined root models.
+
+    Without ``--collapse-root-models`` no root model is inlined, and the package is as it was before #8493.
+    """
+    _run_jsonschema(
+        output_dir,
+        "default_factory_shared_models",
+        "--output-model-type",
+        output_model.value,
+        "--reuse-model",
+        "--reuse-scope",
+        "tree",
+        "--use-default-factory-for-optional-nested-models",
+        *options,
+        *_NO_TS_BUILTIN,
+        force_exec_validation=True,
+    )
+    with _generated_package_module(output_dir, "project") as project:
+        built = repr(project.Project())
+    assert_output(f"{built}\n", name="defaults")
+
+
+@pytest.mark.parametrize(
+    ("output_model", "options"),
+    [
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--preset", "standard-py314-20261222"],
+            id="reference-cycle",
+            marks=needs("native-deferred-annotations"),
+        ),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--preset", "standard-py314-20261225", "--keep-model-order"],
+            id="model-order",
+            marks=needs("native-deferred-annotations"),
+        ),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--use-annotated", "--target-python-version", "3.14"],
+            id="py314",
+            marks=needs("native-deferred-annotations"),
+        ),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--use-annotated", "--target-python-version", "3.15", "--keep-model-order"],
+            id="py315",
+            marks=needs("native-deferred-annotations"),
+        ),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--use-annotated", "--target-python-version", "3.13", "--keep-model-order"],
+            id="py313",
+        ),
+        pytest.param(
+            DataModelType.PydanticV2BaseModel,
+            ["--preset", "standard-py314-20261225", "--keep-model-order", "--use-enum-values-in-discriminator"],
+            id="future-import",
+        ),
+        pytest.param(
+            DataModelType.PydanticV2Dataclass,
+            ["--preset", "standard-py314-20261225", "--keep-model-order"],
+            id="pydantic-dataclass",
+            marks=needs("native-deferred-annotations"),
+        ),
+    ],
+)
+def test_main_nested_model_factories_of_later_models(
+    output_model: DataModelType, options: list[str], output_file: Path
+) -> None:
+    """Optional fields build models that the module defines after the field's class.
+
+    Python 3.14 evaluates ``Annotated`` before those classes exist, so a ``BaseModel`` assigns the factory beside it
+    (#8510). A module for Python 3.13, a module with ``from __future__ import annotations`` and a dataclass are as they
+    were.
+    """
+    _run_jsonschema(
+        output_file,
+        "default_factory_later_nested_models.json",
+        "--output-model-type",
+        output_model.value,
+        "--use-default-factory-for-optional-nested-models",
+        *options,
+        *_NO_TS_BUILTIN,
+        force_exec_validation=True,
+    )
+    for valid_json, expected_repr in (
+        (
+            "{}",
+            (
+                "Deployment(name=None, first_stage=Stage(name=None, steps=None), "
+                "last_stage=Stage(name=None, steps=None), retry=Retry(attempts=3), "
+                "trigger=Schedule(kind='schedule', cron=None), notification=None)"
+            ),
+        ),
+        (
+            '{"first-stage": {"name": "build"}, "last_stage": null, "trigger": {"kind": "webhook", "path": "/deploy"}}',
+            (
+                "Deployment(name=None, first_stage=Stage(name='build', steps=None), last_stage=None, "
+                "retry=Retry(attempts=3), trigger=Webhook(kind='webhook', path='/deploy'), notification=None)"
+            ),
+        ),
+    ):
+        assert_generated_model_json_validation(
+            output_file,
+            "Deployment",
+            valid_json=valid_json,
+            invalid_json='{"trigger": {"kind": "manual"}}',
+            expected_error_type="union_tag_invalid",
+            expected_repr=expected_repr,
+        )
+
+
+@pytest.mark.parametrize(
+    ("input_name", "model", "options", "valid_json", "attribute", "value"),
+    [
+        pytest.param(
+            "default_factory_models_needing_arguments.json",
+            "Case",
+            [],
+            '{"id": "C-1"}',
+            ("site", "exits"),
+            [],
+            id="validated-defaults",
+        ),
+        pytest.param(
+            "default_factory_models_needing_arguments.json",
+            "Case",
+            ["--base-class", "explicit_alias_base.NamespaceBase"],
+            '{"id": "C-1"}',
+            ("site", "floors"),
+            3,
+            id="base-class",
+        ),
+        pytest.param(
+            "default_factory_models_needing_arguments.json",
+            "Case",
+            ["--generate-schema-validators"],
+            '{"id": "C-1"}',
+            ("team", "name"),
+            None,
+            id="schema-validators",
+        ),
+        pytest.param(
+            "default_factory_models_needing_arguments.json",
+            "Case",
+            ["--strip-default-none"],
+            '{"id": "C-1", "site": null, "assignee": null, "team": null, "contact": null, "room": null}',
+            ("site",),
+            None,
+            id="strip-default-none",
+        ),
+        pytest.param(
+            "default_factory_later_nested_models.json",
+            "Deployment",
+            ["--custom-template-dir", str(DATA_PATH / "templates_field_after_type")],
+            '{"name": "web", "retry": 2, "notification": null}',
+            ("trigger", "kind"),
+            "schedule",
+            id="field-text-template",
+        ),
+        pytest.param(
+            "default_factory_later_nested_model.json",
+            "Case",
+            ["--custom-template-dir", str(DATA_PATH / "templates_annotated_by_hand")],
+            '{"id": "C-1"}',
+            ("site", "floors"),
+            3,
+            id="annotated-template",
+        ),
+    ],
+)
+@needs("native-deferred-annotations")
+def test_main_nested_model_factories_kept_on_python_314(
+    monkeypatch: pytest.MonkeyPatch,
+    output_file: Path,
+    input_name: str,
+    model: str,
+    options: list[str],
+    valid_json: str,
+    attribute: tuple[str, ...],
+    value: object,
+) -> None:
+    """A factory whose class needs arguments, and the text a custom template writes after ``=``, stay as they were.
+
+    Such a class raises when it is called without them, so assigning its factory would refuse the documents that leave
+    the field out (#8510). ``Employee`` has a required field, ``Team`` builds an ``Employee``, ``Contact`` checks which
+    properties are given, ``Escalation`` loses its null default, the default of ``Office.addresses`` lacks a street and
+    ``Visit.stops`` is empty by default but needs an item. ``Site.exits`` may be empty, so ``Site`` is built. A template
+    that writes ``Annotated`` itself still finds it imported.
+    """
+    monkeypatch.syspath_prepend(str(DATA_PATH / "python"))
+    _run_jsonschema(
+        output_file,
+        input_name,
+        "--output-model-type",
+        DataModelType.PydanticV2BaseModel.value,
+        "--use-default-factory-for-optional-nested-models",
+        "--use-annotated",
+        "--target-python-version",
+        "3.14",
+        "--keep-model-order",
+        *options,
+        *_NO_TS_BUILTIN,
+        force_exec_validation=True,
+    )
+    assert_generated_model_json_validation(
+        output_file,
+        model,
+        valid_json=valid_json,
+        invalid_json="[]",
+        expected_error_type="model_type",
+        expected_attribute_path=attribute,
+        expected_attribute_value=value,
+    )
 
 
 @pytest.mark.benchmark

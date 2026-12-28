@@ -11,7 +11,7 @@ use std::{
 
 use crate::{
     compiler,
-    evaluation::{ChildList, ErrorDescription},
+    evaluation::{Annotations, ChildList, ErrorDescription},
     node::SchemaNode,
     paths::{LazyLocation, Location, RefTracker},
     validator::{EvaluationResult, Validate, ValidationContext},
@@ -20,7 +20,7 @@ use crate::{
 
 use super::{
     ref_,
-    unevaluated::{self, initialized, Checked, Marking, ReferenceTarget},
+    unevaluated::{self, expect_initialized, Checked, Marking, ReferenceTarget},
     CompilationResult,
 };
 
@@ -43,6 +43,11 @@ impl EvaluatedIndexes {
             indexes: vec![false; items],
             marked: AHashSet::new(),
         }
+    }
+
+    /// Whether every item is evaluated, so that no other schema can add one.
+    fn is_complete(&self) -> bool {
+        self.indexes.iter().all(|&evaluated| evaluated)
     }
 }
 
@@ -138,13 +143,6 @@ impl<F: Json> Clone for ConditionalValidators<F> {
     }
 }
 
-impl<F: Json> fmt::Debug for ConditionalValidators<F> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ConditionalValidators")
-            .finish_non_exhaustive()
-    }
-}
-
 impl<F: Json> ItemsValidators<F> {
     /// Core implementation for marking evaluated indexes.
     ///
@@ -194,6 +192,9 @@ impl<F: Json> ItemsValidators<F> {
             .into_iter()
             .flatten()
         {
+            if indexes.is_complete() {
+                return;
+            }
             if reference.counts(instance, ctx, marking) {
                 let target = reference.validators.get();
                 // A `$ref` target is reached along many paths, which would otherwise repeat its walk
@@ -216,7 +217,7 @@ impl<F: Json> ItemsValidators<F> {
             }
         }
 
-        if indexes.iter().all(|&evaluated| evaluated) {
+        if indexes.is_complete() {
             return;
         }
 
@@ -250,6 +251,9 @@ impl<F: Json> ItemsValidators<F> {
         // Handle allOf - each schema that validates successfully marks items
         if let Some(all_of) = &self.all_of {
             for (validator, item_validators) in all_of {
+                if indexes.is_complete() {
+                    return;
+                }
                 if validator.is_valid(instance, ctx) {
                     item_validators.mark_evaluated_indexes(
                         instance,
@@ -264,6 +268,9 @@ impl<F: Json> ItemsValidators<F> {
         // Handle anyOf - each schema that validates successfully marks items
         if let Some(any_of) = &self.any_of {
             for (validator, item_validators) in any_of {
+                if indexes.is_complete() {
+                    return;
+                }
                 if validator.is_valid(instance, ctx) {
                     item_validators.mark_evaluated_indexes(
                         instance,
@@ -278,6 +285,9 @@ impl<F: Json> ItemsValidators<F> {
         // Handle oneOf - only mark if exactly one schema validates
         // Short-circuit: stop checking after finding 2 matches
         if let Some(one_of) = &self.one_of {
+            if indexes.is_complete() {
+                return;
+            }
             let mut match_count = 0;
             let mut matched_validators = None;
             for (node, validators) in one_of {
@@ -364,7 +374,7 @@ fn compile_items_validators<'a, F: Json>(
     ctx.compile_deferred_items_targets(deferred)?;
     // References back into this schema hold the cell weakly, so the copy keeps it for them
     if Arc::weak_count(&pending) > 0 {
-        let mut validators = initialized(&pending).clone();
+        let mut validators = expect_initialized(&pending).clone();
         validators.referenced = Some(pending);
         return Ok(validators);
     }
@@ -469,7 +479,7 @@ fn compile_unevaluated<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<SchemaNode<F>>, ValidationError<'a>> {
-    if let Some(subschema) = parent.get("unevaluatedItems") {
+    if let Some(subschema) = unevaluated::keyword(ctx, parent, "unevaluatedItems") {
         let unevaluated_ctx = ctx.new_at_location("unevaluatedItems");
         Ok(Some(
             compiler::compile(&unevaluated_ctx, unevaluated_ctx.as_resource_ref(subschema))
@@ -484,7 +494,7 @@ fn compile_contains<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<SchemaNode<F>>, ValidationError<'a>> {
-    if let Some(subschema) = parent.get("contains") {
+    if let Some(subschema) = unevaluated::keyword(ctx, parent, "contains") {
         let contains_ctx = ctx.new_at_location("contains");
         Ok(Some(
             compiler::compile(&contains_ctx, contains_ctx.as_resource_ref(subschema))
@@ -500,7 +510,7 @@ fn compile_ref<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$ref") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$ref") else {
         return Ok(None);
     };
 
@@ -534,7 +544,7 @@ fn compile_dynamic_ref<'a, F: Json>(
     parent: &Map<String, Value>,
     root: bool,
 ) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$dynamicRef") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$dynamicRef") else {
         return Ok(None);
     };
 
@@ -570,7 +580,7 @@ fn compile_recursive_ref<'a, F: Json>(
     parent: &Map<String, Value>,
     root: bool,
 ) -> Result<Option<ItemsReference<F>>, ValidationError<'a>> {
-    let Some(Value::String(reference)) = parent.get("$recursiveRef") else {
+    let Some(Value::String(reference)) = unevaluated::keyword(ctx, parent, "$recursiveRef") else {
         return Ok(None);
     };
 
@@ -608,7 +618,7 @@ fn compile_items<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<(Option<usize>, bool), ValidationError<'a>> {
-    if let Some(subschema) = parent.get("items") {
+    if let Some(subschema) = unevaluated::keyword(ctx, parent, "items") {
         if ctx.draft() == Draft::Draft201909
             || ctx.draft() == Draft::Draft7
             || ctx.draft() == Draft::Draft6
@@ -642,12 +652,8 @@ fn compile_prefix_items<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<usize>, ValidationError<'a>> {
-    // `prefixItems` arrived in 2020-12; an earlier draft reads it as an unknown keyword, and an
-    // unknown keyword evaluates nothing.
-    if !ctx.draft().is_known_keyword("prefixItems") {
-        return Ok(None);
-    }
-    if let Some(Some(items)) = parent.get("prefixItems").map(Value::as_array) {
+    if let Some(Some(items)) = unevaluated::keyword(ctx, parent, "prefixItems").map(Value::as_array)
+    {
         Ok(Some(items.len()))
     } else {
         Ok(None)
@@ -669,9 +675,7 @@ fn compile_branch<'a, F: Json>(
         return Ok(None);
     };
     let branch_ctx = ctx.new_at_location(keyword);
-    let inner_ctx = branch_ctx
-        .in_subresource(branch_ctx.as_resource_ref(value))
-        .map_err(ValidationError::from)?;
+    let inner_ctx = branch_ctx.in_subresource(branch_ctx.as_resource_ref(value))?;
     let check = if root {
         Some(unevaluated::subschema(&branch_ctx, value).map_err(ValidationError::to_owned)?)
     } else {
@@ -688,16 +692,16 @@ fn compile_conditional<'a, F: Json>(
     parent: &'a Map<String, Value>,
     root: bool,
 ) -> Result<Option<Box<ConditionalValidators<F>>>, ValidationError<'a>> {
-    let Some(subschema @ (Value::Object(_) | Value::Bool(_))) = parent.get("if") else {
+    let Some(subschema @ (Value::Object(_) | Value::Bool(_))) =
+        unevaluated::keyword(ctx, parent, "if")
+    else {
         return Ok(None);
     };
     let if_ctx = ctx.new_at_location("if");
     let if_resource = if_ctx.as_resource_ref(subschema);
     let condition = compiler::compile(&if_ctx, if_resource).map_err(ValidationError::to_owned)?;
     let if_ = if let Value::Object(if_parent) = subschema {
-        let if_inner_ctx = if_ctx
-            .in_subresource(if_resource)
-            .map_err(ValidationError::from)?;
+        let if_inner_ctx = if_ctx.in_subresource(if_resource)?;
         Some(
             compile_items_validators(&if_inner_ctx, if_parent, false)
                 .map_err(ValidationError::to_owned)?,
@@ -720,7 +724,8 @@ fn compile_all_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<CompiledItemsSubschemas<F>>, ValidationError<'a>> {
-    if let Some(Some(subschemas)) = parent.get("allOf").map(Value::as_array) {
+    if let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "allOf").map(Value::as_array)
+    {
         let all_of_ctx = ctx.new_at_location("allOf");
         let mut result = Vec::with_capacity(subschemas.len());
 
@@ -730,9 +735,7 @@ fn compile_all_of<'a, F: Json>(
                 let resource = subschema_ctx.as_resource_ref(subschema);
                 let node = compiler::compile(&subschema_ctx, resource)
                     .map_err(ValidationError::to_owned)?;
-                let inner_ctx = subschema_ctx
-                    .in_subresource(resource)
-                    .map_err(ValidationError::from)?;
+                let inner_ctx = subschema_ctx.in_subresource(resource)?;
                 result.push((
                     node,
                     compile_items_validators(&inner_ctx, parent, false)
@@ -751,7 +754,8 @@ fn compile_any_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<CompiledItemsSubschemas<F>>, ValidationError<'a>> {
-    if let Some(Some(subschemas)) = parent.get("anyOf").map(Value::as_array) {
+    if let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "anyOf").map(Value::as_array)
+    {
         let any_of_ctx = ctx.new_at_location("anyOf");
         let mut result = Vec::with_capacity(subschemas.len());
 
@@ -761,9 +765,7 @@ fn compile_any_of<'a, F: Json>(
                 let resource = subschema_ctx.as_resource_ref(subschema);
                 let node = compiler::compile(&subschema_ctx, resource)
                     .map_err(ValidationError::to_owned)?;
-                let inner_ctx = subschema_ctx
-                    .in_subresource(resource)
-                    .map_err(ValidationError::from)?;
+                let inner_ctx = subschema_ctx.in_subresource(resource)?;
                 result.push((
                     node,
                     compile_items_validators(&inner_ctx, parent, false)
@@ -782,7 +784,8 @@ fn compile_one_of<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
     parent: &'a Map<String, Value>,
 ) -> Result<Option<CompiledItemsSubschemas<F>>, ValidationError<'a>> {
-    if let Some(Some(subschemas)) = parent.get("oneOf").map(Value::as_array) {
+    if let Some(Some(subschemas)) = unevaluated::keyword(ctx, parent, "oneOf").map(Value::as_array)
+    {
         let one_of_ctx = ctx.new_at_location("oneOf");
         let mut result = Vec::with_capacity(subschemas.len());
 
@@ -792,9 +795,7 @@ fn compile_one_of<'a, F: Json>(
                 let resource = subschema_ctx.as_resource_ref(subschema);
                 let node = compiler::compile(&subschema_ctx, resource)
                     .map_err(ValidationError::to_owned)?;
-                let inner_ctx = subschema_ctx
-                    .in_subresource(resource)
-                    .map_err(ValidationError::from)?;
+                let inner_ctx = subschema_ctx.in_subresource(resource)?;
                 result.push((
                     node,
                     compile_items_validators(&inner_ctx, parent, false)
@@ -833,6 +834,11 @@ impl UnevaluatedItemsValidator {
 impl<F: Json> Validate<F> for UnevaluatedItemsValidator<F> {
     fn is_valid(&self, instance: &F::Node<'_>, ctx: &mut ValidationContext) -> bool {
         if let Some(array) = instance.as_array() {
+            // A branch checked to see what it evaluates reached this keyword again, and the outer
+            // check decides for both.
+            if ctx.assume_marking::<F>(std::ptr::from_ref(&self.validators) as usize, instance) {
+                return true;
+            }
             let mut indexes = EvaluatedIndexes::new(array.len());
             self.validators
                 .mark_evaluated_indexes(instance, &mut indexes, ctx, Marking::Verdict);
@@ -929,15 +935,16 @@ impl<F: Json> Validate<F> for UnevaluatedItemsValidator<F> {
                 ));
             }
 
+            let annotations = (children.len() != 0).then(|| Annotations::boolean(true));
             if invalid {
                 EvaluationResult::Invalid {
                     errors,
                     children,
-                    annotations: None,
+                    annotations,
                 }
             } else {
                 EvaluationResult::Valid {
-                    annotations: None,
+                    annotations,
                     children,
                 }
             }
@@ -952,10 +959,10 @@ pub(crate) fn compile<'a, F: Json>(
     parent: &'a Map<String, Value>,
     schema: &'a Value,
 ) -> Option<CompilationResult<'a, F>> {
-    if let Some(true) = schema.as_bool() {
-        return None;
+    // Only `evaluate` runs `true`; the results the other methods keep don't depend on it
+    if *schema != Value::Bool(true) {
+        ctx.record_unevaluated();
     }
-    ctx.record_unevaluated();
     Some(UnevaluatedItemsValidator::compile(ctx, parent))
 }
 
@@ -1032,6 +1039,8 @@ mod tests {
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$defs": {"R": {"items": [{"type": "integer"}, {"$recursiveRef": "#", "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, [3]]]), &[]; "2019-09 nested prefixed item")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$defs": {"R": {"items": [{"type": "integer"}, {"$recursiveRef": "#", "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, 3, 4]]), &[("/1", "/$ref/items/1/unevaluatedItems", "Unevaluated items are not allowed ('4' was unexpected)")]; "2019-09 item past the prefix")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$defs": {"R": {"items": [{"type": "integer"}, {"$recursiveRef": "#", "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, [3, 4, 5]]]), &[("/1", "/$ref/items/1/unevaluatedItems", "Unevaluated items are not allowed ('2', '[3,4,5]' were unexpected)"), ("/1/1", "/$ref/items/1/$recursiveRef/$ref/items/1/unevaluatedItems", "Unevaluated items are not allowed ('5' was unexpected)")]; "2019-09 nested item past the prefix")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$defs": {"R": {"items": [{"type": "integer"}, {"allOf": [{"$recursiveRef": "#"}], "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, 3]]), &[]; "2019-09 prefixed items through allOf")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$defs": {"R": {"items": [{"type": "integer"}, {"allOf": [{"$recursiveRef": "#"}], "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, 3, 4]]), &[("/1", "/$ref/items/1/unevaluatedItems", "Unevaluated items are not allowed ('4' was unexpected)")]; "2019-09 item past the prefix through allOf")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "$defs": {"R": {"prefixItems": [{"type": "integer"}, {"$dynamicRef": "#", "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2]]), &[]; "2020-12 prefixed item")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "$defs": {"R": {"prefixItems": [{"type": "integer"}, {"$dynamicRef": "#", "unevaluatedItems": false}]}}, "$ref": "#/$defs/R"}), &json!([1, [2, 3, 4]]), &[("/1", "/$ref/prefixItems/1/unevaluatedItems", "Unevaluated items are not allowed ('4' was unexpected)")]; "2020-12 item past the prefix")]
     fn reference_to_root_evaluates_the_root_items(
@@ -1127,6 +1136,35 @@ mod tests {
 
         assert!(validator.is_valid(&json!([[[]]])));
         assert!(!validator.is_valid(&json!([[[], 1]])));
+    }
+
+    // Checking what `extended` evaluates leads back to `extended` on the same instance
+    #[test_case(&json!({"allOf": [{"$ref": "#/$defs/base"}]}); "all_of")]
+    #[test_case(&json!({"anyOf": [{"$ref": "#/$defs/base"}]}); "any_of")]
+    #[test_case(&json!({"oneOf": [{"$ref": "#/$defs/base"}]}); "one_of")]
+    #[test_case(&json!({"if": {"$ref": "#/$defs/base"}}); "if_")]
+    fn mutual_references_evaluate_what_both_schemas_evaluate(applicator: &Value) {
+        let mut extended = applicator.clone();
+        extended["unevaluatedItems"] = json!(false);
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/base",
+            "$defs": {
+                "base": {"prefixItems": [true], "allOf": [{"$ref": "#/$defs/extended"}]},
+                "extended": extended
+            }
+        });
+
+        let validator = crate::validator_for(&schema).expect("schema compiles");
+
+        let valid = json!([1]);
+        assert!(validator.is_valid(&valid));
+        assert!(validator.validate(&valid).is_ok());
+        assert!(validator.evaluate(&valid).flag().valid);
+        let invalid = json!([1, 2]);
+        assert!(!validator.is_valid(&invalid));
+        assert!(validator.validate(&invalid).is_err());
+        assert!(!validator.evaluate(&invalid).flag().valid);
     }
 
     #[test]
@@ -1374,6 +1412,7 @@ mod tests {
     #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"oneOf": [false, {"prefixItems": [{}]}]}), &[]; "2020-12 oneOf false and object")]
     #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"not": false}), FIRST_UNEXPECTED; "2020-12 not false")]
     #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"$defs": {"t": true}, "$ref": "#/$defs/t"}), FIRST_UNEXPECTED; "2020-12 ref to true")]
+    #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"$defs": {"t": true}, "$dynamicRef": "#/$defs/t"}), FIRST_UNEXPECTED; "2020-12 dynamic ref to true")]
     #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"items": true}), &[]; "2020-12 items true")]
     #[test_case("https://json-schema.org/draft/2020-12/schema", &json!({"prefixItems": [true]}), &[]; "2020-12 prefixItems true")]
     fn boolean_subschemas(draft: &str, applicator: &Value, expected: &[(&str, &str)]) {
@@ -1530,6 +1569,7 @@ mod tests {
     #[test_case(&json!({"if": false, "else": {"prefixItems": [{"type": "string"}]}, "unevaluatedItems": false}), &json!([1, 2]), &["1", "2"], &["/0", "/1"]; "else")]
     #[test_case(&json!({"$defs": {"t": {"contains": {"const": 1}, "minContains": 2}}, "$ref": "#/$defs/t", "unevaluatedItems": false}), &json!([1, 2]), &["1", "2"], &["/0", "/1"]; "contains in a reference")]
     #[test_case(&json!({"allOf": [{"prefixItems": [{"type": "string"}]}], "unevaluatedItems": false}), &json!([1, 2]), &["1", "2"], &["/0", "/1"]; "allOf branch")]
+    #[test_case(&json!({"oneOf": [{"prefixItems": [{}]}, {"prefixItems": [{}, {}]}], "unevaluatedItems": false}), &json!([1, 2]), &["1", "2"], &["/0", "/1"]; "oneOf with two valid branches")]
     #[test_case(&json!({"prefixItems": [{"type": "string"}], "unevaluatedItems": false}), &json!([1, 2]), &["2"], &["/1"]; "prefixItems beside")]
     fn failing_subschema_evaluates_nothing(
         schema: &Value,
@@ -1652,5 +1692,159 @@ mod tests {
         let validator = crate::validator_for(&reference_chain(64)).expect("schema compiles");
         assert_eq!(validator.is_valid(instance), expected);
         assert_eq!(validator.validate(instance).is_ok(), expected);
+    }
+
+    // The target's draft does not read the keyword that would evaluate the item
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"$ref": "#/$defs/any", "items": true}); "items beside ref in draft 7")]
+    #[test_case("http://json-schema.org/draft-06/schema#", &json!({"if": {"items": true}}); "if in draft 6")]
+    #[test_case("http://json-schema.org/draft-07/schema#", &json!({"unevaluatedItems": true}); "unevaluatedItems in draft 7")]
+    #[test_case("https://json-schema.org/draft/2019-09/schema", &json!({"$dynamicRef": "#/$defs/all"}); "dynamicRef in draft 2019-09")]
+    fn keywords_the_draft_does_not_read_evaluate_nothing(dialect: &str, target: &Value) {
+        let mut target = target.clone();
+        target["$schema"] = json!(dialect);
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/target",
+            "$defs": {"target": target, "any": {}, "all": {"items": true}},
+            "unevaluatedItems": false
+        });
+        tests_util::is_valid(&schema, &json!([]));
+        tests_util::is_not_valid(&schema, &json!([1]));
+    }
+
+    #[test]
+    fn recursive_ref_evaluates_nothing_in_draft_2020_12() {
+        let schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "prefixItems": [true, {"$recursiveRef": "#", "unevaluatedItems": false}]
+        });
+        tests_util::is_valid(&schema, &json!([1, []]));
+        tests_util::is_not_valid(&schema, &json!([1, [1]]));
+    }
+
+    // Annotated only where the keyword applies to an item; the subschema `true` evaluates as `{}`.
+    #[test_case(
+        &json!({"unevaluatedItems": {}}),
+        &json!([1]),
+        &[
+            " @ ok",
+            "  /unevaluatedItems @ ok ann=true",
+            "    /unevaluatedItems @/0 ok",
+        ] ; "schema"
+    )]
+    #[test_case(
+        &json!({"unevaluatedItems": {"type": "integer"}}),
+        &json!([1, "x"]),
+        &[
+            " @ FAIL",
+            "  /unevaluatedItems @ FAIL dropped=true err=unevaluatedItems",
+            "    /unevaluatedItems @/0 ok",
+            "      /unevaluatedItems/type @/0 ok",
+            "    /unevaluatedItems @/1 FAIL",
+            "      /unevaluatedItems/type @/1 FAIL err=type",
+        ] ; "rejected item"
+    )]
+    #[test_case(
+        &json!({"prefixItems": [{}], "unevaluatedItems": true}),
+        &json!([1, 2]),
+        &[
+            " @ ok",
+            "  /prefixItems @ ok ann=0",
+            "    /prefixItems/0 @/0 ok",
+            "  /unevaluatedItems @ ok ann=true",
+            "    /unevaluatedItems @/1 ok",
+        ] ; "true beside prefixItems"
+    )]
+    #[test_case(
+        &json!({"contains": {"type": "string"}, "unevaluatedItems": true}),
+        &json!(["a", 1]),
+        &[
+            " @ ok",
+            "  /contains @ ok ann=[0]",
+            "    /contains @/0 ok",
+            "      /contains/type @/0 ok",
+            "  /unevaluatedItems @ ok ann=true",
+            "    /unevaluatedItems @/1 ok",
+        ] ; "true beside contains"
+    )]
+    #[test_case(
+        &json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "contains": {"type": "string"}, "unevaluatedItems": true}),
+        &json!(["a"]),
+        &[
+            " @ ok",
+            "  /contains @ ok ann=[0]",
+            "    /contains @/0 ok",
+            "      /contains/type @/0 ok",
+            "  /unevaluatedItems @ ok ann=true",
+            "    /unevaluatedItems @/0 ok",
+        ] ; "true beside contains in 2019-09"
+    )]
+    #[test_case(
+        &json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "items": [{}], "additionalItems": {}, "unevaluatedItems": true}),
+        &json!([1, 2]),
+        &[
+            " @ ok",
+            "  /items @ ok ann=0",
+            "    /items/0 @/0 ok",
+            "  /additionalItems @ ok ann=true",
+            "    /additionalItems @/1 ok",
+            "  /unevaluatedItems @ ok",
+        ] ; "no item left in 2019-09"
+    )]
+    #[test_case(
+        &json!({"prefixItems": [{}], "unevaluatedItems": false}),
+        &json!([1]),
+        &[
+            " @ ok",
+            "  /prefixItems @ ok ann=true",
+            "    /prefixItems/0 @/0 ok",
+            "  /unevaluatedItems @ ok",
+        ] ; "false"
+    )]
+    #[test_case(
+        &json!({"unevaluatedItems": false}),
+        &json!([1]),
+        &[
+            " @ FAIL",
+            "  /unevaluatedItems @ FAIL dropped=true err=unevaluatedItems",
+            "    /unevaluatedItems @/0 FAIL err=falseSchema",
+        ] ; "false with an item left"
+    )]
+    #[test_case(
+        &json!({"properties": {"a": {"unevaluatedItems": true}}}),
+        &json!({"a": [1]}),
+        &[
+            " @ ok",
+            "  /properties @ ok ann=[\"a\"]",
+            "    /properties/a @/a ok",
+            "      /properties/a/unevaluatedItems @/a ok ann=true",
+            "        /properties/a/unevaluatedItems @/a/0 ok",
+        ] ; "true below another keyword"
+    )]
+    #[test_case(
+        &json!({"allOf": [{"unevaluatedItems": true}], "unevaluatedItems": {}}),
+        &json!([1]),
+        &[
+            " @ ok",
+            "  /allOf @ ok",
+            "    /allOf/0 @ ok",
+            "      /allOf/0/unevaluatedItems @ ok ann=true",
+            "        /allOf/0/unevaluatedItems @/0 ok",
+            "  /unevaluatedItems @ ok",
+        ] ; "evaluated by an inner keyword"
+    )]
+    #[test_case(
+        &json!({"type": "object", "minProperties": 0, "unevaluatedItems": true, "unevaluatedProperties": true}),
+        &json!({}),
+        &[
+            " @ ok",
+            "  /type @ ok",
+            "  /minProperties @ ok",
+            "  /unevaluatedProperties @ ok ann=[]",
+            "  /unevaluatedItems @ ok",
+        ] ; "true and an object"
+    )]
+    fn evaluate_units(schema: &Value, instance: &Value, expected: &[&str]) {
+        assert_eq!(tests_util::evaluation_outline(schema, instance), expected);
     }
 }

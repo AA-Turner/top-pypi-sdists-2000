@@ -14,16 +14,14 @@ use std::sync::Arc;
 
 use super::helpers::map_get_u64;
 
-/// How many items a `contains` failure needed.
+/// How many items `contains` had to match.
 #[derive(Clone, Copy)]
 enum Bound {
-    /// At least one, without `minContains`.
-    Any,
     Min(u64),
     Max(u64),
 }
 
-/// The keyword a `contains` failure is reported at.
+/// The keyword a failed bound is reported at.
 struct Site {
     location: Location,
     absolute_location: Option<Arc<Uri<String>>>,
@@ -52,9 +50,6 @@ impl Site {
         let instance_path = location.into();
         let instance = instance.lazy_value();
         match bound {
-            Bound::Any => {
-                ValidationError::contains(schema_path, evaluation_path, instance_path, instance)
-            }
             Bound::Min(limit) => ValidationError::min_contains(
                 schema_path,
                 evaluation_path,
@@ -72,6 +67,24 @@ impl Site {
         }
         .with_absolute_keyword_location(self.absolute_location.clone())
     }
+}
+
+/// The error of an array without an item matching the `contains` subschema `node`.
+#[cold]
+#[inline(never)]
+fn no_match<'i, F: Json>(
+    node: &SchemaNode<F>,
+    instance: &F::Node<'i>,
+    location: &LazyLocation,
+    tracker: Option<&RefTracker>,
+) -> ValidationError<'i> {
+    let schema_path = node.location();
+    ValidationError::contains(
+        schema_path.clone(),
+        crate::paths::capture_evaluation_path(tracker, schema_path),
+        location.into(),
+        instance.lazy_value(),
+    )
 }
 
 pub(crate) struct ContainsValidator<F: Json = SerdeJson> {
@@ -113,13 +126,7 @@ impl<F: Json> Validate<F> for ContainsValidator<F> {
             if array.elements().any(|item| self.node.is_valid(&item, ctx)) {
                 return Ok(());
             }
-            let loc = self.node.location();
-            Err(ValidationError::contains(
-                loc.clone(),
-                crate::paths::capture_evaluation_path(tracker, loc),
-                location.into(),
-                instance.lazy_value(),
-            ))
+            Err(no_match(&self.node, instance, location, tracker))
         } else {
             Ok(())
         }
@@ -146,17 +153,9 @@ impl<F: Json> Validate<F> for ContainsValidator<F> {
                 }
             }
             if indices.is_empty() {
-                let loc = self.node.location();
-                let eval_path = crate::paths::capture_evaluation_path(tracker, loc);
+                let error = no_match(&self.node, instance, location, tracker);
                 EvaluationResult::Invalid {
-                    errors: vec![ErrorDescription::from_validation_error(
-                        &ValidationError::contains(
-                            loc.clone(),
-                            eval_path,
-                            location.into(),
-                            instance.lazy_value(),
-                        ),
-                    )],
+                    errors: vec![ErrorDescription::from_validation_error(&error)],
                     children: ChildList::default(),
                     annotations: None,
                 }
@@ -172,11 +171,19 @@ impl<F: Json> Validate<F> for ContainsValidator<F> {
     }
 }
 
+/// Whether a valid array without a match has an annotation, of no indices. Before 2020-12 the
+/// specification defines no annotation for `contains`.
+fn annotates_no_match<F: Json>(ctx: &compiler::Context<F>) -> bool {
+    matches!(ctx.draft(), Draft::Draft202012 | Draft::Unknown)
+}
+
 /// The matching items' units and their indices, as plain `contains` reports them, failing with
-/// `validator`'s error when the count of matches is out of its bounds.
+/// `validator`'s error when the count of matches is out of its bounds. `annotates_no_match` is for
+/// a valid array without a match.
 fn evaluate_bounded<F: Json, V: Validate<F>>(
     validator: &V,
     node: &SchemaNode<F>,
+    annotates_no_match: bool,
     instance: &F::Node<'_>,
     location: &LazyLocation,
     tracker: Option<&RefTracker>,
@@ -194,16 +201,16 @@ fn evaluate_bounded<F: Json, V: Validate<F>>(
             children.push(ctx.arena(), child);
         }
     }
-    let annotations = (!indices.is_empty()).then(|| Annotations::new(Value::from(indices)));
     match validator.validate(instance, location, tracker, ctx) {
         Ok(()) => EvaluationResult::Valid {
-            annotations,
+            annotations: (annotates_no_match || !indices.is_empty())
+                .then(|| Annotations::new(Value::from(indices))),
             children,
         },
         Err(error) => EvaluationResult::Invalid {
             errors: vec![ErrorDescription::from_validation_error(&error)],
             children,
-            annotations,
+            annotations: (!indices.is_empty()).then(|| Annotations::new(Value::from(indices))),
         },
     }
 }
@@ -215,6 +222,7 @@ pub(crate) struct MinContainsValidator<F: Json = SerdeJson> {
     node: SchemaNode<F>,
     min_contains: u64,
     min: Site,
+    annotates_no_match: bool,
 }
 
 impl MinContainsValidator {
@@ -230,6 +238,7 @@ impl MinContainsValidator {
             node: compiler::compile(&ctx, ctx.as_resource_ref(schema))?,
             min_contains,
             min,
+            annotates_no_match: annotates_no_match(&ctx),
         }))
     }
 }
@@ -296,7 +305,15 @@ impl<F: Json> Validate<F> for MinContainsValidator<F> {
         tracker: Option<&RefTracker>,
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
-        evaluate_bounded(self, &self.node, instance, location, tracker, ctx)
+        evaluate_bounded(
+            self,
+            &self.node,
+            self.annotates_no_match,
+            instance,
+            location,
+            tracker,
+            ctx,
+        )
     }
 }
 
@@ -377,7 +394,7 @@ impl<F: Json> Validate<F> for MaxContainsValidator<F> {
             if matches > 0 {
                 Ok(())
             } else {
-                Err(self.max.error::<F>(instance, location, tracker, Bound::Any))
+                Err(no_match(&self.node, instance, location, tracker))
             }
         } else {
             Ok(())
@@ -391,7 +408,7 @@ impl<F: Json> Validate<F> for MaxContainsValidator<F> {
         tracker: Option<&RefTracker>,
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
-        evaluate_bounded(self, &self.node, instance, location, tracker, ctx)
+        evaluate_bounded(self, &self.node, false, instance, location, tracker, ctx)
     }
 }
 
@@ -407,6 +424,7 @@ pub(crate) struct MinMaxContainsValidator<F: Json = SerdeJson> {
     // Both bounds report against their own keyword, which the shared subschema location cannot name.
     min: Site,
     max: Site,
+    annotates_no_match: bool,
 }
 
 impl MinMaxContainsValidator {
@@ -426,6 +444,7 @@ impl MinMaxContainsValidator {
             max_contains,
             min,
             max,
+            annotates_no_match: annotates_no_match(&ctx),
         }))
     }
 }
@@ -497,7 +516,15 @@ impl<F: Json> Validate<F> for MinMaxContainsValidator<F> {
         tracker: Option<&RefTracker>,
         ctx: &mut ValidationContext,
     ) -> EvaluationResult {
-        evaluate_bounded(self, &self.node, instance, location, tracker, ctx)
+        evaluate_bounded(
+            self,
+            &self.node,
+            self.annotates_no_match,
+            instance,
+            location,
+            tracker,
+            ctx,
+        )
     }
 }
 
@@ -511,8 +538,7 @@ pub(crate) fn compile<'a, F: Json>(
         Draft::Draft4 | Draft::Draft6 | Draft::Draft7 => {
             Some(ContainsValidator::compile(ctx, schema))
         }
-        Draft::Draft201909 | Draft::Draft202012 => compile_contains(ctx, parent, schema),
-        _ => None,
+        _ => compile_contains(ctx, parent, schema),
     }
 }
 
@@ -549,14 +575,33 @@ mod tests {
     use serde_json::{json, Value};
     use test_case::test_case;
 
-    // `contains` annotates arrays only, with or without bounds.
+    // `contains` accepts anything but an array without annotating it, with or without bounds.
     #[test_case(&json!({"contains": {"type": "integer"}}) ; "plain")]
     #[test_case(&json!({"contains": {"type": "integer"}, "minContains": 2}) ; "minContains")]
     #[test_case(&json!({"contains": {"type": "integer"}, "maxContains": 1}) ; "maxContains")]
-    fn evaluate_non_array(schema: &Value) {
+    fn non_arrays_are_accepted_without_annotations(schema: &Value) {
         assert_eq!(
             tests_util::evaluation_outline(schema, &json!(1)),
             [" @ ok", "  /contains @ ok"]
+        );
+        tests_util::is_valid(schema, &json!(1));
+    }
+
+    // A subschema whose meta-schema cannot be retrieved is read as Draft 2020-12.
+    #[test_case(&json!({"contains": {"type": "integer"}}), &json!(["a"]) ; "no match")]
+    #[test_case(&json!({"contains": {"type": "integer"}}), &json!(["a", 1]) ; "match")]
+    #[test_case(&json!({"contains": {"type": "integer"}, "minContains": 2}), &json!(["a", 1]) ; "too few")]
+    #[test_case(&json!({"contains": {"type": "integer"}, "maxContains": 1}), &json!([1, 2]) ; "too many")]
+    #[test_case(&json!({"contains": {"type": "integer"}, "minContains": 0}), &json!([]) ; "none needed")]
+    fn unknown_meta_schema_below_the_root(keywords: &Value, instance: &Value) {
+        let below_root = |meta_schema: &str| {
+            let mut subschema = keywords.clone();
+            subschema["$schema"] = json!(meta_schema);
+            tests_util::evaluation_outline(&json!({"allOf": [subschema]}), instance)
+        };
+        assert_eq!(
+            below_root("json-schema:///unknown"),
+            below_root("https://json-schema.org/draft/2020-12/schema")
         );
     }
 
@@ -597,7 +642,31 @@ mod tests {
     #[test_case(
         &json!({"contains": {"type": "integer"}, "minContains": 0}),
         &json!(["a"]),
-        &[" @ ok", "  /contains @ ok"] ; "none needed, none matching"
+        &[" @ ok", "  /contains @ ok ann=[]"] ; "none needed, none matching"
+    )]
+    #[test_case(
+        &json!({"contains": {}, "minContains": 0}),
+        &json!([]),
+        &[" @ ok", "  /contains @ ok ann=[]"] ; "none needed, empty array"
+    )]
+    #[test_case(
+        &json!({"contains": {}, "minContains": 0, "maxContains": 1}),
+        &json!([]),
+        &[" @ ok", "  /contains @ ok ann=[]"] ; "none needed beside maxContains, empty array"
+    )]
+    #[test_case(
+        &json!({
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "contains": {},
+            "minContains": 0
+        }),
+        &json!([]),
+        &[" @ ok", "  /contains @ ok"] ; "none needed in 2019-09, empty array"
+    )]
+    #[test_case(
+        &json!({"contains": {"type": "integer"}, "minContains": 1}),
+        &json!(["a"]),
+        &[" @ FAIL", "  /contains @ FAIL err=minContains"] ; "one needed, none matching"
     )]
     fn evaluate_with_bounds(schema: &Value, instance: &Value, expected: &[&str]) {
         assert_eq!(tests_util::evaluation_outline(schema, instance), expected);
@@ -657,7 +726,7 @@ mod tests {
     #[test_case(&json!({}), &json!([2]), "/contains", "None of [2] are valid under the given schema", "contains"; "contains")]
     #[test_case(&json!({"minContains": 2}), &json!([1]), "/minContains", "[1] has less than 2 items valid under the given schema", "minContains"; "minContains")]
     #[test_case(&json!({"maxContains": 1}), &json!([1, 1]), "/maxContains", "[1,1] has more than 1 item valid under the given schema", "maxContains"; "maxContains")]
-    #[test_case(&json!({"maxContains": 1}), &json!([2]), "/maxContains", "None of [2] are valid under the given schema", "contains"; "maxContains without a match")]
+    #[test_case(&json!({"maxContains": 1}), &json!([2]), "/contains", "None of [2] are valid under the given schema", "contains"; "maxContains without a match")]
     #[test_case(&json!({"minContains": 2, "maxContains": 3}), &json!([1]), "/minContains", "[1] has less than 2 items valid under the given schema", "minContains"; "min of both")]
     #[test_case(
         &json!({"minContains": 2, "maxContains": 3}),

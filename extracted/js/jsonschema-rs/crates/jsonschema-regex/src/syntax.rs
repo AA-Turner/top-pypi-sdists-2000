@@ -187,10 +187,10 @@ impl<'a> Parser<'a> {
                     self.previous = Previous::Nothing;
                 }
                 ')' => self.previous = self.close_group()?,
-                '*' | '+' | '?' => self.quantified()?,
+                '*' | '+' | '?' => self.finish_quantifier()?,
                 '{' => {
                     self.braced_quantifier()?;
-                    self.quantified()?;
+                    self.finish_quantifier()?;
                 }
                 '}' | ']' => return Err(SyntaxError),
                 '^' | '$' => self.previous = Previous::Assertion,
@@ -226,7 +226,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A quantifier was consumed: it must follow an atom and may take a lazy marker.
-    fn quantified(&mut self) -> Parsed<()> {
+    fn finish_quantifier(&mut self) -> Parsed<()> {
         if self.previous != Previous::Atom {
             return Err(SyntaxError);
         }
@@ -624,6 +624,7 @@ mod tests {
     #[test_case("\\u{0000000041}"; "braced unicode escape with leading zeros")]
     #[test_case("\\uD83D\\uDE00"; "surrogate pair escape")]
     #[test_case("\\uD83D"; "lone surrogate escape")]
+    #[test_case("\\uD83D\\u0041"; "lead surrogate escape before a scalar value")]
     #[test_case("[\\uD83D\\uDE00-\\u{1F64F}]"; "surrogate pair range")]
     #[test_case("\\p{L}"; "property escape")]
     #[test_case("\\P{Lu}"; "negated property escape")]

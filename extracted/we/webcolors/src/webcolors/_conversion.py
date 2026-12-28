@@ -315,8 +315,8 @@ def rgb_to_rgb_percent(rgb_triplet: IntTuple) -> PercentRGB:
     value there are many real-numbered percentage values that could map back to it. The
     choices made here are as follows:
 
-    * ``webcolors`` guarantees that the traditional "web-safe" hex values ``0x00``,
-      ``0x33``, ``0x66``, etc. will convert to exactly ``0%``, ``20%``, ``40%``, etc.
+    * The traditional "web-safe" hex values ``0x00``, ``0x33``, ``0x66``, etc. will
+      convert to exactly ``0%``, ``20%``, ``40%``, etc.
 
     * Some values which behave counterintuitively in browsers are hard-coded. For
       example, direct arithmetic conversion of integer ``16`` would yield ``6.27%``, but

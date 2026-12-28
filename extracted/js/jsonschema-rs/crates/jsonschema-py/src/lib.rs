@@ -9,21 +9,21 @@ use std::{
     any::Any,
     borrow::Cow,
     cell::RefCell,
-    collections::VecDeque,
     fmt::Write as _,
     io::Write,
     panic::{self, AssertUnwindSafe},
     sync::Arc,
 };
 
+use ahash::AHashMap;
 use email::EmailOptions;
 #[cfg(not(target_arch = "wasm32"))]
 use http::HttpOptions;
 use jsonschema::{
     canonical::json::canonical_number,
     json::{
-        inspect, Array, Json, JsonNumber, JsonText, JsonTextDocument, JsonTextNode, Node, Object,
-        Pyo3,
+        call_python, inspect, Array, Json, JsonNumber, JsonText, JsonTextDocument, JsonTextNode,
+        Node, Object, Pyo3,
     },
     paths::{Location, LocationSegment},
     Draft, Retrieve, ValidationOptions,
@@ -294,6 +294,8 @@ struct ValidationErrorArgs {
     kind: ValidationErrorKind,
     instance: Py<PyAny>,
     absolute_keyword_location: Option<String>,
+    /// The exception a custom keyword raised.
+    cause: Option<PyErr>,
 }
 
 fn create_validation_error_object(
@@ -302,16 +304,28 @@ fn create_validation_error_object(
 ) -> PyResult<Py<PyAny>> {
     let ty = validation_error_type(py)?;
     let kind_obj = args.kind.into_pyobject(py)?.unbind();
-    let obj = ty.call1((
+    let verbose_message = PyString::new(py, &args.verbose_message);
+    // Sets what `ValidationError.__init__` sets. Running that Python code for every error would let the
+    // garbage collector start many times while the errors are being built.
+    let obj = ty.call_method1(intern!(py, "__new__"), (&ty, &verbose_message))?;
+    obj.setattr(
+        intern!(py, "message"),
         &args.verbose_message[..args.message_len],
-        &args.verbose_message,
-        args.schema_path,
-        args.instance_path,
-        args.evaluation_path,
-        kind_obj,
-        args.instance,
+    )?;
+    obj.setattr(intern!(py, "verbose_message"), verbose_message)?;
+    obj.setattr(intern!(py, "schema_path"), args.schema_path)?;
+    obj.setattr(intern!(py, "instance_path"), args.instance_path)?;
+    obj.setattr(intern!(py, "evaluation_path"), args.evaluation_path)?;
+    obj.setattr(intern!(py, "kind"), kind_obj)?;
+    obj.setattr(intern!(py, "instance"), args.instance)?;
+    obj.setattr(
+        intern!(py, "absolute_keyword_location"),
         args.absolute_keyword_location,
-    ))?;
+    )?;
+    if let Some(cause) = args.cause {
+        obj.setattr("__cause__", cause.value(py))?;
+        obj.setattr("__suppress_context__", true)?;
+    }
     Ok(obj.into())
 }
 
@@ -500,7 +514,7 @@ impl ValidationErrorKind {
                         create_validation_error_object(
                             py,
                             // The nested error reports the property name at the object's location.
-                            into_validation_error_args(py, *error, mask, None)?,
+                            into_validation_error_args(py, *error, mask, None, None)?,
                         )?
                     },
                 }
@@ -713,7 +727,7 @@ fn convert_validation_context(
             }
 
             for (inner_idx, error) in errors.into_iter().enumerate() {
-                let args = match into_validation_error_args(py, error, mask, root) {
+                let args = match into_validation_error_args(py, error, mask, root, None) {
                     Ok(args) => args,
                     Err(e) => {
                         Py_DECREF(inner_list);
@@ -826,7 +840,7 @@ fn plain_instance_at<'py>(
     location: &Location,
 ) -> Option<Bound<'py, PyAny>> {
     let mut current = root.clone();
-    // The container decides how to read a segment: `segments()` would read the key "200" as an index.
+    // The container decides how to read a segment.
     for segment in location.as_str().split('/').skip(1) {
         current = if let Ok(dict) = current.cast_exact::<PyDict>() {
             dict.get_item(unescape_segment(segment).as_ref()).ok()??
@@ -867,11 +881,41 @@ fn is_plain_json(value: &Bound<'_, PyAny>, depth: u8) -> bool {
     false
 }
 
+/// Lists built for the schema locations of earlier errors from the same call.
+type PathLists = AHashMap<Location, Py<PyList>>;
+
+/// The segments of `location` in a list no other error holds.
+fn schema_location_to_list(
+    py: Python<'_>,
+    location: &Location,
+    lists: Option<&mut PathLists>,
+) -> PyResult<Py<PyList>> {
+    let Some(lists) = lists else {
+        return location_to_list(py, location);
+    };
+    if let Some((known, list)) = lists.get_key_value(location) {
+        // Equal locations may differ in which segments are names.
+        if known.has_same_segments(location) {
+            return Ok(copy_list(py, list));
+        }
+        return location_to_list(py, location);
+    }
+    let list = location_to_list(py, location)?;
+    lists.insert(location.clone(), list.clone_ref(py));
+    Ok(list)
+}
+
+fn copy_list(py: Python<'_>, list: &Py<PyList>) -> Py<PyList> {
+    let list = list.bind(py);
+    list.get_slice(0, list.len()).unbind()
+}
+
 fn into_validation_error_args(
     py: Python<'_>,
     error: jsonschema::ValidationError<'_>,
     mask: Option<&str>,
     root: Option<InstanceRoot<'_, '_>>,
+    mut lists: Option<&mut PathLists>,
 ) -> PyResult<ValidationErrorArgs> {
     // Sized for the message plus what `to_error_message` appends, so neither reallocates.
     let mut message = String::with_capacity(256);
@@ -884,15 +928,14 @@ fn into_validation_error_args(
     let message_len = message.len();
     let verbose_message = to_error_message(&error, message, mask);
     let parts = error.into_parts();
-    let schema_path = location_to_list(py, &parts.schema_path)?;
+    let schema_path = schema_location_to_list(py, &parts.schema_path, lists.as_deref_mut())?;
     let instance_path = location_to_list(py, &parts.instance_path)?;
     // Without a `$ref` on the way the two locations are the same, and copying the list beats
     // parsing the location and building its segments again.
-    let evaluation_path = if parts.evaluation_path.as_str() == parts.schema_path.as_str() {
-        let bound = schema_path.bind(py);
-        bound.get_slice(0, bound.len()).unbind()
+    let evaluation_path = if parts.evaluation_path.has_same_segments(&parts.schema_path) {
+        copy_list(py, &schema_path)
     } else {
-        location_to_list(py, &parts.evaluation_path)?
+        schema_location_to_list(py, &parts.evaluation_path, lists)?
     };
     let kind = ValidationErrorKind::try_new(py, parts.kind, mask, root)?;
     // Scalars convert faster than the path to them is followed.
@@ -910,6 +953,10 @@ fn into_validation_error_args(
     let absolute_keyword_location = parts
         .absolute_keyword_location
         .map(|u| u.as_str().to_owned());
+    let cause = parts
+        .source
+        .and_then(|source| source.downcast::<PyErr>().ok())
+        .map(|error| *error);
     Ok(ValidationErrorArgs {
         message_len,
         verbose_message,
@@ -919,6 +966,7 @@ fn into_validation_error_args(
         kind,
         instance,
         absolute_keyword_location,
+        cause,
     })
 }
 pub(crate) fn into_py_err(
@@ -927,17 +975,26 @@ pub(crate) fn into_py_err(
     mask: Option<&str>,
     root: Option<InstanceRoot<'_, '_>>,
 ) -> PyResult<PyErr> {
-    let args = into_validation_error_args(py, error, mask, root)?;
-    let is_custom = matches!(args.kind, ValidationErrorKind::Custom { .. });
-    let py_err = validation_error_pyerr(py, args)?;
-    if is_custom {
-        if let Some(cause) = CUSTOM_KEYWORD_CAUSE.with(|cell| cell.borrow_mut().pop_front()) {
-            let err_obj = py_err.value(py);
-            err_obj.setattr("__cause__", cause.value(py))?;
-            err_obj.setattr("__suppress_context__", true)?;
-        }
-    }
-    Ok(py_err)
+    validation_error_pyerr(py, into_validation_error_args(py, error, mask, root, None)?)
+}
+
+/// Convert every error of one `iter_errors` call.
+fn collect_errors<'i>(
+    py: Python<'_>,
+    errors: impl Iterator<Item = jsonschema::ValidationError<'i>>,
+    mask: Option<&str>,
+    root: InstanceRoot<'_, '_>,
+) -> PyResult<ValidationErrorIter> {
+    let mut lists = PathLists::new();
+    let errors = errors
+        .map(|error| {
+            let args = into_validation_error_args(py, error, mask, Some(root), Some(&mut lists))?;
+            validation_error_pyerr(py, args)
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+    Ok(ValidationErrorIter {
+        iter: errors.into_iter(),
+    })
 }
 
 pub(crate) fn get_draft(draft: u8) -> PyResult<Draft> {
@@ -955,9 +1012,6 @@ pub(crate) fn get_draft(draft: u8) -> PyResult<Draft> {
 
 thread_local! {
     static LAST_FORMAT_ERROR: RefCell<Option<PyErr>> = const { RefCell::new(None) };
-    // Stores the original Python exceptions from a custom keyword's validate()/iter_errors() calls
-    // so each can be attached as __cause__ on the resulting ValidationError, in FIFO order.
-    static CUSTOM_KEYWORD_CAUSE: RefCell<VecDeque<PyErr>> = const { RefCell::new(VecDeque::new()) };
 }
 
 // Custom keyword validator - instantiated with (parent_schema, value, schema_path), must have validate(instance) method
@@ -971,16 +1025,20 @@ impl CustomKeyword {
         instance: &Bound<'_, PyAny>,
     ) -> Result<(), jsonschema::ValidationError<'i>> {
         let py = instance.py();
-        match self.instance.call_method1(py, "validate", (instance,)) {
-            Ok(_) => Ok(()),
-            Err(error) => Err(custom_error_with_cause(py, error)),
-        }
+        call_python(
+            || match self.instance.call_method1(py, "validate", (instance,)) {
+                Ok(_) => Ok(()),
+                Err(error) => Err(custom_error_with_cause(py, error)),
+            },
+        )
     }
 
     fn is_valid_object(&self, instance: &Bound<'_, PyAny>) -> bool {
-        self.instance
-            .call_method1(instance.py(), "validate", (instance,))
-            .is_ok()
+        call_python(|| {
+            self.instance
+                .call_method1(instance.py(), "validate", (instance,))
+                .is_ok()
+        })
     }
 
     fn iter_errors_object<'i>(
@@ -988,32 +1046,34 @@ impl CustomKeyword {
         instance: &Bound<'_, PyAny>,
     ) -> Box<dyn Iterator<Item = jsonschema::ValidationError<'i>> + 'i> {
         let py = instance.py();
-        // Without an `iter_errors` method, fall back to the single-error `validate` path.
-        if !self
-            .instance
-            .bind(py)
-            .hasattr("iter_errors")
-            .unwrap_or(false)
-        {
-            return boxed_error_iter(self.validate_object(instance).err());
-        }
-        let iterable = match self.instance.call_method1(py, "iter_errors", (instance,)) {
-            Ok(iterable) => iterable,
-            Err(error) => return boxed_error_iter(Some(custom_error_with_cause(py, error))),
-        };
-        let iterator = match iterable.bind(py).try_iter() {
-            Ok(iterator) => iterator,
-            Err(error) => return boxed_error_iter(Some(custom_error_with_cause(py, error))),
-        };
-        let mut errors = Vec::new();
-        for item in iterator {
-            let error = match item {
-                Ok(item) => custom_error_with_cause(py, PyErr::from_value(item)),
-                Err(error) => custom_error_with_cause(py, error),
+        call_python(|| {
+            // Without an `iter_errors` method, fall back to the single-error `validate` path.
+            if !self
+                .instance
+                .bind(py)
+                .hasattr("iter_errors")
+                .unwrap_or(false)
+            {
+                return boxed_error_iter(self.validate_object(instance).err());
+            }
+            let iterable = match self.instance.call_method1(py, "iter_errors", (instance,)) {
+                Ok(iterable) => iterable,
+                Err(error) => return boxed_error_iter(Some(custom_error_with_cause(py, error))),
             };
-            errors.push(error);
-        }
-        Box::new(errors.into_iter())
+            let iterator = match iterable.bind(py).try_iter() {
+                Ok(iterator) => iterator,
+                Err(error) => return boxed_error_iter(Some(custom_error_with_cause(py, error))),
+            };
+            let mut errors = Vec::new();
+            for item in iterator {
+                let error = match item {
+                    Ok(item) => custom_error_with_cause(py, PyErr::from_value(item)),
+                    Err(error) => custom_error_with_cause(py, error),
+                };
+                errors.push(error);
+            }
+            Box::new(errors.into_iter())
+        })
     }
 }
 
@@ -1110,37 +1170,13 @@ fn text_node_to_python<'py>(
 // cause so it surfaces as `__cause__`, exactly like the single `validate` path.
 fn custom_error_with_cause<'i>(py: Python<'_>, error: PyErr) -> jsonschema::ValidationError<'i> {
     let message = error.value(py).to_string();
-    CUSTOM_KEYWORD_CAUSE.with(|cell| cell.borrow_mut().push_back(error));
-    jsonschema::ValidationError::custom(message)
+    jsonschema::ValidationError::custom(message).with_source(error)
 }
 
 fn boxed_error_iter<'i>(
     error: Option<jsonschema::ValidationError<'i>>,
 ) -> Box<dyn Iterator<Item = jsonschema::ValidationError<'i>> + 'i> {
     Box::new(error.into_iter())
-}
-
-// RAII scope giving each surfacing call its own keyword-cause queue and restoring the caller's on
-// exit. This discards causes a call leaves unconsumed (`evaluate`, which renders messages rather
-// than exceptions, or a panic — the drop still runs) and lets a keyword re-enter validation without
-// clobbering the outer call's pending causes.
-struct KeywordCauseScope {
-    saved: VecDeque<PyErr>,
-}
-
-impl KeywordCauseScope {
-    fn enter() -> Self {
-        Self {
-            saved: CUSTOM_KEYWORD_CAUSE.with(|cell| std::mem::take(&mut *cell.borrow_mut())),
-        }
-    }
-}
-
-impl Drop for KeywordCauseScope {
-    fn drop(&mut self) {
-        let saved = std::mem::take(&mut self.saved);
-        CUSTOM_KEYWORD_CAUSE.with(|cell| *cell.borrow_mut() = saved);
-    }
 }
 
 /// A `format` check that reads numbers, made by `number_format`.
@@ -1191,8 +1227,8 @@ fn known_formats(draft: u8, formats: Option<&Bound<'_, PyDict>>) -> PyResult<Vec
 }
 
 // A format check's result; a Python error is stored and re-raised once validation unwinds.
-fn format_outcome(result: PyResult<bool>) -> bool {
-    match result {
+fn format_outcome(check: impl FnOnce(Python<'_>) -> PyResult<bool>) -> bool {
+    match call_python(|| Python::attach(check)) {
         Ok(valid) => valid,
         Err(error) => {
             LAST_FORMAT_ERROR.with(|last| {
@@ -1254,10 +1290,10 @@ where
                 options = options.with_number_format(
                     name.to_string(),
                     move |number: &serde_json::Number| {
-                        format_outcome(Python::attach(|py| {
+                        format_outcome(|py| {
                             let number = number_to_python(py, number)?;
                             check.call1(py, (number,))?.is_truthy(py)
-                        }))
+                        })
                     },
                 );
                 continue;
@@ -1269,10 +1305,10 @@ where
             }
             let callback: Py<PyAny> = callback.clone().unbind();
             options = options.with_format(name.to_string(), move |value: &str| {
-                format_outcome(Python::attach(|py| {
+                format_outcome(|py| {
                     let value = PyString::new(py, value);
                     callback.call(py, (value,), None)?.is_truthy(py)
-                }))
+                })
             });
         }
     }
@@ -1288,9 +1324,6 @@ where
             }
         }
         options = options.with_registry(registry.inner.as_ref());
-    }
-    if offline {
-        options = options.offline();
     }
     if let Some(base_uri) = base_uri {
         options = options.with_base_uri(base_uri);
@@ -1357,6 +1390,10 @@ where
         return Err(exceptions::PyValueError::new_err(
             "http_options is not supported on WebAssembly targets (the built-in HTTP retriever is unavailable); use a custom retriever= instead",
         ));
+    }
+    // After `http_options`, which sets a retriever too.
+    if offline {
+        options = options.offline();
     }
     if let Some(keywords) = keywords {
         for (name, callback) in keywords.iter() {
@@ -1446,25 +1483,16 @@ fn iter_on_error(
     holding: bool,
 ) -> PyResult<ValidationErrorIter> {
     surface_pending_errors(instance, holding, || {
-        let _scope = KeywordCauseScope::enter();
-        let mut pyerrors = vec![];
         let node = instance.as_borrowed();
-
         panic::catch_unwind(AssertUnwindSafe(|| {
-            for error in validator.iter_errors(node) {
-                pyerrors.push(into_py_err(
-                    py,
-                    error,
-                    mask,
-                    Some(InstanceRoot::Object(instance)),
-                )?);
-            }
-            PyResult::Ok(())
+            collect_errors(
+                py,
+                validator.iter_errors(node),
+                mask,
+                InstanceRoot::Object(instance),
+            )
         }))
-        .map_err(handle_format_checked_panic)??;
-        Ok(ValidationErrorIter {
-            iter: pyerrors.into_iter(),
-        })
+        .map_err(handle_format_checked_panic)?
     })
 }
 
@@ -1476,7 +1504,6 @@ fn raise_on_error(
     holding: bool,
 ) -> PyResult<()> {
     surface_pending_errors(instance, holding, || {
-        let _scope = KeywordCauseScope::enter();
         let node = instance.as_borrowed();
         let error = panic::catch_unwind(AssertUnwindSafe(|| validator.validate(node)))
             .map_err(handle_format_checked_panic)?
@@ -1772,7 +1799,6 @@ fn evaluate(
     vocabularies: Option<Vec<String>>,
     offline: Option<bool>,
 ) -> PyResult<PyEvaluation> {
-    let _scope = KeywordCauseScope::enter();
     let options = make_options::<Pyo3>(
         draft,
         formats,
@@ -1931,7 +1957,6 @@ impl JsonTextValidator {
     fn validate(&self, py: Python<'_>, instance: &Bound<'_, PyAny>) -> PyResult<()> {
         let text = json_text(instance)?;
         let document = parse_json_text(&text)?;
-        let _scope = KeywordCauseScope::enter();
         let error = panic::catch_unwind(AssertUnwindSafe(|| {
             self.validator.validate(document.root()).err()
         }))
@@ -1958,19 +1983,15 @@ impl JsonTextValidator {
     ) -> PyResult<ValidationErrorIter> {
         let text = json_text(instance)?;
         let document = parse_json_text(&text)?;
-        let _scope = KeywordCauseScope::enter();
-        let mut errors = vec![];
         panic::catch_unwind(AssertUnwindSafe(|| {
-            let root = InstanceRoot::Text(document.root());
-            for error in self.validator.iter_errors(document.root()) {
-                errors.push(into_py_err(py, error, self.mask.as_deref(), Some(root))?);
-            }
-            PyResult::Ok(())
+            collect_errors(
+                py,
+                self.validator.iter_errors(document.root()),
+                self.mask.as_deref(),
+                InstanceRoot::Text(document.root()),
+            )
         }))
-        .map_err(handle_format_checked_panic)??;
-        Ok(ValidationErrorIter {
-            iter: errors.into_iter(),
-        })
+        .map_err(handle_format_checked_panic)?
     }
     /// evaluate(instance)
     ///
@@ -1983,7 +2004,6 @@ impl JsonTextValidator {
     fn evaluate(&self, instance: &Bound<'_, PyAny>) -> PyResult<PyEvaluation> {
         let text = json_text(instance)?;
         let document = parse_json_text(&text)?;
-        let _scope = KeywordCauseScope::enter();
         let evaluation = panic::catch_unwind(AssertUnwindSafe(|| {
             self.validator.evaluate(document.root())
         }))
@@ -2239,13 +2259,16 @@ fn validator_map_for(
 ///
 /// Bundle a JSON Schema into a Compound Schema Document.
 ///
-/// All externally-referenced schemas reachable via `$ref` are embedded in a
+/// All externally-referenced schemas reachable via `$ref` or `$dynamicRef` are embedded in a
 /// draft-appropriate container (`definitions` for Draft 4/6/7, `$defs` for
 /// Draft 2019-09/2020-12). A `$ref` stays as written, except one that names a resource by a
-/// URI other than its `$id`: it points at that `$id`.
+/// URI other than its `$id`: it points at that `$id`. An embedded Draft 4, 6 or 7 document that is
+/// a `$ref` holds it, with the keywords beside it, under `allOf`, and references to those keywords
+/// point there. The root gets `base_uri` as its `$id` when a reference needs it to resolve.
+/// The custom meta-schemas that schemas in the bundle name in `$schema` are embedded too.
 ///
 /// :raises ReferencingError: if a referenced document cannot be retrieved.
-/// :raises ValueError: for any other `$ref` that cannot be resolved.
+/// :raises ValueError: for any other external reference that cannot be resolved.
 ///
 ///     >>> bundled = bundle({"$ref": "https://example.com/thing.json"}, registry=my_registry)
 ///
@@ -2287,7 +2310,7 @@ fn bundle(
 /// :param draft: Optional draft version (e.g. ``jsonschema_rs.Draft202012``).
 /// :param base_uri: Optional base URI for the root schema.
 /// :raises ReferencingError: if a referenced document cannot be retrieved.
-/// :raises ValueError: for any other `$ref` that cannot be resolved.
+/// :raises ValueError: for any other `$ref` that cannot be resolved, or if the output is too large or nested too deep.
 ///
 ///     >>> result = dereference({"$defs": {"t": {"type": "string"}}, "properties": {"x": {"$ref": "#/$defs/t"}}})
 ///
@@ -2330,37 +2353,53 @@ fn parse_schema_str(schema: &Bound<'_, PyAny>) -> PyResult<serde_json::Value> {
     }
 }
 
-fn detect_draft(schema: &Bound<'_, PyAny>) -> PyResult<Draft> {
+fn meta_schema_uri(schema: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     if let Ok(dict) = schema.cast::<PyDict>() {
-        if let Ok(Some(val)) = dict.get_item("$schema") {
-            if let Ok(s) = val.extract::<&str>() {
-                return Ok(Draft::from_schema_uri(s));
-            }
-        }
-        return Ok(Draft::default());
+        return Ok(dict
+            .get_item("$schema")
+            .ok()
+            .flatten()
+            .and_then(|uri| uri.extract().ok()));
     }
-    let value = parse_schema_str(schema)?;
-    if let serde_json::Value::Object(map) = &value {
-        if let Some(serde_json::Value::String(s)) = map.get("$schema") {
-            return Ok(Draft::from_schema_uri(s));
-        }
-    }
-    Ok(Draft::default())
+    Ok(parse_schema_str(schema)?
+        .get("$schema")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned))
 }
 
-/// validator_cls_for(schema)
+/// validator_cls_for(schema, registry=None)
 ///
 /// Detect the JSON Schema draft for a schema and return the corresponding validator class.
-/// Draft is detected automatically from the `$schema` field. Defaults to Draft202012Validator.
+/// Draft is detected automatically from the `$schema` field. Without it, the class is Draft202012Validator.
+/// Schemas with unknown `$schema` values raise `jsonschema_rs.ReferencingError`.
 ///
 ///     >>> cls = validator_cls_for({"type": "string"})
 ///     >>> validator = cls({"type": "string"})
 ///     >>> cls = validator_cls_for({"$schema": "http://json-schema.org/draft-07/schema#", "type": "string"})
 ///     >>> validator = cls({"$schema": "http://json-schema.org/draft-07/schema#", "type": "string"})
 ///
+/// For custom meta-schemas, provide a registry:
+///
+///     >>> custom_meta = {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object"}
+///     >>> registry = Registry([("http://example.com/meta", custom_meta)])
+///     >>> cls = validator_cls_for({"$schema": "http://example.com/meta"}, registry=registry)
+///
 #[pyfunction]
-fn validator_cls_for(py: Python<'_>, schema: &Bound<'_, PyAny>) -> PyResult<Py<PyType>> {
-    let cls: Bound<'_, PyType> = match detect_draft(schema)? {
+#[pyo3(signature = (schema, registry=None))]
+fn validator_cls_for(
+    py: Python<'_>,
+    schema: &Bound<'_, PyAny>,
+    registry: Option<&registry::Registry>,
+) -> PyResult<Py<PyType>> {
+    let draft = match meta_schema_uri(schema)? {
+        Some(uri) => jsonschema::meta::draft_for_meta_schema(
+            &uri,
+            registry.map(|registry| registry.inner.as_ref()),
+        )
+        .or_else(|error| Err(referencing_error_pyerr(py, error.to_string())?))?,
+        None => Draft::default(),
+    };
+    let cls: Bound<'_, PyType> = match draft {
         Draft::Draft4 => py.get_type::<Draft4Validator>(),
         Draft::Draft6 => py.get_type::<Draft6Validator>(),
         Draft::Draft7 => py.get_type::<Draft7Validator>(),
@@ -2540,7 +2579,6 @@ impl Validator {
     ///     False
     fn evaluate(&self, instance: &Bound<'_, PyAny>) -> PyResult<PyEvaluation> {
         surface_pending_errors(instance, self.holding, || {
-            let _scope = KeywordCauseScope::enter();
             let evaluation = panic::catch_unwind(AssertUnwindSafe(|| {
                 self.validator.evaluate(instance.as_borrowed())
             }))
@@ -2560,275 +2598,70 @@ impl Validator {
     }
 }
 
-/// Draft4Validator(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)
-///
-/// A JSON Schema Draft 4 validator.
-///
-///     >>> validator = Draft4Validator({"minimum": 5})
-///     >>> validator.is_valid(3)
-///     False
-///
-#[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
-struct Draft4Validator;
+/// A validator class for one draft, called `$title` in its docstring.
+macro_rules! draft_validator {
+    ($class:ident, $draft:expr, $title:literal) => {
+        #[doc = concat!(stringify!($class), "(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)")]
+        ///
+        #[doc = concat!("A JSON Schema ", $title, " validator.")]
+        ///
+        #[doc = concat!("    >>> validator = ", stringify!($class), "({\"minimum\": 5})")]
+        ///     >>> validator.is_valid(3)
+        ///     False
+        ///
+        #[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
+        struct $class;
 
-#[pymethods]
-impl Draft4Validator {
-    #[new]
-    #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
-    fn new(
-        py: Python<'_>,
-        schema: &Bound<'_, PyAny>,
-        formats: Option<&Bound<'_, PyDict>>,
-        validate_formats: Option<bool>,
-        ignore_unknown_formats: Option<bool>,
-        retriever: Option<&Bound<'_, PyAny>>,
-        registry: Option<&registry::Registry>,
-        mask: Option<String>,
-        base_uri: Option<String>,
-        pattern_options: Option<&Bound<'_, PyAny>>,
-        email_options: Option<&Bound<'_, PyAny>>,
-        http_options: Option<&Bound<'_, PyAny>>,
-        keywords: Option<&Bound<'_, PyDict>>,
-        vocabularies: Option<Vec<String>>,
-        offline: Option<bool>,
-    ) -> PyResult<PyClassInitializer<Self>> {
-        Ok(PyClassInitializer::from(validator_for_impl(
-            py,
-            schema,
-            Some(DRAFT4),
-            formats,
-            validate_formats,
-            ignore_unknown_formats,
-            retriever,
-            registry,
-            mask,
-            base_uri,
-            pattern_options,
-            email_options,
-            http_options,
-            keywords,
-            vocabularies,
-            offline,
-        )?)
-        .add_subclass(Draft4Validator {}))
-    }
+        #[pymethods]
+        impl $class {
+            #[new]
+            #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
+            fn new(
+                py: Python<'_>,
+                schema: &Bound<'_, PyAny>,
+                formats: Option<&Bound<'_, PyDict>>,
+                validate_formats: Option<bool>,
+                ignore_unknown_formats: Option<bool>,
+                retriever: Option<&Bound<'_, PyAny>>,
+                registry: Option<&registry::Registry>,
+                mask: Option<String>,
+                base_uri: Option<String>,
+                pattern_options: Option<&Bound<'_, PyAny>>,
+                email_options: Option<&Bound<'_, PyAny>>,
+                http_options: Option<&Bound<'_, PyAny>>,
+                keywords: Option<&Bound<'_, PyDict>>,
+                vocabularies: Option<Vec<String>>,
+                offline: Option<bool>,
+            ) -> PyResult<PyClassInitializer<Self>> {
+                Ok(PyClassInitializer::from(validator_for_impl(
+                    py,
+                    schema,
+                    Some($draft),
+                    formats,
+                    validate_formats,
+                    ignore_unknown_formats,
+                    retriever,
+                    registry,
+                    mask,
+                    base_uri,
+                    pattern_options,
+                    email_options,
+                    http_options,
+                    keywords,
+                    vocabularies,
+                    offline,
+                )?)
+                .add_subclass($class {}))
+            }
+        }
+    };
 }
 
-/// Draft6Validator(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)
-///
-/// A JSON Schema Draft 6 validator.
-///
-///     >>> validator = Draft6Validator({"minimum": 5})
-///     >>> validator.is_valid(3)
-///     False
-///
-#[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
-struct Draft6Validator;
-
-#[pymethods]
-impl Draft6Validator {
-    #[new]
-    #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
-    fn new(
-        py: Python<'_>,
-        schema: &Bound<'_, PyAny>,
-        formats: Option<&Bound<'_, PyDict>>,
-        validate_formats: Option<bool>,
-        ignore_unknown_formats: Option<bool>,
-        retriever: Option<&Bound<'_, PyAny>>,
-        registry: Option<&registry::Registry>,
-        mask: Option<String>,
-        base_uri: Option<String>,
-        pattern_options: Option<&Bound<'_, PyAny>>,
-        email_options: Option<&Bound<'_, PyAny>>,
-        http_options: Option<&Bound<'_, PyAny>>,
-        keywords: Option<&Bound<'_, PyDict>>,
-        vocabularies: Option<Vec<String>>,
-        offline: Option<bool>,
-    ) -> PyResult<PyClassInitializer<Self>> {
-        Ok(PyClassInitializer::from(validator_for_impl(
-            py,
-            schema,
-            Some(DRAFT6),
-            formats,
-            validate_formats,
-            ignore_unknown_formats,
-            retriever,
-            registry,
-            mask,
-            base_uri,
-            pattern_options,
-            email_options,
-            http_options,
-            keywords,
-            vocabularies,
-            offline,
-        )?)
-        .add_subclass(Draft6Validator {}))
-    }
-}
-
-/// Draft7Validator(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)
-///
-/// A JSON Schema Draft 7 validator.
-///
-///     >>> validator = Draft7Validator({"minimum": 5})
-///     >>> validator.is_valid(3)
-///     False
-///
-#[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
-struct Draft7Validator;
-
-#[pymethods]
-impl Draft7Validator {
-    #[new]
-    #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
-    fn new(
-        py: Python<'_>,
-        schema: &Bound<'_, PyAny>,
-        formats: Option<&Bound<'_, PyDict>>,
-        validate_formats: Option<bool>,
-        ignore_unknown_formats: Option<bool>,
-        retriever: Option<&Bound<'_, PyAny>>,
-        registry: Option<&registry::Registry>,
-        mask: Option<String>,
-        base_uri: Option<String>,
-        pattern_options: Option<&Bound<'_, PyAny>>,
-        email_options: Option<&Bound<'_, PyAny>>,
-        http_options: Option<&Bound<'_, PyAny>>,
-        keywords: Option<&Bound<'_, PyDict>>,
-        vocabularies: Option<Vec<String>>,
-        offline: Option<bool>,
-    ) -> PyResult<PyClassInitializer<Self>> {
-        Ok(PyClassInitializer::from(validator_for_impl(
-            py,
-            schema,
-            Some(DRAFT7),
-            formats,
-            validate_formats,
-            ignore_unknown_formats,
-            retriever,
-            registry,
-            mask,
-            base_uri,
-            pattern_options,
-            email_options,
-            http_options,
-            keywords,
-            vocabularies,
-            offline,
-        )?)
-        .add_subclass(Draft7Validator {}))
-    }
-}
-
-/// Draft201909Validator(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)
-///
-/// A JSON Schema Draft 2019-09 validator.
-///
-///     >>> validator = Draft201909Validator({"minimum": 5})
-///     >>> validator.is_valid(3)
-///     False
-///
-#[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
-struct Draft201909Validator;
-
-#[pymethods]
-impl Draft201909Validator {
-    #[new]
-    #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
-    fn new(
-        py: Python<'_>,
-        schema: &Bound<'_, PyAny>,
-        formats: Option<&Bound<'_, PyDict>>,
-        validate_formats: Option<bool>,
-        ignore_unknown_formats: Option<bool>,
-        retriever: Option<&Bound<'_, PyAny>>,
-        registry: Option<&registry::Registry>,
-        mask: Option<String>,
-        base_uri: Option<String>,
-        pattern_options: Option<&Bound<'_, PyAny>>,
-        email_options: Option<&Bound<'_, PyAny>>,
-        http_options: Option<&Bound<'_, PyAny>>,
-        keywords: Option<&Bound<'_, PyDict>>,
-        vocabularies: Option<Vec<String>>,
-        offline: Option<bool>,
-    ) -> PyResult<PyClassInitializer<Self>> {
-        Ok(PyClassInitializer::from(validator_for_impl(
-            py,
-            schema,
-            Some(DRAFT201909),
-            formats,
-            validate_formats,
-            ignore_unknown_formats,
-            retriever,
-            registry,
-            mask,
-            base_uri,
-            pattern_options,
-            email_options,
-            http_options,
-            keywords,
-            vocabularies,
-            offline,
-        )?)
-        .add_subclass(Draft201909Validator {}))
-    }
-}
-
-/// Draft202012Validator(schema, formats=None, validate_formats=None, ignore_unknown_formats=True, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None)
-///
-/// A JSON Schema Draft 2020-12 validator.
-///
-///     >>> validator = Draft202012Validator({"minimum": 5})
-///     >>> validator.is_valid(3)
-///     False
-///
-#[pyclass(module = "jsonschema_rs", extends=Validator, subclass)]
-struct Draft202012Validator;
-
-#[pymethods]
-impl Draft202012Validator {
-    #[new]
-    #[pyo3(signature = (schema, formats=None, validate_formats=None, ignore_unknown_formats=true, retriever=None, registry=None, mask=None, base_uri=None, pattern_options=None, email_options=None, http_options=None, keywords=None, vocabularies=None, offline=None))]
-    fn new(
-        py: Python<'_>,
-        schema: &Bound<'_, PyAny>,
-        formats: Option<&Bound<'_, PyDict>>,
-        validate_formats: Option<bool>,
-        ignore_unknown_formats: Option<bool>,
-        retriever: Option<&Bound<'_, PyAny>>,
-        registry: Option<&registry::Registry>,
-        mask: Option<String>,
-        base_uri: Option<String>,
-        pattern_options: Option<&Bound<'_, PyAny>>,
-        email_options: Option<&Bound<'_, PyAny>>,
-        http_options: Option<&Bound<'_, PyAny>>,
-        keywords: Option<&Bound<'_, PyDict>>,
-        vocabularies: Option<Vec<String>>,
-        offline: Option<bool>,
-    ) -> PyResult<PyClassInitializer<Self>> {
-        Ok(PyClassInitializer::from(validator_for_impl(
-            py,
-            schema,
-            Some(DRAFT202012),
-            formats,
-            validate_formats,
-            ignore_unknown_formats,
-            retriever,
-            registry,
-            mask,
-            base_uri,
-            pattern_options,
-            email_options,
-            http_options,
-            keywords,
-            vocabularies,
-            offline,
-        )?)
-        .add_subclass(Draft202012Validator {}))
-    }
-}
+draft_validator!(Draft4Validator, DRAFT4, "Draft 4");
+draft_validator!(Draft6Validator, DRAFT6, "Draft 6");
+draft_validator!(Draft7Validator, DRAFT7, "Draft 7");
+draft_validator!(Draft201909Validator, DRAFT201909, "Draft 2019-09");
+draft_validator!(Draft202012Validator, DRAFT202012, "Draft 2020-12");
 
 #[allow(dead_code)]
 mod build {
@@ -2874,6 +2707,41 @@ mod meta {
         None
     }
 
+    // Other Python threads keep running while a meta-schema outside the bundled ones is fetched.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn custom_is_valid(
+        schema: &Bound<'_, PyAny>,
+    ) -> Result<bool, jsonschema::ValidationError<'static>> {
+        jsonschema::meta::is_valid_for_with_retriever::<Pyo3>(
+            schema.as_borrowed(),
+            crate::DetachedRetriever(None),
+        )
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn custom_is_valid(
+        schema: &Bound<'_, PyAny>,
+    ) -> Result<bool, jsonschema::ValidationError<'static>> {
+        jsonschema::meta::is_valid_for::<Pyo3>(schema.as_borrowed())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn custom_validate<'i>(
+        schema: &'i Bound<'i, PyAny>,
+    ) -> Result<(), jsonschema::ValidationError<'i>> {
+        jsonschema::meta::validate_for_with_retriever::<Pyo3>(
+            schema.as_borrowed(),
+            crate::DetachedRetriever(None),
+        )
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn custom_validate<'i>(
+        schema: &'i Bound<'i, PyAny>,
+    ) -> Result<(), jsonschema::ValidationError<'i>> {
+        jsonschema::meta::validate_for::<Pyo3>(schema.as_borrowed())
+    }
+
     /// is_valid(schema, registry=None)
     ///
     /// Validate a JSON Schema document against its meta-schema. Draft version is detected automatically.
@@ -2904,7 +2772,7 @@ mod meta {
                 if let Some(result) = compiled_is_valid(schema) {
                     return result;
                 }
-                match jsonschema::meta::is_valid_for::<Pyo3>(schema.as_borrowed()) {
+                match custom_is_valid(schema) {
                     Ok(valid) => Ok(valid),
                     Err(error) => {
                         raise_if_unresolvable(py, &error)?;
@@ -2973,7 +2841,7 @@ mod meta {
                         Err(error) => Err(crate::into_py_err(py, error, None, None)?),
                     };
                 }
-                match jsonschema::meta::validate_for::<Pyo3>(schema.as_borrowed()) {
+                match custom_validate(schema) {
                     Ok(()) => Ok(()),
                     Err(error) => {
                         raise_if_unresolvable(py, &error)?;

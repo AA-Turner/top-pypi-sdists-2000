@@ -1554,11 +1554,12 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
     LegacyRow(
         "legacy-forward-by-name",
         (
-            "the quoted forward references of render preparation and the update actions of a module find a model's "
-            "position by its short name, so the update actions also count a same-named model of another module"
+            "the quoted schema validator rule types and the update actions of a module find a model's position by its "
+            "short name, so the update actions also count a same-named model of another module"
         ),
         witness=(
-            "--input tests/data/malformed/dangling_local_ref.json --input-file-type jsonschema --formatters builtin"
+            "--input tests/data/openapi/circular_imports_type_statement_cycle.yaml --input-file-type openapi "
+            "--output-model-type pydantic_v2.BaseModel --formatters builtin"
         ),
     ),
     LegacyRow(
@@ -2163,6 +2164,21 @@ LEGACY_ROWS: Final[tuple[LegacyRow, ...]] = (
             "where the other walkers read no subschema there"
         ),
         witness="--input tests/data/avro/root_string.avsc --target-python-version 3.14 --formatters builtin",
+    ),
+    LegacyRow(
+        "legacy-refuse-url-above-input",
+        (
+            "the check for a `$ref` cycle (`parser/_schema_refs.py:has_ref_cycle`) and the read of a reference of a "
+            "link or a security scheme (`_target_binding.py:TargetApiOpenAPIParser.referenced_document`) do not read "
+            "a URL as the file above the folder of the input that it names (`reference.py:_refuse_urls_above`), where "
+            "the other readers read that file: unless another reader resolved the reference before, the check asks for "
+            "the URL, so a `$ref` with siblings to a schema that holds such a reference keeps them unmerged where the "
+            "URL does not answer, and the link or the security scheme names no document"
+        ),
+        witness=(
+            "--input tests/data/jsonschema/held_uri_references_above/accounts/account.json --input-file-type "
+            "jsonschema --no-allow-remote-refs --formatters builtin"
+        ),
     ),
     LegacyRow(
         "legacy-read-document-every-key",

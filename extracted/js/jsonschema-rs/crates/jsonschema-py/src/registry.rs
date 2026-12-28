@@ -98,9 +98,10 @@ impl Registry {
     }
 
     fn resolver(&self, base_uri: &str) -> PyResult<Resolver> {
+        let resolver = self.inner.resolver(parse_uri(base_uri)?);
         Ok(Resolver {
             registry: Arc::clone(&self.inner),
-            base_uri: parse_uri(base_uri)?,
+            base_uri: resolver.base_uri().as_ref().clone(),
             dynamic_scope: Vec::new(),
         })
     }
@@ -156,7 +157,7 @@ impl Resolver {
                 .skip(1)
                 .chain(std::iter::once(&self.base_uri))
             {
-                let next_resolved = match resolver.lookup(next_uri.as_str()) {
+                let next_resolved = match resolver.enter_resource(&Arc::new(next_uri.clone())) {
                     Ok(next_resolved) => next_resolved,
                     Err(error) => return Err(referencing_error_pyerr(py, error.to_string())?),
                 };

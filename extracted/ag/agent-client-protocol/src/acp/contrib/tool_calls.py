@@ -98,8 +98,10 @@ class _TrackedToolCall:
             name=self.name,
             kind=self.kind,
             status=self.status,
-            content=tuple(item.model_copy(deep=True) for item in self.content) if self.content else None,
-            locations=tuple(loc.model_copy(deep=True) for loc in self.locations) if self.locations else None,
+            content=tuple(item.model_copy(deep=True) for item in self.content) if self.content is not None else None,
+            locations=tuple(loc.model_copy(deep=True) for loc in self.locations)
+            if self.locations is not None
+            else None,
             raw_input=self.raw_input,
             raw_output=self.raw_output,
         )
@@ -150,8 +152,9 @@ class _TrackedToolCall:
             self.title = cast(str | None, title)
             kwargs["title"] = self.title
         if name is not UNSET:
-            self.name = cast(str | None, name)
-            kwargs["name"] = self.name
+            if name is not None:
+                self.name = cast(str, name)
+            kwargs["name"] = name
         if kind is not UNSET:
             self.kind = cast(ToolKind | None, kind)
             kwargs["kind"] = self.kind

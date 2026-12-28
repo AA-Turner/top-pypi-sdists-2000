@@ -13,7 +13,7 @@ use std::sync::Arc;
 use fluent_uri::Uri;
 use serde_json::Value;
 
-use crate::{Draft, Error, Resolved, Resolver, ResourceRef};
+use crate::{spec::ids::split_legacy, Draft, Error, Resolved, Resolver, ResourceRef};
 
 /// An anchor within a resource.
 #[derive(Debug, Clone, Copy)]
@@ -62,14 +62,14 @@ pub(crate) fn resolve_dynamic<'r>(
             Err(err) => return Err(err),
         }
     }
-    // The anchor's own document is the base for references inside it
+    // The base of the resource an anchor is found in includes the `$id` beside that anchor
     let landed = match found_in {
         Some(uri) => caller.base_of(uri)?,
         None => Arc::clone(document),
     };
     Ok(Resolved::new(
         last.contents(),
-        caller.dynamic_ref_lands_in(landed).in_subresource(last)?,
+        caller.dynamic_ref_lands_in(landed),
         last.draft(),
     ))
 }
@@ -141,32 +141,28 @@ pub(crate) fn anchor_2019(draft: Draft, contents: &Value) -> AnchorIter<'_> {
 }
 
 pub(crate) fn legacy_anchor_in_dollar_id(draft: Draft, contents: &Value) -> AnchorIter<'_> {
-    match contents
-        .as_object()
-        .and_then(|schema| schema.get("$id"))
-        .and_then(Value::as_str)
-        .and_then(|id| id.strip_prefix('#'))
-    {
-        Some(id) => AnchorIter::One(Anchor::Default {
-            name: id,
-            resource: ResourceRef::new(contents, draft),
-        }),
-        None => AnchorIter::Empty,
-    }
+    legacy_anchor(draft, contents, "$id")
 }
 
 pub(crate) fn legacy_anchor_in_id(draft: Draft, contents: &Value) -> AnchorIter<'_> {
-    match contents
-        .as_object()
-        .and_then(|schema| schema.get("id"))
-        .and_then(Value::as_str)
-        .and_then(|id| id.strip_prefix('#'))
-    {
-        Some(id) => AnchorIter::One(Anchor::Default {
-            name: id,
+    legacy_anchor(draft, contents, "id")
+}
+
+fn legacy_anchor<'a>(draft: Draft, contents: &'a Value, keyword: &str) -> AnchorIter<'a> {
+    let Some(schema) = contents.as_object() else {
+        return AnchorIter::Empty;
+    };
+    let Some(id) = schema.get(keyword).and_then(Value::as_str) else {
+        return AnchorIter::Empty;
+    };
+    match split_legacy(id) {
+        // A `$ref` overrides the URI the anchor would belong to
+        (Some(_), Some(_)) if schema.contains_key("$ref") => AnchorIter::Empty,
+        (_, Some(name)) => AnchorIter::One(Anchor::Default {
+            name,
             resource: ResourceRef::new(contents, draft),
         }),
-        None => AnchorIter::Empty,
+        (_, None) => AnchorIter::Empty,
     }
 }
 
@@ -213,6 +209,34 @@ mod tests {
                 .expect("Lookup failed")
                 .contents(),
             &name
+        );
+    }
+
+    #[test_case("https://example.com/tree/", "#node"; "in the scope")]
+    #[test_case("https://example.com/root.json", "tree/#node"; "outside the scope")]
+    fn dynamic_ref_to_a_schema_with_a_directory_id(from: &str, reference: &str) {
+        let root = json!({
+            "$defs": {"tree": {
+                "$id": "tree/",
+                "$dynamicAnchor": "node",
+                "$defs": {"again": {"$id": "tree/"}}
+            }}
+        });
+        let registry = Registry::new()
+            .add("https://example.com/root.json", &root)
+            .expect("Invalid resources")
+            .prepare()
+            .expect("Invalid resources");
+        let resolver = registry.resolver(crate::uri::from_str(from).expect("Invalid base URI"));
+
+        let node = resolver
+            .lookup_dynamic_ref(reference)
+            .expect("Lookup failed");
+
+        assert_eq!(node.contents(), &root["$defs"]["tree"]);
+        assert_eq!(
+            node.resolver().base_uri().as_str(),
+            "https://example.com/tree/"
         );
     }
 
@@ -353,6 +377,12 @@ mod tests {
         "caller declares a name the scope lacks"
     )]
     #[test_case(
+        &json!({"$dynamicAnchor": "b", "type": "string", "$defs": {"c": {"$dynamicAnchor": "c"}}}),
+        &["https://example.com/caller", "https://example.com/root"],
+        &json!({"$dynamicAnchor": "b", "type": "string", "$defs": {"c": {"$dynamicAnchor": "c"}}});
+        "caller declares two names the scope lacks"
+    )]
+    #[test_case(
         &json!({"type": "string"}),
         &["https://example.com/root"],
         &json!({"$dynamicAnchor": "b", "type": "integer"});
@@ -405,6 +435,54 @@ mod tests {
             .lookup_dynamic_ref("#b")
             .expect("Lookup failed");
         assert_eq!(bound_to.contents(), bound);
+    }
+
+    // Each scope is the one after entering the resources in order: all of them but the last.
+    #[test_case(&["root", "leaf"], &["root"], true; "added resource without dynamic anchors")]
+    #[test_case(&["tree", "leaf"], &["tree"], false; "added resource with a dynamic anchor")]
+    #[test_case(&["tree", "root", "tree", "leaf"], &["tree", "root"], true; "resource added again")]
+    #[test_case(&["root", "leaf"], &["tree", "leaf"], false; "scope that is not an extension")]
+    #[test_case(&["root", "list", "leaf"], &["root", "leaf"], false; "added resource with a recursive anchor")]
+    #[test_case(&["list", "root", "set", "leaf"], &["list", "root", "leaf"], true; "added resource below one with a recursive anchor")]
+    #[test_case(&["root", "list", "leaf", "list"], &["root", "list"], true; "resource with a recursive anchor entered again")]
+    fn scopes_binding_dynamic_anchors_alike(entered: &[&str], outer: &[&str], expected: bool) {
+        let registry = Registry::new()
+            .extend([
+                ("https://example.com/root", json!({"type": "object"})),
+                (
+                    "https://example.com/tree",
+                    json!({"$dynamicAnchor": "node"}),
+                ),
+                ("https://example.com/leaf", json!({"type": "string"})),
+                (
+                    "https://example.com/list",
+                    json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveAnchor": true}),
+                ),
+                (
+                    "https://example.com/set",
+                    json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$recursiveAnchor": true}),
+                ),
+            ])
+            .expect("Invalid resources")
+            .prepare()
+            .expect("Invalid resources");
+        let enter = |names: &[&str]| {
+            let base = crate::uri::from_str("https://example.com/").expect("Invalid base URI");
+            let first = crate::uri::resolve_against(&base.borrow(), names[0]).expect("Invalid URI");
+            names[1..]
+                .iter()
+                .fold(registry.resolver(first), |resolver, name| {
+                    resolver
+                        .lookup(name)
+                        .expect("Lookup failed")
+                        .resolver()
+                        .clone()
+                })
+        };
+        assert_eq!(
+            enter(entered).binds_dynamic_anchors_like(&enter(outer).dynamic_scope()),
+            expected
+        );
     }
 
     #[test]
@@ -487,6 +565,26 @@ mod tests {
             .resolver(crate::uri::from_str("http://example.com").expect("Invalid base URI"));
 
         let result = resolver.lookup("#invalid/anchor");
+        assert_eq!(
+            result.expect_err("Should fail").to_string(),
+            "Anchor 'invalid/anchor' is invalid"
+        );
+    }
+
+    #[test]
+    fn test_dynamic_ref_to_an_anchor_with_slash() {
+        let registry = Registry::new()
+            .add(
+                "https://example.com/root",
+                json!({"$defs": {"item": {"$id": "item", "$dynamicAnchor": "invalid/anchor"}}}),
+            )
+            .expect("Invalid resources")
+            .prepare()
+            .expect("Invalid resources");
+        let resolver = registry
+            .resolver(crate::uri::from_str("https://example.com/root").expect("Invalid base URI"));
+
+        let result = resolver.lookup_dynamic_ref("item#invalid/anchor");
         assert_eq!(
             result.expect_err("Should fail").to_string(),
             "Anchor 'invalid/anchor' is invalid"
@@ -638,5 +736,29 @@ mod tests {
             .lookup_recursive_ref()
             .expect("Lookup failed");
         assert_eq!(resolved.contents(), outer.contents());
+    }
+
+    #[test_case("http://example.com/outer#/$defs/start"; "pointer")]
+    #[test_case("http://example.com/outer#start"; "anchor")]
+    fn test_lookup_recursive_ref_from_uri_with_fragment(base_uri: &str) {
+        let start = json!({"$anchor": "start", "$recursiveAnchor": true});
+        let outer = Draft::Draft201909.create_resource(json!({"$defs": {"start": start}}));
+        let inner = Draft::Draft201909.create_resource(json!({"$recursiveAnchor": true}));
+
+        let registry = Registry::new()
+            .extend([
+                ("http://example.com/outer", &outer),
+                ("http://example.com/inner", &inner),
+            ])
+            .expect("Invalid resources")
+            .prepare()
+            .expect("Invalid resources");
+        let resolver = registry.resolver(crate::uri::from_str(base_uri).expect("Invalid base URI"));
+        let first = resolver.lookup("inner").expect("Lookup failed");
+        let resolved = first
+            .resolver()
+            .lookup_recursive_ref()
+            .expect("Lookup failed");
+        assert_eq!(resolved.contents(), &start);
     }
 }

@@ -11,7 +11,10 @@ use jsonschema::canonical::{
     UnknownSatisfiabilityReason, UnsatisfiableReason,
 };
 
-use pyo3::prelude::*;
+use pyo3::{
+    prelude::*,
+    types::{PyDict, PyFrozenSet, PyTuple},
+};
 
 /// A Python enum mirroring a core one: the same variants, converting both ways, exposing the
 /// core's `snake_case` label as `.value`.
@@ -108,6 +111,34 @@ macro_rules! decided_enum {
             fn __str__(&self) -> &'static str {
                 self.value()
             }
+        }
+    };
+}
+
+/// A frozen Python class whose attributes are its fields, listed in `__match_args__` in the order
+/// they are declared. Methods may follow the fields.
+macro_rules! view_class {
+    (
+        $(#[$attr:meta])*
+        struct $name:ident {
+            $($field:ident: $ty:ty),+ $(,)?
+        }
+        $($method:tt)*
+    ) => {
+        $(#[$attr])*
+        #[pyclass(frozen, get_all, module = "jsonschema_rs.canonical")]
+        pub(crate) struct $name {
+            $($field: $ty),+
+        }
+
+        #[pymethods]
+        impl $name {
+            #[classattr]
+            fn __match_args__(py: Python<'_>) -> PyResult<Bound<'_, PyTuple>> {
+                PyTuple::new(py, [$(stringify!($field)),+])
+            }
+
+            $($method)*
         }
     };
 }
@@ -328,6 +359,19 @@ impl PyCanonicalSchema {
                     content_media_types: view.content_media_types,
                     content_encodings: view.content_encodings,
                     excluded: view.excluded,
+                    encoded_contents: view
+                        .encoded_contents
+                        .into_iter()
+                        .map(|content| {
+                            Py::new(
+                                py,
+                                EncodedContentView {
+                                    encoding: content.encoding,
+                                    media_type: content.media_type,
+                                },
+                            )
+                        })
+                        .collect::<PyResult<_>>()?,
                 },
             )?
             .into_any(),
@@ -611,22 +655,12 @@ impl PyCanonicalSchema {
     }
 }
 
-/// A schema the canonical form does not support structurally, kept verbatim.
-#[pyclass(frozen, name = "RawView", module = "jsonschema_rs.canonical")]
-pub(crate) struct RawView {
-    #[pyo3(get)]
-    schema: Py<PyAny>,
-    #[pyo3(get)]
-    reason: PyRawReason,
-    #[pyo3(get)]
-    pointer: Option<String>,
-}
-
-#[pymethods]
-impl RawView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str, &'static str) {
-        ("schema", "reason", "pointer")
+view_class! {
+    /// A schema the canonical form does not support structurally, kept verbatim.
+    struct RawView {
+        schema: Py<PyAny>,
+        reason: PyRawReason,
+        pointer: Option<String>,
     }
 }
 
@@ -638,424 +672,178 @@ pub(crate) struct TrueView;
 #[pyclass(frozen, name = "FalseView", module = "jsonschema_rs.canonical")]
 pub(crate) struct FalseView;
 
-/// Accepts a value when its JSON type is in ``types``.
-#[pyclass(frozen, name = "MultiTypeView", module = "jsonschema_rs.canonical")]
-pub(crate) struct MultiTypeView {
-    #[pyo3(get)]
-    types: Vec<String>,
-}
-
-#[pymethods]
-impl MultiTypeView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("types",)
+view_class! {
+    /// Accepts a value when its JSON type is in ``types``.
+    struct MultiTypeView {
+        types: Vec<String>,
     }
 }
 
-/// Accepts a value when its JSON type is ``type_name`` and ``body`` accepts it.
-#[pyclass(frozen, name = "TypedGroupView", module = "jsonschema_rs.canonical")]
-pub(crate) struct TypedGroupView {
-    #[pyo3(get)]
-    type_name: String,
-    #[pyo3(get)]
-    body: Py<PyAny>,
-}
-
-#[pymethods]
-impl TypedGroupView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str) {
-        ("type_name", "body")
+view_class! {
+    /// Accepts a value when its JSON type is ``type_name`` and ``body`` accepts it.
+    struct TypedGroupView {
+        type_name: String,
+        body: Py<PyAny>,
     }
 }
 
-/// A string within ``min_length``/``max_length``, matching every listed constraint and none of the
-/// excluded ones.
-#[pyclass(frozen, name = "StringView", module = "jsonschema_rs.canonical")]
-pub(crate) struct StringView {
-    #[pyo3(get)]
-    min_length: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    max_length: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    patterns: Vec<String>,
-    #[pyo3(get)]
-    excluded_patterns: Vec<String>,
-    #[pyo3(get)]
-    formats: Vec<String>,
-    #[pyo3(get)]
-    excluded_formats: Vec<String>,
-    #[pyo3(get)]
-    content_media_types: Vec<String>,
-    #[pyo3(get)]
-    content_encodings: Vec<String>,
-    #[pyo3(get)]
-    excluded: Vec<String>,
-}
-
-#[pymethods]
-impl StringView {
-    #[classattr]
-    fn __match_args__() -> (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-    ) {
-        (
-            "min_length",
-            "max_length",
-            "patterns",
-            "excluded_patterns",
-            "formats",
-            "excluded_formats",
-            "content_media_types",
-            "content_encodings",
-            "excluded",
-        )
+view_class! {
+    /// A string within ``min_length``/``max_length``, matching every listed constraint and none of the
+    /// excluded ones.
+    struct StringView {
+        min_length: Option<Py<PyAny>>,
+        max_length: Option<Py<PyAny>>,
+        patterns: Vec<String>,
+        excluded_patterns: Vec<String>,
+        formats: Vec<String>,
+        excluded_formats: Vec<String>,
+        content_media_types: Vec<String>,
+        content_encodings: Vec<String>,
+        excluded: Vec<String>,
+        encoded_contents: Vec<Py<EncodedContentView>>,
     }
 }
 
-/// An array value's constraints.
-// The fields are named after the keywords they came from, whose names share the suffix.
-#[allow(clippy::struct_field_names)]
-#[pyclass(frozen, name = "ArrayView", module = "jsonschema_rs.canonical")]
-pub(crate) struct ArrayView {
-    #[pyo3(get)]
-    min_items: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    max_items: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    distinctness: PyDistinctness,
-    #[pyo3(get)]
-    prefix_items: Vec<Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    items: Option<Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    contains: Vec<Py<ContainsView>>,
-}
-
-#[pymethods]
-impl ArrayView {
-    #[classattr]
-    fn __match_args__() -> (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-    ) {
-        (
-            "min_items",
-            "max_items",
-            "distinctness",
-            "prefix_items",
-            "items",
-            "contains",
-        )
+view_class! {
+    /// The string decodes from ``encoding`` to a string of ``media_type``.
+    struct EncodedContentView {
+        encoding: String,
+        media_type: String,
     }
 }
 
-/// One `contains` requirement of an array. An absent minimum means the default of one.
-#[pyclass(frozen, name = "ContainsView", module = "jsonschema_rs.canonical")]
-pub(crate) struct ContainsView {
-    #[pyo3(get)]
-    schema: Py<PyCanonicalSchema>,
-    #[pyo3(get)]
-    min_contains: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    max_contains: Option<Py<PyAny>>,
-}
-
-#[pymethods]
-impl ContainsView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str, &'static str) {
-        ("schema", "min_contains", "max_contains")
+view_class! {
+    /// An array value's constraints.
+    // The fields are named after the keywords they came from, whose names share the suffix.
+    #[allow(clippy::struct_field_names)]
+    struct ArrayView {
+        min_items: Option<Py<PyAny>>,
+        max_items: Option<Py<PyAny>>,
+        distinctness: PyDistinctness,
+        prefix_items: Vec<Py<PyCanonicalSchema>>,
+        items: Option<Py<PyCanonicalSchema>>,
+        contains: Vec<Py<ContainsView>>,
     }
 }
 
-/// An object value's constraints.
-#[pyclass(frozen, name = "ObjectView", module = "jsonschema_rs.canonical")]
-pub(crate) struct ObjectView {
-    #[pyo3(get)]
-    min_properties: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    max_properties: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    required: Vec<String>,
-    #[pyo3(get)]
-    property_names: Option<Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    properties: std::collections::BTreeMap<String, Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    pattern_properties: std::collections::BTreeMap<String, Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    additional_properties: Option<Py<PyCanonicalSchema>>,
-    #[pyo3(get)]
-    violations: Vec<Py<PyAny>>,
-}
-
-#[pymethods]
-impl ObjectView {
-    #[classattr]
-    fn __match_args__() -> (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-    ) {
-        (
-            "min_properties",
-            "max_properties",
-            "required",
-            "property_names",
-            "properties",
-            "pattern_properties",
-            "additional_properties",
-            "violations",
-        )
+view_class! {
+    /// One `contains` requirement of an array. An absent minimum means the default of one.
+    struct ContainsView {
+        schema: Py<PyCanonicalSchema>,
+        min_contains: Option<Py<PyAny>>,
+        max_contains: Option<Py<PyAny>>,
     }
 }
 
-/// The object has a key whose name ``schema`` rejects.
-#[pyclass(frozen, name = "NameFailsView", module = "jsonschema_rs.canonical")]
-pub(crate) struct NameFailsView {
-    #[pyo3(get)]
-    schema: Py<PyCanonicalSchema>,
-}
-
-#[pymethods]
-impl NameFailsView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("schema",)
+view_class! {
+    /// An object value's constraints.
+    struct ObjectView {
+        min_properties: Option<Py<PyAny>>,
+        max_properties: Option<Py<PyAny>>,
+        required: Vec<String>,
+        property_names: Option<Py<PyCanonicalSchema>>,
+        properties: std::collections::BTreeMap<String, Py<PyCanonicalSchema>>,
+        pattern_properties: std::collections::BTreeMap<String, Py<PyCanonicalSchema>>,
+        additional_properties: Option<Py<PyCanonicalSchema>>,
+        violations: Vec<Py<PyAny>>,
     }
 }
 
-/// The object has a key outside ``names``, matching no ``patterns``, whose value ``additional``
-/// rejects.
-#[pyclass(
-    frozen,
-    name = "UndeclaredValueFailsView",
-    module = "jsonschema_rs.canonical"
-)]
-pub(crate) struct UndeclaredValueFailsView {
-    #[pyo3(get)]
-    names: Vec<String>,
-    #[pyo3(get)]
-    patterns: Vec<String>,
-    #[pyo3(get)]
-    additional: Py<PyCanonicalSchema>,
-}
-
-#[pymethods]
-impl UndeclaredValueFailsView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str, &'static str) {
-        ("names", "patterns", "additional")
+view_class! {
+    /// The object has a key whose name ``schema`` rejects.
+    struct NameFailsView {
+        schema: Py<PyCanonicalSchema>,
     }
 }
 
-/// The object has a key matching ``pattern`` whose value ``schema`` rejects.
-#[pyclass(
-    frozen,
-    name = "PatternValueFailsView",
-    module = "jsonschema_rs.canonical"
-)]
-pub(crate) struct PatternValueFailsView {
-    #[pyo3(get)]
-    pattern: String,
-    #[pyo3(get)]
-    schema: Py<PyCanonicalSchema>,
-}
-
-#[pymethods]
-impl PatternValueFailsView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str) {
-        ("pattern", "schema")
+view_class! {
+    /// The object has a key outside ``names``, matching no ``patterns``, whose value ``additional``
+    /// rejects.
+    struct UndeclaredValueFailsView {
+        names: Vec<String>,
+        patterns: Vec<String>,
+        additional: Py<PyCanonicalSchema>,
     }
 }
 
-/// A number value within a real interval.
-#[pyclass(frozen, name = "NumberView", module = "jsonschema_rs.canonical")]
-pub(crate) struct NumberView {
-    #[pyo3(get)]
-    minimum: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    exclusive_minimum: bool,
-    #[pyo3(get)]
-    maximum: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    exclusive_maximum: bool,
-    #[pyo3(get)]
-    multiple_of: Vec<Py<PyAny>>,
-    #[pyo3(get)]
-    not_multiple_of: Vec<Py<PyAny>>,
-    #[pyo3(get)]
-    excludes_integers: bool,
-}
-
-#[pymethods]
-impl NumberView {
-    #[classattr]
-    fn __match_args__() -> (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-    ) {
-        (
-            "minimum",
-            "exclusive_minimum",
-            "maximum",
-            "exclusive_maximum",
-            "multiple_of",
-            "not_multiple_of",
-            "excludes_integers",
-        )
+view_class! {
+    /// The object has a key matching ``pattern`` whose value ``schema`` rejects.
+    struct PatternValueFailsView {
+        pattern: String,
+        schema: Py<PyCanonicalSchema>,
     }
 }
 
-/// An integer value within a range, a multiple of every ``multiple_of`` divisor and of no
-/// ``not_multiple_of`` divisor.
-#[pyclass(frozen, name = "IntegerView", module = "jsonschema_rs.canonical")]
-pub(crate) struct IntegerView {
-    #[pyo3(get)]
-    minimum: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    maximum: Option<Py<PyAny>>,
-    #[pyo3(get)]
-    multiple_of: Vec<Py<PyAny>>,
-    #[pyo3(get)]
-    not_multiple_of: Vec<Py<PyAny>>,
-}
-
-#[pymethods]
-impl IntegerView {
-    #[classattr]
-    fn __match_args__() -> (&'static str, &'static str, &'static str, &'static str) {
-        ("minimum", "maximum", "multiple_of", "not_multiple_of")
+view_class! {
+    /// A number value within a real interval.
+    struct NumberView {
+        minimum: Option<Py<PyAny>>,
+        exclusive_minimum: bool,
+        maximum: Option<Py<PyAny>>,
+        exclusive_maximum: bool,
+        multiple_of: Vec<Py<PyAny>>,
+        not_multiple_of: Vec<Py<PyAny>>,
+        excludes_integers: bool,
     }
 }
 
-/// Accepts a value when at least one branch accepts it.
-#[pyclass(frozen, name = "AnyOfView", module = "jsonschema_rs.canonical")]
-pub(crate) struct AnyOfView {
-    #[pyo3(get)]
-    branches: Vec<Py<PyAny>>,
-}
-
-#[pymethods]
-impl AnyOfView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("branches",)
+view_class! {
+    /// An integer value within a range, a multiple of every ``multiple_of`` divisor and of no
+    /// ``not_multiple_of`` divisor.
+    struct IntegerView {
+        minimum: Option<Py<PyAny>>,
+        maximum: Option<Py<PyAny>>,
+        multiple_of: Vec<Py<PyAny>>,
+        not_multiple_of: Vec<Py<PyAny>>,
     }
 }
 
-/// Accepts a value when exactly one branch accepts it.
-#[pyclass(frozen, name = "OneOfView", module = "jsonschema_rs.canonical")]
-pub(crate) struct OneOfView {
-    #[pyo3(get)]
-    branches: Vec<Py<PyAny>>,
-}
-
-#[pymethods]
-impl OneOfView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("branches",)
+view_class! {
+    /// Accepts a value when at least one branch accepts it.
+    struct AnyOfView {
+        branches: Vec<Py<PyAny>>,
     }
 }
 
-/// Accepts a value when every branch accepts it.
-#[pyclass(frozen, name = "AllOfView", module = "jsonschema_rs.canonical")]
-pub(crate) struct AllOfView {
-    #[pyo3(get)]
-    branches: Vec<Py<PyAny>>,
-}
-
-#[pymethods]
-impl AllOfView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("branches",)
+view_class! {
+    /// Accepts a value when exactly one branch accepts it.
+    struct OneOfView {
+        branches: Vec<Py<PyAny>>,
     }
 }
 
-/// Accepts the values ``schema`` rejects, keeping its references symbolic.
-#[pyclass(frozen, name = "NotView", module = "jsonschema_rs.canonical")]
-pub(crate) struct NotView {
-    #[pyo3(get)]
-    schema: Py<PyCanonicalSchema>,
-}
-
-#[pymethods]
-impl NotView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("schema",)
+view_class! {
+    /// Accepts a value when every branch accepts it.
+    struct AllOfView {
+        branches: Vec<Py<PyAny>>,
     }
 }
 
-/// A symbolic JSON Schema reference.
-#[pyclass(frozen, name = "ReferenceView", module = "jsonschema_rs.canonical")]
-pub(crate) struct ReferenceView {
-    #[pyo3(get)]
-    uri: String,
-}
-
-#[pymethods]
-impl ReferenceView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("uri",)
+view_class! {
+    /// Accepts the values ``schema`` rejects, keeping its references symbolic.
+    struct NotView {
+        schema: Py<PyCanonicalSchema>,
     }
 }
 
-/// Exactly one accepted value.
-#[pyclass(frozen, name = "ConstView", module = "jsonschema_rs.canonical")]
-pub(crate) struct ConstView {
-    #[pyo3(get)]
-    value: Py<PyAny>,
-}
-
-#[pymethods]
-impl ConstView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("value",)
+view_class! {
+    /// A symbolic JSON Schema reference.
+    struct ReferenceView {
+        uri: String,
     }
 }
 
-/// A sorted, deduplicated finite set of accepted values.
-#[pyclass(frozen, name = "EnumView", module = "jsonschema_rs.canonical")]
-pub(crate) struct EnumView {
-    #[pyo3(get)]
-    values: Vec<Py<PyAny>>,
+view_class! {
+    /// Exactly one accepted value.
+    struct ConstView {
+        value: Py<PyAny>,
+    }
 }
 
-#[pymethods]
-impl EnumView {
-    #[classattr]
-    fn __match_args__() -> (&'static str,) {
-        ("values",)
+view_class! {
+    /// A sorted, deduplicated finite set of accepted values.
+    struct EnumView {
+        values: Vec<Py<PyAny>>,
     }
 }
 
@@ -1073,7 +861,7 @@ pub(crate) struct PyCause {
     /// JSON Pointer of the schema object holding `keywords`, or of the subschema itself.
     #[pyo3(get)]
     pointer: String,
-    /// Keywords of one family present at `pointer`; empty for a whole subschema.
+    /// Keywords of one family that constrain values at `pointer`; empty for a whole subschema.
     #[pyo3(get)]
     keywords: Vec<String>,
 }
@@ -1129,10 +917,31 @@ impl From<UnsatisfiableReason> for PyUnsatisfiableReason {
     }
 }
 
+view_class! {
+    /// The subschemas and keywords of a document that accept every value, by JSON Pointer. A
+    /// subschema is read with all its keywords, a keyword only with the ones it depends on.
+    struct AlwaysValid {
+        subschemas: Py<PyFrozenSet>,
+        keywords: Py<PyFrozenSet>,
+    }
+
+    fn __eq__(&self, py: Python<'_>, other: &Self) -> PyResult<bool> {
+        Ok(self.subschemas.bind(py).eq(&other.subschemas)?
+            && self.keywords.bind(py).eq(&other.keywords)?)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let subschemas = self.subschemas.bind(py).repr()?;
+        let keywords = self.keywords.bind(py).repr()?;
+        Ok(format!("AlwaysValid(subschemas={subschemas}, keywords={keywords})"))
+    }
+}
+
 /// Read the keyword arguments every canonicalization entry point takes.
 fn build_options<'r>(
     py: Python<'_>,
     draft: Option<u8>,
+    formats: Option<&Bound<'_, PyDict>>,
     validate_formats: Option<bool>,
     ignore_unknown_formats: Option<bool>,
     pattern_options: Option<&Bound<'_, PyAny>>,
@@ -1150,6 +959,19 @@ fn build_options<'r>(
     let mut options = jsonschema::canonical::options();
     if let Some(draft) = draft {
         options = options.with_draft(crate::get_draft(draft)?);
+    }
+    if let Some(formats) = formats {
+        for (name, check) in formats.iter() {
+            options = if check.is_instance_of::<crate::NumberFormat>() {
+                options.with_custom_number_format(name.to_string())
+            } else if check.is_callable() {
+                options.with_custom_format(name.to_string())
+            } else {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "Format checker for '{name}' must be a callable",
+                )));
+            };
+        }
     }
     if let Some(validate_formats) = validate_formats {
         options = options.should_validate_formats(validate_formats);
@@ -1189,7 +1011,7 @@ fn build_options<'r>(
     Ok(options)
 }
 
-/// find_unsatisfiable(schema, /, *, draft=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
+/// find_unsatisfiable(schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
 ///
 /// Map the JSON Pointer of each subschema that accepts no value to the reason.
 ///
@@ -1199,10 +1021,11 @@ fn build_options<'r>(
 /// Raises :class:`ValidationError` when the schema fails meta-schema validation and
 /// :class:`CanonicalizationError` when the root is not a boolean or an object.
 #[pyfunction]
-#[pyo3(signature = (schema, /, *, draft=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
+#[pyo3(signature = (schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
 pub(crate) fn find_unsatisfiable(
     schema: &Bound<'_, PyAny>,
     draft: Option<u8>,
+    formats: Option<&Bound<'_, PyDict>>,
     validate_formats: Option<bool>,
     ignore_unknown_formats: Option<bool>,
     pattern_options: Option<&Bound<'_, PyAny>>,
@@ -1215,6 +1038,7 @@ pub(crate) fn find_unsatisfiable(
     let options = build_options(
         schema.py(),
         draft,
+        formats,
         validate_formats,
         ignore_unknown_formats,
         pattern_options,
@@ -1228,16 +1052,118 @@ pub(crate) fn find_unsatisfiable(
         .map_err(|error| canonicalization_error(schema.py(), error))?;
     prepared
         .unsatisfiable()
-        .map(|reasons| {
-            reasons
+        .map(reasons_to_python)
+        .map_err(|error| canonicalization_error(schema.py(), error))
+}
+
+/// find_unsatisfiable_branches(schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
+///
+/// Find why each branch of an ``anyOf`` or ``oneOf`` accepts no value.
+///
+/// Maps the JSON Pointer of each subschema that accepts no value because of one to the reasons its
+/// branches fail, by the pointer of the branch.
+///
+/// A branch left out is not proven to fail.
+///
+/// Raises :class:`ValidationError` when the schema fails meta-schema validation and
+/// :class:`CanonicalizationError` when the root is not a boolean or an object.
+#[pyfunction]
+#[pyo3(signature = (schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
+pub(crate) fn find_unsatisfiable_branches(
+    schema: &Bound<'_, PyAny>,
+    draft: Option<u8>,
+    formats: Option<&Bound<'_, PyDict>>,
+    validate_formats: Option<bool>,
+    ignore_unknown_formats: Option<bool>,
+    pattern_options: Option<&Bound<'_, PyAny>>,
+    retriever: Option<&Bound<'_, PyAny>>,
+    registry: Option<&crate::registry::Registry>,
+    base_uri: Option<String>,
+    offline: Option<bool>,
+) -> PyResult<BTreeMap<String, BTreeMap<String, PyUnsatisfiableReason>>> {
+    let schema_value = crate::ser::to_value(schema)?;
+    let options = build_options(
+        schema.py(),
+        draft,
+        formats,
+        validate_formats,
+        ignore_unknown_formats,
+        pattern_options,
+        retriever,
+        registry,
+        base_uri,
+        offline,
+    )?;
+    let prepared = options
+        .prepare(&schema_value)
+        .map_err(|error| canonicalization_error(schema.py(), error))?;
+    prepared
+        .unsatisfiable_branches()
+        .map(|subschemas| {
+            subschemas
                 .into_iter()
-                .map(|(pointer, reason)| (pointer, reason.into()))
+                .map(|(pointer, branches)| (pointer, reasons_to_python(branches)))
                 .collect()
         })
         .map_err(|error| canonicalization_error(schema.py(), error))
 }
 
-/// canonicalize(schema, /, *, draft=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
+fn reasons_to_python(
+    reasons: BTreeMap<String, UnsatisfiableReason>,
+) -> BTreeMap<String, PyUnsatisfiableReason> {
+    reasons
+        .into_iter()
+        .map(|(pointer, reason)| (pointer, reason.into()))
+        .collect()
+}
+
+/// find_always_valid(schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
+///
+/// Find the subschemas and keywords that accept every value.
+///
+/// A pointer left out is not proven to reject a value.
+///
+/// Raises :class:`ValidationError` when the schema fails meta-schema validation and
+/// :class:`CanonicalizationError` when the root is not a boolean or an object.
+#[pyfunction]
+#[pyo3(signature = (schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
+pub(crate) fn find_always_valid(
+    schema: &Bound<'_, PyAny>,
+    draft: Option<u8>,
+    formats: Option<&Bound<'_, PyDict>>,
+    validate_formats: Option<bool>,
+    ignore_unknown_formats: Option<bool>,
+    pattern_options: Option<&Bound<'_, PyAny>>,
+    retriever: Option<&Bound<'_, PyAny>>,
+    registry: Option<&crate::registry::Registry>,
+    base_uri: Option<String>,
+    offline: Option<bool>,
+) -> PyResult<AlwaysValid> {
+    let py = schema.py();
+    let schema_value = crate::ser::to_value(schema)?;
+    let options = build_options(
+        py,
+        draft,
+        formats,
+        validate_formats,
+        ignore_unknown_formats,
+        pattern_options,
+        retriever,
+        registry,
+        base_uri,
+        offline,
+    )?;
+    let found = options
+        .prepare(&schema_value)
+        .map_err(|error| canonicalization_error(py, error))?
+        .always_valid();
+    Ok(AlwaysValid {
+        subschemas: PyFrozenSet::new(py, found.subschemas)?.unbind(),
+        keywords: PyFrozenSet::new(py, found.keywords)?.unbind(),
+    })
+}
+
+/// canonicalize(schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None)
 ///
 /// Parse and normalize a JSON Schema to its canonical form.
 ///
@@ -1245,10 +1171,11 @@ pub(crate) fn find_unsatisfiable(
 /// :class:`ValidationError` when the schema fails meta-schema validation and
 /// :class:`canonical.CanonicalizationError` when the root is not a boolean or an object.
 #[pyfunction]
-#[pyo3(signature = (schema, /, *, draft=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
+#[pyo3(signature = (schema, /, *, draft=None, formats=None, validate_formats=None, ignore_unknown_formats=None, pattern_options=None, retriever=None, registry=None, base_uri=None, offline=None))]
 pub(crate) fn canonicalize(
     schema: &Bound<'_, PyAny>,
     draft: Option<u8>,
+    formats: Option<&Bound<'_, PyDict>>,
     validate_formats: Option<bool>,
     ignore_unknown_formats: Option<bool>,
     pattern_options: Option<&Bound<'_, PyAny>>,
@@ -1261,6 +1188,7 @@ pub(crate) fn canonicalize(
     let options = build_options(
         schema.py(),
         draft,
+        formats,
         validate_formats,
         ignore_unknown_formats,
         pattern_options,
@@ -1316,6 +1244,7 @@ pub(crate) fn init_module(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyRes
     canonical_module.add_class::<IntegerView>()?;
     canonical_module.add_class::<ArrayView>()?;
     canonical_module.add_class::<ContainsView>()?;
+    canonical_module.add_class::<EncodedContentView>()?;
     canonical_module.add_class::<ObjectView>()?;
     canonical_module.add_class::<NameFailsView>()?;
     canonical_module.add_class::<UndeclaredValueFailsView>()?;
@@ -1336,10 +1265,19 @@ pub(crate) fn init_module(py: Python<'_>, module: &Bound<'_, PyModule>) -> PyRes
     canonical_module.add_class::<PyDistinctness>()?;
     canonical_module.add_class::<PyRawReason>()?;
     canonical_module.add_class::<PyCanonicalKind>()?;
+    canonical_module.add_class::<AlwaysValid>()?;
     canonical_module.add_class::<PyCause>()?;
     canonical_module.add_class::<PyUnsatisfiableReason>()?;
     canonical_module.add_function(pyo3::wrap_pyfunction!(
+        find_always_valid,
+        &canonical_module
+    )?)?;
+    canonical_module.add_function(pyo3::wrap_pyfunction!(
         find_unsatisfiable,
+        &canonical_module
+    )?)?;
+    canonical_module.add_function(pyo3::wrap_pyfunction!(
+        find_unsatisfiable_branches,
         &canonical_module
     )?)?;
 

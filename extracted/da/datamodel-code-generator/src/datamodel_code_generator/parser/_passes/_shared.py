@@ -99,6 +99,7 @@ from datamodel_code_generator.reference import (
     Reference,
     _source_path,
     _special_path,
+    field_origin_of,
     schema_path_of,
     unique_items_of,
 )
@@ -210,14 +211,15 @@ def _unwrap_type_alias(data_type: DataType, model_of: Callable[[Reference], obje
 
 
 def required_fields_a_default_lacks(
-    field: DataModelFieldBase, model_of: Callable[[Reference], ModelT | None]
+    field: DataModelFieldBase, model_of: Callable[[Reference], ModelT | None], *, counts_typed_extras: bool = False
 ) -> tuple[ModelT, list[str]] | None:
     """Return the model a field's object default cannot be, with the names of its required fields the default lacks.
 
     The default is in effect (the field need not be given a value, ``requires_value``) and a mapping; the field's type,
     None aside and through type aliases, is one reference to an object model, which ``model_of`` gives; and the default
     leaves out a field of that model or of its bases that must be given a value. JSON Schema does not validate a
-    default, an annotation, so a schema can give one that its own model rejects.
+    default, an annotation, so a schema can give one that its own model rejects. The field of the typed extras of a
+    model is given no value, and counts as one only with ``counts_typed_extras``.
     """
     if requires_value(field) or not isinstance(default := field.default, dict):
         return None
@@ -231,7 +233,10 @@ def required_fields_a_default_lacks(
     lacked = [
         name
         for model_field in model.effective_fields
-        if requires_value(model_field) and (name := _field_source_name(model_field)) is not None and name not in default
+        if requires_value(model_field)
+        and (counts_typed_extras or (origin := field_origin_of(model_field)) is None or origin.kind != "additional")
+        and (name := _field_source_name(model_field)) is not None
+        and name not in default
     ]
     return (model, lacked) if lacked else None
 
@@ -2424,10 +2429,10 @@ PositionView: TypeAlias = Literal["by-key", "model-key", "legacy-forward-by-name
 
 ``by-key`` takes the model of the list that the reference keys (`KeyedModels.key_of`). ``model-key`` takes the model
 whose model key the reference has, with no path fallback (row ``legacy-keyless-reference-by-path`` does not apply), as
-the forward test of RootModel aliases reads it. Row ``legacy-forward-by-name``
-takes the last model of the list whose class name is the reference's short name, as the quoting of forward references
-in render preparation and the update actions of a module read it, so the update actions also count a same-named model of
-another module as one of the module.
+the quoting of forward references and the forward test of RootModel aliases read it. Row ``legacy-forward-by-name``
+takes the last model of the list whose class name is the reference's short name, as the quoting of schema validator rule
+types and the update actions of a module read it, so the update actions also count a same-named model of another module
+as one of the module.
 """
 
 
@@ -2474,40 +2479,28 @@ class _ModelPositions:
     def forward_name(
         self,
         data_type: DataType,
-        model: DataModel,
         index: int,
         hidden_names: Collection[str | None] = (),
         *,
         quotes_type_statements: bool = False,
     ) -> str | None:
-        """Return the name the module quotes ``data_type`` by in an annotation of ``model``, at ``index``, or None.
+        """Return the name the module quotes ``data_type`` by in an annotation of the model at ``index``, or None.
 
-        It quotes a type that names a model of the model's module declared at or after the model (row
-        ``legacy-forward-by-name``) by the model's class name, and one whose name is in ``hidden_names`` as if declared
-        later. A model that moved here from another module is found by its model key, for a value the module evaluates
-        on every Python (``definition_reads``): the annotations of a class keep it unquoted. A ``type`` statement counts
-        only with ``quotes_type_statements``, for a type that the module evaluates as it runs: its value is deferred,
-        but its name is bound only when the statement runs, and a deferred annotation reaches the name later.
+        It quotes a type that names a model of the module's list declared at or after the model, found by its model key,
+        by the model's class name, and one whose name is in ``hidden_names`` as if declared later. A ``type`` statement
+        counts only with ``quotes_type_statements``, for a type that the module evaluates as it runs: its value is
+        deferred, but its name is bound only when the statement runs, and a deferred annotation reaches the name later.
         ``update_type_aliases`` quotes by it, and the move of an alias whose string a class reads asks it for the
         alias's value.
         """
-        if (
-            not (reference := data_type.reference)
-            or not isinstance(source := reference.source, DataModel)
-            or (
-                (moved := source.module_path != model.module_path)
-                and (self.rank(reference, view="model-key") < 0 or not (model.IS_ROOT_MODEL or definition_reads(model)))
-            )
-        ):
+        if not (reference := data_type.reference) or not isinstance(source := reference.source, DataModel):
             return None
         name = reference.short_name
         if name in hidden_names and not data_type.alias:
             return name
         if isinstance(source, TypeStatement) and not quotes_type_statements:
             return None
-        if moved:
-            return name if self.names_at_or_after(reference, index, view="model-key") else None
-        return name if self.names_at_or_after(reference, index, view="legacy-forward-by-name") else None
+        return name if self.names_at_or_after(reference, index, view="model-key") else None
 
 
 def _derived_models(models: Iterable[DataModel]) -> dict[ModelKey, list[DataModel]]:
@@ -2904,8 +2897,9 @@ class UnusedModelsHolder(Protocol):
 def run_unused_models(host: ReplacedRootsHost, run: UnusedModelsHolder) -> UnusedModels:
     """Return the models that the passes between the module loop and unused-model removal leave out.
 
-    They leave out exactly the models that removal takes out of a model list a module writes; one that removal leaves
-    written in a merged module (``unused_model_lists``) still takes the passes.
+    They leave out the models whose list a module writes; one that removal leaves written in a merged module
+    (``unused_model_lists``) still takes the passes. One that ``--reuse-scope tree`` moved out of its list into the
+    shared module misses them, although it stays written.
     """
     return UnusedModels(model for model, _, _, written in unused_model_lists(host, run) if written)
 
@@ -2916,9 +2910,21 @@ def unused_model_lists(
     """Yield each unused model with the module and the model list it leaves, and whether its module writes that list.
 
     A root model that collapsing replaced leaves the list of the module that writes it now. The list the module
-    structure recorded for another model may be an earlier one than the list its module writes.
+    structure recorded for another model may be an earlier one than the list its module writes. Collapsing finds the
+    users of a root model among the parsed models, which the empty subclass that reuse makes of an equal model is not
+    one of (``subclass_duplicate``). A root model that a written class inherits therefore stays in its list, unless an
+    inner model replaced it: the class then inherits the inner model, which took its name.
     """
+    if not state.unused_models:
+        return
     written_lists = {id(ctx.models) for ctx in state.contexts}
+    inherited = {
+        model_key_of(reference)
+        for ctx in state.contexts
+        for model in ctx.models
+        for base_class in model.base_classes
+        if (reference := base_class.reference) is not None
+    }
     replaced_root_modules = (
         {
             id(model): (ctx.module_key, ctx.models)
@@ -2930,5 +2936,8 @@ def unused_model_lists(
         else {}
     )
     for unused_model in state.unused_models:
-        module, models = replaced_root_modules.pop(id(unused_model), None) or state.model_to_module_models[unused_model]
+        replaced = replaced_root_modules.pop(id(unused_model), None)
+        module, models = replaced or state.model_to_module_models[unused_model]
+        if replaced is None and model_key_of(unused_model.reference) in inherited and unused_model in models:
+            continue
         yield unused_model, module, models, id(models) in written_lists

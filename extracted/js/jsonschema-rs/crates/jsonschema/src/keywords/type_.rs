@@ -10,7 +10,7 @@ use crate::{
     Json, LazyInstance, Node,
 };
 use serde_json::{json, Map, Value};
-use std::{borrow::Cow, str::FromStr, sync::Arc};
+use std::{borrow::Cow, marker::PhantomData, str::FromStr, sync::Arc};
 
 use crate::paths::{LazyLocation, RefTracker};
 
@@ -96,193 +96,97 @@ impl<F: Json> Validate<F> for MultipleTypesValidator {
     }
 }
 
-pub(crate) struct NullTypeValidator {
-    location: Location,
+/// A JSON type that takes no more than a type check. `integer` and `object` have validators of
+/// their own: the schema node treats them differently.
+pub(crate) trait SingleType: Send + Sync + 'static {
+    const TYPE: JsonType;
+
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool;
 }
 
-impl NullTypeValidator {
+pub(crate) struct NullType;
+
+impl SingleType for NullType {
+    const TYPE: JsonType = JsonType::Null;
+
     #[inline]
-    pub(crate) fn compile<'a, F: Json>(location: Location) -> CompilationResult<'a, F> {
-        Ok(Box::new(NullTypeValidator { location }))
-    }
-}
-
-impl<F: Json> Validate<F> for NullTypeValidator {
-    fn accepted_types(&self) -> Option<JsonTypeSet> {
-        Some(JsonTypeSet::empty().insert(JsonType::Null))
-    }
-
-    fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool {
         instance.is_null()
     }
-    fn validate<'i>(
-        &self,
-        instance: &F::Node<'i>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> Result<(), ValidationError<'i>> {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            Ok(())
-        } else {
-            Err(ValidationError::single_type_error(
-                self.location.clone(),
-                crate::paths::capture_evaluation_path(tracker, &self.location),
-                location.into(),
-                instance.lazy_value(),
-                JsonType::Null,
-            ))
-        }
-    }
-    fn evaluate(
-        &self,
-        instance: &F::Node<'_>,
-        _location: &LazyLocation,
-        _tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> EvaluationResult {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            EvaluationResult::valid_empty()
-        } else {
-            EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
-                &instance.to_value(),
-                "null",
-            )])
-        }
-    }
 }
 
-pub(crate) struct BooleanTypeValidator {
-    location: Location,
-}
+pub(crate) struct BooleanType;
 
-impl BooleanTypeValidator {
+impl SingleType for BooleanType {
+    const TYPE: JsonType = JsonType::Boolean;
+
     #[inline]
-    pub(crate) fn compile<'a, F: Json>(location: Location) -> CompilationResult<'a, F> {
-        Ok(Box::new(BooleanTypeValidator { location }))
-    }
-}
-
-impl<F: Json> Validate<F> for BooleanTypeValidator {
-    fn accepted_types(&self) -> Option<JsonTypeSet> {
-        Some(JsonTypeSet::empty().insert(JsonType::Boolean))
-    }
-
-    fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool {
         instance.as_boolean().is_some()
     }
-    fn validate<'i>(
-        &self,
-        instance: &F::Node<'i>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> Result<(), ValidationError<'i>> {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            Ok(())
-        } else {
-            Err(ValidationError::single_type_error(
-                self.location.clone(),
-                crate::paths::capture_evaluation_path(tracker, &self.location),
-                location.into(),
-                instance.lazy_value(),
-                JsonType::Boolean,
-            ))
-        }
-    }
-    fn evaluate(
-        &self,
-        instance: &F::Node<'_>,
-        _location: &LazyLocation,
-        _tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> EvaluationResult {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            EvaluationResult::valid_empty()
-        } else {
-            EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
-                &instance.to_value(),
-                "boolean",
-            )])
-        }
-    }
 }
 
-pub(crate) struct StringTypeValidator {
-    location: Location,
-}
+pub(crate) struct StringType;
 
-impl StringTypeValidator {
+impl SingleType for StringType {
+    const TYPE: JsonType = JsonType::String;
+
     #[inline]
-    pub(crate) fn compile<'a, F: Json>(location: Location) -> CompilationResult<'a, F> {
-        Ok(Box::new(StringTypeValidator { location }))
-    }
-}
-
-impl<F: Json> Validate<F> for StringTypeValidator {
-    fn accepted_types(&self) -> Option<JsonTypeSet> {
-        Some(JsonTypeSet::empty().insert(JsonType::String))
-    }
-
-    fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool {
         instance.is_string()
     }
+}
 
-    fn validate<'i>(
-        &self,
-        instance: &F::Node<'i>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> Result<(), ValidationError<'i>> {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            Ok(())
-        } else {
-            Err(ValidationError::single_type_error(
-                self.location.clone(),
-                crate::paths::capture_evaluation_path(tracker, &self.location),
-                location.into(),
-                instance.lazy_value(),
-                JsonType::String,
-            ))
-        }
-    }
-    fn evaluate(
-        &self,
-        instance: &F::Node<'_>,
-        _location: &LazyLocation,
-        _tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> EvaluationResult {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            EvaluationResult::valid_empty()
-        } else {
-            EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
-                &instance.to_value(),
-                "string",
-            )])
-        }
+pub(crate) struct ArrayType;
+
+impl SingleType for ArrayType {
+    const TYPE: JsonType = JsonType::Array;
+
+    #[inline]
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool {
+        instance.as_array().is_some()
     }
 }
 
-pub(crate) struct ArrayTypeValidator {
+pub(crate) struct NumberType;
+
+impl SingleType for NumberType {
+    const TYPE: JsonType = JsonType::Number;
+
+    #[inline]
+    fn matches<F: Json>(instance: &F::Node<'_>) -> bool {
+        instance.is_number()
+    }
+}
+
+pub(crate) struct SingleTypeValidator<T> {
     location: Location,
+    single_type: PhantomData<T>,
 }
 
-impl ArrayTypeValidator {
+pub(crate) type NullTypeValidator = SingleTypeValidator<NullType>;
+pub(crate) type BooleanTypeValidator = SingleTypeValidator<BooleanType>;
+pub(crate) type StringTypeValidator = SingleTypeValidator<StringType>;
+pub(crate) type ArrayTypeValidator = SingleTypeValidator<ArrayType>;
+pub(crate) type NumberTypeValidator = SingleTypeValidator<NumberType>;
+
+impl<T: SingleType> SingleTypeValidator<T> {
     #[inline]
     pub(crate) fn compile<'a, F: Json>(location: Location) -> CompilationResult<'a, F> {
-        Ok(Box::new(ArrayTypeValidator { location }))
+        Ok(Box::new(SingleTypeValidator::<T> {
+            location,
+            single_type: PhantomData,
+        }))
     }
 }
 
-impl<F: Json> Validate<F> for ArrayTypeValidator {
+impl<F: Json, T: SingleType> Validate<F> for SingleTypeValidator<T> {
     fn accepted_types(&self) -> Option<JsonTypeSet> {
-        Some(JsonTypeSet::empty().insert(JsonType::Array))
+        Some(JsonTypeSet::empty().insert(T::TYPE))
     }
 
     fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
-        instance.as_array().is_some()
+        T::matches::<F>(instance)
     }
 
     fn validate<'i>(
@@ -300,10 +204,11 @@ impl<F: Json> Validate<F> for ArrayTypeValidator {
                 crate::paths::capture_evaluation_path(tracker, &self.location),
                 location.into(),
                 instance.lazy_value(),
-                JsonType::Array,
+                T::TYPE,
             ))
         }
     }
+
     fn evaluate(
         &self,
         instance: &F::Node<'_>,
@@ -316,7 +221,7 @@ impl<F: Json> Validate<F> for ArrayTypeValidator {
         } else {
             EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
                 &instance.to_value(),
-                "array",
+                T::TYPE.as_str(),
             )])
         }
     }
@@ -378,62 +283,6 @@ impl<F: Json> Validate<F> for ObjectTypeValidator {
             EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
                 &instance.to_value(),
                 "object",
-            )])
-        }
-    }
-}
-
-pub(crate) struct NumberTypeValidator {
-    location: Location,
-}
-
-impl NumberTypeValidator {
-    #[inline]
-    pub(crate) fn compile<'a, F: Json>(location: Location) -> CompilationResult<'a, F> {
-        Ok(Box::new(NumberTypeValidator { location }))
-    }
-}
-
-impl<F: Json> Validate<F> for NumberTypeValidator {
-    fn accepted_types(&self) -> Option<JsonTypeSet> {
-        Some(JsonTypeSet::empty().insert(JsonType::Number))
-    }
-
-    fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
-        instance.is_number()
-    }
-    fn validate<'i>(
-        &self,
-        instance: &F::Node<'i>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> Result<(), ValidationError<'i>> {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            Ok(())
-        } else {
-            Err(ValidationError::single_type_error(
-                self.location.clone(),
-                crate::paths::capture_evaluation_path(tracker, &self.location),
-                location.into(),
-                instance.lazy_value(),
-                JsonType::Number,
-            ))
-        }
-    }
-    fn evaluate(
-        &self,
-        instance: &F::Node<'_>,
-        _location: &LazyLocation,
-        _tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> EvaluationResult {
-        if Validate::<F>::is_valid(self, instance, ctx) {
-            EvaluationResult::valid_empty()
-        } else {
-            EvaluationResult::invalid_empty(vec![ErrorDescription::not_of_type(
-                &instance.to_value(),
-                "number",
             )])
         }
     }
@@ -564,7 +413,7 @@ fn compile_single_type<'a, F: Json>(
 
 #[cfg(test)]
 mod tests {
-    use crate::tests_util;
+    use crate::tests_util::{self, parse_json};
     use serde_json::{json, Value};
     use test_case::test_case;
 
@@ -614,10 +463,6 @@ mod tests {
         tests_util::assert_compile_error(schema, message, "/type");
     }
 
-    fn parse_json(s: &str) -> Value {
-        serde_json::from_str(s).unwrap()
-    }
-
     #[test_case(r#"{"type": "integer"}"#, "42", true; "plain integer")]
     #[test_case(r#"{"type": "integer"}"#, "-42", true; "negative integer")]
     #[test_case(r#"{"type": "integer"}"#, "0", true; "zero")]
@@ -642,22 +487,13 @@ mod tests {
     fn integer_type_validation(schema_json: &str, instance_json: &str, expected: bool) {
         let schema = parse_json(schema_json);
         let instance = parse_json(instance_json);
-        if expected {
-            tests_util::is_valid(&schema, &instance);
-        } else {
-            tests_util::is_not_valid(&schema, &instance);
-        }
+        tests_util::assert_validity(&schema, &instance, expected);
     }
 
     #[cfg(feature = "arbitrary-precision")]
     mod arbitrary_precision {
-        use crate::tests_util;
-        use serde_json::Value;
+        use crate::tests_util::{self, parse_json};
         use test_case::test_case;
-
-        fn parse_json(s: &str) -> Value {
-            serde_json::from_str(s).unwrap()
-        }
 
         #[test_case(r#"{"type": "integer"}"#, "18446744073709551616", true; "u64_max_plus_1_plain")]
         #[test_case(r#"{"type": "integer"}"#, "18446744073709551616.0", true; "u64_max_plus_1_with_dot_0")]
@@ -703,19 +539,10 @@ mod tests {
         #[test_case(r#"{"type": ["integer", "string"]}"#, "18446744073709551616.5", false; "huge float not in union")]
         #[test_case(r#"{"type": ["integer", "string"]}"#, r#""foo""#, true; "string in union")]
         #[test_case(r#"{"type": ["number", "string"]}"#, "18446744073709551616.5", true; "huge float with number")]
-        #[test_case(r#"{"type": "integer"}"#, "true", false; "boolean not integer")]
-        #[test_case(r#"{"type": "integer"}"#, r#""42""#, false; "string not integer")]
-        #[test_case(r#"{"type": "integer"}"#, "[]", false; "array not integer")]
-        #[test_case(r#"{"type": "integer"}"#, "{}", false; "object not integer")]
-        #[test_case(r#"{"type": "integer"}"#, "null", false; "null not integer")]
         fn huge_number_integer_validation(schema_json: &str, instance_json: &str, expected: bool) {
             let schema = parse_json(schema_json);
             let instance = parse_json(instance_json);
-            if expected {
-                tests_util::is_valid(&schema, &instance);
-            } else {
-                tests_util::is_not_valid(&schema, &instance);
-            }
+            tests_util::assert_validity(&schema, &instance, expected);
         }
     }
 }

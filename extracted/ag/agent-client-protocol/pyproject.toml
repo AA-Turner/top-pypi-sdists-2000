@@ -1,12 +1,16 @@
 [project]
 name = "agent-client-protocol"
-version = "1.1.0"
-description = "A Python implement of Agent Client Protocol (ACP, by Zed Industries)"
+version = "1.2.0"
+description = "A Python implementation of the Agent Client Protocol (ACP)"
 authors = [
     { name = "Chojan Shang", email = "psiace@apache.org" },
     { name = "Frost Ming", email = "me@frostming.com" },
 ]
 readme = "README.md"
+license = "Apache-2.0"
+license-files = [
+    "LICENSE",
+]
 keywords = [
     "python",
 ]
@@ -49,7 +53,7 @@ dev = [
     "datamodel-code-generator==0.92.0",
     "pytest>=7.2.0",
     "pytest-asyncio>=0.21.0",
-    "tox-uv>=1.11.3",
+    "tox-uv>=1.11.3; python_version >= '3.11'",
     "deptry>=0.23.0",
     "ty>=0.0.1a16",
     "ruff>=0.11.5",
@@ -66,7 +70,7 @@ dev = [
 
 [build-system]
 requires = [
-    "pdm-backend",
+    "pdm-backend>=2.4.0",
 ]
 build-backend = "pdm.backend"
 

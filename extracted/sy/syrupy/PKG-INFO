@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: syrupy
-Version: 7.0.4
+Version: 8.0.1
 Summary: Pytest Snapshot Test Utility
 Project-URL: repository, https://github.com/syrupy-project/syrupy
 Author: Noah Ulster
@@ -21,6 +21,9 @@ Classifier: Topic :: Software Development :: Testing
 Classifier: Topic :: Utilities
 Requires-Python: >=3.11
 Requires-Dist: pytest>=8.0.0
+Provides-Extra: visual
+Requires-Dist: pillow>=10.0.0; extra == 'visual'
+Requires-Dist: pixelmatch>=0.3.0; extra == 'visual'
 Description-Content-Type: text/markdown
 
 # syrupy
@@ -51,6 +54,12 @@ Syrupy upholds three principles:
 
 ```shell
 python -m pip install syrupy
+```
+
+For visual PNG snapshot comparison (pixel diffs and `.received.png` / `.diff.png` sidecars), install the optional extra:
+
+```shell
+python -m pip install 'syrupy[visual]'
 ```
 
 ### Pytest and Python Compatibility
@@ -326,6 +335,50 @@ Only runs replacement for objects at a matching path where the value of the mapp
 
 > See `test_regex_matcher_str_value` for example usage.
 
+###### `round_floats(*, ndigits=None, rel=None, abs=None)`
+
+Rounds `float` and `decimal.Decimal` values before serialization so snapshots stay stable across platforms and minor numeric drift.
+Parameter names match `pytest.approx` (`rel` / `abs`). Values are quantized onto a grid, which is a separate operation from approximate equality.
+Two values that would both satisfy `pytest.approx` can still snapshot differently if they round to different grid points.
+NaN and infinity values are left unchanged. When no arguments are given, values are rounded to 5 decimal places.
+When only `rel` or only `abs` is given, the omitted tolerance is treated as `0`.
+Float inputs stay `float`; Decimal inputs stay `Decimal`. When the NumPy or pandas plugins are enabled, nested values are rounded after those plugins convert them to Python floats.
+
+| Argument  | Description                                                                                    |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `ndigits` | Passed to `round(data, ndigits)`. Cannot be combined with `rel` or `abs`.                      |
+| `rel`     | Relative tolerance used with `abs` to snap values onto a grid of `max(abs, rel * abs(data))`. |
+| `abs`     | Absolute tolerance used with `rel` to snap values onto a grid of `max(abs, rel * abs(data))`. |
+
+```py
+from decimal import Decimal
+
+from syrupy.matchers import round_floats
+
+
+def test_floats(snapshot):
+    assert {
+        "value": 1.23456789,
+        "precise": Decimal("1.23456789"),
+    } == snapshot(matcher=round_floats(rel=1e-3, abs=1e-3))
+```
+
+To keep a full-precision snapshot and accept later values within a tolerance, override snapshot equality. See the [approximate comparator example](https://github.com/syrupy-project/syrupy/blob/main/tests/examples/test_custom_approx_comparator.py).
+
+To apply float/Decimal rounding to all snapshot assertions in a module, combine with `with_defaults` in `conftest.py`:
+
+```py
+# conftest.py
+import pytest
+
+from syrupy.matchers import round_floats
+
+
+@pytest.fixture
+def snapshot(snapshot):
+    return snapshot.with_defaults(matcher=round_floats(rel=1e-3, abs=1e-3))
+```
+
 #### `exclude`
 
 This allows you to filter out object properties from the serialized snapshot.
@@ -467,16 +520,68 @@ Syrupy comes with a few built-in preset configurations for you to choose from. Y
 
 **Amber Extensions**
 
-- **`AmberSnapshotExtension`**: This is the default extension which generates `.ambr` files. Serialization of most data types are supported, including stdlib dataclasses. For attrs and Pydantic models, see the [serializer plugins example](https://github.com/syrupy-project/syrupy/blob/main/tests/syrupy/extensions/amber/test_amber_serializer_plugins.py).
+- **`AmberSnapshotExtension`**: This is the default extension which generates `.ambr` files. Serialization of most data types are supported, including stdlib dataclasses and `pathlib.Path` / `PurePath` (stable `Path('...')` with posix separators).
   - Line control characters are normalized when snapshots are generated i.e. `\r` and `\n` characters are all written as `\n`. This is to allow interoperability of snapshots between operating systems that use disparate line control characters.
+  - **Serializer plugins**: NumPy, pandas, attrs, and Pydantic are **opt-in**. Enable specific plugins with `serializer_plugins`, or set `AmberDataSerializer.auto_serializer_plugins = True` to enable every optional plugin whose package is installed. A future major release may change `auto_serializer_plugins` to default to `True`. See [Serializer plugins](#serializer-plugins). Floating-point noise can be stabilized with [`round_floats`](#round_floats-ndigitsnone-relnone-absnone).
 - **`SingleFileAmberSnapshotExtension`**: A variant of the `AmberSnapshotExtension` which writes 1 snapshot per file.
 
 **Other Formats**
 
 - **`SingleFileSnapshotExtension`**: This extension creates one `.raw` file per test case. Note that the default behavior of the SingleFileSnapshotExtension is to write raw bytes to disk. There is no further "serialization" that happens. The `SingleFileSnapshotExtension` is mostly used as a building block for other extensions such as the image extensions, the JSON extension, as well as the `SingleFileAmberSnapshotExtension` extension. In the default "binary" mode, attempting to serialize a non-byte-like object will throw a TypeError.
 - **`PNGImageSnapshotExtension`**: An extension of single file, this should be used to produce `.png` files from a byte string.
+- **`VisualPNGSnapshotExtension`**: An optional extension (`syrupy[visual]`) that compares PNG bytes with [pixelmatch](https://pypi.org/project/pixelmatch/) and writes `.received.png` / `.diff.png` next to the snapshot on mismatch. Tune sensitivity by subclassing and setting `threshold` (default `0.1`) and `max_diff_pixels` (default `0`).
 - **`SVGImageSnapshotExtension`**: Another extension of single file. This produces `.svg` files from an svg string.
-- **`JSONSnapshotExtension`**: Another extension of single file. This produces `.json` files from dictionaries and lists.
+- **`JSONSnapshotExtension`**: Another extension of single file. This produces `.json` files from dictionaries and lists. `pathlib.Path` / `PurePath` values are serialized as posix strings.
+
+Example using the visual PNG extension:
+
+```py
+import pytest
+
+from syrupy.extensions.visual import VisualPNGSnapshotExtension
+
+
+@pytest.fixture
+def snapshot_png(snapshot):
+    return snapshot.use_extension(VisualPNGSnapshotExtension)
+
+
+def test_image(snapshot_png, image_bytes):
+    assert image_bytes == snapshot_png
+```
+
+#### Serializer plugins
+
+stdlib dataclasses are serialized by default. NumPy (`ndarray` / scalars), pandas (`DataFrame` / `Series`), attrs, and Pydantic (`BaseModel`) stay opt-in so existing snapshots keep their current form.
+
+Enable specific plugins in `conftest.py`:
+
+```py
+# conftest.py
+from syrupy.extensions.amber.numpy_plugin import NumpyPlugin
+from syrupy.extensions.amber.pandas_plugin import PandasPlugin
+from syrupy.extensions.amber.pydantic_plugin import PydanticPlugin
+from syrupy.extensions.amber.serializer import AmberDataSerializer
+
+AmberDataSerializer.serializer_plugins = [
+    NumpyPlugin,
+    PandasPlugin,
+    PydanticPlugin,
+]
+```
+
+To enable every optional plugin whose package is installed:
+
+```py
+# conftest.py
+from syrupy.extensions.amber.serializer import AmberDataSerializer
+
+AmberDataSerializer.auto_serializer_plugins = True
+```
+
+`auto_serializer_plugins` defaults to `False`. A future major release may change that default to `True`. Explicit `serializer_plugins` are still applied first when auto is enabled.
+
+See the [serializer plugins example](https://github.com/syrupy-project/syrupy/blob/main/tests/syrupy/extensions/amber/test_amber_serializer_plugins.py).
 
 #### `name`
 
@@ -580,6 +685,8 @@ The generated snapshot:
 }
 ```
 
+`pathlib.Path` / `PurePath` objects are serialized by Amber and JSON using a stable posix form. When a path embeds a machine-specific tmp root (or other volatile prefix), redact it with the same `path_value` matcher against the serialized string.
+
 #### Ignoring File Extensions (e.g. DVC Integration)
 
 If using a tool such as [DVC](https://dvc.org/) or other tool where you need to ignore files by file extension, you can update your `pytest.ini` like so:
@@ -604,9 +711,12 @@ addopts = --snapshot-ignore-file-extensions dvc,tmp,zip
 - [Custom snapshot name](https://github.com/syrupy-project/syrupy/tree/main/tests/examples/test_custom_snapshot_name.py)
 - [Custom object snapshots](https://github.com/syrupy-project/syrupy/tree/main/tests/examples/test_custom_object_repr.py)
 - [Custom comparator](https://github.com/syrupy-project/syrupy/tree/main/tests/integration/test_custom_comparator.py)
+- [Approximate comparator](https://github.com/syrupy-project/syrupy/blob/main/tests/examples/test_custom_approx_comparator.py)
 - [JPEG image extension](https://github.com/syrupy-project/syrupy/tree/main/tests/examples/test_custom_image_extension.py)
+- [Path contents extension](https://github.com/syrupy-project/syrupy/tree/main/tests/examples/test_path_contents_extension.py) -- snapshot file/directory *contents* as a custom extension (Path *objects* are built-in; directory trees are not mirrored under `__snapshots__`)
 - [Built-in image extensions](https://github.com/syrupy-project/syrupy/blob/main/tests/syrupy/extensions/image/test_image_svg.py)
-- [Amber Serializer Plugins](https://github.com/syrupy-project/syrupy/blob/main/tests/syrupy/extensions/amber/test_amber_serializer_plugins.py) -- e.g. serializing attrs and Pydantic (stdlib dataclasses are built-in)
+- [Visual PNG extension](https://github.com/syrupy-project/syrupy/blob/main/tests/examples/test_visual_png_extension.py)
+- [Amber Serializer Plugins](https://github.com/syrupy-project/syrupy/blob/main/tests/syrupy/extensions/amber/test_amber_serializer_plugins.py) -- NumPy, pandas, attrs, and Pydantic are opt-in; `auto_serializer_plugins` enables every installed optional plugin (stdlib dataclasses are built-in)
 
 ### Inline Snapshots
 
@@ -735,6 +845,10 @@ See the [contributing guide](CONTRIBUTING.md), the [code of conduct](CODE_OF_CON
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/agustin18"><img src="https://avatars.githubusercontent.com/u/23065192?v=4&size=100" width="100px" height="100px" alt="agustin18"/><br /><sub><b>agustin18</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3Aagustin18" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/mk78"><img src="https://avatars.githubusercontent.com/u/9075629?v=4&size=100" width="100px" height="100px" alt="mk78"/><br /><sub><b>mk78</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3Amk78" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/EnesSoydan"><img src="https://avatars.githubusercontent.com/u/191651630?v=4&size=100" width="100px" height="100px" alt="Burak Enes Soydan"/><br /><sub><b>Burak Enes Soydan</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3AEnesSoydan" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Mohith-Kumar28"><img src="https://avatars.githubusercontent.com/u/83702382?v=4&size=100" width="100px" height="100px" alt="Mohith-Kumar28"/><br /><sub><b>Mohith-Kumar28</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3AMohith-Kumar28" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/baimocn"><img src="https://avatars.githubusercontent.com/u/268815273?v=4&size=100" width="100px" height="100px" alt="baimo"/><br /><sub><b>baimo</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3Abaimocn" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://www.linkedin.com/in/eduardo-afonsojr"><img src="https://avatars.githubusercontent.com/u/33073888?v=4&size=100" width="100px" height="100px" alt="Eduardo Afonso"/><br /><sub><b>Eduardo Afonso</b></sub></a><br /><a href="https://github.com/syrupy-project/syrupy/issues?q=author%3Aeduardo-afonsojr" title="Bug reports">🐛</a></td>
     </tr>
   </tbody>
 </table>

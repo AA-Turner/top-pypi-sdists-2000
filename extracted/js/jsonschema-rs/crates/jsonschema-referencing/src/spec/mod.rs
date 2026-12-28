@@ -14,7 +14,7 @@ pub(crate) mod openapi;
 
 use serde_json::{Map, Value};
 
-use crate::{draft::Draft, path::JsonPointerSegment, Error};
+use crate::{draft::Draft, path::JsonPointerSegment};
 
 /// How a keyword's value holds subschemas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,12 +37,12 @@ pub(crate) fn is_ignored_conditional_branch(schema: &Map<String, Value>, key: &s
 
 /// Call `f` for every subschema of `schema`, passing `draft` through unchanged.
 #[inline]
-pub(crate) fn walk_children<'a>(
+pub(crate) fn walk_children<'a, E>(
     schema: &'a Map<String, Value>,
     draft: Draft,
     children: fn(&str, &Value) -> Children,
-    f: &mut impl FnMut(&'a str, Option<JsonPointerSegment<'a>>, &'a Value, Draft) -> Result<(), Error>,
-) -> Result<(), Error> {
+    f: &mut impl FnMut(&'a str, Option<JsonPointerSegment<'a>>, &'a Value, Draft) -> Result<(), E>,
+) -> Result<(), E> {
     for (key, value) in schema {
         match children(key, value) {
             Children::None => {}
@@ -80,28 +80,31 @@ pub(crate) struct ObjectAnalysis<'a> {
     pub(crate) id: Option<&'a str>,
     pub(crate) has_anchor: bool,
     pub(crate) dollar_ref: Option<&'a str>,
+    pub(crate) dynamic_ref: Option<&'a str>,
     pub(crate) meta_schema: Option<&'a str>,
 }
 
 /// `analyze_object` implementation for drafts 2019-09 and 2020-12.
 ///
 /// In these drafts anchors are a first-class `"$anchor"` keyword. Draft 2020-12 also has
-/// `$dynamicAnchor`; pass `dynamic_anchor: true` for it.
+/// `$dynamicAnchor` and `$dynamicRef`; pass `dynamic_keywords: true` for them.
 pub(crate) fn analyze_object_modern(
     schema: &Map<String, Value>,
-    dynamic_anchor: bool,
+    dynamic_keywords: bool,
 ) -> ObjectAnalysis<'_> {
     let mut id = None;
     let mut has_anchor = false;
     let mut dollar_ref = None;
+    let mut dynamic_ref = None;
     let mut meta_schema = None;
 
     for (key, value) in schema {
         match key.as_str() {
             "$id" => id = value.as_str(),
             "$anchor" => has_anchor |= value.as_str().is_some(),
-            "$dynamicAnchor" if dynamic_anchor => has_anchor |= value.as_str().is_some(),
+            "$dynamicAnchor" if dynamic_keywords => has_anchor |= value.as_str().is_some(),
             "$ref" => dollar_ref = value.as_str(),
+            "$dynamicRef" if dynamic_keywords => dynamic_ref = value.as_str(),
             "$schema" => meta_schema = value.as_str(),
             _ => {}
         }
@@ -111,13 +114,14 @@ pub(crate) fn analyze_object_modern(
         id,
         has_anchor,
         dollar_ref,
+        dynamic_ref,
         meta_schema,
     }
 }
 
 /// `analyze_object` implementation for drafts 4, 6, and 7.
 ///
-/// In these drafts anchors are encoded as a bare-fragment ID (`"#name"`), the
+/// In these drafts anchors are encoded as the fragment of an ID (`"#name"`), the
 /// ID key differs between draft 4 (`"id"`) and drafts 6/7 (`"$id"`), and
 /// `$ref` suppresses the ID.
 pub(crate) fn analyze_object_classic<'a>(
@@ -139,16 +143,16 @@ pub(crate) fn analyze_object_classic<'a>(
         }
     }
 
-    let has_anchor = raw_id.is_some_and(|id| id.starts_with('#'));
-    let id = match raw_id {
-        Some(id) if !has_anchor && dollar_ref.is_none() => Some(id),
-        _ => None,
-    };
+    let (uri, anchor) = raw_id.map_or((None, None), ids::split_legacy);
+    let id = uri.filter(|_| dollar_ref.is_none());
+    // A `$ref` overrides the URI the anchor would belong to
+    let has_anchor = anchor.is_some() && (uri.is_none() || dollar_ref.is_none());
 
     ObjectAnalysis {
         id,
         has_anchor,
         dollar_ref,
+        dynamic_ref: None,
         meta_schema,
     }
 }

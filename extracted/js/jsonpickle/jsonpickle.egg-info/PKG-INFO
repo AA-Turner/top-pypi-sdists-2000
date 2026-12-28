@@ -1,10 +1,9 @@
 Metadata-Version: 2.4
 Name: jsonpickle
-Version: 4.1.4
+Version: 5.0.0
 Summary: jsonpickle encodes/decodes any Python object to/from JSON
-Author: Theelx
-Author-email: David Aguilar <davvid+jsonpickle@gmail.com>
-License: BSD-3-Clause
+Author-email: Theelx <jsonpickle@all.idois.win>, David Aguilar <davvid+jsonpickle@gmail.com>
+License-Expression: BSD-3-Clause
 Project-URL: Documentation, https://jsonpickle.readthedocs.io/
 Project-URL: Homepage, https://jsonpickle.readthedocs.io/
 Project-URL: Source, https://github.com/jsonpickle/jsonpickle
@@ -12,26 +11,30 @@ Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
-Requires-Python: >=3.8
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Requires-Python: >=3.10
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 Provides-Extra: cov
 Requires-Dist: pytest-cov; extra == "cov"
 Provides-Extra: dev
-Requires-Dist: black; extra == "dev"
 Requires-Dist: pyupgrade; extra == "dev"
 Provides-Extra: testing
 Requires-Dist: pytest!=8.1.*,>=6.0; extra == "testing"
-Requires-Dist: pytest-benchmark; extra == "testing"
 Requires-Dist: pytest-benchmark[histogram]; extra == "testing"
 Requires-Dist: pytest-checkdocs>=1.2.3; extra == "testing"
 Requires-Dist: pytest-enabler>=1.0.1; extra == "testing"
 Requires-Dist: pytest-ruff>=0.2.1; extra == "testing"
-Requires-Dist: bson; extra == "testing"
+Requires-Dist: bson; python_version < "3.14" and extra == "testing"
 Requires-Dist: ecdsa; extra == "testing"
 Requires-Dist: feedparser; extra == "testing"
 Requires-Dist: gmpy2; extra == "testing"
-Requires-Dist: numpy; extra == "testing"
+Requires-Dist: isort; extra == "testing"
+Requires-Dist: numpy>=1.23; extra == "testing"
 Requires-Dist: pandas; extra == "testing"
 Requires-Dist: pymongo; extra == "testing"
 Requires-Dist: PyYAML; extra == "testing"
@@ -42,6 +45,8 @@ Requires-Dist: simplejson; extra == "testing"
 Requires-Dist: sqlalchemy; extra == "testing"
 Requires-Dist: ujson; extra == "testing"
 Requires-Dist: atheris~=2.3.0; python_version < "3.12" and extra == "testing"
+Requires-Dist: mypy; extra == "testing"
+Requires-Dist: pandas-stubs; extra == "testing"
 Provides-Extra: docs
 Requires-Dist: furo; extra == "docs"
 Requires-Dist: rst.linker>=1.9; extra == "docs"
@@ -51,6 +56,7 @@ Requires-Dist: build; extra == "packaging"
 Requires-Dist: setuptools>=61.2; extra == "packaging"
 Requires-Dist: setuptools_scm[toml]>=6.0; extra == "packaging"
 Requires-Dist: twine; extra == "packaging"
+Requires-Dist: pypi-attestations; extra == "packaging"
 Dynamic: license-file
 
 .. image:: https://img.shields.io/pypi/v/jsonpickle.svg
@@ -99,25 +105,26 @@ The following is a very simple example of how one can use jsonpickle in their sc
 
 .. code-block:: python
 
-    import jsonpickle
-    from dataclasses import dataclass
-   
-    @dataclass
-    class Example:
-        data: str
-   
-   
-    ex = Example("value1")
-    encoded_instance = jsonpickle.encode(ex)
-    assert encoded_instance == '{"py/object": "__main__.Example", "data": "value1"}'
-   
-    with open("example.json", "w+") as f:
-        f.write(encoded_instance)
-   
-    with open("example.json", "r+") as f:
-        written_instance = f.read()
-        decoded_instance = jsonpickle.decode(written_instance)
-    assert decoded_instance == ex
+   import jsonpickle
+   from dataclasses import dataclass
+
+
+   @dataclass
+   class Example:
+       data: str
+
+
+   ex = Example("value1")
+   encoded_instance = jsonpickle.encode(ex)
+   assert encoded_instance == '{"py/object": "__main__.Example", "data": "value1"}'
+
+   with open("example.json", "w+") as f:
+       f.write(encoded_instance)
+
+   with open("example.json", "r+") as f:
+       written_instance = f.read()
+       decoded_instance = jsonpickle.decode(written_instance)
+   assert decoded_instance == ex
 
 For more examples, see the `examples directory on GitHub <https://github.com/jsonpickle/jsonpickle/tree/main/examples>`_ for example scripts. These can be run on your local machine to see how jsonpickle works and behaves, and how to use it. Contributions from users regarding how they use jsonpickle are welcome!
 
@@ -218,6 +225,15 @@ If you can't use a venv, you can install the testing packages as follows::
 `jsonpickle` supports multiple Python versions, so using a combination of
 multiple virtualenvs and `tox` is useful in order to catch compatibility
 issues when developing.
+
+
+Related Links and Projects
+==========================
+
+* `jsonpickleJS <https://github.com/cuthbertLab/jsonpickleJS/>`_ was a sister
+  project of jsonpickle for implementing similar functionality but in Javascript.
+  The last release was in August 2025.
+
 
 GPG Signing
 ===========

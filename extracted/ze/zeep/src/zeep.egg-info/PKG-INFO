@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: zeep
-Version: 5.0.0
+Version: 5.0.1
 Summary: A Python SOAP client
 Author-email: Michael van Tellingen <michaelvantellingen@gmail.com>
 License: MIT
@@ -21,7 +21,7 @@ Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: attrs>=17.2.0
 Requires-Dist: isodate>=0.5.4
-Requires-Dist: lxml>=4.6.0
+Requires-Dist: lxml>=5.0.0
 Requires-Dist: platformdirs>=1.4.0
 Requires-Dist: requests>=2.7.0
 Requires-Dist: requests-toolbelt>=0.7.1
@@ -44,7 +44,7 @@ Dynamic: license-file
 A Python SOAP client
 
 ## Highlights:
-- Compatible with Python 3.10, 3.11, 3.12, 3.13, 3.14 and PyPy3
+- Compatible with Python 3.11, 3.12, 3.13, 3.14, 3.15 and PyPy3
 - Built on top of lxml, requests, and httpx
 - Support for Soap 1.1, Soap 1.2, and HTTP bindings
 - Support for WS-Addressing headers

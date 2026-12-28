@@ -49,12 +49,16 @@ async def aget_result(res, backoff=1.15, max_delay=1.0, preserve=False,
     not block).
     """
     delay = 0.1
-    deadline = None if timeout is None else time.monotonic() + timeout
+    deadline = time.monotonic() + timeout if timeout else None
     while res._get(preserve) is EmptyData:
-        if deadline is not None and time.monotonic() >= deadline:
-            raise ResultTimeout('timed out waiting for result')
+        delay = min(delay, max_delay)
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ResultTimeout('timed out waiting for result')
+            delay = min(delay, remaining)
         await asyncio.sleep(delay)
-        delay = min(delay * backoff, max_delay)
+        delay *= backoff
     return res.get(preserve=preserve)
 
 

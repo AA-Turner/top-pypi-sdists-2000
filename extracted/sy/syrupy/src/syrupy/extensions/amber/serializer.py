@@ -3,12 +3,11 @@ import dataclasses
 import inspect
 from abc import ABC, abstractmethod
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Iterable
-from pathlib import Path
+from collections.abc import Callable, Generator, Iterable, Iterator
+from pathlib import Path, PurePath
 from tempfile import NamedTemporaryFile
 from types import (
     FunctionType,
-    GeneratorType,
     MappingProxyType,
 )
 from typing import (
@@ -24,6 +23,9 @@ from syrupy.constants import (
 from syrupy.data import (
     Snapshot,
     SnapshotCollection,
+)
+from syrupy.extensions.amber.optional_plugins import (
+    get_optional_amber_serializer_plugins,
 )
 from syrupy.utils import (
     MAX_PATH_COMPONENT,
@@ -111,6 +113,10 @@ class AmberDataSerializer:
     VERSION = "1"
 
     serializer_plugins: Iterable[type["AmberDataSerializerPlugin"]] | None = None
+    # When True, enable optional plugins whose packages are installed.
+    # Defaults to False so existing snapshots stay stable. A future major
+    # release may switch this default to True.
+    auto_serializer_plugins: bool = False
 
     _indent: str = "  "
     _max_depth: int = 99
@@ -384,16 +390,37 @@ class AmberDataSerializer:
                 visited.discard(data_id)
 
     @classmethod
+    def _iter_serializer_plugins(
+        cls,
+    ) -> Iterable[type["AmberDataSerializerPlugin"]]:
+        """Yield explicit serializer plugins, then optional plugins if auto is enabled."""
+        seen: set[type[AmberDataSerializerPlugin]] = set()
+        optional_plugins = (
+            get_optional_amber_serializer_plugins()
+            if cls.auto_serializer_plugins
+            else ()
+        )
+        for plugin in (
+            *(cls.serializer_plugins or ()),
+            *optional_plugins,
+        ):
+            if plugin in seen:
+                continue
+            seen.add(plugin)
+            yield plugin
+
+    @classmethod
     def _assign_serialize_method(cls, data: "SerializableData") -> Callable[..., str]:
-        if cls.serializer_plugins:
-            for plugin in cls.serializer_plugins:
-                if plugin.is_data_serializable(data):
-                    return plugin.serialize
+        for plugin in cls._iter_serializer_plugins():
+            if plugin.is_data_serializable(data):
+                return plugin.serialize
 
         if isinstance(data, str):
             return cls.serialize_string
         elif isinstance(data, (int, float)):
             return cls.serialize_number
+        elif isinstance(data, PurePath):
+            return cls.serialize_path
         elif isinstance(data, (set, frozenset)):
             return cls.serialize_set
         elif isinstance(data, (dict, MappingProxyType)):
@@ -402,7 +429,7 @@ class AmberDataSerializer:
             return cls.serialize_namedtuple
         elif dataclasses.is_dataclass(data) and not isinstance(data, type):
             return cls.serialize_dataclass
-        elif isinstance(data, (list, tuple, GeneratorType)):
+        elif isinstance(data, (list, tuple, Iterator)):
             return cls.serialize_iterable
         elif isinstance(data, FunctionType):
             return cls.serialize_function
@@ -421,6 +448,22 @@ class AmberDataSerializer:
         visited: set[Any] | None = None,
     ) -> str:
         return cls.__serialize_plain(data=data, depth=depth)
+
+    @classmethod
+    def serialize_path(
+        cls,
+        data: PurePath,
+        *,
+        depth: int = 0,
+        exclude: "PropertyFilter | None" = None,
+        include: "PropertyFilter | None" = None,
+        matcher: "PropertyMatcher | None" = None,
+        path: "PropertyPath" = (),
+        visited: set[Any] | None = None,
+    ) -> str:
+        # Stable cross-platform form: always Path(...) with posix separators,
+        # never PosixPath/WindowsPath platform-specific reprs.
+        return cls.with_indent(f"Path({data.as_posix()!r})", depth)
 
     @classmethod
     def serialize_string(
@@ -467,9 +510,14 @@ class AmberDataSerializer:
             open_paren, close_paren = ("[", "]")
 
         values = list(data)
+        entry_getter = (
+            (lambda _, index: item_getter(values, index))
+            if isinstance(data, Iterator)
+            else item_getter
+        )
         return cls.serialize_custom_iterable(
             data=data,
-            resolve_entries=(range(len(values)), item_getter, None),
+            resolve_entries=(range(len(values)), entry_getter, None),
             open_paren=open_paren,
             close_paren=close_paren,
             depth=depth,

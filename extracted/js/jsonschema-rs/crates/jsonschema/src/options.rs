@@ -9,6 +9,7 @@ use crate::{
         custom::KeywordFactory,
         format::{builtin_format, builtin_formats, CustomFormat},
     },
+    meta::{validator_for_draft, validator_for_with_retriever, MetaValidator},
     paths::Location,
     regex::{Compiled, LazyRegex, SequenceMatcher},
     retriever::DefaultRetriever,
@@ -138,12 +139,17 @@ impl<'i, R, F: Json> ValidationOptions<'i, R, F> {
         registry: &referencing::Registry<'_>,
     ) -> Result<Draft, referencing::Error> {
         let uri = uri.trim_end_matches('#');
-        crate::meta::walk_meta_schema_chain(uri, |current_uri| {
+        let draft = crate::meta::walk_meta_schema_chain(uri, |current_uri| {
             let uri = referencing::uri::from_str(current_uri)?;
             let resolver = registry.resolver(uri);
             let resolved = resolver.lookup("")?;
             Ok(resolved.contents().clone())
-        })
+        });
+        match draft {
+            // The schema itself or the retriever may have the meta-schema
+            Err(referencing::Error::Unretrievable { .. }) => Ok(Draft::Unknown),
+            result => result,
+        }
     }
 
     /// Sets the JSON Schema draft version.
@@ -686,18 +692,23 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F> {
 
     /// Bundle a JSON Schema into a Compound Schema Document.
     ///
-    /// All externally-referenced schemas reachable via `$ref` are embedded in a
+    /// All externally-referenced schemas reachable via `$ref` or `$dynamicRef` are embedded in a
     /// draft-appropriate container (`definitions` for Draft 4/6/7, `$defs` for
     /// Draft 2019-09/2020-12). The bundled document validates identically.
     /// A `$ref` stays as written, except one that names a resource by a URI other than its `$id`:
     /// it points at that `$id`.
+    /// An embedded Draft 4, 6 or 7 document that is a `$ref` holds it, with the keywords beside it,
+    /// under `allOf`, and references to those keywords point there.
     ///
     /// An embedded resource of another draft has both `id` and `$id`, so its own draft and
-    /// the root's both find it.
+    /// the root's both find it, and a `$schema` that names its draft.
+    ///
+    /// The root gets the base URI in the options as its `$id` when a reference needs it to resolve.
+    /// The custom meta-schemas that schemas in the bundle name in `$schema` are embedded too.
     ///
     /// # Errors
     ///
-    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved,
+    /// Returns an error if the meta-schema or an external reference cannot be resolved,
     /// or if the bundle would embed an Open API document, which is not a schema.
     ///
     /// # Panics
@@ -717,7 +728,8 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved.
+    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved,
+    /// or if the output is too large or nested too deep.
     ///
     /// # Panics
     ///
@@ -727,6 +739,18 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::Retrieve>, F> {
     /// in a separate blocking thread via `tokio::task::spawn_blocking`.
     pub fn dereference(&self, schema: &Value) -> Result<Value, referencing::Error> {
         crate::dereferencer::dereference_with_options(self, schema)
+    }
+
+    /// The meta-schema validator for `schema`, by the draft and retriever of these options.
+    #[doc(hidden)]
+    pub fn meta_validator_for(
+        &self,
+        schema: &Value,
+    ) -> Result<MetaValidator<'static>, ValidationError<'static>> {
+        match self.draft {
+            Some(draft) => Ok(validator_for_draft(draft)),
+            None => validator_for_with_retriever(schema, &self.retriever),
+        }
     }
 
     pub(crate) fn draft_for(&self, contents: &Value) -> Result<Draft, referencing::Error> {
@@ -958,7 +982,7 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::AsyncRetrieve>, F> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the meta-schema, a referenced resource or a `$ref` cannot be resolved,
+    /// Returns an error if the meta-schema or an external reference cannot be resolved,
     /// or if the bundle would embed an Open API document, which is not a schema.
     pub async fn bundle(&self, schema: &Value) -> Result<Value, referencing::Error> {
         crate::bundler::bundle_with_options_async(self, schema).await
@@ -970,7 +994,7 @@ impl<F: Json> ValidationOptions<'_, Arc<dyn referencing::AsyncRetrieve>, F> {
     ///
     /// # Errors
     ///
-    /// Returns an error if any `$ref` cannot be resolved.
+    /// Returns an error if any `$ref` cannot be resolved, or if the output is too large or nested too deep.
     pub async fn dereference(&self, schema: &Value) -> Result<Value, referencing::Error> {
         crate::dereferencer::dereference_with_options_async(self, schema).await
     }
@@ -1167,6 +1191,13 @@ impl PatternCache {
 }
 
 impl PatternEngineOptions {
+    pub(crate) fn translate(self, pattern: &str) -> Result<std::borrow::Cow<'_, str>, ()> {
+        match self {
+            Self::FancyRegex { .. } => jsonschema_regex::to_rust_regex(pattern),
+            Self::Regex { .. } => jsonschema_regex::to_standard_regex(pattern),
+        }
+    }
+
     pub(crate) fn has_limits(self) -> bool {
         match self {
             Self::FancyRegex {
@@ -1805,6 +1836,71 @@ mod tests {
         assert!(validator.is_valid(&json!(0)));
     }
 
+    #[test_case(
+        json!({"$dynamicRef": "dependency"}),
+        &["https://example.invalid/dependency"];
+        "document"
+    )]
+    #[test_case(
+        json!({"$dynamicRef": "dependency#/$defs/node"}),
+        &["https://example.invalid/dependency"];
+        "pointer in a document"
+    )]
+    #[test_case(
+        json!({"$dynamicRef": "dependency#node"}),
+        &["https://example.invalid/dependency"];
+        "dynamic anchor in a document"
+    )]
+    #[test_case(
+        json!({"$dynamicRef": "#/x-parts/number", "x-parts": {"number": {"$ref": "dependency"}}}),
+        &["https://example.invalid/dependency"];
+        "local target below an unknown keyword"
+    )]
+    #[test_case(
+        json!({"allOf": [{"$ref": "#/x-parts/number"}], "x-parts": {"number": {"$dynamicRef": "dependency"}}}),
+        &["https://example.invalid/dependency"];
+        "in the target of a local reference"
+    )]
+    #[test_case(
+        json!({"$dynamicRef": "#/then", "then": {"$ref": "dependency"}}),
+        &["https://example.invalid/dependency"];
+        "local target in a branch without if"
+    )]
+    // `$dynamicRef` is not a keyword before 2020-12
+    #[test_case(
+        json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "$dynamicRef": "dependency", "type": "integer"}),
+        &[];
+        "draft 2019-09"
+    )]
+    fn test_dynamic_reference_retrieval(mut schema: Value, expected: &[&str]) {
+        schema["$id"] = json!("https://example.invalid/root");
+        let retriever = RecordingRetriever::serving(
+            "https://example.invalid/dependency",
+            json!({"type": "integer", "$defs": {"node": {"$dynamicAnchor": "node", "type": "integer"}}}),
+        );
+        let validator = crate::options()
+            .with_retriever(retriever.clone())
+            .build(&schema)
+            .expect("Validator should build");
+        assert_eq!(retriever.retrieved(), expected);
+        assert!(validator.is_valid(&json!(0)));
+        assert!(!validator.is_valid(&json!("string")));
+    }
+
+    #[test_case("https://json-schema.org/draft/2020-12/schema"; "absolute")]
+    #[test_case("/draft/2020-12/schema"; "relative")]
+    fn test_dynamic_reference_to_a_bundled_meta_schema(reference: &str) {
+        let schema = json!({"$id": "https://json-schema.org/custom", "$dynamicRef": reference});
+        let retriever = RecordingRetriever::default();
+        let validator = crate::options()
+            .with_retriever(retriever.clone())
+            .build(&schema)
+            .expect("Validator should build");
+        assert_eq!(retriever.retrieved(), Vec::<String>::new());
+        assert!(validator.is_valid(&json!({"type": "string"})));
+        assert!(!validator.is_valid(&json!({"type": "unknown"})));
+    }
+
     // A schema nested deeper than the crawl recursion limit, with `$ref` at the bottom.
     fn nested_reference(depth: usize, reference: &str) -> Value {
         let mut schema = json!({"$ref": reference});
@@ -2025,6 +2121,18 @@ mod tests {
             .await
             .unwrap();
         assert!(validator.is_valid(&json!(0)));
+    }
+
+    #[test_case("user@example.com", true ; "with a top-level domain")]
+    #[test_case("user@localhost", false ; "without a top-level domain")]
+    fn email_options_from_email_address_options(email: &str, expected: bool) {
+        let options = EmailOptions::from(EmailAddressOptions::default().with_required_tld());
+        let validator = crate::options()
+            .with_email_options(options)
+            .should_validate_formats(true)
+            .build(&json!({"format": "email"}))
+            .expect("Valid schema");
+        assert_eq!(validator.is_valid(&json!(email)), expected);
     }
 
     #[test]

@@ -13,10 +13,14 @@ from acp import (
     AuthenticateResponse,
     Client,
     CreateTerminalResponse,
+    DeclineElicitationResponse,
+    ElicitationFormRequestMode,
     ElicitationFormSessionMode,
+    ElicitationMode,
     ElicitationSchema,
     ElicitationStringPropertySchema,
     ElicitationUrlRequestMode,
+    ElicitationUrlSessionMode,
     InitializeResponse,
     LoadSessionResponse,
     NewSessionResponse,
@@ -27,9 +31,11 @@ from acp import (
     SetSessionConfigOptionResponse,
     SetSessionModeResponse,
     WriteTextFileResponse,
+    connect_to_agent,
     spawn_agent_process,
 )
-from acp.connection import Connection
+from acp._transport import memory_transport_pair
+from acp.connection import Connection, StreamEvent
 from acp.core import AgentSideConnection, ClientSideConnection
 from acp.exceptions import RequestError
 from acp.schema import (
@@ -52,7 +58,9 @@ from acp.schema import (
     ResourceContentBlock,
     ResumeSessionResponse,
     SessionUpdateNotice,
+    SessionUpdateSubagentUpdate,
     SseMcpServer,
+    SubagentCapabilities,
     TextContentBlock,
     ToolCallLocation,
     ToolCallProgress,
@@ -143,6 +151,60 @@ async def test_session_notifications_flow(connect, client):
         await asyncio.sleep(0.01)
     assert len(client.notifications) >= 2
     assert client.notifications[0].session_id == "sess"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_metadata", [False, True])
+async def test_session_update_serializes_nested_metadata_and_discriminators(server, agent, with_metadata: bool):
+    outer_meta = {"outer": "value"} if with_metadata else {}
+    inner_meta = {"inner": "value"} if with_metadata else {}
+    update = AgentMessageChunk(
+        content=TextContentBlock(text="demo", field_meta=inner_meta or None),
+        field_meta=outer_meta or None,
+    )
+    async with AgentSideConnection(agent, server.server_writer, server.server_reader) as conn:
+        await conn.session_update(session_id="s", update=update)
+        frame = json.loads(await asyncio.wait_for(server.client_reader.readline(), timeout=1))
+
+    expected: dict[str, Any] = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "demo"}}
+    if with_metadata:
+        expected["_meta"] = outer_meta
+        expected["content"]["_meta"] = inner_meta
+    assert frame == {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": expected}}
+
+
+@pytest.mark.asyncio
+async def test_subagent_title_patch_reaches_client(agent, client) -> None:
+    client_transport, agent_transport = memory_transport_pair()
+    wire: list[StreamEvent] = []
+    async with (
+        AgentSideConnection(agent, agent_transport) as server,
+        ClientSideConnection(client, client_transport, observers=[wire.append]) as connection,
+    ):
+        await connection.initialize(
+            protocol_version=1, client_capabilities=ClientCapabilities(subagents=SubagentCapabilities())
+        )
+        patches: list[dict[str, Any]] = [{"title": "old"}, {}, {"title": None}]
+        for fields in patches:
+            await server.session_update("parent", SessionUpdateSubagentUpdate(session_id="child", **fields))
+        await connection.prompt(session_id="parent", prompt=[])
+
+    params = [event.message["params"] for event in wire if event.message.get("method") == "session/update"]
+    child = {"sessionUpdate": "subagent_update", "sessionId": "child"}
+    assert params == [{"sessionId": "parent", "update": {**child, **fields}} for fields in patches]
+
+    title = None
+    titles = []
+    for notification, fields in zip(client.notifications, patches, strict=True):
+        assert notification.session_id == "parent"
+        update = notification.update
+        assert isinstance(update, SessionUpdateSubagentUpdate)
+        assert update.session_id == "child"
+        assert ("title" in update.model_fields_set) == ("title" in fields)
+        if "title" in update.model_fields_set:
+            title = update.title
+        titles.append(title)
+    assert titles == ["old", "old", None]
 
 
 @pytest.mark.asyncio
@@ -376,6 +438,57 @@ async def test_on_connect_create_terminal_handle(server):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "scope", "expected_mode"),
+    [
+        ("form", "session", ElicitationFormSessionMode),
+        ("form", "request", ElicitationFormRequestMode),
+        ("url", "session", ElicitationUrlSessionMode),
+        ("url", "request", ElicitationUrlRequestMode),
+    ],
+)
+async def test_elicitation_meta_cannot_override_validated_arguments(kind, scope, expected_mode) -> None:
+    calls = []
+
+    class DecliningClient(Client):
+        async def create_elicitation(
+            self, message: str, mode: ElicitationMode, **kwargs: Any
+        ) -> DeclineElicitationResponse:
+            calls.append((message, mode, kwargs))
+            return DeclineElicitationResponse()
+
+    fixture = Path(__file__).parent / "golden" / "create_elicitation_request_titled_multiselect.json"
+    params = json.loads(fixture.read_text(encoding="utf-8"))
+    if scope == "request":
+        del params["sessionId"]
+        params["requestId"] = 42
+    if kind == "url":
+        del params["requestedSchema"]
+        params.update(mode="url", elicitationId="elicitation-1", url="https://example.com/login")
+    params["_meta"] = {"message": "metadata", "mode": "compact", "trace": "abc"}
+
+    transport, peer = memory_transport_pair()
+    async with connect_to_agent(DecliningClient(), transport, use_unstable_protocol=True):
+        await peer.send({"jsonrpc": "2.0", "id": 1, "method": "elicitation/create", "params": params})
+        response = await asyncio.wait_for(peer.receive(), timeout=1)
+
+    [(message, mode, kwargs)] = calls
+    assert message == "Pick areas"
+    assert isinstance(mode, expected_mode)
+    if scope == "session":
+        assert mode.session_id == "session-1"
+    else:
+        assert mode.request_id == 42
+    if kind == "form":
+        assert mode.requested_schema.model_dump(by_alias=True, exclude_none=True) == params["requestedSchema"]
+    else:
+        assert mode.elicitation_id == "elicitation-1"
+        assert str(mode.url) == "https://example.com/login"
+    assert kwargs["trace"] == "abc"
+    assert response == {"jsonrpc": "2.0", "id": 1, "result": {"action": "decline"}}
+
+
+@pytest.mark.asyncio
 async def test_create_form_elicitation_roundtrip(connect, client):
     agent_conn, _ = connect(use_unstable_protocol=True)
     requested_schema = ElicitationSchema(
@@ -402,6 +515,34 @@ async def test_create_form_elicitation_roundtrip(connect, client):
     assert mode.tool_call_id == "tool-1"
     assert mode.requested_schema.required == ["target"]
     assert metadata == {"trace_id": "trace-1"}
+
+
+@pytest.mark.asyncio
+async def test_create_form_elicitation_preserves_explicit_schema_defaults() -> None:
+    transport, peer = memory_transport_pair()
+
+    async def handle_peer() -> dict[str, Any]:
+        request = await asyncio.wait_for(peer.receive(), timeout=1)
+        assert request is not None
+        await peer.send({"jsonrpc": "2.0", "id": request["id"], "result": {"action": "decline"}})
+        return request
+
+    class MinimalAgent(Agent):
+        pass
+
+    peer_task = asyncio.create_task(handle_peer())
+    async with AgentSideConnection(MinimalAgent(), transport, use_unstable_protocol=True) as agent_conn:
+        response = await agent_conn.create_elicitation(
+            message="Confirm action",
+            mode=ElicitationFormSessionMode(
+                session_id="sess",
+                requested_schema=ElicitationSchema(type="object", properties={}),
+            ),
+        )
+    sent = await peer_task
+
+    assert isinstance(response, DeclineElicitationResponse)
+    assert sent["params"]["requestedSchema"] == {"type": "object", "properties": {}}
 
 
 @pytest.mark.asyncio
@@ -477,37 +618,6 @@ async def test_new_requests_fail_fast_after_remote_eof(server):
     with pytest.raises(ConnectionError, match="Connection closed"):
         await asyncio.wait_for(conn.send_request("ping", {"value": 1}), timeout=1.0)
 
-    await conn.close()
-
-
-@pytest.mark.asyncio
-async def test_cancelled_request_is_removed_from_pending_map() -> None:
-    sent = asyncio.Event()
-
-    class _NeverRespondTransport:
-        async def send(self, message: dict[str, Any]) -> None:
-            sent.set()
-
-        async def receive(self) -> dict[str, Any] | None:
-            await asyncio.Event().wait()
-            return None
-
-        async def close(self) -> None:
-            pass
-
-    conn = Connection(
-        lambda method, params, is_notification: None,
-        _NeverRespondTransport(),
-        listening=False,
-    )
-    request = asyncio.create_task(conn.send_request("ping"))
-
-    await sent.wait()
-    request.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await request
-
-    assert conn._pending == {}
     await conn.close()
 
 
@@ -970,15 +1080,33 @@ async def test_connection_init_under_eager_task_factory(server):
     finally:
         loop.set_task_factory(previous_factory)
 
-    assert conn._transport._receive_timeout == 0.5  # type: ignore[attr-defined]
-    # Let the loop tick once so any deferred receive-task crash would land.
-    await asyncio.sleep(0)
-    assert conn._disconnected is False
-    await conn.close()
+    async with conn:
+        request = asyncio.create_task(conn.send_request("ping"))
+        frame = json.loads(await asyncio.wait_for(server.server_reader.readline(), timeout=1))
+        await _send_responses(server.server_writer, {"jsonrpc": "2.0", "id": frame["id"], "result": "pong"})
+        assert await asyncio.wait_for(request, timeout=1) == "pong"
 
 
 async def _response_handler(method: str, params: Any, is_notification: bool) -> None:
     return None
+
+
+@pytest.mark.asyncio
+async def test_listening_can_be_started_again_and_awaited(server) -> None:
+    async with Connection(_response_handler, server.client_writer, server.client_reader) as conn:
+        conn.start_listening()
+        listener = asyncio.create_task(conn.main_loop())
+        tasks: list[asyncio.Task[Any]] = []
+        try:
+            tasks, frames = await _start_response_requests(conn, server.server_reader)
+            assert not listener.done()
+            for frame in frames:
+                await _send_responses(server.server_writer, {"jsonrpc": "2.0", "id": frame["id"], "result": "ok"})
+            assert await asyncio.wait_for(asyncio.gather(*tasks), timeout=1) == ["ok", "ok"]
+            await conn.close()
+            await asyncio.wait_for(listener, timeout=1)
+        finally:
+            await _cleanup_response_requests(conn, tasks, listener)
 
 
 async def _start_response_requests(
@@ -1025,8 +1153,6 @@ async def test_bad_response_rejects_all_requests_before_close(server, error: Any
         assert len(done) == 2
         for task in tasks:
             assert isinstance(task.exception(), ConnectionError)
-        assert conn._disconnected
-        assert not conn._pending
         if receive_loop is not None:
             with pytest.raises(AttributeError):
                 await receive_loop
@@ -1067,30 +1193,27 @@ async def test_response_compatibility(server, response: dict[str, Any], value: A
             assert isinstance(exception, RequestError)
             assert (exception.code, str(exception), exception.data) == error
         assert tasks[1].result() == "survivor"
-        assert not conn._pending
-        assert not conn._disconnected
     finally:
         await _cleanup_response_requests(conn, tasks)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("request_id", [[], {}, True, 1.0, 999, "unknown", None])
-async def test_unknown_or_invalid_ids_do_not_parse_bad_error(server, request_id: Any) -> None:
+@pytest.mark.parametrize("reply", [{"error": ["malformed"]}, {"result": "wrong request"}])
+async def test_unknown_or_invalid_ids_cannot_settle_a_request(server, request_id: Any, reply: dict[str, Any]) -> None:
     conn = Connection(_response_handler, server.client_writer, server.client_reader)
     tasks: list[asyncio.Task[Any]] = []
     try:
         tasks, _ = await _start_response_requests(conn, server.server_reader)
         await _send_responses(
             server.server_writer,
-            {"jsonrpc": "2.0", "id": request_id, "error": ["malformed"]},
+            {"jsonrpc": "2.0", "id": request_id, **reply},
             {"jsonrpc": "2.0", "id": 0, "result": "first"},
             {"jsonrpc": "2.0", "id": 1, "result": "second"},
         )
         _, pending = await asyncio.wait(tasks, timeout=1)
         assert not pending
         assert [task.result() for task in tasks] == ["first", "second"]
-        assert not conn._disconnected
-        assert not conn._pending
     finally:
         await _cleanup_response_requests(conn, tasks)
 
@@ -1116,7 +1239,6 @@ async def test_cancelled_request_and_late_bad_response(server) -> None:
         assert not pending
         assert tasks[0].cancelled()
         assert tasks[1].result() == "survivor"
-        assert not conn._disconnected
     finally:
         await _cleanup_response_requests(conn, tasks)
 
@@ -1136,7 +1258,6 @@ async def test_duplicate_bad_response_is_ignored(server) -> None:
         _, pending = await asyncio.wait(tasks, timeout=1)
         assert not pending
         assert [task.result() for task in tasks] == ["first", "second"]
-        assert not conn._disconnected
     finally:
         await _cleanup_response_requests(conn, tasks)
 
@@ -1156,45 +1277,7 @@ async def test_normal_shutdown_rejects_pending(server, action: str) -> None:
         _, pending = await asyncio.wait(tasks, timeout=1)
         assert not pending
         assert all(isinstance(task.exception(), ConnectionError) for task in tasks)
-        assert not conn._pending
+        with pytest.raises(ConnectionError):
+            await asyncio.wait_for(conn.send_notification("after_shutdown"), timeout=1)
     finally:
         await _cleanup_response_requests(conn, tasks)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["done", "cancelled"])
-async def test_completed_future_is_removed_without_parsing(server, status: str) -> None:
-    conn = Connection(_response_handler, server.client_writer, server.client_reader, listening=False)
-    future = asyncio.get_running_loop().create_future()
-    conn._pending[0] = future
-    if status == "done":
-        future.set_result("original")
-    else:
-        future.cancel()
-    try:
-        conn._handle_response({"id": 0, "error": ["malformed"]})
-        assert not conn._pending
-        assert not conn._disconnected
-        if status == "done":
-            assert future.result() == "original"
-        else:
-            assert future.cancelled()
-    finally:
-        await conn.close()
-
-
-@pytest.mark.asyncio
-async def test_done_callback_runs_after_pending_removal(server) -> None:
-    conn = Connection(_response_handler, server.client_writer, server.client_reader, listening=False)
-    future = asyncio.get_running_loop().create_future()
-    observed: list[bool] = []
-    conn._pending[0] = future
-    future.add_done_callback(lambda _: observed.append(0 in conn._pending))
-    try:
-        conn._handle_response({"id": 0, "result": "ok"})
-        assert observed == []
-        assert not conn._pending
-        await asyncio.sleep(0)
-        assert observed == [False]
-    finally:
-        await conn.close()

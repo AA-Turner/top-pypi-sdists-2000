@@ -221,7 +221,7 @@ pub fn number_is_integer(n: &serde_json::Number) -> bool {
         if n.is_i64() || n.is_u64() {
             return true;
         }
-        // With no exponent to shift the point the fractional digits settle it, which skips the
+        // With no exponent to shift the point the fractional digits decide it, which skips the
         // bignum parses below.
         let text = serde_json::Number::as_str(n);
         if let Some((integer, fraction)) = text.split_once('.') {
@@ -236,17 +236,10 @@ pub fn number_is_integer(n: &serde_json::Number) -> bool {
         if let Some(decimal) = bignum::past_digit_budget(text) {
             return decimal.is_integer();
         }
-        // Important: check BigFraction BEFORE as_f64() to avoid precision loss.
-        if bignum::try_parse_bigint(n).is_some() {
-            true
-        } else if let Some(bigfrac) = bignum::try_parse_bigfraction(n) {
-            bigfrac.denom().is_none_or(One::is_one)
-        } else if let Some(f) = n.as_f64() {
-            f.fract() == 0.
-        } else {
-            // Numbers that overflow to infinity (as_f64() returns None).
-            false
-        }
+        // Within the budget a number past the primitives is a BigInt or a BigFraction.
+        bignum::try_parse_bigint(n).is_some()
+            || bignum::try_parse_bigfraction(n)
+                .is_some_and(|fraction| fraction.denom().is_none_or(One::is_one))
     }
     #[cfg(not(feature = "arbitrary-precision"))]
     {

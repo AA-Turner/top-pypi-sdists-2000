@@ -62,6 +62,33 @@ def _format_maketitle(title, author, date):
     s += '='*max(len(title), 4+len(author), 4+len(date)) + '\n\n'
     return s
 
+def _store_doc_field(l2tobj, attribute, n):
+    r"""
+    Convert the argument of ``\title``, ``\author`` or ``\date`` to text and
+    remember it on the converter object `l2tobj` for a later ``\maketitle``.
+
+    While the argument is being converted, ``\maketitle`` gives an empty text,
+    see :py:func:`_maketitle_to_text()`.
+    """
+    previous = getattr(l2tobj, '_is_converting_doc_field', False)
+    l2tobj._is_converting_doc_field = True
+    try:
+        setattr(l2tobj, attribute, l2tobj.nodelist_to_text(n.nodeargd.argnlist[0:1]))
+    finally:
+        l2tobj._is_converting_doc_field = previous
+
+def _maketitle_to_text(l2tobj):
+    # A \maketitle inside of the argument of \title, \author or \date would be an
+    # endless recursion in LaTeX.  Here it would insert the title that was set
+    # before into the new one, such that a sequence of
+    # '\title{\maketitle\maketitle}' doubles the length of the title each time and
+    # a short input could use up all of the memory.
+    if getattr(l2tobj, '_is_converting_doc_field', False):
+        return ''
+    return _format_maketitle(getattr(l2tobj, '_doc_title', r'[NO \title GIVEN]'),
+                             getattr(l2tobj, '_doc_author', r'[NO \author GIVEN]'),
+                             getattr(l2tobj, '_doc_date', _latex_today()))
+
 def _latex_today():
     return '{dt:%B} {dt.day}, {dt.year}'.format(dt=datetime.datetime.now())
 
@@ -172,16 +199,10 @@ _latex_specs_approximations = {
 
     ] + [ MacroTextSpec(x, simplify_repl=y) for x, y in (
 
-        ('title', lambda n, l2tobj: \
-         setattr(l2tobj, '_doc_title', l2tobj.nodelist_to_text(n.nodeargd.argnlist[0:1]))),
-        ('author', lambda n, l2tobj: \
-         setattr(l2tobj, '_doc_author', l2tobj.nodelist_to_text(n.nodeargd.argnlist[0:1]))),
-        ('date', lambda n, l2tobj: \
-         setattr(l2tobj, '_doc_date', l2tobj.nodelist_to_text(n.nodeargd.argnlist[0:1]))),
-        ('maketitle', lambda n, l2tobj: \
-         _format_maketitle(getattr(l2tobj, '_doc_title', r'[NO \title GIVEN]'),
-                           getattr(l2tobj, '_doc_author', r'[NO \author GIVEN]'),
-                           getattr(l2tobj, '_doc_date', _latex_today()))),
+        ('title', lambda n, l2tobj: _store_doc_field(l2tobj, '_doc_title', n)),
+        ('author', lambda n, l2tobj: _store_doc_field(l2tobj, '_doc_author', n)),
+        ('date', lambda n, l2tobj: _store_doc_field(l2tobj, '_doc_date', n)),
+        ('maketitle', lambda n, l2tobj: _maketitle_to_text(l2tobj)),
 
         ('url', '<%s>'),
         ('item',
@@ -1547,24 +1568,58 @@ unicode_accents_list = (
 
     )
 
+# Composing a character with the combining marks that follow it includes sorting
+# the marks, which takes a time that grows like the square of their number.  Don't
+# compose if there are more marks than this.  The same limit is used by the
+# "Stream-Safe Text Format" of the Unicode Standard Annex 15; it is well beyond
+# what occurs in the writing of any language.
+_max_combining_marks_to_compose = 30
+
 def make_accented_char(node, combining, l2tobj):
+    r"""
+    Add the combining accent `combining` to each character of the macro's
+    argument, for instance ``\^{ab}`` puts an accent on 'a' and on 'b'.
+
+    A combining mark that is already present in the argument, for instance
+    because of an inner accent macro as in ``\'{\`{x}}``, belongs to the
+    character in front of it.  Such a group of a character and its marks gets
+    the new accent only once, after the marks that are already there.  If the
+    marks themselves got the accent too, then each level of nested accent macros
+    would double the length of the text, and a very short input could use up all
+    of the memory.
+    """
     if node.nodeargs and len(node.nodeargs):
         nodearg = node.nodeargs[0]
         c = l2tobj.nodelist_to_text([nodearg]).strip()
     else:
         c = ' '
 
-    def getaccented(ch, combining):
-        ch = unicode(ch)
-        combining = unicode(combining)
+    c = unicode(c)
+    combining = unicode(combining)
+
+    def getaccented(ch, marks):
         if (ch == u"\N{LATIN SMALL LETTER DOTLESS I}"):
             ch = u"i"
         if (ch == u"\N{LATIN SMALL LETTER DOTLESS J}"):
             ch = u"j"
         #print u"Accenting %s with %s"%(ch, combining) # this causes UnicdeDecodeError!!!
-        return unicodedata.normalize('NFC', unicode(ch)+combining)
+        accented = ch + marks + combining
+        if len(marks) > _max_combining_marks_to_compose:
+            return accented
+        return unicodedata.normalize('NFC', accented)
 
-    return u"".join([getaccented(ch, combining) for ch in c])
+    # Marks at the very beginning have no character in front of them; there, the
+    # first mark takes the role of the character.
+    pieces = []
+    pos = 0
+    while pos < len(c):
+        end = pos + 1
+        while end < len(c) and unicodedata.category(c[end]).startswith('M'):
+            end += 1
+        pieces.append(getaccented(c[pos], c[pos+1:end]))
+        pos = end
+
+    return u"".join(pieces)
 
 
 for u in unicode_accents_list:

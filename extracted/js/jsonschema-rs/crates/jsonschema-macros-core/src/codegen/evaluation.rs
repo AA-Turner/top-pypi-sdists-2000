@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use referencing::{uri::pointer_reference, write_escaped_str, Draft, Uri, VocabularySet};
+use referencing::{uri::pointer_reference, Draft, Uri, VocabularySet};
 use serde_json::{json, Map, Value};
 use std::{
     borrow::Cow,
@@ -24,6 +24,7 @@ use super::{
         unevaluated_items::unevaluated_items,
         unevaluated_properties::unevaluated_members,
     },
+    object_schema::resource_base_uri,
     parse_nonnegative_integer_keyword,
     refs::resolve_ref,
     stack_emit::{
@@ -33,7 +34,7 @@ use super::{
         push_recursive_key_eval, IS_VALID_FAMILY, ITEM_EVAL_FAMILY, KEY_EVAL_FAMILY,
     },
 };
-use crate::context::{CompileContext, Dialect};
+use crate::context::{json_pointer, write_name, CompileContext, Dialect};
 
 /// Keywords whose units `evaluate` reports, in the runtime's priority order.
 const LEAF_KEYWORDS: [&str; 22] = [
@@ -64,13 +65,17 @@ const LEAF_KEYWORDS: [&str; 22] = [
 /// A keyword's unit that checks the instance alone.
 struct Unit {
     keyword: String,
-    /// Another keyword its errors are reported at.
-    alias: Option<&'static str>,
+    /// The Draft 4 limit it makes exclusive, which its check reads.
+    limit: Option<&'static str>,
+    /// `contentEncoding` or `contentMediaType` beside the other: one check covers both, and only
+    /// the one that decides it is reported.
+    paired_content: bool,
     /// Its annotation of an instance of the type it reads.
     annotation: Option<Value>,
     /// The annotation goes to numbers rather than strings.
     annotates_numbers: bool,
-    /// A schema of its keyword alone, checked directly when `evaluate` skips the errors run.
+    /// A schema of its keyword and its `limit` alone, checked directly when `evaluate` skips the
+    /// errors run.
     check: Option<LeafCheck>,
     /// Index of its generated check, which reports its errors without the errors run.
     direct: Option<usize>,
@@ -101,7 +106,8 @@ impl Unit {
     fn new(keyword: &str) -> Self {
         Unit {
             keyword: keyword.to_string(),
-            alias: None,
+            limit: None,
+            paired_content: false,
             annotation: None,
             annotates_numbers: false,
             check: None,
@@ -109,12 +115,17 @@ impl Unit {
         }
     }
 
-    fn with_alias(mut self, alias: &'static str) -> Self {
-        self.alias = Some(alias);
+    fn with_limit(mut self, limit: &'static str) -> Self {
+        self.limit = Some(limit);
         self
     }
 
-    fn annotating(mut self, value: &Value, annotates_numbers: bool) -> Self {
+    fn with_paired_content(mut self) -> Self {
+        self.paired_content = true;
+        self
+    }
+
+    fn with_annotation(mut self, value: &Value, annotates_numbers: bool) -> Self {
         self.annotation = Some(value.clone());
         self.annotates_numbers = annotates_numbers;
         self
@@ -140,12 +151,13 @@ enum TreeUnit {
         schema: usize,
         closed: bool,
     },
-    /// `contains`, with its subschema's index in `Tree::valid`, and its `minContains` and
-    /// `maxContains`.
+    /// `contains`, with its subschema's index in `Tree::valid`, its `minContains` and
+    /// `maxContains`, and whether an array without a match has an annotation.
     Contains {
         schema: usize,
         valid: usize,
         bounds: ContainsBounds,
+        annotates_no_match: bool,
     },
     /// `allOf`, `anyOf` or `oneOf`, with a range of `Tree::tuples` and, unless every branch
     /// applies, where their checks start in `Tree::valid`.
@@ -179,9 +191,9 @@ enum TreeUnit {
         anchor: Option<String>,
         /// A `$recursiveRef` resolves through the dynamic scope.
         recursive: bool,
-        /// The address of the schema holding a `$ref` or `$dynamicRef`, which applies nothing where
-        /// it lands on that schema, as the runtime compiles nothing for it there.
-        holder: Option<usize>,
+        /// The address of the schema holding the reference, which applies nothing where it lands on
+        /// that schema, as the runtime compiles nothing for it there.
+        holder: usize,
     },
     /// Array-form `items` or `prefixItems`, with a range of `Tree::tuples`.
     Tuple {
@@ -206,6 +218,8 @@ enum TreeUnit {
         keyword: &'static str,
         schema: usize,
         closed: bool,
+        /// The subschema is `true`, which reports no error.
+        open: bool,
         evaluated: usize,
     },
 }
@@ -213,6 +227,7 @@ enum TreeUnit {
 struct TreeSchema {
     /// The address of its JSON value.
     address: usize,
+    /// Its schema path, as `write_name` writes it.
     pointer: String,
     /// Its index in `Tree::resources`.
     resource: usize,
@@ -221,7 +236,7 @@ struct TreeSchema {
     /// It sits in another resource than the root's, under the default base: its keywords have no
     /// absolute location.
     default_base: bool,
-    /// Its pointer within that resource, where that is not `pointer`.
+    /// Its JSON Pointer within that resource, where that is not the one of `pointer`.
     at: Option<String>,
     /// The draft's unknown keywords.
     annotations: Option<Value>,
@@ -232,7 +247,7 @@ struct TreeSchema {
     rejects: bool,
     /// The resource holding it, where it starts a resource of its own below a schema in another
     /// one.
-    enclosing: Option<usize>,
+    enclosing_resource: Option<usize>,
 }
 
 /// Where a schema sits: the resource holding it, its pointer, which counts from the document a
@@ -276,8 +291,6 @@ struct Tree {
     by_pointer: HashMap<TreePlace, usize>,
     /// Where the resource being added starts, as a prefix of the pointers below it.
     resource_root: String,
-    /// The next schema added is a reference target, whose resolution already applied its `$id`.
-    based: bool,
     /// Each resource a schema sits in, the root's first.
     resources: Vec<TreeResource>,
     /// The resource of the root's document, when the root sits in another one.
@@ -318,7 +331,7 @@ impl Tree {
         same_instance: bool,
     ) {
         let targets = if same_instance {
-            self.compiling(ctx)
+            self.locations_being_compiled(ctx)
         } else {
             Vec::new()
         };
@@ -352,7 +365,6 @@ impl Tree {
         schema: &Value,
         pointer: String,
     ) -> syn::Result<usize> {
-        let based = std::mem::take(&mut self.based);
         let place = TreePlace {
             base: ctx.current_base_uri.to_string(),
             pointer,
@@ -375,16 +387,16 @@ impl Tree {
             first: 0,
             count: 0,
             rejects: false,
-            enclosing: None,
+            enclosing_resource: None,
         });
         self.by_pointer.insert(place, index);
         self.inline.push(address);
         // The root keeps the configured draft.
         let added = match schema {
             Value::Object(keywords) if index != 0 => ctx.with_dialect_of(keywords, |ctx| {
-                self.add_in_dialect(ctx, schema, index, pointer, based)
+                self.add_in_dialect(ctx, schema, index, pointer)
             }),
-            _ => self.add_in_dialect(ctx, schema, index, pointer, based),
+            _ => self.add_in_dialect(ctx, schema, index, pointer),
         };
         self.inline.pop();
         added
@@ -396,11 +408,10 @@ impl Tree {
         schema: &Value,
         index: usize,
         pointer: String,
-        based: bool,
     ) -> syn::Result<usize> {
-        match resource_base(ctx, schema).filter(|_| index != 0 && !based) {
+        match resource_base(ctx, schema).filter(|_| index != 0) {
             Some(base) => {
-                self.schemas[index].enclosing = Some(self.resource(ctx));
+                self.schemas[index].enclosing_resource = Some(self.resource(ctx));
                 let outer = std::mem::replace(&mut self.resource_root, pointer.clone());
                 let added = ctx.with_base_uri_scope(base, |ctx| {
                     self.add_keywords(ctx, schema, index, pointer)
@@ -414,7 +425,10 @@ impl Tree {
 
     /// Locations of the reference targets whose code holds the schema being added: `function`'s
     /// target and the targets its code compiled within, then the targets the `inline` schemas are.
-    fn compiling<E: ValueEmitter>(&self, ctx: &CompileContext<'_, E>) -> Vec<String> {
+    fn locations_being_compiled<E: ValueEmitter>(
+        &self,
+        ctx: &CompileContext<'_, E>,
+    ) -> Vec<String> {
         let mut locations = Vec::new();
         let mut current = self.function.map(|function| &self.functions[function]);
         while let Some(location) = current {
@@ -459,47 +473,44 @@ impl Tree {
                 .filter_map(|keyword| unit(ctx, keyword, keywords.get(*keyword)?, keywords))
                 .collect();
             for mut leaf in leaves {
-                if leaf.alias.is_none() {
-                    let value = keywords
-                        .get(&leaf.keyword)
-                        .expect("a leaf unit's keyword is in its schema");
+                if !leaf.paired_content {
+                    let checked = std::iter::once(leaf.keyword.as_str())
+                        .chain(leaf.limit)
+                        .map(|keyword| (keyword.to_string(), keywords[keyword].clone()));
                     leaf.check = Some(LeafCheck {
-                        schema: Value::Object(Map::from_iter([(
-                            leaf.keyword.clone(),
-                            value.clone(),
-                        )])),
+                        schema: Value::Object(checked.collect()),
                         draft: ctx.draft,
                         vocabularies: ctx.vocabularies.clone(),
                     });
                 }
                 units.push(TreeUnit::Leaf(leaf));
             }
-            let additional = keywords
-                .get("additionalProperties")
-                .filter(|value| **value != Value::Bool(true));
+            let additional = keywords.get("additionalProperties");
             let mut declared = None;
             if let Some(Value::Object(properties)) = keywords.get("properties") {
                 let mut entries = Vec::with_capacity(properties.len());
                 for (name, subschema) in properties {
-                    let mut child = format!("{pointer}/properties/");
-                    write_escaped_str(&mut child, name);
+                    let mut child = format!("{pointer}/properties");
+                    write_name(&mut child, name);
                     entries.push((name.clone(), self.add(ctx, subschema, child)?));
                 }
                 let range = (self.properties.len(), entries.len());
                 self.properties.extend(entries);
                 declared = Some(range);
-                // Beside `additionalProperties`, the runtime checks both in one pass.
+                // Beside `additionalProperties` other than `true`, the runtime checks both in one
+                // pass.
                 units.push(TreeUnit::Properties {
                     declared: range,
-                    in_member_order: additional.is_some(),
+                    in_member_order: additional
+                        .is_some_and(|subschema| *subschema != Value::Bool(true)),
                 });
             }
             let mut patterns = None;
             if let Some(Value::Object(subschemas)) = keywords.get("patternProperties") {
                 let mut entries = Vec::with_capacity(subschemas.len());
                 for (pattern, subschema) in subschemas {
-                    let mut child = format!("{pointer}/patternProperties/");
-                    write_escaped_str(&mut child, pattern);
+                    let mut child = format!("{pointer}/patternProperties");
+                    write_name(&mut child, pattern);
                     let schema = self.add(ctx, subschema, child)?;
                     // An invalid pattern's matcher fails the build as the validation code does.
                     let matches = ctx
@@ -528,7 +539,6 @@ impl Tree {
             }
             if let Some(subschema) = keywords
                 .get("propertyNames")
-                .filter(|value| **value != Value::Bool(true))
                 .filter(|_| ctx.draft.is_known_keyword("propertyNames"))
             {
                 let schema = self.add(ctx, subschema, format!("{pointer}/propertyNames"))?;
@@ -549,7 +559,7 @@ impl Tree {
                         schemas,
                     });
                 }
-                Some(subschema @ (Value::Object(_) | Value::Bool(false))) => {
+                Some(subschema @ (Value::Object(_) | Value::Bool(_))) => {
                     let schema = self.add(ctx, subschema, format!("{pointer}/items"))?;
                     units.push(TreeUnit::Rest {
                         keyword: "items",
@@ -570,7 +580,7 @@ impl Tree {
             // `additionalItems` applies past an array-form `items` only.
             if let (
                 Some(Value::Array(tuple)),
-                Some(subschema @ (Value::Object(_) | Value::Bool(false))),
+                Some(subschema @ (Value::Object(_) | Value::Bool(_))),
             ) = (keywords.get("items"), keywords.get("additionalItems"))
             {
                 let schema = self.add(ctx, subschema, format!("{pointer}/additionalItems"))?;
@@ -590,16 +600,19 @@ impl Tree {
                 let schema = self.add(ctx, subschema, location.clone())?;
                 // A bound that is not a count fails the build in the validation code.
                 let bound = |keyword: &str| {
-                    keywords
-                        .get(keyword)
-                        .filter(|_| ctx.draft.supports_contains_bounds_keyword())
-                        .and_then(|value| parse_nonnegative_integer_keyword(ctx.draft, value).ok())
+                    parse_nonnegative_integer_keyword(ctx.draft, ctx.keyword(keywords, keyword)?)
+                        .ok()
                 };
+                let min = bound("minContains");
                 units.push(TreeUnit::Contains {
                     schema,
                     valid: self.valid.len(),
+                    // Only `minContains: 0` accepts an array without a match, and before 2020-12
+                    // the specification defines no annotation for `contains`.
+                    annotates_no_match: min == Some(0)
+                        && matches!(ctx.draft, Draft::Draft202012 | Draft::Unknown),
                     bounds: ContainsBounds {
-                        min: bound("minContains"),
+                        min,
                         max: bound("maxContains"),
                     },
                 });
@@ -618,8 +631,8 @@ impl Tree {
                     if dependency.is_array() {
                         continue;
                     }
-                    let mut child = format!("{pointer}/{keyword}/");
-                    write_escaped_str(&mut child, name);
+                    let mut child = format!("{pointer}/{keyword}");
+                    write_name(&mut child, name);
                     entries.push((name.clone(), self.add(ctx, dependency, child)?));
                 }
                 let schemas = (self.dependencies.len(), entries.len());
@@ -643,7 +656,7 @@ impl Tree {
                         );
                     }
                     discriminator = branch_discriminator(ctx, schemas).map(|discriminator| {
-                        self.discriminators.push(candidates(&discriminator));
+                        self.discriminators.push(candidate_branches(&discriminator));
                         self.discriminators.len() - 1
                     });
                 }
@@ -669,11 +682,9 @@ impl Tree {
                 }
                 units.push(TreeUnit::Leaf(unit));
             }
-            // `if` without `then` or `else` checks nothing.
             if let Some(condition) = keywords
                 .get("if")
                 .filter(|_| ctx.draft.is_known_keyword("if"))
-                .filter(|_| keywords.contains_key("then") || keywords.contains_key("else"))
             {
                 let location = format!("{pointer}/if");
                 let schema = self.add(ctx, condition, location.clone())?;
@@ -692,7 +703,6 @@ impl Tree {
             for keyword in ["unevaluatedProperties", "unevaluatedItems"] {
                 let Some(subschema) = keywords
                     .get(keyword)
-                    .filter(|value| **value != Value::Bool(true))
                     .filter(|_| ctx.draft.is_known_keyword(keyword))
                 else {
                     continue;
@@ -700,7 +710,8 @@ impl Tree {
                 let location = format!("{pointer}/{keyword}");
                 let schema = self.add(ctx, subschema, location.clone())?;
                 let closed = *subschema == Value::Bool(false);
-                let errors = if closed {
+                let open = *subschema == Value::Bool(true);
+                let errors = if closed || open {
                     TokenStream::new()
                 } else {
                     let compiled =
@@ -722,6 +733,7 @@ impl Tree {
                     keyword,
                     schema,
                     closed,
+                    open,
                     evaluated,
                 });
             }
@@ -779,7 +791,7 @@ impl Tree {
         let at = pointer
             .strip_prefix(self.resource_root.as_str())
             .filter(|at| at.len() != pointer.len())
-            .map(str::to_string);
+            .map(json_pointer);
         self.schemas[index] = TreeSchema {
             address: self.schemas[index].address,
             pointer,
@@ -791,7 +803,7 @@ impl Tree {
             first: self.units.len(),
             count: units.len(),
             rejects: self.schemas[index].rejects,
-            enclosing: self.schemas[index].enclosing,
+            enclosing_resource: self.schemas[index].enclosing_resource,
         };
         self.units.extend(units);
     }
@@ -815,8 +827,8 @@ impl Tree {
     }
 
     /// The unit of a `$ref`, `$dynamicRef` or `$recursiveRef` in `holder`; none for one that does
-    /// not resolve, or for a `$ref`, or a `$dynamicRef` resolving without a dynamic anchor, naming
-    /// `holder` itself, as the runtime compiles none.
+    /// not resolve, or for one naming `holder` itself without going through the dynamic scope, as
+    /// the runtime compiles none.
     fn reference<E: ValueEmitter>(
         &mut self,
         ctx: &mut CompileContext<'_, E>,
@@ -840,9 +852,8 @@ impl Tree {
         self.function = outer_function;
         self.inline = outer_inline;
         let target = target?;
-        // A `$recursiveRef` enters the schema it lands on, the one holding it too.
-        let holder = (keyword != "$recursiveRef").then(|| std::ptr::from_ref(holder).addr());
-        if anchor.is_none() && holder == Some(self.schemas[target].address) {
+        let holder = std::ptr::from_ref(holder).addr();
+        if anchor.is_none() && !recursive && holder == self.schemas[target].address {
             return Ok(None);
         }
         Ok(Some(TreeUnit::Ref {
@@ -931,7 +942,7 @@ impl Tree {
                         .expect("a resource's root resolves")
                         .into_inner();
                     self.resources[index].recursive = draft.supports_recursive_ref_keyword()
-                        && resolver.has_recursive_anchor(contents);
+                        && resolver.has_recursive_anchor(draft, contents);
                     let root = self.add_in(ctx, &base, draft, contents, String::new())?;
                     self.resources[index].root = Some(root);
                 }
@@ -961,7 +972,7 @@ impl Tree {
             draft,
             vocabularies,
         };
-        let added = in_resource(ctx, base.clone(), dialect, |ctx| {
+        let added = ctx.at_schema(schema, base.clone(), dialect, |ctx| {
             self.add(ctx, schema, pointer)
         });
         self.resource_root = outer;
@@ -978,28 +989,15 @@ impl Tree {
         let pointer = location_pointer(ctx, &resolved.location, &resolved.base_uri);
         let root = pointer[..resolved.resource_start].to_string();
         let outer = std::mem::replace(&mut self.resource_root, root);
-        let added = in_resource(ctx, resolved.base_uri, resolved.dialect, |ctx| {
-            self.based = true;
-            self.add(ctx, resolved.schema, pointer)
-        });
+        let added = ctx.at_schema(
+            resolved.schema,
+            resolved.base_uri,
+            resolved.dialect,
+            |ctx| self.add(ctx, resolved.schema, pointer),
+        );
         self.resource_root = outer;
         added
     }
-}
-
-/// `f` with `ctx` at a reference target in the resource at `base`, written in `dialect`.
-fn in_resource<'cfg, E: ValueEmitter, T>(
-    ctx: &mut CompileContext<'cfg, E>,
-    base: Arc<Uri<String>>,
-    dialect: Dialect,
-    f: impl FnOnce(&mut CompileContext<'cfg, E>) -> T,
-) -> T {
-    let outer_draft = std::mem::replace(&mut ctx.draft, dialect.draft);
-    let outer_vocabularies = std::mem::replace(&mut ctx.vocabularies, dialect.vocabularies);
-    let result = ctx.with_base_uri_scope(base, f);
-    ctx.draft = outer_draft;
-    ctx.vocabularies = outer_vocabularies;
-    result
 }
 
 /// `keywords` without those the active vocabularies leave without effect: the runtime gives them
@@ -1051,24 +1049,8 @@ fn resource_base<E: ValueEmitter>(
     if !ctx.draft.supports_adjacent_validation() && schema.get("$ref").is_some() {
         return None;
     }
-    let id = schema.get(id_keyword(ctx.draft))?.as_str()?;
-    let base = ctx
-        .config
-        .registry
-        .resolver((*ctx.current_base_uri).clone())
-        .lookup(id)
-        .ok()?
-        .resolver()
-        .base_uri();
+    let base = resource_base_uri(ctx, schema.as_object()?);
     (base.as_str() != ctx.current_base_uri.as_str()).then_some(base)
-}
-
-fn id_keyword(draft: Draft) -> &'static str {
-    if draft == Draft::Draft4 {
-        "id"
-    } else {
-        "$id"
-    }
 }
 
 /// The body of the generated `evaluate`. Where every unit can report its own errors, each leaf
@@ -1118,7 +1100,8 @@ pub(super) fn compile<E: ValueEmitter>(
         | TreeUnit::Rest { .. }
         | TreeUnit::Tuple { .. }
         | TreeUnit::Contains { .. } => true,
-        TreeUnit::Dependencies { .. } | TreeUnit::Unevaluated { .. } => false,
+        TreeUnit::Unevaluated { open, .. } => *open,
+        TreeUnit::Dependencies { .. } => false,
     });
     let direct = without_errors_run
         .then(|| direct_checks(ctx, &mut tree.units))
@@ -1152,8 +1135,8 @@ pub(super) fn compile<E: ValueEmitter>(
             entry
         })
         .collect();
-    // Every unit's location is its keyword below its schema's; a leaf unit may also report the
-    // errors of other keywords and annotate strings, and a reference names its static target.
+    // Every unit's location is its keyword below its schema's; `contains` also reports the errors
+    // of its bounds, a leaf unit may annotate strings, and a reference names its static target.
     let units: Vec<Value> = tree
         .units
         .iter()
@@ -1173,11 +1156,9 @@ pub(super) fn compile<E: ValueEmitter>(
                 return entry;
             }
             let (keyword, aliases, strings) = match unit {
-                TreeUnit::Leaf(unit) => (
-                    unit.keyword.as_str(),
-                    unit.alias.map(|alias| vec![alias]).unwrap_or_default(),
-                    unit.annotation.as_ref(),
-                ),
+                TreeUnit::Leaf(unit) => {
+                    (unit.keyword.as_str(), Vec::new(), unit.annotation.as_ref())
+                }
                 // The errors run reports the count errors at the bound keywords.
                 TreeUnit::Contains { .. } => ("contains", vec!["minContains", "maxContains"], None),
                 TreeUnit::Properties { .. } => ("properties", Vec::new(), None),
@@ -1234,24 +1215,6 @@ pub(super) fn compile<E: ValueEmitter>(
             _ => None,
         })
         .collect();
-    // A `$recursiveRef` naming the schema holding it re-enters that schema's code on its instance.
-    let reentered_by_holder: HashSet<usize> = tree
-        .schemas
-        .iter()
-        .flat_map(|schema| {
-            tree.units[schema.first..schema.first + schema.count]
-                .iter()
-                .filter_map(|unit| match unit {
-                    TreeUnit::Ref {
-                        target,
-                        function,
-                        holder: None,
-                        ..
-                    } if tree.schemas[*target].address == schema.address => Some(*function),
-                    _ => None,
-                })
-        })
-        .collect();
     // A `$ref` re-entering a target while the target's code compiles enters it under the guard
     // that code shares with its own references to the target.
     let mut guarded = Vec::new();
@@ -1270,9 +1233,7 @@ pub(super) fn compile<E: ValueEmitter>(
                 }
                 within = ctx.compiled_within.get(outer).and_then(Option::as_ref);
             }
-            if reentered_by_holder.contains(&id)
-                || (entered_statically.contains(&id) && ctx.reentered_targets.contains(location))
-            {
+            if entered_statically.contains(&id) && ctx.reentered_targets.contains(location) {
                 guards.insert(id, format_ident!("__guard_{}", guarded.len()));
                 guarded.push(format_ident!(
                     "{}",
@@ -1320,7 +1281,11 @@ pub(super) fn compile<E: ValueEmitter>(
     let validities: Vec<_> = (0..tree.valid.len())
         .map(|index| format_ident!("__valid_{index}"))
         .collect();
-    let checks = &tree.valid;
+    let checks = tree
+        .valid
+        .iter()
+        .cloned()
+        .map(|check| ctx.with_level(check));
     let discriminators: Vec<_> = (0..tree.discriminators.len())
         .map(|index| format_ident!("__candidates_{index}"))
         .collect();
@@ -1334,8 +1299,17 @@ pub(super) fn compile<E: ValueEmitter>(
     let unevaluated_errors_bodies: Vec<_> = (0..tree.unevaluated.len())
         .map(|index| format_ident!("__unevaluated_errors_{index}_body"))
         .collect();
-    let positions = tree.unevaluated.iter().map(|(positions, _)| positions);
-    let subschema_errors = tree.unevaluated.iter().map(|(_, errors)| errors);
+    let positions = tree.unevaluated.iter().map(|(positions, _)| {
+        ctx.with_level(quote! {
+            let mut __unevaluated = Vec::new();
+            #positions
+            __unevaluated
+        })
+    });
+    let subschema_errors = tree
+        .unevaluated
+        .iter()
+        .map(|(_, errors)| ctx.with_level(quote! { #errors false }));
     let borrowed_node = E::node_param(Some(quote! { '__i }));
     let prelude = E::function_prelude();
     let base = ctx.config.base_uri.as_str();
@@ -1401,8 +1375,8 @@ pub(super) fn compile<E: ValueEmitter>(
                     .all(|unit| matches!(unit, TreeUnit::Leaf(unit) if unit.annotation.is_none()))
         })
         .collect();
-    let mut callable = callable(&tree);
-    let outlined = outlined(&tree, &item_runs, &mut callable);
+    let mut callable = find_callable_schemas(&tree);
+    let outlined = outline_large_schemas(&tree, &item_runs, &mut callable);
     let code = Code {
         tree: &tree,
         not_of_type: direct
@@ -1482,9 +1456,7 @@ pub(super) fn compile<E: ValueEmitter>(
             fn #unevaluated(instance: &<#json as jsonschema::json::Json>::Node<'_>) -> Vec<usize> {
                 let instance = ::core::clone::Clone::clone(instance);
                 #prelude
-                let mut __unevaluated = Vec::new();
                 #positions
-                __unevaluated
             }
             fn #unevaluated_errors<'__i>(
                 instance: &<#json as jsonschema::json::Json>::Node<'__i>,
@@ -1505,7 +1477,6 @@ pub(super) fn compile<E: ValueEmitter>(
             ) -> bool {
                 #prelude
                 #subschema_errors
-                false
             }
         )*
         type __J = #json;
@@ -1613,13 +1584,13 @@ impl Code<'_> {
     /// schema holding it descends into.
     fn child<E: ValueEmitter>(&self, schema: usize) -> TokenStream {
         let node = self.node::<E>(schema);
-        self.descending(schema, node)
+        self.enter_enclosing_resource(schema, node)
     }
 
     /// `node`, the node of the schema at `schema`, built after descending into it: a schema
     /// starting a resource of its own puts the resource holding it on the dynamic scope.
-    fn descending(&self, schema: usize, node: TokenStream) -> TokenStream {
-        match self.enclosing(schema) {
+    fn enter_enclosing_resource(&self, schema: usize, node: TokenStream) -> TokenStream {
+        match self.enclosing_resource(schema) {
             Some(resource) => quote! {{
                 let __entered = __e.enter_resource(#resource);
                 let __node = #node;
@@ -1632,9 +1603,9 @@ impl Code<'_> {
 
     /// The resource holding the schema at `schema`, where descending into it enters a resource of
     /// its own and the dynamic scope is kept.
-    fn enclosing(&self, schema: usize) -> Option<usize> {
+    fn enclosing_resource(&self, schema: usize) -> Option<usize> {
         self.tree.schemas[schema]
-            .enclosing
+            .enclosing_resource
             .filter(|_| self.keeps_scope)
     }
 
@@ -1833,6 +1804,22 @@ impl Code<'_> {
             let __position = __e.position_below(__position, __path);
         };
         match &self.tree.units[index] {
+            // Reported with the `contentMediaType` unit, which follows it.
+            TreeUnit::Leaf(unit) if unit.paired_content && unit.keyword == "contentEncoding" => {
+                TokenStream::new()
+            }
+            TreeUnit::Leaf(unit) if unit.paired_content => {
+                let encoding = index - 1;
+                quote! {
+                    __units = __e.reported_content::<__J>(
+                        __units,
+                        #encoding,
+                        &instance,
+                        __path,
+                        __position,
+                    );
+                }
+            }
             TreeUnit::Leaf(unit) => {
                 let annotated = match (&unit.annotation, unit.annotates_numbers) {
                     (Some(_), false) => E::instance_is_string(),
@@ -1841,7 +1828,7 @@ impl Code<'_> {
                 };
                 if self.reporting {
                     return quote! {
-                        __units = __e.reported::<__J>(
+                        __units = __e.reported_leaf::<__J>(
                             __units,
                             #index,
                             &instance,
@@ -1861,7 +1848,7 @@ impl Code<'_> {
                 } else {
                     let check = format_ident!("__direct_{check}");
                     quote! {
-                        __units = __e.checked::<__J>(
+                        __units = __e.checked_leaf::<__J>(
                             __units,
                             #index,
                             #check,
@@ -1948,14 +1935,36 @@ impl Code<'_> {
             TreeUnit::Patterns((first, count)) => {
                 let members = E::object_iter_entries(quote! { obj });
                 let key = E::key_as_str(quote! { __key });
+                // Several patterns can match a name; the annotation has it once.
+                let overlap = *count > 1;
+                let is_annotated = overlap.then(|| {
+                    let len = E::object_len(quote! { obj });
+                    quote! { let mut __is_annotated = vec![false; #len]; }
+                });
                 let loops = (*first..first + count).map(|pattern| {
                     let matcher = format_ident!("__matches_{pattern}");
                     let child = self.child::<E>(self.tree.patterns[pattern].0);
+                    let annotate = quote! {
+                        __names.push(__sj::Value::String(__name.to_owned()));
+                    };
+                    let (entry, entries, annotate) = if overlap {
+                        (
+                            quote! { ((__key, instance), __is_annotated) },
+                            quote! { #members.zip(&mut __is_annotated) },
+                            quote! {
+                                if !::core::mem::replace(__is_annotated, true) {
+                                    #annotate
+                                }
+                            },
+                        )
+                    } else {
+                        (quote! { (__key, instance) }, members.clone(), annotate)
+                    };
                     quote! {
-                        for (__key, instance) in #members {
+                        for #entry in #entries {
                             let __name: &str = #key;
                             if #matcher(__name) {
-                                __names.push(__sj::Value::String(__name.to_owned()));
+                                #annotate
                                 #below
                                 let __child = #child;
                                 __children = __e.push(__children, __child);
@@ -1965,6 +1974,7 @@ impl Code<'_> {
                 });
                 let body = quote! {
                     let mut __names = Vec::new();
+                    #is_annotated
                     let mut __children = __eval::ChildList::default();
                     #(#loops)*
                     __units = __e.unit(
@@ -2011,7 +2021,9 @@ impl Code<'_> {
                 let (names_init, child, annotations) = if *closed {
                     (
                         None,
-                        quote! { __e.rejected::<__J>(#subschema, &instance, __path, __position) },
+                        quote! {
+                            __e.false_schema_node::<__J>(#subschema, &instance, __path, __position)
+                        },
                         quote! { None },
                     )
                 } else {
@@ -2055,7 +2067,9 @@ impl Code<'_> {
                 let name = E::key_node_expr(quote! { __key });
                 let entry = &self.tree.schemas[*subschema];
                 let child = if *closed {
-                    quote! { __e.rejected::<__J>(#subschema, &instance, __path, __position) }
+                    quote! {
+                        __e.false_schema_node::<__J>(#subschema, &instance, __path, __position)
+                    }
                 } else if self.tree.units[entry.first..entry.first + entry.count]
                     .iter()
                     .all(|unit| matches!(unit, TreeUnit::Leaf(_)))
@@ -2179,7 +2193,9 @@ impl Code<'_> {
                     };
                 }
                 if let Some((target, function)) = self.static_reference(*subschema).filter(|_| {
-                    !*closed && !self.callable[*subschema] && self.enclosing(*subschema).is_none()
+                    !*closed
+                        && !self.callable[*subschema]
+                        && self.enclosing_resource(*subschema).is_none()
                 }) {
                     let guard = self.guard(function);
                     let evaluate = Self::evaluate_fn(target);
@@ -2205,7 +2221,9 @@ impl Code<'_> {
                     quote! { #items.enumerate().skip(#skip) }
                 };
                 let child = if *closed {
-                    quote! { __e.rejected::<__J>(#subschema, &instance, __path, __position) }
+                    quote! {
+                        __e.false_schema_node::<__J>(#subschema, &instance, __path, __position)
+                    }
                 } else {
                     self.child::<E>(*subschema)
                 };
@@ -2229,6 +2247,7 @@ impl Code<'_> {
                 schema: subschema,
                 valid,
                 bounds: ContainsBounds { min, max },
+                annotates_no_match,
             } => {
                 let items = E::array_iter(quote! { arr });
                 let check = self.validity(*valid);
@@ -2246,6 +2265,17 @@ impl Code<'_> {
                         }
                     }
                 };
+                let annotations = if *annotates_no_match {
+                    quote! { Some(__eval::indices(__indices)) }
+                } else {
+                    quote! {
+                        if __indices.is_empty() {
+                            None
+                        } else {
+                            Some(__eval::indices(__indices))
+                        }
+                    }
+                };
                 let body = quote! {
                     let mut __indices = Vec::new();
                     let mut __children = __eval::ChildList::default();
@@ -2259,11 +2289,7 @@ impl Code<'_> {
                         __children = __e.push(__children, __child);
                     }
                     let __errors = #errors;
-                    let __annotations = if __indices.is_empty() {
-                        None
-                    } else {
-                        Some(__eval::indices(__indices))
-                    };
+                    let __annotations = #annotations;
                     __units = __e.unit(
                         __units,
                         #index,
@@ -2395,10 +2421,11 @@ impl Code<'_> {
                 }
             }
             TreeUnit::Unevaluated {
+                keyword,
                 schema: subschema,
                 closed,
+                open,
                 evaluated,
-                ..
             } => {
                 let resource = self.tree.unevaluated_resources[*evaluated];
                 let positions = format_ident!("__unevaluated_{evaluated}");
@@ -2413,9 +2440,13 @@ impl Code<'_> {
                 };
                 let evaluate = Self::evaluate_fn(*subschema);
                 let child = if *closed {
-                    quote! { __e.rejected::<__J>(#subschema, &instance, __path, __position) }
+                    quote! {
+                        __e.false_schema_node::<__J>(#subschema, &instance, __path, __position)
+                    }
+                } else if *open {
+                    self.child::<E>(*subschema)
                 } else {
-                    self.descending(*subschema, quote! {{
+                    self.enter_enclosing_resource(*subschema, quote! {{
                         #enter
                         let __subschema_errors = #subschema_errors(&instance, __path);
                         #leave
@@ -2431,35 +2462,64 @@ impl Code<'_> {
                         }
                     }})
                 };
-                let members = E::object_iter_entries(quote! { obj });
-                let key = E::key_as_str(quote! { __key });
-                let items = E::array_iter(quote! { arr });
-                let objects = E::if_object(
-                    quote! { instance },
-                    quote! {
-                        for (__offset, (__key, instance)) in #members.enumerate() {
-                            if __positions.next_if_eq(&__offset).is_some() {
-                                let __name: &str = #key;
-                                #below
-                                let __child = #child;
-                                __children = __e.push(__children, __child);
+                let annotated = if *keyword == "unevaluatedProperties" {
+                    let members = E::object_iter_entries(quote! { obj });
+                    let key = E::key_as_str(quote! { __key });
+                    let (names, push_name, annotate) = if *closed {
+                        (None, None, None)
+                    } else {
+                        (
+                            Some(quote! { let mut __names = Vec::new(); }),
+                            Some(quote! {
+                                __names.push(__sj::Value::String(__name.to_owned()));
+                            }),
+                            Some(quote! { __annotations = Some(__eval::values(__names)); }),
+                        )
+                    };
+                    E::if_object(
+                        quote! { instance },
+                        quote! {
+                            #names
+                            for (__offset, (__key, instance)) in #members.enumerate() {
+                                if __positions.next_if_eq(&__offset).is_some() {
+                                    let __name: &str = #key;
+                                    #push_name
+                                    #below
+                                    let __child = #child;
+                                    __children = __e.push(__children, __child);
+                                }
                             }
-                        }
-                    },
-                );
-                let arrays = E::if_array(
-                    quote! { instance },
-                    quote! {
-                        for (__idx, instance) in #items.enumerate() {
-                            if __positions.next_if_eq(&__idx).is_some() {
-                                #below_item
-                                let __child = #child;
-                                __children = __e.push(__children, __child);
+                            #annotate
+                        },
+                    )
+                } else {
+                    let items = E::array_iter(quote! { arr });
+                    E::if_array(
+                        quote! { instance },
+                        quote! {
+                            if __positions.peek().is_some() {
+                                __annotations = Some(__eval::boolean(true));
                             }
-                        }
-                    },
-                );
-                let errors = Self::unit_errors(index);
+                            for (__idx, instance) in #items.enumerate() {
+                                if __positions.next_if_eq(&__idx).is_some() {
+                                    #below_item
+                                    let __child = #child;
+                                    __children = __e.push(__children, __child);
+                                }
+                            }
+                        },
+                    )
+                };
+                let annotations = if *closed && *keyword == "unevaluatedProperties" {
+                    quote! { let __annotations = None; }
+                } else {
+                    quote! { let mut __annotations = None; }
+                };
+                let errors = if *open {
+                    quote! { Vec::new() }
+                } else {
+                    Self::unit_errors(index)
+                };
                 quote! {{
                     let __errors = #errors;
                     #enter
@@ -2467,9 +2527,16 @@ impl Code<'_> {
                     #leave
                     let mut __positions = __positions.into_iter().peekable();
                     let mut __children = __eval::ChildList::default();
-                    #objects
-                    #arrays
-                    __units = __e.unit(__units, #index, __errors, None, __children, __position);
+                    #annotations
+                    #annotated
+                    __units = __e.unit(
+                        __units,
+                        #index,
+                        __errors,
+                        __annotations,
+                        __children,
+                        __position,
+                    );
                 }}
             }
             TreeUnit::Ref {
@@ -2495,22 +2562,21 @@ impl Code<'_> {
                         );
                     };
                 }
-                let lands_on_holder =
-                    |schema: usize| *holder == Some(self.tree.schemas[schema].address);
-                let (on_holder, landings): (Vec<usize>, Vec<usize>) = self
-                    .landings(*target, anchor.as_deref(), *recursive)
+                let lands_on_holder = |schema: usize| *holder == self.tree.schemas[schema].address;
+                let (on_holder, other_targets): (Vec<usize>, Vec<usize>) = self
+                    .other_dynamic_targets(*target, anchor.as_deref(), *recursive)
                     .into_iter()
-                    .partition(|&landed| lands_on_holder(landed));
+                    .partition(|&schema| lands_on_holder(schema));
                 let anchor = anchor
                     .as_ref()
                     .map_or_else(|| quote! { None }, |anchor| quote! { Some(#anchor) });
-                let landed_nodes = landings.iter().map(|&landed| {
-                    let evaluate = Self::evaluate_fn(landed);
+                let other_target_nodes = other_targets.iter().map(|&schema| {
+                    let evaluate = Self::evaluate_fn(schema);
                     quote! {
-                        __e.landed::<__J>(
+                        __e.dynamic_reference_node::<__J>(
                             #index,
-                            #landed,
-                            __landing.pushed,
+                            #schema,
+                            __dynamic_target.pushed,
                             #evaluate,
                             instance,
                             __path,
@@ -2522,7 +2588,7 @@ impl Code<'_> {
                     __e.reference_node::<__J>(
                         #index,
                         #guard,
-                        __landing.pushed,
+                        __dynamic_target.pushed,
                         #evaluate,
                         instance,
                         __path,
@@ -2531,9 +2597,9 @@ impl Code<'_> {
                 };
                 if on_holder.is_empty() && !lands_on_holder(*target) {
                     return quote! {{
-                        let __landing = __e.resolve(#index, #anchor, #recursive);
-                        let __node = match __landing.schema {
-                            #(#landings => #landed_nodes,)*
+                        let __dynamic_target = __e.resolve(#index, #anchor, #recursive);
+                        let __node = match __dynamic_target.schema {
+                            #(#other_targets => #other_target_nodes,)*
                             _ => #static_node,
                         };
                         __units = __e.push(__units, __node);
@@ -2549,11 +2615,11 @@ impl Code<'_> {
                     }
                 });
                 quote! {{
-                    let __landing = __e.resolve(#index, #anchor, #recursive);
-                    match __landing.schema {
+                    let __dynamic_target = __e.resolve(#index, #anchor, #recursive);
+                    match __dynamic_target.schema {
                         #(
-                            #landings => {
-                                let __node = #landed_nodes;
+                            #other_targets => {
+                                let __node = #other_target_nodes;
                                 __units = __e.push(__units, __node);
                             }
                         )*
@@ -2567,17 +2633,22 @@ impl Code<'_> {
 
     /// The schemas other than `target` a reference resolving through the dynamic scope may land
     /// on: the `anchor` schemas, or the roots under `$recursiveRef`, of every resource.
-    fn landings(&self, target: usize, anchor: Option<&str>, recursive: bool) -> BTreeSet<usize> {
-        landings(self.tree, anchor, recursive)
+    fn other_dynamic_targets(
+        &self,
+        target: usize,
+        anchor: Option<&str>,
+        recursive: bool,
+    ) -> BTreeSet<usize> {
+        dynamic_targets(self.tree, anchor, recursive)
             .into_iter()
-            .filter(|&landed| landed != target)
+            .filter(|&schema| schema != target)
             .collect()
     }
 }
 
 /// The schemas a reference resolving through the dynamic scope may land on: the `anchor` schemas,
 /// or the roots under `$recursiveRef`, of every resource.
-fn landings(tree: &Tree, anchor: Option<&str>, recursive: bool) -> BTreeSet<usize> {
+fn dynamic_targets(tree: &Tree, anchor: Option<&str>, recursive: bool) -> BTreeSet<usize> {
     let resources = tree.resources.iter();
     if recursive {
         resources
@@ -2597,7 +2668,7 @@ fn landings(tree: &Tree, anchor: Option<&str>, recursive: bool) -> BTreeSet<usiz
 
 /// Whether each schema of `tree` gets a function of its own: the root, every schema a reference
 /// may land on, and every `unevaluated*` subschema, which two evaluations call.
-fn callable(tree: &Tree) -> Vec<bool> {
+fn find_callable_schemas(tree: &Tree) -> Vec<bool> {
     let mut callable = vec![false; tree.schemas.len()];
     callable[0] = true;
     for unit in &tree.units {
@@ -2609,13 +2680,14 @@ fn callable(tree: &Tree) -> Vec<bool> {
                 ..
             } => {
                 callable[*target] = true;
-                for landed in landings(tree, anchor.as_deref(), *recursive) {
-                    callable[landed] = true;
+                for schema in dynamic_targets(tree, anchor.as_deref(), *recursive) {
+                    callable[schema] = true;
                 }
             }
             TreeUnit::Unevaluated {
                 schema,
                 closed: false,
+                open: false,
                 ..
             } => callable[*schema] = true,
             _ => {}
@@ -2630,8 +2702,8 @@ const OUTLINED_UNITS: usize = 16;
 
 /// Whether each schema gets a function for its large code, marking it in `callable`. A schema's
 /// code counts its units and those of the schemas inlined into it.
-fn outlined(tree: &Tree, item_runs: &[bool], callable: &mut [bool]) -> Vec<bool> {
-    fn size(
+fn outline_large_schemas(tree: &Tree, item_runs: &[bool], callable: &mut [bool]) -> Vec<bool> {
+    fn count_units_and_outline(
         tree: &Tree,
         schema: usize,
         item_runs: &[bool],
@@ -2645,7 +2717,7 @@ fn outlined(tree: &Tree, item_runs: &[bool], callable: &mut [bool]) -> Vec<bool>
                 if callable[child] {
                     continue;
                 }
-                let inlined = size(tree, child, item_runs, callable, outlined);
+                let inlined = count_units_and_outline(tree, child, item_runs, callable, outlined);
                 // An item run's schema below `items` has its leaf item function instead.
                 if inlined >= OUTLINED_UNITS && !item_runs[child] {
                     callable[child] = true;
@@ -2662,7 +2734,7 @@ fn outlined(tree: &Tree, item_runs: &[bool], callable: &mut [bool]) -> Vec<bool>
         .filter(|&schema| callable[schema])
         .collect();
     for root in roots {
-        size(tree, root, item_runs, callable, &mut outlined);
+        count_units_and_outline(tree, root, item_runs, callable, &mut outlined);
     }
     outlined
 }
@@ -2804,7 +2876,7 @@ fn scope_stacks<E: ValueEmitter>(
 
 /// The branches that may accept `instance`, by its discriminator value: those accepting the value
 /// and those accepting any.
-fn candidates(discriminator: &BranchDiscriminator) -> TokenStream {
+fn candidate_branches(discriminator: &BranchDiscriminator) -> TokenStream {
     let any: Vec<usize> = discriminator
         .values
         .iter()
@@ -2862,17 +2934,25 @@ fn unit<E: ValueEmitter>(
         return None;
     }
     let unit = Unit::new(keyword);
+    let is_true = |keyword: &str| keywords.get(keyword) == Some(&Value::Bool(true));
     match (ctx.draft, keyword) {
-        // Draft 4's boolean flags make a bound exclusive; the bound's unit reports their errors.
-        (Draft::Draft4, "exclusiveMinimum" | "exclusiveMaximum") => None,
-        (Draft::Draft4, "minimum") => Some(unit.with_alias("exclusiveMinimum")),
-        (Draft::Draft4, "maximum") => Some(unit.with_alias("exclusiveMaximum")),
+        // Draft 4's boolean flags make a limit exclusive; the pair is reported at a `true` flag.
+        (Draft::Draft4, "minimum") if is_true("exclusiveMinimum") => None,
+        (Draft::Draft4, "maximum") if is_true("exclusiveMaximum") => None,
+        (Draft::Draft4, "exclusiveMinimum" | "exclusiveMaximum") => {
+            let limit = if keyword == "exclusiveMinimum" {
+                "minimum"
+            } else {
+                "maximum"
+            };
+            (is_true(keyword) && keywords.contains_key(limit)).then(|| unit.with_limit(limit))
+        }
         (_, "uniqueItems") if value == &Value::Bool(false) => None,
         // With format validation on, the runtime gives an ignored unknown format no unit.
         (_, "format") if ctx.validates_formats() && !format_emits_assertion(ctx, value) => None,
-        (_, "format") => Some(unit.annotating(value, reads_numbers(ctx, value))),
+        (_, "format") => Some(unit.with_annotation(value, reads_numbers(ctx, value))),
         // Draft 7 asserts content: the runtime skips an unsupported media type or encoding, and
-        // reports both keywords in the unit of a supported media type.
+        // checks a supported media type on the decoded content.
         (Draft::Draft7, "contentMediaType")
             if !checks_media_type(ctx, value)
                 || keywords
@@ -2881,21 +2961,21 @@ fn unit<E: ValueEmitter>(
         {
             None
         }
-        (Draft::Draft7, "contentEncoding")
-            if !checks_encoding(ctx, value)
-                || keywords
-                    .get("contentMediaType")
-                    .is_some_and(|media_type| checks_media_type(ctx, media_type)) =>
-        {
-            None
-        }
+        (Draft::Draft7, "contentEncoding") if !checks_encoding(ctx, value) => None,
         (Draft::Draft7, "contentMediaType") if keywords.contains_key("contentEncoding") => {
-            Some(unit.with_alias("contentEncoding"))
+            Some(unit.with_paired_content())
+        }
+        (Draft::Draft7, "contentEncoding")
+            if keywords
+                .get("contentMediaType")
+                .is_some_and(|media_type| checks_media_type(ctx, media_type)) =>
+        {
+            Some(unit.with_paired_content())
         }
         (Draft::Draft7, _) => Some(unit),
         (_, "contentSchema") if !keywords.contains_key("contentMediaType") => None,
         (_, "contentEncoding" | "contentMediaType" | "contentSchema") => {
-            Some(unit.annotating(value, false))
+            Some(unit.with_annotation(value, false))
         }
         _ => Some(unit),
     }

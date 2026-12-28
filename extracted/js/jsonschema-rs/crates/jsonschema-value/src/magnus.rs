@@ -12,7 +12,8 @@
 
 use std::{
     borrow::Cow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
     hash::{Hash, Hasher},
     marker::PhantomData,
     ops::ControlFlow,
@@ -24,13 +25,18 @@ use std::{
     },
 };
 
-use ::magnus::{rb_sys::FromRawValue as _, value::ReprValue as _, Value as MagnusValue};
+use ::magnus::{
+    rb_sys::FromRawValue as _,
+    value::{LazyId, ReprValue as _},
+    Value as MagnusValue,
+};
 use ahash::{AHashMap, AHashSet, AHasher};
 use rb_sys::{
-    rb_ary_entry, rb_ary_new_capa, rb_ary_store, rb_big2str, rb_enc_str_coderange, rb_float_value,
-    rb_gc_count, rb_gc_register_mark_object, rb_hash_foreach, rb_hash_lookup2, rb_hash_size,
-    rb_id2sym, rb_intern3, rb_obj_class, rb_obj_is_kind_of, rb_sym2str, rb_utf8_encoding,
-    rb_utf8_str_new, ruby_coderange_type, ruby_value_type, special_consts, VALUE,
+    rb_ary_entry, rb_ary_new_capa, rb_ary_store, rb_big2str, rb_enc_str_coderange,
+    rb_fiber_current, rb_float_value, rb_gc_count, rb_gc_register_mark_object, rb_hash_foreach,
+    rb_hash_lookup2, rb_hash_size, rb_id2sym, rb_intern3, rb_obj_class, rb_obj_id,
+    rb_obj_is_kind_of, rb_sym2str, rb_utf8_encoding, rb_utf8_str_new, ruby_coderange_type,
+    ruby_value_type, special_consts, VALUE,
 };
 use serde_json::{Map, Number, Value};
 
@@ -187,16 +193,27 @@ impl From<PendingError> for ::magnus::Error {
 }
 
 thread_local! {
-    static PENDING_ERROR: RefCell<Option<PendingError>> = const { RefCell::new(None) };
+    // By fiber: calls nest within one fiber, but a call suspended in an `Enumerator` ends in any
+    // order with the calls of other fibers.
+    static PENDING_ERRORS: RefCell<BTreeMap<VALUE, PendingError>> =
+        const { RefCell::new(BTreeMap::new()) };
+    // Whether `PENDING_ERRORS` holds any. Every call checks this several times, and almost none
+    // records an error.
+    static HAS_PENDING_ERRORS: Cell<bool> = const { Cell::new(false) };
+}
+
+// The object id: compaction moves the fiber itself, and a new fiber may reuse a collected one's
+// address.
+fn current_fiber() -> VALUE {
+    unsafe { rb_obj_id(rb_fiber_current()) }
 }
 
 fn record(error: PendingError) {
-    PENDING_ERROR.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(error);
-        }
+    let fiber = current_fiber();
+    PENDING_ERRORS.with(|errors| {
+        errors.borrow_mut().entry(fiber).or_insert(error);
     });
+    HAS_PENDING_ERRORS.set(true);
 }
 
 fn record_unsupported(value: VALUE) {
@@ -231,9 +248,25 @@ fn class_name(value: VALUE) -> String {
 }
 
 /// Take the error recorded while inspecting an instance, if any.
+#[inline]
 #[must_use]
 pub fn take_pending_error() -> Option<PendingError> {
-    PENDING_ERROR.with(|slot| slot.borrow_mut().take())
+    if HAS_PENDING_ERRORS.get() {
+        remove_pending_error()
+    } else {
+        None
+    }
+}
+
+#[cold]
+fn remove_pending_error() -> Option<PendingError> {
+    let fiber = current_fiber();
+    PENDING_ERRORS.with(|errors| {
+        let mut errors = errors.borrow_mut();
+        let error = errors.remove(&fiber);
+        HAS_PENDING_ERRORS.set(!errors.is_empty());
+        error
+    })
 }
 
 /// RAII scope giving each call its own error slot, so a keyword that re-enters validation cannot
@@ -253,8 +286,10 @@ impl PendingErrorScope {
 
 impl Drop for PendingErrorScope {
     fn drop(&mut self) {
-        let saved = self.saved.take();
-        PENDING_ERROR.with(|slot| *slot.borrow_mut() = saved);
+        drop(take_pending_error());
+        if let Some(error) = self.saved.take() {
+            record(error);
+        }
     }
 }
 
@@ -363,10 +398,30 @@ fn big_number(value: VALUE) -> Option<Number> {
     parse_number(str_ref(text)?)
 }
 
+static EXPONENT: LazyId = LazyId::new("exponent");
+static TO_S: LazyId = LazyId::new("to_s");
+
+/// The largest exponent a `BigDecimal` is written without. `1e1000000000` would take a gigabyte.
+const MAX_PLAIN_EXPONENT: u64 = 10_000;
+
+/// The JSON number a `BigDecimal` is written as; `NaN` and infinities have none and give their name.
+///
+/// # Errors
+///
+/// Returns the error Ruby raised.
+pub fn big_decimal_text(value: MagnusValue) -> Result<String, ::magnus::Error> {
+    let exponent: i64 = value.funcall(*EXPONENT, ())?;
+    let format = if exponent.unsigned_abs() > MAX_PLAIN_EXPONENT {
+        "E"
+    } else {
+        "F"
+    };
+    value.funcall(*TO_S, (format,))
+}
+
 fn big_decimal_number(value: VALUE) -> Option<Number> {
     let value = unsafe { MagnusValue::from_raw(value) };
-    let text: Result<String, _> = value.funcall("to_s", ("F",));
-    let Ok(text) = text else {
+    let Ok(text) = big_decimal_text(value) else {
         record(PendingError::Argument(
             "Cannot convert BigDecimal to JSON".to_owned(),
         ));
@@ -498,12 +553,14 @@ fn number_of(value: VALUE) -> Option<Number> {
     }
 }
 
-fn to_json(value: VALUE, depth: u16) -> Value {
+/// `None` past the depth limit, whose error outranks any result. A value that contains itself twice
+/// has 2^255 more nodes to visit there.
+fn to_json(value: VALUE, depth: u16) -> Option<Value> {
     if depth >= RECURSION_LIMIT {
         record_depth();
-        return Value::Null;
+        return None;
     }
-    match value_kind(value) {
+    let value = match value_kind(value) {
         Kind::Null => Value::Null,
         Kind::True => Value::Bool(true),
         Kind::False => Value::Bool(false),
@@ -511,11 +568,14 @@ fn to_json(value: VALUE, depth: u16) -> Value {
             number_of(value).map_or(Value::Null, Value::Number)
         }
         Kind::Str | Kind::Symbol => Value::String(text_of(value).unwrap_or_default().to_owned()),
-        Kind::Array => Value::Array(
-            raw_elements(value)
-                .map(|element| to_json(element, depth + 1))
-                .collect(),
-        ),
+        Kind::Array => {
+            let source = raw_elements(value);
+            let mut elements = Vec::with_capacity(source.size_hint().0);
+            for element in source {
+                elements.push(to_json(element, depth + 1)?);
+            }
+            Value::Array(elements)
+        }
         Kind::Hash => {
             let mut map = Map::new();
             for (key, element) in raw_members(value).iter() {
@@ -523,7 +583,7 @@ fn to_json(value: VALUE, depth: u16) -> Value {
                     record_unusable_key(key);
                     continue;
                 };
-                map.insert(name.to_owned(), to_json(element, depth + 1));
+                map.insert(name.to_owned(), to_json(element, depth + 1)?);
             }
             Value::Object(map)
         }
@@ -531,7 +591,8 @@ fn to_json(value: VALUE, depth: u16) -> Value {
             record_unsupported(value);
             Value::Null
         }
-    }
+    };
+    Some(value)
 }
 
 fn raw_elements(value: VALUE) -> impl Iterator<Item = VALUE> {
@@ -667,7 +728,7 @@ unsafe extern "C" fn collect(key: VALUE, value: VALUE, arg: VALUE) -> std::os::r
     0
 }
 
-// Keyed lookup first; a symbol and a string spelling the same name denote one property, so a miss
+// Keyed lookup first; a symbol and a string with the same text denote one property, so a miss
 // still has to compare text.
 fn member_named(hash: VALUE, key: VALUE) -> Option<VALUE> {
     let undef = special_consts::Qundef as VALUE;
@@ -859,7 +920,13 @@ impl<'a> Node<'a, Magnus> for RbNode<'a> {
     }
 
     fn is_number(&self) -> bool {
-        number_kind(self.value, value_kind(self.value)).is_some()
+        match value_kind(self.value) {
+            Kind::Unsupported => {
+                record_unsupported(self.value);
+                false
+            }
+            kind => number_kind(self.value, kind).is_some(),
+        }
     }
 
     fn as_boolean(&self) -> Option<bool> {
@@ -909,6 +976,10 @@ impl<'a> Node<'a, Magnus> for RbNode<'a> {
             Kind::Str if is_ascii_only(self.value) => {
                 Some(unsafe { rb_sys::RSTRING_LEN(self.value) }.max(0) as u64)
             }
+            Kind::Unsupported => {
+                record_unsupported(self.value);
+                None
+            }
             _ => text_of(self.value).map(|text| text.chars().count() as u64),
         }
     }
@@ -918,7 +989,7 @@ impl<'a> Node<'a, Magnus> for RbNode<'a> {
     }
 
     fn to_value(&self) -> Cow<'a, Value> {
-        Cow::Owned(to_json(self.value, 0))
+        Cow::Owned(to_json(self.value, 0).unwrap_or_default())
     }
 
     fn identity(&self) -> Option<NodeIdentity> {
@@ -1227,14 +1298,15 @@ impl Eq for HashedElement {}
 
 impl Hash for HashedElement {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        hash_node(self.value(), state, 0);
+        let _ = hash_node(self.value(), state, 0);
     }
 }
 
-fn hash_node<H: Hasher>(value: VALUE, state: &mut H, depth: u16) {
+/// Breaks past the depth limit, as `to_json` does.
+fn hash_node<H: Hasher>(value: VALUE, state: &mut H, depth: u16) -> ControlFlow<()> {
     if depth >= RECURSION_LIMIT {
         record_depth();
-        return;
+        return ControlFlow::Break(());
     }
     match value_kind(value) {
         Kind::Null => state.write_u32(3_221_225_473),
@@ -1246,7 +1318,7 @@ fn hash_node<H: Hasher>(value: VALUE, state: &mut H, depth: u16) {
         Kind::Array => {
             3u8.hash(state);
             for element in raw_elements(value) {
-                hash_node(element, state, depth + 1);
+                hash_node(element, state, depth + 1)?;
             }
         }
         Kind::Hash => {
@@ -1255,20 +1327,21 @@ fn hash_node<H: Hasher>(value: VALUE, state: &mut H, depth: u16) {
             for (key, element) in raw_members(value).iter() {
                 let mut member = AHasher::default();
                 text_of(key).unwrap_or_default().hash(&mut member);
-                hash_node(element, &mut member, depth + 1);
+                hash_node(element, &mut member, depth + 1)?;
                 combined ^= member.finish();
             }
             state.write_u64(combined);
         }
         _ => {
             let Some(number) = number_of(value) else {
-                return;
+                return ControlFlow::Continue(());
             };
             if let Some(number) = number.as_f64() {
                 crate::unique::number_bits(number).hash(state);
             }
         }
     }
+    ControlFlow::Continue(())
 }
 
 // Needs a real interpreter, which only `magnus-tests` links in.
@@ -1331,7 +1404,6 @@ mod tests {
         error_path_helpers_walk_the_instance(&ruby);
         pending_errors_nest(&ruby);
         unsupported_values_are_recorded_where_read(&ruby);
-        unsupported_silent_reads_stay_silent(&ruby);
         unsupported_reads_record(&ruby);
         hashing_covers_every_shape(&ruby);
         snapshot_edges(&ruby);
@@ -1636,21 +1708,14 @@ mod tests {
         assert_eq!(pending(), None);
     }
 
-    // `minLength` and `type: number` read any instance; they answer "not one" without raising.
-    fn unsupported_silent_reads_stay_silent(ruby: &Ruby) {
-        let node = RbNode::new(eval(ruby, "Object.new"));
-
-        assert!(node.string_length().is_none());
-        assert!(!node.is_number());
-        assert_eq!(pending(), None);
-    }
-
     fn unsupported_reads_record(ruby: &Ruby) {
         type Read = fn(RbNode<'_>) -> bool;
         let reads: &[(&str, Read)] = &[
             ("is_null", |node| !node.is_null()),
             ("as_boolean", |node| node.as_boolean().is_none()),
+            ("is_number", |node| !node.is_number()),
             ("as_number", |node| node.as_number().is_none()),
+            ("string_length", |node| node.string_length().is_none()),
             ("as_string", |node| node.as_string().is_none()),
             ("as_array", |node| node.as_array().is_none()),
             ("equals_value(string)", |node| {

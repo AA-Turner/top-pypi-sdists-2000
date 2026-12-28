@@ -4,7 +4,9 @@ use std::collections::VecDeque;
 
 use serde_json::Value;
 
-use crate::{draft::Draft, path::write_escaped_str, resource::unescape_segment};
+use crate::{
+    draft::Draft, path::write_escaped_str, pointer::parse_index, resource::unescape_segment,
+};
 
 /// An Open API object that holds Schema Objects, directly or not.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +40,10 @@ const OPERATIONS: [&str; 9] = [
 ];
 
 impl Object {
+    fn is_written_as(self, value: &Value) -> bool {
+        value.is_object() || (matches!(self, Object::Schema) && value.is_boolean())
+    }
+
     fn field(self, name: &str) -> Option<Field> {
         Some(match (self, name) {
             (Object::Components, "schemas") => Field::Named(Object::Schema),
@@ -126,8 +132,7 @@ pub(crate) fn enter_schema_object<'a, 'p>(
             Position::Document => document_field(&name)?,
             Position::Held(Field::One(object)) => object.field(&name)?,
             Position::Held(Field::Each(object)) => {
-                // Read as the pointer walk reads an index, which takes `00` and `+0` too.
-                contents = contents.as_array()?.get(name.parse::<usize>().ok()?)?;
+                contents = contents.as_array()?.get(parse_index(&name)?)?;
                 position = Position::Held(Field::One(object));
                 continue;
             }
@@ -202,7 +207,7 @@ impl Location for Untracked {
     }
 }
 
-/// A Schema Object that is a JSON object, with its location in the document.
+/// A Schema Object, an object or a boolean, with its location in the document.
 #[derive(Debug)]
 pub(crate) struct SchemaObject<'a, L> {
     pub(crate) location: L,
@@ -257,14 +262,14 @@ fn enqueue<'a, L: Location>(
     pending: &mut VecDeque<Pending<'a, L>>,
 ) {
     match (field, value) {
-        (Field::One(object), Value::Object(_)) => pending.push_back(Pending {
+        (Field::One(object), value) if object.is_written_as(value) => pending.push_back(Pending {
             object,
             contents: value,
             location,
         }),
         (Field::Each(object), Value::Array(items)) => {
             for (index, contents) in items.iter().enumerate() {
-                if contents.is_object() {
+                if object.is_written_as(contents) {
                     pending.push_back(Pending {
                         object,
                         contents,
@@ -276,7 +281,7 @@ fn enqueue<'a, L: Location>(
         (Field::Named(object) | Field::NamedOrExtension(object), Value::Object(members)) => {
             let has_extensions = matches!(field, Field::NamedOrExtension(_));
             for (name, contents) in members {
-                if contents.is_object() && !(has_extensions && is_extension(name)) {
+                if object.is_written_as(contents) && !(has_extensions && is_extension(name)) {
                     pending.push_back(Pending {
                         object,
                         contents,
@@ -295,6 +300,13 @@ fn child_pointer(parent: &str, token_length: usize) -> String {
     pointer.push_str(parent);
     pointer.push('/');
     pointer
+}
+
+/// Whether `uri` names a Schema Object dialect that Open API publishes. New dates are added to a
+/// released version, so only the version is compared.
+pub(crate) fn is_dialect(uri: &str) -> bool {
+    uri.strip_prefix("https://spec.openapis.org/oas/")
+        .is_some_and(|rest| rest.starts_with("3.1/dialect/") || rest.starts_with("3.2/dialect/"))
 }
 
 /// The draft of Schema Objects that declare none, from the document's `jsonSchemaDialect`.

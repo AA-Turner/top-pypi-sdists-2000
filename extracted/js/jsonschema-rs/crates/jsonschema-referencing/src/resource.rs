@@ -2,7 +2,10 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 
-use crate::{Draft, Error, Resolved, Resolver, Segments};
+use crate::{
+    pointer::parse_index, registry::declared_meta_schema, Draft, Error, Resolved, Resolver,
+    Segments,
+};
 
 /// An owned document with a concrete interpretation under a JSON Schema specification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +100,7 @@ impl<'r> ResourceRef<'r> {
         // schema is reached from the root.
         let mut draft = self.draft;
         let mut segments = Segments::new();
+        let mut in_subschema = true;
         let original_pointer = pointer;
         let pointer = &pointer[1..];
         let pointer = if pointer.contains('%') {
@@ -108,15 +112,19 @@ impl<'r> ResourceRef<'r> {
         };
         for segment in pointer.split('/') {
             if let Some(array) = contents.as_array() {
-                let idx = segment
-                    .parse::<usize>()
-                    .map_err(|err| Error::invalid_array_index(original_pointer, segment, err))?;
+                let Some(idx) = parse_index(segment) else {
+                    return Err(match segment.parse::<usize>() {
+                        Err(err) => Error::invalid_array_index(original_pointer, segment, err),
+                        // A number with a leading `0` or `+` is not an array index in a JSON Pointer
+                        Ok(_) => Error::pointer_to_nowhere(original_pointer),
+                    });
+                };
                 if let Some(next) = array.get(idx) {
                     contents = next;
                 } else {
                     return Err(Error::pointer_to_nowhere(original_pointer));
                 }
-                segments.push(idx);
+                segments.push(idx, contents);
             } else {
                 let segment = unescape_segment(segment);
                 if let Some(next) = contents.get(segment.as_ref()) {
@@ -124,10 +132,11 @@ impl<'r> ResourceRef<'r> {
                 } else {
                     return Err(Error::pointer_to_nowhere(original_pointer));
                 }
-                segments.push(segment);
+                segments.push(segment, contents);
             }
-            if draft.is_subschema(&segments, contents) {
-                let own = draft.detect(contents);
+            in_subschema = draft.is_subschema(&segments);
+            if in_subschema {
+                let own = resolver.detect_draft(draft, contents);
                 let new_resolver = resolver.in_subresource(ResourceRef::new(contents, own))?;
                 // Keyword positions count from the innermost resource or `$schema`, in its draft.
                 if new_resolver != resolver || own != draft {
@@ -137,8 +146,25 @@ impl<'r> ResourceRef<'r> {
                 draft = own;
             }
         }
+        if !in_subschema {
+            draft =
+                draft_outside_keywords(&segments, |schema| resolver.detect_draft(draft, schema))
+                    .unwrap_or(draft);
+        }
         Ok(Resolved::new(contents, resolver, draft))
     }
+}
+
+/// The draft declared for the value at `segments`, where no keyword leads: that of the innermost
+/// `$schema` on the way, when its keywords lead on to the value.
+#[cold]
+pub(crate) fn draft_outside_keywords(
+    segments: &Segments,
+    detect: impl Fn(&Value) -> Draft,
+) -> Option<Draft> {
+    let (schema, below) = segments.split_at_last(|value| declared_meta_schema(value).is_some())?;
+    let draft = detect(schema);
+    draft.is_subschema(&below).then_some(draft)
 }
 
 /// Unescape JSON Pointer path segments by converting `~1` to `/` and `~0` to `~`.
@@ -187,7 +213,7 @@ pub fn unescape_segment(mut segment: &str) -> Cow<'_, str> {
 mod tests {
     use std::error::Error;
 
-    use crate::{Draft, Registry};
+    use crate::{Draft, Registry, ResourceRef};
 
     use super::unescape_segment;
     use serde_json::json;
@@ -241,6 +267,18 @@ mod tests {
             .expect("Invalid resources")
     }
 
+    // The keyword naming a resource depends on the draft.
+    #[test_case("http://json-schema.org/draft-04/schema#", "http://example.com/id"; "draft 4 reads id")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "http://example.com/dollar-id"; "draft 7 reads $id")]
+    fn test_resource_ref_takes_the_draft_from_its_contents(meta_schema: &str, expected: &str) {
+        let contents = json!({
+            "$schema": meta_schema,
+            "id": "http://example.com/id",
+            "$id": "http://example.com/dollar-id"
+        });
+        assert_eq!(ResourceRef::from_contents(&contents).id(), Some(expected));
+    }
+
     #[test]
     fn test_empty_ref() {
         let schema = Draft::Draft202012.create_resource(json!({
@@ -289,6 +327,23 @@ mod tests {
             "Failed to parse array index 'one' in pointer '/properties/bar/items/one'"
         );
         assert!(error.source().is_some());
+    }
+
+    #[test_case("00")]
+    #[test_case("01")]
+    #[test_case("+0"; "plus zero")]
+    #[test_case("+1"; "plus one")]
+    #[test_case("%2B1"; "percent encoded plus")]
+    fn test_array_index_with_leading_zero_or_plus(index: &str) {
+        let registry = create_test_registry();
+        let resolver = registry
+            .resolver(crate::uri::from_str("http://example.com").expect("Invalid base URI"));
+
+        let result = resolver.lookup(&format!("#/properties/bar/items/{index}"));
+        assert_eq!(
+            result.expect_err("Should fail").to_string(),
+            format!("Pointer '/properties/bar/items/{index}' does not exist")
+        );
     }
 
     #[test]

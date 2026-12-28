@@ -1,11 +1,8 @@
 use crate::{
     compiler,
     error::ValidationError,
-    evaluation::{ChildList, ErrorDescription},
-    keywords::{
-        helpers::{unit_over, SchemaSite},
-        CompilationResult,
-    },
+    evaluation::ChildList,
+    keywords::CompilationResult,
     node::SchemaNode,
     paths::{LazyLocation, RefTracker},
     validator::{EvaluationResult, Validate, ValidationContext},
@@ -14,24 +11,24 @@ use crate::{
 use serde_json::{Map, Value};
 use std::{convert::Infallible, ops::ControlFlow};
 
-pub(crate) struct PropertyNamesObjectValidator<F: Json> {
+pub(crate) struct PropertyNamesValidator<F: Json> {
     node: SchemaNode<F>,
 }
 
-impl<F: Json> PropertyNamesObjectValidator<F> {
+impl<F: Json> PropertyNamesValidator<F> {
     #[inline]
     pub(crate) fn compile<'a>(
         ctx: &compiler::Context<F>,
         schema: &'a Value,
     ) -> CompilationResult<'a, F> {
         let ctx = ctx.new_at_location("propertyNames");
-        Ok(Box::new(PropertyNamesObjectValidator {
+        Ok(Box::new(PropertyNamesValidator {
             node: compiler::compile(&ctx, ctx.as_resource_ref(schema))?,
         }))
     }
 }
 
-impl<F: Json> Validate<F> for PropertyNamesObjectValidator<F> {
+impl<F: Json> Validate<F> for PropertyNamesValidator<F> {
     fn is_valid(&self, instance: &F::Node<'_>, ctx: &mut ValidationContext) -> bool {
         if let Some(object) = instance.as_object() {
             let mut buffer = F::StringBuffer::default();
@@ -125,99 +122,13 @@ impl<F: Json> Validate<F> for PropertyNamesObjectValidator<F> {
     }
 }
 
-pub(crate) struct PropertyNamesBooleanValidator {
-    site: SchemaSite,
-}
-
-impl PropertyNamesBooleanValidator {
-    #[inline]
-    pub(crate) fn compile<'a, F: Json>(ctx: &compiler::Context<F>) -> CompilationResult<'a, F> {
-        let location = ctx.location().join("propertyNames");
-        Ok(Box::new(PropertyNamesBooleanValidator {
-            site: SchemaSite::new(ctx, location),
-        }))
-    }
-}
-
-impl<F: Json> Validate<F> for PropertyNamesBooleanValidator {
-    fn is_valid(&self, instance: &F::Node<'_>, _ctx: &mut ValidationContext) -> bool {
-        if let Some(object) = instance.as_object() {
-            if !object.is_empty() {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn validate<'i>(
-        &self,
-        instance: &F::Node<'i>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> Result<(), ValidationError<'i>> {
-        if <Self as Validate<F>>::is_valid(self, instance, ctx) {
-            Ok(())
-        } else {
-            Err(ValidationError::false_schema(
-                self.site.location.clone(),
-                crate::paths::capture_evaluation_path(tracker, &self.site.location),
-                location.into(),
-                instance.lazy_value(),
-            ))
-        }
-    }
-
-    fn evaluate(
-        &self,
-        instance: &F::Node<'_>,
-        location: &LazyLocation,
-        tracker: Option<&RefTracker>,
-        ctx: &mut ValidationContext,
-    ) -> EvaluationResult {
-        let Some(object) = instance.as_object() else {
-            return EvaluationResult::valid_empty();
-        };
-        // The false schema fails each name, at the object's location.
-        let position = ctx.instance_position(location);
-        let mut children = ChildList::default();
-        let mut buffer = F::StringBuffer::default();
-        let ControlFlow::Continue(()) =
-            object.try_for_each_name_node::<Infallible>(&mut buffer, |name| {
-                let error =
-                    ErrorDescription::from_validation_error(&ValidationError::false_schema(
-                        self.site.location.clone(),
-                        crate::paths::capture_evaluation_path(tracker, &self.site.location),
-                        location.into(),
-                        name.lazy_value(),
-                    ));
-                let node = unit_over(
-                    &self.site,
-                    vec![error],
-                    None,
-                    ChildList::default(),
-                    position,
-                    tracker,
-                    ctx,
-                );
-                children.push(ctx.arena(), node);
-                ControlFlow::Continue(())
-            });
-        EvaluationResult::from_children(children)
-    }
-}
-
 #[inline]
 pub(crate) fn compile<'a, F: Json>(
     ctx: &compiler::Context<F>,
     _: &'a Map<String, Value>,
     schema: &'a Value,
 ) -> Option<CompilationResult<'a, F>> {
-    match schema {
-        Value::Object(_) => Some(PropertyNamesObjectValidator::compile(ctx, schema)),
-        Value::Bool(false) => Some(PropertyNamesBooleanValidator::compile(ctx)),
-        _ => None,
-    }
+    Some(PropertyNamesValidator::compile(ctx, schema))
 }
 
 #[cfg(test)]
@@ -247,6 +158,10 @@ mod tests {
     #[test_case(
         &json!({"$id": "http://example.com/root", "$defs": {"other": {"$id": "http://example.com/other", "maxLength": 0}}, "propertyNames": {"$ref": "http://example.com/other"}}),
         "http://example.com/other#/maxLength" ; "ref into another resource"
+    )]
+    #[test_case(
+        &json!({"$id": "http://example.com/root", "propertyNames": false}),
+        "http://example.com/root#/propertyNames" ; "false"
     )]
     fn absolute_keyword_location(schema: &Value, expected: &str) {
         let validator = crate::validator_for(schema).expect("valid schema");
@@ -286,6 +201,18 @@ mod tests {
         assert_eq!(paths, [expected]);
     }
 
+    #[test]
+    fn false_rejects_each_name() {
+        tests_util::assert_error_locations(
+            &json!({"propertyNames": false}),
+            &json!({"a": 1, "b": 2}),
+            &[
+                ("False schema does not allow \"a\"", "", "/propertyNames"),
+                ("False schema does not allow \"b\"", "", "/propertyNames"),
+            ],
+        );
+    }
+
     // Each name gets a unit of its own at the object's location; `false` fails each.
     #[test_case(
         &json!({"propertyNames": {"maxLength": 1}}),
@@ -321,6 +248,11 @@ mod tests {
         ] ; "false below the root"
     )]
     #[test_case(&json!({"propertyNames": false}), &json!({}), &[" @ ok", "  /propertyNames @ ok"] ; "false on an empty object")]
+    #[test_case(
+        &json!({"propertyNames": true}),
+        &json!({"a": 1, "b": 2}),
+        &[" @ ok", "  /propertyNames @ ok", "    /propertyNames @ ok", "    /propertyNames @ ok"] ; "true"
+    )]
     fn evaluate_reports_each_name(schema: &Value, instance: &Value, expected: &[&str]) {
         assert_eq!(tests_util::evaluation_outline(schema, instance), expected);
     }

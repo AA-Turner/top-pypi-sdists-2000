@@ -5,7 +5,7 @@ use referencing::{Draft, Uri};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
-use crate::context::CompileContext;
+use crate::context::{json_pointer, CompileContext};
 
 use super::{
     dispatch::compile_typed,
@@ -76,12 +76,11 @@ pub(super) fn resource_base_uri<E: ValueEmitter>(
     ctx: &CompileContext<'_, E>,
     schema: &Map<String, Value>,
 ) -> Arc<Uri<String>> {
-    let id_key = match ctx.draft {
-        Draft::Draft4 => "id",
-        _ => "$id",
-    };
+    if ctx.has_entered(schema) {
+        return ctx.current_base_uri.clone();
+    }
     schema
-        .get(id_key)
+        .get(ctx.draft.id_keyword())
         .and_then(Value::as_str)
         .and_then(|id_str| {
             let resolver = ctx
@@ -131,7 +130,7 @@ fn compile_in_dialect<E: ValueEmitter>(
     let embedded = (schema_base_uri.as_str() != ctx.current_base_uri.as_str()).then(|| {
         (
             super::helpers::located_base(&schema_base_uri),
-            ctx.current_schema_path().len(),
+            json_pointer(ctx.current_schema_path()).len(),
         )
     });
     let mut compiled = ctx.with_base_uri_scope(schema_base_uri, |ctx| {
@@ -172,16 +171,17 @@ fn compile_in_dialect<E: ValueEmitter>(
                 };
                 let func_ident = format_ident!("{}", func_name);
                 let errors_ident = format_ident!("{}_errors", func_name);
+                let call = ctx.is_valid_call(&func_ident, &location);
                 let site = ctx.current_schema_path();
                 // The error function runs `is_valid` first and reports every error of the
                 // subschema.
                 return CompiledExpr::with_errors(
-                    quote! { #func_ident(instance) },
+                    call,
                     call_errors(&quote! {
                         {
                             let __start = __errors.mark();
                             let __stop = #errors_ident(instance, __path, __errors, "");
-                            __errors.inside(__start, #site);
+                            __errors.nest_under(__start, #site);
                             __stop
                         }
                     }),
@@ -343,7 +343,7 @@ fn compile_in_dialect<E: ValueEmitter>(
         compiled.errors = ErrorsBlock::Expr(quote! {
             let __start = __errors.mark();
             let __stop = (|| -> bool { #errors false })();
-            __errors.within(__start, #base, #offset);
+            __errors.locate_in(__start, #base, #offset);
             if __stop {
                 return true;
             }

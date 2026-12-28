@@ -3,10 +3,17 @@ from collections import (
     namedtuple,
 )
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
-from syrupy.extensions.amber.serializer import AmberDataSerializer
+from syrupy.data import Snapshot, SnapshotCollection
+from syrupy.exceptions import TaintedSnapshotError
+from syrupy.extensions.amber import AmberSnapshotExtension
+from syrupy.extensions.amber.serializer import (
+    AmberDataSerializer,
+    MalformedAmberFile,
+)
 
 
 def test_non_snapshots(snapshot):
@@ -189,6 +196,40 @@ def test_list(snapshot, actual):
     assert actual == snapshot
 
 
+def test_generator_serialization():
+    assert AmberDataSerializer.serialize(x for x in range(3)) == (
+        "generator(\n  0,\n  1,\n  2,\n)"
+    )
+    assert AmberDataSerializer.serialize(x for x in []) == "generator(\n)"
+    assert AmberDataSerializer.serialize([(x for x in range(2))]) == (
+        "list([\n  generator(\n    0,\n    1,\n  ),\n])"
+    )
+
+
+def test_iterator_serialization():
+    # map, filter, zip, enumerate and plain iterators are Iterator, like
+    # generators, so their entries have to be materialized before they are read.
+    doubled = map(lambda x: x * 2, range(3))  # noqa: C417 - a map object is the subject
+    assert AmberDataSerializer.serialize(doubled) == "map(\n  0,\n  2,\n  4,\n)"
+    assert AmberDataSerializer.serialize(filter(None, [0, 1, 2])) == (
+        "filter(\n  1,\n  2,\n)"
+    )
+    assert AmberDataSerializer.serialize(zip([1, 2], [3, 4], strict=True)) == (
+        "zip(\n  tuple(\n    1,\n    3,\n  ),\n  tuple(\n    2,\n    4,\n  ),\n)"
+    )
+    assert AmberDataSerializer.serialize(enumerate(["a"])) == (
+        "enumerate(\n  tuple(\n    0,\n    'a',\n  ),\n)"
+    )
+    assert AmberDataSerializer.serialize(iter([1, 2])) == (
+        "list_iterator(\n  1,\n  2,\n)"
+    )
+    inner = map(lambda x: x, range(2))  # noqa: C417 - a map object is the subject
+    assert (
+        AmberDataSerializer.serialize([inner])
+        == "list([\n  map(\n    0,\n    1,\n  ),\n])"
+    )
+
+
 list_cycle = [1, 2, 3]
 list_cycle.append(list_cycle)
 
@@ -287,3 +328,138 @@ def test_function_local(snapshot):
         return 1
 
     assert snapshot == local_function_to_test
+
+
+def _write_collection(path: Path, snapshots: dict[str, str], **kwargs) -> None:
+    collection = SnapshotCollection(location=str(path))
+    for name, data in snapshots.items():
+        collection.add(Snapshot(name=name, data=data))
+    AmberDataSerializer.write_file(collection, merge=False, file_lock=False, **kwargs)
+
+
+def test_write_preserves_trailing_newline_in_snapshot_data(tmp_path: Path) -> None:
+    path = tmp_path / "trailing.ambr"
+    _write_collection(path, {"test_trailing": "'line'\n"})
+
+    recalled = AmberDataSerializer.read_file(str(path)).get("test_trailing")
+    assert recalled is not None
+    assert recalled.data == "'line'\n"
+    assert "  'line'\n  \n# ---\n" in path.read_text(encoding="utf-8")
+
+
+def test_snapshot_sort_key_uses_collection_order_and_strips_numeric_suffix() -> None:
+    alpha = Snapshot(name="test_alpha")
+    alpha_again = Snapshot(name="test_alpha.1")
+    dotted = Snapshot(name="test_alpha.beta")
+    orphan = Snapshot(name="test_orphan")
+    name_order = {"test_alpha": 0, "test_zebra": 1}
+
+    assert AmberDataSerializer.snapshot_sort_key(alpha, name_order) == (0, "test_alpha")
+    assert AmberDataSerializer.snapshot_sort_key(alpha_again, name_order) == (
+        0,
+        "test_alpha.1",
+    )
+    assert AmberDataSerializer.snapshot_sort_key(dotted, name_order) == (
+        2,
+        "test_alpha.beta",
+    )
+    assert AmberDataSerializer.snapshot_sort_key(orphan, name_order) == (
+        2,
+        "test_orphan",
+    )
+
+
+def test_write_orders_snapshots_by_collection_index(tmp_path: Path) -> None:
+    path = tmp_path / "ordered.ambr"
+    _write_collection(
+        path,
+        {
+            "test_zebra": "'z'",
+            "test_alpha.1": "'a1'",
+            "test_alpha": "'a'",
+            "test_orphan": "'o'",
+        },
+        name_order={"test_alpha": 0, "test_zebra": 1},
+    )
+
+    written = path.read_text(encoding="utf-8")
+    assert written.index("# name: test_alpha\n") < written.index(
+        "# name: test_alpha.1\n"
+    )
+    assert written.index("# name: test_alpha.1\n") < written.index(
+        "# name: test_zebra\n"
+    )
+    assert written.index("# name: test_zebra\n") < written.index(
+        "# name: test_orphan\n"
+    )
+
+
+def test_wrong_serializer_version_taints_snapshots(tmp_path: Path) -> None:
+    path = tmp_path / "old.ambr"
+    path.write_text(
+        "# serializer version: 0\n# name: test_old\n  'value'\n# ---\n",
+        encoding="utf-8",
+    )
+
+    collection = AmberDataSerializer.read_file(str(path))
+    snapshot = collection.get("test_old")
+    assert collection.tainted
+    assert snapshot is not None
+    assert snapshot.tainted
+    assert snapshot.data == "'value'"
+
+    with pytest.raises(TaintedSnapshotError) as exc_info:
+        AmberSnapshotExtension().read_snapshot_data_from_location(
+            snapshot_location=str(path),
+            snapshot_name="test_old",
+            session_id="tainted-session",
+        )
+    assert exc_info.value.snapshot_data == "'value'"
+
+
+def test_missing_serializer_version_taints_collection(tmp_path: Path) -> None:
+    path = tmp_path / "missing-version.ambr"
+    path.write_text("# name: test_old\n  'value'\n# ---\n", encoding="utf-8")
+
+    collection = AmberDataSerializer.read_file(str(path))
+    snapshot = collection.get("test_old")
+    assert collection.tainted
+    assert snapshot is not None
+    assert snapshot.data == "'value'"
+
+
+def test_missing_snapshot_name_is_malformed(tmp_path: Path) -> None:
+    path = tmp_path / "missing-name.ambr"
+    path.write_text(
+        "# serializer version: 1\n# name:\n  'value'\n# ---\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MalformedAmberFile, match="Missing snapshot name"):
+        AmberDataSerializer.read_file(str(path))
+
+
+def test_version_marker_after_snapshot_is_malformed(tmp_path: Path) -> None:
+    path = tmp_path / "late-version.ambr"
+    path.write_text(
+        "# name: test_old\n  'value'\n# serializer version: 1\n# ---\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MalformedAmberFile, match="Version must be specified"):
+        AmberDataSerializer.read_file(str(path))
+
+
+@pytest.mark.parametrize(
+    "actual",
+    [
+        Path("/tmp/foo/bar"),
+        PurePosixPath("relative/posix/path"),
+        PureWindowsPath(r"C:\Users\syrupy"),
+        {"nested": Path("/var/log/app.log"), "sibling": PurePosixPath("a/b")},
+    ],
+    ids=["path", "pure_posix", "pure_windows", "nested"],
+)
+def test_pathlib_paths(snapshot, actual):
+    """Path/PurePath serialize with a stable Path(...) posix form (#829)."""
+    assert actual == snapshot

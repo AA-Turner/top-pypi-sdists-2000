@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import AnyUrl, TypeAdapter
 
@@ -11,25 +11,13 @@ from acp.utils import param_model
 from . import schema
 from .meta import AGENT_METHODS, CLIENT_METHODS
 
-SetConfigOptionRequest = (
-    schema.SetSessionConfigOptionIdRequest
-    | schema.SetSessionConfigOptionBooleanRequest
-    | schema.SetSessionConfigOptionOtherRequest
-)
-CreateElicitationRequest = (
-    schema.CreateOtherSessionElicitationRequest
-    | schema.CreateOtherRequestElicitationRequest
-    | schema.CreateFormSessionElicitationRequest
-    | schema.CreateFormRequestElicitationRequest
-    | schema.CreateUrlSessionElicitationRequest
-    | schema.CreateUrlRequestElicitationRequest
-)
-CreateElicitationResponse = (
-    schema.AcceptElicitationResponse
-    | schema.DeclineElicitationResponse
-    | schema.CancelElicitationResponse
-    | schema.OtherElicitationResponse
-)
+if TYPE_CHECKING:
+    from .agent import AgentSideConnection
+    from .client import ClientSideConnection
+
+SetConfigOptionRequest = schema.SetSessionConfigOptionRequest
+CreateElicitationRequest = schema.CreateElicitationRequest
+CreateElicitationResponse = schema.CreateElicitationResponse
 
 
 class Agent(Protocol):
@@ -78,12 +66,21 @@ class Agent(Protocol):
         additional_directories: list[str] | None = None,
         mcp_servers: list[schema.HttpMcpServer | schema.AcpMcpServer | schema.StdioMcpServer | schema.OtherMcpServer]
         | None = None,
+        system_prompt: schema.SystemPrompt | None = None,
+        config_options: list[
+            schema.InitialIdConfigOption | schema.InitialBooleanConfigOption | schema.OtherInitialConfigOption
+        ]
+        | None = None,
         **kwargs: Any,
     ) -> schema.NewSessionResponse: ...
 
     @param_model(schema.ListSessionsRequest, method=AGENT_METHODS["session_list"])
     async def list_sessions(
-        self, cwd: str | None = None, cursor: str | None = None, **kwargs: Any
+        self,
+        cwd: str | None = None,
+        cursor: str | None = None,
+        archived: Literal["exclude"] | Literal["include"] | Literal["only"] | str | None = None,
+        **kwargs: Any,
     ) -> schema.ListSessionsResponse: ...
 
     @param_model(schema.DeleteSessionRequest, method=AGENT_METHODS["session_delete"], default_result={})
@@ -94,11 +91,20 @@ class Agent(Protocol):
         self,
         session_id: str,
         cwd: str,
+        cursor_id: str | None = None,
         additional_directories: list[str] | None = None,
         mcp_servers: list[schema.HttpMcpServer | schema.AcpMcpServer | schema.StdioMcpServer | schema.OtherMcpServer]
         | None = None,
+        system_prompt: schema.SystemPrompt | None = None,
+        config_options: list[
+            schema.InitialIdConfigOption | schema.InitialBooleanConfigOption | schema.OtherInitialConfigOption
+        ]
+        | None = None,
         **kwargs: Any,
     ) -> schema.ForkSessionResponse: ...
+
+    @param_model(schema.RewindSessionRequest, method=AGENT_METHODS["session_rewind"], default_result={})
+    async def rewind_session(self, session_id: str, cursor_id: str, **kwargs: Any) -> schema.RewindSessionResponse: ...
 
     @param_model(schema.ResumeSessionRequest, method=AGENT_METHODS["session_resume"])
     async def resume_session(
@@ -109,6 +115,11 @@ class Agent(Protocol):
         mcp_servers: list[schema.HttpMcpServer | schema.AcpMcpServer | schema.StdioMcpServer | schema.OtherMcpServer]
         | None = None,
         replay_from: schema.ReplayFromStartVariant | schema.OtherReplayFrom | None = None,
+        system_prompt: schema.SystemPrompt | None = None,
+        config_options: list[
+            schema.InitialIdConfigOption | schema.InitialBooleanConfigOption | schema.OtherInitialConfigOption
+        ]
+        | None = None,
         **kwargs: Any,
     ) -> schema.ResumeSessionResponse: ...
 
@@ -128,17 +139,7 @@ class Agent(Protocol):
 
     @param_model(schema.PromptRequest, method=AGENT_METHODS["session_prompt"])
     async def prompt(
-        self,
-        session_id: str,
-        prompt: list[
-            schema.TextContentBlock
-            | schema.ImageContentBlock
-            | schema.AudioContentBlock
-            | schema.ResourceContentBlock
-            | schema.EmbeddedResourceContentBlock
-            | schema.OtherContentBlock
-        ],
-        **kwargs: Any,
+        self, session_id: str, prompt: list[schema.ContentBlock], idempotency_key: str | None = None, **kwargs: Any
     ) -> schema.PromptResponse: ...
 
     @param_model(schema.CancelSessionNotification, method=AGENT_METHODS["session_cancel"], kind="notification")
@@ -149,79 +150,44 @@ class Agent(Protocol):
         self, server_id: str, request_id: str, method: str, params: dict[str, Any] | None = None, **kwargs: Any
     ) -> None: ...
 
-    @param_model(schema.StartNesRequest, method=AGENT_METHODS["nes_start"])
-    async def start_nes(
-        self,
-        workspace_uri: str | AnyUrl | None = None,
-        workspace_folders: list[schema.WorkspaceFolder] | None = None,
-        repository: schema.NesRepository | None = None,
-        **kwargs: Any,
-    ) -> schema.StartNesResponse: ...
+    @param_model(schema.AuthStatusRequest, method=AGENT_METHODS["auth_status"])
+    async def auth_status(self, **kwargs: Any) -> schema.AuthStatusResponse: ...
 
-    @param_model(schema.SuggestNesRequest, method=AGENT_METHODS["nes_suggest"])
-    async def suggest_nes(
-        self,
-        session_id: str,
-        uri: str | AnyUrl,
-        version: int,
-        position: schema.Position,
-        trigger_kind: Literal["automatic"] | Literal["diagnostic"] | Literal["manual"] | str,
-        selection: schema.Range | None = None,
-        context: schema.NesSuggestContext | None = None,
-        **kwargs: Any,
-    ) -> schema.SuggestNesResponse: ...
+    @param_model(schema.QuotaStatusRequest, method=AGENT_METHODS["quota_status"])
+    async def quota_status(self, **kwargs: Any) -> schema.QuotaStatusResponse: ...
 
-    @param_model(schema.AcceptNesNotification, method=AGENT_METHODS["nes_accept"], kind="notification")
-    async def accept_nes(self, session_id: str, suggestion_id: str, **kwargs: Any) -> None: ...
+    @param_model(schema.ArchiveSessionRequest, method=AGENT_METHODS["session_archive"], default_result={})
+    async def archive_session(self, session_id: str, **kwargs: Any) -> schema.ArchiveSessionResponse: ...
 
-    @param_model(schema.RejectNesNotification, method=AGENT_METHODS["nes_reject"], kind="notification")
-    async def reject_nes(
-        self,
-        session_id: str,
-        suggestion_id: str,
-        reason: Literal["rejected"]
-        | Literal["ignored"]
-        | Literal["replaced"]
-        | Literal["cancelled"]
-        | str
-        | None = None,
-        **kwargs: Any,
-    ) -> None: ...
+    @param_model(schema.UnarchiveSessionRequest, method=AGENT_METHODS["session_unarchive"], default_result={})
+    async def unarchive_session(self, session_id: str, **kwargs: Any) -> schema.UnarchiveSessionResponse: ...
 
-    @param_model(schema.CloseNesRequest, method=AGENT_METHODS["nes_close"], default_result={})
-    async def close_nes(self, session_id: str, **kwargs: Any) -> schema.CloseNesResponse: ...
+    @param_model(schema.SessionStatusRequest, method=AGENT_METHODS["session_status"])
+    async def session_status(self, session_id: str, **kwargs: Any) -> schema.SessionStatusResponse: ...
 
-    @param_model(schema.DidOpenDocumentNotification, method=AGENT_METHODS["document_did_open"], kind="notification")
-    async def did_open(
-        self, session_id: str, uri: str | AnyUrl, language_id: str, version: int, text: str, **kwargs: Any
-    ) -> None: ...
+    @param_model(schema.SessionOptionsRequest, method=AGENT_METHODS["session_options"])
+    async def session_options(
+        self, cwd: str, additional_directories: list[str] | None = None, session_id: str | None = None, **kwargs: Any
+    ) -> schema.SessionOptionsResponse: ...
 
-    @param_model(schema.DidChangeDocumentNotification, method=AGENT_METHODS["document_did_change"], kind="notification")
-    async def did_change(
-        self,
-        session_id: str,
-        uri: str | AnyUrl,
-        version: int,
-        content_changes: list[schema.TextDocumentContentChangeEvent],
-        **kwargs: Any,
-    ) -> None: ...
+    @param_model(schema.SetSessionTitleRequest, method=AGENT_METHODS["session_set_title"])
+    async def set_session_title(self, session_id: str, title: str, **kwargs: Any) -> schema.SetSessionTitleResponse: ...
 
-    @param_model(schema.DidCloseDocumentNotification, method=AGENT_METHODS["document_did_close"], kind="notification")
-    async def did_close(self, session_id: str, uri: str | AnyUrl, **kwargs: Any) -> None: ...
+    @param_model(schema.CancelToolCallRequest, method=AGENT_METHODS["tool_call_cancel"], default_result={})
+    async def cancel_tool_call(
+        self, session_id: str, tool_call_id: str, **kwargs: Any
+    ) -> schema.CancelToolCallResponse: ...
 
-    @param_model(schema.DidSaveDocumentNotification, method=AGENT_METHODS["document_did_save"], kind="notification")
-    async def did_save(self, session_id: str, uri: str | AnyUrl, **kwargs: Any) -> None: ...
+    @param_model(schema.CancelTerminalRequest, method=AGENT_METHODS["terminal_cancel"], default_result={})
+    async def cancel_terminal(
+        self, session_id: str, terminal_id: str, **kwargs: Any
+    ) -> schema.CancelTerminalResponse: ...
 
-    @param_model(schema.DidFocusDocumentNotification, method=AGENT_METHODS["document_did_focus"], kind="notification")
-    async def did_focus(
-        self,
-        session_id: str,
-        uri: str | AnyUrl,
-        version: int,
-        position: schema.Position,
-        visible_range: schema.Range,
-        **kwargs: Any,
-    ) -> None: ...
+    async def ext_method(self, method: str, params: Any) -> Any: ...
+
+    async def ext_notification(self, method: str, params: Any) -> None: ...
+
+    def on_connect(self, conn: AgentSideConnection) -> None: ...
 
 
 class Client(Protocol):
@@ -242,39 +208,7 @@ class Client(Protocol):
     ) -> schema.RequestPermissionResponse: ...
 
     @param_model(schema.UpdateSessionNotification, method=CLIENT_METHODS["session_update"], kind="notification")
-    async def session_update(
-        self,
-        session_id: str,
-        update: schema.UserMessageChunk
-        | schema.UserMessageUpdate
-        | schema.AgentMessageChunk
-        | schema.AgentMessageUpdate
-        | schema.AgentThoughtChunk
-        | schema.AgentThoughtUpdate
-        | schema.ToolCallContentChunkUpdate
-        | schema.SessionToolCallUpdate
-        | schema.SessionTerminalUpdate
-        | schema.SessionTerminalOutputChunk
-        | schema.SessionPlanUpdate
-        | schema.SessionPlanRemovedUpdate
-        | schema.AvailableCommandsUpdate
-        | schema.ConfigOptionUpdate
-        | schema.SessionInfoUpdate
-        | schema.UsageUpdate
-        | schema.SessionNotice
-        | schema.SessionCompactionUpdate
-        | schema.SessionCompactionSummaryChunk
-        | schema.SessionSubagentUpdate
-        | schema.SessionMessageUpdate
-        | schema.SessionMessageChunkUpdate
-        | schema.OtherSessionUpdate
-        | schema.RunningSessionStateUpdate
-        | schema.IdleSessionStateUpdate
-        | schema.RequiresActionSessionStateUpdate
-        | schema.UnknownSessionStateUpdate
-        | schema.OtherSessionStateUpdate,
-        **kwargs: Any,
-    ) -> None: ...
+    async def session_update(self, session_id: str, update: schema.SessionUpdate, **kwargs: Any) -> None: ...
 
     @param_model(
         schema.MessageMcpRequest,
@@ -282,7 +216,14 @@ class Client(Protocol):
         adapt_result=partial(validate_mcp_response, adapter=TypeAdapter(schema.MessageMcpResponse)),
     )
     async def mcp_message(
-        self, server_id: str, request_id: str, method: str, params: dict[str, Any] | None = None, **kwargs: Any
+        self,
+        server_id: str,
+        request_id: str,
+        method: str,
+        params: dict[str, Any] | None = None,
+        session_id: str | None = None,
+        tool_call_id: str | None = None,
+        **kwargs: Any,
     ) -> schema.MessageMcpResponse: ...
 
     @param_model(CreateElicitationRequest, method=CLIENT_METHODS["elicitation_create"])
@@ -304,3 +245,26 @@ class Client(Protocol):
         schema.CompleteElicitationNotification, method=CLIENT_METHODS["elicitation_complete"], kind="notification"
     )
     async def complete_elicitation(self, elicitation_id: str, **kwargs: Any) -> None: ...
+
+    @param_model(schema.AuthStatusUpdateNotification, method=CLIENT_METHODS["auth_status_update"], kind="notification")
+    async def auth_status_update(
+        self,
+        state: Literal["authenticated"]
+        | Literal["unauthenticated"]
+        | Literal["not_required"]
+        | Literal["unknown"]
+        | str,
+        accounts: list[schema.AuthAccount] | None = None,
+        **kwargs: Any,
+    ) -> None: ...
+
+    @param_model(
+        schema.QuotaStatusUpdateNotification, method=CLIENT_METHODS["quota_status_update"], kind="notification"
+    )
+    async def quota_status_update(self, pools: list[schema.QuotaPool], **kwargs: Any) -> None: ...
+
+    async def ext_method(self, method: str, params: Any) -> Any: ...
+
+    async def ext_notification(self, method: str, params: Any) -> None: ...
+
+    def on_connect(self, conn: ClientSideConnection) -> None: ...

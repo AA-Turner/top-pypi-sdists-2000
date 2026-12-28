@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pylatexenc
-Version: 2.11
+Version: 2.12
 Summary: Simple LaTeX parser providing latex-to-unicode and unicode-to-latex conversion
 Home-page: https://github.com/phfaist/pylatexenc
 Author: Philippe Faist

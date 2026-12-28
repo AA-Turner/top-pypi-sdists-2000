@@ -193,12 +193,6 @@ impl From<BuiltinKeyword> for Keyword {
     }
 }
 
-impl fmt::Display for Keyword {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 /// Returns the execution priority for a keyword (lower = execute first).
 /// This enables "fail fast" by running cheap validators before expensive ones.
 ///
@@ -285,10 +279,27 @@ pub(crate) fn keyword_is_leaf(keyword: &Keyword) -> bool {
     }
 }
 
+/// Whether the keyword accepts every instance when its value is `true`.
+pub(crate) fn accepts_all_when_true(keyword: &Keyword) -> bool {
+    matches!(
+        keyword,
+        Keyword::Builtin(
+            BuiltinKeyword::AdditionalProperties
+                | BuiltinKeyword::PropertyNames
+                | BuiltinKeyword::Items
+                | BuiltinKeyword::AdditionalItems
+                | BuiltinKeyword::UnevaluatedProperties
+                | BuiltinKeyword::UnevaluatedItems
+        )
+    )
+}
+
 pub(crate) fn get_for_draft<'a, F: Json>(
     ctx: &compiler::Context<'_, F>,
+    parent: &Map<String, Value>,
     keyword: &'a str,
 ) -> Option<(Keyword, CompileFunc<'a, F>)> {
+    let is_exclusive = |flag: &str| ctx.built_in_keyword(parent, flag) == Some(&Value::Bool(true));
     match (ctx.draft(), keyword) {
         // Keywords common to all drafts
         (_, "$ref") => Some((BuiltinKeyword::Ref.into(), ref_::compile_ref)),
@@ -369,13 +380,21 @@ pub(crate) fn get_for_draft<'a, F: Json>(
         (_, "uniqueItems") if ctx.has_vocabulary(&Vocabulary::Validation) => {
             Some((BuiltinKeyword::UniqueItems.into(), unique_items::compile))
         }
-        // Draft 4 specific
+        // Draft 4 specific; a limit's errors name the flag that makes it exclusive
         (Draft::Draft4, "maximum") => Some((
-            BuiltinKeyword::Maximum.into(),
+            if is_exclusive("exclusiveMaximum") {
+                BuiltinKeyword::ExclusiveMaximum.into()
+            } else {
+                BuiltinKeyword::Maximum.into()
+            },
             legacy::maximum_draft_4::compile,
         )),
         (Draft::Draft4, "minimum") => Some((
-            BuiltinKeyword::Minimum.into(),
+            if is_exclusive("exclusiveMinimum") {
+                BuiltinKeyword::ExclusiveMinimum.into()
+            } else {
+                BuiltinKeyword::Minimum.into()
+            },
             legacy::minimum_draft_4::compile,
         )),
         (Draft::Draft4, "type") => {
@@ -569,8 +588,71 @@ pub(crate) fn get_for_draft<'a, F: Json>(
 
 #[cfg(test)]
 mod tests {
+    use crate::{tests_util, Draft};
     use serde_json::{json, Value};
     use test_case::test_case;
+
+    // The meta-schema does not cover the referenced location, so the keyword itself has to reject its value.
+    #[test_case(Draft::Draft4, &json!({"uniqueItems": "yes"}), r#""yes" is not of type "boolean""#, "/uniqueItems"; "uniqueItems in draft 4")]
+    #[test_case(Draft::Draft202012, &json!({"uniqueItems": 1}), r#"1 is not of type "boolean""#, "/uniqueItems"; "uniqueItems in 2020-12")]
+    #[test_case(Draft::Draft7, &json!({"propertyNames": []}), r#"[] is not of types "boolean", "object""#, "/propertyNames"; "propertyNames in draft 7")]
+    #[test_case(Draft::Draft202012, &json!({"propertyNames": 5}), r#"5 is not of types "boolean", "object""#, "/propertyNames"; "propertyNames in 2020-12")]
+    #[test_case(Draft::Draft201909, &json!({"contentMediaType": 5}), r#"5 is not of type "string""#, "/contentMediaType"; "contentMediaType in 2019-09")]
+    #[test_case(Draft::Draft202012, &json!({"contentEncoding": true}), r#"true is not of type "string""#, "/contentEncoding"; "contentEncoding in 2020-12")]
+    #[test_case(Draft::Draft4, &json!({"maximum": 10, "exclusiveMaximum": 5}), r#"5 is not of type "boolean""#, "/exclusiveMaximum"; "exclusiveMaximum in draft 4")]
+    #[test_case(Draft::Draft4, &json!({"minimum": 1, "exclusiveMinimum": 5}), r#"5 is not of type "boolean""#, "/exclusiveMinimum"; "exclusiveMinimum in draft 4")]
+    fn a_value_of_the_wrong_type_behind_a_reference_fails_the_build(
+        draft: Draft,
+        subschema: &Value,
+        message: &str,
+        location: &str,
+    ) {
+        tests_util::assert_compile_error_with(
+            &crate::options().with_draft(draft),
+            subschema,
+            message,
+            location,
+        );
+    }
+
+    const ALL_DRAFTS: &[Draft] = &[
+        Draft::Draft4,
+        Draft::Draft6,
+        Draft::Draft7,
+        Draft::Draft201909,
+        Draft::Draft202012,
+    ];
+
+    #[test_case(ALL_DRAFTS, "additionalProperties", &json!({}), &json!({"a": 1}); "additionalProperties")]
+    #[test_case(ALL_DRAFTS, "additionalProperties", &json!({"properties": {"a": {}}, "patternProperties": {"^b": {}}}), &json!({"a": 1, "b": 2, "c": 3}); "additionalProperties beside properties and patternProperties")]
+    #[test_case(&ALL_DRAFTS[1..], "propertyNames", &json!({}), &json!({"a": 1}); "propertyNames")]
+    #[test_case(ALL_DRAFTS, "items", &json!({}), &json!([1, 2]); "items")]
+    #[test_case(&[Draft::Draft202012], "items", &json!({"prefixItems": [{}]}), &json!([1, 2]); "items beside prefixItems")]
+    #[test_case(&ALL_DRAFTS[..4], "additionalItems", &json!({"items": [{}]}), &json!([1, 2]); "additionalItems")]
+    #[test_case(&ALL_DRAFTS[..4], "additionalItems", &json!({"items": {}}), &json!([1, 2]); "additionalItems beside a schema in items")]
+    #[test_case(&ALL_DRAFTS[1..], "contains", &json!({}), &json!([1, 2]); "contains")]
+    fn true_evaluates_as_the_empty_schema(
+        drafts: &[Draft],
+        keyword: &str,
+        beside: &Value,
+        instance: &Value,
+    ) {
+        for draft in drafts {
+            let [actual, expected] = [json!(true), json!({})].map(|subschema| {
+                let mut schema = beside.clone();
+                schema[keyword] = subschema;
+                // The Draft 4 meta-schema rejects `items: true`
+                let evaluation = crate::options()
+                    .with_draft(*draft)
+                    .without_schema_validation()
+                    .build(&schema)
+                    .expect("schema compiles")
+                    .evaluate(instance);
+                serde_json::to_value(evaluation.hierarchical()).expect("hierarchical output")
+            });
+            assert_eq!(actual, expected, "{draft:?}");
+        }
+    }
 
     #[test_case(&json!({"prefixItems": [{}], "items": {"type": "integer"}}), &json!([ null, 2, 3, "foo" ]), r#""foo" is not of type "integer""#)]
     #[test_case(&json!({"prefixItems": [{}, {}, {}], "items": false}), &json!([ 1, 2, 3, 4 ]), r"False schema does not allow 4")]
@@ -789,11 +871,7 @@ mod tests {
         #[test_case(&json!({"multipleOf": 0.5}), &digits(30000), true)]
         #[test_case(&json!({"maximum": digits(30000)}), &number("0.5"), true)]
         fn exact_answer(schema: &Value, instance: &Value, expected: bool) {
-            if expected {
-                tests_util::is_valid(schema, instance);
-            } else {
-                tests_util::is_not_valid(schema, instance);
-            }
+            tests_util::assert_validity(schema, instance, expected);
         }
 
         // Exponents too far out for exact arithmetic to materialise the number.

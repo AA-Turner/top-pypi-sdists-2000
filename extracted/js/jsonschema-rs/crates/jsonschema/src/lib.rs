@@ -921,6 +921,7 @@
 //!   checks numbers. Instances of other types pass the format.
 //! - In Draft 2019-09 and 2020-12, `format` checks nothing unless you call
 //!   `.should_validate_formats(true)`.
+//! - [`formats`] has the built-in checks, for a draft that does not define the format.
 //!
 //! # Arbitrary Precision Numbers
 //!
@@ -1028,9 +1029,11 @@ pub mod canonical;
 pub(crate) mod compiler;
 mod content_encoding;
 mod content_media_type;
+mod cycle_results;
 pub(crate) mod dereferencer;
 pub mod error;
 mod evaluation;
+pub mod formats;
 pub(crate) use jsonschema_value::{
     cmp, numeric, unique, Array, Json, LazyInstance, Node, NodeIdentity, Object, SerdeJson,
 };
@@ -1278,20 +1281,20 @@ pub(crate) use jsonschema_value::{
 pub mod json {
     #[cfg(feature = "conformance")]
     pub use jsonschema_value::conformance;
-    pub use jsonschema_value::{
-        cmp, unique, Array, Json, JsonNumber, Node, NodeIdentity, Object, SerdeJson,
-    };
     #[cfg(feature = "pyo3")]
     pub use jsonschema_value::{
-        inspect, narrow_array, narrow_object, object_values, stock_enum_value, Pyo3,
+        call_python, inspect, narrow_array, narrow_object, object_values, stock_enum_value, Pyo3,
+    };
+    pub use jsonschema_value::{
+        cmp, unique, Array, Json, JsonNumber, Node, NodeIdentity, Object, SerdeJson,
     };
     #[cfg(feature = "jsonb")]
     pub use jsonschema_value::{jsonb, Jsonb, JsonbNode};
     #[cfg(feature = "magnus")]
     pub use jsonschema_value::{
-        magnus_child, magnus_invalidate_members_cache, magnus_is_object, magnus_object_values,
-        magnus_probe_root, magnus_string_node, magnus_take_pending_error, Magnus,
-        MagnusPendingErrorScope, PendingError, RbNode,
+        magnus_big_decimal_text, magnus_child, magnus_invalidate_members_cache, magnus_is_object,
+        magnus_object_values, magnus_probe_root, magnus_string_node, magnus_take_pending_error,
+        Magnus, MagnusPendingErrorScope, PendingError, RbNode,
     };
     #[cfg(feature = "json-text")]
     pub use jsonschema_value::{JsonText, JsonTextDocument, JsonTextNode};
@@ -1514,23 +1517,24 @@ pub fn validator_map_for(schema: &Value) -> Result<ValidatorMap, ValidationError
     options().build_map(schema)
 }
 
-/// Embed all external `$ref` targets into a draft-appropriate container,
+/// Embed all external `$ref` and `$dynamicRef` targets into a draft-appropriate container,
 /// producing a Compound Schema Document that validates identically to the original.
 /// Draft 4/6/7 use `definitions`; Draft 2019-09/2020-12 use `$defs`.
 /// A `$ref` stays as written, except one that names a resource by a URI other than its `$id`: it
 /// points at that `$id`.
+/// An embedded Draft 4, 6 or 7 document that is a `$ref` holds it, with the keywords beside it,
+/// under `allOf`, and references to those keywords point there.
 /// An embedded resource of another draft gets both `id` and `$id`, so the root's draft finds
-/// it too.
-///
-/// **Limitation:** only `$ref` is followed; `$dynamicRef` and `$recursiveRef` targets are not
-/// embedded.
+/// it too, and a `$schema` that names its draft.
+/// The root gets the base URI in the options as its `$id` when a reference needs it to resolve.
+/// The custom meta-schemas that schemas in the bundle name in `$schema` are embedded too.
 ///
 /// For custom resources or retrievers, use [`options()`] and call `.bundle()`.
 ///
 /// # Errors
 ///
 /// Returns an error if the meta-schema named in `$schema`, an `$id` against its base URI, or
-/// a `$ref` cannot be resolved.
+/// an external reference cannot be resolved.
 ///
 /// # Panics
 ///
@@ -1562,7 +1566,8 @@ pub fn bundle(schema: &Value) -> Result<Value, ReferencingError> {
 /// # Errors
 ///
 /// Returns an error if any `$ref` cannot be resolved (e.g. points to an
-/// external URI not present in the schema and no retriever is available).
+/// external URI not present in the schema and no retriever is available),
+/// or if the output is too large or nested too deep.
 ///
 /// # Example
 ///
@@ -1589,7 +1594,7 @@ pub fn dereference(schema: &Value) -> Result<Value, ReferencingError> {
 /// # Errors
 ///
 /// Returns an error if the meta-schema named in `$schema`, an `$id` against its base URI, or
-/// a `$ref` cannot be resolved.
+/// an external reference cannot be resolved.
 #[cfg(feature = "resolve-async")]
 pub async fn async_bundle(schema: &Value) -> Result<Value, ReferencingError> {
     async_options().bundle(schema).await
@@ -1602,7 +1607,7 @@ pub async fn async_bundle(schema: &Value) -> Result<Value, ReferencingError> {
 ///
 /// # Errors
 ///
-/// Returns an error if any `$ref` cannot be resolved.
+/// Returns an error if any `$ref` cannot be resolved, or if the output is too large or nested too deep.
 #[cfg(feature = "resolve-async")]
 pub async fn async_dereference(schema: &Value) -> Result<Value, ReferencingError> {
     async_options().dereference(schema).await
@@ -1821,14 +1826,17 @@ pub fn async_options<'i>() -> ValidationOptions<'i, std::sync::Arc<dyn AsyncRetr
 
 /// Validating schema documents against their meta-schemas.
 pub mod meta {
-    use crate::{error::ValidationError, Draft, Json, Node, Object, Registry, Validator};
+    use crate::{
+        error::ValidationError, options::ValidationOptions, retriever::DefaultRetriever, Draft,
+        Json, Node, Object, Registry, SerdeJson, Validator,
+    };
     use ahash::AHashSet;
     use referencing::Retrieve;
     use serde_json::Value;
     use std::{
         any::{Any, TypeId},
         borrow::Cow,
-        sync::{OnceLock, RwLock},
+        sync::{Arc, OnceLock, RwLock},
     };
 
     pub use validator_handle::MetaValidator;
@@ -1978,30 +1986,45 @@ pub mod meta {
     }
 
     mod validator_handle {
-        use crate::{ValidationError, Validator};
+        #[cfg(all(feature = "macros", not(target_family = "wasm")))]
+        use crate::Draft;
+        use crate::{
+            compiler::{declares_nested_schema, split_by_draft, SplitSchema},
+            meta::validator_for_draft,
+            ErrorIterator, Evaluation, Registry, ValidationError, Validator,
+        };
         use serde_json::Value;
-        use std::{marker::PhantomData, ops::Deref};
+        use std::{iter, marker::PhantomData, ops::Deref};
 
         /// Handle to a meta-schema [`Validator`].
-        pub struct MetaValidator<'a>(MetaValidatorInner<'a>);
+        ///
+        /// A subschema whose `$schema` names another bundled draft is checked against the
+        /// meta-schema of that draft, by the methods defined here.
+        pub struct MetaValidator<'a> {
+            inner: MetaValidatorInner<'a>,
+            /// Finds the drafts that the custom meta-schemas of subschemas build on.
+            registry: Option<&'a Registry<'a>>,
+        }
 
         // Native builds borrow cached validators or own one built for a custom meta-schema; wasm
         // targets always own them because `Validator` does not implement `Sync` there.
         // Under `macros`, native builds dispatch to compile-time generated validators; the cached
         // runtime validator is resolved lazily by draft only for the `evaluate` path (`AsRef`).
+        //
+        // `single_draft` accepts the valid schemas in which no subschema names another draft, so
+        // only a schema it rejects is searched for such subschemas.
         enum MetaValidatorInner<'a> {
-            // `accepts` answers `is_valid` and accepts the same schemas as `validator`.
             #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
             Borrowed {
                 validator: &'a Validator,
-                accepts: &'a Validator,
+                single_draft: &'a Validator,
             },
             Owned(Box<Validator>, PhantomData<&'a Validator>),
             #[cfg(all(feature = "macros", not(target_family = "wasm")))]
             Generated {
-                draft: crate::Draft,
+                draft: Draft,
                 validate_formats: bool,
-                is_valid: fn(&Value) -> bool,
+                single_draft: fn(&Value) -> bool,
                 validate: crate::meta_codegen::ValidateFn,
                 iter_errors: crate::meta_codegen::IterErrorsFn,
             },
@@ -2013,32 +2036,47 @@ pub mod meta {
             allow(clippy::elidable_lifetime_names)
         )]
         impl<'a> MetaValidator<'a> {
+            fn new(inner: MetaValidatorInner<'a>) -> Self {
+                Self {
+                    inner,
+                    registry: None,
+                }
+            }
+
+            pub(crate) fn with_registry(mut self, registry: Option<&'a Registry<'a>>) -> Self {
+                self.registry = registry;
+                self
+            }
+
             #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-            pub(crate) fn borrowed(validator: &'a Validator, accepts: &'a Validator) -> Self {
-                Self(MetaValidatorInner::Borrowed { validator, accepts })
+            pub(crate) fn borrowed(validator: &'a Validator, single_draft: &'a Validator) -> Self {
+                Self::new(MetaValidatorInner::Borrowed {
+                    validator,
+                    single_draft,
+                })
             }
 
             pub(crate) fn owned(validator: Validator) -> Self {
-                Self(MetaValidatorInner::Owned(Box::new(validator), PhantomData))
+                Self::new(MetaValidatorInner::Owned(Box::new(validator), PhantomData))
             }
 
             #[cfg(all(feature = "macros", not(target_family = "wasm")))]
-            pub(crate) fn generated(draft: crate::Draft) -> Self {
-                Self(MetaValidatorInner::Generated {
+            pub(crate) fn generated(draft: Draft) -> Self {
+                Self::new(MetaValidatorInner::Generated {
                     draft,
                     validate_formats: true,
-                    is_valid: crate::meta_codegen::is_valid_fn(draft),
+                    single_draft: crate::meta_codegen::single_draft_fn(draft),
                     validate: crate::meta_codegen::validate_fn(draft),
                     iter_errors: crate::meta_codegen::iter_errors_fn(draft),
                 })
             }
 
             #[cfg(all(feature = "macros", not(target_family = "wasm")))]
-            pub(crate) fn generated_without_formats(draft: crate::Draft) -> Self {
-                Self(MetaValidatorInner::Generated {
+            pub(crate) fn generated_without_formats(draft: Draft) -> Self {
+                Self::new(MetaValidatorInner::Generated {
                     draft,
                     validate_formats: false,
-                    is_valid: crate::meta_codegen::is_valid_fn_without_formats(draft),
+                    single_draft: crate::meta_codegen::single_draft_fn_without_formats(draft),
                     validate: crate::meta_codegen::validate_fn_without_formats(draft),
                     iter_errors: crate::meta_codegen::iter_errors_fn_without_formats(draft),
                 })
@@ -2047,13 +2085,11 @@ pub mod meta {
             /// Validate `schema` against the meta-schema, returning `true` if valid.
             #[must_use]
             pub fn is_valid(&self, schema: &Value) -> bool {
-                match &self.0 {
-                    #[cfg(all(feature = "macros", not(target_family = "wasm")))]
-                    MetaValidatorInner::Generated { is_valid, .. } => is_valid(schema),
-                    #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-                    MetaValidatorInner::Borrowed { accepts, .. } => accepts.is_valid(schema),
-                    _ => self.as_ref().is_valid(schema),
-                }
+                self.accepts_as_single_draft(schema)
+                    || match self.split(schema) {
+                        None => self.is_valid_as_written(schema),
+                        Some(split) => self.validate_split(schema, &split).is_ok(),
+                    }
             }
 
             /// Validate `schema` against the meta-schema, returning the first error if any.
@@ -2062,17 +2098,146 @@ pub mod meta {
             ///
             /// Returns the first [`ValidationError`] describing why the schema violates the meta-schema.
             pub fn validate<'i>(&self, schema: &'i Value) -> Result<(), ValidationError<'i>> {
-                match &self.0 {
+                if self.accepts_as_single_draft(schema) {
+                    return Ok(());
+                }
+                match self.split(schema) {
+                    None => self.validate_as_written(schema),
+                    Some(split) => self.validate_split(schema, &split),
+                }
+            }
+
+            /// Validate `schema` against the meta-schema, yielding every error.
+            #[must_use]
+            pub fn iter_errors<'i>(&'i self, schema: &'i Value) -> ErrorIterator<'i> {
+                if self.accepts_as_single_draft(schema) {
+                    return ErrorIterator::from_iterator(iter::empty());
+                }
+                let Some(split) = self.split(schema) else {
+                    return self.iter_errors_as_written(schema);
+                };
+                let mut errors = Vec::new();
+                if self.validate_enclosing(schema, &split).is_err() {
+                    errors.extend(
+                        self.iter_errors_as_written(&split.enclosing)
+                            .map(ValidationError::to_owned),
+                    );
+                }
+                for nested in &split.nested {
+                    errors.extend(
+                        validator_for_draft(nested.draft)
+                            .with_registry(self.registry)
+                            .iter_errors(nested.contents)
+                            .map(|error| {
+                                error.to_owned().with_instance_path_prefix(&nested.location)
+                            }),
+                    );
+                }
+                ErrorIterator::from_iterator(errors.into_iter())
+            }
+
+            /// Evaluate `schema` against the meta-schema and expose structured output formats.
+            ///
+            /// The results for a subschema of another draft are further units below the root, at the
+            /// location of that subschema.
+            #[must_use]
+            pub fn evaluate(&self, schema: &Value) -> Evaluation {
+                let validator = self.as_ref();
+                let Some(split) = self.split(schema) else {
+                    return validator.evaluate(schema);
+                };
+                let mut enclosing = validator.evaluate(&split.enclosing);
+                if !enclosing.is_valid() && self.validate_enclosing(schema, &split).is_ok() {
+                    enclosing = validator.evaluate(schema);
+                }
+                enclosing.with_parts(split.nested.into_iter().map(|nested| {
+                    let evaluation = validator_for_draft(nested.draft)
+                        .with_registry(self.registry)
+                        .evaluate(nested.contents);
+                    (nested.location, evaluation)
+                }))
+            }
+
+            fn validate_split(
+                &self,
+                schema: &Value,
+                split: &SplitSchema<'_>,
+            ) -> Result<(), ValidationError<'static>> {
+                self.validate_enclosing(schema, split)?;
+                for nested in &split.nested {
+                    validator_for_draft(nested.draft)
+                        .with_registry(self.registry)
+                        .validate(nested.contents)
+                        .map_err(|error| {
+                            error.to_owned().with_instance_path_prefix(&nested.location)
+                        })?;
+                }
+                Ok(())
+            }
+
+            fn validate_enclosing(
+                &self,
+                schema: &Value,
+                split: &SplitSchema<'_>,
+            ) -> Result<(), ValidationError<'static>> {
+                // A custom meta-schema may require what a subschema replaced by `{}` declares.
+                if self.accepts_as_single_draft(&split.enclosing)
+                    || (matches!(self.inner, MetaValidatorInner::Owned(..))
+                        && self.is_valid_as_written(schema))
+                {
+                    return Ok(());
+                }
+                self.validate_as_written(&split.enclosing)
+                    .map_err(ValidationError::to_owned)
+            }
+
+            #[cfg_attr(target_family = "wasm", allow(unused_variables))]
+            fn accepts_as_single_draft(&self, schema: &Value) -> bool {
+                // A custom meta-schema in the registry may build on another draft
+                if self.registry.is_some() && declares_nested_schema(schema) {
+                    return false;
+                }
+                match &self.inner {
+                    #[cfg(all(feature = "macros", not(target_family = "wasm")))]
+                    MetaValidatorInner::Generated { single_draft, .. } => single_draft(schema),
+                    #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
+                    MetaValidatorInner::Borrowed { single_draft, .. } => {
+                        single_draft.is_valid(schema)
+                    }
+                    MetaValidatorInner::Owned(..) => false,
+                }
+            }
+
+            fn split<'i>(&self, schema: &'i Value) -> Option<SplitSchema<'i>> {
+                let draft = match &self.inner {
+                    #[cfg(all(feature = "macros", not(target_family = "wasm")))]
+                    MetaValidatorInner::Generated { draft, .. } => *draft,
+                    _ => self.as_ref().draft(),
+                };
+                split_by_draft(draft, schema, self.registry)
+            }
+
+            fn is_valid_as_written(&self, schema: &Value) -> bool {
+                match &self.inner {
+                    #[cfg(all(feature = "macros", not(target_family = "wasm")))]
+                    MetaValidatorInner::Generated { validate, .. } => validate(schema).is_ok(),
+                    _ => self.as_ref().is_valid(schema),
+                }
+            }
+
+            fn validate_as_written<'i>(
+                &self,
+                schema: &'i Value,
+            ) -> Result<(), ValidationError<'i>> {
+                match &self.inner {
                     #[cfg(all(feature = "macros", not(target_family = "wasm")))]
                     MetaValidatorInner::Generated { validate, .. } => validate(schema),
                     _ => self.as_ref().validate(schema),
                 }
             }
 
-            /// Validate `schema` against the meta-schema, yielding every error.
-            #[must_use]
-            pub fn iter_errors<'i>(&'i self, schema: &'i Value) -> crate::ErrorIterator<'i> {
-                match &self.0 {
+            fn iter_errors_as_written<'i>(&'i self, schema: &'i Value) -> ErrorIterator<'i> {
+                match &self.inner {
                     #[cfg(all(feature = "macros", not(target_family = "wasm")))]
                     MetaValidatorInner::Generated { iter_errors, .. } => iter_errors(schema),
                     _ => self.as_ref().iter_errors(schema),
@@ -2082,7 +2247,7 @@ pub mod meta {
 
         impl AsRef<Validator> for MetaValidator<'_> {
             fn as_ref(&self) -> &Validator {
-                match &self.0 {
+                match &self.inner {
                     #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
                     MetaValidatorInner::Borrowed { validator, .. } => validator,
                     MetaValidatorInner::Owned(validator, _) => validator,
@@ -2177,29 +2342,29 @@ pub mod meta {
             build_validator(&referencing::meta::DRAFT7)
         }
 
-        // The bundled meta-schemas with their vocabularies merged into one object: they accept the
-        // same schemas and check them several times faster, while errors keep pointing into the
-        // official ones.
         #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-        pub(crate) static DRAFT201909_MERGED_META_VALIDATOR: LazyLock<Validator> =
-            LazyLock::new(|| {
-                build_validator(
-                    &serde_json::from_slice(include_bytes!(
-                        "../metaschemas/draft2019-09/merged.json"
-                    ))
-                    .expect("Merged meta-schema should be valid JSON"),
-                )
-            });
-        #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
-        pub(crate) static DRAFT202012_MERGED_META_VALIDATOR: LazyLock<Validator> =
-            LazyLock::new(|| {
-                build_validator(
-                    &serde_json::from_slice(include_bytes!(
-                        "../metaschemas/draft2020-12/merged.json"
-                    ))
-                    .expect("Merged meta-schema should be valid JSON"),
-                )
-            });
+        pub(crate) mod single_draft {
+            use super::{build_validator, build_validator_without_formats};
+            use crate::{meta::single_draft, Validator};
+            use std::sync::LazyLock;
+
+            pub(crate) static DRAFT4: LazyLock<Validator> =
+                LazyLock::new(|| build_validator(&single_draft::DRAFT4));
+            pub(crate) static DRAFT6: LazyLock<Validator> =
+                LazyLock::new(|| build_validator(&single_draft::DRAFT6));
+            pub(crate) static DRAFT7: LazyLock<Validator> =
+                LazyLock::new(|| build_validator(&single_draft::DRAFT7));
+            pub(crate) static DRAFT201909: LazyLock<Validator> =
+                LazyLock::new(|| build_validator(&single_draft::DRAFT201909));
+            pub(crate) static DRAFT202012: LazyLock<Validator> =
+                LazyLock::new(|| build_validator(&single_draft::DRAFT202012));
+            pub(crate) static DRAFT4_WITHOUT_FORMATS: LazyLock<Validator> =
+                LazyLock::new(|| build_validator_without_formats(&single_draft::DRAFT4));
+            pub(crate) static DRAFT6_WITHOUT_FORMATS: LazyLock<Validator> =
+                LazyLock::new(|| build_validator_without_formats(&single_draft::DRAFT6));
+            pub(crate) static DRAFT7_WITHOUT_FORMATS: LazyLock<Validator> =
+                LazyLock::new(|| build_validator_without_formats(&single_draft::DRAFT7));
+        }
 
         #[cfg(not(target_family = "wasm"))]
         pub(crate) static DRAFT201909_META_VALIDATOR: LazyLock<Validator> =
@@ -2243,29 +2408,30 @@ pub mod meta {
         }
         #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
         {
-            match draft {
-                Draft::Draft4 => MetaValidator::borrowed(
+            let (validator, single_draft): (&'static Validator, &'static Validator) = match draft {
+                Draft::Draft4 => (
                     &validators::DRAFT4_META_VALIDATOR,
-                    &validators::DRAFT4_META_VALIDATOR,
+                    &validators::single_draft::DRAFT4,
                 ),
-                Draft::Draft6 => MetaValidator::borrowed(
+                Draft::Draft6 => (
                     &validators::DRAFT6_META_VALIDATOR,
-                    &validators::DRAFT6_META_VALIDATOR,
+                    &validators::single_draft::DRAFT6,
                 ),
-                Draft::Draft7 => MetaValidator::borrowed(
+                Draft::Draft7 => (
                     &validators::DRAFT7_META_VALIDATOR,
-                    &validators::DRAFT7_META_VALIDATOR,
+                    &validators::single_draft::DRAFT7,
                 ),
-                Draft::Draft201909 => MetaValidator::borrowed(
+                Draft::Draft201909 => (
                     &validators::DRAFT201909_META_VALIDATOR,
-                    &validators::DRAFT201909_MERGED_META_VALIDATOR,
+                    &validators::single_draft::DRAFT201909,
                 ),
                 // Draft202012, Unknown, or any future draft variants
-                _ => MetaValidator::borrowed(
+                _ => (
                     &validators::DRAFT202012_META_VALIDATOR,
-                    &validators::DRAFT202012_MERGED_META_VALIDATOR,
+                    &validators::single_draft::DRAFT202012,
                 ),
-            }
+            };
+            MetaValidator::borrowed(validator, single_draft)
         }
         #[cfg(target_family = "wasm")]
         {
@@ -2293,12 +2459,21 @@ pub mod meta {
         }
         #[cfg(all(not(feature = "macros"), not(target_family = "wasm")))]
         {
-            let validator: &'static Validator = match draft {
-                Draft::Draft4 => &validators::DRAFT4_META_VALIDATOR_WITHOUT_FORMATS,
-                Draft::Draft6 => &validators::DRAFT6_META_VALIDATOR_WITHOUT_FORMATS,
-                _ => &validators::DRAFT7_META_VALIDATOR_WITHOUT_FORMATS,
+            let (validator, single_draft): (&'static Validator, &'static Validator) = match draft {
+                Draft::Draft4 => (
+                    &validators::DRAFT4_META_VALIDATOR_WITHOUT_FORMATS,
+                    &validators::single_draft::DRAFT4_WITHOUT_FORMATS,
+                ),
+                Draft::Draft6 => (
+                    &validators::DRAFT6_META_VALIDATOR_WITHOUT_FORMATS,
+                    &validators::single_draft::DRAFT6_WITHOUT_FORMATS,
+                ),
+                _ => (
+                    &validators::DRAFT7_META_VALIDATOR_WITHOUT_FORMATS,
+                    &validators::single_draft::DRAFT7_WITHOUT_FORMATS,
+                ),
             };
-            MetaValidator::borrowed(validator, validator)
+            MetaValidator::borrowed(validator, single_draft)
         }
         #[cfg(target_family = "wasm")]
         {
@@ -2421,11 +2596,35 @@ pub mod meta {
     ///
     /// Panics if a bundled meta-schema fails to build.
     pub fn validate_for<F: Json>(schema: F::Node<'_>) -> Result<(), ValidationError<'_>> {
+        validate_for_with_retriever::<F>(schema, DefaultRetriever)
+    }
+
+    /// [`validate_for`] with a retriever for the meta-schemas outside the bundled drafts.
+    #[doc(hidden)]
+    pub fn validate_for_with_retriever<F: Json>(
+        schema: F::Node<'_>,
+        retriever: impl Retrieve + 'static,
+    ) -> Result<(), ValidationError<'_>> {
         let cache = meta_cache::<F>();
-        match cache.draft_of(&schema) {
-            Draft::Unknown => custom_meta_validator(cache, &schema)?.validate(schema),
-            draft => cache.validator(draft).validate(schema),
+        let draft = cache.draft_of(&schema);
+        if draft == Draft::Unknown {
+            let uri = cache.custom_meta_schema_uri(&schema);
+            let retriever: Arc<dyn Retrieve> = Arc::new(retriever);
+            let validator = fetched_meta_validator::<F>(&uri, &retriever)?;
+            if !nested_drafts::present::<F>(&schema, validator.draft()) {
+                return validator.validate(schema);
+            }
+            return MetaValidator::owned(fetched_meta_validator(&uri, &retriever)?)
+                .validate(&schema.to_value())
+                .map_err(ValidationError::to_owned);
         }
+        if cache.single_draft_validator(draft).is_valid(schema.clone()) {
+            return Ok(());
+        }
+        if !nested_drafts::present::<F>(&schema, draft) {
+            return cache.validator(draft).validate(schema);
+        }
+        validate(&schema.to_value()).map_err(ValidationError::to_owned)
     }
 
     /// Check a schema document held in a custom JSON representation against its meta-schema.
@@ -2439,27 +2638,60 @@ pub mod meta {
     ///
     /// Panics if a bundled meta-schema fails to build.
     pub fn is_valid_for<F: Json>(schema: F::Node<'_>) -> Result<bool, ValidationError<'static>> {
+        is_valid_for_with_retriever::<F>(schema, DefaultRetriever)
+    }
+
+    /// [`is_valid_for`] with a retriever for the meta-schemas outside the bundled drafts.
+    #[doc(hidden)]
+    pub fn is_valid_for_with_retriever<F: Json>(
+        schema: F::Node<'_>,
+        retriever: impl Retrieve + 'static,
+    ) -> Result<bool, ValidationError<'static>> {
         let cache = meta_cache::<F>();
-        Ok(match cache.draft_of(&schema) {
-            Draft::Unknown => custom_meta_validator(cache, &schema)?.is_valid(schema),
-            draft => cache.validator(draft).is_valid(schema),
-        })
+        let draft = cache.draft_of(&schema);
+        if draft == Draft::Unknown {
+            let uri = cache.custom_meta_schema_uri(&schema);
+            let retriever: Arc<dyn Retrieve> = Arc::new(retriever);
+            let validator = fetched_meta_validator::<F>(&uri, &retriever)?;
+            if !nested_drafts::present::<F>(&schema, validator.draft()) {
+                return Ok(validator.is_valid(schema));
+            }
+            return Ok(
+                MetaValidator::owned(fetched_meta_validator(&uri, &retriever)?)
+                    .is_valid(&schema.to_value()),
+            );
+        }
+        if cache.single_draft_validator(draft).is_valid(schema.clone()) {
+            return Ok(true);
+        }
+        if !nested_drafts::present::<F>(&schema, draft) {
+            return Ok(cache.validator(draft).is_valid(schema));
+        }
+        let schema = schema.to_value();
+        Ok(validator_for(&schema)?.is_valid(&schema))
     }
 
     /// Meta-schemas outside the bundled drafts are resolved through the `$schema` chain.
-    fn custom_meta_validator<F: Json>(
-        cache: &MetaCache<F>,
-        schema: &F::Node<'_>,
+    fn fetched_meta_validator<F: Json>(
+        uri: &str,
+        retriever: &Arc<dyn Retrieve>,
     ) -> Result<Validator<F>, ValidationError<'static>> {
-        let uri = cache
-            .meta_schema_uri(schema)
-            .expect("`$schema` must exist when draft is Unknown")
-            .into_owned();
-        let (custom_meta_schema, resolved_draft) = resolve_meta_schema_chain(&uri)?;
+        let (custom_meta_schema, resolved_draft) = resolve_meta_schema_chain(uri, &**retriever)?;
+        let mut options = custom_meta_schema_options::<F>(uri, resolved_draft);
+        options.retriever = Arc::clone(retriever);
+        options.build(&custom_meta_schema)
+    }
+
+    /// Options for the meta-schema at `uri`, which its relative references resolve against.
+    fn custom_meta_schema_options<'i, F: Json>(
+        uri: &str,
+        draft: Draft,
+    ) -> ValidationOptions<'i, Arc<dyn Retrieve>, F> {
+        let document = uri.split_once('#').map_or(uri, |(document, _)| document);
         crate::options_for::<F>()
-            .with_draft(resolved_draft)
+            .with_draft(draft)
+            .with_base_uri(document)
             .without_schema_validation()
-            .build(&custom_meta_schema)
     }
 
     /// A `Validator<F>` only accepts nodes of the representation it was built for, so meta-schema
@@ -2467,11 +2699,20 @@ pub mod meta {
     struct MetaCache<F: Json> {
         schema_key: F::PreparedKey,
         validators: [OnceLock<Validator<F>>; 5],
+        /// Accept the valid schemas in which no subschema names another draft.
+        single_draft_validators: [OnceLock<Validator<F>>; 5],
     }
 
     impl<F: Json> MetaCache<F> {
         fn meta_schema_uri<'a>(&self, schema: &F::Node<'a>) -> Option<Cow<'a, str>> {
             schema.as_object()?.get(&self.schema_key)?.as_string()
+        }
+
+        /// The `$schema` of a schema whose draft is unknown.
+        fn custom_meta_schema_uri(&self, schema: &F::Node<'_>) -> String {
+            self.meta_schema_uri(schema)
+                .expect("`$schema` must exist when draft is Unknown")
+                .into_owned()
         }
 
         fn draft_of(&self, schema: &F::Node<'_>) -> Draft {
@@ -2488,12 +2729,135 @@ pub mod meta {
                 // Draft202012, Unknown, or any future draft variants
                 _ => (4, &referencing::meta::DRAFT202012),
             };
-            self.validators[index].get_or_init(|| {
-                crate::options_for::<F>()
-                    .without_schema_validation()
-                    .build(meta_schema)
-                    .expect("Meta-schema should be valid")
-            })
+            self.validators[index].get_or_init(|| Self::build(meta_schema))
+        }
+
+        fn single_draft_validator(&self, draft: Draft) -> &Validator<F> {
+            let (index, meta_schema) = match draft {
+                Draft::Draft4 => (0, &single_draft::DRAFT4),
+                Draft::Draft6 => (1, &single_draft::DRAFT6),
+                Draft::Draft7 => (2, &single_draft::DRAFT7),
+                Draft::Draft201909 => (3, &single_draft::DRAFT201909),
+                // Draft202012, Unknown, or any future draft variants
+                _ => (4, &single_draft::DRAFT202012),
+            };
+            self.single_draft_validators[index].get_or_init(|| Self::build(meta_schema))
+        }
+
+        fn build(meta_schema: &Value) -> Validator<F> {
+            crate::options_for::<F>()
+                .without_schema_validation()
+                .build(meta_schema)
+                .expect("Meta-schema should be valid")
+        }
+    }
+
+    /// Meta-schemas that accept what the bundled ones accept if no subschema names another draft in
+    /// `$schema`.
+    mod single_draft {
+        use serde_json::Value;
+        use std::sync::LazyLock;
+
+        fn parse(meta_schema: &[u8]) -> Value {
+            serde_json::from_slice(meta_schema).expect("Meta-schema should be valid JSON")
+        }
+
+        pub(crate) static DRAFT4: LazyLock<Value> =
+            LazyLock::new(|| parse(include_bytes!("../metaschemas/single-draft/draft4.json")));
+        pub(crate) static DRAFT6: LazyLock<Value> =
+            LazyLock::new(|| parse(include_bytes!("../metaschemas/single-draft/draft6.json")));
+        pub(crate) static DRAFT7: LazyLock<Value> =
+            LazyLock::new(|| parse(include_bytes!("../metaschemas/single-draft/draft7.json")));
+        pub(crate) static DRAFT201909: LazyLock<Value> = LazyLock::new(|| {
+            parse(include_bytes!(
+                "../metaschemas/single-draft/draft2019-09.json"
+            ))
+        });
+        pub(crate) static DRAFT202012: LazyLock<Value> = LazyLock::new(|| {
+            parse(include_bytes!(
+                "../metaschemas/single-draft/draft2020-12.json"
+            ))
+        });
+    }
+
+    /// The search for subschemas of another draft in a schema that is not a [`Value`].
+    pub(crate) mod nested_drafts {
+        use crate::{
+            json::{Array, Json, Node, Object},
+            Draft,
+        };
+        use ahash::AHashSet;
+
+        /// Whether a subschema of `schema` names a bundled draft other than `draft`.
+        ///
+        /// Covers the keywords of every draft and reads no other values, which a representation
+        /// may be unable to give a JSON form.
+        pub(crate) fn present<F: Json>(schema: &F::Node<'_>, draft: Draft) -> bool {
+            let Some(root) = schema.as_object() else {
+                return false;
+            };
+            let mut subschemas = Vec::new();
+            add_subschemas::<F>(&root, &mut subschemas);
+            let mut visited = AHashSet::new();
+            while let Some(subschema) = subschemas.pop() {
+                let Some(object) = subschema.as_object() else {
+                    continue;
+                };
+                if !F::ACYCLIC
+                    && subschema
+                        .container_identity()
+                        .is_some_and(|identity| !visited.insert(identity))
+                {
+                    continue;
+                }
+                let other_draft = object
+                    .members()
+                    .find(|(name, _)| name.as_ref() == "$schema")
+                    .and_then(|(_, uri)| uri.as_string())
+                    .map(|uri| Draft::from_schema_uri(&uri))
+                    .is_some_and(|named| named != draft && named != Draft::Unknown);
+                if other_draft {
+                    return true;
+                }
+                add_subschemas::<F>(&object, &mut subschemas);
+            }
+            false
+        }
+
+        fn add_subschemas<'a, F: Json>(
+            schema: &<F::Node<'a> as Node<'a, F>>::Object,
+            subschemas: &mut Vec<F::Node<'a>>,
+        ) {
+            for (keyword, value) in schema.members() {
+                match keyword.as_ref() {
+                    "$defs" | "definitions" | "dependencies" | "dependentSchemas"
+                    | "patternProperties" | "properties" => {
+                        if let Some(object) = value.as_object() {
+                            subschemas.extend(object.members().map(|(_, subschema)| subschema));
+                        }
+                    }
+                    "additionalItems"
+                    | "additionalProperties"
+                    | "allOf"
+                    | "anyOf"
+                    | "contains"
+                    | "contentSchema"
+                    | "else"
+                    | "if"
+                    | "items"
+                    | "not"
+                    | "oneOf"
+                    | "prefixItems"
+                    | "propertyNames"
+                    | "then"
+                    | "unevaluatedItems"
+                    | "unevaluatedProperties" => match value.as_array() {
+                        Some(array) => subschemas.extend(array.elements()),
+                        None => subschemas.push(value),
+                    },
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -2523,6 +2887,7 @@ pub mod meta {
         let cache: &'static MetaCache<F> = Box::leak(Box::new(MetaCache {
             schema_key: F::prepare_key("$schema"),
             validators: Default::default(),
+            single_draft_validators: Default::default(),
         }));
         entries.push((TypeId::of::<F>(), cache));
         cache
@@ -2545,36 +2910,75 @@ pub mod meta {
                 if let Some(registry) = registry {
                     let (custom_meta_schema, resolved_draft) =
                         resolve_meta_schema_with_registry(meta_schema_uri, registry)?;
-                    let validator = crate::options()
-                        .with_draft(resolved_draft)
-                        .with_registry(registry)
-                        .with_base_uri(meta_schema_uri.trim_end_matches('#'))
-                        .without_schema_validation()
-                        .build(&custom_meta_schema)?;
-                    return Ok(MetaValidator::owned(validator));
+                    let validator =
+                        custom_meta_schema_options::<SerdeJson>(meta_schema_uri, resolved_draft)
+                            .with_registry(registry)
+                            .build(&custom_meta_schema)?;
+                    return Ok(MetaValidator::owned(validator).with_registry(Some(registry)));
                 }
 
-                // Use default retriever
-                let (custom_meta_schema, resolved_draft) =
-                    resolve_meta_schema_chain(meta_schema_uri)?;
-                let validator = crate::options()
-                    .with_draft(resolved_draft)
-                    .without_schema_validation()
-                    .build(&custom_meta_schema)?;
-                return Ok(MetaValidator::owned(validator));
+                let retriever: Arc<dyn Retrieve> = Arc::new(DefaultRetriever);
+                return fetched_meta_validator(meta_schema_uri, &retriever)
+                    .map(MetaValidator::owned);
             }
         }
 
+        Ok(validator_for_draft(draft).with_registry(registry))
+    }
+
+    /// [`validator_for`] with a retriever for the meta-schemas outside the bundled drafts.
+    pub(crate) fn validator_for_with_retriever(
+        schema: &Value,
+        retriever: &Arc<dyn Retrieve>,
+    ) -> Result<MetaValidator<'static>, ValidationError<'static>> {
+        let draft = Draft::default().detect(schema);
+        if draft == Draft::Unknown {
+            if let Some(uri) = schema.get("$schema").and_then(Value::as_str) {
+                return fetched_meta_validator(uri, retriever).map(MetaValidator::owned);
+            }
+        }
         Ok(validator_for_draft(draft))
+    }
+
+    /// The draft that a schema whose `$schema` is `uri` follows. Only `registry` can tell it for a
+    /// meta-schema outside the bundled drafts; nothing is fetched.
+    #[doc(hidden)]
+    pub fn draft_for_meta_schema(
+        uri: &str,
+        registry: Option<&Registry<'_>>,
+    ) -> Result<Draft, referencing::Error> {
+        match Draft::from_schema_uri(uri) {
+            Draft::Unknown => registry
+                .and_then(|registry| draft_in_registry(uri, registry))
+                .ok_or_else(|| referencing::Error::unknown_specification(uri)),
+            draft => Ok(draft),
+        }
+    }
+
+    /// The draft that the meta-schema at `uri` builds on, if `registry` has all it needs to tell.
+    pub(crate) fn draft_in_registry(uri: &str, registry: &Registry<'_>) -> Option<Draft> {
+        walk_meta_schema_chain(uri, |uri| {
+            let resolver = registry.resolver(referencing::uri::from_str(uri)?);
+            Ok(resolver.lookup("")?.contents().clone())
+        })
+        .ok()
     }
 
     fn resolve_meta_schema_with_registry(
         uri: &str,
         registry: &Registry<'_>,
     ) -> Result<(Value, Draft), ValidationError<'static>> {
-        let resolver = registry.resolver(referencing::uri::from_str(uri)?);
-        let first_resolved = resolver.lookup("")?;
-        let first_meta_schema = first_resolved.contents().clone();
+        let first_uri = referencing::uri::from_str(uri.trim_end_matches('#'))?;
+        let named_by_id = registry.is_named_by_id(&first_uri);
+        let resolver = registry.resolver(first_uri);
+        let (contents, _, draft) = resolver.lookup("")?.into_inner();
+        let mut first_meta_schema = contents.clone();
+        if named_by_id {
+            // The copy is built under `uri`, which already includes the `$id`
+            if let Some(keywords) = first_meta_schema.as_object_mut() {
+                keywords.remove(draft.id_keyword());
+            }
+        }
 
         let draft = walk_meta_schema_chain(uri, |current_uri| {
             let resolver = registry.resolver(referencing::uri::from_str(current_uri)?);
@@ -2585,8 +2989,10 @@ pub mod meta {
         Ok((first_meta_schema, draft))
     }
 
-    fn resolve_meta_schema_chain(uri: &str) -> Result<(Value, Draft), ValidationError<'static>> {
-        let retriever = crate::retriever::DefaultRetriever;
+    fn resolve_meta_schema_chain(
+        uri: &str,
+        retriever: &dyn Retrieve,
+    ) -> Result<(Value, Draft), ValidationError<'static>> {
         let first_meta_uri = referencing::uri::from_str(uri)?;
         let first_meta_schema = retriever
             .retrieve(&first_meta_uri)
@@ -2607,7 +3013,7 @@ pub mod meta {
         mut fetch: impl FnMut(&str) -> Result<Value, referencing::Error>,
     ) -> Result<Draft, referencing::Error> {
         let mut visited = AHashSet::new();
-        let mut current_uri = start_uri.to_string();
+        let mut current_uri = start_uri.trim_end_matches('#').to_string();
 
         loop {
             if !visited.insert(current_uri.clone()) {
@@ -2625,6 +3031,7 @@ pub mod meta {
                 .get("$schema")
                 .and_then(|s| s.as_str())
                 .expect("`$schema` must exist when draft is Unknown")
+                .trim_end_matches('#')
                 .to_string();
         }
     }
@@ -3582,21 +3989,37 @@ pub mod __private {
     /// Regex matching for generated code: a match the engine cannot finish is resolved by running
     /// validation under each of its outcomes, as the runtime validator does.
     pub mod unfinished_matches {
-        use std::cell::{Cell, RefCell};
+        use std::{
+            cell::{Cell, RefCell},
+            mem::{self, ManuallyDrop},
+        };
 
         use crate::{
             paths::LazyLocation,
             regex::FancyRegexError,
             unfinished_matches::{
-                assume_each_outcome, errors, validity, MatchAssumptions, MatchSite, Outcomes,
+                assume_each_outcome, errors, validity, MatchAssumptions, MatchSite,
             },
-            LazyInstance, ValidationError,
+            Evaluation, LazyInstance, ValidationError, Validator,
         };
 
         std::thread_local! {
             static MATCHES: RefCell<Option<Box<MatchAssumptions>>> = const { RefCell::new(None) };
-            /// Whether `MATCHES` holds a record, readable without borrowing it.
+            /// Replaces `MATCHES` once the exiting thread dropped it. Nothing drops this one, so it
+            /// holds a record only inside [`swapped`].
+            static MATCHES_AT_EXIT: RefCell<ManuallyDrop<Option<Box<MatchAssumptions>>>> =
+                const { RefCell::new(ManuallyDrop::new(None)) };
+            /// Whether a run on this thread reached an unfinished match, readable without a borrow.
             static REACHED_UNFINISHED: Cell<bool> = const { Cell::new(false) };
+        }
+
+        #[cold]
+        fn with_matches<T>(f: impl FnOnce(&mut Option<Box<MatchAssumptions>>) -> T) -> T {
+            if MATCHES.try_with(|_| ()).is_ok() {
+                MATCHES.with_borrow_mut(f)
+            } else {
+                MATCHES_AT_EXIT.with_borrow_mut(|matches| f(matches))
+            }
         }
 
         /// Whether a run on this thread reached a regex match the engine could not finish.
@@ -3638,7 +4061,7 @@ pub mod __private {
             schema_path: &str,
             instance_path: Option<&LazyLocation>,
         ) -> Option<bool> {
-            MATCHES.with_borrow_mut(|matches| {
+            with_matches(|matches| {
                 let matches = matches.as_mut()?;
                 matches.is_unfinished(regex.as_str(), subject).then(|| {
                     matches.resolve_unfinished(regex.as_str(), subject, || {
@@ -3661,80 +4084,378 @@ pub mod __private {
                 pattern: regex.as_str().into(),
             };
             REACHED_UNFINISHED.set(true);
-            MATCHES.with_borrow_mut(|matches| {
-                matches
-                    .get_or_insert_with(Box::default)
-                    .resolve(subject, error, || site(schema_path, instance_path))
+            let _ = MATCHES.try_with(|matches| {
+                matches.borrow_mut().get_or_insert_with(Box::default);
+            });
+            // A run without a record assumes nothing, so the match counts as a miss
+            with_matches(|matches| {
+                matches.as_mut().is_some_and(|matches| {
+                    matches.resolve(subject, error, || site(schema_path, instance_path))
+                })
             })
         }
 
         fn site(schema_path: &str, instance_path: Option<&LazyLocation>) -> MatchSite {
-            MatchSite::escaped(schema_path, instance_path.map(Into::into))
+            MatchSite::generated(schema_path, instance_path)
+        }
+
+        /// Whether the `if` subschema at `schema_path` accepts the instance, as `holds` tells. An
+        /// unfinished match in it is reported there.
+        #[inline]
+        #[must_use]
+        pub fn condition(
+            schema_path: &str,
+            instance_path: &LazyLocation,
+            holds: impl FnOnce() -> bool,
+        ) -> bool {
+            if REACHED_UNFINISHED.get() {
+                enter_condition(schema_path, instance_path);
+            }
+            let holds = holds();
+            if REACHED_UNFINISHED.get() {
+                with_assumptions(MatchAssumptions::leave_condition);
+            }
+            holds
+        }
+
+        #[cold]
+        fn enter_condition(schema_path: &str, instance_path: &LazyLocation) {
+            with_assumptions(|matches| {
+                matches.enter_condition(site(schema_path, Some(instance_path)));
+            });
+        }
+
+        #[cold]
+        pub(super) fn with_assumptions(f: impl FnOnce(&mut MatchAssumptions)) {
+            with_matches(|matches| matches.as_deref_mut().map(f));
         }
 
         fn swap(matches: &mut Option<Box<MatchAssumptions>>) {
-            MATCHES.with_borrow_mut(|current| std::mem::swap(current, matches));
-            REACHED_UNFINISHED.set(MATCHES.with_borrow(Option::is_some));
+            with_matches(|current| mem::swap(current, matches));
         }
 
-        /// Runs `run` under each combination of outcomes for the unfinished matches it reaches,
-        /// starting from a state of its own: the record the entry's run left may belong to an
-        /// enclosing run. `Err` holds the result of a run that reached none.
-        #[cold]
-        fn under_each_outcome<T>(mut run: impl FnMut() -> T) -> Result<Outcomes<T>, T> {
-            let mut swapped = |matches: &mut Option<Box<MatchAssumptions>>| {
-                swap(matches);
-                let result = run();
-                swap(matches);
-                result
-            };
-            let mut first = None;
-            let result = swapped(&mut first);
-            match first {
-                Some(first) => Ok(assume_each_outcome(swapped, *first)),
-                None => Err(result),
+        /// Runs `run` with `matches` as the thread's record.
+        fn swapped<T>(matches: &mut Option<Box<MatchAssumptions>>, run: impl FnOnce() -> T) -> T {
+            swap(matches);
+            let result = run();
+            swap(matches);
+            result
+        }
+
+        /// Runs `run` in a state of its own: the record the entry's run left may belong to an
+        /// enclosing run. `Err` holds the result of a run that reached no unfinished match.
+        fn first_run<T>(run: impl FnOnce() -> T) -> Result<MatchAssumptions, T> {
+            let mut first = Some(Box::<MatchAssumptions>::default());
+            let result = swapped(&mut first, run);
+            first
+                .filter(|first| first.reached_unassumed())
+                .map_or(Err(result), |first| Ok(*first))
+        }
+
+        /// Runs `resolve` for an entry whose run reached an unfinished match. Unless the thread
+        /// reached one before the entry, later runs start as if none was reached.
+        fn resolved<T>(reached_before: bool, resolve: impl FnOnce() -> T) -> T {
+            let result = resolve();
+            if !reached_before {
+                REACHED_UNFINISHED.set(false);
+                with_matches(|matches| *matches = None);
             }
+            result
         }
 
         /// `is_valid` for an entry whose run reached an unfinished match. `run` is the generated
         /// function itself, taken by pointer so the entry's own call to it stays inlinable.
         #[cold]
         #[must_use]
-        pub fn is_valid<N: Copy>(run: fn(N) -> bool, node: N) -> bool {
-            match under_each_outcome(|| run(node)) {
-                Ok(outcomes) => validity(outcomes),
+        pub fn is_valid<N: Copy>(reached_before: bool, run: fn(N) -> bool, node: N) -> bool {
+            resolved(reached_before, || match first_run(|| run(node)) {
+                Ok(first) => validity(assume_each_outcome(
+                    |matches| swapped(matches, || run(node)),
+                    first,
+                )),
                 Err(valid) => valid,
-            }
+            })
         }
 
-        /// `validate` for an entry whose run reached an unfinished match.
+        type Collect<'i, N> = fn(N, &LazyLocation, &mut super::error::Errors<'i>) -> bool;
+
+        fn collect_all<N>(collect: Collect<'_, N>, node: N) -> Vec<ValidationError<'_>> {
+            let mut errors = super::error::Errors::new(false);
+            let _ = collect(node, &LazyLocation::new(), &mut errors);
+            errors.into_vec()
+        }
+
+        /// The errors under every outcome for the unfinished matches that `first` reached. `root` is
+        /// an error of the whole schema for the whole instance.
+        fn errors_after<'i, N: Copy>(
+            first: MatchAssumptions,
+            root: ValidationError<'i>,
+            collect: Collect<'i, N>,
+            node: N,
+        ) -> Vec<ValidationError<'i>> {
+            let outcomes = assume_each_outcome(
+                |matches| swapped(matches, || collect_all(collect, node)),
+                first,
+            );
+            errors(outcomes, root)
+        }
+
+        /// `validate` for an entry whose run reached an unfinished match. `base` locates the root
+        /// schema.
         #[cold]
         #[must_use]
         pub fn validate<'i, N: Copy>(
+            reached_before: bool,
             instance: impl FnOnce() -> LazyInstance<'i>,
-            collect: fn(N, &LazyLocation, &mut super::error::Errors<'i>) -> bool,
+            base: Option<&str>,
+            collect: Collect<'i, N>,
             node: N,
         ) -> Option<ValidationError<'i>> {
-            collect_errors(instance, collect, node).into_iter().next()
+            resolved(reached_before, || {
+                let first = match first_run(|| {
+                    let mut errors = super::error::Errors::new(true);
+                    let _ = collect(node, &LazyLocation::new(), &mut errors);
+                    errors.into_first()
+                }) {
+                    Ok(first) => first,
+                    Err(error) => return error,
+                };
+                errors_after(
+                    first,
+                    super::error::at_root(instance(), base),
+                    collect,
+                    node,
+                )
+                .into_iter()
+                .next()
+            })
         }
 
         /// `collect_errors` for an entry whose run reached an unfinished match.
         #[cold]
         #[must_use]
         pub fn collect_errors<'i, N: Copy>(
+            reached_before: bool,
             instance: impl FnOnce() -> LazyInstance<'i>,
-            collect: fn(N, &LazyLocation, &mut super::error::Errors<'i>) -> bool,
+            base: Option<&str>,
+            collect: Collect<'i, N>,
             node: N,
         ) -> Vec<ValidationError<'i>> {
-            let run = || {
-                let mut errors = super::error::Errors::new(false);
-                let _ = collect(node, &LazyLocation::new(), &mut errors);
-                errors.into_vec()
-            };
-            match under_each_outcome(run) {
-                Ok(outcomes) => errors(outcomes, instance),
-                Err(errors) => errors,
+            resolved(reached_before, || {
+                match first_run(|| collect_all(collect, node)) {
+                    Ok(first) => errors_after(
+                        first,
+                        super::error::at_root(instance(), base),
+                        collect,
+                        node,
+                    ),
+                    Err(errors) => errors,
+                }
+            })
+        }
+
+        /// `evaluate` for an entry whose run reached an unfinished match.
+        #[cold]
+        #[must_use]
+        pub fn evaluate<'i, N: Copy>(
+            reached_before: bool,
+            instance: impl FnOnce() -> LazyInstance<'i>,
+            base: Option<&str>,
+            run: fn(N) -> Evaluation,
+            collect: Collect<'i, N>,
+            node: N,
+        ) -> Evaluation {
+            resolved(reached_before, || {
+                let first = match first_run(|| run(node)) {
+                    Ok(first) => first,
+                    Err(evaluation) => return evaluation,
+                };
+                let root = super::error::at_root(instance(), base);
+                let location = crate::evaluation::format_keyword_location(
+                    root.schema_path(),
+                    root.absolute_keyword_location_uri(),
+                );
+                <Validator>::evaluation_from_errors(
+                    location,
+                    &errors_after(first, root, collect, node),
+                )
+            })
+        }
+    }
+    /// Stacks generated code keeps on each thread.
+    pub mod stacks {
+        use std::{
+            cell::RefCell,
+            mem::{self, ManuallyDrop},
+            thread::LocalKey,
+        };
+
+        pub struct Stack<T: 'static> {
+            items: &'static LocalKey<RefCell<Vec<T>>>,
+            /// Replaces `items` once the exiting thread dropped them.
+            at_exit: &'static LocalKey<RefCell<ManuallyDrop<Vec<T>>>>,
+        }
+
+        impl<T: Copy> Stack<T> {
+            #[must_use]
+            pub const fn new(
+                items: &'static LocalKey<RefCell<Vec<T>>>,
+                at_exit: &'static LocalKey<RefCell<ManuallyDrop<Vec<T>>>>,
+            ) -> Self {
+                Self { items, at_exit }
             }
+
+            #[inline]
+            pub fn with<R>(&self, mut f: impl FnMut(&mut Vec<T>) -> R) -> R {
+                self.items
+                    .try_with(|items| f(&mut items.borrow_mut()))
+                    .unwrap_or_else(|_| self.with_at_exit(f))
+            }
+
+            #[cold]
+            fn with_at_exit<R>(&self, mut f: impl FnMut(&mut Vec<T>) -> R) -> R {
+                self.at_exit.with_borrow_mut(|items| {
+                    let result = f(items);
+                    // Nothing else frees it
+                    if items.is_empty() {
+                        drop(mem::take(&mut **items));
+                    }
+                    result
+                })
+            }
+
+            #[inline]
+            pub fn push(&self, item: T) {
+                self.with(|items| items.push(item));
+            }
+
+            /// Takes the last `count` items off.
+            #[inline]
+            pub fn pop(&self, count: usize) {
+                self.with(|items| items.truncate(items.len() - count));
+            }
+
+            /// Pushes `item`, or returns `false` when it is on the stack.
+            #[inline]
+            #[must_use]
+            pub fn enter(&self, item: T) -> bool
+            where
+                T: PartialEq,
+            {
+                self.with(|items| {
+                    let entered = !items.contains(&item);
+                    if entered {
+                        items.push(item);
+                    }
+                    entered
+                })
+            }
+        }
+    }
+    /// How deep generated code nests through `$ref` cycles, for representations where a value can
+    /// contain itself. A run counts the nesting only; past the limit it stops, and starts over
+    /// with every such `$ref` guarded against validating an instance inside itself.
+    pub mod nesting {
+        use std::cell::Cell;
+
+        use super::stacks::Stack;
+
+        /// Past what documents nest, and well within the stack of a small thread.
+        const LIMIT: u32 = 128;
+        /// A stopped run's count, which stays above `LIMIT` as the run unwinds.
+        const STOPPED: u32 = 1 << 30;
+        /// The count an exact run starts from.
+        const EXACT: u32 = 1 << 31;
+
+        std::thread_local! {
+            static LEVEL: Level = const { Level(Cell::new(0)) };
+        }
+
+        /// How deep the current run on this thread is.
+        pub struct Level(Cell<u32>);
+
+        /// Runs `f` with the level. Generated code passes it down the `$ref` calls, as looking the
+        /// thread-local up again at each costs more than the rest of the count.
+        #[inline]
+        pub fn with<T>(f: impl FnOnce(&Level) -> T) -> T {
+            LEVEL.with(f)
+        }
+
+        impl Level {
+            /// `check` one level deeper, called with whether the run is an exact one. A stopped
+            /// run goes no further, and its result is dropped: `stopped` stands for the check's.
+            #[inline]
+            pub fn nested(&self, stopped: bool, mut check: impl FnMut(bool) -> bool) -> bool {
+                let level = self.0.get();
+                if level >= LIMIT {
+                    return if self.goes_past_limit() {
+                        check(true)
+                    } else {
+                        stopped
+                    };
+                }
+                self.0.set(level + 1);
+                let result = check(false);
+                self.0.set(self.0.get() - 1);
+                result
+            }
+
+            #[cold]
+            #[inline(never)]
+            fn goes_past_limit(&self) -> bool {
+                let exact = self.is_exact();
+                if !exact {
+                    self.0.set(STOPPED);
+                }
+                exact
+            }
+
+            #[inline]
+            #[must_use]
+            pub fn is_exact(&self) -> bool {
+                self.0.get() == EXACT
+            }
+        }
+
+        /// Puts `mark` on `marks`, or returns `false` when it is there: the instance is being
+        /// validated against the target already.
+        #[cold]
+        #[inline(never)]
+        #[must_use]
+        pub fn mark(marks: &Stack<(usize, usize)>, mark: (usize, usize)) -> bool {
+            marks.enter(mark)
+        }
+
+        /// Takes the last mark off.
+        #[cold]
+        #[inline(never)]
+        pub fn unmark(marks: &Stack<(usize, usize)>) {
+            marks.pop(1);
+        }
+
+        /// The result of `run`, from an exact run if the first one stopped.
+        #[inline]
+        pub fn run<T>(mut run: impl FnMut() -> T) -> T {
+            let (result, level) = run_from(0, &mut run);
+            if level <= LIMIT {
+                result
+            } else {
+                run_exactly(run)
+            }
+        }
+
+        #[cold]
+        fn run_exactly<T>(run: impl FnOnce() -> T) -> T {
+            run_from(EXACT, run).0
+        }
+
+        /// The result of `run` started at `level`, and the level it ended at. A custom keyword can
+        /// start a run inside another, which goes on from its own level.
+        #[inline]
+        fn run_from<T>(level: u32, run: impl FnOnce() -> T) -> (T, u32) {
+            let outer = with(|current| current.0.replace(level));
+            let result = run();
+            (result, with(|current| current.0.replace(outer)))
         }
     }
     /// Results of `$ref` cycles that reach deeper instances, so the keywords that reach one
@@ -3743,7 +4464,7 @@ pub mod __private {
         use std::{
             cell::{Cell, RefCell},
             hash::Hash,
-            thread::LocalKey,
+            mem::{self, ManuallyDrop},
         };
 
         use ahash::AHashMap;
@@ -3753,31 +4474,97 @@ pub mod __private {
             validator::{MemoKey, ScalarScopes, MEMO_MIN_VISITS},
         };
 
-        type Kept<K, V> = RefCell<Option<AHashMap<K, V>>>;
-        type Results<K> = Kept<K, bool>;
+        type Results<K> = Option<AHashMap<K, bool>>;
         /// Results by member name.
         type ByName = AHashMap<Box<str>, bool>;
+
+        /// What this thread keeps for a run, and the dynamic scopes seen on it.
+        struct Memo {
+            results: Results<(usize, MemoKey)>,
+            /// Results under a dynamic scope, by the scope's identity in `scopes`.
+            scoped_results: Results<(usize, usize, MemoKey)>,
+            scalar_scopes: Option<ScalarScopes>,
+            /// Code addresses stay fixed, so an identity holds across runs.
+            scopes: Option<Scopes>,
+            /// Whether `unevaluatedProperties` checks evaluated a member, by its name.
+            key_results: Option<AHashMap<(usize, usize, NodeIdentity), ByName>>,
+            /// Whether `unevaluatedItems` checks evaluated an item, by its index.
+            item_results: Results<(usize, usize, NodeIdentity, usize)>,
+        }
+
+        impl Memo {
+            const EMPTY: Self = Self {
+                results: None,
+                scoped_results: None,
+                scalar_scopes: None,
+                scopes: None,
+                key_results: None,
+                item_results: None,
+            };
+
+            #[inline]
+            fn clear_scalar_scopes(&mut self) {
+                if let Some(scopes) = &mut self.scalar_scopes {
+                    scopes.clear();
+                }
+            }
+        }
 
         std::thread_local! {
             /// Targets computed so far; a call's share of it decides whether its result is kept.
             static VISITS: Cell<u32> = const { Cell::new(0) };
-            static RESULTS: Results<(usize, MemoKey)> = const { RefCell::new(None) };
-            /// Results under a dynamic scope, by the scope's entry in `SCOPES`.
-            static SCOPED_RESULTS: Results<(usize, usize, MemoKey)> =
-                const { RefCell::new(None) };
-            static SCALAR_SCOPES: RefCell<Option<ScalarScopes>> = const { RefCell::new(None) };
-            /// The dynamic scopes seen on this thread. Code addresses stay fixed, so an identity
-            /// holds across runs.
-            static SCOPES: RefCell<Option<Scopes>> = const { RefCell::new(None) };
-            /// Whether `unevaluatedProperties` checks evaluated a member, by its name.
-            static KEY_RESULTS: Kept<(usize, usize, NodeIdentity), ByName> =
-                const { RefCell::new(None) };
-            /// Whether `unevaluatedItems` checks evaluated an item, by its index.
-            static ITEM_RESULTS: Results<(usize, usize, NodeIdentity, usize)> =
-                const { RefCell::new(None) };
             /// Re-entries cut short so far. A check that cut one evaluated less than it would on
             /// another path to it, so its result is not kept.
             static CUTS: Cell<u32> = const { Cell::new(0) };
+            static MEMO: RefCell<Memo> = const { RefCell::new(Memo::EMPTY) };
+            /// Replaces `MEMO` once the exiting thread dropped it. Nothing drops this one, so the
+            /// outermost [`CallAtExit`] empties it.
+            static MEMO_AT_EXIT: RefCell<ManuallyDrop<Memo>> =
+                const { RefCell::new(ManuallyDrop::new(Memo::EMPTY)) };
+            static CALLS_AT_EXIT: Cell<u32> = const { Cell::new(0) };
+        }
+
+        #[inline]
+        fn with_memo<T>(f: impl Fn(&mut Memo) -> T) -> T {
+            MEMO.try_with(|memo| f(&mut memo.borrow_mut()))
+                .unwrap_or_else(|_| with_memo_at_exit(f))
+        }
+
+        #[cold]
+        fn with_memo_at_exit<T>(f: impl Fn(&mut Memo) -> T) -> T {
+            MEMO_AT_EXIT.with_borrow_mut(|memo| f(memo))
+        }
+
+        /// A call that keeps its result in `MEMO_AT_EXIT`.
+        struct CallAtExit;
+
+        impl CallAtExit {
+            #[cold]
+            fn start() -> Self {
+                CALLS_AT_EXIT.set(CALLS_AT_EXIT.get() + 1);
+                Self
+            }
+        }
+
+        impl Drop for CallAtExit {
+            #[cold]
+            fn drop(&mut self) {
+                let outer = CALLS_AT_EXIT.get() - 1;
+                CALLS_AT_EXIT.set(outer);
+                if outer == 0 {
+                    drop(with_memo_at_exit(|memo| mem::replace(memo, Memo::EMPTY)));
+                }
+            }
+        }
+
+        /// The kept result `find` gives, and what to hold while computing a missing one.
+        #[inline]
+        fn look_up(find: impl Fn(&mut Memo) -> Option<bool>) -> (Option<bool>, Option<CallAtExit>) {
+            MEMO.try_with(|memo| (find(&mut memo.borrow_mut()), None))
+                .unwrap_or_else(|_| {
+                    let call = CallAtExit::start();
+                    (with_memo_at_exit(find), Some(call))
+                })
         }
 
         /// Each dynamic scope's identity, by the code it binds the looked-up names to.
@@ -3793,23 +4580,18 @@ pub mod __private {
         /// Drops the results of the previous run on this thread.
         #[inline]
         pub fn clear() {
-            RESULTS.with_borrow_mut(Option::take);
-            clear_scalar_scopes();
+            with_memo(|memo| {
+                memo.results = None;
+                memo.clear_scalar_scopes();
+            });
         }
 
         /// Drops the results [`is_valid_in_scope`] kept in the previous run on this thread.
         #[inline]
         pub fn clear_in_scope() {
-            SCOPED_RESULTS.with_borrow_mut(Option::take);
-            clear_scalar_scopes();
-        }
-
-        #[inline]
-        fn clear_scalar_scopes() {
-            SCALAR_SCOPES.with_borrow_mut(|scopes| {
-                if let Some(scopes) = scopes {
-                    scopes.clear();
-                }
+            with_memo(|memo| {
+                memo.scoped_results = None;
+                memo.clear_scalar_scopes();
             });
         }
 
@@ -3821,8 +4603,8 @@ pub mod __private {
                 return Some((MemoKey::Container(identity), false));
             }
             let identity = instance.identity()?;
-            Some(SCALAR_SCOPES.with_borrow_mut(|scopes| {
-                scopes
+            Some(with_memo(|memo| {
+                memo.scalar_scopes
                     .get_or_insert_with(ScalarScopes::default)
                     .start(identity)
             }))
@@ -3830,8 +4612,8 @@ pub mod __private {
 
         #[inline]
         fn end_scalar_scope() {
-            SCALAR_SCOPES.with_borrow_mut(|scopes| {
-                if let Some(scopes) = scopes {
+            with_memo(|memo| {
+                if let Some(scopes) = &mut memo.scalar_scopes {
                     scopes.end();
                 }
             });
@@ -3841,8 +4623,10 @@ pub mod __private {
         /// this thread.
         #[inline]
         pub fn clear_evaluated() {
-            KEY_RESULTS.with_borrow_mut(Option::take);
-            ITEM_RESULTS.with_borrow_mut(Option::take);
+            with_memo(|memo| {
+                memo.key_results = None;
+                memo.item_results = None;
+            });
         }
 
         /// Records a re-entry an evaluation check cut short.
@@ -3860,21 +4644,21 @@ pub mod __private {
             instance: F::Node<'a>,
             object: M,
             key: &str,
-            scope: usize,
+            scope: fn() -> usize,
         ) -> bool {
             let Some(identity) = instance.container_identity() else {
                 return target(instance, object, key);
             };
-            let entry = (target as usize, scope, identity);
-            if let Some(evaluated) =
-                KEY_RESULTS.with_borrow(|results| results.as_ref()?.get(&entry)?.get(key).copied())
-            {
+            let entry = (target as usize, scope(), identity);
+            let (found, _call) =
+                look_up(|memo| memo.key_results.as_ref()?.get(&entry)?.get(key).copied());
+            if let Some(evaluated) = found {
                 return evaluated;
             }
-            let evaluated = counted(|| target(instance, object, key));
+            let evaluated = compute_check(|| target(instance, object, key));
             if let Some(evaluated) = evaluated.kept {
-                KEY_RESULTS.with_borrow_mut(|results| {
-                    results
+                with_memo(|memo| {
+                    memo.key_results
                         .get_or_insert_with(AHashMap::new)
                         .entry(entry)
                         .or_default()
@@ -3892,21 +4676,20 @@ pub mod __private {
             array: A,
             index: usize,
             item: F::Node<'a>,
-            scope: usize,
+            scope: fn() -> usize,
         ) -> bool {
             let Some(identity) = instance.container_identity() else {
                 return target(instance, array, index, item);
             };
-            let key = (target as usize, scope, identity, index);
-            if let Some(evaluated) =
-                ITEM_RESULTS.with_borrow(|results| results.as_ref()?.get(&key).copied())
-            {
+            let key = (target as usize, scope(), identity, index);
+            let (found, _call) = look_up(|memo| memo.item_results.as_ref()?.get(&key).copied());
+            if let Some(evaluated) = found {
                 return evaluated;
             }
-            let evaluated = counted(|| target(instance, array, index, item));
+            let evaluated = compute_check(|| target(instance, array, index, item));
             if let Some(evaluated) = evaluated.kept {
-                ITEM_RESULTS.with_borrow_mut(|results| {
-                    results
+                with_memo(|memo| {
+                    memo.item_results
                         .get_or_insert_with(AHashMap::new)
                         .insert(key, evaluated);
                 });
@@ -3915,20 +4698,20 @@ pub mod __private {
         }
 
         /// A computed evaluation check.
-        struct Counted {
+        struct ComputedCheck {
             value: bool,
             /// `value`, when it costs enough to keep and no re-entry was cut short computing it.
             kept: Option<bool>,
         }
 
         #[inline]
-        fn counted(compute: impl FnOnce() -> bool) -> Counted {
+        fn compute_check(compute: impl FnOnce() -> bool) -> ComputedCheck {
             let visit = VISITS.get();
             VISITS.set(visit.wrapping_add(1));
             let cuts = CUTS.get();
             let value = compute();
             let keep = VISITS.get().wrapping_sub(visit) >= MEMO_MIN_VISITS && CUTS.get() == cuts;
-            Counted {
+            ComputedCheck {
                 value,
                 kept: keep.then_some(value),
             }
@@ -3943,7 +4726,11 @@ pub mod __private {
             let Some((key, opened)) = memo_key::<F>(&instance) else {
                 return target(instance);
             };
-            let valid = kept(&RESULTS, (target as usize, key), || target(instance));
+            let valid = kept(
+                |memo| &mut memo.results,
+                (target as usize, key),
+                || target(instance),
+            );
             if opened {
                 end_scalar_scope();
             }
@@ -3961,9 +4748,11 @@ pub mod __private {
             let Some((key, opened)) = memo_key::<F>(&instance) else {
                 return target(instance);
             };
-            let valid = kept(&SCOPED_RESULTS, (target as usize, scope(), key), || {
-                target(instance)
-            });
+            let valid = kept(
+                |memo| &mut memo.scoped_results,
+                (target as usize, scope(), key),
+                || target(instance),
+            );
             if opened {
                 end_scalar_scope();
             }
@@ -3975,8 +4764,8 @@ pub mod __private {
         #[must_use]
         #[inline]
         pub fn scope<const N: usize>(bindings: &[usize; N]) -> usize {
-            SCOPES.with_borrow_mut(|scopes| {
-                let scopes = scopes.get_or_insert_with(Scopes::default);
+            with_memo(|memo| {
+                let scopes = memo.scopes.get_or_insert_with(Scopes::default);
                 if scopes.bindings.get(scopes.last).is_some_and(|last| {
                     last.len() == N && last.iter().zip(bindings).all(|(last, bound)| last == bound)
                 }) {
@@ -3997,21 +4786,23 @@ pub mod __private {
 
         /// The kept result under `key`, or `compute`'s, kept once it costs enough.
         #[inline]
-        fn kept<K: Hash + Eq>(
-            results: &'static LocalKey<Results<K>>,
+        fn kept<K: Copy + Hash + Eq>(
+            results: impl Fn(&mut Memo) -> &mut Results<K>,
             key: K,
             compute: impl FnOnce() -> bool,
         ) -> bool {
-            if let Some(valid) = results.with_borrow(|results| results.as_ref()?.get(&key).copied())
-            {
+            let (found, _call) = look_up(|memo| results(memo).as_ref()?.get(&key).copied());
+            if let Some(valid) = found {
                 return valid;
             }
             let visit = VISITS.get();
             VISITS.set(visit.wrapping_add(1));
             let valid = compute();
             if VISITS.get().wrapping_sub(visit) >= MEMO_MIN_VISITS {
-                results.with_borrow_mut(|results| {
-                    results.get_or_insert_with(AHashMap::new).insert(key, valid);
+                with_memo(|memo| {
+                    results(memo)
+                        .get_or_insert_with(AHashMap::new)
+                        .insert(key, valid);
                 });
             }
             valid
@@ -4055,8 +4846,8 @@ pub mod __private {
         };
 
         #[must_use]
-        pub fn location(pointer: &str) -> Location {
-            Location::from_escaped(pointer)
+        pub fn location(path: &str) -> Location {
+            Location::from_generated(path)
         }
 
         /// Run a custom keyword and fill in error context exactly like the runtime validator's `CustomKeyword` wrapper.
@@ -4122,6 +4913,8 @@ pub mod __private {
         }
     }
     pub mod format {
+        use std::{cell::RefCell, thread::LocalKey};
+
         #[cfg(feature = "idna")]
         pub use crate::keywords::format::is_valid_idn_hostname;
         pub use crate::keywords::format::{
@@ -4141,6 +4934,31 @@ pub mod __private {
 
         /// Per-call memoization cache for URI/IRI `format` checks in generated validators.
         pub type Cache = std::collections::HashMap<Box<str>, bool, ahash::RandomState>;
+
+        /// `is_valid(text)`, kept in `cache`.
+        #[inline]
+        pub fn cached(
+            cache: &'static LocalKey<RefCell<Cache>>,
+            text: &str,
+            is_valid: impl Fn(&str) -> bool,
+        ) -> bool {
+            cache
+                .try_with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    if let Some(&valid) = cache.get(text) {
+                        return valid;
+                    }
+                    let valid = is_valid(text);
+                    cache.insert(Box::from(text), valid);
+                    valid
+                })
+                .unwrap_or_else(|_| is_valid(text))
+        }
+
+        #[inline]
+        pub fn clear(cache: &'static LocalKey<RefCell<Cache>>) {
+            let _ = cache.try_with(|cache| cache.borrow_mut().clear());
+        }
 
         /// Validate an email format using configured [`crate::EmailOptions`].
         #[must_use]
@@ -4279,15 +5097,17 @@ pub mod __private {
             };
             let key = (literal_key(limit_literal), op_tag);
 
-            CACHE.with(|cache| {
-                let mut cache = cache.borrow_mut();
-                let compiled = cache.entry(key).or_insert_with(|| {
-                    let limit = serde_json::from_str::<serde_json::Number>(limit_literal)
-                        .expect("Codegen emitted an invalid numeric literal");
-                    compile_bound(op, &limit)
-                });
-                check_bound(compiled, value)
-            })
+            let compile = || {
+                let limit = serde_json::from_str::<serde_json::Number>(limit_literal)
+                    .expect("Codegen emitted an invalid numeric literal");
+                compile_bound(op, &limit)
+            };
+            CACHE
+                .try_with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    check_bound(cache.entry(key).or_insert_with(compile), value)
+                })
+                .unwrap_or_else(|_| check_bound(&compile(), value))
         }
 
         /// Check `multipleOf` with a compiled descriptor for arbitrary-precision schemas.
@@ -4312,15 +5132,17 @@ pub mod __private {
             }
             let key = literal_key(limit_literal);
 
-            CACHE.with(|cache| {
-                let mut cache = cache.borrow_mut();
-                let compiled = cache.entry(key).or_insert_with(|| {
-                    let limit = serde_json::from_str::<serde_json::Number>(limit_literal)
-                        .expect("Codegen emitted an invalid numeric literal");
-                    compile_multiple_of(&limit)
-                });
-                check_multiple_of(compiled, value)
-            })
+            let compile = || {
+                let limit = serde_json::from_str::<serde_json::Number>(limit_literal)
+                    .expect("Codegen emitted an invalid numeric literal");
+                compile_multiple_of(&limit)
+            };
+            CACHE
+                .try_with(|cache| {
+                    let mut cache = cache.borrow_mut();
+                    check_multiple_of(cache.entry(key).or_insert_with(compile), value)
+                })
+                .unwrap_or_else(|_| check_multiple_of(&compile(), value))
         }
     }
 
@@ -4354,12 +5176,12 @@ pub mod __private {
                 let location = locations
                     .all
                     .entry(key)
-                    .or_insert_with(|| crate::paths::Location::from_escaped(path))
+                    .or_insert_with(|| crate::paths::Location::from_generated(path))
                     .clone();
                 locations.last = Some((key, location.clone()));
                 location
             })
-            .unwrap_or_else(|_| crate::paths::Location::from_escaped(path))
+            .unwrap_or_else(|_| crate::paths::Location::from_generated(path))
     }
 
     pub mod error {
@@ -4368,9 +5190,12 @@ pub mod __private {
         use crate::{
             paths::Location,
             types::{JsonType, JsonTypeSet},
+            unfinished_matches::MatchAssumptions,
             validator::LazyEvaluationPath,
             ErrorIterator, LazyInstance, ValidationError,
         };
+
+        use super::unfinished_matches::{reached_unfinished_match, with_assumptions};
 
         /// Wrap errors collected by generated `collect_errors` code into an [`ErrorIterator`].
         #[inline]
@@ -4381,6 +5206,17 @@ pub mod __private {
 
         fn parse_base(base: &str) -> referencing::Uri<String> {
             referencing::uri::from_str(base).expect("the generator writes a URI base")
+        }
+
+        /// An error of the root schema, in the resource at `base`.
+        pub(super) fn at_root<'i>(
+            instance: LazyInstance<'i>,
+            base: Option<&str>,
+        ) -> ValidationError<'i> {
+            let mut error = false_schema("", Location::new(), instance);
+            let mut buffer = referencing::uri::EncodedBuffer::new();
+            error.locate_in(base.map(parse_base).as_ref(), 0, &mut buffer);
+            error
         }
 
         /// Errors reported by generated code: all of them for `iter_errors`, or only the first
@@ -4424,10 +5260,21 @@ pub mod __private {
                 matches!(self, Self::First(_))
             }
 
-            /// Where the errors recorded next start.
+            /// Whether the run keeps where it reached unfinished matches: one that reports every
+            /// error, after a run that reached one.
+            #[inline]
+            fn keeps_sites(&self) -> bool {
+                !self.first_only() && reached_unfinished_match()
+            }
+
+            /// Where the errors recorded next start, for one call of
+            /// [`Self::place_below_reference`], [`Self::nest_under`] or [`Self::locate_in`].
             #[inline]
             #[must_use]
             pub fn mark(&self) -> usize {
+                if self.keeps_sites() {
+                    with_assumptions(MatchAssumptions::mark_sites);
+                }
                 match self {
                     Self::First(first) => usize::from(first.is_some()),
                     Self::All(errors) => errors.len(),
@@ -4445,11 +5292,22 @@ pub mod __private {
                 }
             }
 
+            /// Applies `edit` to the errors recorded since `start`, and to the places where the run
+            /// reached unfinished matches since then.
+            fn edit_since(&mut self, start: usize, mut edit: impl FnMut(&mut ValidationError<'_>)) {
+                for error in self.since(start) {
+                    error.edit_all(&mut edit);
+                }
+                if self.keeps_sites() {
+                    with_assumptions(|matches| matches.edit_marked_sites(&mut edit));
+                }
+            }
+
             /// The errors recorded since `start` come from the subschema at `pointer`, reached
             /// through the reference at `site`: their evaluation paths move from `pointer` to
             /// `site`. With `base`, errors not yet located are placed in that resource, which
             /// starts `offset` bytes into their schema paths.
-            pub fn reached(
+            pub fn place_below_reference(
                 &mut self,
                 start: usize,
                 pointer: &str,
@@ -4457,50 +5315,46 @@ pub mod __private {
                 offset: usize,
                 site: &str,
             ) {
-                let errors = self.since(start);
-                if errors.is_empty() {
+                if self.since(start).is_empty() && !self.keeps_sites() {
                     return;
                 }
                 let mut parsed = None;
                 let mut buffer = referencing::uri::EncodedBuffer::new();
                 let moves = !pointer.is_empty() || !site.is_empty();
-                for error in errors {
-                    error.edit_all(&mut |error| {
-                        if let Some(base) = base {
-                            if error.is_unlocated() {
-                                let base = parsed.get_or_insert_with(|| parse_base(base));
-                                error.locate_in(Some(base), offset, &mut buffer);
-                            }
+                self.edit_since(start, |error| {
+                    if let Some(base) = base {
+                        if error.is_unlocated() {
+                            let base = parsed.get_or_insert_with(|| parse_base(base));
+                            error.locate_in(Some(base), offset, &mut buffer);
                         }
-                        if moves {
-                            error.move_evaluation_path(pointer, site);
-                        }
-                    });
-                }
+                    }
+                    if moves {
+                        error.move_evaluation_path(pointer, site);
+                    }
+                });
             }
 
             /// The errors recorded since `start` come from the subschema in place at `site`, through
             /// the function that reports them relative to that subschema.
-            pub fn inside(&mut self, start: usize, site: &str) {
-                for error in self.since(start) {
-                    error.edit_all(&mut |error| error.nest_under(site));
-                }
+            pub fn nest_under(&mut self, start: usize, site: &str) {
+                self.edit_since(start, |error| error.nest_under(site));
             }
 
             /// Places the errors recorded since `start` and not yet located in the resource at
             /// `base` (the default base for `None`), which starts `offset` bytes into their schema
             /// paths.
-            pub fn within(&mut self, start: usize, base: Option<&str>, offset: usize) {
+            pub fn locate_in(&mut self, start: usize, base: Option<&str>, offset: usize) {
+                if self.since(start).is_empty() && !self.keeps_sites() {
+                    return;
+                }
                 let mut parsed = None;
                 let mut buffer = referencing::uri::EncodedBuffer::new();
-                for error in self.since(start) {
-                    error.edit_all(&mut |error| {
-                        if error.is_unlocated() {
-                            let base = parsed.get_or_insert_with(|| base.map(parse_base));
-                            error.locate_in(base.as_ref(), offset, &mut buffer);
-                        }
-                    });
-                }
+                self.edit_since(start, |error| {
+                    if error.is_unlocated() {
+                        let base = parsed.get_or_insert_with(|| base.map(parse_base));
+                        error.locate_in(base.as_ref(), offset, &mut buffer);
+                    }
+                });
             }
 
             #[inline]
@@ -5132,9 +5986,55 @@ pub mod __private {
 #[cfg(test)]
 pub(crate) mod tests_util {
     use super::Validator;
-    use crate::ValidationError;
+    use crate::{Retrieve, Uri, ValidationError};
     use serde_json::{json, Value};
-    use std::fmt::Write;
+    use std::{cell::RefCell, fmt::Write, rc::Rc, sync::mpsc, thread};
+
+    struct RunOnDrop(Box<dyn Fn()>);
+
+    impl Drop for RunOnDrop {
+        fn drop(&mut self) {
+            (self.0)();
+        }
+    }
+
+    thread_local! {
+        static AT_THREAD_EXIT: RefCell<Option<RunOnDrop>> = const { RefCell::new(None) };
+    }
+
+    /// The results of `run` in a thread and in a destructor of that thread, which has dropped by
+    /// then what `run` kept for it.
+    pub(crate) fn before_and_at_thread_exit<T: Send + 'static>(
+        run: impl Fn() -> T + Send + 'static,
+    ) -> Vec<T> {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let run = Rc::new(move || sender.send(run()).expect("the test receives it"));
+            AT_THREAD_EXIT.set(Some(RunOnDrop(Box::new({
+                let run = Rc::clone(&run);
+                move || run()
+            }))));
+            run();
+        })
+        .join()
+        .expect("the thread exits");
+        receiver.iter().collect()
+    }
+
+    /// Retrieves the members of an object by their full URI.
+    pub(crate) struct Documents(pub(crate) Value);
+
+    impl Retrieve for Documents {
+        fn retrieve(
+            &self,
+            uri: &Uri<String>,
+        ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+            self.0
+                .get(uri.as_str())
+                .cloned()
+                .ok_or_else(|| format!("Unknown document: {uri}").into())
+        }
+    }
 
     /// `{path} @{instance location} ok|FAIL` per unit of the hierarchical output, children
     /// indented below their parent.
@@ -5292,17 +6192,39 @@ pub(crate) mod tests_util {
         is_valid_with(&validator, instance);
     }
 
+    pub(crate) fn parse_json(text: &str) -> Value {
+        serde_json::from_str(text).expect("Invalid JSON")
+    }
+
+    /// Checks that `schema` accepts `instance` when `expected` is `true` and rejects it otherwise.
+    #[track_caller]
+    pub(crate) fn assert_validity(schema: &Value, instance: &Value, expected: bool) {
+        if expected {
+            is_valid(schema, instance);
+        } else {
+            is_not_valid(schema, instance);
+        }
+    }
+
+    #[track_caller]
+    pub(crate) fn assert_validity_with_draft4(schema: &Value, instance: &Value, expected: bool) {
+        if expected {
+            is_valid_with_draft4(schema, instance);
+        } else {
+            is_not_valid_with_draft4(schema, instance);
+        }
+    }
+
     #[track_caller]
     pub(crate) fn validate(schema: &Value, instance: &Value) -> ValidationError<'static> {
         let validator = crate::options()
             .should_validate_formats(true)
             .build(schema)
             .expect("Invalid schema");
-        let err = validator
+        validator
             .validate(instance)
             .expect_err("Should be an error")
-            .to_owned();
-        err
+            .to_owned()
     }
 
     #[track_caller]
@@ -5392,10 +6314,74 @@ pub(crate) mod tests_util {
         }
     }
 
+    /// Asserts the errors and the output units that the keywords at the root of `schema` report:
+    /// the message of each failing keyword, or `None`, in the order of the units.
     #[track_caller]
-    pub(crate) fn assert_evaluation_path(schema: &Value, instance: &Value, expected: &str) {
-        let error = validate(schema, instance);
-        assert_eq!(error.evaluation_path().as_str(), expected);
+    pub(crate) fn assert_keyword_outputs(
+        draft: crate::Draft,
+        schema: &Value,
+        instance: &Value,
+        expected: &[(&str, Option<&str>)],
+    ) {
+        const BASE: &str = "https://example.com/s.json";
+        let validator = crate::options()
+            .with_draft(draft)
+            .with_base_uri(BASE)
+            .build(schema)
+            .expect("Invalid schema");
+        let errors: Vec<ErrorLocations> = expected
+            .iter()
+            .filter_map(|(keyword, message)| {
+                Some((
+                    (*message)?.to_owned(),
+                    String::new(),
+                    format!("/{keyword}"),
+                    Some(format!("{BASE}#/{keyword}")),
+                ))
+            })
+            .collect();
+        let actual: Vec<ErrorLocations> = validator
+            .iter_errors(instance)
+            .map(|error| error_locations(&error))
+            .collect();
+        assert_eq!(actual, errors);
+        let first = validator.validate(instance).err();
+        assert_eq!(first.as_ref().map(error_locations), errors.first().cloned());
+        assert_eq!(validator.is_valid(instance), errors.is_empty());
+
+        let units: Vec<Value> = expected
+            .iter()
+            .map(|(keyword, message)| {
+                let mut unit = json!({
+                    "valid": message.is_none(),
+                    "evaluationPath": format!("/{keyword}"),
+                    "schemaLocation": format!("{BASE}#/{keyword}"),
+                    "instanceLocation": "",
+                });
+                if let Some(message) = message {
+                    unit["errors"] = json!({ *keyword: message });
+                }
+                unit
+            })
+            .collect();
+        let mut root = json!({
+            "valid": errors.is_empty(),
+            "evaluationPath": "",
+            "schemaLocation": format!("{BASE}#"),
+            "instanceLocation": "",
+            "details": units,
+        });
+        let evaluation = validator.evaluate(instance);
+        assert_eq!(
+            serde_json::to_value(evaluation.hierarchical()).expect("hierarchical output"),
+            root
+        );
+        root.as_object_mut().expect("an object").remove("details");
+        let details: Vec<Value> = std::iter::once(root).chain(units).collect();
+        assert_eq!(
+            serde_json::to_value(evaluation.list()).expect("list output"),
+            json!({"valid": errors.is_empty(), "details": details})
+        );
     }
 
     #[track_caller]
@@ -5516,8 +6502,9 @@ mod tests {
     };
 
     use super::Draft;
+    use referencing::uri::from_str;
     use serde_json::{json, Value};
-    use test_case::test_case;
+    use test_case::{test_case, test_matrix};
 
     // A build error judges the schema itself, so its instance path is the location that failed
     // to compile.
@@ -5617,19 +6604,34 @@ mod tests {
     // Draft 4 names a resource with `id`, so the pointer enters it and its `$ref`s resolve there.
     #[test_case(&json!({"properties": {"a": {"$ref": "#/$defs/x"}}, "$defs": {"x": {"$schema": DRAFT4, "id": "https://example.com/x", "properties": {"n": {"$ref": "#/definitions/y"}}, "definitions": {"y": {"type": "integer"}}}}}), &json!({"a": {"n": 1.0}}), false ; "draft 4 id through ref")]
     #[test_case(&json!({"properties": {"a": {"$ref": "#/$defs/x/definitions/y"}}, "$defs": {"x": {"$schema": DRAFT4, "definitions": {"y": {"id": "https://example.com/y", "properties": {"n": {"$ref": "#/definitions/z"}}, "definitions": {"z": {"type": "integer"}}}}}}}), &json!({"a": {"n": 1.0}}), false ; "draft 4 id below a draft 4 subschema through ref")]
+    // Where no keyword leads, `$schema` counts for what keywords lead to from it.
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/x/a"}}, "x": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}}}), &json!({"a": 0}), false ; "under an unknown keyword")]
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/x/y/0/a"}}, "x": {"y": [{"a": {"$schema": DRAFT4, "type": "integer"}}]}}), &json!({"a": 1.0}), false ; "deep under an unknown keyword")]
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/$defs/x/y/a"}}, "$defs": {"x": {"$schema": DRAFT7, "y": {"a": {"$schema": DRAFT4, "type": "integer"}}}}}), &json!({"a": 1.0}), false ; "under an unknown keyword of another draft")]
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/x/a"}}, "x": {"a": {"$schema": DRAFT4, "allOf": [{"$ref": "#/x/a/definitions/b"}], "definitions": {"b": {"type": "integer"}}}}}), &json!({"a": 1.0}), false ; "child through ref under an unknown keyword")]
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/x/a/properties/b"}}, "x": {"a": {"$schema": DRAFT4, "properties": {"b": {"$schema": DRAFT202012, "type": "integer"}}}}}), &json!({"a": 1.0}), true ; "innermost of two under an unknown keyword")]
+    #[test_case(&json!({"properties": {"a": {"$ref": "#/x/a"}}, "x": {"$schema": DRAFT4, "a": {"type": "integer"}}}), &json!({"a": 1.0}), true ; "sibling of schemas under an unknown keyword")]
     fn nested_schema_draft_through_ref(schema: &Value, instance: &Value, expected: bool) {
         let validator = validator_for(schema).expect("Should build validator");
         assert_eq!(validator.is_valid(instance), expected);
     }
 
     const NO_VALIDATION: &str = "json-schema:///meta/no-validation";
+    /// Declares no vocabularies, so the default ones are in effect.
+    const NO_VOCABULARIES: &str = "json-schema:///meta/no-vocabularies";
+    const ONLY_VALIDATION: &str = "json-schema:///meta/only-validation";
 
     // The vocabularies a subschema's `$schema` declares hold for its children, inline and
     // through a `$ref`: the meta-schema turns `minimum` off.
     #[test_case(&json!({"properties": {"a": {"$schema": NO_VALIDATION, "allOf": [{"minimum": 5}]}}}), true ; "custom inline")]
     #[test_case(&json!({"properties": {"a": {"$ref": "#/$defs/x"}}, "$defs": {"x": {"$schema": NO_VALIDATION, "allOf": [{"minimum": 5}]}}}), true ; "custom through ref")]
     #[test_case(&json!({"properties": {"a": {"$ref": "#/$defs/x/allOf/0"}}, "$defs": {"x": {"$schema": NO_VALIDATION, "allOf": [{"minimum": 5}]}}}), true ; "custom child through ref")]
+    #[test_case(&json!({"$schema": DRAFT7, "properties": {"a": {"$ref": "#/x/a"}}, "x": {"a": {"$schema": NO_VALIDATION, "allOf": [{"minimum": 5}]}}}), true ; "custom through ref under an unknown keyword")]
     #[test_case(&json!({"$schema": NO_VALIDATION, "properties": {"a": {"$schema": DRAFT201909, "allOf": [{"minimum": 5}]}}}), false ; "standard under custom inline")]
+    #[test_case(&json!({"$schema": NO_VALIDATION, "properties": {"a": {"$schema": DRAFT202012, "allOf": [{"minimum": 5}]}}}), false ; "standard of the same draft under custom inline")]
+    #[test_case(&json!({"$schema": NO_VALIDATION, "$ref": "#/$defs/x", "$defs": {"x": {"properties": {"a": {"$schema": DRAFT202012, "minimum": 5}}}}}), false ; "standard of the same draft under custom below ref")]
+    #[test_case(&json!({"properties": {"a": {"$schema": NO_VALIDATION, "allOf": [{"$schema": ONLY_VALIDATION, "minimum": 5}]}}}), false ; "custom under another custom inline")]
+    #[test_case(&json!({"properties": {"a": {"$schema": NO_VOCABULARIES, "allOf": [{"$schema": NO_VALIDATION, "minimum": 5}]}}}), true ; "custom under another custom without vocabularies inline")]
     #[test_case(&json!({"$schema": NO_VALIDATION, "properties": {"a": {"$ref": "#/$defs/x/allOf/0"}}, "$defs": {"x": {"$schema": DRAFT201909, "allOf": [{"minimum": 5}]}}}), false ; "standard under custom child through ref")]
     #[test_case(&json!({"properties": {"a": {"$ref": "#c"}}, "$defs": {"x": {"$schema": NO_VALIDATION, "allOf": [{"$anchor": "c", "minimum": 5}]}}}), true ; "custom child through anchor")]
     #[test_case(&json!({"properties": {"a": {"$dynamicRef": "#c"}}, "$defs": {"x": {"$schema": NO_VALIDATION, "allOf": [{"$dynamicAnchor": "c", "minimum": 5}]}}}), true ; "custom child through dynamic anchor")]
@@ -5658,6 +6660,23 @@ mod tests {
         });
         let registry = Registry::new()
             .add(NO_VALIDATION, meta_schema)
+            .expect("Valid resource")
+            .add(
+                NO_VOCABULARIES,
+                json!({"$id": NO_VOCABULARIES, "$schema": DRAFT202012}),
+            )
+            .expect("Valid resource")
+            .add(
+                ONLY_VALIDATION,
+                json!({
+                    "$id": ONLY_VALIDATION,
+                    "$schema": DRAFT202012,
+                    "$vocabulary": {
+                        "https://json-schema.org/draft/2020-12/vocab/core": true,
+                        "https://json-schema.org/draft/2020-12/vocab/validation": true
+                    }
+                }),
+            )
             .expect("Valid resource");
         match deep {
             Some(document) => registry.add("https://example.com/deep", document),
@@ -5801,6 +6820,72 @@ mod tests {
             .collect();
         locations.sort();
         assert_eq!(locations, expected);
+    }
+
+    #[test_case("http://json-schema.org/draft-04/schema#", "id", "https://example.com/root#main", "#/definitions/count"; "draft 4 pointer")]
+    #[test_case("http://json-schema.org/draft-06/schema#", "$id", "https://example.com/root#main", "#/definitions/count"; "draft 6 pointer")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "https://example.com/root#main", "#/definitions/count"; "draft 7 pointer")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "https://example.com/root#main", "https://example.com/root#/definitions/count"; "absolute reference")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "root.json#main", "#/definitions/count"; "relative identifier")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "urn:example:root#main", "#/definitions/count"; "urn identifier")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "https://example.com/root#/definitions/other", "#/definitions/count"; "identifier with a pointer")]
+    fn reference_below_an_identifier_with_a_fragment(
+        dialect: &str,
+        keyword: &str,
+        identifier: &str,
+        reference: &str,
+    ) {
+        let schema = json!({
+            "$schema": dialect,
+            keyword: identifier,
+            "properties": {"count": {"$ref": reference}},
+            "definitions": {"count": {"type": "integer"}}
+        });
+        let validator = validator_for(&schema).expect("Should build validator");
+        assert!(validator.is_valid(&json!({"count": 1})));
+        assert!(!validator.is_valid(&json!({"count": "x"})));
+    }
+
+    #[test_case(
+        &json!({"$id": "https://example.com/root#main", "properties": {"child": {"$ref": "#main"}}, "type": "object"}),
+        &json!({"child": {}}),
+        &json!({"child": 1});
+        "root anchor"
+    )]
+    #[test_case(
+        &json!({"$id": "https://example.com/root", "properties": {"count": {"$ref": "count#own"}}, "definitions": {"count": {"$id": "count#own", "type": "integer"}}}),
+        &json!({"count": 1}),
+        &json!({"count": "x"});
+        "anchor of a nested schema"
+    )]
+    #[test_case(
+        &json!({"$id": "https://example.com/root", "properties": {"count": {"$ref": "shared#count"}, "name": {"$ref": "shared#name"}}, "definitions": {"count": {"$id": "shared#count", "type": "integer"}, "name": {"$id": "shared#name", "type": "string"}}}),
+        &json!({"count": 1, "name": "x"}),
+        &json!({"count": 1, "name": 1});
+        "two anchors in one URI"
+    )]
+    #[test_case(
+        &json!({"$id": "https://example.com/root", "properties": {"count": {"$ref": "shared"}}, "definitions": {"a": {"$id": "shared", "type": "integer"}, "b": {"$id": "shared#name", "type": "string"}}}),
+        &json!({"count": 1}),
+        &json!({"count": "x"});
+        "anchor after the schema that has the URI"
+    )]
+    #[test_case(
+        &json!({"$id": "https://example.com/root", "properties": {"count": {"$ref": "shared"}}, "definitions": {"a": {"$id": "shared#name", "type": "string"}, "b": {"$id": "shared", "type": "integer"}}}),
+        &json!({"count": 1}),
+        &json!({"count": "x"});
+        "anchor before the schema that has the URI"
+    )]
+    #[test_case(
+        &json!({"$id": "https://example.com/root", "properties": {"count": {"$id": "https://example.com/root#/properties/count", "items": {"$ref": "#/definitions/count"}}}, "definitions": {"count": {"type": "integer"}}}),
+        &json!({"count": [1]}),
+        &json!({"count": ["x"]});
+        "nested identifier with a pointer into the root"
+    )]
+    fn draft7_identifier_with_a_uri_and_an_anchor(schema: &Value, valid: &Value, invalid: &Value) {
+        let validator = crate::draft7::new(schema).expect("Should build validator");
+        assert!(validator.is_valid(valid));
+        assert!(!validator.is_valid(invalid));
     }
 
     #[test_case(
@@ -6323,6 +7408,238 @@ mod tests {
         );
     }
 
+    /// What `jsonschema::meta` finds in `schema`: the message and instance path of every error.
+    fn meta_schema_errors(schema: &Value) -> Vec<(String, String)> {
+        fn describe(error: &ValidationError<'_>) -> (String, String) {
+            (error.to_string(), error.instance_path().to_string())
+        }
+
+        let validator = crate::meta::validator_for(schema).expect("Meta-schema is resolvable");
+        let errors: Vec<_> = validator
+            .iter_errors(schema)
+            .map(|error| describe(&error))
+            .collect();
+        for result in [
+            crate::meta::validate(schema),
+            crate::meta::options().validate(schema),
+            crate::meta::validate_for::<SerdeJson>(schema),
+            validator.validate(schema),
+        ] {
+            assert_eq!(result.err().as_ref().map(describe), errors.first().cloned());
+        }
+        assert_eq!(
+            [
+                crate::meta::is_valid(schema),
+                crate::meta::options().is_valid(schema),
+                crate::meta::is_valid_for::<SerdeJson>(schema).expect("Meta-schema is resolvable"),
+                validator.is_valid(schema),
+                validator.evaluate(schema).is_valid(),
+            ],
+            [errors.is_empty(); 5]
+        );
+        errors
+    }
+
+    // `meta` checks each subschema against the meta-schema its own `$schema` names.
+    #[test_case(&json!({"$schema": DRAFT7, "definitions": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}}}), &[] ; "valid draft 4 in draft 7")]
+    #[test_case(&json!({"$schema": DRAFT4, "definitions": {"a": {"$schema": DRAFT6, "exclusiveMinimum": 0}}}), &[] ; "valid draft 6 in draft 4")]
+    #[test_case(&json!({"$schema": DRAFT6, "definitions": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}}}), &[] ; "valid draft 4 in draft 6")]
+    #[test_case(&json!({"$schema": DRAFT201909, "$defs": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}}}), &[] ; "valid draft 4 in 2019-09")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": DRAFT7, "items": [{}]}}}), &[] ; "valid draft 7 in 2020-12")]
+    #[test_case(&json!({"$defs": {"a": {"$id": "https://example.com/a", "$schema": DRAFT7, "items": [{}]}}}), &[] ; "valid draft 7 with id in 2020-12")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": DRAFT4, "definitions": {"b": {"$schema": DRAFT202012, "exclusiveMinimum": 0}}}}}), &[] ; "valid 2020-12 in draft 4 in 2020-12")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": 5}}}), &[("5 is not of type \"boolean\"", "/$defs/a/exclusiveMinimum")] ; "draft 4 in 2020-12")]
+    #[test_case(&json!({"$schema": DRAFT4, "definitions": {"a": {"$schema": DRAFT6, "contains": 5}}}), &[("5 is not of types \"boolean\", \"object\"", "/definitions/a/contains")] ; "draft 6 in draft 4")]
+    #[test_case(&json!({"$schema": DRAFT6, "definitions": {"a": {"$schema": DRAFT7, "if": 5}}}), &[("5 is not of types \"boolean\", \"object\"", "/definitions/a/if")] ; "draft 7 in draft 6")]
+    #[test_case(&json!({"$schema": DRAFT7, "properties": {"a/b": {"$schema": DRAFT201909, "minContains": -1}}}), &[("-1 is less than the minimum of 0", "/properties/a~1b/minContains")] ; "2019-09 in draft 7")]
+    #[test_case(&json!({"$schema": DRAFT201909, "allOf": [{}, {"$schema": DRAFT202012, "prefixItems": 5}]}), &[("5 is not of type \"array\"", "/allOf/1/prefixItems")] ; "2020-12 in 2019-09")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": DRAFT4, "definitions": {"b": {"$schema": DRAFT202012, "minContains": -1}}}}}), &[("-1 is less than the minimum of 0", "/$defs/a/definitions/b/minContains")] ; "2020-12 in draft 4 in 2020-12")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": 5}, "b": {"$schema": DRAFT7, "if": 5}}, "minimum": "x"}), &[
+        ("\"x\" is not of type \"number\"", "/minimum"),
+        ("5 is not of type \"boolean\"", "/$defs/a/exclusiveMinimum"),
+        ("5 is not of types \"boolean\", \"object\"", "/$defs/b/if"),
+    ] ; "errors in every part")]
+    fn meta_checks_subschema_against_own_meta_schema(schema: &Value, expected: &[(&str, &str)]) {
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(message, path)| ((*message).to_owned(), (*path).to_owned()))
+            .collect();
+        assert_eq!(meta_schema_errors(schema), expected);
+        assert_eq!(crate::validator_for(schema).is_ok(), expected.is_empty());
+    }
+
+    #[test_case("$defs/a")]
+    #[test_case("additionalItems")]
+    #[test_case("additionalProperties")]
+    #[test_case("allOf/0")]
+    #[test_case("anyOf/0")]
+    #[test_case("contains")]
+    #[test_case("contentSchema")]
+    #[test_case("definitions/a")]
+    #[test_case("dependencies/a")]
+    #[test_case("dependentSchemas/a")]
+    #[test_case("else")]
+    #[test_case("if")]
+    #[test_case("items")]
+    #[test_case("items/0")]
+    #[test_case("not")]
+    #[test_case("oneOf/0")]
+    #[test_case("patternProperties/a")]
+    #[test_case("prefixItems/0")]
+    #[test_case("properties/a")]
+    #[test_case("propertyNames")]
+    #[test_case("then")]
+    #[test_case("unevaluatedItems")]
+    #[test_case("unevaluatedProperties")]
+    fn meta_finds_subschema_of_another_draft_under(place: &str) {
+        let subschema = json!({"$schema": DRAFT202012, "minContains": -1});
+        let mut schema = match place.split_once('/') {
+            Some((keyword, "0")) => json!({keyword: [subschema]}),
+            Some((keyword, name)) => json!({keyword: {name: subschema}}),
+            None => json!({place: subschema}),
+        };
+        schema["$schema"] = json!(DRAFT4);
+        assert_eq!(
+            meta_schema_errors(&schema),
+            [(
+                "-1 is less than the minimum of 0".to_owned(),
+                format!("/{place}/minContains")
+            )]
+        );
+    }
+
+    // Only a subschema that names another bundled draft is checked on its own.
+    #[test_case(&json!({"$defs": {"a": {"$schema": "https://example.com/meta", "minimum": 5}}}), &[] ; "valid under a custom meta-schema")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": "https://example.com/meta", "minimum": "x"}}}), &[("\"x\" is not of type \"number\"", "/$defs/a/minimum")] ; "invalid under a custom meta-schema")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": 5}}}), &[("5 is not of type \"string\"", "/$defs/a/$schema")] ; "not a string")]
+    #[test_case(&json!({"const": {"$schema": DRAFT4, "exclusiveMinimum": 5}}), &[] ; "in a value")]
+    #[test_case(&json!({"properties": 5}), &[("5 is not of type \"object\"", "/properties")] ; "in no subschema")]
+    #[test_case(&json!({"$defs": {"a": {"$schema": "https://json-schema.org/schema", "minimum": 5}}}), &[] ; "version-less")]
+    fn meta_checks_other_subschema_with_enclosing_schema(
+        schema: &Value,
+        expected: &[(&str, &str)],
+    ) {
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(message, path)| ((*message).to_owned(), (*path).to_owned()))
+            .collect();
+        assert_eq!(meta_schema_errors(schema), expected);
+    }
+
+    #[test_case(crate::draft4::meta::validate, crate::draft4::meta::is_valid, &json!({"$schema": DRAFT6, "exclusiveMinimum": 0}) ; "draft 4")]
+    #[test_case(crate::draft6::meta::validate, crate::draft6::meta::is_valid, &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}) ; "draft 6")]
+    #[test_case(crate::draft7::meta::validate, crate::draft7::meta::is_valid, &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}) ; "draft 7")]
+    #[test_case(crate::draft201909::meta::validate, crate::draft201909::meta::is_valid, &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}) ; "draft 2019-09")]
+    #[test_case(crate::draft202012::meta::validate, crate::draft202012::meta::is_valid, &json!({"$schema": DRAFT7, "items": [{}]}) ; "draft 2020-12")]
+    fn draft_meta_checks_subschema_against_own_meta_schema(
+        validate: fn(&Value) -> Result<(), ValidationError<'_>>,
+        is_valid: fn(&Value) -> bool,
+        subschema: &Value,
+    ) {
+        let schema = json!({"properties": {"a": subschema}});
+        assert_eq!(validate(&schema).map_err(|error| error.to_string()), Ok(()));
+        assert!(is_valid(&schema));
+    }
+
+    // A meta-schema of the root's own decides over the enclosing schema, which it may see with or
+    // without the subschemas of another draft.
+    #[test_case(&json!({}), &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}), &[] ; "valid subschema")]
+    #[test_case(&json!({}), &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": 5}), &[("5 is not of type \"boolean\"", "/$defs/a/exclusiveMinimum")] ; "invalid subschema")]
+    #[test_case(&json!({"$ref": DRAFT202012}), &json!({"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true}), &[] ; "accepted without the subschema")]
+    #[test_case(&json!({"properties": {"$defs": {"additionalProperties": {"required": ["$schema"]}}}}), &json!({"$schema": DRAFT4}), &[] ; "accepted as written")]
+    #[test_case(&json!({"required": ["title"]}), &json!({"$schema": DRAFT4}), &[("\"title\" is a required property", "")] ; "rejected both ways")]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "resolve-file"))]
+    fn meta_checks_subschema_in_custom_meta_schema(
+        meta_schema: &Value,
+        subschema: &Value,
+        expected: &[(&str, &str)],
+    ) {
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(message, path)| ((*message).to_owned(), (*path).to_owned()))
+            .collect();
+        let mut meta_schema = meta_schema.clone();
+        meta_schema["$schema"] = json!(DRAFT202012);
+        let file = tempfile::NamedTempFile::new().expect("Failed to create temp file");
+        std::fs::write(file.path(), meta_schema.to_string()).expect("Failed to write a file");
+        let uri = crate::retriever::path_to_uri(file.path());
+        let schema = json!({"$schema": uri, "$defs": {"a": subschema}});
+        assert_eq!(meta_schema_errors(&schema), expected);
+        let registry = Registry::new()
+            .add(&uri, &meta_schema)
+            .expect("Valid resource")
+            .prepare()
+            .expect("Registry builds");
+        let options = crate::meta::options().with_registry(&registry);
+        assert_eq!(options.is_valid(&schema), expected.is_empty());
+        assert_eq!(options.validate(&schema).is_ok(), expected.is_empty());
+    }
+
+    // The units of a subschema of another draft follow those of the enclosing schema.
+    #[test]
+    fn meta_evaluate_reports_subschema_at_own_location() {
+        let schema =
+            json!({"$defs": {"a": {"$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": 5}}});
+        let validator = crate::meta::validator_for(&schema).expect("Meta-schema is resolvable");
+        let evaluation = validator.evaluate(&schema);
+        let errors: Vec<_> = evaluation
+            .iter_errors()
+            .map(|entry| {
+                (
+                    entry.error.to_string(),
+                    entry.instance_location.to_string(),
+                    entry.schema_location.to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [(
+                "5 is not of type \"boolean\"".to_owned(),
+                "/$defs/a/exclusiveMinimum".to_owned(),
+                "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type"
+                    .to_owned()
+            )]
+        );
+        let units: Vec<_> = evaluation
+            .root()
+            .children()
+            .filter(|unit| unit.schema_location().starts_with(DRAFT4))
+            .map(|unit| (unit.instance_location().to_string(), unit.valid()))
+            .collect();
+        assert_eq!(units, [("/$defs/a".to_owned(), false)]);
+    }
+
+    // `required` holds valid items only, which `evaluate` stores together
+    #[test]
+    fn meta_evaluate_reports_every_item_in_subschema_of_another_draft() {
+        let subschema = json!({"$schema": DRAFT4, "required": ["b", "c", "d"]});
+        let schema = json!({"$defs": {"a": subschema}});
+        let units = |schema: &Value| {
+            let validator = crate::meta::validator_for(schema).expect("Meta-schema is resolvable");
+            let list = serde_json::to_value(validator.evaluate(schema).list())
+                .expect("Output is serializable");
+            list["details"].as_array().expect("Units").clone()
+        };
+        let expected: Vec<_> = units(&subschema)
+            .into_iter()
+            .map(|mut unit| {
+                let location = unit["instanceLocation"].as_str().expect("Location");
+                unit["instanceLocation"] = json!(format!("/$defs/a{location}"));
+                unit
+            })
+            .collect();
+        let actual: Vec<_> = units(&schema)
+            .into_iter()
+            .filter(|unit| {
+                unit["schemaLocation"]
+                    .as_str()
+                    .is_some_and(|location| location.starts_with(DRAFT4))
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
     // The error points at the offending keyword inside the subschema.
     #[test_case(DRAFT7, &json!({"$id": "https://example.com/a", "$schema": DRAFT202012, "minContains": -1}), "/properties/a/minContains" ; "2020-12 under draft 7")]
     #[test_case(DRAFT202012, &json!({"$id": "https://example.com/a", "$schema": DRAFT4, "minimum": 1, "exclusiveMinimum": 5}), "/properties/a/exclusiveMinimum" ; "draft 4 under 2020-12")]
@@ -6379,6 +7696,20 @@ mod tests {
             .expect_err("Should reject the schema")
     }
 
+    fn build_error_with_retrieved_meta_schema(schema: &Value) -> ValidationError<'static> {
+        crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(schema)
+            .expect_err("Should reject the schema")
+    }
+
+    fn build_map_error_with_retrieved_meta_schema(schema: &Value) -> ValidationError<'static> {
+        crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build_map(schema)
+            .expect_err("Should reject the schema")
+    }
+
     fn build_map_error(schema: &Value) -> ValidationError<'static> {
         crate::options()
             .build_map(schema)
@@ -6406,7 +7737,13 @@ mod tests {
     #[test_case(build_error_asserting_formats, &json!({"properties": {"a": {"$defs": {"b": {"required": "x"}}}}}), "\"x\" is not of type \"array\"", "/properties/a/$defs/b/required", "/$defs/stringArray/type", "/allOf/1/$ref/properties/properties/additionalProperties/$dynamicRef/allOf/0/$ref/properties/$defs/additionalProperties/$dynamicRef/allOf/3/$ref/properties/required/$ref/type", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/stringArray/type", "type" ; "2020-12 subschema with formats asserted")]
     #[test_case(build_error, &json!({"type": "invalid_type", "minimum": "not_a_number", "required": true}), "\"not_a_number\" is not of type \"number\"", "/minimum", "/properties/minimum/type", "/allOf/3/$ref/properties/minimum/type", "https://json-schema.org/draft/2020-12/meta/validation#/properties/minimum/type", "type" ; "several violations")]
     #[test_case(build_error_with_custom_meta_schema, &json!({"$schema": "https://example.com/meta", "minLength": -1}), "-1 is less than the minimum of 0", "/minLength", "/definitions/nonNegativeInteger/minimum", "/properties/minLength/$ref/allOf/0/$ref/minimum", "http://json-schema.org/draft-07/schema#/definitions/nonNegativeInteger/minimum", "minimum" ; "registered custom meta-schema")]
-    #[test_case(build_error, &json!({"$schema": "https://example.com/unknown", "minLength": -1}), "-1 is less than the minimum of 0", "/minLength", "/$defs/nonNegativeInteger/minimum", "/allOf/3/$ref/properties/minLength/$ref/$ref/minimum", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/nonNegativeInteger/minimum", "minimum" ; "unregistered meta-schema")]
+    #[test_case(build_error_with_retrieved_meta_schema, &json!({"$schema": "https://example.com/draft4", "minimum": 0, "exclusiveMinimum": 1}), "1 is not of type \"boolean\"", "/exclusiveMinimum", "/properties/exclusiveMinimum/type", "/properties/exclusiveMinimum/type", "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type", "type" ; "retrieved custom meta-schema")]
+    #[test_case(build_map_error_with_retrieved_meta_schema, &json!({"$schema": "https://example.com/draft4", "minimum": 0, "exclusiveMinimum": 1}), "1 is not of type \"boolean\"", "/exclusiveMinimum", "/properties/exclusiveMinimum/type", "/properties/exclusiveMinimum/type", "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type", "type" ; "validator map with a retrieved custom meta-schema")]
+    #[test_case(build_error_with_retrieved_meta_schema, &json!({"properties": {"a": {"$schema": "https://example.com/draft4", "minimum": 0, "exclusiveMinimum": 1}}}), "1 is not of type \"boolean\"", "/properties/a/exclusiveMinimum", "/properties/exclusiveMinimum/type", "/properties/exclusiveMinimum/type", "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type", "type" ; "subschema with a retrieved custom meta-schema")]
+    #[test_case(build_map_error_with_retrieved_meta_schema, &json!({"properties": {"a": {"$schema": "https://example.com/draft4", "minimum": 0, "exclusiveMinimum": 1}}}), "1 is not of type \"boolean\"", "/properties/a/exclusiveMinimum", "/properties/exclusiveMinimum/type", "/properties/exclusiveMinimum/type", "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type", "type" ; "validator map of a subschema with a retrieved custom meta-schema")]
+    #[test_case(build_error_with_retrieved_meta_schema, &json!({"properties": {"a": {"$schema": DRAFT7, "properties": {"b": {"$schema": "https://example.com/draft4", "minimum": 0, "exclusiveMinimum": 1}}}}}), "1 is not of type \"boolean\"", "/properties/a/properties/b/exclusiveMinimum", "/properties/exclusiveMinimum/type", "/properties/exclusiveMinimum/type", "http://json-schema.org/draft-04/schema#/properties/exclusiveMinimum/type", "type" ; "retrieved custom meta-schema below a subschema in another draft")]
+    #[test_case(build_error, &json!({"properties": {"a": {"$schema": "https://example.com/unknown", "minLength": -1}}}), "-1 is less than the minimum of 0", "/properties/a/minLength", "/$defs/nonNegativeInteger/minimum", "/allOf/1/$ref/properties/properties/additionalProperties/$dynamicRef/allOf/3/$ref/properties/minLength/$ref/$ref/minimum", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/nonNegativeInteger/minimum", "minimum" ; "subschema with an unregistered meta-schema")]
+    #[test_case(build_error, &json!({"$schema": "https://example.com/unknown", "minLength": -1}), "Unknown meta-schema: 'https://example.com/unknown'. Custom meta-schemas must be registered in the registry before use", "", "", "", "", "$ref" ; "unregistered meta-schema")]
     #[test_case(build_error, &json!({"$schema": DRAFT7, "properties": {"a": {"$id": "https://example.com/a", "$schema": DRAFT202012, "minContains": -1}}}), "-1 is less than the minimum of 0", "/properties/a/minContains", "/$defs/nonNegativeInteger/minimum", "/allOf/3/$ref/properties/minContains/$ref/minimum", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/nonNegativeInteger/minimum", "minimum" ; "embedded resource")]
     #[test_case(build_error, &json!({"$schema": DRAFT202012, "minLength": -1, "properties": {"a": {"$id": "https://example.com/a", "$schema": DRAFT4, "items": [{}]}}}), "-1 is less than the minimum of 0", "/minLength", "/$defs/nonNegativeInteger/minimum", "/allOf/3/$ref/properties/minLength/$ref/$ref/minimum", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/nonNegativeInteger/minimum", "minimum" ; "resource enclosing an embedded one")]
     #[test_case(build_map_error, &json!({"properties": {"a": {"$defs": {"b": {"required": "x"}}}}}), "\"x\" is not of type \"array\"", "/properties/a/$defs/b/required", "/$defs/stringArray/type", "/allOf/1/$ref/properties/properties/additionalProperties/$dynamicRef/allOf/0/$ref/properties/$defs/additionalProperties/$dynamicRef/allOf/3/$ref/properties/required/$ref/type", "https://json-schema.org/draft/2020-12/meta/validation#/$defs/stringArray/type", "type" ; "validator map")]
@@ -6574,6 +7911,12 @@ mod tests {
     #[test_case(&json!({"$schema": "http://json-schema.org/draft-04/schema#", "minimum": 5, "exclusiveMinimum": true}), true ; "draft4 boolean exclusive minimum")]
     #[test_case(&json!({"$schema": "http://json-schema.org/draft-04/schema#", "exclusiveMinimum": 5}), false ; "draft4 numeric exclusive minimum")]
     #[test_case(&json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "exclusiveMinimum": 5}), true ; "draft2020-12 numeric exclusive minimum")]
+    #[test_case(&json!({"$schema": "http://json-schema.org/draft-06/schema#", "if": 1}), true ; "draft6 without if")]
+    #[test_case(&json!({"$schema": "http://json-schema.org/draft-06/schema#", "contains": 1}), false ; "draft6 numeric contains")]
+    #[test_case(&json!({"$schema": "http://json-schema.org/draft-07/schema#", "dependentRequired": 1}), true ; "draft7 without dependentRequired")]
+    #[test_case(&json!({"$schema": "http://json-schema.org/draft-07/schema#", "if": 1}), false ; "draft7 numeric if")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "prefixItems": 1}), true ; "draft2019-09 without prefixItems")]
+    #[test_case(&json!({"$schema": "https://json-schema.org/draft/2019-09/schema", "dependentRequired": 1}), false ; "draft2019-09 numeric dependentRequired")]
     fn test_meta_validate_for(schema: &serde_json::Value, expected: bool) {
         let result = crate::meta::validate_for::<SerdeJson>(schema);
         assert_eq!(result.is_ok(), expected);
@@ -6599,6 +7942,95 @@ mod tests {
             error.kind(),
             crate::error::ValidationErrorKind::Referencing(_)
         ));
+    }
+
+    // `prefixItems` applies only under the draft the custom meta-schema is written in
+    #[test_case("https://json-schema.org/draft/2020-12/schema", false ; "draft2020-12")]
+    #[test_case("https://json-schema.org/draft/2019-09/schema", true ; "draft2019-09")]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "resolve-file"))]
+    fn test_meta_validate_for_custom_meta_schema(draft: &str, expected: bool) {
+        let file = tempfile::NamedTempFile::new().expect("Failed to create temp file");
+        let meta_schema = json!({
+            "$schema": draft,
+            "properties": {"enum": {"prefixItems": [{"type": "string"}]}}
+        });
+        std::fs::write(file.path(), meta_schema.to_string()).expect("Failed to write a file");
+        let schema = json!({
+            "$schema": crate::retriever::path_to_uri(file.path()),
+            "enum": [1]
+        });
+        let error = crate::meta::validate_for::<SerdeJson>(&schema)
+            .err()
+            .map(|error| (error.to_string(), error.instance_path().to_string()));
+        assert_eq!(
+            error,
+            (!expected).then(|| {
+                (
+                    r#"1 is not of type "string""#.to_owned(),
+                    "/enum/0".to_owned(),
+                )
+            })
+        );
+        assert_eq!(
+            crate::meta::is_valid_for::<SerdeJson>(&schema).expect("Meta-schema is resolvable"),
+            expected
+        );
+    }
+
+    #[test_case("" ; "without fragment")]
+    #[test_case("#" ; "with empty fragment")]
+    #[test_case("#name" ; "with fragment")]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "resolve-file"))]
+    fn test_custom_meta_schema_with_relative_reference(fragment: &str) {
+        let directory = tempfile::tempdir().expect("Failed to create temp dir");
+        let custom = directory.path().join("custom.json");
+        let meta_schema = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "$ref": "owned.json"});
+        std::fs::write(&custom, meta_schema.to_string()).expect("Failed to write a file");
+        std::fs::write(
+            directory.path().join("owned.json"),
+            json!({"required": ["owner"]}).to_string(),
+        )
+        .expect("Failed to write a file");
+        let uri = format!("{}{fragment}", crate::retriever::path_to_uri(&custom));
+
+        let accepted = json!({"$schema": uri, "owner": "me"});
+        assert!(crate::meta::is_valid(&accepted));
+        assert!(crate::meta::is_valid_for::<SerdeJson>(&accepted).expect("Resolvable references"));
+
+        let rejected = json!({"$schema": uri});
+        let error = crate::meta::validate(&rejected).expect_err("`owner` is required");
+        assert_eq!(error.to_string(), r#""owner" is a required property"#);
+        let error =
+            crate::meta::validate_for::<SerdeJson>(&rejected).expect_err("`owner` is required");
+        assert_eq!(error.to_string(), r#""owner" is a required property"#);
+    }
+
+    #[test]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "resolve-file"))]
+    fn test_meta_schema_chain_names_the_unretrievable_link() {
+        let directory = tempfile::tempdir().expect("Failed to create temp dir");
+        let missing = crate::retriever::path_to_uri(&directory.path().join("missing.json"));
+        let custom = directory.path().join("custom.json");
+        std::fs::write(&custom, json!({"$schema": missing}).to_string())
+            .expect("Failed to write a file");
+        let schema = json!({"$schema": crate::retriever::path_to_uri(&custom)});
+        let error = crate::meta::validate(&schema).expect_err("The chain does not resolve");
+        let crate::error::ValidationErrorKind::Referencing(referencing::Error::Unretrievable {
+            uri,
+            ..
+        }) = error.kind()
+        else {
+            panic!("Unexpected error: {error}");
+        };
+        assert_eq!(uri, &missing);
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "Failed to resolve meta-schema: Resource 'json-schema:///custom' is not present in a registry"
+    )]
+    fn test_meta_is_valid_panics_on_unresolvable_meta_schema() {
+        let _ = crate::meta::is_valid(&json!({"$schema": "json-schema:///custom"}));
     }
 
     #[test]
@@ -7469,6 +8901,270 @@ mod tests {
         assert!(!validator.is_valid(invalid));
     }
 
+    // A schema reachable under its retrieval URI `/root.json` and its `$id` URI `/own/`, with a
+    // nested resource of the same relative `$id` at `/own/own/`.
+    fn registry_with_directory_ids(draft: &str) -> Registry<'static> {
+        let id = if draft == DRAFT4 { "id" } else { "$id" };
+        Registry::new()
+            .extend([
+                (
+                    "https://example.com/root.json",
+                    json!({
+                        "$schema": draft,
+                        id: "own/",
+                        "allOf": [{"$ref": "item.json"}],
+                        "definitions": {
+                            "item": {"$ref": "item.json"},
+                            "nested": {
+                                id: "own/",
+                                "allOf": [{"$ref": "item.json"}],
+                                "definitions": {"item": {"$ref": "item.json"}}
+                            }
+                        }
+                    }),
+                ),
+                (
+                    "https://example.com/own/item.json",
+                    json!({"type": "string"}),
+                ),
+                (
+                    "https://example.com/own/own/item.json",
+                    json!({"type": "integer"}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry")
+    }
+
+    #[test_case(DRAFT4, "own/", "", &json!("a"), &json!(1); "draft 4 id uri")]
+    #[test_case(DRAFT7, "own/", "", &json!("a"), &json!(1); "draft 7 id uri")]
+    #[test_case(DRAFT201909, "own/", "", &json!("a"), &json!(1); "2019-09 id uri")]
+    #[test_case(DRAFT202012, "own/", "", &json!("a"), &json!(1); "id uri")]
+    #[test_case(DRAFT202012, "own/", "/definitions/item", &json!("a"), &json!(1); "subschema at id uri")]
+    #[test_case(DRAFT202012, "own/", "/definitions/nested", &json!(1), &json!("a"); "nested resource at id uri")]
+    #[test_case(DRAFT202012, "own/own/", "", &json!(1), &json!("a"); "nested id uri")]
+    #[test_case(DRAFT202012, "own/own/", "/definitions/item", &json!(1), &json!("a"); "subschema at nested id uri")]
+    #[test_case(DRAFT202012, "root.json", "", &json!("a"), &json!(1); "retrieval uri")]
+    #[test_case(DRAFT202012, "root.json", "/definitions/item", &json!("a"), &json!(1); "subschema at retrieval uri")]
+    #[test_case(DRAFT202012, "root.json", "/definitions/nested", &json!(1), &json!("a"); "nested resource at retrieval uri")]
+    fn build_at_resource_with_relative_id(
+        draft: &str,
+        uri: &str,
+        pointer: &str,
+        valid: &Value,
+        invalid: &Value,
+    ) {
+        let registry = registry_with_directory_ids(draft);
+        let validator = crate::options()
+            .with_registry(&registry)
+            .with_base_uri("https://example.com/")
+            .build_at(uri, pointer)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(valid));
+        assert!(!validator.is_valid(invalid));
+    }
+
+    // `/own/` is where the resource was retrieved from, so its `$id` names `/own/own/`.
+    #[test_case("https://example.com/own/"; "retrieval uri")]
+    #[test_case("https://example.com/own/own/"; "id uri")]
+    fn build_at_resource_retrieved_from_a_directory(uri: &str) {
+        let registry = Registry::new()
+            .extend([
+                (
+                    "https://example.com/own/",
+                    json!({"$id": "own/", "$ref": "item.json"}),
+                ),
+                (
+                    "https://example.com/own/item.json",
+                    json!({"type": "string"}),
+                ),
+                (
+                    "https://example.com/own/own/item.json",
+                    json!({"type": "integer"}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let validator = crate::options()
+            .with_registry(&registry)
+            .build_at(uri, "")
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!(1)));
+        assert!(!validator.is_valid(&json!("a")));
+    }
+
+    #[test_case(DRAFT4, "json-schema:///meta.json", "title", "description"; "draft 4 retrieval uri")]
+    #[test_case(DRAFT4, "json-schema:///own/", "title", "description"; "draft 4 id uri")]
+    #[test_case(DRAFT7, "json-schema:///meta.json", "title", "description"; "draft 7 retrieval uri")]
+    #[test_case(DRAFT7, "json-schema:///own/#", "title", "description"; "draft 7 id uri with an empty fragment")]
+    #[test_case(DRAFT202012, "json-schema:///meta.json", "title", "description"; "2020-12 retrieval uri")]
+    #[test_case(DRAFT202012, "json-schema:///own/", "title", "description"; "2020-12 id uri")]
+    #[test_case(DRAFT202012, "json-schema:///own/own/", "description", "$comment"; "2020-12 nested id uri")]
+    #[test_case(DRAFT202012, "json-schema:///directory/", "$comment", "title"; "2020-12 retrieval uri of a directory")]
+    fn meta_schema_with_relative_id(draft: &str, uri: &str, required: &str, other: &str) {
+        let id = if draft == DRAFT4 { "id" } else { "$id" };
+        let registry = Registry::new()
+            .extend([
+                (
+                    "json-schema:///meta.json",
+                    json!({
+                        "$schema": draft,
+                        id: "own/",
+                        "allOf": [{"$ref": "item.json"}],
+                        "definitions": {"nested": {
+                            "$schema": draft,
+                            id: "own/",
+                            "allOf": [{"$ref": "item.json"}]
+                        }}
+                    }),
+                ),
+                (
+                    "json-schema:///directory/",
+                    json!({"$schema": draft, id: "directory/", "allOf": [{"$ref": "item.json"}]}),
+                ),
+                (
+                    "json-schema:///own/item.json",
+                    json!({"required": ["title"]}),
+                ),
+                (
+                    "json-schema:///own/own/item.json",
+                    json!({"required": ["description"]}),
+                ),
+                (
+                    "json-schema:///own/own/own/item.json",
+                    json!({"required": ["$comment"]}),
+                ),
+                (
+                    "json-schema:///directory/item.json",
+                    json!({"required": ["title"]}),
+                ),
+                (
+                    "json-schema:///directory/directory/item.json",
+                    json!({"required": ["$comment"]}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let options = || crate::meta::options().with_registry(&registry);
+        let valid = json!({"$schema": uri, required: "text"});
+        let invalid = json!({"$schema": uri, other: "text"});
+
+        assert!(options().is_valid(&valid));
+        assert!(options().validate(&valid).is_ok());
+        assert!(!options().is_valid(&invalid));
+        assert!(options().validate(&invalid).is_err());
+    }
+
+    #[test_case("https://example.com/first.json", "https://example.com/own/"; "first")]
+    #[test_case("https://example.com/second.json", "https://example.com/own/"; "second")]
+    #[test_case("https://example.com/first.json", "own/"; "first with a relative id")]
+    #[test_case("https://example.com/second.json", "own/"; "second with a relative id")]
+    fn build_at_resources_with_one_id(uri: &str, id: &str) {
+        let resource = json!({"$id": id, "$ref": "item.json"});
+        let registry = Registry::new()
+            .extend([
+                ("https://example.com/first.json", resource.clone()),
+                ("https://example.com/second.json", resource),
+                (
+                    "https://example.com/own/item.json",
+                    json!({"type": "string"}),
+                ),
+                ("https://example.com/item.json", json!({"type": "integer"})),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let validator = crate::options()
+            .with_registry(&registry)
+            .build_at(uri, "")
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!("a")));
+        assert!(!validator.is_valid(&json!(1)));
+    }
+
+    #[test_case("json-schema:///first.json", "json-schema:///own/"; "first")]
+    #[test_case("json-schema:///second.json", "json-schema:///own/"; "second")]
+    #[test_case("json-schema:///first.json", "own/"; "first with a relative id")]
+    #[test_case("json-schema:///second.json", "own/"; "second with a relative id")]
+    fn meta_schemas_with_one_id(uri: &str, id: &str) {
+        let meta_schema = json!({"$schema": DRAFT202012, "$id": id, "$ref": "item.json"});
+        let registry = Registry::new()
+            .extend([
+                ("json-schema:///first.json", meta_schema.clone()),
+                ("json-schema:///second.json", meta_schema),
+                (
+                    "json-schema:///own/item.json",
+                    json!({"required": ["title"]}),
+                ),
+                (
+                    "json-schema:///item.json",
+                    json!({"required": ["description"]}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let options = || crate::meta::options().with_registry(&registry);
+
+        assert!(options().is_valid(&json!({"$schema": uri, "title": "text"})));
+        assert!(!options().is_valid(&json!({"$schema": uri, "description": "text"})));
+    }
+
+    #[test_case(DRAFT202012, "https://example.com/meta", &json!({}); "directly")]
+    #[test_case(DRAFT202012, "https://example.com/extended", &json!({}); "through another meta-schema")]
+    #[test_case(DRAFT202012, "https://example.com/meta", &json!({"$schema": DRAFT7}); "inside a subschema of another draft")]
+    #[test_case("https://example.com/latest", "https://example.com/meta", &json!({}); "under a custom meta-schema")]
+    fn meta_schema_check_of_a_subschema_with_a_custom_meta_schema(
+        root: &str,
+        meta_schema: &str,
+        enclosing: &Value,
+    ) {
+        let registry = Registry::new()
+            .extend([
+                (
+                    "https://example.com/meta",
+                    json!({"$schema": DRAFT4, "id": "https://example.com/meta"}),
+                ),
+                (
+                    "https://example.com/extended",
+                    json!({"$schema": "https://example.com/meta"}),
+                ),
+                (
+                    "https://example.com/latest",
+                    json!({"$schema": DRAFT202012, "$ref": DRAFT202012}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let options = crate::meta::options().with_registry(&registry);
+        let schema = |minimum: Value| {
+            let mut enclosing = enclosing.clone();
+            enclosing["properties"] = json!({"a": minimum});
+            json!({"$schema": root, "properties": {"nested": enclosing}})
+        };
+        let valid = schema(json!({"$schema": meta_schema, "minimum": 1, "exclusiveMinimum": true}));
+        let invalid = schema(json!({"$schema": meta_schema, "exclusiveMinimum": 1}));
+
+        assert!(options.is_valid(&valid));
+        assert!(options.validate(&valid).is_ok());
+        assert!(!options.is_valid(&invalid));
+        let error = options.validate(&invalid).expect_err("Should be invalid");
+        assert_eq!(
+            error.instance_path().as_str(),
+            "/properties/nested/properties/a/exclusiveMinimum"
+        );
+        let build = |schema| crate::options().with_registry(&registry).build(schema);
+        assert!(build(&valid).is_ok());
+        assert!(build(&invalid).is_err());
+    }
+
     #[test_case(OPENAPI_URI, "/components/schemas/Missing", "Pointer '/components/schemas/Missing' does not exist" ; "missing pointer")]
     #[test_case(OPENAPI_URI, "#/components/schemas/User", "Pointer '#/components/schemas/User' does not exist" ; "pointer written as a fragment")]
     #[test_case(OPENAPI_URI, "/info", "Pointer '/info' is not in a Schema Object" ; "info object")]
@@ -7520,12 +9216,19 @@ mod tests {
                 "https://example.com/draft4.json" => Ok(json!({
                     "x-schemas": {"Positive": {"minimum": 0, "exclusiveMinimum": true}}
                 })),
+                "https://example.com/mixed.json" => Ok(json!({
+                    "$schema": DRAFT7,
+                    "x-schemas": {"Positive": {
+                        "$schema": DRAFT4, "minimum": 0, "exclusiveMinimum": true
+                    }}
+                })),
                 _ => Err(format!("No resource at {uri}").into()),
             }
         }
     }
 
     #[test_case("https://example.com/api.json", "/x-schemas/User", &json!({"id": 1, "name": "Alice"}), &json!({"id": "1"}) ; "location no keyword leads to")]
+    #[test_case("https://example.com/mixed.json", "/x-schemas/Positive", &json!(1), &json!(0) ; "schema in another draft at a location no keyword leads to")]
     #[test_case("https://example.com/api.json", "/x-schemas/User", &json!({"id": 1}), &json!({"id": 1, "name": 1}) ; "absolute reference to another resource")]
     #[test_case("https://example.com/api.json", "/paths/~1users~1{id}/schema", &json!({"id": 1}), &json!({}) ; "templated path with a local reference")]
     #[test_case("https://example.com/common.json", "/$defs/Id", &json!(1), &json!("1") ; "keyword location")]
@@ -7551,6 +9254,126 @@ mod tests {
         assert!(validator.is_valid(&json!(1)));
     }
 
+    fn registry_of_items() -> Registry<'static> {
+        Registry::new()
+            .extend([
+                ("json-schema:///item.json", json!({"type": "null"})),
+                ("json-schema:///own/item.json", json!({"type": "string"})),
+                (
+                    "json-schema:///own/own/item.json",
+                    json!({"type": "integer"}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry")
+    }
+
+    // Without a base URI, the root `$id` is resolved against the default one.
+    #[test_case(&json!({"$schema": DRAFT4, "id": "own/", "allOf": [{"$ref": "item.json"}]}), &json!("a"); "draft 4 directory")]
+    #[test_case(&json!({"$schema": DRAFT4, "id": "own/root.json#", "allOf": [{"$ref": "item.json"}]}), &json!("a"); "draft 4 file with an empty fragment")]
+    #[test_case(&json!({"$schema": DRAFT6, "$id": "own/", "allOf": [{"$ref": "item.json"}]}), &json!("a"); "draft 6 directory")]
+    #[test_case(&json!({"$schema": DRAFT7, "$id": "own/root.json", "allOf": [{"$ref": "item.json"}]}), &json!("a"); "draft 7 file")]
+    #[test_case(&json!({"$schema": DRAFT7, "$id": "#own", "allOf": [{"$ref": "item.json"}]}), &json!(null); "draft 7 fragment")]
+    #[test_case(&json!({"$schema": DRAFT7, "$id": "own/", "$ref": "item.json"}), &json!(null); "draft 7 beside a reference")]
+    #[test_case(&json!({"$schema": DRAFT201909, "$id": "own/", "$ref": "item.json"}), &json!("a"); "2019-09 beside a reference")]
+    #[test_case(&json!({"$id": "own/", "$ref": "item.json"}), &json!("a"); "2020-12 directory")]
+    #[test_case(&json!({"$id": "own/root.json", "$ref": "item.json"}), &json!("a"); "2020-12 file")]
+    #[test_case(&json!({"$id": "root.json", "$ref": "item.json"}), &json!(null); "file at the default base")]
+    #[test_case(&json!({"$id": "/own/", "$ref": "item.json"}), &json!("a"); "absolute path")]
+    #[test_case(&json!({"$id": "own/", "allOf": [{"$id": "own/", "$ref": "item.json"}]}), &json!(1); "nested relative id")]
+    #[test_case(
+        &json!({"$id": "own/", "allOf": [{"$id": "nested/", "$ref": "#/$defs/a", "$defs": {"a": {"type": "string"}}}]}),
+        &json!("a");
+        "local reference in a nested resource"
+    )]
+    #[test_case(
+        &json!({"$id": "own/", "$ref": "/own/nested/", "$defs": {"a": {"$id": "nested/", "type": "string"}}}),
+        &json!("a");
+        "reference to a nested resource"
+    )]
+    fn relative_root_id_without_base_uri(schema: &Value, accepted: &Value) {
+        let registry = registry_of_items();
+        let options = || crate::options().with_registry(&registry);
+        let map = options().build_map(schema).expect("Should build the map");
+        let bundled = options().bundle(schema).expect("Should bundle");
+        let dereferenced = options().dereference(schema).expect("Should dereference");
+        let canonical = crate::canonical::options()
+            .with_registry(&registry)
+            .canonicalize(schema)
+            .expect("Should canonicalize")
+            .to_json_schema();
+        let instances = [json!(null), json!("a"), json!(1)];
+        let read = |validator: &crate::Validator| {
+            instances
+                .iter()
+                .filter(|instance| validator.is_valid(instance))
+                .collect::<Vec<_>>()
+        };
+        let build = |schema| options().build(schema).expect("Should build validator");
+        assert_eq!(read(&build(schema)), [accepted]);
+        assert_eq!(read(map.get("#").expect("The root compiles")), [accepted]);
+        assert_eq!(read(&build(&bundled)), [accepted]);
+        assert_eq!(read(&build(&dereferenced)), [accepted]);
+        assert_eq!(read(&build(&canonical)), [accepted]);
+    }
+
+    // The root wins over a registry resource at the URI its `$id` names.
+    #[test_case(&json!({"$id": "own/", "$ref": "#/$defs/a", "$defs": {"a": {"type": "string"}}}); "pointer")]
+    #[test_case(&json!({"$id": "own/", "$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "string"}}}); "anchor")]
+    #[test_case(&json!({"$id": "own/", "$ref": "/own/#/$defs/a", "$defs": {"a": {"type": "string"}}}); "absolute path")]
+    fn relative_root_id_over_a_registry_resource(schema: &Value) {
+        let registry = Registry::new()
+            .add(
+                "json-schema:///own/",
+                json!({"$defs": {"a": {"$anchor": "a", "type": "integer"}}}),
+            )
+            .expect("Should accept schema")
+            .prepare()
+            .expect("Should create registry");
+        let validator = crate::options()
+            .with_registry(&registry)
+            .build(schema)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!("a")));
+        assert!(!validator.is_valid(&json!(1)));
+    }
+
+    struct ItemRetriever;
+
+    impl Retrieve for ItemRetriever {
+        fn retrieve(
+            &self,
+            uri: &Uri<String>,
+        ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+            match uri.as_str() {
+                "json-schema:///own/item.json" => Ok(json!({"type": "string"})),
+                _ => Err(format!("No resource at {uri}").into()),
+            }
+        }
+    }
+
+    #[test]
+    fn relative_root_id_retrieves_from_its_directory() {
+        let schema = json!({"$id": "own/", "$ref": "item.json"});
+        let validator = crate::options()
+            .with_retriever(ItemRetriever)
+            .build(&schema)
+            .expect("Should build validator");
+        let canonical = crate::canonical::options()
+            .with_retriever(ItemRetriever)
+            .canonicalize(&schema)
+            .expect("Should canonicalize")
+            .to_json_schema();
+        let canonical = validator_for(&canonical).expect("Should build validator");
+
+        for validator in [validator, canonical] {
+            assert!(validator.is_valid(&json!("a")));
+            assert!(!validator.is_valid(&json!(1)));
+        }
+    }
+
     #[test]
     fn build_at_retrieved_resource_with_base_uri() {
         let validator = crate::options()
@@ -7561,6 +9384,438 @@ mod tests {
 
         assert!(validator.is_valid(&json!({"id": 1})));
         assert!(!validator.is_valid(&json!({"id": "1"})));
+    }
+
+    struct CustomMetaSchemaRetriever;
+
+    impl Retrieve for CustomMetaSchemaRetriever {
+        fn retrieve(
+            &self,
+            uri: &Uri<String>,
+        ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+            match uri.as_str() {
+                "https://example.com/draft7" => {
+                    Ok(json!({"$schema": "http://json-schema.org/draft-07/schema#"}))
+                }
+                "https://example.com/draft4" => {
+                    Ok(json!({"$schema": "http://json-schema.org/draft-04/schema#"}))
+                }
+                "https://example.com/draft6" => {
+                    Ok(json!({"$schema": "http://json-schema.org/draft-06/schema#"}))
+                }
+                "https://example.com/draft2019-09" => {
+                    Ok(json!({"$schema": "https://json-schema.org/draft/2019-09/schema"}))
+                }
+                "https://example.com/draft2020-12" => {
+                    Ok(json!({"$schema": "https://json-schema.org/draft/2020-12/schema"}))
+                }
+                "https://example.com/built-on-draft7" => {
+                    Ok(json!({"$schema": "https://example.com/draft7"}))
+                }
+                "https://example.com/tuple.json" => Ok(json!({"items": [{"type": "string"}]})),
+                "https://example.com/beside-ref.json" => Ok(json!({
+                    "$ref": "#/definitions/any",
+                    "minimum": 5,
+                    "definitions": {"any": {}}
+                })),
+                // `minimum` beside `$ref` does not count in Draft 7
+                "https://example.com/number.json" => Ok(json!({
+                    "$schema": "https://example.com/draft7",
+                    "definitions": {"any": {}},
+                    "$ref": "#/definitions/any",
+                    "minimum": 5
+                })),
+                // `id` is the identifier in Draft 4
+                "https://example.com/string.json" => Ok(json!({
+                    "$schema": "https://example.com/draft4",
+                    "id": "https://example.com/nested/",
+                    "allOf": [{"$ref": "item.json"}]
+                })),
+                "https://example.com/nested/item.json" => Ok(json!({"type": "string"})),
+                _ => Err(format!("No resource at {uri}").into()),
+            }
+        }
+    }
+
+    #[test_matrix(
+        ["https://spec.openapis.org/oas/3.1/dialect/base", "https://spec.openapis.org/oas/3.2/dialect/2025-09-17"],
+        [DRAFT202012, DRAFT7]
+    )]
+    fn openapi_dialect_reads_as_draft_2020_12_without_retrieval(dialect: &str, outer: &str) {
+        let pair = json!({"$schema": dialect, "prefixItems": [{"type": "string"}], "items": false});
+        let holder = json!({"$schema": outer, "allOf": [pair]});
+        let referencing = json!({"$schema": outer, "$ref": "https://example.com/pair"});
+        let registry = Registry::new()
+            .add("https://example.com/pair", &pair)
+            .expect("Should accept the schema")
+            .prepare()
+            .expect("Should create registry");
+        let options = || crate::options().with_registry(&registry).offline();
+
+        for schema in [&pair, &holder, &referencing] {
+            assert!(crate::meta::is_valid(schema));
+            let bundled = options().bundle(schema).expect("Should bundle");
+            let dereferenced = options().dereference(schema).expect("Should dereference");
+            for schema in [schema, &bundled, &dereferenced] {
+                let validator = options().build(schema).expect("Should build validator");
+                assert!(validator.is_valid(&json!(["a"])));
+                assert!(!validator.is_valid(&json!([1])));
+                assert!(!validator.is_valid(&json!(["a", "b"])));
+            }
+            let canonical = crate::canonical::options()
+                .with_registry(&registry)
+                .offline()
+                .canonicalize(schema)
+                .expect("Should canonicalize");
+            let expected =
+                crate::canonicalize(&json!({"prefixItems": [{"type": "string"}], "items": false}))
+                    .expect("Should canonicalize");
+            assert!(matches!(
+                canonical.covers(&expected),
+                Ok(crate::canonical::Containment::Yes)
+            ));
+            assert!(matches!(
+                expected.covers(&canonical),
+                Ok(crate::canonical::Containment::Yes)
+            ));
+        }
+    }
+
+    // The dialect builds on Draft 2020-12, so its meta-schema rejects what that draft's does.
+    #[test]
+    fn openapi_dialect_rejects_an_invalid_schema() {
+        let schema =
+            json!({"$schema": "https://spec.openapis.org/oas/3.1/dialect/base", "minLength": -1});
+        assert!(!crate::meta::is_valid(&schema));
+        let error = crate::options()
+            .offline()
+            .build(&schema)
+            .expect_err("Should reject");
+        assert_eq!(error.to_string(), "-1 is less than the minimum of 0");
+    }
+
+    #[test_case("https://example.com/number.json", &json!(1), true; "keyword beside ref in draft 7")]
+    #[test_case("https://example.com/string.json", &json!("a"), true; "draft 4 identifier")]
+    #[test_case("https://example.com/string.json", &json!(1), false; "draft 4 identifier rejects")]
+    fn referenced_document_reads_as_the_draft_of_its_custom_meta_schema(
+        uri: &str,
+        instance: &Value,
+        expected: bool,
+    ) {
+        let validator = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(&json!({"$ref": uri}))
+            .expect("Should build validator");
+
+        assert_eq!(validator.is_valid(instance), expected);
+    }
+
+    #[test_case("draft4", &json!({"minimum": 1, "exclusiveMinimum": true}), &json!(1), false; "draft 4 exclusive minimum")]
+    #[test_case("draft4", &json!({"id": "https://example.com/nested/", "allOf": [{"$ref": "item.json"}]}), &json!(1), false; "draft 4 identifier")]
+    #[test_case("draft4", &json!({"$id": "https://example.com/other/", "allOf": [{"$ref": "tuple.json"}]}), &json!([1]), false; "draft 4 identifier of a later draft")]
+    #[test_case("draft6", &json!({"contains": {"type": "string"}}), &json!([1]), false; "draft 6 contains")]
+    #[test_case("draft7", &json!({"$ref": "#/definitions/any", "minimum": 5, "definitions": {"any": {}}}), &json!(1), true; "draft 7 keyword beside ref")]
+    #[test_case("draft7", &json!({"allOf": [{"$ref": "beside-ref.json"}]}), &json!(1), true; "draft 7 document without a meta-schema")]
+    #[test_case("built-on-draft7", &json!({"items": [{"type": "string"}]}), &json!([1]), false; "draft 7 through another meta-schema")]
+    #[test_case("draft2019-09", &json!({"items": [{"type": "string"}]}), &json!([1]), false; "draft 2019-09 items")]
+    #[test_case("draft2020-12", &json!({"contains": {"type": "string"}, "minContains": 2}), &json!(["a", 1]), false; "draft 2020-12 contains")]
+    #[test_case("nested/item.json", &json!({"contains": {"type": "string"}, "minContains": 2}), &json!(["a", 1]), false; "meta-schema without a meta-schema")]
+    fn root_reads_as_the_draft_of_its_custom_meta_schema(
+        meta_schema: &str,
+        keywords: &Value,
+        instance: &Value,
+        expected: bool,
+    ) {
+        let uri = format!("https://example.com/{meta_schema}");
+        let mut schema = keywords.clone();
+        schema["$schema"] = json!(uri);
+        let options = || {
+            crate::options()
+                .with_retriever(CustomMetaSchemaRetriever)
+                .with_base_uri("https://example.com/")
+        };
+        let registry = Registry::new()
+            .retriever(CustomMetaSchemaRetriever)
+            .add(
+                &uri,
+                CustomMetaSchemaRetriever
+                    .retrieve(&from_str(&uri).expect("Valid URI"))
+                    .expect("Known"),
+            )
+            .expect("Should accept the meta-schema")
+            .prepare()
+            .expect("Should create registry");
+        let unrelated = Registry::new().prepare().expect("Should create registry");
+        let dereferenced = options().dereference(&schema).expect("Should dereference");
+        let map = options()
+            .build_map(&schema)
+            .expect("Should build validators");
+
+        for validator in [
+            &options().build(&schema).expect("Should build validator"),
+            &options()
+                .with_registry(&registry)
+                .build(&schema)
+                .expect("Should build validator"),
+            &options()
+                .with_registry(&unrelated)
+                .build(&schema)
+                .expect("Should build validator"),
+            &options()
+                .build(&dereferenced)
+                .expect("Should build validator"),
+            &map["#"],
+        ] {
+            assert_eq!(validator.is_valid(instance), expected);
+        }
+    }
+
+    #[test_case("draft4", "id"; "draft 4")]
+    #[test_case("draft4", "$id"; "draft 4 with the identifier of a later draft")]
+    #[test_case("draft7", "$id"; "draft 7")]
+    fn root_with_a_custom_meta_schema_has_a_fragment_identifier(
+        meta_schema: &str,
+        identifier: &str,
+    ) {
+        let schema = json!({
+            "$schema": format!("https://example.com/{meta_schema}"),
+            identifier: "#root",
+            "type": "string"
+        });
+        let validator = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(&schema)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!("a")));
+        assert!(!validator.is_valid(&json!(1)));
+    }
+
+    #[test]
+    fn bundle_embeds_into_the_definitions_of_the_draft_of_a_custom_meta_schema() {
+        let schema = json!({
+            "$schema": "https://example.com/draft7",
+            "allOf": [{"$ref": "https://example.com/tuple.json"}]
+        });
+        let bundled = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .bundle(&schema)
+            .expect("Should bundle");
+
+        assert_eq!(
+            bundled,
+            json!({
+                "$schema": "https://example.com/draft7",
+                "allOf": [{"$ref": "https://example.com/tuple.json"}],
+                "definitions": {
+                    "https://example.com/draft7": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "$id": "https://example.com/draft7"
+                    },
+                    "https://example.com/tuple.json": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "$id": "https://example.com/tuple.json",
+                        "items": [{"type": "string"}]
+                    }
+                }
+            })
+        );
+    }
+
+    #[test_case("http://json-schema.org/draft-04/schema#", "id", "definitions"; "draft 4")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "definitions"; "draft 7")]
+    #[test_case("http://json-schema.org/draft-07/schema#", "$id", "$defs"; "draft 7 under defs")]
+    #[test_case("https://json-schema.org/draft/2019-09/schema", "$id", "$defs"; "draft 2019-09")]
+    fn root_defines_its_custom_meta_schema(draft: &str, identifier: &str, keyword: &str) {
+        let uri = "https://example.com/own";
+        let schema = json!({
+            "$schema": uri,
+            keyword: {"own": {"$schema": draft, identifier: uri}},
+            "items": [{"type": "string"}]
+        });
+        let validator = crate::options()
+            .offline()
+            .build(&schema)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!(["a", 1])));
+        assert!(!validator.is_valid(&json!([1])));
+    }
+
+    #[test_case(DRAFT202012, "draft4", &json!({"minimum": 1, "exclusiveMinimum": true}), &json!(1), false; "draft 4 exclusive minimum")]
+    #[test_case(DRAFT202012, "draft4", &json!({"id": "https://example.com/nested/", "allOf": [{"$ref": "item.json"}]}), &json!(1), false; "draft 4 identifier")]
+    #[test_case(DRAFT202012, "draft4", &json!({"$id": "https://example.com/other/", "allOf": [{"$ref": "string.json"}]}), &json!(1), false; "draft 4 identifier of a later draft")]
+    #[test_case(DRAFT202012, "draft6", &json!({"items": [{"type": "string"}], "additionalItems": false}), &json!(["a", 1]), false; "draft 6 additional items")]
+    #[test_case(DRAFT202012, "draft7", &json!({"$ref": "#/$defs/any", "minimum": 5}), &json!(1), true; "draft 7 keyword beside ref")]
+    #[test_case(DRAFT202012, "draft7", &json!({"$id": "https://example.com/embedded", "items": [{"type": "string"}]}), &json!([1]), false; "draft 7 embedded resource")]
+    #[test_case(DRAFT202012, "draft7", &json!({"allOf": [{"items": [{"type": "string"}]}]}), &json!([1]), false; "draft 7 below the subschema")]
+    #[test_case(DRAFT202012, "built-on-draft7", &json!({"items": [{"type": "string"}]}), &json!([1]), false; "draft 7 through another meta-schema")]
+    #[test_case(DRAFT202012, "draft2019-09", &json!({"items": [{"type": "string"}]}), &json!([1]), false; "draft 2019-09 items")]
+    #[test_case(DRAFT7, "draft2020-12", &json!({"contains": {"type": "string"}, "minContains": 2}), &json!(["a", 1]), false; "draft 2020-12 contains")]
+    #[test_case(DRAFT202012, "nested/item.json", &json!({"contains": {"type": "string"}, "minContains": 2}), &json!(["a", 1]), false; "meta-schema without a meta-schema")]
+    #[test_case("https://example.com/draft7", "draft4", &json!({"minimum": 1, "exclusiveMinimum": true}), &json!(1), false; "draft 4 below another custom meta-schema")]
+    fn subschema_reads_as_the_draft_of_its_custom_meta_schema(
+        draft: &str,
+        meta_schema: &str,
+        keywords: &Value,
+        instance: &Value,
+        expected: bool,
+    ) {
+        let uri = format!("https://example.com/{meta_schema}");
+        let mut subschema = keywords.clone();
+        subschema["$schema"] = json!(uri);
+        let schema = json!({
+            "$schema": draft,
+            "$defs": {"any": {}},
+            "definitions": {"any": {}},
+            "properties": {"value": subschema},
+            "additionalProperties": {"$ref": "#/properties/value"}
+        });
+        let options = || {
+            crate::options()
+                .with_retriever(CustomMetaSchemaRetriever)
+                .with_base_uri("https://example.com/")
+        };
+        let registry = Registry::new()
+            .retriever(CustomMetaSchemaRetriever)
+            .add("https://example.com/schema", schema.clone())
+            .expect("Should accept the schema")
+            .prepare()
+            .expect("Should create registry");
+        let dereferenced = options().dereference(&schema).expect("Should dereference");
+        let bundled = options().bundle(&schema).expect("Should bundle");
+        let map = options()
+            .build_map(&schema)
+            .expect("Should build validators");
+
+        assert_eq!(map["#/properties/value"].is_valid(instance), expected);
+        assert_eq!(
+            options()
+                .with_registry(&registry)
+                .build_at("https://example.com/schema", "/properties/value")
+                .expect("Should build validator")
+                .is_valid(instance),
+            expected
+        );
+        for validator in [
+            &options().build(&schema).expect("Should build validator"),
+            &options()
+                .with_registry(&registry)
+                .build(&schema)
+                .expect("Should build validator"),
+            &options()
+                .with_registry(&registry)
+                .build(&json!({"$ref": "https://example.com/schema"}))
+                .expect("Should build validator"),
+            &options()
+                .build(&dereferenced)
+                .expect("Should build validator"),
+            &options().build(&bundled).expect("Should build validator"),
+            &map["#"],
+        ] {
+            assert_eq!(validator.is_valid(&json!({"value": instance})), expected);
+            assert_eq!(validator.is_valid(&json!({"other": instance})), expected);
+        }
+    }
+
+    // The meta-schemas of other drafts reject a boolean in `exclusiveMinimum`
+    #[test_case(|subschema| json!({"items": {"$schema": DRAFT7, "items": subschema}}); "below a subschema in another draft")]
+    #[test_case(|subschema| json!({"items": {"$schema": "https://example.com/draft7", "items": subschema}}); "below another custom meta-schema")]
+    #[test_case(|subschema| json!({"items": {"items": subschema}}); "below the root")]
+    fn schema_is_checked_in_the_draft_of_a_custom_meta_schema(place: fn(Value) -> Value) {
+        let schema = place(json!({
+            "$schema": "https://example.com/draft4",
+            "minimum": 1,
+            "exclusiveMinimum": true
+        }));
+        let validator = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(&schema)
+            .expect("Should build validator");
+        crate::canonical::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .canonicalize(&schema)
+            .expect("Should canonicalize");
+
+        assert!(validator.is_valid(&json!([[2]])));
+        assert!(!validator.is_valid(&json!([[1]])));
+    }
+
+    #[test]
+    fn canonicalize_checks_a_subschema_in_the_draft_of_its_custom_meta_schema() {
+        let error = crate::canonical::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .canonicalize(&json!({
+                "items": {
+                    "$schema": "https://example.com/draft4",
+                    "minimum": 1,
+                    "exclusiveMinimum": 1
+                }
+            }))
+            .expect_err("Should fail");
+
+        assert_eq!(
+            error.to_string(),
+            "schema validation failed: 1 is not of type \"boolean\""
+        );
+    }
+
+    #[test_case(&json!({"own": {"$schema": DRAFT4, "id": "https://example.com/own"}}); "draft 4")]
+    #[test_case(&json!({"own": {"$schema": DRAFT7, "$id": "https://example.com/own"}}); "draft 7")]
+    #[test_case(&json!({"own": {"$schema": DRAFT201909, "$id": "https://example.com/own"}}); "draft 2019-09")]
+    #[test_case(&json!({"own": {"$schema": "https://example.com/base", "id": "https://example.com/own"}, "base": {"$schema": DRAFT4, "id": "https://example.com/base"}}); "draft 4 through another meta-schema")]
+    fn document_defines_the_custom_meta_schema_of_a_subschema(definitions: &Value) {
+        let schema = json!({
+            "$defs": definitions,
+            "properties": {
+                "value": {"$schema": "https://example.com/own", "items": [{"type": "string"}]}
+            }
+        });
+        let validator = crate::options()
+            .offline()
+            .build(&schema)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!({"value": ["a", 1]})));
+        assert!(!validator.is_valid(&json!({"value": [1]})));
+    }
+
+    #[test_case(|subschema| json!({"unevaluatedProperties": false, "allOf": [subschema]}); "in a branch")]
+    #[test_case(|subschema| json!({"unevaluatedProperties": false, "$ref": "#/$defs/a", "$defs": {"a": subschema}}); "behind a reference")]
+    #[test_case(|subschema| json!({"unevaluatedProperties": false, "$ref": "#/x/a", "x": {"a": subschema}}); "behind a reference under an unknown keyword")]
+    #[test_case(|subschema| json!({"unevaluatedProperties": false, "if": subschema}); "in a condition")]
+    fn unevaluated_properties_read_the_draft_of_a_custom_meta_schema(place: fn(Value) -> Value) {
+        // `properties` beside `$ref` does not count in Draft 7
+        let mut schema = place(json!({
+            "$schema": "https://example.com/draft7",
+            "$ref": "#/$defs/any",
+            "properties": {"a": {}}
+        }));
+        schema["$defs"]["any"] = json!({});
+        let validator = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(&schema)
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!({})));
+        assert!(!validator.is_valid(&json!({"a": 1})));
+    }
+
+    #[test_case(|subschema| json!({"unevaluatedItems": false, "allOf": [subschema]}); "in a branch")]
+    #[test_case(|subschema| json!({"unevaluatedItems": false, "$ref": "#/x/a", "x": {"a": subschema}}); "behind a reference under an unknown keyword")]
+    #[test_case(|subschema| json!({"unevaluatedItems": false, "if": subschema}); "in a condition")]
+    fn unevaluated_items_read_the_draft_of_a_custom_meta_schema(place: fn(Value) -> Value) {
+        // Before Draft 2020-12, an array in `items` covers only the items it lists
+        let validator = crate::options()
+            .with_retriever(CustomMetaSchemaRetriever)
+            .build(&place(json!({
+                "$schema": "https://example.com/draft7",
+                "items": [{"type": "string"}]
+            })))
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!(["a"])));
+        assert!(!validator.is_valid(&json!(["a", 1])));
     }
 
     // A retrieved resource without `$schema` reads as the draft the options name
@@ -7715,14 +9970,16 @@ mod tests {
         assert!(!validator.is_valid(&json!({"address": "not-an-ipv4"})));
     }
 
-    #[test_case("https://json-schema.org/draft/2020-12/meta/format-assertion" ; "2020-12 format-assertion")]
-    #[test_case("https://json-schema.org/draft/2019-09/meta/format" ; "2019-09 format")]
-    fn bundled_format_meta_schema_asserts(meta_schema: &str) {
+    #[test_case("https://json-schema.org/draft/2020-12/meta/format-assertion", |schema| schema ; "2020-12 format-assertion")]
+    #[test_case("https://json-schema.org/draft/2019-09/meta/format", |schema| schema ; "2019-09 format")]
+    #[test_case("https://json-schema.org/draft/2020-12/meta/format-assertion", |schema| json!({"not": {"not": schema}}) ; "2020-12 format-assertion of a subschema")]
+    #[test_case("https://json-schema.org/draft/2019-09/meta/format", |schema| json!({"not": {"not": schema}}) ; "2019-09 format of a subschema")]
+    fn bundled_format_meta_schema_asserts(meta_schema: &str, place: fn(Value) -> Value) {
         let validator = crate::options()
-            .build(&json!({
+            .build(&place(json!({
                 "$schema": meta_schema,
                 "format": "ipv4"
-            }))
+            })))
             .expect("Should build validator");
 
         assert!(validator.is_valid(&json!("127.0.0.1")));
@@ -7809,6 +10066,32 @@ mod tests {
             .expect_err("Should reject required unknown vocabulary");
 
         assert_eq!(error.to_string(), UNKNOWN_VOCABULARY_ERROR);
+    }
+
+    #[test_case(|inner| json!({"properties": {"a": inner}}) ; "in properties")]
+    #[test_case(|inner| json!({"anyOf": [{"type": "integer"}, inner]}) ; "in a branch of anyOf")]
+    #[test_case(|inner| json!({"items": {"not": inner}}) ; "two levels deep")]
+    #[test_case(|inner| json!({"unevaluatedProperties": inner}) ; "in unevaluatedProperties")]
+    fn required_unknown_vocabulary_is_rejected_below_the_root(place: fn(Value) -> Value) {
+        let registry = dialect_registry(&json!({
+            "https://json-schema.org/draft/2020-12/vocab/core": true,
+            "https://example.com/vocab/made-up": true,
+        }));
+        let schema = place(json!({
+            "$id": "https://example.com/inner",
+            "$schema": "https://example.com/dialect",
+        }));
+        let options = crate::options().with_registry(&registry);
+
+        let error = options
+            .build(&schema)
+            .expect_err("Should reject required unknown vocabulary");
+        assert_eq!(error.to_string(), UNKNOWN_VOCABULARY_ERROR);
+
+        assert!(options
+            .with_vocabulary("https://example.com/vocab/made-up")
+            .build(&schema)
+            .is_ok());
     }
 
     #[test]
@@ -8500,6 +10783,42 @@ mod tests {
         assert!(!errors.is_empty());
     }
 
+    #[test]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "resolve-file"))]
+    fn test_custom_meta_validator_iter_errors() {
+        let file = tempfile::NamedTempFile::new().expect("Failed to create temp file");
+        let meta_schema = json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {"title": {"maxLength": 3}},
+            "required": ["description"]
+        });
+        std::fs::write(file.path(), meta_schema.to_string()).expect("Failed to write a file");
+        let schema = json!({
+            "$schema": crate::retriever::path_to_uri(file.path()),
+            "title": "Person"
+        });
+        let validator = crate::meta::validator_for(&schema).expect("Valid meta-schema");
+        let errors: Vec<_> = validator
+            .iter_errors(&schema)
+            .map(|error| {
+                (
+                    error.schema_path().to_string(),
+                    error.instance_path().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            vec![
+                ("/required".to_owned(), String::new()),
+                (
+                    "/properties/title/maxLength".to_owned(),
+                    "/title".to_owned()
+                ),
+            ]
+        );
+    }
+
     #[test_case(
         "http://json-schema.org/draft-04/schema#",
         "http://json-schema.org/draft-04/schema#/definitions/positiveInteger/minimum",
@@ -8583,9 +10902,10 @@ mod tests {
 mod async_tests {
     use std::{collections::HashMap, sync::Arc};
 
-    use serde_json::json;
+    use serde_json::{json, Value};
+    use test_case::test_case;
 
-    use crate::{AsyncRetrieve, Draft, Registry, Uri};
+    use crate::{AsyncRetrieve, Draft, Registry, Retrieve, Uri};
 
     #[derive(Clone)]
     struct TestRetriever {
@@ -8621,6 +10941,105 @@ mod async_tests {
                 .get(uri.as_str())
                 .cloned()
                 .ok_or_else(|| "Schema not found".into())
+        }
+    }
+
+    impl Retrieve for TestRetriever {
+        fn retrieve(
+            &self,
+            uri: &Uri<String>,
+        ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+            self.schemas
+                .get(uri.as_str())
+                .cloned()
+                .ok_or_else(|| "Schema not found".into())
+        }
+    }
+
+    #[tokio::test]
+    async fn root_reads_as_the_draft_of_its_custom_meta_schema() {
+        let uri = "https://example.com/draft7";
+        let retriever = TestRetriever {
+            schemas: HashMap::from([(
+                uri.to_string(),
+                json!({"$schema": "http://json-schema.org/draft-07/schema#"}),
+            )]),
+        };
+        let schema = json!({"$schema": uri, "items": [{"type": "string"}]});
+        let options = || crate::async_options().with_retriever(retriever.clone());
+        let dereferenced = options()
+            .dereference(&schema)
+            .await
+            .expect("Should dereference");
+        let map = options()
+            .build_map(&schema)
+            .await
+            .expect("Should build validators");
+
+        for validator in [
+            &options()
+                .build(&schema)
+                .await
+                .expect("Should build validator"),
+            &options()
+                .build(&dereferenced)
+                .await
+                .expect("Should build validator"),
+            &map["#"],
+        ] {
+            assert!(validator.is_valid(&json!(["a", 1])));
+            assert!(!validator.is_valid(&json!([1])));
+        }
+    }
+
+    #[tokio::test]
+    async fn subschema_reads_as_the_draft_of_its_custom_meta_schema() {
+        let uri = "https://example.com/draft7";
+        let retriever = TestRetriever {
+            schemas: HashMap::from([
+                (
+                    uri.to_string(),
+                    json!({"$schema": "http://json-schema.org/draft-07/schema#"}),
+                ),
+                (
+                    "https://example.com/item.json".to_string(),
+                    json!({"type": "string"}),
+                ),
+            ]),
+        };
+        // In Draft 7 the `$id` beside `$ref` does not count, so `item.json` is next to the document
+        let schema = json!({
+            "$id": "https://example.com/schema",
+            "properties": {
+                "a": {
+                    "$schema": uri,
+                    "items": [{"$id": "https://example.com/other/", "$ref": "item.json"}]
+                }
+            }
+        });
+        let options = || crate::async_options().with_retriever(retriever.clone());
+        let dereferenced = options()
+            .dereference(&schema)
+            .await
+            .expect("Should dereference");
+        let map = options()
+            .build_map(&schema)
+            .await
+            .expect("Should build validators");
+
+        for validator in [
+            &options()
+                .build(&schema)
+                .await
+                .expect("Should build validator"),
+            &options()
+                .build(&dereferenced)
+                .await
+                .expect("Should build validator"),
+            &map["#"],
+        ] {
+            assert!(validator.is_valid(&json!({"a": ["a", 1]})));
+            assert!(!validator.is_valid(&json!({"a": [1]})));
         }
     }
 
@@ -8710,6 +11129,251 @@ mod async_tests {
         assert!(!validator.is_valid(&json!({"age": 30})));
     }
 
+    #[test_case(json!({"$id": "urn:example:root", "$ref": "#/x-user/schema", "x-user": {"schema": {"$ref": "https://example.com/user.json"}}}); "absolute reference")]
+    #[test_case(json!({"$schema": "http://json-schema.org/draft-04/schema#", "id": "urn:example:root", "allOf": [{"$ref": "#/x-user/schema"}], "x-user": {"schema": {"$ref": "https://example.com/user.json"}}}); "absolute reference in draft 4")]
+    #[test_case(json!({"$id": "urn:example:root", "$ref": "#/x-user/schema", "x-user": {"schema": {"allOf": [{"$id": "https://example.com/nested.json", "$ref": "user.json"}]}}}); "relative reference under a nested id")]
+    #[test_case(json!({"$id": "urn:example:root", "$ref": "#/x-user/schema", "x-user": {"schema": {"$ref": "https://example.com/user.json", "$defs": {"x": {"$ref": "user.json"}}}}}); "relative reference that validation does not follow")]
+    #[test_case(json!({"$id": "urn:example:root", "$ref": "#/then", "then": {"$ref": "https://example.com/user.json", "$defs": {"x": {"$ref": "user.json"}}}}); "relative reference that validation does not follow in a branch without a condition")]
+    #[tokio::test]
+    async fn test_what_reference_targets_need_under_a_urn(schema: Value) {
+        let blocking = crate::options()
+            .with_retriever(TestRetriever::new())
+            .build(&schema)
+            .expect("Should build validator");
+        let non_blocking = crate::async_options()
+            .with_retriever(TestRetriever::new())
+            .build(&schema)
+            .await
+            .expect("Should build validator");
+        for validator in [blocking, non_blocking] {
+            assert!(validator.is_valid(&json!({"name": "John Doe"})));
+            assert!(!validator.is_valid(&json!({"age": 30})));
+        }
+    }
+
+    #[test_case("x-user"; "unknown keyword")]
+    #[test_case("$defs"; "definitions")]
+    #[tokio::test]
+    async fn test_followed_relative_reference_under_a_urn(keyword: &str) {
+        let schema = json!({
+            "$id": "urn:example:root",
+            "$ref": format!("#/{keyword}/schema"),
+            keyword: {"schema": {"$ref": "user.json"}}
+        });
+        let blocking = crate::options()
+            .with_retriever(TestRetriever::new())
+            .build(&schema)
+            .expect_err("Should fail");
+        let non_blocking = crate::async_options()
+            .with_retriever(TestRetriever::new())
+            .build(&schema)
+            .await
+            .expect_err("Should fail");
+        for error in [blocking, non_blocking] {
+            assert_eq!(
+                error.to_string(),
+                "Failed to resolve 'user.json' against 'urn:example:root': when base has a rootless path and no authority, reference should either have scheme, be empty or start with '#'"
+            );
+        }
+    }
+
+    // Whatever a target of a reference into a retrieved document identifies is found, whichever
+    // reference retrieves the document
+    #[test_case(&["#/x/a", "#/x/b"]; "two targets")]
+    #[test_case(&["#/x/b", "#/x/a"]; "two targets reversed")]
+    #[test_case(&["#/x/a", "#/x/b", "#a", "#b"]; "targets and anchors in them")]
+    #[test_case(&["#b", "#a", "#/x/b", "#/x/a"]; "targets and anchors in them reversed")]
+    #[test_case(&["", "#/x/a", "#/x/b"]; "whole document and targets")]
+    #[test_case(&["#/x/a", "other.json"]; "targets in different documents")]
+    #[test_case(&["other.json", "#/x/a"]; "targets in different documents reversed")]
+    #[test_case(&["#/x/a", "indirect.json"]; "target two documents away")]
+    #[test_case(&["other.json", "indirect.json"]; "one target in two documents")]
+    #[test_case(&["#/x/c", "#/x/a", "ids.json"]; "ids of targets")]
+    #[test_case(&["#/x/d", "#/x/d/allOf/0"]; "target in another target")]
+    #[test_case(&["#/x/d/allOf/0", "#/x/d"]; "target in another target reversed")]
+    #[test_case(&["#/x/e", "#/x/e/then"]; "ignored branch of another target")]
+    #[test_case(&["#/x/f", "#/x/f/then/properties"]; "keyword value in an ignored branch of another target")]
+    #[test_case(&["plain.json#/x/a", "plain.json#/x/b"]; "targets in a document without an id")]
+    #[test_case(&["plain.json#b", "plain.json#a", "plain.json#/x/a", "plain.json#/x/b"]; "targets and anchors in a document without an id")]
+    #[test_case(&["urn.json#/x/a", "urn.json#/x/b"]; "relative reference beside a reference under a URN")]
+    #[tokio::test]
+    async fn test_references_into_one_retrieved_document(references: &[&str]) {
+        const DOCUMENT: &str = "https://example.com/document.json";
+        let integer = json!({"type": "integer"});
+        let retriever = TestRetriever {
+            schemas: HashMap::from([
+                (
+                    DOCUMENT.to_string(),
+                    json!({
+                        "$id": "https://example.com/own/document.json",
+                        "x": {
+                            "a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}},
+                            "b": {"$ref": "#b", "$defs": {"b": {"$anchor": "b", "type": "integer"}}},
+                            "c": {"$id": "https://example.com/c.json", "type": "integer"},
+                            "d": {"allOf": [{"$id": "nested/", "allOf": [{"$ref": "leaf.json"}]}]},
+                            "e": {"type": "integer", "then": {"$ref": "leaf.json"}},
+                            "f": {
+                                "type": "integer",
+                                "then": {"properties": {"items": {"$ref": "leaf.json"}}}
+                            }
+                        }
+                    }),
+                ),
+                (
+                    "https://example.com/plain.json".to_string(),
+                    json!({
+                        "x": {
+                            "a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}},
+                            "b": {"$ref": "#b", "$defs": {"b": {"$anchor": "b", "type": "integer"}}}
+                        }
+                    }),
+                ),
+                (
+                    "https://example.com/urn.json".to_string(),
+                    json!({
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "$id": "urn:example:document",
+                        "x": {
+                            "a": {"type": "integer"},
+                            "b": {"$ref": "#/x/a", "items": {"$ref": "leaf.json"}}
+                        }
+                    }),
+                ),
+                (
+                    "https://example.com/other.json".to_string(),
+                    json!({"$ref": "document.json#/x/b"}),
+                ),
+                (
+                    "https://example.com/indirect.json".to_string(),
+                    json!({"$ref": "other.json"}),
+                ),
+                (
+                    "https://example.com/ids.json".to_string(),
+                    json!({"$ref": "c.json"}),
+                ),
+                (
+                    "https://example.com/own/leaf.json".to_string(),
+                    integer.clone(),
+                ),
+                (
+                    "https://example.com/own/nested/leaf.json".to_string(),
+                    integer,
+                ),
+            ]),
+        };
+        let branches: Vec<_> = references
+            .iter()
+            .map(|reference| {
+                if reference.is_empty() || reference.starts_with('#') {
+                    json!({"$ref": format!("{DOCUMENT}{reference}")})
+                } else {
+                    json!({"$ref": format!("https://example.com/{reference}")})
+                }
+            })
+            .collect();
+        let schema = json!({"allOf": branches});
+
+        let blocking = crate::options()
+            .with_retriever(retriever.clone())
+            .build(&schema)
+            .expect("Should build validator");
+        let non_blocking = crate::async_options()
+            .with_retriever(retriever)
+            .build(&schema)
+            .await
+            .expect("Should build validator");
+        for validator in [blocking, non_blocking] {
+            assert!(validator.is_valid(&json!(1)));
+            assert!(!validator.is_valid(&json!("string")));
+        }
+    }
+
+    // What the target of a reference identifies is found, whatever leads to the target
+    #[test_case(json!({"$ref": "https://example.com/document.json#/x/local"}); "local reference in another document")]
+    #[test_case(json!({"allOf": [{"$ref": "https://example.com/document.json#/x/a"}, {"$ref": "https://example.com/document.json#/x/b"}]}); "two references into another document")]
+    #[test_case(json!({"$ref": "https://example.com/document.json#/x/id"}); "id of an embedded resource")]
+    #[test_case(json!({"$ref": "https://example.com/document.json#/x/ignored"}); "anchor in an ignored branch")]
+    #[test_case(json!({"$ref": "https://example.com/document.json#/x/dynamic"}); "dynamic anchor")]
+    #[test_case(json!({"$ref": "https://example.com/document.json#/$defs/embedded"}); "local reference in a resource embedded in another document")]
+    #[test_case(json!({"$ref": "https://example.com/document.json#/$defs/embedded/x/b"}); "target inside a resource embedded in another document")]
+    #[test_case(json!({"$ref": "#/x/a", "x": {"a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}}}}); "local reference in the schema")]
+    #[test_case(json!({"$schema": "http://json-schema.org/draft-07/schema#", "allOf": [{"$ref": "#/x/a"}], "x": {"a": {"allOf": [{"$ref": "#a"}, {"$id": "#a", "type": "integer"}]}}}); "local reference in a draft 7 schema")]
+    #[test_case(json!({"$ref": "#/x/a", "x": {"a": {"$ref": "#a", "then": {"$anchor": "a", "$ref": "https://example.com/integer.json"}}}}); "anchor in an ignored branch of the schema")]
+    #[test_case(json!({"allOf": [{"$id": "https://example.com/embedded.json", "$ref": "#/x/a", "x": {"a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}}}}]}); "local reference in an embedded resource")]
+    #[tokio::test]
+    async fn test_what_reference_targets_identify(schema: Value) {
+        let documents = HashMap::from([
+            (
+                "https://example.com/document.json".to_string(),
+                json!({
+                    "$id": "https://example.com/own/document.json",
+                    "$defs": {
+                        "embedded": {
+                            "$id": "https://example.com/embedded.json",
+                            "$ref": "#/x/a",
+                            "x": {
+                                "a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}},
+                                "b": {"$ref": "#/x/c"},
+                                "c": {"$ref": "#c", "$defs": {"c": {"$anchor": "c", "type": "integer"}}}
+                            }
+                        }
+                    },
+                    "x": {
+                        "local": {"$ref": "#/x/a"},
+                        "a": {"$ref": "#a", "$defs": {"a": {"$anchor": "a", "type": "integer"}}},
+                        "b": {"$ref": "#b", "$defs": {"b": {"$anchor": "b", "type": "integer"}}},
+                        "id": {
+                            "$ref": "https://example.com/id.json",
+                            "$defs": {"id": {"$id": "https://example.com/id.json", "type": "integer"}}
+                        },
+                        "ignored": {"$ref": "#then", "then": {"$anchor": "then", "$ref": "../integer.json"}},
+                        "dynamic": {
+                            "$dynamicRef": "#dynamic",
+                            "$defs": {"dynamic": {"$dynamicAnchor": "dynamic", "type": "integer"}}
+                        }
+                    }
+                }),
+            ),
+            (
+                "https://example.com/integer.json".to_string(),
+                json!({"type": "integer"}),
+            ),
+        ]);
+        let registry = Registry::new()
+            .extend(documents.clone())
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let retriever = TestRetriever { schemas: documents };
+        let missing = TestRetriever {
+            schemas: HashMap::new(),
+        };
+
+        let validators = [
+            crate::options()
+                .with_retriever(retriever.clone())
+                .build(&schema),
+            crate::async_options()
+                .with_retriever(retriever)
+                .build(&schema)
+                .await,
+            crate::options()
+                .with_registry(&registry)
+                .with_retriever(missing.clone())
+                .build(&schema),
+            crate::async_options()
+                .with_registry(&registry)
+                .with_retriever(missing)
+                .build(&schema)
+                .await,
+        ];
+        for validator in validators {
+            let validator = validator.expect("Should build validator");
+            assert!(validator.is_valid(&json!(1)));
+            assert!(!validator.is_valid(&json!("string")));
+        }
+    }
+
     #[tokio::test]
     async fn test_async_meta_schema_formats_follow_the_build() {
         let schema = json!({"definitions": {"x": {"pattern": "["}}});
@@ -8732,6 +11396,47 @@ mod async_tests {
             .await
             .expect_err("Draft 7 asserts formats by default");
         assert_eq!(error.to_string(), "\"[\" is not a \"regex\"");
+    }
+
+    #[tokio::test]
+    async fn test_async_relative_root_id_without_base_uri() {
+        let registry = Registry::new()
+            .extend([
+                ("json-schema:///own/item.json", json!({"type": "string"})),
+                (
+                    "json-schema:///own/own/item.json",
+                    json!({"type": "integer"}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let schema = json!({"$id": "own/", "$ref": "item.json"});
+        let options = || {
+            crate::async_options()
+                .with_registry(&registry)
+                .with_retriever(TestRetriever::new())
+        };
+        let validator = options().build(&schema).await.expect("Should build");
+        let map = options().build_map(&schema).await.expect("Should build");
+        let bundled = options().bundle(&schema).await.expect("Should bundle");
+        let bundled = options().build(&bundled).await.expect("Should build");
+
+        for validator in [
+            &validator,
+            map.get("#").expect("The root compiles"),
+            &bundled,
+        ] {
+            assert!(validator.is_valid(&json!("a")));
+            assert!(!validator.is_valid(&json!(1)));
+        }
+        assert_eq!(
+            options()
+                .dereference(&schema)
+                .await
+                .expect("Should dereference"),
+            json!({"$id": "own/", "type": "string"})
+        );
     }
 
     #[tokio::test]
@@ -8765,6 +11470,34 @@ mod async_tests {
 
         assert!(validator.is_valid(&json!({"name": "John Doe"})));
         assert!(!validator.is_valid(&json!({"age": 30})));
+    }
+
+    #[tokio::test]
+    async fn test_async_build_at_resource_named_by_its_relative_id() {
+        let registry = Registry::new()
+            .extend([
+                (
+                    "https://example.com/root.json",
+                    json!({"$id": "own/", "$ref": "item.json", "$defs": {"nested": {"$id": "own/"}}}),
+                ),
+                ("https://example.com/own/item.json", json!({"type": "string"})),
+                (
+                    "https://example.com/own/own/item.json",
+                    json!({"type": "integer"}),
+                ),
+            ])
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let validator = crate::async_options()
+            .with_registry(&registry)
+            .with_retriever(TestRetriever::new())
+            .build_at("https://example.com/own/", "")
+            .await
+            .expect("Should build validator");
+
+        assert!(validator.is_valid(&json!("a")));
+        assert!(!validator.is_valid(&json!(1)));
     }
 
     #[tokio::test]
@@ -8827,6 +11560,83 @@ mod async_tests {
         assert!(!validator.is_valid(&json!({
             "age": -5
         })));
+    }
+
+    // Meta-schemas that name each other tell no draft, wherever they come from
+    #[test_case(json!({"$schema": "https://example.com/first"}), "first", false; "root")]
+    #[test_case(json!({"$schema": "https://example.com/first"}), "first", true; "root with a registry")]
+    #[test_case(json!({"$schema": "https://example.com/third"}), "first", false; "root through another meta-schema")]
+    #[test_case(json!({"$schema": "https://example.com/third"}), "first", true; "root through another meta-schema with a registry")]
+    #[test_case(json!({"$schema": "https://example.com/with-fragment"}), "with-fragment", false; "empty fragments")]
+    #[test_case(json!({"$schema": "https://example.com/with-fragment"}), "with-fragment", true; "empty fragments with a registry")]
+    #[test_case(json!({"$schema": "https://example.com/own"}), "own", false; "meta-schema of itself")]
+    #[test_case(json!({"$schema": "https://example.com/own"}), "own", true; "meta-schema of itself with a registry")]
+    #[test_case(json!({"items": {"$schema": "https://example.com/first"}}), "first", false; "subschema")]
+    #[test_case(json!({"items": {"$schema": "https://example.com/first"}}), "first", true; "subschema with a registry")]
+    #[test_case(json!({"$defs": {"a": {"$schema": "https://example.com/third"}}}), "first", false; "subschema through another meta-schema")]
+    #[test_case(json!({"$defs": {"a": {"$schema": "https://example.com/third"}}}), "first", true; "subschema through another meta-schema with a registry")]
+    #[test_case(json!({"$ref": "https://example.com/document"}), "first", false; "referenced document")]
+    #[test_case(json!({"$ref": "https://example.com/document"}), "first", true; "referenced document with a registry")]
+    #[tokio::test]
+    async fn test_circular_meta_schemas(schema: Value, repeated: &str, with_registry: bool) {
+        let meta_schema = |name: &str, own: &str| {
+            (
+                format!("https://example.com/{name}"),
+                json!({"$schema": format!("https://example.com/{own}")}),
+            )
+        };
+        let documents = HashMap::from([
+            meta_schema("first", "second"),
+            meta_schema("second", "first"),
+            meta_schema("own", "own"),
+            meta_schema("with-fragment", "with-fragment#"),
+        ]);
+        let registry = Registry::new()
+            .extend(documents.clone())
+            .expect("Should accept the resources")
+            .prepare()
+            .expect("Should create registry");
+        let mut retriever = TestRetriever { schemas: documents };
+        retriever.schemas.extend([
+            meta_schema("third", "first"),
+            meta_schema("document", "first"),
+        ]);
+
+        let mut blocking = crate::options().with_retriever(retriever.clone());
+        let mut non_blocking = crate::async_options().with_retriever(retriever);
+        if with_registry {
+            blocking = blocking.with_registry(&registry);
+            non_blocking = non_blocking.with_registry(&registry);
+        }
+        let errors = [
+            blocking.build(&schema).map(drop).map_err(|e| e.to_string()),
+            blocking
+                .bundle(&schema)
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            blocking
+                .dereference(&schema)
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            non_blocking
+                .build(&schema)
+                .await
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            non_blocking
+                .bundle(&schema)
+                .await
+                .map(drop)
+                .map_err(|e| e.to_string()),
+            non_blocking
+                .dereference(&schema)
+                .await
+                .map(drop)
+                .map_err(|e| e.to_string()),
+        ];
+        let expected =
+            format!("Circular meta-schema reference detected at 'https://example.com/{repeated}'");
+        assert_eq!(errors, std::array::from_fn(|_| Err(expected.clone())));
     }
 
     #[tokio::test]

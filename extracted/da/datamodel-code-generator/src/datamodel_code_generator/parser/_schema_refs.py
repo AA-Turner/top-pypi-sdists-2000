@@ -62,6 +62,7 @@ from datamodel_code_generator.parser._schema_documents import (
     reference_uri,
     resolve_schema_resource_ref,
     schema_resource_document,
+    unread_resource_location,
 )
 from datamodel_code_generator.parser._schema_graph import (
     RefEdge,
@@ -83,7 +84,7 @@ from datamodel_code_generator.parser._schema_reading import (
     is_same_site,
 )
 from datamodel_code_generator.parser.base import get_special_path
-from datamodel_code_generator.reference import Reference, SchemaLocation, context_variable, is_url
+from datamodel_code_generator.reference import Reference, SchemaLocation, _refuse_urls_above, context_variable, is_url
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
@@ -775,6 +776,17 @@ def location_ref(parser: SchemaRefsHost, location: str) -> str:
     return f"{document_key(parser, path_parts)}#{pointer}"
 
 
+def readable_ref(parser: SchemaRefsHost, key: str, ref: str) -> str:
+    """Return the key the schema that ``ref`` names is read at: ``key``, its resolved key, where a document is there.
+
+    Otherwise it is the schema a document of the run declares under the URI of ``ref``, if any.
+    """
+    edge = ref.edge if isinstance(ref, ResolvedRef) else None
+    with parser._home_context(edge.source.document) if edge else nullcontext():
+        location = unread_resource_location(parser, parser._graph, key, edge.spelling if edge else ref)
+    return key if location is None else location_ref(parser, location)
+
+
 def dynamic_target_bindings(parser: SchemaRefsHost, resolved_ref: str) -> dict[str, str]:
     """Return the bindings under which a referenced schema resolves $dynamicRef differently.
 
@@ -1447,7 +1459,8 @@ def has_ref_cycle(parser: SchemaRefsHost, target: str) -> bool:
     edges: dict[str, set[str]] = {}
     frames: list[_RefCycleFrame] = []
     try:
-        circular = walk_ref_cycle(parser, target, edges, frames)
+        with _refuse_urls_above():
+            circular = walk_ref_cycle(parser, target, edges, frames)
     except (Error, NotImplementedError, OSError, ValueError):
         circular = True
     finally:

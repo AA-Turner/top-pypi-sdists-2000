@@ -7,8 +7,10 @@ messages and extract routing keys (``id`` normalization, ``sessionId``).
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+from ..experimental.v2.meta import AGENT_METHODS as V2_AGENT_METHODS
 from ..meta import AGENT_METHODS
 
 __all__ = [
@@ -49,19 +51,27 @@ RESUME_SESSION_METHOD = AGENT_METHODS["session_resume"]
 # need not echo the ID, so both peers take it from the request.
 SESSION_ATTACH_METHODS = frozenset({LOAD_SESSION_METHOD, RESUME_SESSION_METHOD})
 
-# Agent methods that operate on an *already-established* session and therefore
-# require the ``Acp-Session-Id`` header on POST + session-scoped routing of their
-# response on GET.  Methods that mint/attach a session id (``session/new``,
-# ``session/load``, ``session/fork``, ``session/resume``) are deliberately
-# excluded: per the RFD their responses come back on the connection-scoped stream
-# because the client does not yet have the session-scoped stream open.
-# ``session/list`` is connection-level.
+# Agent methods whose params require ``sessionId`` in v1 or v2 and therefore
+# require the ``Acp-Session-Id`` header on POST. ``session/options`` is
+# excluded because its ``sessionId`` parameter is optional; ``session/new`` and
+# ``session/list`` are connection-level.
 _SESSION_SCOPED_METHODS = frozenset({
-    AGENT_METHODS["session_set_mode"],
-    AGENT_METHODS["session_set_config_option"],
-    AGENT_METHODS["session_prompt"],
+    AGENT_METHODS["session_archive"],
     AGENT_METHODS["session_cancel"],
     AGENT_METHODS["session_close"],
+    AGENT_METHODS["session_delete"],
+    AGENT_METHODS["session_fork"],
+    AGENT_METHODS["session_load"],
+    AGENT_METHODS["session_prompt"],
+    AGENT_METHODS["session_resume"],
+    AGENT_METHODS["session_set_config_option"],
+    AGENT_METHODS["session_set_mode"],
+    AGENT_METHODS["session_set_title"],
+    AGENT_METHODS["session_status"],
+    AGENT_METHODS["session_unarchive"],
+    V2_AGENT_METHODS["session_rewind"],
+    V2_AGENT_METHODS["terminal_cancel"],
+    V2_AGENT_METHODS["tool_call_cancel"],
 })
 
 
@@ -80,16 +90,9 @@ def method_requires_session_header(method: str | None) -> bool:
     return method in _SESSION_SCOPED_METHODS
 
 
-def message_id_key(message_id: Any) -> str | None:
-    """Normalize a JSON-RPC ``id`` (int or str) to a stable string key.
-
-    The Python core assigns integer request ids while the wire may echo them as
-    ints or strings; routing tables must key consistently.  Returns ``None`` for
-    a missing id.
-    """
-    if message_id is None:
-        return None
-    return str(message_id)
+def message_id_key(message_id: Any) -> str:
+    """Encode a present JSON-RPC ``id`` as JSON to preserve its wire type."""
+    return json.dumps(message_id)
 
 
 def session_id_from_params(params: Any) -> str | None:

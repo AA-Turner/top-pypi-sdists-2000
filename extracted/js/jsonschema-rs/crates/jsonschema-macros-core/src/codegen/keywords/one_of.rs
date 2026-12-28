@@ -8,6 +8,7 @@ use super::super::{
     refs::resolve_lone_top_level_ref,
     CompileContext, CompiledExpr,
 };
+use crate::context::BranchHelper;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use serde_json::Value;
@@ -90,7 +91,6 @@ pub(crate) fn compile<E: ValueEmitter>(
     }
 
     let discriminator_plan = build_discriminator_plan(ctx, schemas);
-    let allow_const = ctx.draft.supports_const_keyword();
 
     let mut branch_validations: Vec<TokenStream> = Vec::new();
     let mut branch_collectors = Vec::with_capacity(schemas.len());
@@ -100,34 +100,31 @@ pub(crate) fn compile<E: ValueEmitter>(
             .as_ref()
             .and_then(|plan| plan.per_branch_values[idx].as_ref());
         let reduced_property = match (&discriminator_plan, discriminator_values) {
-            (Some(plan), Some(values)) => reduce_discriminator_property(
-                schema,
-                &plan.key,
-                values,
-                allow_const,
-                &ctx.config.custom_keywords,
-            ),
+            (Some(plan), Some(values)) => {
+                reduce_discriminator_property(ctx, schema, &plan.key, values)
+            }
             _ => None,
         };
         let compiled = ctx.with_schema_path_segment("oneOf", |ctx| {
-            ctx.with_schema_path_segment(&idx.to_string(), |ctx| {
-                if let (Some(plan), Some(reduced_property)) =
-                    (&discriminator_plan, reduced_property)
-                {
-                    ctx.with_discriminator_assumption(&plan.key, reduced_property, |ctx| {
+            ctx.with_schema_path_index(idx, |ctx| {
+                ctx.in_own_function(|ctx| {
+                    if let (Some(plan), Some(reduced_property)) =
+                        (&discriminator_plan, reduced_property)
+                    {
+                        ctx.with_discriminator_assumption(&plan.key, reduced_property, |ctx| {
+                            compile_schema(ctx, schema)
+                        })
+                    } else {
                         compile_schema(ctx, schema)
-                    })
-                } else {
-                    compile_schema(ctx, schema)
-                }
+                    }
+                })
             })
         });
-        let branch_helper = ctx.register_branch_helper(
-            compiled.is_valid_token_stream(),
-            compiled.errors.as_token_stream(),
-        );
-        branch_collectors.push(format_ident!("collect_branch_errors_{}", branch_helper));
-        let branch_is_valid = format_ident!("is_branch_valid_{}", branch_helper);
+        let BranchHelper {
+            is_valid: branch_is_valid,
+            collect_errors,
+        } = ctx.register_branch_helper(&compiled);
+        branch_collectors.push(collect_errors);
         let branch_validation = if let (Some(_), Some(discriminator_values)) =
             (&discriminator_plan, discriminator_values)
         {
@@ -139,10 +136,10 @@ pub(crate) fn compile<E: ValueEmitter>(
                 .collect();
             quote! {
                 (matches!(__one_of_discriminator, Some(#(#inner)|*))
-                    && { #branch_is_valid(instance) })
+                    && { #branch_is_valid })
             }
         } else {
-            quote! { #branch_is_valid(instance) }
+            branch_is_valid
         };
 
         branch_validations.push(branch_validation);
@@ -225,23 +222,18 @@ pub(crate) fn compile<E: ValueEmitter>(
     )
 }
 
-fn reduce_discriminator_property(
+fn reduce_discriminator_property<E: ValueEmitter>(
+    ctx: &CompileContext<'_, E>,
     schema: &Value,
     key: &str,
     values: &[DiscriminatorLiteral],
-    allow_const: bool,
-    custom_keywords: &HashMap<String, TokenStream>,
 ) -> Option<Value> {
-    if extract_object(schema, allow_const, custom_keywords)
-        .get(key)
-        .map(Vec::as_slice)
-        != Some(values)
-    {
+    if extract_object(ctx, schema).get(key).map(Vec::as_slice) != Some(values) {
         return None;
     }
     let mut reduced = schema["properties"][key].clone();
     let property = reduced.as_object_mut()?;
-    if !(allow_const && property.remove("const").is_some()) {
+    if !(ctx.draft.supports_const_keyword() && property.remove("const").is_some()) {
         property.remove("enum");
     }
     let implied_type = match values.first()?.kind() {
@@ -369,17 +361,17 @@ fn build_discriminator_plan<E: ValueEmitter>(
     if !ctx.supports_validation_vocabulary() || !ctx.supports_applicator_vocabulary() {
         return None;
     }
-    let allow_const = ctx.draft.supports_const_keyword();
     let mut classes = Vec::with_capacity(schemas.len());
     let mut branch_discriminators = Vec::with_capacity(schemas.len());
     for schema in schemas {
         let resolved = resolve_lone_top_level_ref(ctx, schema);
-        classes.push(classify_branch(resolved, &ctx.config.custom_keywords));
-        branch_discriminators.push(extract_object(
-            resolved,
-            allow_const,
-            &ctx.config.custom_keywords,
-        ));
+        if ctx.is_in_dialect(resolved) {
+            classes.push(classify_branch(resolved, &ctx.config.custom_keywords));
+            branch_discriminators.push(extract_object(ctx, resolved));
+        } else {
+            classes.push(BranchObjectApplicability::Other);
+            branch_discriminators.push(HashMap::new());
+        }
     }
 
     if let Some(mut plan) = select_discriminator(&branch_discriminators) {
@@ -467,15 +459,14 @@ fn select_discriminator(
     })
 }
 
-fn extract_object(
+fn extract_object<E: ValueEmitter>(
+    ctx: &CompileContext<'_, E>,
     schema: &Value,
-    allow_const: bool,
-    custom_keywords: &HashMap<String, TokenStream>,
 ) -> HashMap<String, Vec<DiscriminatorLiteral>> {
     let Value::Object(obj) = schema else {
         return HashMap::new();
     };
-    if classify_branch(schema, custom_keywords) == BranchObjectApplicability::Other {
+    if classify_branch(schema, &ctx.config.custom_keywords) == BranchObjectApplicability::Other {
         return HashMap::new();
     }
     let required: Vec<&str> = obj
@@ -488,16 +479,19 @@ fn extract_object(
     };
     let mut discriminators = HashMap::new();
     for name in required {
-        let Some(Value::Object(prop_schema)) = properties.get(name) else {
+        let Some(property) = properties
+            .get(name)
+            .filter(|property| ctx.is_in_dialect(property))
+        else {
             continue;
         };
-        if allow_const {
-            if let Some(literal) = const_as_literal(prop_schema.get("const")) {
+        if ctx.draft.supports_const_keyword() {
+            if let Some(literal) = const_as_literal(property.get("const")) {
                 discriminators.insert(name.to_owned(), vec![literal]);
                 continue;
             }
         }
-        if let Some(literals) = enum_as_literals(prop_schema.get("enum")) {
+        if let Some(literals) = enum_as_literals(property.get("enum")) {
             discriminators.insert(name.to_owned(), literals);
         }
     }

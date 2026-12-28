@@ -2,7 +2,7 @@ use crate::LazyInstance;
 use std::{borrow::Cow, sync::Arc};
 
 use crate::{
-    compiler,
+    compiler::{self, DeferredAbsoluteLocation},
     error::ValidationError,
     keywords::CompilationResult,
     options::PatternEngineOptions,
@@ -180,6 +180,8 @@ pub(crate) struct PatternValidator<R> {
     /// ECMA->Rust translated form (e.g. `\S` expanded into a verbose class), which is unreadable.
     pattern: String,
     location: Location,
+    /// The resource `pattern` is in.
+    base: Option<DeferredAbsoluteLocation>,
 }
 
 impl<R: RegexEngine, F: Json> Validate<F> for PatternValidator<R> {
@@ -192,7 +194,7 @@ impl<R: RegexEngine, F: Json> Validate<F> for PatternValidator<R> {
     ) -> Result<(), ValidationError<'i>> {
         if let Some(item) = instance.as_string() {
             if !self.is_match(&item, ctx, || {
-                MatchSite::located(&self.location, tracker, location)
+                MatchSite::located(&self.location, self.base.as_ref(), tracker, location)
             }) {
                 return Err(ValidationError::pattern(
                     self.location.clone(),
@@ -211,16 +213,31 @@ impl<R: RegexEngine, F: Json> Validate<F> for PatternValidator<R> {
             if R::MATCH_OUT_OF_LINE {
                 return self.is_match_out_of_line(&item, ctx);
             }
-            return self.is_match(&item, ctx, || MatchSite::schema(&self.location));
+            return self.is_match(&item, ctx, || MatchSite::Unlocated);
         }
         true
+    }
+}
+
+impl<R: RegexEngine + 'static> PatternValidator<R> {
+    fn boxed<F: Json>(
+        ctx: &compiler::Context<F>,
+        pattern: &str,
+        regex: Arc<R>,
+    ) -> Box<dyn Validate<F>> {
+        Box::new(PatternValidator {
+            regex,
+            pattern: pattern.to_owned(),
+            location: ctx.location().join("pattern"),
+            base: ctx.deferred_absolute_location(),
+        })
     }
 }
 
 impl<R: RegexEngine> PatternValidator<R> {
     #[inline(never)]
     fn is_match_out_of_line(&self, item: &str, ctx: &mut ValidationContext) -> bool {
-        self.is_match(item, ctx, || MatchSite::schema(&self.location))
+        self.is_match(item, ctx, || MatchSite::Unlocated)
     }
 
     #[inline]
@@ -273,32 +290,27 @@ pub(crate) fn compile<'a, F: Json>(
             None => {}
         }
         if let Some(sequence) = ctx.get_or_compile_sequence(item) {
-            let location = ctx.location().join("pattern");
             let options = ctx.config().pattern_options();
             if !options.has_limits() {
-                return Some(Ok(Box::new(PatternValidator {
-                    regex: sequence,
-                    pattern: item.clone(),
-                    location,
-                })));
+                return Some(Ok(PatternValidator::boxed(ctx, item, sequence)));
             }
             let sequence = Arc::clone(&sequence.sequence);
             return Some(match options {
                 PatternEngineOptions::FancyRegex { .. } => match ctx.get_or_compile_regex(item) {
-                    Ok(fallback) => Ok(Box::new(PatternValidator {
-                        regex: Arc::new(SequenceMatcher { sequence, fallback }),
-                        pattern: item.clone(),
-                        location,
-                    })),
+                    Ok(fallback) => Ok(PatternValidator::boxed(
+                        ctx,
+                        item,
+                        Arc::new(SequenceMatcher { sequence, fallback }),
+                    )),
                     Err(()) => Err(invalid_regex(ctx, schema)),
                 },
                 PatternEngineOptions::Regex { .. } => {
                     match ctx.get_or_compile_standard_regex(item) {
-                        Ok(fallback) => Ok(Box::new(PatternValidator {
-                            regex: Arc::new(SequenceMatcher { sequence, fallback }),
-                            pattern: item.clone(),
-                            location,
-                        })),
+                        Ok(fallback) => Ok(PatternValidator::boxed(
+                            ctx,
+                            item,
+                            Arc::new(SequenceMatcher { sequence, fallback }),
+                        )),
                         Err(()) => Err(invalid_regex(ctx, schema)),
                     }
                 }
@@ -308,30 +320,18 @@ pub(crate) fn compile<'a, F: Json>(
         match ctx.config().pattern_options() {
             PatternEngineOptions::FancyRegex { .. } => {
                 if let Some(regex) = all_match(ctx, item) {
-                    return Some(Ok(Box::new(PatternValidator {
-                        regex: Arc::new(regex),
-                        pattern: item.clone(),
-                        location: ctx.location().join("pattern"),
-                    })));
+                    return Some(Ok(PatternValidator::boxed(ctx, item, Arc::new(regex))));
                 }
                 let Ok(regex) = ctx.get_or_compile_regex(item) else {
                     return Some(Err(invalid_regex(ctx, schema)));
                 };
-                Some(Ok(Box::new(PatternValidator {
-                    regex,
-                    pattern: item.clone(),
-                    location: ctx.location().join("pattern"),
-                })))
+                Some(Ok(PatternValidator::boxed(ctx, item, regex)))
             }
             PatternEngineOptions::Regex { .. } => {
                 let Ok(regex) = ctx.get_or_compile_standard_regex(item) else {
                     return Some(Err(invalid_regex(ctx, schema)));
                 };
-                Some(Ok(Box::new(PatternValidator {
-                    regex,
-                    pattern: item.clone(),
-                    location: ctx.location().join("pattern"),
-                })))
+                Some(Ok(PatternValidator::boxed(ctx, item, regex)))
             }
         }
     } else {
@@ -377,9 +377,82 @@ fn invalid_regex<'a, F: Json>(
 
 #[cfg(test)]
 mod tests {
-    use crate::{tests_util, Draft, PatternOptions, PatternSyntax};
+    use crate::{tests_util, Draft, PatternOptions, PatternSyntax, Validator};
     use serde_json::{json, Value};
+    use std::sync::LazyLock;
     use test_case::test_case;
+
+    #[test_case(r"^(\w)\b\W$", "aβ", true; "word boundary before a non-ASCII letter")]
+    #[test_case(r"^a\b.$", "ab", false; "no word boundary between ASCII letters")]
+    #[test_case(r"^a\B.$", "aβ", false; "negated word boundary before a non-ASCII letter")]
+    #[test_case(r"^a\B.$", "ab", true; "negated word boundary between ASCII letters")]
+    #[test_case(r"^\bK\b$", "K", true; "word boundary at both ends")]
+    #[test_case(r"^\B\W\B$", "é", true; "negated word boundary at both ends")]
+    #[test_case(r"^\B$", "", true; "negated word boundary on empty input")]
+    #[test_case(r"^\B\W+\B$", "ßéİſ\u{212a}", true; "no folding without ignore case")]
+    #[test_case(r"^\\b\\B$", r"\b\B", true; "escaped backslashes before b and B")]
+    #[test_case(r"^(?i:(?-i:\b)\w)$", "ſ", false; "word boundary inside a disabled modifier")]
+    #[test_case(r"^(?i:\w)\b$", "\u{212a}", false; "word boundary after a modifier group")]
+    #[test_case(r"^a\b(?i:β\b)$", "aβ", false; "ignore case on the last boundary")]
+    #[test_case(r"^(?i:a\B)β\B$", "aβ", false; "ignore case on the first negated boundary")]
+    #[test_case(r"(?i)\bfoo\b", "Fooβ", true; "ignore case before a non-ASCII letter")]
+    #[test_case(r"(?i)^a\B.$", "Aβ", false; "ignore case with a negated word boundary")]
+    #[test_case(r"^a\b(?i:.\b)", "aβa", true; "word boundaries inside and outside a modifier group")]
+    #[test_case(r"^((?i)a)\b.$", "aβ", true; "standalone flag ends with its group")]
+    #[test_case(r"(?i)^a(?-i)\b.$", "aβ", true; "standalone flag disabled")]
+    #[test_case(r"\B", "aβa", false; "no empty match inside a UTF-8 character")]
+    #[test_case(r"^[\b]\ba$", "\x08a", true; "backspace before a word boundary")]
+    fn regex_word_boundary(pattern: &str, text: &str, expected: bool) {
+        let validator = crate::options()
+            .with_pattern_options(PatternOptions::regex())
+            .build(&json!({"pattern": pattern}))
+            .unwrap();
+        assert_eq!(validator.is_valid(&json!(text)), expected);
+    }
+
+    #[test]
+    fn engine_syntax_retains_unicode_word_boundary() {
+        let validator = crate::options()
+            .with_pattern_options(PatternOptions::regex().syntax(PatternSyntax::Engine))
+            .build(&json!({"pattern": r"^a\b."}))
+            .unwrap();
+        assert!(!validator.is_valid(&json!("aβ")));
+        assert!(validator.is_valid(&json!("a!")));
+    }
+
+    #[test]
+    fn word_boundary_in_property_names() {
+        let schema = json!({"patternProperties": {r"^a\b": false}});
+        let validator = crate::options()
+            .with_pattern_options(PatternOptions::regex())
+            .build(&schema)
+            .unwrap();
+        assert!(!validator.is_valid(&json!({"aβ": 1})));
+        assert!(validator.is_valid(&json!({"ab": 1})));
+    }
+
+    #[test]
+    fn fancy_word_boundary_matches_with_backtrack_limit_one() {
+        let schema = json!({"pattern": r"\bfoo\b"});
+        let validator = crate::options()
+            .with_pattern_options(PatternOptions::fancy_regex().backtrack_limit(1))
+            .build(&schema)
+            .unwrap();
+        assert!(validator.is_valid(&json!("a foo")));
+    }
+
+    #[test]
+    fn word_boundary_keeps_the_size_limit() {
+        let schema = json!({"pattern": r"^\b[a-z]{256}$"});
+        crate::options()
+            .with_pattern_options(PatternOptions::regex().size_limit(100_000))
+            .build(&schema)
+            .unwrap();
+        assert!(crate::options()
+            .with_pattern_options(PatternOptions::regex().size_limit(100))
+            .build(&schema)
+            .is_err());
+    }
 
     // Leading lookaheads must all hold at the start, then the rest must match from there.
     #[test_case(r"^(?=[^!*,;{}[\]~\n]+$)(?=(.*\w)).+$", "word", true; "class and word")]
@@ -718,23 +791,28 @@ mod tests {
         assert!(!validator.is_valid(&invalid));
     }
 
-    // `x?` keeps the count in the engine instead of the character counter.
+    // `x?` keeps the count in the engine instead of the character counter. Each `[ -~]` takes two
+    // engine states, and the count puts the total just past 2^21, the most the backtracker can track.
     #[test_case("", true; "empty")]
     #[test_case("x", true; "optional prefix")]
     #[test_case("xab", true; "prefix and count")]
     #[test_case("a\nb", false; "line feed")]
     fn large_bounded_count_in_the_engine(text: &str, is_matching: bool) {
-        let schema = json!({"type": "string", "pattern": r"^x?.{0,404600}$"});
+        // Shared between the cases: compiling this pattern takes nearly all of the test's time.
+        static VALIDATORS: LazyLock<[Validator; 2]> = LazyLock::new(|| {
+            let schema = json!({"type": "string", "pattern": r"^x?[ -~]{0,1049000}$"});
+            let fancy = crate::options()
+                .with_pattern_options(PatternOptions::fancy_regex().size_limit(1_000_000_000))
+                .build(&schema)
+                .expect("Schema should be valid");
+            let regex = crate::options()
+                .with_pattern_options(PatternOptions::regex().size_limit(1_000_000_000))
+                .build(&schema)
+                .expect("Schema should be valid");
+            [fancy, regex]
+        });
         let text = json!(text);
-        let fancy = crate::options()
-            .with_pattern_options(PatternOptions::fancy_regex().size_limit(1_000_000_000))
-            .build(&schema)
-            .expect("Schema should be valid");
-        let regex = crate::options()
-            .with_pattern_options(PatternOptions::regex().size_limit(1_000_000_000))
-            .build(&schema)
-            .expect("Schema should be valid");
-        for validator in [&fancy, &regex] {
+        for validator in VALIDATORS.iter() {
             assert_eq!(validator.is_valid(&text), is_matching);
             assert_eq!(validator.validate(&text).is_ok(), is_matching);
         }
@@ -860,13 +938,20 @@ mod tests {
         assert_eq!(cache.len(), 0);
     }
 
-    #[test]
-    fn shared_pattern_cache_keeps_failed_compiles() {
+    #[test_case(crate::options().with_pattern_options(PatternOptions::fancy_regex().size_limit(10)); "fancy_regex")]
+    #[test_case(crate::options().with_pattern_options(PatternOptions::regex().size_limit(10)); "regex")]
+    fn shared_pattern_cache_keeps_failed_compiles(options: crate::ValidationOptions) {
         let cache = crate::PatternCache::new();
-        let tiny = || PatternOptions::fancy_regex().size_limit(10);
+        let options = options.with_pattern_cache(cache.clone());
         let schema = json!({"pattern": "^[a-c]{1,1000}x$"});
-        assert!(!build_with_cache(&cache, tiny(), &schema));
-        assert!(!build_with_cache(&cache, tiny(), &schema));
+        for _ in 0..2 {
+            tests_util::assert_compile_error_with(
+                &options,
+                &schema,
+                "\"^[a-c]{1,1000}x$\" is not a \"regex\"",
+                "/pattern",
+            );
+        }
         assert_eq!(cache.len(), 1);
     }
 

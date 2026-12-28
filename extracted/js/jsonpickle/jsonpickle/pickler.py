@@ -4,38 +4,36 @@
 #
 # This software is licensed as described in the file COPYING, which
 # you should have received as part of this distribution.
-import decimal
 import inspect
 import itertools
 import sys
 import types
 import warnings
-from itertools import chain, islice
+from collections.abc import Callable, Iterable, Sequence
+from itertools import chain
+from typing import Any
 
 from . import handlers, tags, util
 from .backend import json
 
 
 def encode(
-    value,
-    unpicklable=True,
-    make_refs=True,
-    keys=False,
-    max_depth=None,
-    reset=True,
-    backend=None,
-    warn=False,
-    context=None,
-    max_iter=None,
-    use_decimal=False,
-    numeric_keys=False,
-    use_base85=False,
-    fail_safe=None,
-    indent=None,
-    separators=None,
-    include_properties=False,
-    handle_readonly=False,
-):
+    value: Any,
+    unpicklable: bool = True,
+    make_refs: bool = True,
+    keys: bool = True,
+    max_depth: int | None = None,
+    reset: bool = True,
+    warn: bool = False,
+    context: "Pickler | None" = None,
+    use_base85: bool = False,
+    fail_safe: Callable[[Exception], Any] | None = None,
+    indent: int | None = None,
+    separators: Any | None = None,
+    include_properties: bool = False,
+    handle_readonly: bool = False,
+    handler_context: Any = None,
+) -> str:
     """Return a JSON formatted representation of value, a Python object.
 
     :param unpicklable: If set to ``False`` then the output will not contain the
@@ -58,10 +56,9 @@ def encode(
         encode()/decode(), but the resulting JSON stream will be conceptually
         simpler.  jsonpickle detects cyclical objects and will break the cycle
         by calling repr() instead of recursing when make_refs is set False.
-    :param keys: If set to True then jsonpickle will encode non-string
-        dictionary keys instead of coercing them into strings via `repr()`.
-        This is typically what you want if you need to support Integer or
-        objects as dictionary keys.
+    :param keys: If set to True, the default, then jsonpickle will encode
+        non-string dictionary keys instead of coercing them into strings via
+        `repr()`.
     :param max_depth: If set to a non-negative integer then jsonpickle will
         not recurse deeper than 'max_depth' steps into the object.  Anything
         deeper than 'max_depth' is represented using a Python repr() of the
@@ -71,8 +68,6 @@ def encode(
         in order to retain object references during pickling.
         This flag is not typically used outside of a custom handler or
         `__getstate__` implementation.
-    :param backend: If set to an instance of jsonpickle.backend.JSONBackend,
-        jsonpickle will use that backend for deserialization.
     :param warn: If set to True then jsonpickle will warn when it
         returns None for an object which it cannot pickle
         (e.g. file descriptors).
@@ -81,27 +76,6 @@ def encode(
         of creating a new instance. The `context` represents the currently
         active Pickler and Unpickler objects when custom handlers are
         invoked by jsonpickle.
-    :param max_iter: If set to a non-negative integer then jsonpickle will
-        consume at most `max_iter` items when pickling iterators.
-    :param use_decimal: If set to True jsonpickle will allow Decimal
-        instances to pass-through, with the assumption that the simplejson
-        backend will be used in `use_decimal` mode.  In order to use this mode
-        you will need to configure simplejson::
-
-            jsonpickle.set_encoder_options('simplejson',
-                                           use_decimal=True, sort_keys=True)
-            jsonpickle.set_decoder_options('simplejson',
-                                           use_decimal=True)
-            jsonpickle.set_preferred_backend('simplejson')
-
-        NOTE: A side-effect of the above settings is that float values will be
-        converted to Decimal when converting to json.
-    :param numeric_keys: Only use this option if the backend supports integer
-        dict keys natively.  This flag tells jsonpickle to leave numeric keys
-        as-is rather than conforming them to json-friendly strings.
-        Using ``keys=True`` is the typical solution for integer keys, so only
-        use this if you have a specific use case where you want to allow the
-        backend to handle serialization of numeric dict keys.
     :param use_base85:
         If possible, use base85 to encode binary data. Base85 bloats binary data
         by 1/4 as opposed to base64, which expands it by 1/3. This argument is
@@ -134,6 +108,10 @@ def encode(
         basically prevents jsonpickle from raising an exception for such objects.
         You MUST set ``handle_readonly=True`` for the decoding if you encode with
         this flag set to ``True``.
+    :param handler_context:
+        Pass custom context to a custom handler. This can be used to customize
+        behavior at runtime based off data. Defaults to ``None``. An example can
+        be found in the examples/ directory on GitHub.
 
     >>> encode('my string') == '"my string"'
     True
@@ -145,71 +123,39 @@ def encode(
     '{"foo": "[1, 2, [3, 4]]"}'
 
     """
-    # use stacklevel=2 to only warn on top-level user calls
-    if context is None:
-        if not keys:
-            warnings.warn(
-                "keys will default to True in jsonpickle 5.0.0",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-        if numeric_keys:
-            warnings.warn(
-                "numeric_keys is deprecated, use keys=True (will remove in 5.0.0)",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-        if use_decimal:
-            warnings.warn(
-                "use_decimal is deprecated and will be removed in jsonpickle 5.0.0",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-        if backend is not None:
-            warnings.warn(
-                "backend is deprecated and will be removed in jsonpickle 5.0.0, "
-                "use jsonpickle.set_preferred_backend() instead",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-        if max_iter is not None:
-            warnings.warn(
-                "max_iter is deprecated and will be removed in jsonpickle 5.0.0",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-    backend = backend or json
+
     context = context or Pickler(
         unpicklable=unpicklable,
         make_refs=make_refs,
         keys=keys,
-        backend=backend,
         max_depth=max_depth,
         warn=warn,
-        max_iter=max_iter,
-        numeric_keys=numeric_keys,
-        use_decimal=use_decimal,
         use_base85=use_base85,
         fail_safe=fail_safe,
         include_properties=include_properties,
         handle_readonly=handle_readonly,
         original_object=value,
+        handler_context=handler_context,
     )
-    return backend.encode(
+    if handler_context is not None:
+        context.handler_context = handler_context
+    return json.encode(
         context.flatten(value, reset=reset), indent=indent, separators=separators
     )
 
 
-def _in_cycle(obj, objs, max_reached, make_refs):
+def _in_cycle(
+    obj: Any, objs: dict[int, int], max_reached: bool, make_refs: bool
+) -> bool:
     """Detect cyclic structures that would lead to infinite recursion"""
     return (
         (max_reached or (not make_refs and id(obj) in objs))
-        and not util.is_primitive(obj)
-        and not util.is_enum(obj)
+        and not util._is_primitive(obj)
+        and not util._is_enum(obj)
     )
 
 
-def _mktyperef(obj):
+def _mktyperef(obj: type) -> dict[str, str]:
     """Return a typeref dictionary
 
     >>> _mktyperef(AssertionError) == {'py/type': 'builtins.AssertionError'}
@@ -219,37 +165,38 @@ def _mktyperef(obj):
     return {tags.TYPE: util.importable_name(obj)}
 
 
-def _wrap_string_slot(string):
+def _wrap_string_slot(string: str | Sequence[str]) -> Sequence[str]:
     """Converts __slots__ = 'a' into __slots__ = ('a',)"""
     if isinstance(string, str):
         return (string,)
     return string
 
 
+def _is_escaped_string_key(key: str) -> bool:
+    """Return True if the string key "key" is written as a json:// key."""
+    return key.startswith(tags.JSON_KEY) or key in tags.RESERVED
+
+
 class Pickler:
     def __init__(
         self,
-        unpicklable=True,
-        make_refs=True,
-        max_depth=None,
-        backend=None,
-        keys=False,
-        warn=False,
-        max_iter=None,
-        numeric_keys=False,
-        use_decimal=False,
-        use_base85=False,
-        fail_safe=None,
-        include_properties=False,
-        handle_readonly=False,
-        original_object=None,
-    ):
+        unpicklable: bool = True,
+        make_refs: bool = True,
+        max_depth: int | None = None,
+        keys: bool = True,
+        warn: bool = False,
+        use_base85: bool = False,
+        fail_safe: Callable[[Exception], Any] | None = None,
+        include_properties: bool = False,
+        handle_readonly: bool = False,
+        original_object: Any | None = None,
+        handler_context: Any = None,
+    ) -> None:
         self.unpicklable = unpicklable
         self.make_refs = make_refs
-        self.backend = backend or json
+        self.backend = json
         self.keys = keys
         self.warn = warn
-        self.numeric_keys = numeric_keys
         self.use_base85 = use_base85
         # The current recursion depth
         self._depth = -1
@@ -259,14 +206,12 @@ class Pickler:
         self._objs = {}
         # Avoids garbage collection
         self._seen = []
-        # maximum amount of items to take from a pickled iterator
-        self._max_iter = max_iter
-        # Whether to allow decimals to pass-through
-        self._use_decimal = use_decimal
         # A cache of objects that have already been flattened.
         self._flattened = {}
-        # Used for util.is_readonly, see +483
+        # Used for util._is_readonly, see +483
         self.handle_readonly = handle_readonly
+        # Custom context passed through to custom handlers, see #452
+        self.handler_context = handler_context
 
         if self.use_base85:
             self._bytes_tag = tags.B85
@@ -281,26 +226,26 @@ class Pickler:
 
         self._original_object = original_object
 
-    def _determine_sort_keys(self):
-        for _, options in getattr(self.backend, '_encoder_options', {}).values():
-            if options.get('sort_keys', False):
+    def _determine_sort_keys(self) -> bool:
+        for _, options in getattr(self.backend, "_encoder_options", {}).values():
+            if options.get("sort_keys", False):
                 # the user has set one of the backends to sort keys
                 return True
         return False
 
-    def _sort_attrs(self, obj):
-        if hasattr(obj, '__slots__') and self.warn:
+    def _sort_attrs(self, obj: Any) -> Any:
+        if hasattr(obj, "__slots__") and self.warn:
             # Slots are read-only by default, the only way
             # to sort keys is to do it in a subclass
             # and that would require calling the init function
             # of the parent again. That could cause issues
             # so we refuse to handle it.
             raise TypeError(
-                'Objects with __slots__ cannot have their keys reliably sorted  by '
-                'jsonpickle! Please sort the keys in the __slots__ definition instead.'
+                "Objects with __slots__ cannot have their keys reliably sorted  by "
+                "jsonpickle! Please sort the keys in the __slots__ definition instead."
             )
         # Somehow some classes don't have slots or dict
-        elif hasattr(obj, '__dict__'):
+        elif hasattr(obj, "__dict__"):
             try:
                 obj.__dict__ = dict(sorted(obj.__dict__.items()))
             except (TypeError, AttributeError):
@@ -308,17 +253,17 @@ class Pickler:
                 pass
         return obj
 
-    def reset(self):
+    def reset(self) -> None:
         self._objs = {}
         self._depth = -1
         self._seen = []
         self._flattened = {}
 
-    def _push(self):
+    def _push(self) -> None:
         """Steps down one level in the namespace."""
         self._depth += 1
 
-    def _pop(self, value):
+    def _pop(self, value: Any) -> Any:
         """Step up one level in the namespace and return the value.
         If we're at the root, reset the pickler's state.
         """
@@ -327,7 +272,7 @@ class Pickler:
             self.reset()
         return value
 
-    def _log_ref(self, obj):
+    def _log_ref(self, obj: Any) -> bool:
         """
         Log a reference to an in-memory object.
         Return True if this object is new and was assigned
@@ -340,7 +285,7 @@ class Pickler:
             self._objs[objid] = new_id
         return is_new
 
-    def _mkref(self, obj):
+    def _mkref(self, obj: Any) -> bool:
         """
         Log a reference to an in-memory object, and return
         if that object should be considered newly logged.
@@ -350,11 +295,20 @@ class Pickler:
         pretend_new = not self.unpicklable or not self.make_refs
         return pretend_new or is_new
 
-    def _getref(self, obj):
-        """Return a "py/id" entry for the specified object"""
-        return {tags.ID: self._objs.get(id(obj))}
+    def _unlog_ref(self, obj: Any) -> None:
+        """
+        Undo the most recent _log_ref(), making obj unreferenceable.
+        This was added to fix the bug described in
+        test_decimal_passthrough_repeated_instance. Only safe to call for
+        an object that was just logged, which basically limits it to handlers.
+        """
+        self._objs.pop(id(obj), None)
 
-    def _flatten(self, obj):
+    def _getref(self, obj: Any) -> dict[str, int]:
+        """Return a "py/id" entry for the specified object"""
+        return {tags.ID: self._objs.get(id(obj))}  # type: ignore[dict-item]
+
+    def _flatten(self, obj: Any) -> Any:
         """Flatten an object and its guts into a json-safe representation"""
         if self.unpicklable and self.make_refs:
             result = self._flatten_impl(obj)
@@ -365,7 +319,7 @@ class Pickler:
                 result = self._flattened[id(obj)] = self._flatten_impl(obj)
         return result
 
-    def flatten(self, obj, reset=True):
+    def flatten(self, obj: Any, reset: bool = True) -> Any:
         """Takes an object and returns a JSON-safe representation of it.
 
         Simply returns any of the basic builtin datatypes
@@ -399,41 +353,49 @@ class Pickler:
             obj = self._sort_attrs(obj)
         return self._flatten(obj)
 
-    def _flatten_bytestring(self, obj):
+    def _flatten_bytestring(self, obj: bytes) -> dict[str, str]:
         return {self._bytes_tag: self._bytes_encoder(obj)}
 
-    def _flatten_impl(self, obj):
+    def _flatten_impl(self, obj: Any) -> Any:
         #########################################
         # if obj is nonrecursive return immediately
         # for performance reasons we don't want to do recursive checks
-        if type(obj) is bytes:
+        typeof_obj = type(obj)
+        if typeof_obj is bytes:
             return self._flatten_bytestring(obj)
 
-        # Decimal is a primitive when use_decimal is True
-        if type(obj) in (str, bool, int, float, type(None)) or (
-            self._use_decimal and isinstance(obj, decimal.Decimal)
-        ):
+        if typeof_obj in (str, bool, int, float, type(None)):
             return obj
+
+        # bytearray is list-like, so it is neither reducible nor atomic.
+        if typeof_obj is bytearray:
+            return {tags.BYTEARRAY: self._flatten_bytestring(bytes(obj))}
+
+        # memoryview has no useful __reduce__, so the generic object path
+        # would otherwise serialize it as an empty, unrestorable stub,
+        # silently losing the underlying buffer's contents.
+        if typeof_obj is memoryview:
+            return {tags.MEMORYVIEW: self._flatten_bytestring(bytes(obj))}
         #########################################
 
         self._push()
         return self._pop(self._flatten_obj(obj))
 
-    def _max_reached(self):
+    def _max_reached(self) -> bool:
         return self._depth == self._max_depth
 
-    def _pickle_warning(self, obj):
+    def _pickle_warning(self, obj: Any) -> None:
         if self.warn:
-            msg = 'jsonpickle cannot pickle %r: replaced with None' % obj
-            warnings.warn(msg)
+            warnings.warn(f"jsonpickle cannot pickle {obj}: replaced with None")
 
-    def _flatten_obj(self, obj):
+    def _flatten_obj(self, obj: Any) -> Any:
         self._seen.append(obj)
 
         max_reached = self._max_reached()
 
         try:
             in_cycle = _in_cycle(obj, self._objs, max_reached, self.make_refs)
+            flatten_func: Callable[[Any], str] | None
             if in_cycle:
                 # break the cycle
                 flatten_func = repr
@@ -446,18 +408,18 @@ class Pickler:
 
             return flatten_func(obj)
 
-        except (KeyboardInterrupt, SystemExit) as e:
-            raise e
+        except (KeyboardInterrupt, SystemExit):
+            raise
         except Exception as e:
             if self.fail_safe is None:
-                raise e
+                raise
             else:
                 return self.fail_safe(e)
 
-    def _list_recurse(self, obj):
+    def _list_recurse(self, obj: Iterable[Any]) -> list[Any]:
         return [self._flatten(v) for v in obj]
 
-    def _flatten_function(self, obj):
+    def _flatten_function(self, obj: Callable[..., Any]) -> dict[str, str] | None:
         if self.unpicklable:
             data = {tags.FUNCTION: util.importable_name(obj)}
         else:
@@ -465,7 +427,7 @@ class Pickler:
 
         return data
 
-    def _getstate(self, obj, data):
+    def _getstate(self, obj: Any, data: dict[str, Any]) -> dict[str, Any]:
         state = self._flatten(obj)
         if self.unpicklable:
             data[tags.STATE] = state
@@ -473,39 +435,59 @@ class Pickler:
             data = state
         return data
 
-    def _flatten_key_value_pair(self, k, v, data):
+    def _flatten_key_value_pair(
+        self, k: Any, v: Any, data: dict[str | Any, Any]
+    ) -> dict[str | Any, Any]:
         """Flatten a key/value pair into the passed-in dictionary."""
-        if not util.is_picklable(k, v):
+        if not util._is_picklable(k, v):
             return data
         # TODO: use inspect.getmembers_static on 3.11+ because it avoids dynamic
         # attribute lookups
         if (
             self.handle_readonly
             and k in {attr for attr, val in inspect.getmembers(self._original_object)}
-            and util.is_readonly(self._original_object, k, v)
+            and util._is_readonly(self._original_object, k, v)
         ):
             return data
 
         if k is None:
-            k = 'null'  # for compatibility with common json encoders
+            k = "null"  # for compatibility with common json encoders
 
-        if self.numeric_keys and isinstance(k, (int, float)):
-            pass
-        elif not isinstance(k, str):
+        if not isinstance(k, str):
             try:
                 k = repr(k)
-            except Exception:
+            except Exception:  # ruff: ignore[BLE001]
                 k = str(k)
 
         data[k] = self._flatten(v)
         return data
 
-    def _flatten_obj_attrs(self, obj, attrs, data):
+    def _call_handler_flatten(
+        self, handler: handlers.BaseHandler, obj: Any, data: dict[str, Any]
+    ) -> Any:
+        kwargs: dict[str, Any] = {}
+        if (
+            self.handler_context is not None
+            and handlers.handler_accepts_handler_context(handler.flatten)
+        ):
+            kwargs["handler_context"] = self.handler_context
+        return handler.flatten(obj, data, **kwargs)
+
+    def _flatten_obj_attrs(
+        self,
+        obj: Any,
+        attrs: Iterable[str],
+        data: dict[str, Any],
+        exclude: Iterable[str] = (),
+    ) -> bool:
         flatten = self._flatten_key_value_pair
         ok = False
+        exclude = set(exclude)
         for k in attrs:
+            if k in exclude:
+                continue
             try:
-                if not k.startswith('__'):
+                if not k.startswith("__"):
                     value = getattr(obj, k)
                 else:
                     value = getattr(obj, f"_{obj.__class__.__name__}{k}")
@@ -516,7 +498,12 @@ class Pickler:
             ok = True
         return ok
 
-    def _flatten_properties(self, obj, data, allslots=None):
+    def _flatten_properties(
+        self,
+        obj: Any,
+        data: dict[str, Any],
+        allslots: Iterable[Sequence[str]] | None = None,
+    ) -> dict[str, Any]:
         if allslots is None:
             # setting a list as a default argument can lead to some weird errors
             allslots = []
@@ -525,8 +512,8 @@ class Pickler:
         allslots_set = set(itertools.chain.from_iterable(allslots))
 
         # i don't like lambdas
-        def valid_property(x):
-            return not x[0].startswith('__') and x[0] not in allslots_set
+        def valid_property(x: tuple[str, Any]) -> bool:
+            return not x[0].startswith("__") and x[0] not in allslots_set
 
         properties = [
             x[0] for x in inspect.getmembers(obj.__class__) if valid_property(x)
@@ -535,7 +522,7 @@ class Pickler:
         properties_dict = {}
         for p_name in properties:
             p_val = getattr(obj, p_name)
-            if util.is_not_class(p_val):
+            if util._is_not_class(p_val):
                 properties_dict[p_name] = p_val
             else:
                 properties_dict[p_name] = self._flatten(p_val)
@@ -544,10 +531,15 @@ class Pickler:
 
         return data
 
-    def _flatten_newstyle_with_slots(self, obj, data):
+    def _flatten_newstyle_with_slots(
+        self,
+        obj: Any,
+        data: dict[str, Any],
+        exclude: Iterable[str] = (),
+    ) -> dict[str, Any]:
         """Return a json-friendly dict for new-style objects with __slots__."""
         allslots = [
-            _wrap_string_slot(getattr(cls, '__slots__', tuple()))
+            _wrap_string_slot(getattr(cls, "__slots__", ()))
             for cls in obj.__class__.mro()
         ]
 
@@ -555,31 +547,50 @@ class Pickler:
         if self.include_properties:
             data = self._flatten_properties(obj, data, allslots)
 
-        if not self._flatten_obj_attrs(obj, chain(*allslots), data):
+        if not self._flatten_obj_attrs(obj, chain(*allslots), data, exclude):
             attrs = [
-                x for x in dir(obj) if not x.startswith('__') and not x.endswith('__')
+                x for x in dir(obj) if not x.startswith("__") and not x.endswith("__")
             ]
-            self._flatten_obj_attrs(obj, attrs, data)
+            self._flatten_obj_attrs(obj, attrs, data, exclude)
 
         return data
 
-    def _flatten_obj_instance(self, obj):
+    def _reduce(self, obj: Any, has_reduce: bool, has_reduce_ex: bool) -> Any:
+        """Return the object's __reduce__/__reduce_ex__ output, or None.
+
+        Many builtin types raise TypeError from these; treat that as
+        "no reduce available" rather than letting it propagate.
+        """
+        try:
+            if has_reduce and not has_reduce_ex:
+                return obj.__reduce__()
+            if has_reduce_ex:
+                return obj.__reduce_ex__(util.PICKLE_PROTOCOL)
+        except TypeError:
+            pass
+        return None
+
+    def _flatten_obj_instance(
+        self, obj: Any
+    ) -> dict[str, Any] | list[Any] | Any | None:
         """Recursively flatten an instance and return a json-friendly dict"""
-        data = {}
-        has_class = hasattr(obj, '__class__')
-        has_dict = hasattr(obj, '__dict__')
-        has_slots = not has_dict and hasattr(obj, '__slots__')
-        has_getnewargs = util.has_method(obj, '__getnewargs__')
-        has_getnewargs_ex = util.has_method(obj, '__getnewargs_ex__')
-        has_getinitargs = util.has_method(obj, '__getinitargs__')
+        # we're generally not bothering to annotate parts that aren't part of the public API
+        # but this annotation alone saves us 3 mypy "errors"
+        data: dict[str, Any] = {}
+        has_class = hasattr(obj, "__class__")
+        has_dict = hasattr(obj, "__dict__")
+        has_slots = not has_dict and hasattr(obj, "__slots__")
+        has_getnewargs = util.has_method(obj, "__getnewargs__")
+        has_getnewargs_ex = util.has_method(obj, "__getnewargs_ex__")
+        has_getinitargs = util.has_method(obj, "__getinitargs__")
         has_reduce, has_reduce_ex = util.has_reduce(obj)
-        exclude = set(getattr(obj, '_jsonpickle_exclude', ()))
+        exclude = set(getattr(obj, "_jsonpickle_exclude", ()))
 
         # Support objects with __getstate__(); this ensures that
         # both __setstate__() and __getstate__() are implemented
-        has_own_getstate = hasattr(type(obj), '__getstate__') and type(
+        has_own_getstate = hasattr(type(obj), "__getstate__") and type(
             obj
-        ).__getstate__ is not getattr(object, '__getstate__', None)
+        ).__getstate__ is not getattr(object, "__getstate__", None)
         # not using has_method since __getstate__() is handled separately below
         # Note: on Python 3.11+, all objects have __getstate__.
 
@@ -590,74 +601,60 @@ class Pickler:
 
         # Check for a custom handler
         class_name = util.importable_name(cls)
-        handler = handlers.get(cls, handlers.get(class_name))
+        handler = handlers.get(cls, handlers.get(class_name))  # type: ignore[arg-type]
         if handler is not None:
             if self.unpicklable:
                 data[tags.OBJECT] = class_name
-            result = handler(self).flatten(obj, data)
+            handler_instance = handler(self)
+            result = self._call_handler_flatten(handler_instance, obj, data)
             if result is None:
                 self._pickle_warning(obj)
             return result
-
-        reduce_val = None
 
         if self.include_properties:
             data = self._flatten_properties(obj, data)
 
         if self.unpicklable:
-            if has_reduce and not has_reduce_ex:
-                try:
-                    reduce_val = obj.__reduce__()
-                except TypeError:
-                    # A lot of builtin types have a reduce which
-                    # just raises a TypeError
-                    # we ignore those
-                    pass
-
             # test for a reduce implementation, and redirect before
             # doing anything else if that is what reduce requests
-            elif has_reduce_ex:
-                try:
-                    # we're implementing protocol 2
-                    reduce_val = obj.__reduce_ex__(2)
-                except TypeError:
-                    # A lot of builtin types have a reduce which
-                    # just raises a TypeError
-                    # we ignore those
-                    pass
+            reduce_val = self._reduce(obj, has_reduce, has_reduce_ex)
 
             if reduce_val and isinstance(reduce_val, str):
-                try:
-                    varpath = iter(reduce_val.split('.'))
-                    # curmod will be transformed by the
-                    # loop into the value to pickle
-                    curmod = sys.modules[next(varpath)]
-                    for modname in varpath:
-                        curmod = getattr(curmod, modname)
-                        # replace obj with value retrieved
-                        return self._flatten(curmod)
-                except KeyError:
-                    # well, we can't do anything with that, so we ignore it
-                    pass
+                # reduce_val is either an absolute "module.attr" path to an object to
+                # store in obj's place, or (as in pickle) the bare name of a module-level
+                # global whose value is obj, in which case we must find the module ourselves
+                top, _, path = reduce_val.partition(".")
+                target = (
+                    util._getattr_path(sys.modules[top], path)
+                    if path and sys.modules.get(top) is not None
+                    else util._MISSING
+                )
+                if target is obj:
+                    return {tags.MODULE: f"{top}/{reduce_val}"}
+                if target is not util._MISSING:
+                    return self._flatten(target)
+                module = util._find_global_module(obj, reduce_val)
+                if module is not None:
+                    return {tags.MODULE: f"{module}/{module}.{reduce_val}"}
 
             elif reduce_val:
                 # at this point, reduce_val should be some kind of iterable
-                # pad out to len 5
+                # pad out to len 6, for pickle protocol 5 support
                 rv_as_list = list(reduce_val)
-                insufficiency = 5 - len(rv_as_list)
+                insufficiency = 6 - len(rv_as_list)
                 if insufficiency:
                     rv_as_list += [None] * insufficiency
 
-                if getattr(rv_as_list[0], '__name__', '') == '__newobj__':
+                if getattr(rv_as_list[0], "__name__", "") == "__newobj__":
                     rv_as_list[0] = tags.NEWOBJ
 
-                f, args, state, listitems, dictitems = rv_as_list
+                _, args, state, _, _ = rv_as_list[:5]
 
                 # check that getstate/setstate is sane
                 if not (
                     state
                     and has_own_getstate
-                    and not hasattr(obj, '__setstate__')
+                    and not hasattr(obj, "__setstate__")
                     and not isinstance(obj, dict)
                 ):
                     # turn iterators to iterables for convenient serialization
@@ -699,49 +696,72 @@ class Pickler:
                 self._pickle_warning(obj)
                 return None
             else:
+                if exclude and isinstance(state, dict):
+                    state = {k: v for k, v in util.items(state, exclude=exclude)}
                 if state:
                     return self._getstate(state, data)
 
         if isinstance(obj, types.ModuleType):
             if self.unpicklable:
-                data[tags.MODULE] = '{name}/{name}'.format(name=obj.__name__)
+                data[tags.MODULE] = f"{obj.__name__}/{obj.__name__}"
             else:
-                data = str(obj)
+                # TODO: this causes a mypy assignment error, figure out
+                # if it's actually an error or a false alarm
+                data = str(obj)  # type: ignore[assignment]
             return data
 
-        if util.is_dictionary_subclass(obj):
+        if util._is_dictionary_subclass(obj):
             self._flatten_dict_obj(obj, data, exclude=exclude)
             return data
 
-        if util.is_sequence_subclass(obj):
+        if util._is_sequence_subclass(obj):
             return self._flatten_sequence_obj(obj, data)
 
-        if util.is_iterator(obj):
+        if util._is_iterator(obj):
             # force list in python 3
-            data[tags.ITERATOR] = list(map(self._flatten, islice(obj, self._max_iter)))
+            data[tags.ITERATOR] = list(map(self._flatten, obj))
             return data
 
         if has_dict:
             # Support objects that subclasses list and set
-            if util.is_sequence_subclass(obj):
+            if util._is_sequence_subclass(obj):
                 return self._flatten_sequence_obj(obj, data)
 
             # hack for zope persistent objects; this unghostifies the object
-            getattr(obj, '_', None)
+            getattr(obj, "_", None)
             return self._flatten_dict_obj(obj.__dict__, data, exclude=exclude)
 
         if has_slots:
-            return self._flatten_newstyle_with_slots(obj, data)
+            return self._flatten_newstyle_with_slots(obj, data, exclude=exclude)
 
         # catchall return for data created above without a return
         # (e.g. __getnewargs__ is not supposed to be the end of the story)
         if data:
             return data
 
+        # Objects whose state is only reachable through __reduce__/__reduce_ex__
+        # (e.g. datetime.timedelta) have no __dict__, __slots__ or __getstate__
+        # for the branches above to read, so nothing has been produced and they
+        # would otherwise become null. Emit a lossy view built from the reduce
+        # output instead: its state if present, else the constructor args. The
+        # string form and the listitems/dictitems slots (append/update-based
+        # reconstruction) are not represented and keep the previous behaviour.
+        if not self.unpicklable:
+            reduce_val = self._reduce(obj, has_reduce, has_reduce_ex)
+            if reduce_val is not None and not isinstance(reduce_val, str):
+                # reduce tuple: (callable, args, state, listitems, dictitems)
+                rv_as_list = list(reduce_val)
+                state = rv_as_list[2] if len(rv_as_list) > 2 else None
+                if state:
+                    return self._flatten(state)
+                args = rv_as_list[1] if len(rv_as_list) > 1 else None
+                if args:
+                    return self._flatten(args)
+
         self._pickle_warning(obj)
         return None
 
-    def _ref_obj_instance(self, obj):
+    def _ref_obj_instance(self, obj: Any) -> dict[str, Any] | list[Any] | None:
         """Reference an existing object or flatten if new"""
         if self.unpicklable:
             if self._mkref(obj):
@@ -762,50 +782,59 @@ class Pickler:
             self._mkref(obj)
             return self._flatten_obj_instance(obj)
 
-    def _escape_key(self, k):
+    def _escape_key(self, k: Any) -> str:
         return tags.JSON_KEY + encode(
             k,
             reset=False,
             keys=True,
             context=self,
-            backend=self.backend,
             make_refs=self.make_refs,
         )
 
-    def _flatten_non_string_key_value_pair(self, k, v, data):
+    def _flatten_non_string_key_value_pair(
+        self, k: Any, v: Any, data: dict[str, Any]
+    ) -> dict[str, Any]:
         """Flatten only non-string key/value pairs"""
-        if not util.is_picklable(k, v):
+        if not util._is_picklable(k, v):
             return data
         if self.keys and not isinstance(k, str):
             k = self._escape_key(k)
             data[k] = self._flatten(v)
         return data
 
-    def _flatten_string_key_value_pair(self, k, v, data):
+    def _flatten_string_key_value_pair(
+        self, k: str, v: Any, data: dict[str, Any]
+    ) -> dict[str, Any]:
         """Flatten string key/value pairs only."""
-        if not util.is_picklable(k, v):
+        if isinstance(k, str) and self.keys and _is_escaped_string_key(k):
+            # Escaped string keys are written by the second phase of
+            # _flatten_dict_obj(), together with the non-string keys, so that
+            # the encoder visits values in the same order as the decoder.
+            return data
+        if not util._is_picklable(k, v):
             return data
         if self.keys:
             if not isinstance(k, str):
                 return data
-            elif k.startswith(tags.JSON_KEY):
-                k = self._escape_key(k)
         else:
             if k is None:
-                k = 'null'  # for compatibility with common json encoders
+                k = "null"  # for compatibility with common json encoders
 
-            if self.numeric_keys and isinstance(k, (int, float)):
-                pass
-            elif not isinstance(k, str):
+            if not isinstance(k, str):
                 try:
                     k = repr(k)
-                except Exception:
+                except Exception:  # ruff: ignore[BLE001]
                     k = str(k)
 
         data[k] = self._flatten(v)
         return data
 
-    def _flatten_dict_obj(self, obj, data=None, exclude=()):
+    def _flatten_dict_obj(
+        self,
+        obj: dict[Any, Any],
+        data: dict[Any, Any] | None = None,
+        exclude: Iterable[Any] = (),
+    ) -> dict[str, Any]:
         """Recursively call flatten() and return json-friendly dict"""
         if data is None:
             data = obj.__class__()
@@ -818,10 +847,18 @@ class Pickler:
             for k, v in util.items(obj, exclude=exclude):
                 flatten(k, v, data)
 
-            # Phase 2: serialize non-string keys.
-            flatten = self._flatten_non_string_key_value_pair
+            # Phase 2: serialize keys written as json:// keys, in the dict's
+            # insertion order. These are the non-string keys and the string
+            # keys that collide with the json:// prefix or a reserved wire tag.
+            # The decoder restores json:// keys after all other keys, so the
+            # encoder has to flatten their values in this phase too, or later
+            # py/id references point at the wrong object.
             for k, v in util.items(obj, exclude=exclude):
-                flatten(k, v, data)
+                if isinstance(k, str):
+                    if _is_escaped_string_key(k):
+                        data[self._escape_key(k)] = self._flatten(v)
+                else:
+                    self._flatten_non_string_key_value_pair(k, v, data)
         else:
             # If we have string keys only then we only need a single pass.
             flatten = self._flatten_key_value_pair
@@ -829,10 +866,18 @@ class Pickler:
                 flatten(k, v, data)
 
         # the collections.defaultdict protocol
-        if hasattr(obj, 'default_factory') and callable(obj.default_factory):
+        if hasattr(obj, "default_factory") and callable(obj.default_factory):
             factory = obj.default_factory
-            if util.is_type(factory):
+            # i know that this string could be moved above the hasattr to reduce
+            # string duplication but mypy 1.18.2 complains and i don't want to use
+            # even more type: ignores
+            store_key = "default_factory"
+            if store_key in data:
+                store_key = tags.DEFAULT_FACTORY
+            value: Any
+            if util._is_type(factory):
                 # Reference the class/type
+                # in this case it's dict[str, str]
                 value = _mktyperef(factory)
             else:
                 # The factory is not a type and could reference e.g. functions
@@ -845,21 +890,22 @@ class Pickler:
                 else:
                     # We've seen this object before.
                     # Break the cycle by emitting a reference.
+                    # in this case it's dict[str, int]
                     value = self._getref(factory)
-            data['default_factory'] = value
+            data[store_key] = value
 
         # Sub-classes of dict
-        if hasattr(obj, '__dict__') and self.unpicklable and obj != obj.__dict__:
+        if hasattr(obj, "__dict__") and self.unpicklable and obj != obj.__dict__:
             if self._mkref(obj.__dict__):
                 dict_data = {}
                 self._flatten_dict_obj(obj.__dict__, dict_data, exclude=exclude)
-                data['__dict__'] = dict_data
+                data["__dict__"] = dict_data
             else:
-                data['__dict__'] = self._getref(obj.__dict__)
+                data["__dict__"] = self._getref(obj.__dict__)
 
         return data
 
-    def _get_flattener(self, obj):
+    def _get_flattener(self, obj: Any) -> Callable[[Any], Any] | None:
         if type(obj) in (list, dict):
             if self._mkref(obj):
                 return (
@@ -873,27 +919,29 @@ class Pickler:
             if not self.unpicklable:
                 return self._list_recurse
             return lambda obj: {
-                tags.TUPLE
-                if type(obj) is tuple
-                else tags.SET: [self._flatten(v) for v in obj]
+                tags.TUPLE if type(obj) is tuple else tags.SET: [
+                    self._flatten(v) for v in obj
+                ]
             }
 
-        elif util.is_module_function(obj):
+        elif util._is_module_function(obj):
             return self._flatten_function
 
-        elif util.is_object(obj):
+        elif util._is_object(obj):
             return self._ref_obj_instance
 
-        elif util.is_type(obj):
+        elif util._is_type(obj):
             return _mktyperef
 
         # instance methods, lambdas, old style classes...
         self._pickle_warning(obj)
         return None
 
-    def _flatten_sequence_obj(self, obj, data):
+    def _flatten_sequence_obj(
+        self, obj: Iterable[Any], data: dict[str, Any]
+    ) -> dict[str, Any] | list[Any]:
         """Return a json-friendly dict for a sequence subclass."""
-        if hasattr(obj, '__dict__'):
+        if hasattr(obj, "__dict__"):
             self._flatten_dict_obj(obj.__dict__, data)
         value = [self._flatten(v) for v in obj]
         if self.unpicklable:

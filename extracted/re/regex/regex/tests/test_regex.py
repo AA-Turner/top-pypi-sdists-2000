@@ -723,6 +723,18 @@ class RegexTests(unittest.TestCase):
             self.assertEqual(repr(type(regex.compile('^pattern$', flag))),
               self.PATTERN_CLASS)
 
+    def test_encoding_warning(self):
+        # Git issue 505: EncodingWarning when PYTHONWARNDEFAULTENCODING set
+        import os
+        import subprocess
+
+        # Run next to this copy of regex so that the child process imports it.
+        result = subprocess.run([sys.executable, "-X", "warn_default_encoding",
+          "-W", "error::EncodingWarning", "-c", "import regex; regex.compile('a')"],
+          capture_output=True, cwd=os.path.dirname(os.path.dirname(regex.__file__)))
+        self.assertEqual(result.returncode, 0,
+          result.stderr.decode(errors="replace"))
+
     def test_sre_character_literals(self):
         for i in [0, 8, 16, 32, 64, 127, 128, 255]:
             self.assertEqual(bool(regex.match(r"\%03o" % i, chr(i))), True)
@@ -5034,6 +5046,39 @@ thing
         self.assertEqual(regex.fullmatch(r'(?P<x>\w+)*=(?P=x)', 'key=y').span(),
           (0, 5))
 
+    def test_nested_repeat_with_group_reference(self):
+        # What a group has matched can decide whether the rest of the pattern
+        # matches, so a position mustn't be ruled out after 1 failure.
+        for pattern, text, spans in [
+          (r"((\w)*)+=\1", "key=y", [(0, 5), (2, 3), (2, 3)]),
+          (r"((\w+)*?)+=\1", "key=y", [(0, 5), (2, 3), (2, 3)]),
+          (r"(?:(\w+)??,?)*;\1", "a,bc;c", [(0, 6), (3, 4)]),
+          (r"((a)*)+b\1", "aaba", [(0, 4), (1, 2), (1, 2)]),
+          (r"((a+)*?)+b\1", "aaba", [(0, 4), (1, 2), (1, 2)]),
+          (r"(?:()??)*a\1", "a", [(0, 1), (0, 0)]),
+          (r"(?:(.{0,2})*?)*b+\1", "bacb", [(0, 4), (3, 3)]),
+          (r"((\w{0,2}){0,2})+b\1", "caaabaa", [(0, 7), (2, 4), (4, 4)]),
+          (r"(a?)*?(\1)?\1", "a", [(0, 1), (1, 1), (1, 1)]),
+        ]:
+            with self.subTest(pattern=pattern, text=text):
+                m = regex.fullmatch(pattern, text)
+                self.assertIsNotNone(m)
+                self.assertEqual(list(m.regs), spans)
+
+        self.assertEqual(regex.search(r"(?:([ab]{0,2})*?)*a*?\1",
+          "cabbb").regs, ((0, 0), (0, 0)))
+        self.assertEqual(regex.search(r"(?:((a)*?)*?)*?a\1", "bacbbbc").regs,
+          ((1, 2), (1, 1), (-1, -1)))
+
+        # After an iteration that's empty, the body isn't tried again just
+        # because a group has changed. That would take over 20 seconds here.
+        self.assertIsNone(regex.fullmatch(r"(?:(\w?)+)*?((b|ab)){1,3}?(\1)?\1",
+          "abbbcac", timeout=20))
+
+        # But it's tried again if it refers to a group.
+        self.assertEqual(regex.match(r"(?:()|(?(1)()|z))*(?(2)a|z)", "a").regs,
+          ((0, 1), (0, 0), (0, 0)))
+
     def test_line_ending(self):
       self.assertEqual(regex.findall(r'\R', '\r\n\n\x0B\f\r\x85\u2028\u2029'),
         ['\r\n', '\n', '\x0B', '\f', '\r', '\x85', '\u2028', '\u2029'])
@@ -5083,6 +5128,48 @@ thing
 
                 results = run(lambda: regex.splititer(sep, text))
                 self.assertEqual(len(results), 201)
+
+    def test_shared_match_detach_string(self):
+        # detach_string() can be called while another thread uses the match.
+        import copy
+        import threading
+
+        pattern = regex.compile(r"\w+ (\d+)")
+
+        def run(func):
+            matches = [pattern.search("fox %d" % i) for i in range(5000)]
+            barrier = threading.Barrier(2)
+            results = []
+
+            def detach():
+                for m in matches:
+                    barrier.wait()
+                    m.detach_string()
+
+            def use():
+                for m in matches:
+                    barrier.wait()
+                    try:
+                        results.append(func(m))
+                    except SystemError as e:
+                        results.append(e)
+
+            threads = [threading.Thread(target=detach),
+              threading.Thread(target=use)]
+
+            for t in threads:
+                t.start()
+
+            for t in threads:
+                t.join()
+
+            return results
+
+        for i, m in enumerate(run(copy.copy)):
+            self.assertEqual(m[1], str(i))
+
+        for i, string in enumerate(run(lambda m: m.string)):
+            self.assertIn(string, (None, "fox %d" % i))
 
     def test_sparse_repeat_checkpoints_define_and_reuse(self):
         # Exercise sparse active-repeat checkpoints with many dormant repeats in
